@@ -22,6 +22,8 @@ import { useProductionWarehouses, useProductionSettings, useSaveProductionSettin
 import { NoSemiFinishedHint } from '@/components/wms/production/NoSemiFinishedHint'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { ProcessFormSettings } from '@/components/wms/production/ProcessFormSettings'
+import { TankRouteSettings } from '@/components/wms/production/TankRouteSettings'
+import { BtpRouteSettings } from '@/components/wms/production/BtpRouteSettings'
 import { unitCode } from '@/utils/unitCode'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 
@@ -34,7 +36,10 @@ const gateLabel = (v: string | null | undefined) => GATE_OPTS.find(o => o.value 
 const INHERIT = '__inherit__'
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Không lưu được — thử lại'
 type HoldRow = Settings['hold_hours'][number]
-const TABS = [{ key: 'general' as const, label: 'Chung' }, { key: 'forms' as const, label: 'Mẫu phiếu theo dõi' }]
+// 29/11: Quy trình bồn (sơ đồ kéo thả + loại bồn) · Quy trình theo mã (mã dịch + quy trình của từng mã BTP)
+type TabKey = 'general' | 'forms' | 'routes' | 'btp'
+const TABS: { key: TabKey; label: string }[] = [{ key: 'general', label: 'Chung' }, { key: 'forms', label: 'Mẫu phiếu theo dõi' },
+  { key: 'routes', label: 'Quy trình bồn' }, { key: 'btp', label: 'Quy trình theo mã' }]
 
 export default function ProductionSettings() {
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
@@ -47,7 +52,7 @@ export default function ProductionSettings() {
   const q = useProductionSettings(wh || undefined)
   const save = useSaveProductionSettings()
   const [err, setErr] = useState('')
-  const [tab, setTab] = useState<'general' | 'forms'>('general')
+  const [tab, setTab] = useState<TabKey>('general')
   const tabs = useMobileTabs('/wms/production/settings', TABS, tab, setTab)
 
   // BẢN NHÁP — một nút Lưu cho cả trang
@@ -141,10 +146,11 @@ export default function ProductionSettings() {
         <div className="border-b bg-white px-3 py-1.5 sm:py-2 shrink-0 sm:rounded-t-xl">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-sm font-semibold text-slate-700 shrink-0">Cài đặt MES</span>
-            <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs font-medium shrink-0">
+            {/* 29/11: 4 tab — điện thoại dải tab cuộn ngang TRONG khung của nó (trước: 2 tab vừa màn; thêm tab làm cả trang tràn ngang) */}
+            <div className="flex max-w-full min-w-0 overflow-x-auto rounded-lg border border-slate-200 text-xs font-medium">
               {tabs.map((t, i) => (
                 <button key={t.key} type="button" onClick={() => setTab(t.key)}
-                  className={`h-9 sm:h-7 px-3 whitespace-nowrap ${i > 0 ? 'border-l border-slate-200 ' : ''}${tab === t.key ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
+                  className={`h-9 sm:h-7 px-3 whitespace-nowrap shrink-0 ${i > 0 ? 'border-l border-slate-200 ' : ''}${tab === t.key ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
               ))}
             </div>
             {tab === 'general' && kitchens.length > 1 && (
@@ -162,7 +168,10 @@ export default function ProductionSettings() {
           </div>
         </div>
         <div className="flex-1 min-h-0 overflow-auto bg-slate-50 p-3 pb-20 lg:pb-4">
-          {tab === 'forms' ? <div className="max-w-6xl"><ProcessFormSettings canConfigure={canConfigure} /></div> : <div className="max-w-3xl space-y-3">
+          {tab === 'forms' ? <div className="max-w-6xl"><ProcessFormSettings canConfigure={canConfigure} /></div>
+            : tab === 'routes' ? <TankRouteSettings canConfigure={canConfigure} />
+            : tab === 'btp' ? <BtpRouteSettings canConfigure={canConfigure} />
+            : <div className="max-w-3xl space-y-3">
             {err && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{err}</div>}
             {q.isError && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{apiMsg(q.error)}</div>}
             {!kitchens.length && <p className="text-xs text-amber-700">Chưa có kho chế biến trong phạm vi — khai kho phụ nội bộ ở Cài đặt WMS → Kho → "Trực thuộc kho".</p>}

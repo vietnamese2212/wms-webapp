@@ -40,7 +40,7 @@ const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
 const NUM = `${TD} text-right font-semibold tabular-nums`
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const COLS: RtColDef[] = [
-  { id: 'code', label: 'Bồn', w: 100 }, { id: 'pct', label: '% đầy', w: 60, align: 'right' }, { id: 'fill', label: 'Đang chứa / sức chứa', w: 150, align: 'right' },
+  { id: 'code', label: 'Bồn', w: 100 }, { id: 'type', label: 'Loại · chặng', w: 150 }, { id: 'pct', label: '% đầy', w: 60, align: 'right' }, { id: 'fill', label: 'Đang chứa / sức chứa', w: 150, align: 'right' },
   { id: 'mat', label: 'Bán thành phẩm', w: 170 }, { id: 'lots', label: 'Mẻ trong bồn', w: 230 }, { id: 'exp', label: 'Hạn lưu gần nhất', w: 120 },
   { id: 'qa', label: 'QA', w: 90 }, { id: 'wh', label: 'Kho chế biến', w: 150 }, { id: 'act', label: '', w: 44, stickyRight: true },
 ]
@@ -101,7 +101,7 @@ export default function ProductionTanks() {
         {canQa && <DropdownMenuItem disabled={!t.lots.length} onSelect={() => setQaTank(t)}><ShieldCheck className="h-3.5 w-3.5 mr-2" />QA đạt / không đạt</DropdownMenuItem>}
         {(canPour || canOps) && t.is_active && <DropdownMenuItem onSelect={() => setPourTank(t)}><ScanIcon className="h-3.5 w-3.5 mr-2" />Check trước khi đổ bồn (quét tem của mẻ)</DropdownMenuItem>}
         {canOps && t.is_active && <DropdownMenuItem onSelect={() => setOp({ tank: t, op: 'FILL' })}><ArrowDownToLine className="h-3.5 w-3.5 mr-2" />Nạp từ mẻ</DropdownMenuItem>}
-        {canOps && <DropdownMenuItem disabled={!Number(t.content)} onSelect={() => setOp({ tank: t, op: 'TRANSFER' })}><ArrowLeftRight className="h-3.5 w-3.5 mr-2" />Chuyển sang bồn khác</DropdownMenuItem>}
+        {canOps && <DropdownMenuItem disabled={!Number(t.content)} onSelect={() => setOp({ tank: t, op: 'TRANSFER' })}><ArrowLeftRight className="h-3.5 w-3.5 mr-2" />{t.steps?.length && !t.can_draw ? 'Chuyển sang chặng kế' : 'Chuyển sang bồn khác'}</DropdownMenuItem>}
         {canOps && <DropdownMenuItem disabled={!t.lots.length} onSelect={() => setOp({ tank: t, op: 'ADJUST' })}><Gauge className="h-3.5 w-3.5 mr-2" />Điều chỉnh mức (khớp đồng hồ)</DropdownMenuItem>}
         {canOps && <DropdownMenuItem disabled={!Number(t.content)} className="text-red-600" onSelect={() => setOp({ tank: t, op: 'DISCARD' })}><Trash2 className="h-3.5 w-3.5 mr-2" />Xả bỏ</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => setMoves(t)}><History className="h-3.5 w-3.5 mr-2" />Sổ bồn</DropdownMenuItem>
@@ -117,6 +117,9 @@ export default function ProductionTanks() {
       out.push({ key: 'pour', label: 'Check trước khi đổ bồn', short: 'Check', tone: 'blue', icon: ScanIcon, onClick: () => setPourTank(t) })
     if (canQa && t.lots.length > 0 && t.qa_state !== 'RELEASED')
       out.push({ key: 'qa', label: 'QA bồn: đạt / không đạt', tip: 'QA đạt / không đạt cho mọi mẻ trong bồn', short: 'QA bồn', tone: 'green', icon: ShieldCheck, onClick: () => setQaTank(t) })
+    // 29/11 QUY TRÌNH BỒN: dịch đã QA đạt mà chưa tới chặng cuối ⇒ việc tới lượt là chuyển sang chặng kế
+    if (canOps && Number(t.content) > 0 && !!t.steps?.length && !t.can_draw && t.qa_state === 'RELEASED')
+      out.push({ key: 'move', label: 'Chuyển sang chặng kế', short: 'Chuyển', tone: 'violet', icon: ArrowLeftRight, onClick: () => setOp({ tank: t, op: 'TRANSFER' }) })
     return out
   }
   // việc chính trên thẻ bồn: bồn có mẻ sắp vào ⇒ Đổ bồn; bồn còn lô chưa kết luận ⇒ QA
@@ -164,7 +167,7 @@ export default function ProductionTanks() {
               arrange={arrange} onArrangeEnd={() => setArrange(false)} updatedAt={q.dataUpdatedAt} />
         )}
         {!mapView && <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-          {!mapView && <ResizableTable storageKey="production_tanks_cols_v2" cols={COLS}>
+          {!mapView && <ResizableTable storageKey="production_tanks_cols_v3" cols={COLS}>
             <TableBody>
               {q.isError && <TableEmptyRow colSpan={COLS.length}><span className="text-red-600">{apiMsg(q.error)}</span></TableEmptyRow>}
               {!q.isError && q.isLoading && <TableEmptyRow colSpan={COLS.length}>Đang tải…</TableEmptyRow>}
@@ -177,6 +180,9 @@ export default function ProductionTanks() {
                 return (
                   <TableRow key={t.id} className={t.is_active ? '' : 'text-slate-400'}>
                     <TableCell className={`${TD} sticky left-0 z-10 bg-white font-mono font-semibold`} title={t.name ?? ''}>{t.code}{!t.is_active && <span className="ml-1 font-sans font-normal">(ngừng)</span>}</TableCell>
+                    <TableCell className={`${TD} truncate`} title={[t.tank_type_name, t.steps?.length ? `chặng ${t.steps.join(', ')}` : null].filter(Boolean).join(' · ')}>
+                      {t.tank_type_name ?? <span className="text-slate-300">—</span>}{!!t.steps?.length && <span className={t.can_draw ? 'text-emerald-700' : 'text-slate-500'}> · {t.steps.join(', ')}</span>}
+                    </TableCell>
                     <TableCell className={`${NUM} ${pctTone(pct)}`}>{pct}%</TableCell>
                     <TableCell className={NUM}>{nfQty(t.content)} <span className="text-slate-400 font-normal">/ {nfQty(t.capacity)} {t.unit}</span></TableCell>
                     <TableCell className={`${TD} truncate`} title={mat?.short_name ?? ''}>{mat ? <><span className="font-mono font-semibold">{mat.material_code}</span> {mat.short_name ?? ''}</> : <span className="text-slate-300">trống</span>}</TableCell>

@@ -41,7 +41,7 @@ export function boardBatchesOf(t: TankRow): BoardBatch[] {
   ]
 }
 /** việc chính ngay trên bồn (vận hành để ngoài): Check trước khi đổ bồn · QA bồn */
-export interface TankQuick { key: string; label: string; short: string; tip?: string; tone: 'blue' | 'green'; icon: ComponentType<{ className?: string }>; onClick: () => void }
+export interface TankQuick { key: string; label: string; short: string; tip?: string; tone: 'blue' | 'green' | 'violet'; icon: ComponentType<{ className?: string }>; onClick: () => void }
 
 /** nút lọc theo thứ tự công việc (chỉ hiện nút có mẻ) */
 const FILTERS: { stage: string; step?: string }[] = [
@@ -138,7 +138,7 @@ const TankNode = memo(function TankNode({ t, n, lod, selected, dim, flash, filte
   const shown = incoming.length > 3 ? incoming.slice(0, 2) : incoming
   const more = incoming.length - shown.length
   const select = () => { if (!arrange) onSelect(t) }
-  const title = `Bồn ${t.code}${t.name ? ` · ${t.name}` : ''} — ${label} · ${nf(Number(t.content))}/${nf(cap)} ${t.unit}${incoming.length ? ` · ${incoming.length} mẻ đang tới` : ''}`
+  const title = `Bồn ${t.code}${t.name ? ` · ${t.name}` : ''}${t.tank_type_name ? ` (${t.tank_type_name})` : ''}${t.steps?.length ? ` · chặng ${t.steps.join(', ')}` : ''} — ${label} · ${nf(Number(t.content))}/${nf(cap)} ${t.unit}${incoming.length ? ` · ${incoming.length} mẻ đang tới` : ''}`
   return (
     <div data-node={t.id} data-testid={`node-${t.code}`} data-lod={lod} data-alarm={bad ? '1' : undefined} role="group" aria-label={title}
       className={`absolute rounded-xl transition-opacity ${dim ? 'opacity-25' : ''} ${arrange ? 'cursor-move' : ''}`}
@@ -220,6 +220,7 @@ const TankNode = memo(function TankNode({ t, n, lod, selected, dim, flash, filte
             {mat ? mat.material_code : inMat ? `đặt ${inMat.material_code ?? ''}` : '—'}
           </FitText>
           {lod === 3 && <>
+            {(t.tank_type_name || !!t.steps?.length) && <FitText size={11} min={9} className="text-slate-600" style={{ lineHeight: 1.35 }}>{[t.tank_type_name, t.steps?.length ? `chặng ${t.steps.join(', ')}` : null].filter(Boolean).join(' · ')}</FitText>}
             {(mat?.short_name || inMat?.material_name) && <FitText size={11} min={9} className="text-slate-500" style={{ lineHeight: 1.35 }}>{mat?.short_name ?? inMat?.material_name}</FitText>}
             {t.next_expiry && <FitText size={11} min={9} className={`tabular-nums ${t.expired ? 'font-semibold text-red-600' : 'text-slate-500'}`} style={{ lineHeight: 1.35 }}>Hạn lưu {formatDateTime(t.next_expiry).slice(0, 16)}</FitText>}
           </>}
@@ -228,7 +229,7 @@ const TankNode = memo(function TankNode({ t, n, lod, selected, dim, flash, filte
               {quick.map(qk => (
                 <button key={qk.key} type="button" data-quick={qk.key} tabIndex={arrange ? -1 : 0} title={qk.tip ?? qk.label}
                   onClick={e => { e.stopPropagation(); if (!arrange) qk.onClick() }}
-                  className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-md border px-1 py-0.5 text-center font-semibold leading-tight ${qk.tone === 'blue' ? 'border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100' : 'border-green-300 bg-green-50 text-green-800 hover:bg-green-100'}`}
+                  className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-md border px-1 py-0.5 text-center font-semibold leading-tight ${qk.tone === 'blue' ? 'border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100' : qk.tone === 'violet' ? 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100' : 'border-green-300 bg-green-50 text-green-800 hover:bg-green-100'}`}
                   style={{ minHeight: sz.qh, fontSize: sz.qf }}>
                   <qk.icon className={lod === 2 ? 'h-4 w-4 shrink-0' : 'h-3.5 w-3.5 shrink-0'} /><span className="min-w-0 [overflow-wrap:anywhere]">{lod === 2 ? qk.short : qk.label}</span>
                 </button>

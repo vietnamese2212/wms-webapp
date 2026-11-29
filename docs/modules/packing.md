@@ -15,6 +15,7 @@
 - [`inventory`](inventory.md) — Tồn kho (file này nhắc tới)
 - [`traceability`](traceability.md) — Truy xuất lô (được nhắc tới từ đó)
 - [`wms_settings`](wms_settings.md) — Cài đặt WMS (được nhắc tới từ đó)
+- [`production`](production.md) — **29/11 QUY TRÌNH BỒN:** trang sổ chỉ gắn / rút được bồn ở CHẶNG CUỐI của quy trình bồn (bồn trộn / đệm / bồn nhánh Dịch không hiện ở ô chọn bồn; hàm rút trả 409 `MES_NOT_FINAL`); bồn hoà chung mới có một nhánh (Base hoặc Dịch) mà rút ⇒ chỉ CẢNH BÁO trong `tank_warnings`.
 - [`production`](production.md) — Sản xuất (trang sổ gắn bồn; đóng trang khai lượng rút bồn trong cùng giao dịch — 14/11; trang ĐÃ ĐÓNG sửa / khai bù lượng rút bằng nút "Sửa lượng rút bồn" ở chi tiết trang, quyền packing.edit — 14/11 tối)
 <!-- giao-thoa:end -->
 

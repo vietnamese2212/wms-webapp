@@ -27,6 +27,7 @@
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
+- [`production`](production.md) — **29/11:** mã bán thành phẩm mang QUY TRÌNH BỒN (`production_material_route`, một mặc định) và MÃ DỊCH kèm theo (`Material.companion_material_id`); form Mã hàng tích "Bán thành phẩm" ⇒ hiện phần khai quy trình (mã MỚI thành BTP phải chọn quy trình hoặc "Mã dịch kèm theo của mã khác"); ghi qua `PUT /wms/production/btp-routes/:id` (quyền `production.configure`).
 - [`production`](production.md) — Sản xuất (tank_hold_hours hạn lưu bồn — từ 14/11 tối SỬA ở Cài đặt MES, form Mã hàng chỉ hiển thị; batch_prefix làm tiền tố mã lô — 14/11)
 - [`wms_settings`](wms_settings.md) — Cài đặt WMS (tab Đơn vị tính: cờ "Đơn vị đo" quyết định mã nào có bao / thùng chỉ là gợi ý; đổi cờ ⇒ DB chuyển các mã dùng đơn vị đó — 28/11)
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn `frontend/src/help/guides/maHang.ts` + ảnh `public/guide/ma-hang/` — đổi giao diện / tên nút thì chụp lại ảnh + sửa chữ bài)

@@ -17,6 +17,7 @@ import { normalizeBatchCode } from '../../utils/batchCode'
 import { normalizeCycle, CYCLE_RE, parseBatchLabel, batchLabelQr } from '../../utils/batchLabel'
 import { processBlocksError } from '../../utils/processBlocks'
 import { btpUseError } from '../../utils/semiFinished'
+import { parseRouteGraph, routeIsFinal, routeNodeName, type RouteGraph } from '../../utils/tankRoute'
 import { PRODUCTION_QA_GATES } from '../../utils/putaway'
 import { invalidatePutawayConfig } from '../../services/putawayContext'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
@@ -69,17 +70,18 @@ const canSeeRecipeQty = (req: Request) => hasPerm(req, 'production', 'view_recip
 const jitter = (n: number) => new Promise(r => setTimeout(r, 20 + Math.floor(Math.random() * (60 + n * 40))))
 /** Lượng trong bồn giữ tối đa 3 số lẻ (hàm chia theo tỷ lệ làm tròn 3 số lẻ — số lẻ hơn sẽ không chia khớp). */
 export const round3 = (n: number) => Math.round(n * 1000) / 1000
-const actor = (req: Request) => ({ actor_id: resolveActorId(req), actor_name: resolveActorName(req) })
+export const actor = (req: Request) => ({ actor_id: resolveActorId(req), actor_name: resolveActorName(req) })
 
 /** Lỗi nghiệp vụ ném từ hàm DB ('MESERR:MÃ|câu') ⇒ đúng mã HTTP; còn lại để fail() dịch mã Postgres. */
 const MES_RE = /MESERR:([A-Z_]+)\|([\s\S]+)$/
-function mesFail(res: Response, e: unknown): Response {
+export function mesFail(res: Response, e: unknown): Response {
   const msg = String((e as { message?: string } | null)?.message ?? '')
   const m = MES_RE.exec(msg)
   if (!m) return failAny(res, e)
   const [, code, text] = m
   const status = code === 'NOT_FOUND' ? 404 : ['QTY', 'REASON', 'UNIT', 'KIND', 'SAME_TANK', 'DUPLICATE', 'SELF', 'NAME', 'MISMATCH', 'RECIPE_MISMATCH', 'RECIPE_INACTIVE', 'CYCLE', 'BATCH_NO', 'TANK', 'NO_PLANT', 'FORM_INVALID',
-    'EXPIRED', 'EXPIRED_REJECTED', 'NOT_EXPIRED', 'DECISION', 'SUBJECT', 'KEY', 'TIME', 'TOO_LONG', 'DATE_RANGE', 'WAREHOUSE', 'BLOCK_QTY', 'BAD_INPUT'].includes(code) ? 422 : 409
+    'EXPIRED', 'EXPIRED_REJECTED', 'NOT_EXPIRED', 'DECISION', 'SUBJECT', 'KEY', 'TIME', 'TOO_LONG', 'DATE_RANGE', 'WAREHOUSE', 'BLOCK_QTY', 'BAD_INPUT',
+    'ROUTE_INVALID', 'ROUTE_MISMATCH', 'ROUTE_TANK', 'MACHINE', 'DEFAULT', 'DICH'].includes(code) ? 422 : 409
   return fail(res, status, `MES_${code}`, text.trim())
 }
 
@@ -231,9 +233,9 @@ export async function getBatch(req: Request, res: Response) {
       db.from('batch_consumption')
         .select('*, material:Material!batch_consumption_material_id_fkey(material_code, short_name, base_unit, entry_unit, units_per_carton, shelf_life_days, supplier_shelf_life_overrides), entry:InventoryEntry!batch_consumption_entry_id_fkey(cartons_remaining, production_date, expiry_date, expiry_calc, shelf_life_days, ncc_id, location:Location(location_code))')
         .eq('batch_id', b.id).order('created_at').limit(2000),
-      db.from('tank_movement').select('id, tank_id, kind, qty, packing_run_id, reason, warning, created_by_name, created_at, tank:production_tank!tank_movement_tank_id_fkey(code)')
+      db.from('tank_movement').select('id, tank_id, kind, qty, packing_run_id, reason, warning, machine_code, off_route, created_by_name, created_at, tank:production_tank!tank_movement_tank_id_fkey(code)')
         .eq('batch_id', b.id).order('created_at').limit(2000),
-      db.from('tank_lot').select('id, tank_id, qty_in, qty_remaining, filled_at, expires_at, status, tank:production_tank!tank_lot_tank_id_fkey(code, unit)')
+      db.from('tank_lot').select('id, tank_id, qty_in, qty_remaining, filled_at, expires_at, status, node_id, qa_status, tank:production_tank!tank_lot_tank_id_fkey(code, unit)')
         .eq('batch_id', b.id).order('filled_at').limit(500),
       db.rpc('mes_batch_board', { p_batch_id: b.id }),
       db.from('batch_process_log').select('id, form, data, blocks, stamps, created_by_name, updated_by_name, confirmed_at, confirmed_by_name, updated_at').eq('batch_id', b.id).limit(100),
@@ -244,11 +246,16 @@ export async function getBatch(req: Request, res: Response) {
         .eq('batch_id', b.id).order('created_at').limit(500),
       // 25/11 hàng chặn: phần không tái dùng được của dòng cấp đã huỷ (hoàn về lô nhưng chặn — chờ điều chỉnh)
       db.from('inventory_block').select('consumption_id, qty, qty_written_off, qty_released').eq('batch_id', b.id).limit(2000),
+      // 29/11 mẻ nhiều bồn + phiếu Base / Dịch: các bồn phiếu này khai · các phiếu còn lại của CÙNG mẻ
+      db.from('production_batch_tank').select('sort_order, tank:production_tank!production_batch_tank_tank_id_fkey(id, code, name, capacity, unit, tank_type)').eq('batch_id', b.id).order('sort_order').limit(20),
+      b.parent_batch_id
+        ? db.from('production_batch').select('id, batch_code, part, status, planned_qty, material:Material!production_batch_material_id_fkey(material_code, short_name)').eq('id', b.parent_batch_id).limit(1)
+        : db.from('production_batch').select('id, batch_code, part, status, planned_qty, material:Material!production_batch_material_id_fkey(material_code, short_name)').eq('parent_batch_id', b.id).order('created_at').limit(5),
     ])
     // 25/11 B9: một phần đọc lỗi (quá tải 57014) ⇒ báo lỗi (failAny → 503), KHÔNG trả 200 với bàn NVL trống / cổng rỗng
     const partErr = parts.find(x => x.error)?.error
     if (partErr) throw partErr
-    const [{ data: cons }, { data: moves }, { data: lots }, { data: board }, { data: plogs }, { data: gate }, { data: scans }, { data: expiry }, { data: blocks }] = parts
+    const [{ data: cons }, { data: moves }, { data: lots }, { data: board }, { data: plogs }, { data: gate }, { data: scans }, { data: expiry }, { data: blocks }, { data: btanks }, { data: sibs }] = parts
     const blockOf = new Map<string, { qty: number; open: number }>()
     for (const k of (blocks ?? []) as { consumption_id: string | null; qty: number; qty_written_off: number; qty_released: number }[])
       if (k.consumption_id) blockOf.set(k.consumption_id, { qty: Number(k.qty), open: Number(k.qty) - Number(k.qty_written_off) - Number(k.qty_released) })
@@ -269,8 +276,14 @@ export async function getBatch(req: Request, res: Response) {
         pct_date: pct, expiry_date: dayOf(entry?.expiry_calc), block: blockOf.get(c.id) ?? null }
     })
     const recipe = b.recipe ? recipeView(b.recipe as unknown as { id: string; name: string; base_qty: number | null; is_active: boolean }, canSeeRecipeQty(req)) : null
-    return ok(res, { ...b, recipe, consumption, movements: moves ?? [], lots: lots ?? [], board: board ?? [], process_logs: plogs ?? [],
-      gate: gate ?? null, pour_scans: scans ?? [], labels, expiry_approvals: expiry ?? [] })
+    // 29/11 QUY TRÌNH BỒN: lô kèm tên CHẶNG đang đứng; sơ đồ đầy đủ không trả về (chỉ dãy tên chặng của nhánh phiếu này)
+    const graph = parseRouteGraph(b.route_graph)
+    const lotsOut = ((lots ?? []) as unknown as { node_id: string | null }[]).map(l => ({ ...l, step: routeNodeName(graph, l.node_id), final: graph ? routeIsFinal(graph, l.node_id) : null }))
+    const { route_graph: _graph, ...head } = b
+    return ok(res, { ...head, route_steps: graph ? graph.nodes.filter(n => n.kind === 'tank' && (n.branch === b.part || n.branch === 'MIX')).map(n => n.name) : [],
+      recipe, consumption, movements: moves ?? [], lots: lotsOut, board: board ?? [], process_logs: plogs ?? [],
+      gate: gate ?? null, pour_scans: scans ?? [], labels, expiry_approvals: expiry ?? [],
+      tanks: ((btanks ?? []) as unknown as { tank: unknown }[]).map(x => x.tank).filter(Boolean), siblings: sibs ?? [] })
   } catch (e) { return failAny(res, e) }
 }
 
@@ -278,7 +291,16 @@ export async function getBatch(req: Request, res: Response) {
 // kiểm chỗ, sinh mã, ghi mẻ trong một giao dịch). Số mẻ để trống ⇒ số kế tiếp của chu kỳ.
 export const zBatchCreate = z.object({
   warehouse_id: zText(1, 64), material_id: zText(1, 64), prod_date: zDay,
-  cycle: zText(1, 20), batch_no: z.number().int().min(1).max(9999).optional(), tank_id: zText(1, 64),
+  cycle: zText(1, 20), batch_no: z.number().int().min(1).max(9999).optional(),
+  // 29/11 mẻ khai NHIỀU bồn (lượng chia đều) — `tank_id` giữ cho client cũ; bồn ĐẦU TIÊN nuôi mã lô
+  tank_id: zText(1, 64).optional(), tank_ids: z.array(zText(1, 64)).min(1).max(12).optional(),
+  route_id: zText(1, 64).optional(),   // quy trình bồn (trống = quy trình mặc định của mã)
+  // PHIẾU DỊCH của mẻ (mã có dịch kèm theo): bồn trộn dịch + lượng dịch (+ công thức / danh sách mã)
+  dich: z.object({
+    tank_ids: z.array(zText(1, 64)).min(1).max(12), planned_qty: z.number().positive().max(10_000_000).nullable().optional(),
+    recipe_id: zText(1, 64).optional(), items: z.array(z.object({ material_id: zText(1, 64) })).max(300).optional(),
+    extra_forms: z.array(zText(1, 20)).max(20).optional(),
+  }).optional(),
   // CA BẮT BUỘC (21/11 — user chốt): báo cáo NVL chia lệch định mức theo ca của từng ngày; mẻ không ca rơi vào "Chưa ghi ca"
   machine_code: zText(0, 20).optional(), shift: zText(1, 40),
   planned_qty: z.number().positive().max(10_000_000).nullable().optional(), note: zText(0, 500).optional(),
@@ -291,6 +313,8 @@ export async function createBatch(req: Request, res: Response) {
   try {
     const body = req.body as z.infer<typeof zBatchCreate>
     if (!(await inScope(req, body.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const tankIds = body.tank_ids ?? (body.tank_id ? [body.tank_id] : [])
+    if (!tankIds.length) return fail(res, 422, 'MES_TANK', 'Chọn bồn cho mẻ')
     const whErr = await productionWhError(body.warehouse_id)
     if (whErr) return fail(res, 422, 'NOT_PRODUCTION_WAREHOUSE', whErr)
     const noNorm = await warehouseNoNorm(body.warehouse_id)
@@ -312,7 +336,11 @@ export async function createBatch(req: Request, res: Response) {
     const a = actor(req)
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data, error } = await db.rpc('mes_batch_create', { p: {
-        warehouse_id: body.warehouse_id, material_id: m.id, prod_date: body.prod_date, cycle, batch_no: body.batch_no ?? null, tank_id: body.tank_id,
+        warehouse_id: body.warehouse_id, material_id: m.id, prod_date: body.prod_date, cycle, batch_no: body.batch_no ?? null, tank_ids: tankIds,
+        route_id: body.route_id ?? null,
+        ...(body.dich ? { dich: { tank_ids: body.dich.tank_ids, planned_qty: body.dich.planned_qty == null ? null : round3(body.dich.planned_qty), recipe_id: body.dich.recipe_id ?? null,
+          ...(noNorm && body.dich.items ? { items: body.dich.items.map(i => ({ material_id: i.material_id })) } : {}),
+          ...(body.dich.extra_forms ? { extra_forms: body.dich.extra_forms } : {}) } } : {}),
         machine_code: body.machine_code ? body.machine_code.toUpperCase() : null, shift: body.shift || null,
         planned_qty: body.planned_qty == null ? null : round3(body.planned_qty), note: body.note || null, ...a,
         // bàn làm việc (chép ĐỊNH MỨC — công thức chọn hoặc mặc định) + phiếu bổ sung làm TRONG hàm tạo mẻ, cùng giao dịch:
@@ -320,7 +348,7 @@ export async function createBatch(req: Request, res: Response) {
         recipe_id: body.recipe_id ?? null, ...(body.extra_forms ? { extra_forms: body.extra_forms } : {}),
         ...(noNorm && body.items ? { items: body.items.map(i => ({ material_id: i.material_id })) } : {}),
       } })
-      if (!error) return ok(res, data as { id: string; requirement_count: number }, 201)
+      if (!error) return ok(res, data as { id: string; requirement_count: number; dich_id: string | null }, 201)
       if (error.code !== '23505') return mesFail(res, error)
       if (body.batch_no) return fail(res, 409, 'BATCH_NO_DUP', `Chu kỳ ${cycle} đã có mẻ số ${body.batch_no} — đổi số mẻ hoặc để trống cho app lấy số kế tiếp`)
       await jitter(attempt)   // hai người cùng mở mẻ một lúc ⇒ người sau lấy số kế
@@ -335,6 +363,7 @@ export async function createBatch(req: Request, res: Response) {
 export const zBatchUpdate = z.object({
   material_id: zText(1, 64).optional(), prod_date: zDay.optional(),
   cycle: zText(1, 20).optional(), batch_no: z.number().int().min(1).max(9999).optional(), tank_id: zText(1, 64).optional(),
+  tank_ids: z.array(zText(1, 64)).min(1).max(12).optional(),   // 29/11 mẻ nhiều bồn
   machine_code: zText(0, 20).nullable().optional(), shift: zText(1, 40).optional(),   // ca bắt buộc (21/11): sửa mẻ không xoá được ca
   planned_qty: z.number().positive().max(10_000_000).nullable().optional(), note: zText(0, 500).nullable().optional(),
   extra_forms: z.array(zText(1, 20)).max(20).optional(),   // phiếu bổ sung — lưu CÙNG lệnh sửa (25/11 F9: trước là hai API nối nhau)
@@ -369,7 +398,8 @@ export async function updateBatch(req: Request, res: Response) {
     if (body.note !== undefined) p.note = body.note ?? null
     if (cycle !== undefined) p.cycle = cycle
     if (body.batch_no !== undefined) p.batch_no = body.batch_no
-    if (body.tank_id !== undefined) p.tank_id = body.tank_id
+    if (body.tank_ids !== undefined) p.tank_ids = body.tank_ids
+    else if (body.tank_id !== undefined) p.tank_id = body.tank_id
     if (body.extra_forms !== undefined) p.extra_forms = body.extra_forms
     const { data, error } = await db.rpc('mes_batch_update', { p: p as Json })
     if (error) {
@@ -1190,7 +1220,9 @@ export async function stock(req: Request, res: Response) {
 // ═══ BỒN ═══════════════════════════════════════════════════════════════════════════════════════
 
 type LotView = { id: string; tank_id: string; batch_id: string; qty_in: number; qty_remaining: number; filled_at: string; expires_at: string | null;
-  batch: { batch_code: string; batch_no: number | null; cycle: string | null; shift: string | null; qa_status: string; material: { material_code: string; short_name: string | null } | null } | null }
+  node_id: string | null; qa_status: string; material: { material_code: string; short_name: string | null } | null
+  batch: { batch_code: string; batch_no: number | null; cycle: string | null; shift: string | null; qa_status: string; part: string; route_name: string | null; route_graph: unknown
+    material: { material_code: string; short_name: string | null } | null } | null }
 
 // GET /wms/production/tanks?warehouse_id= — bồn của kho + lô đang chứa (mỗi kho vài chục bồn — không phân trang)
 export const zTankListQuery = z.object({ warehouse_id: zText(1, 64).optional(), include_inactive: z.enum(['0', '1']).optional() })
@@ -1213,7 +1245,7 @@ export async function listTanks(req: Request, res: Response) {
       (async () => {
         for (let i = 0; i < ids.length; i += 300) {
           const { data, error: le } = await db.from('tank_lot')
-            .select('id, tank_id, batch_id, qty_in, qty_remaining, filled_at, expires_at, batch:production_batch!tank_lot_batch_id_fkey(batch_code, batch_no, cycle, shift, qa_status, material:Material!production_batch_material_id_fkey(material_code, short_name))')
+            .select('id, tank_id, batch_id, qty_in, qty_remaining, filled_at, expires_at, node_id, qa_status, material:Material!tank_lot_material_id_fkey(material_code, short_name), batch:production_batch!tank_lot_batch_id_fkey(batch_code, batch_no, cycle, shift, qa_status, part, route_name, route_graph, material:Material!production_batch_material_id_fkey(material_code, short_name))')
             .in('tank_id', ids.slice(i, i + 300)).eq('status', 'ACTIVE').order('filled_at').limit(1000)
           if (le) throw le
           lots.push(...((data ?? []) as unknown as LotView[]))
@@ -1240,6 +1272,10 @@ export async function listTanks(req: Request, res: Response) {
       planned.push(...((data ?? []) as Incoming[]))
     }
     const pids = planned.map(x => x.batch_id)
+    // 29/11: tên loại bồn in ngay trên thẻ bồn (danh mục vài dòng)
+    const { data: ttypes, error: ttErr } = await db.from('production_tank_type').select('code, name').limit(200)
+    if (ttErr) throw ttErr
+    const typeName = new Map((ttypes ?? []).map(x => [x.code, x.name]))
     const waitIds = pids
     let steps: Record<string, { stage: string | null; step: string | null }> = {}
     if (waitIds.length) {
@@ -1248,8 +1284,18 @@ export async function listTanks(req: Request, res: Response) {
       steps = (data ?? {}) as typeof steps
     }
     const now = Date.now()
+    // 29/11 QUY TRÌNH BỒN: mỗi lô kèm CHẶNG đang đứng (tên ô của sơ đồ mẻ giữ lúc mở) + có phải chặng cuối không; mã hiển thị = mã HIỆU LỰC
+    // của lô trong bồn (bồn hoà chung: lô Dịch mang mã BTP); QA đọc theo lô TRONG BỒN. Sơ đồ đầy đủ không trả về (nặng, không cần).
+    const graphs = new Map<string, RouteGraph | null>()
+    const graphOf = (l: LotView) => { if (!graphs.has(l.batch_id)) graphs.set(l.batch_id, parseRouteGraph(l.batch?.route_graph)); return graphs.get(l.batch_id) ?? null }
+    const lotOut = (l: LotView) => {
+      const g = graphOf(l)
+      const { route_graph: _g, ...batch } = l.batch ?? ({} as NonNullable<LotView['batch']>)
+      return { ...l, batch: l.batch ? { ...batch, qa_status: l.qa_status, material: l.material ?? l.batch.material } : null,
+        step: routeNodeName(g, l.node_id), routed: !!g, final: g ? routeIsFinal(g, l.node_id) : true }
+    }
     const out = (tanks ?? []).map(t => {
-      const ls = lots.filter(l => l.tank_id === t.id)
+      const ls = lots.filter(l => l.tank_id === t.id).map(lotOut)
       const content = ls.reduce((s, l) => s + Number(l.qty_remaining), 0)
       // mẻ GIỮ CHỖ tới lần nạp đầu tiên (18/11 — bỏ "đóng mẻ": trước đây đóng mẻ mới nhả phần chưa nạp; cùng luật hàm mes_tank_room_check)
       const incoming = planned.filter(x => x.tank_id === t.id)
@@ -1257,12 +1303,13 @@ export async function listTanks(req: Request, res: Response) {
           material_name: x.short_name, qty: round3(Math.max(Number(x.planned_qty ?? 0), 0)), started: false,
           shift: x.shift, created_at: x.created_at, stage: steps[x.batch_id]?.stage ?? null, step: steps[x.batch_id]?.step ?? null }))
         .filter(x => x.qty > 0)
-      const qa = ls.map(l => l.batch?.qa_status)
+      const qa = ls.map(l => l.qa_status)
       return {
-        ...t, content, lots: ls, incoming, reserved: round3(incoming.reduce((s, x) => s + x.qty, 0)),
+        ...t, content, lots: ls, incoming, tank_type_name: t.tank_type ? typeName.get(t.tank_type) ?? t.tank_type : null,
+        steps: [...new Set(ls.map(l => l.step).filter((x): x is string => !!x))], can_draw: ls.every(l => l.final), reserved: round3(incoming.reduce((s, x) => s + x.qty, 0)),
         runs: runs.filter(r => r.tank_id === t.id).map(r => ({ id: r.id, machine_code: r.machine_code, material_code: r.material_code, start_at: r.start_at, shift: r.shift })),
         qa_state: !ls.length ? 'EMPTY' : qa.includes('REJECTED') ? 'REJECTED' : qa.some(x => x !== 'RELEASED') ? 'HOLD' : 'RELEASED',
-        qa_pending: ls.some(l => l.batch?.qa_status !== 'RELEASED'),
+        qa_pending: ls.some(l => l.qa_status !== 'RELEASED'),
         expired: ls.some(l => !!l.expires_at && Date.parse(l.expires_at) < now),
         next_expiry: ls.map(l => l.expires_at).filter((x): x is string => !!x).sort()[0] ?? null,
       }
@@ -1317,7 +1364,7 @@ export async function saveTankLayout(req: Request, res: Response) {
 // POST /wms/production/tanks · PATCH /wms/production/tanks/:id — danh mục bồn (manage_tank)
 export const zTankCreate = z.object({
   warehouse_id: zText(1, 64), code: zText(1, 20), name: zText(0, 100).optional(), capacity: z.number().positive().max(10_000_000),
-  unit: z.enum(['L', 'KG']), note: zText(0, 500).optional(),
+  unit: z.enum(['L', 'KG']), note: zText(0, 500).optional(), tank_type: zText(1, 20).nullable().optional(),
 })
 export async function createTank(req: Request, res: Response) {
   try {
@@ -1327,10 +1374,12 @@ export async function createTank(req: Request, res: Response) {
     if (whErr) return fail(res, 422, 'NOT_PRODUCTION_WAREHOUSE', whErr)
     const code = normalizeBatchCode(body.code)
     if (!/^[A-Z0-9][A-Z0-9_.-]{0,19}$/.test(code)) return fail(res, 422, 'TANK_CODE', 'Mã bồn chỉ gồm chữ, số và _ . - (tối đa 20 ký tự)')
+    const typeErr = await tankTypeError(body.tank_type)
+    if (typeErr) return fail(res, 422, 'TANK_TYPE', typeErr)
     const a = actor(req)
     const { data, error } = await db.from('production_tank').insert({
       id: randomUUID(), warehouse_id: body.warehouse_id, code, name: body.name || null, capacity: body.capacity, unit: body.unit,
-      note: body.note || null, is_active: true, created_by: a.actor_name, updated_by: a.actor_name, updated_at: nowIso(),
+      note: body.note || null, tank_type: body.tank_type || null, is_active: true, created_by: a.actor_name, updated_by: a.actor_name, updated_at: nowIso(),
     }).select('*').single()
     if (error) return error.code === '23505' ? fail(res, 409, 'TANK_DUP', `Bồn ${code} đã có ở kho này`) : fail(res, error)
     return ok(res, data, 201)
@@ -1339,6 +1388,7 @@ export async function createTank(req: Request, res: Response) {
 export const zTankUpdate = z.object({
   name: zText(0, 100).nullable().optional(), capacity: z.number().positive().max(10_000_000).optional(),
   unit: z.enum(['L', 'KG']).optional(), is_active: z.boolean().optional(), note: zText(0, 500).nullable().optional(),
+  tank_type: zText(1, 20).nullable().optional(),
 })
 export async function updateTank(req: Request, res: Response) {
   try {
@@ -1348,6 +1398,10 @@ export async function updateTank(req: Request, res: Response) {
     if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
     // 25/11 (B8 rà soát): mes_tank_update khoá bồn rồi mới kiểm — bồn còn hàng HOẶC đã đặt cho mẻ chưa nạp thì không đổi đơn vị /
     // không ngừng dùng (trước đây đọc tồn bồn ngoài giao dịch và bỏ qua mẻ đã đặt ⇒ mẻ kẹt không nạp được)
+    if (body.tank_type !== undefined) {
+      const typeErr = await tankTypeError(body.tank_type)
+      if (typeErr) return fail(res, 422, 'TANK_TYPE', typeErr)
+    }
     const p: Record<string, unknown> = { tank_id: t.id, actor_name: resolveActorName(req) }
     if (body.name !== undefined) p.name = body.name ?? null
     if (body.capacity !== undefined) p.capacity = body.capacity
@@ -1359,6 +1413,12 @@ export async function updateTank(req: Request, res: Response) {
       const m = MES_RE.exec(String(error.message ?? ''))
       if (m?.[1] === 'TANK_NOT_EMPTY') return fail(res, 409, 'TANK_NOT_EMPTY', m[2].trim())
       return mesFail(res, error)
+    }
+    // loại bồn: cột riêng, ghi SAU khi hàm sửa bồn đã qua mọi kiểm (hàm lỗi ⇒ chưa ghi gì)
+    if (body.tank_type !== undefined) {
+      const { data: tt, error: te } = await db.from('production_tank').update({ tank_type: body.tank_type || null, updated_at: nowIso() }).eq('id', t.id).select('*').maybeSingle()
+      if (te) return fail(res, te)
+      if (tt) return ok(res, tt)
     }
     return ok(res, data)
   } catch (e) { return failAny(res, e) }
@@ -1393,14 +1453,31 @@ export async function adjustTank(req: Request, res: Response) {
 }
 
 // POST /wms/production/tanks/:id/transfer — chuyển sang bồn khác cùng kho
-export const zTankTransfer = z.object({ to_tank_id: zText(1, 64), qty: z.number().positive().max(10_000_000), reason: zText(0, 500).optional() })
+export const zTankTransfer = z.object({ to_tank_id: zText(1, 64), qty: z.number().positive().max(10_000_000), reason: zText(0, 500).optional(),
+  machine_code: zText(0, 20).optional(),   // máy trên đường chuyển (UHT) — bắt buộc khi mũi tên của quy trình có máy
+  off_route: z.boolean().optional() })    // chuyển NGOÀI quy trình (sự cố) — quyền production.off_route + lý do
 export async function transferTank(req: Request, res: Response) {
   try {
     const body = req.body as z.infer<typeof zTankTransfer>
     const t = await loadTank(req.params.id)
     if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
     if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const { data, error } = await db.rpc('mes_tank_transfer', { p: { from_tank_id: t.id, to_tank_id: body.to_tank_id, qty: round3(body.qty), reason: body.reason ?? null, ...actor(req) } })
+    if (body.off_route && !hasPerm(req, 'production', 'off_route')) return fail(res, 403, 'FORBIDDEN', 'Cần quyền Chuyển ngoài quy trình')
+    if (body.off_route && !body.reason?.trim()) return fail(res, 422, 'MES_REASON', 'Chuyển ngoài quy trình phải ghi lý do')
+    const { data, error } = await db.rpc('mes_tank_transfer', { p: { from_tank_id: t.id, to_tank_id: body.to_tank_id, qty: round3(body.qty), reason: body.reason ?? null,
+      machine_code: body.machine_code ?? null, off_route: body.off_route === true, ...actor(req) } })
+    if (error) return mesFail(res, error)
+    return ok(res, data)
+  } catch (e) { return failAny(res, e) }
+}
+
+// GET /wms/production/tanks/:id/targets — bồn ĐÍCH của form Chuyển bồn: bồn cùng kho kèm "đúng chặng kế tiếp không" · tên chặng · máy trên đường
+export async function tankTargets(req: Request, res: Response) {
+  try {
+    const t = await loadTank(req.params.id)
+    if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
+    if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const { data, error } = await db.rpc('mes_tank_targets', { p_tank: t.id })
     if (error) return mesFail(res, error)
     return ok(res, data)
   } catch (e) { return failAny(res, e) }
@@ -1457,16 +1534,18 @@ export async function batchLabels(req: Request, res: Response) {
 export const zPourStatusQuery = z.object({ batch_id: zText(1, 64) })
 async function pourView(batchId: string) {
   const [{ data: b }, { data: gate }] = await Promise.all([
-    db.from('production_batch').select('id, batch_code, cycle, batch_no, planned_qty, label_count, label_ver, label_at, tank_id, status, material:Material!production_batch_material_id_fkey(material_code, short_name, base_unit), tank:production_tank!production_batch_tank_id_fkey(id, code, capacity, unit)')
+    db.from('production_batch').select('id, batch_code, cycle, batch_no, planned_qty, label_count, label_ver, label_at, tank_id, status, part, material:Material!production_batch_material_id_fkey(material_code, short_name, base_unit), tank:production_tank!production_batch_tank_id_fkey(id, code, capacity, unit)')
       .eq('id', batchId).maybeSingle(),
     db.rpc('mes_batch_gate', { p_batch_id: batchId }),
   ])
   if (!b) return null
+  const { data: bts } = await db.from('production_batch_tank').select('sort_order, tank:production_tank!production_batch_tank_tank_id_fkey(id, code, capacity, unit)').eq('batch_id', batchId).order('sort_order').limit(20)
+  const tanks = ((bts ?? []) as unknown as { tank: { id: string; code: string; capacity: number; unit: string } | null }[]).flatMap(x => (x.tank ? [x.tank] : []))
   const [{ data: scans }, { data: mv }] = await Promise.all([
-    db.from('batch_pour_scan').select('pallet_no, scanned_by_name, created_at').eq('batch_id', b.id).eq('label_ver', b.label_ver).order('pallet_no').limit(100),
+    db.from('batch_pour_scan').select('pallet_no, tank_id, scanned_by_name, created_at').eq('batch_id', b.id).eq('label_ver', b.label_ver).order('pallet_no').limit(100),
     db.from('tank_movement').select('qty').eq('batch_id', b.id).eq('kind', 'FILL').limit(500),
   ])
-  return { batch: b, scans: scans ?? [], gate: gate ?? null, filled: round3((mv ?? []).reduce((s, x) => s + Number(x.qty), 0)) }
+  return { batch: { ...b, tanks }, scans: scans ?? [], gate: gate ?? null, filled: round3((mv ?? []).reduce((s, x) => s + Number(x.qty), 0)) }
 }
 export async function pourStatus(req: Request, res: Response) {
   try {
@@ -1934,11 +2013,46 @@ export async function tanksForRun(req: Request, res: Response) {
     if (!(await inScope(req, warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
     const { data: kids } = await db.from('Warehouse').select('id').eq('parent_warehouse_id', warehouse_id).limit(300)
     const whs = [warehouse_id, ...(kids ?? []).map(k => k.id)]
-    const { data, error } = await db.from('production_tank').select('id, code, name, unit, capacity, warehouse_id, warehouse:Warehouse!production_tank_warehouse_id_fkey(name)')
+    const { data, error } = await db.from('production_tank').select('id, code, name, unit, capacity, tank_type, warehouse_id, warehouse:Warehouse!production_tank_warehouse_id_fkey(name)')
       .in('warehouse_id', whs).eq('is_active', true).order('code').limit(500)
     if (error) return fail(res, error)
-    return ok(res, data ?? [])
+    // 29/11 QUY TRÌNH BỒN: Sổ đóng gói chỉ thấy bồn ở CHẶNG CUỐI (bồn trộn / đệm / bồn Dịch không hiện)
+    const bad = await tanksNotDrawable((data ?? []).map(t => ({ id: t.id, tank_type: t.tank_type })))
+    return ok(res, (data ?? []).filter(t => !bad.has(t.id)))
   } catch (e) { return failAny(res, e) }
+}
+
+/** 29/11 QUY TRÌNH BỒN — bồn KHÔNG rút cho máy rót được: đang chứa lô của mẻ có quy trình mà chưa ở chặng cuối; hoặc bồn TRỐNG mang loại bồn
+ *  không phải loại của chặng cuối nào (khi đã có quy trình). Bồn chưa khai loại / chưa có quy trình nào: như trước. Hàm rút (mes_tank_take) kiểm lại lúc ghi. */
+async function tanksNotDrawable(tanks: { id: string; tank_type: string | null }[]): Promise<Set<string>> {
+  const bad = new Set<string>()
+  if (!tanks.length) return bad
+  const ids = tanks.map(t => t.id)
+  const lots: { tank_id: string; node_id: string | null; batch: { route_graph: unknown } | null }[] = []
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data, error } = await db.from('tank_lot').select('tank_id, node_id, batch:production_batch!tank_lot_batch_id_fkey(route_graph)')
+      .in('tank_id', ids.slice(i, i + 300)).eq('status', 'ACTIVE').gt('qty_remaining', 0).limit(1000)
+    if (error) throw error
+    lots.push(...((data ?? []) as unknown as typeof lots))
+  }
+  const { data: routes, error: rErr } = await db.from('production_route').select('graph').eq('is_active', true).limit(500)
+  if (rErr) throw rErr
+  const finalTypes = new Set<string>(), finalPinned = new Set<string>()
+  for (const r of routes ?? []) {
+    const g = parseRouteGraph(r.graph)
+    for (const n of g?.nodes ?? []) if (n.kind === 'tank' && g && routeIsFinal(g, n.id)) { if (n.type) finalTypes.add(n.type); n.tank_ids.forEach(x => finalPinned.add(x)) }
+  }
+  const filled = new Set(lots.map(l => l.tank_id))
+  for (const l of lots) { const g = parseRouteGraph(l.batch?.route_graph); if (g && !routeIsFinal(g, l.node_id)) bad.add(l.tank_id) }
+  if ((routes ?? []).length) for (const t of tanks)
+    if (!filled.has(t.id) && t.tank_type && !finalTypes.has(t.tank_type) && !finalPinned.has(t.id)) bad.add(t.id)
+  return bad
+}
+async function tankTypeError(code: string | null | undefined): Promise<string | null> {
+  if (!code) return null
+  const { data, error } = await db.from('production_tank_type').select('code, is_active').eq('code', code).maybeSingle()
+  if (error) throw error
+  return !data ? 'Loại bồn không có trong danh mục' : !data.is_active ? 'Loại bồn đã ngừng dùng' : null
 }
 
 /** Bồn `tankId` có được gắn vào trang sổ của kho `runWh` không (cùng kho hoặc kho phụ trực thuộc). Trả lỗi hoặc null. */
@@ -1946,6 +2060,9 @@ export async function tankForRunError(tankId: string, runWh: string): Promise<st
   const t = await loadTank(tankId)
   if (!t) return 'Không tìm thấy bồn'
   if (!t.is_active) return `Bồn ${t.code} đang ngừng dùng`
+  const { data: tt } = await db.from('production_tank').select('tank_type').eq('id', t.id).maybeSingle()
+  if ((await tanksNotDrawable([{ id: t.id, tank_type: tt?.tank_type ?? null }])).has(t.id))
+    return `Bồn ${t.code} không ở chặng cuối của quy trình bồn — máy rót chỉ rút từ bồn chặng cuối`
   if (t.warehouse_id === runWh) return null
   const { data: w } = await db.from('Warehouse').select('parent_warehouse_id').eq('id', t.warehouse_id).maybeSingle()
   return w?.parent_warehouse_id === runWh ? null : `Bồn ${t.code} không thuộc kho này hay kho chế biến trực thuộc`

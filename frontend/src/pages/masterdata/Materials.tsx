@@ -38,6 +38,8 @@ import { useWhTypeMetaMap } from '@/hooks/useWhTypeMeta'
 import { needsShelfLife, needsPalletPerEa, whTypeBadgeCls, type WhTypeMetaMap } from '@/utils/cargoCategory'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { can, type ModulePermissions } from '@/config/permissions'
+import { BtpRoutePicker } from '@/components/wms/production/BtpRouteSettings'
+import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes } from '@/api/productionHooks'
 import type { Material, WarehousePalletOverride, SupplierShelfLifeOverride } from '@/types'
 import { unitLabel, measureUnitCodes, qtyPackHint } from '@/utils/qtyUnits'
 import { palletQtyOnUnitChange } from '@/utils/palletCalc'
@@ -153,6 +155,12 @@ export default function Materials() {
   const [noQr,             setNoQr]             = useState(false)
   const [nonStock,         setNonStock]         = useState(false)   // mã phi hàng hóa (chiết khấu/dịch vụ) — chỉ cần Mã+Tên, loại khỏi mọi tác vụ kho
   const [palletCarrier,    setPalletCarrier]    = useState(false)
+  // 29/11 QUY TRÌNH BỒN của mã bán thành phẩm (user: "khi setup thông tin mã hàng BTP ⇒ sẽ yêu cầu khai quy trình bồn của nó"):
+  // mã MỚI bật cờ BTP phải chọn quy trình (một mặc định) hoặc khai là MÃ DỊCH kèm theo của mã khác (đi theo quy trình của mã đó).
+  const [btpMode, setBtpMode] = useState<'routes' | 'dich'>('routes')
+  const [btpCompanion, setBtpCompanion] = useState<string | null>(null)
+  const [btpPicked, setBtpPicked] = useState<string[]>([])
+  const [btpDef, setBtpDef] = useState('')
   const [semiFinished,     setSemiFinished]     = useState(false)   // BÁN THÀNH PHẨM — dịch trộn vào bồn; Sản xuất chỉ nhận mã này (C117)
   // Màu vẽ pallet trên sơ đồ xếp xe — mỗi DẠNG pallet 1 màu (user 26/08); rỗng = mặc định xanh Loscam
   const [palletColor,      setPalletColor]      = useState('')   // mã là PALLET mang hàng (Loscam) — loại khỏi đếm Pallet chuyến xuất (tránh double)
@@ -243,6 +251,12 @@ export default function Materials() {
   const createMaterial = useCreateMaterial()
   const uploadMaterials = useUploadMaterialsExcel()
   const updateMaterial = useUpdateMaterial()
+  // quy trình bồn của mã bán thành phẩm (29/11) — chỉ tải khi người dùng xem được Sản xuất; ghi cần quyền Cài đặt MES
+  const canMesView = can(perms, 'production', 'view')
+  const canMesConfig = can(perms, 'production', 'configure')
+  const { data: btpRows = [] } = useBtpRouteList(canMesView)
+  const { data: btpRouteList = [] } = useTankRoutes(canMesView)
+  const saveBtp = useSaveBtpRoutes()
   const deleteMaterial = useDeleteMaterial()
 
   // "Trùng Tên hàng" do SERVER gắn (chỉ đúng khi soi TOÀN bảng — không suy được từ 200 dòng đang xem)
@@ -344,6 +358,7 @@ export default function Materials() {
     setNonStock(false)
     setPalletCarrier(false)
     setSemiFinished(false)
+    setBtpMode('routes'); setBtpCompanion(null); setBtpPicked([]); setBtpDef('')
     setPalletColor('')
     setStackOnTop(false)
     setFormError('')
@@ -392,6 +407,11 @@ export default function Materials() {
     setNonStock(mat.is_non_stock ?? false)
     setPalletCarrier(mat.is_pallet_carrier ?? false)
     setSemiFinished(mat.is_semi_finished ?? false)
+    {
+      const row = btpRows.find(r => r.material_id === mat.id)
+      setBtpMode(row?.companion_of.length ? 'dich' : 'routes'); setBtpCompanion(row?.companion?.id ?? null)
+      setBtpPicked(row?.routes.map(r => r.route_id) ?? []); setBtpDef(row?.routes.find(r => r.is_default)?.route_id ?? '')
+    }
     setPalletColor(mat.pallet_color ?? '')
     setStackOnTop(mat.stack_on_top ?? false)
     setFormError('')
@@ -401,6 +421,12 @@ export default function Materials() {
   async function handleSave() {
     const err = validate()
     if (err) { setFormError(err); return }
+    // mã MỚI thành bán thành phẩm ⇒ bắt khai quy trình bồn (mã đã là BTP từ trước sửa việc khác thì không chặn)
+    const btpOn = semiFinished && !nonStock && !palletCarrier
+    const btpNew = btpOn && !(dialogMode === 'edit' && editing?.is_semi_finished)
+    if (btpNew && canMesConfig && btpMode === 'routes' && (!btpPicked.length || !btpDef)) {
+      setFormError('Mã bán thành phẩm phải khai quy trình bồn: chọn ít nhất một quy trình và quy trình mặc định — hoặc chọn "Mã dịch kèm theo của mã khác"'); return
+    }
     setFormError('')
     try {
       const palletOverrides: WarehousePalletOverride[] = overrides
@@ -442,10 +468,22 @@ export default function Materials() {
         warehouse_pallet_overrides:    palletOverrides,
         supplier_shelf_life_overrides: supplierHsdOverrides,
       }
+      let savedId = editing?.id ?? ''
       if (dialogMode === 'add') {
-        await createMaterial.mutateAsync({ material_code: form.material_code.trim().toUpperCase(), ...payload })
+        const made = await createMaterial.mutateAsync({ material_code: form.material_code.trim().toUpperCase(), ...payload }) as { id?: string } | null
+        savedId = made?.id ?? ''
       } else if (editing) {
         await updateMaterial.mutateAsync({ id: editing.id, ...payload, is_active: editActive })
+      }
+      // quy trình bồn của mã BTP — lưu SAU khi mã đã có (lỗi ở bước này: mã vẫn lưu, báo rõ để gán lại ở Cài đặt MES)
+      const cur = btpRows.find(r => r.material_id === savedId)
+      const changed = !cur || (cur.companion?.id ?? null) !== btpCompanion || cur.routes.map(r => `${r.route_id}${r.is_default ? '*' : ''}`).sort().join() !== btpPicked.map(id => `${id}${id === btpDef ? '*' : ''}`).sort().join()
+      if (btpOn && canMesConfig && btpMode === 'routes' && savedId && btpPicked.length && changed) {
+        try { await saveBtp.mutateAsync({ materialId: savedId, companion_material_id: btpCompanion, routes: btpPicked.map(id => ({ route_id: id, is_default: id === btpDef })) }) }
+        catch (e: unknown) {
+          const m = (e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
+          toast({ title: 'Đã lưu mã hàng nhưng CHƯA gán được quy trình bồn', description: `${m ?? 'Lỗi không xác định'} — gán lại ở Cài đặt MES → Quy trình theo mã.`, variant: 'destructive' })
+        }
       }
       setDialogMode(null)
     } catch (e: unknown) {
@@ -1096,6 +1134,22 @@ export default function Materials() {
                 <span className="block text-[11px] text-violet-700 leading-snug">Dịch trộn từ nhiều nguyên liệu theo định mức, chờ chiết rót (vd Dịch sữa chua uống dâu). Chỉ mã này mới chọn được khi Mở mẻ, khai Định mức, Hạn lưu bồn. Base Unit phải là L hoặc KG.</span>
               </span>
             </label>
+            )}
+            {/* 29/11 QUY TRÌNH BỒN của mã bán thành phẩm — bật cờ là khai luôn (người không có quyền Cài đặt MES: xem, không sửa) */}
+            {semiFinished && !nonStock && !palletCarrier && (
+              <div className="rounded-md border border-violet-200 px-2.5 py-2 space-y-2" data-testid="material-btp-routes">
+                <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs font-medium" role="radiogroup" aria-label="Loại mã bán thành phẩm">
+                  {([['routes', 'Mã có quy trình bồn riêng'], ['dich', 'Mã dịch kèm theo của mã khác']] as const).map(([k, label], i) => (
+                    <button key={k} type="button" role="radio" aria-checked={btpMode === k} disabled={!canMesConfig} onClick={() => setBtpMode(k)}
+                      className={`flex-1 min-h-9 sm:min-h-7 px-2 py-1 ${i > 0 ? 'border-l border-slate-200 ' : ''}${btpMode === k ? 'bg-violet-600 text-white' : 'text-slate-600 hover:bg-slate-50'} disabled:opacity-60`}>{label}</button>
+                  ))}
+                </div>
+                {btpMode === 'dich'
+                  ? <p className="text-[11px] text-slate-600">Mã dịch không có quy trình riêng: khai nó là <b>mã dịch kèm theo</b> ở mã bán thành phẩm chính — mỗi mẻ của mã chính sẽ có thêm phiếu Dịch theo công thức của mã này.</p>
+                  : <BtpRoutePicker row={{ material_id: editing?.id, base_unit: form.base_unit.trim().toUpperCase() || null }} all={btpRows} routes={btpRouteList} disabled={!canMesConfig}
+                      companion={btpCompanion} onCompanion={setBtpCompanion} picked={btpPicked} onPicked={setBtpPicked} def={btpDef} onDef={setBtpDef} />}
+                {!canMesConfig && <p className="text-[11px] text-amber-700">Bạn không có quyền Cài đặt MES — nhờ người có quyền gán quy trình bồn cho mã này (Cài đặt MES → Quy trình theo mã).</p>}
+              </div>
             )}
 
             {/* Mã hàng */}

@@ -126,8 +126,13 @@ const TABLE_QUERY_MAP: Record<string, string[][]> = {
   batch_consumption:        [['prod-batches'], ['prod-batch'], ['prod-stock'], ['prod-genealogy'], ['pallet-ledger'], ['prod-shift-report'], ['prod-tanks'], ['prod-cycle'], ['prod-consumption-raw'], ['prod-dash'], ['prod-dash-detail']],
   // NVL hết hạn chờ QA duyệt (17/11) — trang mẻ (mục chờ duyệt) + form cấp ("Lấy ở đâu" nằm dưới prod-stock) đổi ngay khi QA bấm
   mes_expiry_approval:      [['prod-batch'], ['prod-stock'], ['prod-consumption-raw']],
-  production_tank:          [['prod-tanks'], ['prod-tanks-for-run']],
-  tank_lot:                 [['prod-tanks'], ['prod-batch'], ['prod-batches']],
+  production_tank:          [['prod-tanks'], ['prod-tanks-for-run'], ['prod-tank-types']],
+  // 29/11 loại bồn · quy trình bồn · mã BTP ⇄ quy trình · các bồn của mẻ
+  production_tank_type:     [['prod-tank-types'], ['prod-tanks']],
+  production_route:         [['prod-routes'], ['prod-btp-routes'], ['prod-tanks-for-run']],
+  production_material_route: [['prod-btp-routes'], ['prod-routes']],
+  production_batch_tank:    [['prod-batch'], ['prod-batches'], ['prod-tanks']],
+  tank_lot:                 [['prod-tanks'], ['prod-batch'], ['prod-batches'], ['prod-tanks-for-run']],
   batch_requirement:        [['prod-batch'], ['prod-tanks'], ['prod-cycle'], ['prod-dash'], ['prod-dash-detail']],
   batch_process_log:        [['prod-batch'], ['prod-tanks'], ['prod-cycle'], ['prod-batches']],   // ghi đủ ô bắt buộc ⇒ bước của mẻ đổi (F1b 25/11)
   batch_pour_scan:          [['prod-batch'], ['prod-batches'], ['prod-tanks'], ['prod-cycle']],

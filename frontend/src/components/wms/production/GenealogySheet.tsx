@@ -14,7 +14,7 @@ import { useCanSeePath } from '@/hooks/useCanSeePath'
 import { useGenealogy, BATCH_QA_VI, type GenealogyBatch } from '@/api/productionHooks'
 import { normalizeQR } from '@/utils/qr'
 import { unitCode } from '@/utils/unitCode'
-import { formatDate } from '@/utils/formatters'
+import { formatDate, formatDateTime } from '@/utils/formatters'
 
 type Kind = 'FG_PALLET' | 'RM_PALLET' | 'BATCH'
 const KIND_LABEL: Record<Kind, string> = { FG_PALLET: 'Tem thành phẩm', RM_PALLET: 'Tem nguyên liệu', BATCH: 'Mã lô bán thành phẩm' }
@@ -75,6 +75,7 @@ function BatchCard({ b, highlight, onTraceFg }: { b: GenealogyBatch; highlight?:
         {canSeePath('/wms/production')
           ? <button type="button" className="font-mono font-semibold text-blue-700 hover:underline" onClick={() => navigate(`/wms/production/${b.id}`)}>{b.batch_code}</button>
           : <span className="font-mono font-semibold">{b.batch_code}</span>}
+        {b.part === 'DICH' && <span className="rounded bg-amber-600 px-1 text-[9px] font-bold leading-4 text-white">Phiếu Dịch</span>}
         <span><span className="font-mono">{b.material_code}</span> {b.material_name ?? ''}</span>
         <span className="text-slate-500">· SX {formatDate(b.prod_date)}{b.machine_code ? ` · máy ${b.machine_code}` : ''} · {b.warehouse_name}</span>
         <StatusBadge tone={b.qa_status === 'RELEASED' ? 'green' : b.qa_status === 'REJECTED' ? 'red' : 'amber'}>{BATCH_QA_VI[b.qa_status]}</StatusBadge>
@@ -105,6 +106,21 @@ function BatchCard({ b, highlight, onTraceFg }: { b: GenealogyBatch; highlight?:
           </div>
         </div>
         <div>
+          {!!b.tank_path?.length && (
+            <div className="mb-2" data-testid="gen-tank-path">
+              <p className="font-semibold text-slate-600 mb-0.5">Đường đi qua bồn{b.route_name ? ` — ${b.route_name}` : ''}</p>
+              <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+                {b.tank_path.map((p, i) => (
+                  <span key={i} className="inline-flex items-center gap-1">
+                    {i > 0 && <span className="text-slate-400">{p.machine_code ? <span className="rounded border border-sky-300 bg-sky-50 px-1 font-mono text-[10px] font-semibold text-sky-800">{p.machine_code}</span> : null} →</span>}
+                    <span className={`rounded-md border px-1.5 py-0.5 ${p.off_route ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-white'}`} title={`${p.kind === 'FILL' ? 'Nạp từ mẻ' : `Chuyển từ ${p.from_tank_code ?? ''}`} · ${formatDateTime(p.at)}${p.off_route ? ' · ngoài quy trình' : ''}`}>
+                      <span className="font-mono font-semibold">{p.tank_code}</span>{p.step ? <span className="text-slate-500"> {p.step}</span> : null} <span className="tabular-nums text-slate-500">{Number(p.qty).toLocaleString('vi-VN', { maximumFractionDigits: 3 })}</span>
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="font-semibold text-slate-600 mb-0.5">Đã đóng gói ({b.runs.length} trang sổ · {fgCount} tem thành phẩm)</p>
           {!b.runs.length && <p className="text-slate-400">Chưa trang Sổ đóng gói nào khai rút bán thành phẩm của mẻ này.</p>}
           {b.runs.map(r => (

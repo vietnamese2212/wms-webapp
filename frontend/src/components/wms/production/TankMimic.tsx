@@ -66,6 +66,13 @@ export function TankMimic({ tank, onOpenBatch, menu, footer }: {
         <span className={`text-[10px] font-semibold ${tone.text}`}>{tank.is_active ? label : 'Ngừng dùng'}</span>
         <span className="ml-auto shrink-0">{menu}</span>
       </div>
+      {/* 29/11 loại bồn + chặng của quy trình bồn mà dịch đang đứng */}
+      {(tank.tank_type_name || !!tank.steps?.length) && (
+        <p className="text-[11px] text-slate-600 [overflow-wrap:anywhere]" data-testid="tank-step">
+          {tank.tank_type_name && <span className="rounded bg-slate-100 px-1 py-0.5 font-semibold text-slate-700">{tank.tank_type_name}</span>}
+          {!!tank.steps?.length && <> chặng <b>{tank.steps.join(', ')}</b>{tank.can_draw ? <span className="text-emerald-700"> · chặng cuối, rót được</span> : <span className="text-slate-500"> · còn chặng kế</span>}</>}
+        </p>
+      )}
       <div className="flex items-stretch gap-2 min-w-0">
         <svg viewBox="0 0 120 150" className="w-[104px] h-[130px] shrink-0" role="img"
           aria-label={`Bồn ${tank.code}: ${nf(Number(tank.content))} / ${nf(cap)} ${tank.unit} (${pct}%)`}>

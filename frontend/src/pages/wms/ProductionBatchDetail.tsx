@@ -33,6 +33,7 @@ import { formProgress, formsOfBatch } from '@/config/processForms'
 import { FlowStrip, BatchLabelSheet, PourSheet, type FlowStep } from '@/components/wms/production/BatchFlow'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { BatchFillSheet, nfQty } from '@/components/wms/production/TankSheets'
+import { PART_VI } from '@/api/productionHooks'
 import { MobileNumHead, MobileNumRow, type NumCol } from '@/components/wms/production/MobileNumGrid'
 import { MesQty } from '@/components/wms/production/MesQty'
 import { BatchOverviewSheet } from '@/components/wms/production/BatchOverviewSheet'
@@ -78,8 +79,8 @@ const RM_COLS: RtColDef[] = [
   { id: 'at', label: 'Lúc', w: 120 }, { id: 'by', label: 'Người rút', w: 130 }, { id: 'act', label: '', w: 60, stickyRight: true },
 ]
 const LOT_COLS: RtColDef[] = [
-  { id: 'tank', label: 'Bồn', w: 90 }, { id: 'in', label: 'Đã nạp', w: 100, align: 'right' }, { id: 'rem', label: 'Còn trong bồn', w: 110, align: 'right' },
-  { id: 'filled', label: 'Nạp lúc', w: 120 }, { id: 'exp', label: 'Hạn lưu bồn', w: 120 }, { id: 'st', label: 'Trạng thái', w: 90 },
+  { id: 'tank', label: 'Bồn', w: 90 }, { id: 'step', label: 'Chặng', w: 130 }, { id: 'in', label: 'Đã vào', w: 100, align: 'right' }, { id: 'rem', label: 'Còn trong bồn', w: 110, align: 'right' },
+  { id: 'filled', label: 'Nạp lúc', w: 120 }, { id: 'exp', label: 'Hạn lưu bồn', w: 120 }, { id: 'qa', label: 'QA ở bồn', w: 90 }, { id: 'st', label: 'Trạng thái', w: 90 },
 ]
 const MOVE_COLS: RtColDef[] = [
   { id: 'at', label: 'Lúc', w: 120 }, { id: 'kind', label: 'Việc', w: 110 }, { id: 'tank', label: 'Bồn', w: 80 },
@@ -308,7 +309,7 @@ function ProductionBatchDetail() {
   if (open && !!b.tank_id && P('print_label') && (!strict || nn || !!b.qa_ok_at))
     actions.push({ key: 'label', icon: Printer, label: labelsOk ? 'In lại tem' : 'In tem pallet', tip: 'In tem pallet của mẻ (QR 1/n … n/n) để dán lên pallet nguyên liệu đã cấp', ...opsOf('label'), onClick: () => setLabelOpen(true) })
   if (open && labelsOk && !hasFill && (P('pour') || P('tank_ops')))
-    actions.push({ key: 'pour', icon: ArrowDownToLine, label: 'Check trước khi đổ bồn', tip: `Đứng ở bồn ${b.tank?.code ?? ''}, quét từng tem pallet của mẻ — đúng mẻ, đúng bồn mới đổ`, ...opsOf('pour'), onClick: () => setPourOpen(true) })
+    actions.push({ key: 'pour', icon: ArrowDownToLine, label: 'Check trước khi đổ bồn', tip: `Đứng ở bồn ${(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '')}, quét từng tem pallet của ${b.part === 'DICH' ? 'phiếu Dịch' : 'mẻ'} — đúng mẻ, đúng bồn mới đổ`, ...opsOf('pour'), onClick: () => setPourOpen(true) })
   // Nạp BTP vào bồn: cổng của mẻ chưa cho nạp (mes_batch_gate.fill_blockers — chỉ có ở luồng chặt) ⇒ nút KHOÁ kèm lý do và KHÔNG chiếm
   // chỗ ngoài ⋮ (điện thoại xem lý do ở dòng menu; máy tính rê chuột) — tới bước thì ra ngoài như bước khác
   const fillBlock = g?.fill_blockers ?? []
@@ -317,7 +318,7 @@ function ProductionBatchDetail() {
       ...(fillBlock.length ? {} : opsOf('fill')), disabled: fillBlock.length > 0, onClick: () => setFillOpen(true) })
   // QA kết luận ở Bồn — nút chỉ cho người có quyền QA bồn (qa_release); người khác thấy bước "QA bồn · chờ" trên dải
   if (strict && curKey === 'tankqa' && canSeeTanks && P('qa_release'))
-    actions.push({ key: 'tankqa', icon: ShieldCheck, label: `Tới bồn ${b.tank?.code ?? ''}`, tip: 'QA kết luận đạt / không đạt ở trang Bồn (áp cho mọi mẻ đang trong bồn)', ops: true, primary: true, onClick: () => navigate('/wms/production/tanks') })
+    actions.push({ key: 'tankqa', icon: ShieldCheck, label: `Tới bồn ${(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '')}`, tip: 'QA kết luận đạt / không đạt ở trang Bồn (áp cho mọi mẻ đang trong bồn)', ops: true, primary: true, onClick: () => navigate('/wms/production/tanks') })
   // ĐÓNG PHIẾU — bước cuối (26/11): sau QA bồn, QA mở phiếu chưa đóng (ưu tiên phiếu còn ô bắt buộc) rồi bấm "Đóng phiếu" trong phiếu
   if (closeForm && P('qa_release')) {
     const short = processForms.find(d => d.code === closeForm)?.short ?? closeForm
@@ -366,6 +367,18 @@ function ProductionBatchDetail() {
             </div>
             <ActionCluster mobileInline mobilePrimaryOnly items={actions} />
           </div>
+          {/* 29/11: một mẻ tối đa 2 PHIẾU (Base · Dịch) — duyệt, cấp NVL, tem, nạp bồn riêng từng phiếu; bấm để sang phiếu còn lại */}
+          {!!b.siblings?.length && (
+            <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs font-medium w-fit max-w-full" role="tablist" aria-label="Phiếu của mẻ" data-testid="batch-parts">
+              {[{ id: b.id, part: b.part ?? 'BASE', code: b.material?.material_code ?? '', status: b.status }, ...b.siblings.map(s => ({ id: s.id, part: s.part, code: s.material?.material_code ?? '', status: s.status }))]
+                .sort((x, y) => (x.part === 'BASE' ? -1 : 1) - (y.part === 'BASE' ? -1 : 1)).map((s, i) => (
+                  <button key={s.id} type="button" role="tab" aria-selected={s.id === b.id} onClick={() => { if (s.id !== b.id) navigate(`/wms/production/${s.id}`) }}
+                    className={`h-9 sm:h-7 px-3 whitespace-nowrap ${i > 0 ? 'border-l border-slate-200 ' : ''}${s.id === b.id ? (s.part === 'DICH' ? 'bg-amber-600 text-white' : 'bg-sky-600 text-white') : 'text-slate-600 hover:bg-slate-50'} ${s.status === 'CANCELLED' ? 'line-through' : ''}`}>
+                    Phiếu {PART_VI[s.part]} <span className="font-mono font-normal opacity-80">{s.code}</span>
+                  </button>
+                ))}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 sm:gap-x-4 text-xs text-slate-600">
             <span><span className="text-slate-400 text-[10px]">Bán thành phẩm:</span> <span className="font-mono font-semibold">{b.material?.material_code}</span> {b.material?.short_name ?? ''}</span>
             {b.recipe && <span><span className="text-slate-400 text-[10px]">Công thức:</span> <span className="font-semibold">{b.recipe.name}</span></span>}
@@ -373,8 +386,9 @@ function ProductionBatchDetail() {
             <span><span className="text-slate-400 text-[10px]">Kho:</span> {b.warehouse?.name ?? '—'}</span>
             <span><span className="text-slate-400 text-[10px]">Chu kỳ · Mẻ:</span> <span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span></span>
             <span><span className="text-slate-400 text-[10px]">Bồn:</span> {canEditTank
-              ? <button type="button" className="font-mono font-semibold text-blue-700 underline decoration-dotted underline-offset-2" title="Đổi bồn (mã lô đổi theo)" onClick={() => setEditOpen(true)}>{b.tank?.code ?? 'chọn bồn'}</button>
-              : <span className="font-mono font-semibold">{b.tank?.code ?? '—'}</span>}</span>
+              ? <button type="button" className="font-mono font-semibold text-blue-700 underline decoration-dotted underline-offset-2" title="Đổi bồn (đổi bồn đầu thì mã lô đổi theo)" onClick={() => setEditOpen(true)}>{(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '') || 'chọn bồn'}</button>
+              : <span className="font-mono font-semibold">{(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '') || '—'}</span>}{(b.tanks?.length ?? 0) > 1 && <span className="text-slate-400 text-[10px]"> · chia đều</span>}</span>
+            {b.route_name && <span data-testid="batch-route-name"><span className="text-slate-400 text-[10px]">Quy trình bồn:</span> <span className="font-semibold">{b.route_name}</span></span>}
             {(b.machine_code || b.shift) && <span><span className="text-slate-400 text-[10px]">Máy · Ca:</span> {[b.machine_code, b.shift].filter(Boolean).join(' · ')}</span>}
             {b.material?.tank_hold_hours && <span><span className="text-slate-400 text-[10px]">Hạn lưu bồn:</span> {b.material.tank_hold_hours} giờ</span>}
             <span className="hidden sm:inline"><span className="text-slate-400 text-[10px]">{nn ? 'QA lập:' : 'Mở:'}</span> {b.opened_by_name ?? '—'} · {formatDateTime(b.created_at)}</span>
@@ -691,9 +705,9 @@ function ProductionBatchDetail() {
           <div className="px-3 py-1.5 sm:px-4 sm:py-2 bg-slate-100 border-y border-slate-200 flex items-center gap-1.5 mt-3">
             <span className="h-3.5 w-1 rounded-full bg-sky-500" />
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Ra bồn</h2>
-            <span className="text-[11px] text-slate-400">{b.lots.length} lần vào bồn</span>
+            <span className="text-[11px] text-slate-400">{b.lots.length} lần vào bồn{b.route_steps?.length ? ` · đường đi: ${b.route_steps.join(' → ')} → Rót` : ''}</span>
           </div>
-          <ResizableTable storageKey="production_batch_lot_cols_v1" cols={LOT_COLS}>
+          <ResizableTable storageKey="production_batch_lot_cols_v2" cols={LOT_COLS}>
             <TableBody>
               {!b.lots.length && <TableEmptyRow colSpan={LOT_COLS.length}>Chưa nạp bồn nào.</TableEmptyRow>}
               {b.lots.map(l => {
@@ -701,10 +715,12 @@ function ProductionBatchDetail() {
                 return (
                   <TableRow key={l.id} className={l.status === 'EMPTY' ? rowText('full') : ''}>
                     <TableCell className={`${TD} sticky left-0 z-10 bg-white font-mono font-semibold`}>{l.tank?.code ?? '—'}</TableCell>
+                    <TableCell className={`${TD} truncate`} title={l.step ?? undefined}>{l.step ? <>{l.step}{l.final && l.status === 'ACTIVE' ? <span className="text-emerald-700"> · chặng cuối</span> : null}</> : <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={NUM}>{nfQty(l.qty_in)} <span className="text-slate-400 font-normal">{l.tank?.unit}</span></TableCell>
                     <TableCell className={NUM}>{nfQty(l.qty_remaining)} <span className="text-slate-400 font-normal">{l.tank?.unit}</span></TableCell>
                     <TableCell className={`${TD} tabular-nums`}>{formatDateTime(l.filled_at)}</TableCell>
                     <TableCell className={`${TD} tabular-nums ${expired ? 'text-red-600 font-semibold' : ''}`}>{l.expires_at ? formatDateTime(l.expires_at) : <span className="text-slate-300">không giới hạn</span>}</TableCell>
+                    <TableCell className={TD}>{l.status !== 'ACTIVE' || !l.qa_status ? <span className="text-slate-300">—</span> : l.qa_status === 'RELEASED' ? <StatusBadge tone="green">Đạt</StatusBadge> : l.qa_status === 'REJECTED' ? <StatusBadge tone="red">Không đạt</StatusBadge> : <StatusBadge tone="amber">Chờ QA</StatusBadge>}</TableCell>
                     <TableCell className={TD}>{l.status === 'ACTIVE' ? (expired ? <StatusBadge tone="red">Quá hạn lưu</StatusBadge> : <StatusBadge tone="green">Trong bồn</StatusBadge>) : <StatusBadge tone="slate">Đã hết</StatusBadge>}</TableCell>
                   </TableRow>
                 )
@@ -747,7 +763,7 @@ function ProductionBatchDetail() {
         canWrite={can(perms, 'production', 'process_log')} canConfirm={can(perms, 'production', 'qa_release')} canExport={can(perms, 'production', 'export')} />}
       <BatchFillSheet open={fillOpen} onClose={() => setFillOpen(false)} batchId={b.id} batchCode={b.batch_code} warehouseId={b.warehouse_id} unit={b.material?.base_unit ?? null}
         materialCode={b.material?.material_code ?? null} suggestQty={b.planned_qty != null ? Math.round((Number(b.planned_qty) - filled) * 1000) / 1000 : null}
-        fixedTankId={b.tank_id} blockers={g?.fill_blockers ?? []} />
+        fixedTankId={b.tank_id} fixedTankIds={b.tanks?.map(t => t.id)} blockers={g?.fill_blockers ?? []} />
       <BatchLabelSheet open={labelOpen} onClose={() => setLabelOpen(false)} batch={b} />
       <PourSheet open={pourOpen} onClose={() => setPourOpen(false)} warehouseId={b.warehouse_id} batchId={b.id} tankId={b.tank_id ?? ''}
         canScan={P('pour')} canFill={canFill} />

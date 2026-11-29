@@ -245,7 +245,7 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
             <div className="rounded-lg border border-slate-200 px-3 py-2 space-y-0.5">
               <p className="font-mono text-base font-bold text-slate-900" data-testid="pour-batch-code">{view.batch.batch_code}</p>
               <p className="text-slate-600 truncate"><span className="font-mono font-semibold">{view.batch.material?.material_code}</span> {view.batch.material?.short_name ?? ''}</p>
-              <p className="text-slate-500">Bồn <b className="font-mono text-slate-800">{view.batch.tank?.code}</b>{tank ? ` · đang chứa ${nf(tank.content)} / ${nf(tank.capacity)} ${tank.unit}` : ''}</p>
+              <p className="text-slate-500">{view.batch.part === 'DICH' ? 'Phiếu Dịch · bồn ' : 'Bồn '}<b className="font-mono text-slate-800">{(view.batch.tanks?.length ? view.batch.tanks.map(x => x.code).join(', ') : view.batch.tank?.code)}</b>{tank ? ` · bồn ${tank.code} đang chứa ${nf(tank.content)} / ${nf(tank.capacity)} ${tank.unit}` : ''}</p>
             </div>
             {!total ? <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800">QA chưa in tem pallet cho mẻ này — chưa đổ bồn được.</p> : (
               <div>
@@ -261,7 +261,7 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
             )}
             {okMsg && !err && <p className="text-green-700 font-semibold">{okMsg}</p>}
             {scanPrompt}
-            {all && <p className="rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-green-800 font-semibold">Đã quét đủ {total}/{total} pallet — đổ vào bồn {view.batch.tank?.code}.</p>}
+            {all && <p className="rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-green-800 font-semibold">Đã quét đủ {total}/{total} pallet — đổ vào bồn {(view.batch.tanks?.length ? view.batch.tanks.map(x => x.code).join(', ') : view.batch.tank?.code)}.</p>}
             {canFill && (all || view.filled > 0 || !view.gate?.flow_gate) && (
               <div className="border-t border-slate-200 pt-2.5">
                 {blockers.length > 0 ? (
@@ -274,6 +274,7 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
                     <Label className="text-xs">Lượng nạp ({u}) <span className="text-red-500">*</span></Label>
                     <Input value={qty} onChange={e => setQty(e.target.value)} inputMode="decimal" aria-label="Lượng nạp" className="h-9 sm:h-8 text-sm mt-0.5 w-40" />
                     <p className="text-[11px] text-slate-500 mt-0.5">Kế hoạch {nf(view.batch.planned_qty)} · đã nạp {nf(view.filled)}</p>
+                    {(view.batch.tanks?.length ?? 0) > 1 && <p className="text-[11px] text-sky-800 mt-0.5" data-testid="pour-split">Phiếu khai {view.batch.tanks!.length} bồn — số nhập là TỔNG, chia đều{qtyN ? `: mỗi bồn ${nf(qtyN / view.batch.tanks!.length)} ${u}` : ''}.</p>}
                   </div>
                 )}
               </div>
@@ -299,7 +300,7 @@ export function TankQaSheet({ open, onClose, tank }: { open: boolean; onClose: (
     try { await qa.mutateAsync({ tankId: tank!.id, qa_status: st, note: note.trim() || undefined }); onClose() } catch (e) { setErr(apiMsg(e)) }
   }
   return (
-    <FormSheet open={open} onClose={onClose} title={`QA bồn ${tank.code}`} description="Kết luận áp cho mọi mẻ đang có trong bồn. Nạp thêm mẻ mới thì bồn về chờ QA."
+    <FormSheet open={open} onClose={onClose} title={`QA bồn ${tank.code}`} description="Kết luận cho lượng dịch đang trong BỒN NÀY (mọi mẻ trong bồn). Phần của mẻ nằm ở bồn khác kết luận ở bồn đó."
       footer={<Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>}>
       <div className="space-y-3 text-xs">
         <div className="rounded-lg border border-slate-200 divide-y divide-slate-100">

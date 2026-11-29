@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-11-28T02:36:33.728Z · 130 bảng/view · 296 hàm · 0 enum
+// Sinh lúc 2026-11-29T14:34:47.815Z · 134 bảng/view · 307 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -1271,6 +1271,7 @@ export type Database = {
           is_semi_finished: boolean
           pack_unit: string | null
           pack_size: number | null
+          companion_material_id: string | null
         }
         Insert: {
           id: string
@@ -1316,6 +1317,7 @@ export type Database = {
           is_semi_finished?: boolean
           pack_unit?: string | null
           pack_size?: number | null
+          companion_material_id?: string | null
         }
         Update: {
           id?: string
@@ -1361,6 +1363,7 @@ export type Database = {
           is_semi_finished?: boolean
           pack_unit?: string | null
           pack_size?: number | null
+          companion_material_id?: string | null
         }
         Relationships: []
       }
@@ -5690,6 +5693,11 @@ export type Database = {
           cancelled_by: string | null
           cancelled_by_name: string | null
           no_norm: boolean
+          part: string
+          parent_batch_id: string | null
+          route_id: string | null
+          route_name: string | null
+          route_graph: Json | null
         }
         Insert: {
           id: string
@@ -5735,6 +5743,11 @@ export type Database = {
           cancelled_by?: string | null
           cancelled_by_name?: string | null
           no_norm?: boolean
+          part?: string
+          parent_batch_id?: string | null
+          route_id?: string | null
+          route_name?: string | null
+          route_graph?: Json | null
         }
         Update: {
           id?: string
@@ -5780,6 +5793,11 @@ export type Database = {
           cancelled_by?: string | null
           cancelled_by_name?: string | null
           no_norm?: boolean
+          part?: string
+          parent_batch_id?: string | null
+          route_id?: string | null
+          route_name?: string | null
+          route_graph?: Json | null
         }
         Relationships: []
       }
@@ -5921,6 +5939,54 @@ export type Database = {
         }
         Relationships: []
       }
+      production_batch_tank: {
+        Row: {
+          batch_id: string
+          tank_id: string
+          sort_order: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          batch_id: string
+          tank_id: string
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          batch_id?: string
+          tank_id?: string
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      production_material_route: {
+        Row: {
+          material_id: string
+          route_id: string
+          is_default: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          material_id: string
+          route_id: string
+          is_default?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          material_id?: string
+          route_id?: string
+          is_default?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       production_process_form: {
         Row: {
           code: string
@@ -6035,6 +6101,39 @@ export type Database = {
           created_at?: string
           updated_at?: string
           tol_pct?: number | null
+        }
+        Relationships: []
+      }
+      production_route: {
+        Row: {
+          id: string
+          name: string
+          graph: Json
+          note: string | null
+          is_active: boolean
+          updated_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          name: string
+          graph: Json
+          note?: string | null
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          graph?: Json
+          note?: string | null
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -6171,6 +6270,7 @@ export type Database = {
           updated_at: string
           map_x: number | null
           map_y: number | null
+          tank_type: string | null
         }
         Insert: {
           id: string
@@ -6187,6 +6287,7 @@ export type Database = {
           updated_at: string
           map_x?: number | null
           map_y?: number | null
+          tank_type?: string | null
         }
         Update: {
           id?: string
@@ -6203,6 +6304,37 @@ export type Database = {
           updated_at?: string
           map_x?: number | null
           map_y?: number | null
+          tank_type?: string | null
+        }
+        Relationships: []
+      }
+      production_tank_type: {
+        Row: {
+          code: string
+          name: string
+          sort_order: number
+          is_active: boolean
+          updated_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          name: string
+          sort_order?: number
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          name?: string
+          sort_order?: number
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -6471,6 +6603,9 @@ export type Database = {
           emptied_at: string | null
           created_at: string
           updated_at: string
+          node_id: string | null
+          material_id: string | null
+          qa_status: string
         }
         Insert: {
           id: string
@@ -6484,6 +6619,9 @@ export type Database = {
           emptied_at?: string | null
           created_at?: string
           updated_at: string
+          node_id?: string | null
+          material_id?: string | null
+          qa_status?: string
         }
         Update: {
           id?: string
@@ -6497,6 +6635,9 @@ export type Database = {
           emptied_at?: string | null
           created_at?: string
           updated_at?: string
+          node_id?: string | null
+          material_id?: string | null
+          qa_status?: string
         }
         Relationships: []
       }
@@ -6516,6 +6657,8 @@ export type Database = {
           created_by_name: string | null
           created_at: string
           updated_at: string
+          machine_code: string | null
+          off_route: boolean
         }
         Insert: {
           id: string
@@ -6532,6 +6675,8 @@ export type Database = {
           created_by_name?: string | null
           created_at?: string
           updated_at: string
+          machine_code?: string | null
+          off_route?: boolean
         }
         Update: {
           id?: string
@@ -6548,6 +6693,8 @@ export type Database = {
           created_by_name?: string | null
           created_at?: string
           updated_at?: string
+          machine_code?: string | null
+          off_route?: boolean
         }
         Relationships: []
       }
@@ -7802,6 +7949,14 @@ export type Database = {
         Args: { p_ids: unknown | null }
         Returns: Json
       }
+      mes_batch_tanks: {
+        Args: { p_batch: string | null }
+        Returns: unknown
+      }
+      mes_batch_tanks_check: {
+        Args: { p_tanks: unknown | null; p_wh: string | null; p_material: string | null; p_planned: number | null; p_exclude: string | null; p_graph: Json | null; p_part: string | null; p_route_name: string | null }
+        Returns: undefined
+      }
       mes_batch_update: {
         Args: { p: Json | null }
         Returns: Json
@@ -7914,6 +8069,10 @@ export type Database = {
         Args: { p_material: string | null; p_date: string | null; p_lot: string | null }
         Returns: string
       }
+      mes_material_routes_save: {
+        Args: { p: Json | null }
+        Returns: Json
+      }
       mes_next_batch_no: {
         Args: { p_wh: string | null; p_cycle: string | null; p_tank: string | null }
         Returns: number
@@ -7945,6 +8104,34 @@ export type Database = {
       mes_req_state: {
         Args: { p_req: number | null; p_iss: number | null; p_tol: number | null; p_closed: boolean | null }
         Returns: string
+      }
+      mes_route_any: {
+        Args: { p_graph: Json | null; p_tank: string | null }
+        Returns: string
+      }
+      mes_route_final: {
+        Args: { p_graph: Json | null; p_node: string | null }
+        Returns: boolean
+      }
+      mes_route_has_dich: {
+        Args: { p_graph: Json | null }
+        Returns: boolean
+      }
+      mes_route_machine: {
+        Args: { p_graph: Json | null; p_from: string | null; p_to: string | null }
+        Returns: string
+      }
+      mes_route_match: {
+        Args: { p_graph: Json | null; p_from: string | null; p_part: string | null; p_tank: string | null }
+        Returns: string
+      }
+      mes_route_node: {
+        Args: { p_graph: Json | null; p_node: string | null }
+        Returns: Json
+      }
+      mes_route_save: {
+        Args: { p: Json | null }
+        Returns: Json
       }
       mes_run_redraw: {
         Args: { p: Json | null }
@@ -8008,6 +8195,10 @@ export type Database = {
       }
       mes_tank_take: {
         Args: { p: Json | null }
+        Returns: Json
+      }
+      mes_tank_targets: {
+        Args: { p_tank: string | null }
         Returns: Json
       }
       mes_tank_transfer: {
@@ -8299,7 +8490,7 @@ export type Database = {
         Returns: boolean
       }
       unaccent: {
-        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
+        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
         Returns: string
       }
       unaccent_init: {

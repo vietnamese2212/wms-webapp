@@ -166,7 +166,7 @@ export default function ProductionBatches() {
                         <StageSymbol stage={r.stage} step={r.step} />
                       </span>
                     </TableCell>
-                    <TableCell className={`${TD} font-mono font-semibold`}>{r.tank_code ?? <span className="text-slate-300 font-normal">—</span>}</TableCell>
+                    <TableCell className={`${TD} font-mono font-semibold truncate`} title={(r.tank_codes ?? []).join(', ') || undefined}>{(r.tank_codes?.length ? r.tank_codes.join(', ') : r.tank_code) ?? <span className="text-slate-300 font-normal">—</span>}</TableCell>
                     <TableCell className={`${TD} truncate`} title={r.material_name ?? ''}><span className="font-mono font-semibold">{r.material_code}</span> {r.material_name ?? ''}</TableCell>
                     <TableCell className={TD} data-step={r.step ?? undefined}><StageBadge stage={r.stage} step={r.step} /></TableCell>
                     <TableCell className={NUM} title={`${r.rm_lines} dòng rút · ${r.rm_materials} mã nguyên liệu`}>{r.rm_lines ? <>{r.rm_lines} <span className="text-slate-400 font-normal">dòng</span></> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
@@ -176,7 +176,7 @@ export default function ProductionBatches() {
                     <TableCell className={`${TD} truncate`}>{r.warehouse_name}</TableCell>
                     <TableCell className={TD}>{[r.machine_code, r.shift].filter(Boolean).join(' · ') || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`${TD} truncate`}>{r.opened_by_name ?? <span className="text-slate-300">—</span>}</TableCell>
-                    <TableCell className={`${TD} font-mono font-semibold`}>{r.batch_code}</TableCell>
+                    <TableCell className={`${TD} font-mono font-semibold`}>{r.batch_code}{r.part === 'DICH' && <span className="ml-1 rounded bg-amber-600 px-1 font-sans text-[9px] font-bold leading-4 text-white" title="Phiếu Dịch của mẻ">Dịch</span>}</TableCell>
                   </TableRow>
                 )
               })}

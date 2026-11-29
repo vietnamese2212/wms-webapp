@@ -6,7 +6,7 @@
 
 **Trang:** Mẻ chế biến (bàn làm việc của mẻ) · Bồn · Báo cáo NVL · Định mức · Cài đặt MES — nhóm menu CẤP 1 "Sản xuất (MES)" đứng TRÊN Kho (WMS) (user chốt 14/11 tối: "cho MES lên phía trên của WMS") (user chốt 14/11 "tách MES riêng": chỉ tách menu, vẫn chung app + chung DB; Sổ đóng gói giữ ở Kho (WMS) → Nhập hàng; đường dẫn `/wms/production…` không đổi)
 
-**Quyền (BE `ALL_PERMISSIONS`):** view · open_batch · consume · reverse · qa_release · manage_tank · tank_ops · export · configure · manage_recipe · shift_report · process_log · edit_requirement · approve_lead · approve_qa · print_label · pour · approve_expired
+**Quyền (BE `ALL_PERMISSIONS`):** view · open_batch · consume · reverse · qa_release · manage_tank · tank_ops · export · configure · manage_recipe · shift_report · process_log · edit_requirement · approve_lead · approve_qa · print_label · pour · approve_expired · off_route (29/11 — chuyển bồn NGOÀI quy trình khi có sự cố, bắt buộc lý do; cấp cho chức danh đang có manage_tank)
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
@@ -19,6 +19,52 @@
 - [`materials`](materials.md) — Mã hàng (`tank_hold_hours` hạn lưu bồn — sửa ở Cài đặt MES, form Mã hàng chỉ hiển thị; `batch_prefix` làm tiền tố mã lô gợi ý)
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn MES `frontend/src/help/guides/mes.ts` + ảnh `public/guide/mes/` — đổi giao diện / tên nút MES thì chụp lại ảnh + sửa chữ bài)
 <!-- giao-thoa:end -->
+
+## QUY TRÌNH BỒN · MẺ NHIỀU BỒN · PHIẾU BASE / DỊCH (29/11 — user chốt qua ảnh viết tay + bảng 19 tình huống; migration `20261129_mes_tank_routes`)
+
+**Đọc mục này trước các mục cũ về bồn — nó THAY: "mẻ gắn MỘT bồn", "Chuyển bồn tự do", "Sổ đóng gói rút từ bồn nào cũng được", "QA ghi trên mẻ".**
+User: "Bồn ko chỉ đơn giản là kê khai, nó sẽ có loại bồn — và mỗi mã bán thành phẩm sẽ có quy trình sử dụng bồn khác nhau" · "Mã dịch là mã kèm theo
+của BTP nếu BTP đó có dịch … QA sẽ nhận được tối đa 2 phiếu chế biến cho 1 mẻ" · "1 Mẻ chế biến sẽ được phép khai nhiều bồn, số lượng đưa vào các bồn
+tính là chia đều" · "tạo ra các quy trình giữa các bồn theo hướng kéo thả … đặt tên … 1 mã có thể có nhiều quy trình, thiết lập quy trình nào là mặc định".
+Ba câu user chọn 29/11: mã lô mẻ nhiều bồn = mã bồn trộn Base ĐẦU TIÊN · hai phiếu DUYỆT RIÊNG · bồn hoà chung thiếu một nhánh mà rót = CẢNH BÁO.
+
+**Mô hình (một chỗ cho mỗi luật):**
+- **Loại bồn** = danh mục tự thêm (`production_tank_type`; có sẵn Trộn · Đệm · Ủ · Lên men · Sau lên men · Asep). Mỗi bồn chọn một loại (`production_tank.tank_type`).
+- **Quy trình bồn** (`production_route`) = sơ đồ có tên: Ô = một CHẶNG (loại bồn · tên · ghim được bồn cụ thể · ô "cần QA đạt mới chuyển tiếp"), MŨI TÊN = đường chuyển — **máy (UHT) nằm TRÊN mũi tên**, không phải bồn; ô **Rót** = máy rót (Sổ đóng gói). Chặng nối vào Rót = **chặng cuối**.
+  Kiểm sơ đồ + tính NHÁNH của từng ô (Base · Dịch · hoà chung) ở MỘT hàm thuần `backend/src/utils/tankRoute.ts` (`normalizeRoute`, có test); các hàm DB chỉ ĐỌC sơ đồ đã chuẩn hoá: `mes_route_match` (bồn này có đúng chặng đầu / chặng kế không) · `mes_route_final` · `mes_route_machine` · `mes_route_any`.
+- **Mã BTP ⇄ quy trình** (`production_material_route`, một mặc định) + **mã dịch kèm theo** (`Material.companion_material_id`). Cửa ghi duy nhất: `mes_material_routes_save`.
+- **MỘT PHIẾU = MỘT dòng `production_batch`** (`part` BASE / DICH). Phiếu Dịch trỏ `parent_batch_id` về phiếu Base, cùng chu kỳ + số mẻ, mã BTP = mã dịch, mã lô = mã lô Base + `-D`. Nhờ vậy duyệt · cấp NVL · tem pallet · check đổ bồn · nạp của TỪNG phiếu dùng lại nguyên các hàm đang có — đừng viết bản thứ hai.
+- **Các bồn của phiếu**: `production_batch_tank` (đọc qua `mes_batch_tanks`); `production_batch.tank_id` = bồn ĐẦU TIÊN (nuôi mã lô + báo cáo cũ).
+- **Lô trong bồn** (`tank_lot`): `node_id` = chặng đang đứng · `material_id` = mã HIỆU LỰC (vào chặng hoà chung thì lô Dịch mang mã BTP ⇒ luật "một bồn một mã" giữ ở MỌI bồn) · `qa_status` = kết luận QA của lượng dịch TRONG BỒN ĐÓ. `production_batch.qa_status` = kết luận gần nhất của mẻ (nuôi tình trạng mẻ + báo cáo).
+- **Mẻ giữ BẢN SƠ ĐỒ lúc mở** (`production_batch.route_graph` + `route_name`) — sửa quy trình không đụng mẻ đang chạy.
+
+| # | Tình huống | Kết quả |
+|---|---|---|
+| 1 | Lưu sơ đồ có ô lẻ / vòng lặp / chặng cuối không tới Rót / thiếu ô Rót | 422 `MES_ROUTE_INVALID` kèm `details[].node_ids` — màn kéo thả tô đỏ đúng ô |
+| 2 | Sơ đồ có nhánh Dịch gán cho mã KHÔNG có mã dịch (hoặc ngược lại); sửa sơ đồ đang gán làm lệch | 422 `MES_ROUTE_MISMATCH` · 409 `MES_ROUTE_IN_USE`; form khoá sẵn quy trình không hợp |
+| 3 | Sửa sơ đồ khi đang có mẻ chạy theo nó | Mẻ đang chạy giữ bản lúc mở; mẻ mở sau theo bản mới |
+| 4 | Mã BTP chưa khai quy trình | Mở mẻ như trước (một bồn rồi rót, không quy trình); Cài đặt MES → Quy trình theo mã hiện nhãn đỏ "Chưa khai quy trình" |
+| 5 | Mở mẻ | Quy trình mặc định chọn sẵn, đổi được sang quy trình khác của mã (vd xưởng 1 / xưởng 2) |
+| 6 | Mã có mã dịch | Mẻ có 2 phiếu trong MỘT giao dịch (`mes_batch_create` tự gọi lại cho phiếu Dịch); thiếu phần phiếu Dịch ⇒ 422 `MES_DICH` |
+| 7 | Chọn bồn cho từng phiếu | Một hoặc nhiều bồn ở CHẶNG ĐẦU của nhánh (đúng loại / đúng bồn ghim — `mes_batch_tanks_check`); sai chặng ⇒ 422 `MES_ROUTE_TANK`; một bồn cho cả Base lẫn Dịch ⇒ 409 `MES_MIX_MATERIAL`, không tạo phiếu nào |
+| 8 | Chia đều | Mỗi bồn giữ chỗ lượng kế hoạch / số bồn (`mes_tank_incoming`); bồn nào không đủ chỗ ⇒ 409 `MES_OVER_CAPACITY` nêu tên bồn |
+| 9 | Đổi / thêm / bớt bồn | Được khi phiếu chưa nạp (đổi bồn ĐẦU ⇒ mã lô cả hai phiếu đổi theo, tem mất hiệu lực; tem đã quét ở bồn bị bỏ thì xoá lượt quét); đã nạp ⇒ 409 `MES_FILLED`. Chu kỳ / số mẻ của phiếu Dịch đi theo phiếu Base (422 `MES_DICH`). Mẻ đã gắn quy trình không đổi mã BTP |
+| 10 | Cấp NVL | Mỗi phiếu một trang mẻ — mở từ phiếu nào ghi vào phiếu đó |
+| 11 | Tem + Check đổ bồn | Tem in theo phiếu (mã lô phiếu Dịch có `-D`). Tem quét được ở BẤT KỲ bồn nào phiếu khai; bồn của phiếu kia / mẻ khác ⇒ 409 `MES_WRONG_TANK` |
+| 12 | Nạp BTP vào bồn | Nhập MỘT số tổng của phiếu ⇒ `mes_tank_fill` chia đều các bồn (3 số lẻ), phần lẻ dồn bồn ĐẦU |
+| 13 | Phiếu Base xong trước phiếu Dịch | Mỗi phiếu đi tiếp theo nhánh của mình tới chặng hoà chung |
+| 14 | Chuyển sang chặng kế | `mes_tank_transfer`: bồn đích phải khớp ô ngay SAU chặng lô đang đứng; mũi tên có máy ⇒ bắt khai máy (422 `MES_MACHINE`), ghi `tank_movement.machine_code`. Form đọc bồn đích từ `mes_tank_targets` (cùng hàm khớp) |
+| 15 | Bỏ chặng / đi ngược / sai loại | 409 `MES_OFF_ROUTE`. Sự cố: quyền `production.off_route` + lý do bắt buộc ⇒ chuyển được, sổ bồn ghi `off_route` |
+| 16 | Bồn hoà chung (ô nhận cả hai nhánh) | Nhận Base + Dịch của cùng mã BTP, lô Dịch đổi mã hiệu lực sang mã BTP; mã khác ⇒ 409 `MES_MIX_MATERIAL`. Rút khi mới có MỘT nhánh ⇒ CẢNH BÁO (ghi `tank_movement.warning`), vẫn rút |
+| 17 | Sổ đóng gói | Chỉ thấy / gắn được bồn ở chặng cuối (`tanksNotDrawable`); hàm rút chặn lại lúc ghi: 409 `MES_NOT_FINAL` |
+| 18 | QA bồn | Bấm ở bồn: ghi `tank_lot.qa_status` của lô TRONG BỒN ĐÓ. Chặng có ô "cần QA" mà lô chưa đạt ⇒ không chuyển tiếp (409 `MES_QA_STEP`); lô tới chặng cần QA về "chờ QA". Mặc định mẫu sơ đồ: chỉ chặng đầu cần QA |
+| 19 | Truy xuất | Tra phiếu nào cũng ra CẢ mẻ (Base + Dịch); mỗi phiếu kèm `tank_path` (nạp · chuyển, bồn, chặng, máy, ngoài quy trình) |
+
+**Màn hình:** Cài đặt MES → tab **Quy trình bồn** (`TankRouteSettings` + `RouteDesigner`: kéo ô để xếp · kéo chấm tròn bên phải ô sang ô khác để nối — điện thoại: chạm chấm tròn rồi chạm ô đích · hai sơ đồ mẫu · danh mục Loại bồn) và tab **Quy trình theo mã** (`BtpRouteSettings`). Form Mã hàng: tích "Bán thành phẩm" ⇒ hiện ngay phần khai quy trình (mã MỚI thành BTP phải chọn quy trình hoặc "Mã dịch kèm theo của mã khác" — chặn ở FORM; nạp Excel / API không chặn, mã hiện đỏ ở Quy trình theo mã). Form Mở mẻ (`BatchFormSheet`): chọn quy trình · ô Bồn nhiều bồn (`TankPicker`, chỉ bồn đúng chặng đầu, in phần chia đều) · khối "Phiếu Dịch". Trang mẻ: dải "Phiếu Base | Phiếu Dịch", cột Chặng + QA ở bồn của bảng Ra bồn. Trang Bồn: cột "Loại · chặng", nút "Chuyển sang chặng kế" (việc tới lượt khi dịch đã QA đạt mà chưa ở chặng cuối), form chuyển chỉ liệt kê bồn của chặng kế + ô máy + công tắc "Chuyển ngoài quy trình" (chỉ người có quyền).
+
+**Bẫy:** số mẻ của chu kỳ nay duy nhất theo (kho, chu kỳ, số mẻ, **part**). Danh sách mẻ / báo cáo đếm theo PHIẾU (mẻ có dịch = 2 dòng, dòng Dịch có nhãn). Huỷ phiếu Base khi phiếu Dịch còn mở ⇒ 409 `MES_HAS_DICH`. Hạn lưu bồn giữ như cũ (từ lúc nạp, đi theo dịch).
+
+**Chưa làm (chờ user):** bồn tính lít theo tỷ lệ của mã BTP · hạn lưu / thời gian tối thiểu theo từng chặng (lên men) · X1 / X2 là kho riêng hay khu (hiện xử lý bằng nhiều quy trình / mã) · thêm lại phiếu Dịch sau khi đã huỷ.
 
 ## LUỒNG LÀM VIỆC CỦA MẺ (17/11 đêm — user chốt 10 điểm; migration `20261117b_mes_workflow`)
 
@@ -416,6 +462,8 @@ view · **configure** = sửa Cài đặt MES (cấp theo năng lực: `wms_sett
 ## Gói QA
 
 `scripts/qa/63-production.mjs` (170 phép — 19/11: [10q][10r][10s] nạp định mức từ Excel (kiểm trước không ghi · ghi đúng, thay trọn công thức đã có · file lỗi báo số dòng, không ghi gì · thiếu cột 400) + [14e] cần quyền manage_recipe; 18/11 g: [18] dữ liệu thô (số phát sinh = cấp + huỷ, Σ SL có dấu = sổ, lọc ngày VN + chặn khoảng sai, file 3 phần, phân trang) + sơ đồ 2D (lưu chỗ đặt, chặn dữ liệu sai, máy đóng gói đang rút) · [14d] quyền view / export / manage_tank + phạm vi kho của hai cửa mới; 18/11 f: [17] báo cáo NVL theo chu kỳ (danh sách chu kỳ · Σ thực cấp NVL × mẻ = sổ · nhân sự · chi tiết cấp kể cả lần huỷ · chu kỳ sai dạng 400) + mẻ trên sơ đồ bồn mang tình trạng / bước; 18/11 d: [16c2] [16m2] bước đang tới lead → qa → rm → fill → tankqa + dòng danh sách cùng bước · [16g] [16h] Check trước khi đổ bồn chỉ quét (tình trạng theo batch_id · quét ở thẻ bồn không gửi mẻ); thêm [2g] gom theo date · [2e] NVL hết hạn chờ QA duyệt · [2l] cửa Không có tem cùng luật luân chuyển · [14c] quyền duyệt hàng hết hạn (17/11 khuya); thêm [16] luồng của mẻ 17/11: mã lô tự ghép · bồn thiếu chỗ / khác mã · nạp sai bồn · hai duyệt chặn cả hai cửa cấp · tem pallet · đổ bồn sai bồn / sai tem / tem cũ · đổi bồn đổi mã lô · ô bắt buộc · bấm mốc giờ · QA ở bồn; thêm [10] bàn làm việc của mẻ / định mức / có tem phải quét · [11] báo cáo ca · [12] phiếu theo dõi · [13] mẫu phiếu cấu hình + sửa riêng tại bàn): mẻ ở kho phụ · mã lô gợi ý · tra tem · rút theo tem / theo lô · 5 người cùng rút một tem · bất biến nhập − còn = Σ rút sống · bồn (sức chứa, trộn, cặp id chéo kho, sửa bồn còn hàng) · trang sổ khai rút + công tắc QA · điều chỉnh / chuyển / xả · sửa / khai bù lượng rút của trang đã đóng (tăng · về 0 · trang mở · quá bồn · gia phả) · Cài đặt MES (đọc · ghi một lần · kho không phải chế biến · cửa Loại kho của Cài đặt WMS không đè) · lô QA loại chặn rút + nạp · đúng mã lô · dòng tồn không còn trong kho · gia phả ba chiều · sổ pallet · vòng đời mẻ.
+
+`scripts/qa/65-tank-routes.mjs` (74 phép — 29/11): loại bồn · kiểm sơ đồ (ô sai trả kèm id) · mã BTP ⇄ quy trình + mã dịch · mẻ 2 phiếu / nhiều bồn chia đều · tem theo phiếu · chuyển chặng (QA theo bồn, bỏ chặng, máy UHT, ngoài quy trình) · hoà chung (một mã, cảnh báo thiếu nhánh) · máy rót chỉ rút chặng cuối · truy xuất cả mẻ + đường đi qua bồn · huỷ. Fixture `QA65*`.
 
 ## Ngoài giai đoạn 1
 

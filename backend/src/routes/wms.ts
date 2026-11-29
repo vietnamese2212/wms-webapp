@@ -20,6 +20,7 @@ import * as cycleCount from '../controllers/wms/cycleCountController'
 import * as forklift from '../controllers/wms/forkliftController'
 import * as packing from '../controllers/wms/packingController'
 import * as production from '../controllers/wms/productionController'
+import * as prodRoute from '../controllers/wms/productionRouteController'
 import * as dashboard from '../controllers/wms/dashboardController'
 import * as kpi from '../controllers/wms/kpiController'
 import * as warehouseCost from '../controllers/wms/warehouseCostController'
@@ -490,6 +491,18 @@ router.post('/production/tanks/:id/fill',          P('tank_ops'),   validate({ b
 router.post('/production/tanks/:id/adjust',        P('tank_ops'),   validate({ body: production.zTankAdjust }), production.adjustTank)
 router.post('/production/tanks/:id/transfer',      P('tank_ops'),   validate({ body: production.zTankTransfer }), production.transferTank)
 router.post('/production/tanks/:id/discard',       P('tank_ops'),   validate({ body: production.zTankDiscard }), production.discardTank)
+// 29/11 LOẠI BỒN · QUY TRÌNH BỒN · mã BTP ⇄ quy trình + mã dịch (ghi = quyền Cài đặt MES)
+router.get('/production/tanks/:id/targets',        P('view'),       production.tankTargets)
+router.get('/production/tank-types',               P('view'),       prodRoute.listTankTypes)
+router.post('/production/tank-types',              P('configure'),  validate({ body: prodRoute.zTankTypeCreate }), prodRoute.createTankType)
+router.patch('/production/tank-types/:code',       P('configure'),  validate({ params: prodRoute.zTankTypeParams, body: prodRoute.zTankTypeUpdate }), prodRoute.updateTankType)
+router.get('/production/routes',                   P('view'),       validate({ query: prodRoute.zRouteListQuery }), prodRoute.listRoutes)
+router.post('/production/routes',                  P('configure'),  validate({ body: prodRoute.zRoutePut }), prodRoute.createRoute)
+router.put('/production/routes/:id',               P('configure'),  validate({ params: prodRoute.zRouteParams, body: prodRoute.zRoutePut }), prodRoute.putRoute)
+router.delete('/production/routes/:id',            P('configure'),  validate({ params: prodRoute.zRouteParams }), prodRoute.deleteRoute)
+router.get('/production/btp-routes',               P('view'),       prodRoute.listBtpRoutes)
+router.get('/production/btp-routes/:materialId',   P('view'),       prodRoute.getBtpRoutes)
+router.put('/production/btp-routes/:materialId',   P('configure'),  validate({ body: prodRoute.zBtpRoutesPut }), prodRoute.putBtpRoutes)
 // cửa đọc dùng chung với Sổ đóng gói (chọn bồn khi mở trang sổ) và Truy xuất lô
 router.get('/production/settings',                 P('view'),       validate({ query: production.zSettingsQuery }), production.getSettings)
 router.put('/production/settings',                 P('configure'),  validate({ body: production.zSettingsPut }), production.putSettings)

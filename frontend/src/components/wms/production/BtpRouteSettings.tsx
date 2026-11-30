@@ -184,7 +184,7 @@ function BtpRouteForm({ row, routes, canConfigure, canDich, onClose }: { row: Bt
           <label className={`flex items-start gap-2 ${canDich ? 'cursor-pointer' : 'opacity-70'}`} data-testid="btp-mes-required">
             <input type="checkbox" checked={req} disabled={!canDich} onChange={e => setReq(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-amber-600 shrink-0" />
             <span className="min-w-0"><span className="block text-xs font-medium text-slate-800">Mã yêu cầu mẻ dịch</span>
-              <span className="block text-[11px] text-slate-500 leading-snug">Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch"; mẻ chưa có mẻ dịch thì trang mẻ nhắc đỏ. Mẻ nào không cần dịch, QA tắt trên mẻ đó.</span></span>
+              <span className="block text-[11px] text-slate-500 leading-snug">Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch"; mẻ chưa có mẻ dịch thì CHƯA NẠP BỒN được. Mẻ nào không cần dịch, QA tắt trên mẻ đó.</span></span>
           </label>
           {!canDich && <p className="text-[11px] text-amber-700">Mã dịch, quy đổi lít, "mã yêu cầu mẻ dịch": cần quyền "Khai mã dịch" (Phó phòng QA · Trưởng phòng QA).</p>}
           <BtpRoutePicker routes={routes} picked={picked} onPicked={setPicked} def={def} onDef={setDef} disabled={!canConfigure} />

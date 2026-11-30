@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-11-30T06:18:54.315Z · 134 bảng/view · 310 hàm · 0 enum
+// Sinh lúc 2026-11-30T06:56:23.539Z · 134 bảng/view · 310 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {

@@ -20,6 +20,20 @@
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn MES `frontend/src/help/guides/mes.ts` + ảnh `public/guide/mes/` — đổi giao diện / tên nút MES thì chụp lại ảnh + sửa chữ bài)
 <!-- giao-thoa:end -->
 
+## THIẾU MẺ DỊCH ⇒ CHẶN NẠP BỒN · MỘT MẺ BTP NHIỀU MẺ DỊCH (30/11 c — user chốt 5 lựa chọn; migration `20261130c_mes_dich_block_multi`)
+
+Năm lựa chọn mình tự đặt hôm 30/11, user trả lời từng cái — **đây là luật đang hiệu lực, thay các dòng trái ý ở hai mục 30/11 bên dưới**:
+
+| # | Tình huống | Kết quả (user chốt) |
+|---|---|---|
+| 1 | Mã BTP có cờ "yêu cầu mẻ dịch", mẻ BTP chưa có mẻ dịch nào đang mở | **CHẶN NẠP BỒN**: `mes_tank_fill` ⇒ 409 `MES_NOT_READY` kèm lý do; nút Nạp bồn khoá, dòng "Mẻ dịch" đỏ ghi "chưa nạp bồn được". Điều kiện nằm ở `mes_batch_gate.fill_blockers`, áp MỌI kho (không phụ thuộc cờ luồng chặt). Gỡ chặn: mở / gắn mẻ dịch, hoặc QA tắt yêu cầu trên mẻ |
+| 2 | Ai tắt "mẻ này không cần dịch" | giữ: quyền `approve_qa` |
+| 3 | Một mẻ BTP gắn mấy mẻ dịch | **NHIỀU** — bỏ `MES_HAS_DICH` ở `mes_batch_create` và `mes_batch_link_parent`; trang mẻ BTP liệt kê mọi mẻ dịch + nút "Mở thêm mẻ dịch"; ô "Thuộc mẻ BTP" / "Gắn vào mẻ BTP" hiện cả mẻ BTP đã có mẻ dịch. Lúc mở kèm vẫn mở một mẻ dịch, các mẻ sau mở từ trang mẻ |
+| 4 | Huỷ mẻ BTP đang có mẻ dịch | giữ: mọi mẻ dịch được gỡ ra đứng riêng, vẫn mở |
+| 5 | Số mẻ trong một chu kỳ | giữ: mẻ BTP và mẻ dịch đánh số riêng |
+
+Chưa hỏi lại: chặn ở NẠP BỒN của mẻ BTP (mình chọn điểm sớm nhất; phương án kia là chỉ chặn lúc rót). Gói 65 [4c] [4f] [12a] [14i0]–[14k].
+
 ## QUYỀN "KHAI MÃ DỊCH" · EXCEL · GẮN MẺ DỊCH RỜI (30/11 b — user: "chức năng ở MES này thì có admin và Phó phòng QA, Trưởng phòng QA làm được thôi"; migration `20261130b_mes_dich_perm_link`)
 
 - **Quyền `production.manage_dich`** gác 4 trường MES của mã hàng: `liters_per_kg` · `dich_parent_id` · `dich_default` · `dich_required`. Cấp cho **Phó phòng QA** và **Trưởng phòng QA** (chức danh hiện tên "QA Manager"); superadmin có sẵn. Chức danh khác (kể cả Quản lý kho toàn quốc có Cài đặt MES, NV SAP có quyền Mã hàng) chỉ XEM.
@@ -27,7 +41,7 @@
   1. Form Mã hàng (`POST/PUT /masterdata/materials`): thân có một trong 4 trường mà thiếu quyền ⇒ 403. Form không gửi 4 trường khi người dùng thiếu quyền (ô khoá, có dòng nói cần quyền nào).
   2. Cửa của Sản xuất — người khai KHÔNG cần quyền Mã hàng: `POST /wms/production/btp/:materialId/dich-codes` (thêm mã dịch; loại hàng · đơn vị · nhà sản xuất chép theo mã BTP) · `PUT /wms/production/dich-codes/:id` (tên · quy đổi · đặt mặc định) · `PUT /wms/production/btp/:materialId/mes` (quy đổi + cờ yêu cầu). Ba hàm chỉ dựng thân yêu cầu rồi gọi lại hai hàm của Mã hàng. Màn: Cài đặt MES → "Quy trình theo mã" → bút ở cuối dòng (form "Mã bán thành phẩm — …": quy đổi · mã dịch · cờ · quy trình; phần quy trình vẫn theo quyền `configure`), và khối "Mã dịch" trong form Mã hàng.
   3. Excel Mã hàng: 4 cột `1 KG = ? L` · `Mã dịch của mã BTP` (khai bằng MÃ của mã cha) · `Mã dịch mặc định (1/0)` · `Yêu cầu mẻ dịch (1/0)`. File có ô nào trong 4 cột mà người nạp thiếu quyền ⇒ cả file không ghi. Mẫu tải về chỉ có 4 cột này khi người tải có quyền. Mã dịch MỚI ghi sau cùng (sau lượt cập nhật) để trigger thấy mã cha đã là BTP.
-- **Gắn / gỡ mẻ dịch rời** — `POST /wms/production/batches/:id/dich-parent { parent_batch_id | null }` (quyền `open_batch`), hàm DB `mes_batch_link_parent`. Luật gắn = luật lúc mở kèm: cùng kho · mã dịch thuộc mã BTP của mẻ · mẻ BTP chưa có mẻ dịch đang mở · **cùng quy trình bồn** (khác quy trình ⇒ 422, huỷ mẻ dịch rồi mở lại từ mẻ BTP). Màn: trang mẻ dịch, dòng "MẺ DỊCH …" có nút "Gắn vào mẻ BTP" (liệt kê mẻ BTP đang mở của mã cha chưa có mẻ dịch) hoặc "Gỡ khỏi mẻ BTP".
+- **Gắn / gỡ mẻ dịch rời** — `POST /wms/production/batches/:id/dich-parent { parent_batch_id | null }` (quyền `open_batch`), hàm DB `mes_batch_link_parent`. Luật gắn = luật lúc mở kèm: cùng kho · mã dịch thuộc mã BTP của mẻ · **cùng quy trình bồn** (khác quy trình ⇒ 422, huỷ mẻ dịch rồi mở lại từ mẻ BTP). Màn: trang mẻ dịch, dòng "MẺ DỊCH …" có nút "Gắn vào mẻ BTP" (liệt kê mẻ BTP đang mở của mã cha chưa có mẻ dịch) hoặc "Gỡ khỏi mẻ BTP".
 
 | # | Tình huống | Kết quả |
 |---|---|---|
@@ -36,7 +50,7 @@
 | 3 | Người có quyền Mã hàng nhưng thiếu `manage_dich` gửi quy đổi lít / mã dịch qua API hoặc Excel | 403 (API) · cả file không ghi (Excel); sửa ô khác của mã vẫn được |
 | 4 | Excel: mã cha là NVL · mã cha là một mã dịch · quy đổi ngoài 0–100 | nêu từng dòng, cả file không ghi |
 | 5 | Excel đặt một mã dịch là mặc định | mã đang mặc định của cùng mã cha nhường (dù có mặt trong file hay không) |
-| 6 | Gắn mẻ dịch rời vào mẻ BTP đã có mẻ dịch | 409 `MES_HAS_DICH` |
+| 6 | Gắn mẻ dịch rời vào mẻ BTP đã có mẻ dịch | gắn được (30/11 c: một mẻ BTP nhiều mẻ dịch) |
 | 7 | Gắn mẻ dịch vào mẻ BTP của mã khác / vào một mẻ dịch / gắn một mẻ BTP | 422 `MES_DICH` · 404 · 422 `MES_KIND` |
 | 8 | Gỡ mẻ dịch | đứng riêng, mẻ BTP nhận được mẻ dịch khác |
 
@@ -531,7 +545,7 @@ view · **configure** = sửa Cài đặt MES (cấp theo năng lực: `wms_sett
 
 `scripts/qa/63-production.mjs` (170 phép — 19/11: [10q][10r][10s] nạp định mức từ Excel (kiểm trước không ghi · ghi đúng, thay trọn công thức đã có · file lỗi báo số dòng, không ghi gì · thiếu cột 400) + [14e] cần quyền manage_recipe; 18/11 g: [18] dữ liệu thô (số phát sinh = cấp + huỷ, Σ SL có dấu = sổ, lọc ngày VN + chặn khoảng sai, file 3 phần, phân trang) + sơ đồ 2D (lưu chỗ đặt, chặn dữ liệu sai, máy đóng gói đang rút) · [14d] quyền view / export / manage_tank + phạm vi kho của hai cửa mới; 18/11 f: [17] báo cáo NVL theo chu kỳ (danh sách chu kỳ · Σ thực cấp NVL × mẻ = sổ · nhân sự · chi tiết cấp kể cả lần huỷ · chu kỳ sai dạng 400) + mẻ trên sơ đồ bồn mang tình trạng / bước; 18/11 d: [16c2] [16m2] bước đang tới lead → qa → rm → fill → tankqa + dòng danh sách cùng bước · [16g] [16h] Check trước khi đổ bồn chỉ quét (tình trạng theo batch_id · quét ở thẻ bồn không gửi mẻ); thêm [2g] gom theo date · [2e] NVL hết hạn chờ QA duyệt · [2l] cửa Không có tem cùng luật luân chuyển · [14c] quyền duyệt hàng hết hạn (17/11 khuya); thêm [16] luồng của mẻ 17/11: mã lô tự ghép · bồn thiếu chỗ / khác mã · nạp sai bồn · hai duyệt chặn cả hai cửa cấp · tem pallet · đổ bồn sai bồn / sai tem / tem cũ · đổi bồn đổi mã lô · ô bắt buộc · bấm mốc giờ · QA ở bồn; thêm [10] bàn làm việc của mẻ / định mức / có tem phải quét · [11] báo cáo ca · [12] phiếu theo dõi · [13] mẫu phiếu cấu hình + sửa riêng tại bàn): mẻ ở kho phụ · mã lô gợi ý · tra tem · rút theo tem / theo lô · 5 người cùng rút một tem · bất biến nhập − còn = Σ rút sống · bồn (sức chứa, trộn, cặp id chéo kho, sửa bồn còn hàng) · trang sổ khai rút + công tắc QA · điều chỉnh / chuyển / xả · sửa / khai bù lượng rút của trang đã đóng (tăng · về 0 · trang mở · quá bồn · gia phả) · Cài đặt MES (đọc · ghi một lần · kho không phải chế biến · cửa Loại kho của Cài đặt WMS không đè) · lô QA loại chặn rút + nạp · đúng mã lô · dòng tồn không còn trong kho · gia phả ba chiều · sổ pallet · vòng đời mẻ.
 
-`scripts/qa/65-tank-routes.mjs` (106 phép — 30/11 b thêm mục [14]: quyền "Khai mã dịch" ở mọi cửa ghi · cột Excel · gắn / gỡ mẻ dịch rời; 29/11): loại bồn · kiểm sơ đồ (ô sai trả kèm id) · mã BTP ⇄ quy trình + mã dịch · mẻ 2 phiếu / nhiều bồn chia đều · tem theo phiếu · chuyển chặng (QA theo bồn, bỏ chặng, máy UHT, ngoài quy trình) · hoà chung (một mã, cảnh báo thiếu nhánh) · máy rót chỉ rút chặng cuối · truy xuất cả mẻ + đường đi qua bồn · huỷ. Fixture `QA65*`.
+`scripts/qa/65-tank-routes.mjs` (107 phép — 30/11 c: thiếu mẻ dịch chặn nạp bồn · nhiều mẻ dịch / mẻ BTP; 30/11 b thêm mục [14]: quyền "Khai mã dịch" ở mọi cửa ghi · cột Excel · gắn / gỡ mẻ dịch rời; 29/11): loại bồn · kiểm sơ đồ (ô sai trả kèm id) · mã BTP ⇄ quy trình + mã dịch · mẻ 2 phiếu / nhiều bồn chia đều · tem theo phiếu · chuyển chặng (QA theo bồn, bỏ chặng, máy UHT, ngoài quy trình) · hoà chung (một mã, cảnh báo thiếu nhánh) · máy rót chỉ rút chặng cuối · truy xuất cả mẻ + đường đi qua bồn · huỷ. Fixture `QA65*`.
 
 ## Ngoài giai đoạn 1
 

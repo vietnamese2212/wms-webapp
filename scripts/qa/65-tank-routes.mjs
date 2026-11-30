@@ -202,19 +202,21 @@ try {
   check('[4b] mở mẻ dịch TỪ mẻ BTP: số mẻ + mã lô RIÊNG (thêm "-D"), gắn mẻ BTP, đi theo quy trình mẻ BTP đã giữ', k0.s === 201 && K0?.part === 'DICH' && K0?.parent_batch_id === R0.id
     && K0?.batch_code === 'ZQ40001QA65-TR3-D' && K0?.batch_no === 1 && K0?.route_id === R_DICH.id, `${k0.s} ${K0?.batch_code ?? msg(k0)}`)
   const k1 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', part: 'DICH', material_id: M_DICH2, parent_batch_id: R0.id, tank_ids: [TR4.id], planned_qty: 30 }))
-  check('[4c] một mẻ BTP chỉ gắn MỘT mẻ dịch đang mở', k1.s === 409 && code(k1) === 'MES_HAS_DICH', `${k1.s} ${msg(k1)}`)
+  const K1 = k1.j?.data
+  check('[4c] một mẻ BTP gắn được NHIỀU mẻ dịch (30/11 c): mẻ dịch thứ hai, mã dịch khác, số mẻ kế tiếp', k1.s === 201 && K1?.parent_batch_id === R0.id && K1?.batch_code === 'ZQ40002QA65-TR4-D', `${k1.s} ${K1?.batch_code ?? msg(k1)}`)
+  const TR5 = await TANK('QA65-TR5', 'TRON')
   const kb1 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', part: 'DICH', material_id: M_PLAIN, tank_ids: [TR4.id], planned_qty: 30 }))
   const kb2 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', material_id: M_DICH2, tank_ids: [TR4.id], planned_qty: 30 }))
   check('[4d] chọn sai loại mẻ: "Mẻ dịch" với mã BTP · "Mẻ BTP" với mã dịch ⇒ 422', kb1.s === 422 && code(kb1) === 'MES_KIND' && kb2.s === 422 && code(kb2) === 'MES_KIND', `${kb1.s} ${code(kb1)} / ${kb2.s} ${code(kb2)}`)
-  const k2 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', part: 'DICH', material_id: M_DICH2, tank_ids: [TR4.id], planned_qty: 30 }))
+  const k2 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', part: 'DICH', material_id: M_DICH2, tank_ids: [TR5.id], planned_qty: 30 }))
   const K2 = k2.j?.data
   check('[4e] mẻ dịch mở RỜI (không gắn mẻ BTP): theo quy trình có nhánh Dịch của mã cha, số mẻ kế tiếp của dãy mẻ dịch', k2.s === 201 && K2?.parent_batch_id == null && K2?.route_id === R_DICH.id
-    && K2?.batch_code === 'ZQ40002QA65-TR4-D', `${k2.s} ${K2?.batch_code ?? msg(k2)}`)
+    && K2?.batch_code === 'ZQ40003QA65-TR5-D', `${k2.s} ${K2?.batch_code ?? msg(k2)}`)
   const dt0 = await api(`/wms/production/batches/${R0.id}`), dt1 = await api(`/wms/production/batches/${K0?.id}`)
   const dps = await api(`/wms/production/batches/dich-parents?warehouse_id=${WC}&material_id=${M_DICH}`)
-  check('[4f] trang mẻ nối hai chiều: mẻ BTP thấy mẻ dịch + các mã dịch của mã; mẻ dịch thấy mã BTP cha + mẻ BTP; mẻ BTP đã có dịch không còn trong ô "Thuộc mẻ BTP"',
-    dt0.j?.data?.siblings?.[0]?.id === K0?.id && dt0.j?.data?.dich_codes?.length === 2 && dt1.j?.data?.btp?.material_code === 'QA65BTP' && dt1.j?.data?.siblings?.[0]?.id === R0.id
-    && dps.s === 200 && !(dps.j?.data ?? []).some(x => x.id === R0.id), `${dt0.j?.data?.siblings?.length} · ${dt1.j?.data?.btp?.material_code} · ${dps.s} ${(dps.j?.data ?? []).length}`)
+  check('[4f] trang mẻ nối hai chiều: mẻ BTP thấy mẻ dịch + các mã dịch của mã; mẻ dịch thấy mã BTP cha + mẻ BTP; mẻ BTP đã có mẻ dịch VẪN hiện trong ô "Thuộc mẻ BTP" (gắn thêm được)',
+    (dt0.j?.data?.siblings ?? []).map(s => s.id).sort().join() === [K0?.id, K1?.id].sort().join() && dt0.j?.data?.dich_codes?.length === 2 && dt1.j?.data?.btp?.material_code === 'QA65BTP' && dt1.j?.data?.siblings?.[0]?.id === R0.id
+    && dps.s === 200 && (dps.j?.data ?? []).some(x => x.id === R0.id), `${dt0.j?.data?.siblings?.length} · ${dt1.j?.data?.btp?.material_code} · ${dps.s} ${(dps.j?.data ?? []).length}`)
   const rqOff = await api(`/wms/production/batches/${R0.id}/dich-required`, 'POST', { required: false })
   const rqOn = await api(`/wms/production/batches/${R0.id}/dich-required`, 'POST', { required: true })
   check('[4g0] QA tắt "mẻ này cần mẻ dịch", bật lại được khi tắt nhầm', rqOff.s === 200 && rqOff.j?.data?.dich_required === false && rqOn.s === 200 && rqOn.j?.data?.dich_required === true, `${rqOff.s} ${msg(rqOff)} / ${rqOn.s}`)
@@ -222,8 +224,10 @@ try {
   check('[4g1] tắt yêu cầu ngay lúc mở mẻ ⇒ mẻ không mang cờ', rNo.s === 201 && rNo.j?.data?.dich_required === false, `${rNo.s} ${msg(rNo)}`)
   const cR0 = await stop(R0.id)
   const K0b = (await restAll('production_batch', `select=status,parent_batch_id&id=eq.${K0?.id}`))[0]
-  check('[12a] huỷ mẻ BTP không còn bắt huỷ mẻ dịch trước: mẻ dịch được GỠ ra đứng riêng, vẫn mở', cR0.s === 200 && K0b?.status === 'OPEN' && K0b?.parent_batch_id === null, `${cR0.s} ${msg(cR0)} ${JSON.stringify(K0b)}`)
-  await stop(K0.id); await stop(K2.id); await stop(rNo.j?.data?.id)
+  const K1b = (await restAll('production_batch', `select=status,parent_batch_id&id=eq.${K1?.id}`))[0]
+  check('[12a] huỷ mẻ BTP không còn bắt huỷ mẻ dịch trước: MỌI mẻ dịch đang gắn được GỠ ra đứng riêng, vẫn mở', cR0.s === 200 && K0b?.status === 'OPEN' && K0b?.parent_batch_id === null
+    && K1b?.status === 'OPEN' && K1b?.parent_batch_id === null, `${cR0.s} ${msg(cR0)} ${JSON.stringify([K0b, K1b])}`)
+  await stop(K0.id); await stop(K1.id); await stop(K2.id); await stop(rNo.j?.data?.id)
 
   const DI = (o) => ({ material_id: M_DICH, ...o })
   const bPick = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR2.id], planned_qty: 600, dich: { tank_ids: [TR3.id], planned_qty: 200 } }))
@@ -529,23 +533,36 @@ try {
   const ld2 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q9', part: 'DICH', material_id: M_DICH2, tank_ids: [LK3.id], planned_qty: 50 }))
   const lp = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q9', material_id: M_PLAIN, tank_ids: [LK4.id], planned_qty: 100, dich_required: false }))
   const LB2 = lb.j?.data, LD = ld.j?.data, LD2 = ld2.j?.data, LP = lp.j?.data
+  // 30/11 c — mã YÊU CẦU mẻ dịch mà mẻ BTP chưa có mẻ dịch ⇒ CHẶN NẠP BỒN (trước: chỉ nhắc). Gỡ chặn: gắn / mở mẻ dịch, hoặc QA tắt yêu cầu.
+  const blockers = async (id) => ((await restRpc('mes_batch_gate', { p_batch_id: id }))?.fill_blockers ?? [])
+  const fl0 = await api(`/wms/production/tanks/${LK1.id}/fill`, 'POST', { batch_id: LB2.id, qty: 10 })
+  const g0 = await blockers(LB2.id)
+  const offR = await api(`/wms/production/batches/${LB2.id}/dich-required`, 'POST', { required: false }); const g0off = await blockers(LB2.id)
+  await api(`/wms/production/batches/${LB2.id}/dich-required`, 'POST', { required: true })
+  const gP = await blockers(LP.id), gD = await blockers(LD.id)
+  check('[14i0] mã yêu cầu mẻ dịch, mẻ BTP chưa có mẻ dịch ⇒ nạp bồn 409 MES_NOT_READY nêu rõ lý do, không ghi sổ bồn; QA tắt yêu cầu ⇒ hết chặn; mẻ của mã không yêu cầu / mẻ dịch không bị chặn',
+    fl0.s === 409 && code(fl0) === 'MES_NOT_READY' && /mẻ dịch/.test(msg(fl0)) && g0.some(x => /mẻ dịch/.test(x)) && offR.s === 200 && !g0off.some(x => /mẻ dịch/.test(x))
+    && !gP.some(x => /mẻ dịch/.test(x)) && !gD.some(x => /mẻ dịch/.test(x)) && (await restAll('tank_movement', `select=id&batch_id=eq.${LB2.id}`)).length === 0,
+    `${fl0.s} ${code(fl0)} ${msg(fl0).slice(0, 90)} · tắt=${g0off.length} · mã thường=${gP.length} · mẻ dịch=${gD.length}`)
   const cand = await api(`/wms/production/batches/dich-parents?warehouse_id=${WC}&material_id=${M_DICH}`)
   const ln1 = await api(`/wms/production/batches/${LD.id}/dich-parent`, 'POST', { parent_batch_id: LB2?.id })
   const dLB = await api(`/wms/production/batches/${LB2?.id}`)
-  check('[14i] gắn mẻ dịch rời vào mẻ BTP sau khi mở: mẻ BTP hiện trong danh sách chọn; gắn xong trang mẻ BTP thấy mẻ dịch', [lb, ld, ld2, lp].every(r => r.s === 201) && LD?.parent_batch_id == null
-    && (cand.j?.data ?? []).some(c => c.id === LB2?.id) && ln1.s === 200 && ln1.j?.data?.parent_code === LB2?.batch_code && (dLB.j?.data?.siblings ?? []).some(s => s.id === LD?.id),
+  const g1b = await blockers(LB2.id)
+  check('[14i] gắn mẻ dịch rời vào mẻ BTP sau khi mở: mẻ BTP hiện trong danh sách chọn; gắn xong trang mẻ BTP thấy mẻ dịch và HẾT bị chặn nạp bồn', [lb, ld, ld2, lp].every(r => r.s === 201) && LD?.parent_batch_id == null
+    && (cand.j?.data ?? []).some(c => c.id === LB2?.id) && ln1.s === 200 && ln1.j?.data?.parent_code === LB2?.batch_code && (dLB.j?.data?.siblings ?? []).some(s => s.id === LD?.id) && !g1b.some(x => /mẻ dịch/.test(x)),
     `${[lb, ld, ld2, lp].map(r => `${r.s} ${msg(r)}`).join(' / ')} · ${ln1.s} ${msg(ln1)}`)
   const ln2 = await api(`/wms/production/batches/${LD2.id}/dich-parent`, 'POST', { parent_batch_id: LB2?.id })
   const ln3 = await api(`/wms/production/batches/${LB2.id}/dich-parent`, 'POST', { parent_batch_id: LP?.id })
   const ln4 = await api(`/wms/production/batches/${LD2.id}/dich-parent`, 'POST', { parent_batch_id: LP?.id })
   const ln5 = await api(`/wms/production/batches/${LD2.id}/dich-parent`, 'POST', { parent_batch_id: LD?.id })
-  check('[14j] gắn sai bị chặn: mẻ BTP đã có mẻ dịch ⇒ 409 · mẻ BTP không phải mẻ dịch ⇒ 422 · mã dịch không thuộc mã BTP của mẻ ⇒ 422 · gắn vào một mẻ dịch ⇒ 404', ln2.s === 409 && code(ln2) === 'MES_HAS_DICH'
+  check('[14j] mẻ BTP đã có mẻ dịch vẫn gắn thêm được mẻ dịch thứ hai (30/11 c); gắn sai bị chặn: mẻ BTP không phải mẻ dịch ⇒ 422 · mã dịch không thuộc mã BTP của mẻ ⇒ 422 · gắn vào một mẻ dịch ⇒ 404', ln2.s === 200
     && ln3.s === 422 && code(ln3) === 'MES_KIND' && ln4.s === 422 && code(ln4) === 'MES_DICH' && ln5.s === 404, [ln2, ln3, ln4, ln5].map(r => `${r.s} ${code(r)}`).join(' | '))
   const un1 = await api(`/wms/production/batches/${LD.id}/dich-parent`, 'POST', { parent_batch_id: null })
-  const ln6 = await api(`/wms/production/batches/${LD2.id}/dich-parent`, 'POST', { parent_batch_id: LB2?.id })
+  const ln6 = await api(`/wms/production/batches/${LD2.id}/dich-parent`, 'POST', { parent_batch_id: null })
+  const g2b = await blockers(LB2.id)
   const linkRows = await restAll('production_batch', `select=id,parent_batch_id&id=in.(${LD?.id},${LD2?.id})`)
-  check('[14k] gỡ mẻ dịch ra đứng riêng; mẻ BTP vừa trống nhận được mẻ dịch khác', un1.s === 200 && ln6.s === 200 && linkRows.find(r => r.id === LD?.id)?.parent_batch_id === null
-    && linkRows.find(r => r.id === LD2?.id)?.parent_batch_id === LB2?.id, `${un1.s} ${msg(un1)} / ${ln6.s} ${msg(ln6)}`)
+  check('[14k] gỡ hết mẻ dịch ra đứng riêng ⇒ mẻ BTP lại bị chặn nạp bồn', un1.s === 200 && ln6.s === 200 && linkRows.every(r => r.parent_batch_id === null) && linkRows.length === 2
+    && g2b.some(x => /mẻ dịch/.test(x)), `${un1.s} ${msg(un1)} / ${ln6.s} ${msg(ln6)}`)
   for (const x of [LB2, LD, LD2, LP]) if (x?.id) await stop(x.id)
   }
 

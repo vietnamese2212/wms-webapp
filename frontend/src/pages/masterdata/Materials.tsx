@@ -1163,7 +1163,7 @@ export default function Materials() {
                   <label className="flex items-start gap-2 cursor-pointer" data-testid="material-dich-required">
                     <input type="checkbox" checked={dichRequired} disabled={!canDich} onChange={e => setDichRequired(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-amber-600 shrink-0" />
                     <span className="min-w-0"><span className="block text-xs font-medium text-slate-800">Mã yêu cầu mẻ dịch</span>
-                      <span className="block text-[11px] text-slate-500 leading-snug">Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch" để không quên; mẻ chưa có mẻ dịch thì trang mẻ nhắc đỏ. Mẻ nào không cần dịch, QA tắt trên mẻ đó. Chỉ có tác dụng khi mã có mã dịch.</span></span>
+                      <span className="block text-[11px] text-slate-500 leading-snug">Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch" để không quên; mẻ chưa có mẻ dịch thì CHƯA NẠP BỒN được. Mẻ nào không cần dịch, QA tắt trên mẻ đó. Chỉ có tác dụng khi mã có mã dịch.</span></span>
                   </label>
                   <BtpRoutePicker routes={btpRouteList} disabled={!canMesConfig} picked={btpPicked} onPicked={setBtpPicked} def={btpDef} onDef={setBtpDef} />
                 </>}

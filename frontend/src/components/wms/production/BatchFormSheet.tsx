@@ -411,7 +411,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
             </label>
             {!withDich && cfg?.dich_required && (
               <div className="mt-1.5 text-[11px] text-amber-800">
-                {reqOff ? 'Đã tắt yêu cầu: mẻ này không cần mẻ dịch.' : 'Chưa mở kèm — mẻ sẽ nhắc "chưa có mẻ dịch"; mở sau bằng nút "Mở mẻ dịch" trên trang mẻ.'}
+                {reqOff ? 'Đã tắt yêu cầu: mẻ này không cần mẻ dịch.' : 'Chưa mở kèm — mẻ CHƯA NẠP BỒN được tới khi có mẻ dịch; mở sau bằng nút "Mở mẻ dịch" trên trang mẻ.'}
                 {isQa ? <label className="ml-2 inline-flex cursor-pointer items-center gap-1 font-semibold" data-testid="dich-required-off"><input type="checkbox" className="h-3.5 w-3.5 accent-amber-600" checked={reqOff} onChange={e => setReqOff(e.target.checked)} /> Mẻ này không cần dịch</label>
                   : !reqOff && <span className="text-slate-500"> Mẻ không cần dịch thì QA tắt yêu cầu.</span>}
               </div>

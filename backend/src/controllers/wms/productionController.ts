@@ -469,7 +469,7 @@ export async function linkDichParent(req: Request, res: Response) {
   } catch (e) { return failAny(res, e) }
 }
 
-// GET /wms/production/batches/dich-parents?warehouse_id=&material_id=<mã dịch> — mẻ BTP đang mở của mã cha mà CHƯA có mẻ dịch (ô "Thuộc mẻ BTP" của form mở mẻ dịch)
+// GET /wms/production/batches/dich-parents?warehouse_id=&material_id=<mã dịch> — mẻ BTP đang mở của mã cha (ô "Thuộc mẻ BTP" của form mở mẻ dịch · nút "Gắn vào mẻ BTP"); mẻ đã có mẻ dịch vẫn hiện — một mẻ BTP gắn được nhiều mẻ dịch
 export const zDichParentsQuery = z.object({ warehouse_id: zText(1, 64), material_id: zText(1, 64) })
 export async function dichParents(req: Request, res: Response) {
   try {
@@ -481,14 +481,7 @@ export async function dichParents(req: Request, res: Response) {
     const { data, error } = await db.from('production_batch').select('id, batch_code, cycle, batch_no, prod_date, shift, planned_qty, route_name, route_id')
       .eq('warehouse_id', q.warehouse_id).eq('material_id', m.dich_parent_id).eq('part', 'BASE').eq('status', 'OPEN').order('created_at', { ascending: false }).limit(60)
     if (error) return fail(res, error)
-    const ids = (data ?? []).map(x => x.id)
-    const taken = new Set<string>()
-    if (ids.length) {
-      const { data: kids, error: kErr } = await db.from('production_batch').select('parent_batch_id').in('parent_batch_id', ids).neq('status', 'CANCELLED').limit(200)
-      if (kErr) return fail(res, kErr)
-      for (const k of kids ?? []) if (k.parent_batch_id) taken.add(k.parent_batch_id)
-    }
-    return ok(res, (data ?? []).filter(x => !taken.has(x.id)))
+    return ok(res, data ?? [])   // 30/11 c: một mẻ BTP gắn được nhiều mẻ dịch ⇒ không còn loại mẻ BTP đã có mẻ dịch
   } catch (e) { return failAny(res, e) }
 }
 

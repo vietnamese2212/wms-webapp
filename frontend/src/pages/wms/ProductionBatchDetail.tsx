@@ -164,7 +164,9 @@ function ProductionBatchDetail() {
   const ratio = u === 'L' ? 1 : b.liters_per_kg != null ? Number(b.liters_per_kg) : null
   const plannedL = b.planned_qty != null && ratio != null ? Math.round(Number(b.planned_qty) * ratio * 1000) / 1000 : null
   const isDichBatch = b.part === 'DICH'
-  const dichKid = isDichBatch ? undefined : (b.siblings ?? []).find(s => s.status !== 'CANCELLED')
+  // 30/11 c: một mẻ BTP gắn được NHIỀU mẻ dịch
+  const dichKids = isDichBatch ? [] : (b.siblings ?? []).filter(s => s.status !== 'CANCELLED')
+  const dichKid = dichKids[0]
   const parentBatch = isDichBatch ? (b.siblings ?? [])[0] : undefined
   const live = b.consumption.filter(c => !c.reversed_at)
   const filled = b.movements.filter(m => m.kind === 'FILL').reduce((s, m) => s + Number(m.qty), 0)
@@ -394,7 +396,7 @@ function ProductionBatchDetail() {
               {linking && !parentBatch && (
                 <span className="basis-full flex flex-wrap items-center gap-1.5" data-testid="link-parent-list">
                   {parentCands.isLoading && <span className="text-slate-500">Đang tìm mẻ BTP…</span>}
-                  {!parentCands.isLoading && !(parentCands.data ?? []).length && <span className="text-slate-600">Không có mẻ BTP đang mở nào của mã {b.btp?.material_code ?? 'cha'} mà chưa có mẻ dịch.</span>}
+                  {!parentCands.isLoading && !(parentCands.data ?? []).length && <span className="text-slate-600">Không có mẻ BTP đang mở nào của mã {b.btp?.material_code ?? 'cha'} .</span>}
                   {(parentCands.data ?? []).map(c => (
                     <button key={c.id} type="button" disabled={linkParent.isPending} onClick={() => void run(async () => { await linkParent.mutateAsync({ id: b.id, parent_batch_id: c.id }); setLinking(false) })}
                       className="touch-target inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2 py-0.5 text-sky-800 hover:bg-sky-50 disabled:opacity-50" data-parent={c.batch_code}>
@@ -406,10 +408,10 @@ function ProductionBatchDetail() {
           ) : (!!dichKid || !!b.dich_codes?.length) && (
             <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-xs w-fit max-w-full ${dichKid ? 'border-amber-300 bg-amber-50 text-amber-900' : b.dich_required && open ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`} data-testid="batch-dich-line">
               <span className="font-semibold">Mẻ dịch:</span>
-              {dichKid
-                ? <button type="button" onClick={() => navigate(`/wms/production/${dichKid.id}`)} className="touch-target inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100" data-testid="go-dich-batch"><span className="font-mono">{dichKid.batch_code}</span> <span className="font-normal">{dichKid.material?.material_code ?? ''}</span> →</button>
-                : <span data-testid="dich-none">{b.dich_required ? 'mã yêu cầu mẻ dịch — chưa có' : b.material?.dich_required ? 'chưa có · QA đã tắt yêu cầu cho mẻ này' : 'chưa có'}</span>}
-              {!dichKid && open && (nn ? P('approve_qa') : P('open_batch')) && <button type="button" onClick={() => setDichOpen(true)} className="touch-target inline-flex items-center rounded-md bg-amber-500 px-2.5 py-0.5 font-semibold text-white hover:bg-amber-600" data-testid="open-dich-batch">Mở mẻ dịch</button>}
+              {dichKids.length
+                ? dichKids.map(k => <button key={k.id} type="button" onClick={() => navigate(`/wms/production/${k.id}`)} className="touch-target inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100" data-testid="go-dich-batch"><span className="font-mono">{k.batch_code}</span> <span className="font-normal">{k.material?.material_code ?? ''}</span> →</button>)
+                : <span data-testid="dich-none">{b.dich_required ? 'mã yêu cầu mẻ dịch — chưa có, chưa nạp bồn được' : b.material?.dich_required ? 'chưa có · QA đã tắt yêu cầu cho mẻ này' : 'chưa có'}</span>}
+              {open && !!b.dich_codes?.length && (nn ? P('approve_qa') : P('open_batch')) && <button type="button" onClick={() => setDichOpen(true)} className={`touch-target inline-flex items-center rounded-md px-2.5 py-0.5 font-semibold ${dichKid ? 'border border-amber-400 bg-white text-amber-900 hover:bg-amber-100' : 'bg-amber-500 text-white hover:bg-amber-600'}`} data-testid="open-dich-batch">{dichKid ? 'Mở thêm mẻ dịch' : 'Mở mẻ dịch'}</button>}
               {!dichKid && open && P('approve_qa') && !!b.material?.dich_required && (
                 <button type="button" disabled={setDichReq.isPending} onClick={() => setDichReq.mutate({ id: b.id, required: !b.dich_required })} className="touch-target underline decoration-dotted underline-offset-2 disabled:opacity-50" data-testid="toggle-dich-required">{b.dich_required ? 'Mẻ này không cần dịch' : 'Bật lại yêu cầu'}</button>
               )}

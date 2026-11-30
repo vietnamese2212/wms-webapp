@@ -38,7 +38,9 @@ import { useWhTypeMetaMap } from '@/hooks/useWhTypeMeta'
 import { needsShelfLife, needsPalletPerEa, whTypeBadgeCls, type WhTypeMetaMap } from '@/utils/cargoCategory'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { can, type ModulePermissions } from '@/config/permissions'
-import { BtpRoutePicker, DichCodesBox } from '@/components/wms/production/BtpRouteSettings'
+import { BtpRoutePicker, DichCodesBox, type DichDraft } from '@/components/wms/production/BtpRouteSettings'
+import { useCreateDichCode } from '@/api/productionHooks'
+import { InfoTip } from '@/components/shared/InfoTip'
 import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes } from '@/api/productionHooks'
 import type { Material, WarehousePalletOverride, SupplierShelfLifeOverride } from '@/types'
 import { unitLabel, measureUnitCodes, qtyPackHint } from '@/utils/qtyUnits'
@@ -160,6 +162,8 @@ export default function Materials() {
   // mã dịch đi theo nhánh Dịch trong quy trình của mã cha nên không khai quy trình; mỗi mã khai "1 KG = ? L" (bồn tính lít).
   const [litersPerKg, setLitersPerKg] = useState('')
   const [dichRequired, setDichRequired] = useState(false)
+  const [dichDrafts, setDichDrafts] = useState<DichDraft[]>([])   // mã dịch khai ngay lúc TẠO mã BTP — tạo sau khi mã cha lưu xong
+  const createDich = useCreateDichCode()
   const [btpPicked, setBtpPicked] = useState<string[]>([])
   const [btpDef, setBtpDef] = useState('')
   const [semiFinished,     setSemiFinished]     = useState(false)   // BÁN THÀNH PHẨM — dịch trộn vào bồn; Sản xuất chỉ nhận mã này (C117)
@@ -364,7 +368,7 @@ export default function Materials() {
     setNonStock(false)
     setPalletCarrier(false)
     setSemiFinished(false)
-    setLitersPerKg(''); setDichRequired(false); setBtpPicked([]); setBtpDef('')
+    setLitersPerKg(''); setDichRequired(false); setBtpPicked([]); setBtpDef(''); setDichDrafts([])
     setPalletColor('')
     setStackOnTop(false)
     setFormError('')
@@ -435,6 +439,10 @@ export default function Materials() {
       setFormError('Mã bán thành phẩm phải khai quy trình bồn: chọn ít nhất một quy trình và quy trình mặc định'); return
     }
     const lpk = litersPerKg.trim() ? Number(litersPerKg.trim().replace(',', '.')) : null
+    const btpKg = btpOn && form.base_unit.trim().toUpperCase() !== 'L'
+    if (btpKg && lpk == null && (canDich || btpNew)) {
+      setFormError(canDich ? 'Mã bán thành phẩm tính KG phải khai quy đổi "1 KG = ? L"' : 'Mã bán thành phẩm tính KG phải có quy đổi "1 KG = ? L" — việc này cần quyền "Khai mã dịch" của Sản xuất (Phó phòng QA · Trưởng phòng QA)'); return
+    }
     if (btpOn && canDich && lpk != null && (!Number.isFinite(lpk) || lpk <= 0 || lpk > 100)) { setFormError('Quy đổi 1 KG ra lít phải là số lớn hơn 0 và không quá 100'); return }
     setFormError('')
     try {
@@ -495,6 +503,16 @@ export default function Materials() {
           const m = (e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
           toast({ title: 'Đã lưu mã hàng nhưng CHƯA gán được quy trình bồn', description: `${m ?? 'Lỗi không xác định'} — gán lại ở Cài đặt MES → Quy trình theo mã.`, variant: 'destructive' })
         }
+      }
+      // mã dịch khai lúc TẠO mã BTP — tạo sau khi mã cha đã có id. Mã nào hỏng: mã BTP vẫn lưu, form chuyển sang SỬA đúng mã đó để thêm lại.
+      if (dialogMode === 'add' && btpOn && canDich && savedId && dichDrafts.length) {
+        const failed: string[] = []
+        for (const d of dichDrafts) {
+          try { await createDich.mutateAsync({ parentId: savedId, material_code: d.code, name: d.name, liters_per_kg: d.ratio }) }
+          catch (e: unknown) { failed.push(`${d.code} (${(e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? 'lỗi không xác định'})`) }
+        }
+        setDichDrafts([])
+        if (failed.length) toast({ title: `Đã lưu mã ${form.material_code.trim()} nhưng ${failed.length} mã dịch CHƯA tạo được`, description: `${failed.join(' · ')} — mở mã này để thêm lại.`, variant: 'destructive' })
       }
       setDialogMode(null)
     } catch (e: unknown) {
@@ -1099,7 +1117,45 @@ export default function Materials() {
         }
       >
           <div className="grid gap-3">
-            {/* Cờ MÃ PHI HÀNG HÓA — đặt ĐẦU form: tích thì chỉ cần Mã + Tên, loại khỏi mọi tác vụ kho */}
+            {/* 30/11: Mã + Mô tả + Tên rút gọn đứng ĐẦU form (trước đây nằm dưới các khối cờ — người mới phải cuộn qua khối bán thành phẩm mới thấy ô Mã hàng) */}
+            {/* Mã hàng */}
+            <div className="grid grid-cols-3 items-center gap-2">
+              <Label className="text-xs text-right">Mã hàng *</Label>
+              <Input
+                className="col-span-2 h-7 text-xs font-mono"
+                value={form.material_code}
+                onChange={e => setField('material_code', e.target.value)}
+                disabled={dialogMode === 'edit'}
+                placeholder="Vd: 220000270"
+              />
+            </div>
+
+            {/* Mô tả */}
+            <div className="grid grid-cols-3 items-center gap-2">
+              <Label className="text-xs text-right">Mô tả *</Label>
+              <Input
+                className="col-span-2 h-7 text-xs"
+                value={form.material_description}
+                onChange={e => setField('material_description', e.target.value)}
+                placeholder="Tên đầy đủ của hàng hóa"
+              />
+            </div>
+
+            {/* Tên rút gọn */}
+            <div className="grid grid-cols-3 items-start gap-2">
+              <Label className="text-xs text-right pt-1.5">Tên rút gọn</Label>
+              <div className="col-span-2">
+                <Input
+                  className="h-7 text-xs"
+                  value={form.custom_short_name}
+                  onChange={e => setField('custom_short_name', e.target.value)}
+                  placeholder="Để trống = tự tạo từ mô tả"
+                />
+                <p className="text-[10px] text-slate-400 mt-0.5 truncate">→ {shortNamePreview}</p>
+              </div>
+            </div>
+
+            {/* Cờ MÃ PHI HÀNG HÓA — ngay dưới Mã + Tên: tích thì chỉ cần Mã + Tên, loại khỏi mọi tác vụ kho */}
             <label className="flex items-start gap-2 cursor-pointer rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2">
               <input type="checkbox" checked={nonStock} onChange={e => setNonStock(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-amber-600 shrink-0" />
               <span className="min-w-0">
@@ -1143,71 +1199,57 @@ export default function Materials() {
               <input type="checkbox" checked={semiFinished} onChange={e => setSemiFinished(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-violet-600 shrink-0" />
               <span className="min-w-0">
                 <span className="block text-xs font-medium text-violet-800">Mã là BÁN THÀNH PHẨM (dịch trộn, vào bồn)</span>
-                <span className="block text-[11px] text-violet-700 leading-snug">Dịch trộn từ nhiều nguyên liệu theo định mức, chờ chiết rót (vd Dịch sữa chua uống dâu). Chỉ mã này mới chọn được khi Mở mẻ, khai Định mức, Hạn lưu bồn. Base Unit phải là L hoặc KG.</span>
+                <span className="block text-[11px] text-violet-700 leading-snug">Chỉ mã này mới mở mẻ và khai định mức được. Đơn vị gốc là KG hoặc L.</span>
               </span>
             </label>
             )}
             {/* 29/11 QUY TRÌNH BỒN của mã bán thành phẩm — bật cờ là khai luôn (người không có quyền Cài đặt MES: xem, không sửa) */}
             {semiFinished && !nonStock && !palletCarrier && (
-              <div className="rounded-md border border-violet-200 px-2.5 py-2 space-y-2" data-testid="material-btp-routes">
+              <div className="rounded-md border border-violet-200 px-2.5 py-2 grid gap-2.5" data-testid="material-btp-routes">
                 {editing?.dich_parent_id && <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="material-dich-of">Đây là <b>mã dịch</b> — mã con của <b className="font-mono">{dichParentOf(editing.dich_parent_id) ?? 'một mã bán thành phẩm'}</b>. Mẻ dịch đi theo nhánh Dịch trong quy trình bồn của mã đó.</p>}
+                {/* Đơn vị gốc quyết định có cần quy đổi lít không ⇒ chọn ngay tại đây (cùng một ô với "Base Unit" ở dưới) */}
+                <div className="grid grid-cols-3 items-center gap-2">
+                  <Label className="text-xs text-right">Đơn vị gốc *</Label>
+                  <div className="col-span-2 flex gap-1" data-testid="material-btp-unit">
+                    {['KG', 'L'].map(u => (
+                      <button key={u} type="button" aria-pressed={form.base_unit.trim().toUpperCase() === u} onClick={() => setField('base_unit', u)}
+                        className={`touch-target h-7 min-w-[52px] rounded-md border px-3 text-xs font-semibold disabled:opacity-60 ${form.base_unit.trim().toUpperCase() === u ? 'border-violet-500 bg-violet-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{u}</button>
+                    ))}
+                  </div>
+                </div>
                 {form.base_unit.trim().toUpperCase() !== 'L' && (
-                  <div className="grid grid-cols-3 items-center gap-2">
-                    <Label className="text-xs text-right">1 KG = ? L</Label>
-                    <Input className="h-7 text-xs" inputMode="decimal" value={litersPerKg} disabled={!canDich} onChange={e => setLitersPerKg(e.target.value)} placeholder="vd 0,97" aria-label="Quy đổi 1 KG ra lít" data-testid="material-liters-per-kg" />
-                    <span className="text-[10px] text-slate-500 leading-tight">Bồn tính lít: mở mẻ tự quy đổi theo số này (sửa được trên mẻ).</span>
+                  <div className="grid grid-cols-3 items-start gap-2">
+                    <Label className="text-xs text-right pt-1.5">1 KG = ? L *</Label>
+                    <div className="col-span-2">
+                      <Input className="h-7 text-xs w-28" inputMode="decimal" value={litersPerKg} disabled={!canDich} onChange={e => setLitersPerKg(e.target.value)} placeholder="vd 0,97" aria-label="Quy đổi 1 KG ra lít" data-testid="material-liters-per-kg" />
+                      <p className="text-[10px] text-slate-500 mt-0.5">Bồn tính lít — mở mẻ quy đổi theo số này, sửa được trên từng mẻ.</p>
+                    </div>
                   </div>
                 )}
                 {!editing?.dich_parent_id && <>
-                  <DichCodesBox parent={dialogMode === 'edit' && editing ? editing : null} canEdit={dialogMode === 'edit' && canDich} />
-                  <label className="flex items-start gap-2 cursor-pointer" data-testid="material-dich-required">
-                    <input type="checkbox" checked={dichRequired} disabled={!canDich} onChange={e => setDichRequired(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-amber-600 shrink-0" />
-                    <span className="min-w-0"><span className="block text-xs font-medium text-slate-800">Mã yêu cầu mẻ dịch</span>
-                      <span className="block text-[11px] text-slate-500 leading-snug">Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch" để không quên; mẻ chưa có mẻ dịch thì CHƯA NẠP BỒN được. Mẻ nào không cần dịch, QA tắt trên mẻ đó. Chỉ có tác dụng khi mã có mã dịch.</span></span>
-                  </label>
-                  <BtpRoutePicker routes={btpRouteList} disabled={!canMesConfig} picked={btpPicked} onPicked={setBtpPicked} def={btpDef} onDef={setBtpDef} />
+                  <div className="grid grid-cols-3 items-start gap-2">
+                    <Label className="text-xs text-right pt-1.5">Quy trình bồn *</Label>
+                    <div className="col-span-2">
+                      <BtpRoutePicker routes={btpRouteList} disabled={!canMesConfig} picked={btpPicked} onPicked={setBtpPicked} def={btpDef} onDef={setBtpDef} />
+                      {!canMesConfig && <p className="text-[10px] text-amber-700 mt-0.5">Cần quyền Cài đặt MES để gán — nhờ người có quyền (Cài đặt MES → Quy trình theo mã).</p>}
+                    </div>
+                  </div>
+                  {(dialogMode === 'edit' && editing) || canDich
+                    ? <>
+                        {dialogMode === 'edit' && editing
+                          ? <DichCodesBox parent={editing} canEdit={canDich} />
+                          : <DichCodesBox parent={null} canEdit={canDich} drafts={dichDrafts} onDrafts={setDichDrafts} baseUnit={form.base_unit} />}
+                        <label className={`flex items-center gap-2 ${canDich ? 'cursor-pointer' : 'opacity-70'}`} data-testid="material-dich-required">
+                          <input type="checkbox" checked={dichRequired} disabled={!canDich} onChange={e => setDichRequired(e.target.checked)} className="h-4 w-4 rounded accent-amber-600 shrink-0" />
+                          <span className="text-xs font-medium text-slate-800">Mã yêu cầu mẻ dịch</span>
+                          <InfoTip tip={'Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch". Mẻ BTP chưa có mẻ dịch thì chưa nạp bồn được; mẻ nào không cần dịch thì QA tắt trên mẻ đó. Chỉ có tác dụng khi mã có mã dịch.'} />
+                        </label>
+                      </>
+                    : <p className="text-[11px] text-slate-500" data-testid="material-dich-later">Mã dịch (nếu có) do người có quyền "Khai mã dịch" thêm sau.</p>}
                 </>}
                 {!canDich && <p className="text-[11px] text-amber-700" data-testid="material-dich-noperm">Quy đổi lít, mã dịch và "mã yêu cầu mẻ dịch" cần quyền "Khai mã dịch" của Sản xuất (Phó phòng QA · Trưởng phòng QA) — bạn chỉ xem.</p>}
-                {!canMesConfig && !editing?.dich_parent_id && <p className="text-[11px] text-amber-700">Bạn không có quyền Cài đặt MES — nhờ người có quyền gán quy trình bồn cho mã này (Cài đặt MES → Quy trình theo mã).</p>}
               </div>
             )}
-
-            {/* Mã hàng */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Mã hàng *</Label>
-              <Input
-                className="col-span-2 h-7 text-xs font-mono"
-                value={form.material_code}
-                onChange={e => setField('material_code', e.target.value)}
-                disabled={dialogMode === 'edit'}
-                placeholder="Vd: 220000270"
-              />
-            </div>
-
-            {/* Mô tả */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Mô tả *</Label>
-              <Input
-                className="col-span-2 h-7 text-xs"
-                value={form.material_description}
-                onChange={e => setField('material_description', e.target.value)}
-                placeholder="Tên đầy đủ của hàng hóa"
-              />
-            </div>
-
-            {/* Tên rút gọn */}
-            <div className="grid grid-cols-3 items-start gap-2">
-              <Label className="text-xs text-right pt-1.5">Tên rút gọn</Label>
-              <div className="col-span-2">
-                <Input
-                  className="h-7 text-xs"
-                  value={form.custom_short_name}
-                  onChange={e => setField('custom_short_name', e.target.value)}
-                  placeholder="Để trống = tự tạo từ mô tả"
-                />
-                <p className="text-[10px] text-slate-400 mt-0.5 truncate">→ {shortNamePreview}</p>
-              </div>
-            </div>
 
             {/* Các field vận hành kho — ẨN khi mã phi hàng hóa (chỉ cần Mã + Tên) */}
             {!nonStock && (<>

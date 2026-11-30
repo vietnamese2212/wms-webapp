@@ -252,7 +252,7 @@ export const zBtpParams = z.object({ materialId: zText(1, 64) })
 export const zDichCodeParams = z.object({ id: zText(1, 64) })
 
 // POST /wms/production/btp/:materialId/dich-codes — thêm một mã dịch cho mã BTP (loại hàng · đơn vị · nhà sản xuất chép theo mã BTP)
-export const zDichCodeCreate = z.object({ material_code: zText(1, 40), name: zText(1, 200), liters_per_kg: zRatio })
+export const zDichCodeCreate = z.object({ material_code: zText(1, 40), name: zText(1, 200), liters_per_kg: zRatio })   // mã tính KG thiếu quy đổi ⇒ createMaterial trả 400 (BTP_RATIO_MSG)
 export async function createDichCode(req: Request, res: Response) {
   try {
     const p = await mesMat(req.params.materialId)

@@ -5,13 +5,14 @@
 // trình: mẻ dịch đi theo NHÁNH DỊCH trong quy trình của mã BTP cha. Mỗi mã khai "1 KG = ? L" (bồn tính lít).
 import { useEffect, useState } from 'react'
 import type { AxiosError } from 'axios'
-import { Pencil, Plus, Star } from 'lucide-react'
+import { Pencil, Plus, Star, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { SingleSelect } from '@/components/shared/SingleSelect'
 import { useMaterials } from '@/api/hooks'
 import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes, useCreateDichCode, useUpdateDichCode, useSaveBtpMes, type BtpRouteRow, type RouteRow } from '@/api/productionHooks'
 import { unitCode } from '@/utils/unitCode'
@@ -20,51 +21,51 @@ import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Không lưu được — thử lại'
 const nf = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 4 })
 
-/** Phần chọn quy trình bồn của một mã BTP (một mặc định) — dùng trong form của tab này và trong form Mã hàng */
+/** Phần chọn quy trình bồn của một mã BTP (một mặc định) — dùng trong form của tab này và trong form Mã hàng.
+ *  30/11 (user: "quy trình bồn có rất nhiều… bấm vào thì mới hiện lên chứ để ở form thì dài lắm"): form chỉ in các quy trình ĐÃ CHỌN; danh sách
+ *  đầy đủ nằm trong ô chọn chuẩn (SingleSelect — bấm mới xổ ra, có ô tìm). Nhãn ô do nơi gọi đặt. */
 export function BtpRoutePicker({ routes, picked, onPicked, def, onDef, disabled }: {
   routes: RouteRow[]; picked: string[]; onPicked: (ids: string[]) => void; def: string; onDef: (id: string) => void; disabled?: boolean
 }) {
-  const toggle = (id: string) => {
-    const next = picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id]
-    onPicked(next)
-    if (!next.includes(def)) onDef(next[0] ?? '')
-  }
+  const add = (id: string) => { if (!id || picked.includes(id)) return; onPicked([...picked, id]); if (!def || !picked.includes(def)) onDef(id) }
+  const remove = (id: string) => { const next = picked.filter(x => x !== id); onPicked(next); if (def === id) onDef(next[0] ?? '') }
+  const info = (r: RouteRow) => `${r.steps} chặng${r.machines.length ? ` · ${r.machines.join(', ')}` : ''}${r.has_dich ? ' · có nhánh Dịch' : ''}`
+  const rest = routes.filter(r => r.is_active && !picked.includes(r.id))
   return (
-    <div>
-      <Label className="text-xs">Quy trình bồn <span className="text-red-500">*</span></Label>
-      <div className="mt-1 space-y-1" data-testid="btp-route-picker">
-        {!routes.length && <p className="text-[11px] text-amber-700">Chưa có quy trình nào — vẽ ở Cài đặt MES → Quy trình bồn.</p>}
-        {routes.map(r => {
-          const on = picked.includes(r.id), ok = r.is_active
-          return (
-            <div key={r.id} className={`flex items-center gap-2 rounded-md border px-2 py-1.5 ${on ? 'border-sky-400 bg-sky-50' : 'border-slate-200'} ${ok || on ? '' : 'opacity-60'}`}>
-              <button type="button" disabled={disabled || (!ok && !on)} aria-pressed={on} onClick={() => toggle(r.id)} data-route={r.name}
-                className="flex-1 min-w-0 text-left touch-target">
-                <span className="flex items-center gap-1.5 text-xs font-semibold">
-                  <span className={`h-3.5 w-3.5 shrink-0 rounded-sm border flex items-center justify-center text-[10px] leading-none ${on ? 'bg-sky-600 border-sky-600 text-white' : 'border-slate-300'}`}>{on ? '✓' : ''}</span>
-                  <span className="min-w-0 break-words">{r.name}</span>
-                </span>
-                <span className="block pl-5 text-[10px] text-slate-500">{r.steps} chặng{r.machines.length ? ` · ${r.machines.join(', ')}` : ''}{r.has_dich ? ' · có nhánh Dịch' : ''}
-                  {!r.is_active && <span className="text-amber-700"> — đã ngừng dùng</span>}</span>
-              </button>
-              {on && (
-                <button type="button" disabled={disabled} onClick={() => onDef(r.id)} aria-pressed={def === r.id} title="Đặt làm quy trình mặc định"
-                  className={`touch-target shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] ${def === r.id ? 'text-amber-700 font-semibold' : 'text-slate-400 hover:text-amber-600'}`}>
-                  <Star className={`h-3.5 w-3.5 ${def === r.id ? 'fill-amber-400 text-amber-500' : ''}`} />{def === r.id ? 'Mặc định' : 'Đặt mặc định'}
-                </button>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      <p className="text-[11px] text-slate-500 mt-0.5">Mở mẻ chọn sẵn quy trình mặc định, đổi được sang quy trình khác của mã (vd xưởng 1 / xưởng 2). Mã có mã dịch: chọn quy trình <b>có nhánh Dịch</b> để mẻ dịch đi đúng chặng.</p>
+    <div className="space-y-1" data-testid="btp-route-picker">
+      {picked.map(id => {
+        const r = routes.find(x => x.id === id)
+        return (
+          <div key={id} className="flex items-center gap-1.5 rounded-md border border-sky-300 bg-sky-50 px-2 py-1 text-xs" data-route={r?.name ?? id}>
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold break-words">{r?.name ?? '(quy trình đã xoá)'}</span>
+              {r && <span className="text-[10px] text-slate-500"> · {info(r)}{!r.is_active && <span className="text-amber-700"> — đã ngừng dùng</span>}</span>}
+            </span>
+            <button type="button" disabled={disabled} onClick={() => onDef(id)} aria-pressed={def === id} title="Đặt làm quy trình mặc định"
+              className={`touch-target shrink-0 inline-flex items-center gap-1 rounded px-1 text-[11px] disabled:opacity-60 ${def === id ? 'text-amber-700 font-semibold' : 'text-slate-400 hover:text-amber-600'}`}>
+              <Star className={`h-3.5 w-3.5 ${def === id ? 'fill-amber-400 text-amber-500' : ''}`} />{def === id ? 'Mặc định' : 'Đặt mặc định'}
+            </button>
+            {!disabled && <button type="button" onClick={() => remove(id)} aria-label={`Bỏ quy trình ${r?.name ?? ''}`} title="Bỏ quy trình này khỏi mã"
+              className="touch-target shrink-0 inline-flex items-center justify-center rounded p-0.5 text-slate-400 hover:bg-white hover:text-red-600"><X className="h-3.5 w-3.5" /></button>}
+          </div>
+        )
+      })}
+      {disabled && !picked.length && <p className="text-[11px] text-slate-500">Chưa gán quy trình nào.</p>}
+      {!disabled && (routes.length
+        ? <div data-testid="btp-route-add"><SingleSelect value="" onChange={add} searchable={rest.length > 6} searchPlaceholder="Tìm quy trình…" triggerClassName="h-8 w-full text-xs"
+            placeholder={!rest.length ? 'Đã chọn hết các quy trình đang dùng' : picked.length ? 'Thêm quy trình khác…' : 'Chọn quy trình bồn…'} disabled={!rest.length}
+            options={rest.map(r => ({ value: r.id, label: r.name, sub: info(r) }))} /></div>
+        : <p className="text-[11px] text-amber-700">Chưa có quy trình nào — vẽ ở Cài đặt MES → Quy trình bồn.</p>)}
     </div>
   )
 }
 
 /** MÃ DỊCH của một mã BTP: xem · thêm (mã + tên + quy đổi) · sửa tên / quy đổi · đặt mặc định. Mỗi mã dịch là một dòng Mã hàng thật — ghi qua
  *  cửa của Sản xuất (quyền "Khai mã dịch"), server chép loại hàng · đơn vị · nhà sản xuất từ mã BTP cha. `canEdit` = có quyền đó. */
-export function DichCodesBox({ parent, canEdit }: {
+export interface DichDraft { code: string; name: string; ratio: number | null }
+/** `drafts` + `onDrafts`: chế độ NHÁP cho form TẠO mã BTP (mã cha chưa có id) — nơi gọi tạo các mã dịch nháp sau khi lưu mã cha. `baseUnit` = đơn vị của mã cha đang gõ. */
+export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit }: {
+  drafts?: DichDraft[]; onDrafts?: (d: DichDraft[]) => void; baseUnit?: string | null
   parent: { id: string; material_code: string; category?: string | null; product_type?: string | null; base_unit?: string | null; storage_category?: string | null; manufacturer_id?: string | null } | null
   canEdit: boolean
 }) {
@@ -76,13 +77,22 @@ export function DichCodesBox({ parent, canEdit }: {
   const [err, setErr] = useState('')
   useEffect(() => { setCode(''); setName(''); setRatio(''); setEdit(null); setErr('') }, [parent?.id])
   const busy = create.isPending || update.isPending
-  const kg = unitCode(parent?.base_unit) !== 'L'
+  const draftMode = !parent?.id && !!onDrafts
+  const kg = unitCode(draftMode ? baseUnit : parent?.base_unit) !== 'L'
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['prod-btp-routes'] }); void qc.invalidateQueries({ queryKey: ['materials'] }) }
   const ratioOf = (s: string): number | null | 'bad' => { if (!s.trim()) return null; const n = parseVnNumber(s); return n == null || n <= 0 || n > 100 ? 'bad' : n }
   async function add() {
+    if (draftMode) {
+      const r0 = ratioOf(ratio), c = code.trim().toUpperCase()
+      if (r0 === 'bad') { setErr('Quy đổi 1 KG ra lít là số lớn hơn 0, tối đa 100'); return }
+      if (kg && r0 == null) { setErr('Mã dịch tính KG phải khai quy đổi "1 KG = ? L"'); return }
+      if ((drafts ?? []).some(d => d.code === c)) { setErr(`Mã dịch ${c} đã có trong danh sách`); return }
+      setErr(''); onDrafts!([...(drafts ?? []), { code: c, name: name.trim(), ratio: kg ? r0 : null }]); setCode(''); setName(''); setRatio(''); return
+    }
     if (!parent) return
     const r = ratioOf(ratio)
     if (r === 'bad') { setErr('Quy đổi 1 KG ra lít là số lớn hơn 0, tối đa 100'); return }
+    if (kg && r == null) { setErr('Mã dịch tính KG phải khai quy đổi "1 KG = ? L"'); return }
     setErr('')
     try {
       await create.mutateAsync({ parentId: parent.id, material_code: code.trim().toUpperCase(), name: name.trim(), liters_per_kg: r })
@@ -93,6 +103,7 @@ export function DichCodesBox({ parent, canEdit }: {
     if (!edit) return
     const r = ratioOf(edit.ratio)
     if (r === 'bad') { setErr('Quy đổi 1 KG ra lít là số lớn hơn 0, tối đa 100'); return }
+    if (kg && r == null) { setErr('Mã dịch tính KG phải khai quy đổi "1 KG = ? L"'); return }
     setErr('')
     try { await update.mutateAsync({ id: edit.id, name: edit.name.trim(), liters_per_kg: r }); setEdit(null); refresh() } catch (e) { setErr(apiMsg(e)) }
   }
@@ -104,7 +115,29 @@ export function DichCodesBox({ parent, canEdit }: {
   return (
     <div data-testid="dich-codes-box">
       <Label className="text-xs">Mã dịch của mã này</Label>
-      {!parent?.id ? <p className="mt-0.5 text-[11px] text-slate-500">Lưu mã bán thành phẩm trước, rồi mở lại để thêm mã dịch.</p> : (
+      {draftMode ? (
+        <div className="mt-1 space-y-1" data-testid="dich-drafts">
+          {!(drafts ?? []).length && <p className="text-[11px] text-slate-500">Chưa có mã dịch — bỏ trống nếu mã này chạy một mẻ, không có mẻ dịch.</p>}
+          {(drafts ?? []).map((d, i) => (
+            <div key={d.code} className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1.5 text-xs ${i === 0 ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'}`} data-dich={d.code}>
+              <span className="font-mono font-semibold">{d.code}</span><span className="min-w-0 flex-1 break-words">{d.name}</span>
+              {kg && d.ratio != null && <span className="tabular-nums text-slate-600">1 KG = {nf(d.ratio)} L</span>}
+              {i === 0 && <span className="text-[11px] font-semibold text-amber-700">★ mặc định</span>}
+              <button type="button" onClick={() => onDrafts!((drafts ?? []).filter(x => x.code !== d.code))} aria-label={`Bỏ mã dịch ${d.code}`} className="touch-target inline-flex items-center justify-center rounded p-0.5 text-slate-400 hover:text-red-600"><X className="h-3.5 w-3.5" /></button>
+            </div>
+          ))}
+          {canEdit && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-dashed border-slate-300 px-2 py-1.5" data-testid="dich-add">
+              <Input value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={40} placeholder="Mã dịch mới" aria-label="Mã dịch mới" className="h-8 w-32 text-xs font-mono" />
+              <Input value={name} onChange={e => setName(e.target.value)} maxLength={200} placeholder="Tên dịch" aria-label="Tên dịch" className="h-8 flex-1 min-w-[140px] text-xs" />
+              {kg && <Input value={ratio} onChange={e => setRatio(e.target.value)} inputMode="decimal" placeholder="1 KG = ? L *" aria-label="Quy đổi 1 KG ra lít của mã dịch" className="h-8 w-24 text-xs" />}
+              <Button type="button" size="sm" variant="outline" className="h-8" disabled={!code.trim() || !name.trim()} onClick={() => void add()}><Plus className="h-3.5 w-3.5 mr-1" />Thêm mã dịch</Button>
+            </div>
+          )}
+          <p className="text-[11px] text-slate-500">Các mã dịch này được tạo cùng lúc khi bấm Lưu (mỗi mã là một mã hàng riêng, đơn vị và loại hàng theo mã này).</p>
+          {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
+        </div>
+      ) : !parent?.id ? <p className="mt-0.5 text-[11px] text-slate-500">Lưu mã bán thành phẩm trước, rồi mở lại để thêm mã dịch.</p> : (
         <div className="mt-1 space-y-1">
           {list.isLoading && <p className="text-[11px] text-slate-400">Đang tải…</p>}
           {!list.isLoading && !rows.length && <p className="text-[11px] text-slate-500">Chưa có mã dịch — mã này chạy một mẻ, không có mẻ dịch.</p>}
@@ -133,7 +166,7 @@ export function DichCodesBox({ parent, canEdit }: {
             <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-dashed border-slate-300 px-2 py-1.5" data-testid="dich-add">
               <Input value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={40} placeholder="Mã dịch mới" aria-label="Mã dịch mới" className="h-8 w-32 text-xs font-mono" />
               <Input value={name} onChange={e => setName(e.target.value)} maxLength={200} placeholder="Tên dịch" aria-label="Tên dịch" className="h-8 flex-1 min-w-[140px] text-xs" />
-              {kg && <Input value={ratio} onChange={e => setRatio(e.target.value)} inputMode="decimal" placeholder="1 KG = ? L" aria-label="Quy đổi 1 KG ra lít của mã dịch" className="h-8 w-24 text-xs" />}
+              {kg && <Input value={ratio} onChange={e => setRatio(e.target.value)} inputMode="decimal" placeholder="1 KG = ? L *" aria-label="Quy đổi 1 KG ra lít của mã dịch" className="h-8 w-24 text-xs" />}
               <Button size="sm" variant="outline" className="h-8" disabled={busy || !code.trim() || !name.trim()} onClick={() => void add()}><Plus className="h-3.5 w-3.5 mr-1" />Thêm mã dịch</Button>
             </div>
           )}
@@ -159,7 +192,7 @@ function BtpRouteForm({ row, routes, canConfigure, canDich, onClose }: { row: Bt
     if (!row) return
     setErr('')
     const n = ratio.trim() ? parseVnNumber(ratio) : null
-    if (canDich && kg && ratio.trim() && (n == null || n <= 0 || n > 100)) { setErr('Quy đổi 1 KG ra lít là số lớn hơn 0, tối đa 100'); return }
+    if (canDich && kg && (n == null || n <= 0 || n > 100)) { setErr(ratio.trim() ? 'Quy đổi 1 KG ra lít là số lớn hơn 0, tối đa 100' : 'Mã bán thành phẩm tính KG phải khai quy đổi "1 KG = ? L"'); return }
     try {
       if (canDich) await saveMes.mutateAsync({ materialId: row.material_id, ...(kg ? { liters_per_kg: n } : {}), dich_required: req })
       if (canConfigure) await save.mutateAsync({ materialId: row.material_id, routes: picked.map(id => ({ route_id: id, is_default: id === def })) })
@@ -176,7 +209,7 @@ function BtpRouteForm({ row, routes, canConfigure, canDich, onClose }: { row: Bt
         <div className="space-y-4">
           {kg && (
             <div data-testid="btp-mes-ratio">
-              <Label className="text-xs">Quy đổi vào bồn: 1 KG = ? L</Label>
+              <Label className="text-xs">Quy đổi vào bồn: 1 KG = ? L <span className="text-red-500">*</span></Label>
               <Input value={ratio} onChange={e => setRatio(e.target.value)} disabled={!canDich} inputMode="decimal" placeholder="vd 0,97" aria-label="Quy đổi 1 KG ra lít" className="mt-1 h-9 sm:h-8 w-32 text-xs" />
             </div>
           )}
@@ -187,7 +220,11 @@ function BtpRouteForm({ row, routes, canConfigure, canDich, onClose }: { row: Bt
               <span className="block text-[11px] text-slate-500 leading-snug">Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch"; mẻ chưa có mẻ dịch thì CHƯA NẠP BỒN được. Mẻ nào không cần dịch, QA tắt trên mẻ đó.</span></span>
           </label>
           {!canDich && <p className="text-[11px] text-amber-700">Mã dịch, quy đổi lít, "mã yêu cầu mẻ dịch": cần quyền "Khai mã dịch" (Phó phòng QA · Trưởng phòng QA).</p>}
-          <BtpRoutePicker routes={routes} picked={picked} onPicked={setPicked} def={def} onDef={setDef} disabled={!canConfigure} />
+          <div>
+            <Label className="text-xs">Quy trình bồn <span className="text-red-500">*</span></Label>
+            <div className="mt-1"><BtpRoutePicker routes={routes} picked={picked} onPicked={setPicked} def={def} onDef={setDef} disabled={!canConfigure} /></div>
+            <p className="text-[11px] text-slate-500 mt-0.5">Mở mẻ chọn sẵn quy trình mặc định, đổi được sang quy trình khác của mã (vd xưởng 1 / xưởng 2). Mã có mã dịch: chọn quy trình <b>có nhánh Dịch</b>.</p>
+          </div>
           {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
         </div>
       )}

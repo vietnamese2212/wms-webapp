@@ -1474,7 +1474,8 @@ try {
     fEa.s === 400 && fUnit.s === 400 && fHold.s === 400 && fNew.s === 400
       && fRow.every(r => r.base_unit !== 'HOP' && r.tank_hold_hours == null && !(r.base_unit === 'EA' && r.is_semi_finished)),
     `http=${fEa.s}/${fUnit.s}/${fHold.s}/${fNew.s}`)
-  const fOn = await api(`/masterdata/materials/${M_RM}`, 'PUT', { is_semi_finished: true })
+  const fOnNo = await api(`/masterdata/materials/${M_RM}`, 'PUT', { is_semi_finished: true })   // 30/11: mã BTP tính KG phải khai quy đổi lít
+  const fOn = fOnNo.s === 400 ? await api(`/masterdata/materials/${M_RM}`, 'PUT', { is_semi_finished: true, liters_per_kg: 1 }) : { s: 0 }
   const fOff = await api(`/masterdata/materials/${M_RM}`, 'PUT', { is_semi_finished: false })
   const rmFlag = (await restAll('Material', `select=is_semi_finished&id=eq.${M_RM}`))[0]
   check('15d. Mã tính KG bật / tắt cờ BTP qua form Mã hàng ⇒ 200, ghi đúng', fOn.s === 200 && fOn.j?.data?.is_semi_finished === true && fOff.s === 200 && rmFlag?.is_semi_finished === false,

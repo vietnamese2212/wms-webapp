@@ -329,6 +329,10 @@ function mesFieldsOf(body: Record<string, unknown>): { patch: Record<string, unk
 export const MES_MATERIAL_KEYS = ['liters_per_kg', 'dich_parent_id', 'dich_default', 'dich_required'] as const
 export const MES_PERM_MSG = 'Khai mã dịch / quy đổi lít / "mã yêu cầu mẻ dịch" cần quyền "Khai mã dịch" của Sản xuất (MES)'
 const mesPermDenied = (req: Request) => MES_MATERIAL_KEYS.some(k => (req.body as Record<string, unknown>)[k] !== undefined) && !hasPerm(req, 'production', 'manage_dich')
+/** 30/11 (user: "Mã BTP bắt buộc phải khai quy đổi lít kg"): mã bán thành phẩm tính KG (kể cả mã dịch) phải có "1 KG = ? L" — bồn tính lít,
+ *  thiếu số này thì mở mẻ không quy đổi được. Kiểm khi TẠO mã BTP, khi BẬT cờ BTP, khi xoá trống quy đổi, khi đổi đơn vị (form · cửa Sản xuất · Excel). */
+export const BTP_RATIO_MSG = 'Mã bán thành phẩm tính KG phải khai quy đổi "1 KG = ? L" (bồn tính lít) — người khai cần quyền "Khai mã dịch" của Sản xuất (MES)'
+const notLiter = (u: unknown) => String(u ?? '').trim().toUpperCase() !== 'L'
 const MES_NOT_BTP_MSG = 'Quy đổi lít / mã dịch chỉ khai cho mã bán thành phẩm — tích "Bán thành phẩm" cho mã này trước'
 
 export async function createMaterial(req: Request, res: Response) {
@@ -354,6 +358,7 @@ export async function createMaterial(req: Request, res: Response) {
     const mes = mesFieldsOf(req.body as Record<string, unknown>)
     if ('error' in mes) return fail(res, 400, 'VALIDATION_ERROR', mes.error)
     if (!is_semi_finished && (mes.patch.liters_per_kg != null || mes.patch.dich_parent_id || mes.patch.dich_required)) return fail(res, 400, 'VALIDATION_ERROR', MES_NOT_BTP_MSG)
+    if (is_semi_finished && notLiter(base_unit) && mes.patch.liters_per_kg == null) return fail(res, 400, 'VALIDATION_ERROR', BTP_RATIO_MSG)
     // Scope Loại hàng: không tạo mã thuộc loại ngoài phạm vi (mã chưa gán loại → cho qua)
     if (!categoryAllowed(req, category)) return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
     const catErr = await unknownCategoryError(category)
@@ -560,6 +565,16 @@ export async function updateMaterial(req: Request, res: Response) {
       const mes = mesFieldsOf(req.body as Record<string, unknown>)
       if ('error' in mes) return fail(res, 400, 'VALIDATION_ERROR', mes.error)
       Object.assign(patch, mes.patch)
+      // mã BTP tính KG phải có quy đổi lít — chỉ xét khi yêu cầu này CHẠM tới điều đó (bật cờ BTP · xoá trống quy đổi · đổi đơn vị)
+      if (is_semi_finished === true || mes.patch.liters_per_kg === null || base_unit !== undefined) {
+        const { data: c2 } = await supabase.from('Material').select('base_unit, is_semi_finished, liters_per_kg').eq('id', req.params.id).maybeSingle()
+        const cur2 = c2 as { base_unit: string | null; is_semi_finished: boolean | null; liters_per_kg: number | null } | null
+        const effBtp = is_semi_finished !== undefined ? Boolean(is_semi_finished) : Boolean(cur2?.is_semi_finished)
+        const effBase = base_unit !== undefined ? base_unit : cur2?.base_unit
+        const effL = mes.patch.liters_per_kg !== undefined ? mes.patch.liters_per_kg : cur2?.liters_per_kg ?? null
+        const touched = (is_semi_finished === true && !cur2?.is_semi_finished) || mes.patch.liters_per_kg === null || (base_unit !== undefined && notLiter(base_unit) !== notLiter(cur2?.base_unit))
+        if (effBtp && notLiter(effBase) && effL == null && touched) return fail(res, 400, 'VALIDATION_ERROR', BTP_RATIO_MSG)
+      }
     }
     if (image_url !== undefined) patch.image_url = image_url
     if (manufacturer_id !== undefined) patch.manufacturer_id = manufacturer_id || null
@@ -873,6 +888,11 @@ export async function uploadExcel(req: Request, res: Response) {
       for (const code of dichDefaultSet) {
         const rec = recOf(code); if (!rec?.dich_parent_id) { if (rec) errors.push(`${code} — "Mã dịch mặc định" chỉ khai cho mã dịch (điền cột "Mã dịch của mã BTP")`); continue }
         for (const [c2, r2] of [...upsertByCode, ...insertByCode]) if (c2 !== code && r2.dich_parent_id === rec.dich_parent_id && !dichDefaultSet.has(c2)) r2.dich_default = false
+      }
+      // mã MỚI là BTP / mã có sẵn được file BẬT cờ BTP, tính KG ⇒ phải có quy đổi lít (cùng luật form — BTP_RATIO_MSG)
+      for (const [code, rec] of [...upsertByCode, ...insertByCode]) {
+        const was = existingByCode.get(code)
+        if (rec.is_semi_finished && !was?.is_semi_finished && notLiter(rec.base_unit) && rec.liters_per_kg == null) errors.push(`${code} — ${BTP_RATIO_MSG} (điền cột "1 KG = ? L")`)
       }
       for (const [code, rec] of [...upsertByCode, ...insertByCode]) {
         if (!rec.is_semi_finished && (rec.liters_per_kg != null || rec.dich_parent_id || rec.dich_required)) errors.push(`${code} — ${MES_NOT_BTP_MSG}`)

@@ -452,7 +452,7 @@ try {
   check('[14a] thêm mã dịch qua cửa Sản xuất: mã IN HOA, chép đơn vị của mã BTP cha, là mã bán thành phẩm, mã đầu tự là mặc định', okS(dc1) && PD1?.material_code === 'QA65PD1' && PD1?.dich_parent_id === M_PLAIN
     && PD1?.dich_default === true && PD1?.base_unit === 'KG' && PD1?.is_semi_finished === true && num(PD1?.liters_per_kg) === 0.9, `${dc1.s} ${msg(dc1)} ${JSON.stringify({ c: PD1?.material_code, d: PD1?.dich_default, u: PD1?.base_unit })}`)
   const dc2 = await api(`/wms/production/dich-codes/${PD1?.id}`, 'PUT', { name: 'QA65 dịch sữa (sửa)', liters_per_kg: 0.85 })
-  const dc2b = await api(`/wms/production/btp/${M_PLAIN}/dich-codes`, 'POST', { material_code: 'QA65PD2', name: 'QA65 dịch sữa 2' })
+  const dc2b = await api(`/wms/production/btp/${M_PLAIN}/dich-codes`, 'POST', { material_code: 'QA65PD2', name: 'QA65 dịch sữa 2', liters_per_kg: 1 })
   const PD2 = dc2b.j?.data
   const dc2c = await api(`/wms/production/dich-codes/${PD2?.id}`, 'PUT', { dich_default: true })
   const kidsP = await restAll('Material', `select=material_code,material_description,liters_per_kg,dich_default&dich_parent_id=eq.${M_PLAIN}&order=material_code`)
@@ -462,9 +462,19 @@ try {
   const dc4 = await api(`/wms/production/btp/${M_RM}/dich-codes`, 'POST', { material_code: 'QA65PD9', name: 'QA65 dịch của NVL' })
   const dc5 = await api(`/wms/production/dich-codes/${M_PLAIN}`, 'PUT', { name: 'QA65 không phải mã dịch' })
   const dc6 = await api(`/wms/production/btp/${PD1?.id}/mes`, 'PUT', { dich_required: true })
-  const dc7 = await api(`/wms/production/btp/${M_PLAIN}/dich-codes`, 'POST', { material_code: 'QA65PD1', name: 'QA65 trùng mã' })
+  const dc7 = await api(`/wms/production/btp/${M_PLAIN}/dich-codes`, 'POST', { material_code: 'QA65PD1', name: 'QA65 trùng mã', liters_per_kg: 1 })
   check('[14c] cửa Sản xuất giữ luật cha / con: mã dịch không có mã dịch con · NVL không nhận mã dịch · mã BTP không sửa qua cửa mã dịch · cờ yêu cầu không khai ở mã dịch · trùng mã ⇒ 409',
     dc3.s === 422 && dc4.s === 422 && dc5.s === 404 && dc6.s === 422 && dc7.s === 409 && (await restAll('Material', 'select=id&material_code=eq.QA65PD9')).length === 0, [dc3, dc4, dc5, dc6, dc7].map(r => `${r.s} ${code(r)}`).join(' | '))
+  // 30/11 d — user: "Mã BTP bắt buộc phải khai quy đổi lít kg"
+  const rq1 = await api('/masterdata/materials', 'POST', { material_code: 'QA65NR1', material_description: 'QA65 BTP thiếu quy đổi', base_unit: 'KG', is_semi_finished: true })
+  const rq2 = await api('/masterdata/materials', 'POST', { material_code: 'QA65NR2', material_description: 'QA65 BTP tính lít', base_unit: 'L', is_semi_finished: true })
+  const rq3 = await api(`/masterdata/materials/${M_RM}`, 'PUT', { is_semi_finished: true })
+  const rq4 = await api(`/wms/production/btp/${M_PLAIN}/mes`, 'PUT', { liters_per_kg: null })
+  const rq5 = await api(`/wms/production/btp/${M_PLAIN}/dich-codes`, 'POST', { material_code: 'QA65NR3', name: 'QA65 dịch thiếu quy đổi' })
+  const rq6 = await api(`/masterdata/materials/${M_L}`, 'PUT', { notes: 'QA65 mã BTP cũ chưa có quy đổi vẫn sửa ô khác được' })
+  check('[14c2] mã bán thành phẩm tính KG BẮT BUỘC có "1 KG = ? L": tạo mã BTP · bật cờ BTP · xoá trống quy đổi · thêm mã dịch mà thiếu ⇒ 400, không ghi; mã tính lít không cần',
+    rq1.s === 400 && okS(rq2) && rq3.s === 400 && rq4.s === 400 && rq5.s === 400 && rq6.s === 200 && (await restAll('Material', 'select=id&material_code=in.(QA65NR1,QA65NR3)')).length === 0
+    && (await restAll('Material', `select=is_semi_finished&id=eq.${M_RM}`))[0]?.is_semi_finished === false, [rq1, rq2, rq3, rq4, rq5, rq6].map(r => r.s).join('/') + ' ' + msg(rq1).slice(0, 60))
   const ms1 = await api(`/wms/production/btp/${M_PLAIN}/mes`, 'PUT', { liters_per_kg: 0.9, dich_required: true })
   const ms2 = await api(`/wms/production/btp/${M_PLAIN}/mes`, 'PUT', { liters_per_kg: 0 })
   const rowP = (await restAll('Material', `select=liters_per_kg,dich_required&id=eq.${M_PLAIN}`))[0]

@@ -979,11 +979,37 @@ export default function Materials() {
                     )}
                     <DRow label="Loại hàng"  value={<CatBadge cat={detailMat.category} metaMap={whTypeMeta} />} />
                     <DRow label="Loại SP"    value={detailMat.product_type} />
-                    <DRow label="Quản tồn"   value={detailMat.no_qr_tracking ? 'Không QR (theo số lượng)' : 'Theo QR từng pallet'} />
+                    {!detailMat.is_semi_finished && <DRow label="Quản tồn"   value={detailMat.no_qr_tracking ? 'Không QR (theo số lượng)' : 'Theo QR từng pallet'} />}
                   </div>
                 </div>
 
-                {/* Quy cách */}
+                {/* Quy cách — hàng lên pallet. Mã BÁN THÀNH PHẨM / mã DỊCH (vào bồn) in khối Sản xuất thay cho khối này (30/11) */}
+                {detailMat.is_semi_finished ? (() => {
+                  const isDich = !!detailMat.dich_parent_id
+                  const owner = btpRows.find(r => r.material_id === (detailMat.dich_parent_id ?? detailMat.id))
+                  const routesOf = (owner?.routes ?? []).map(r => ({ ...r, row: btpRouteList.find(x => x.id === r.route_id) })).filter(r => !isDich || r.row?.has_dich)
+                  const nfL = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 4 })
+                  const kg = (detailMat.base_unit ?? '').toUpperCase() !== 'L'
+                  return (
+                    <div data-testid="detail-btp">
+                      <p className="text-[10px] font-medium text-slate-500 mb-1.5">Sản xuất (MES)</p>
+                      <div className="space-y-0">
+                        {isDich && <DRow label="Mã BTP cha" value={dichParentOf(detailMat.dich_parent_id!) ?? '—'} />}
+                        <DRow label="Base Unit" value={detailMat.base_unit} />
+                        <DRow label="Quy đổi vào bồn" value={!kg ? <span className="text-slate-400">tính lít sẵn</span> : detailMat.liters_per_kg != null ? `1 KG = ${nfL(Number(detailMat.liters_per_kg))} L` : <span className="text-red-600">chưa khai 1 KG = ? L</span>} />
+                        {detailMat.tank_hold_hours != null && <DRow label="Hạn lưu bồn" value={`${detailMat.tank_hold_hours} giờ`} />}
+                        {isDich && <DRow label="Mã dịch mặc định" value={detailMat.dich_default ? 'Có' : 'Không'} />}
+                        <DRow label={isDich ? 'Quy trình (nhánh Dịch)' : 'Quy trình bồn'} value={!canMesView ? <span className="text-slate-400">xem ở Sản xuất (MES)</span> : routesOf.length
+                          ? <span className="flex flex-col items-start gap-0.5">{routesOf.map(r => <span key={r.route_id}>{r.is_default ? '★ ' : ''}{r.row?.name ?? '(quy trình đã xoá)'}</span>)}</span>
+                          : <span className="text-red-600">{isDich ? 'mã cha chưa có quy trình nào vẽ nhánh Dịch' : 'chưa khai'}</span>} />
+                        {!isDich && <DRow label="Mã dịch" value={!canMesView ? <span className="text-slate-400">xem ở Sản xuất (MES)</span> : owner?.dich_codes.length
+                          ? <span className="flex flex-col items-start gap-0.5" data-testid="detail-dich-codes">{owner.dich_codes.map(d => <span key={d.id}><span className="font-mono font-semibold">{d.is_default && owner.dich_codes.length > 1 ? '★ ' : ''}{d.material_code}</span> {d.short_name ?? ''}{d.liters_per_kg != null ? ` · 1 KG = ${nfL(Number(d.liters_per_kg))} L` : ''}</span>)}</span>
+                          : <span className="text-slate-400">không có (mã chạy một mẻ)</span>} />}
+                        {!isDich && !!owner?.dich_codes.length && <DRow label="Mở mẻ bắt buộc có mẻ dịch" value={detailMat.dich_required ? 'Có' : 'Không'} />}
+                      </div>
+                    </div>
+                  )
+                })() : (
                 <div>
                   <p className="text-[10px] font-medium text-slate-500 mb-1.5">Quy cách</p>
                   <div className="space-y-0">
@@ -1011,6 +1037,7 @@ export default function Materials() {
                     {detailMat.tank_hold_hours != null && <DRow label="Hạn lưu bồn" value={<span title="Sửa ở Sản xuất (MES) → Cài đặt MES">{detailMat.tank_hold_hours} giờ</span>} />}
                   </div>
                 </div>
+                )}
 
                 {/* Ngoại lệ theo kho */}
                 {(detailMat.warehouse_pallet_overrides?.length ?? 0) > 0 && (

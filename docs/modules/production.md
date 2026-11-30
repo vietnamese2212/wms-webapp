@@ -33,6 +33,13 @@
 - **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
+## KHÔNG CÓ CÔNG THỨC ⇒ KHÔNG MỞ MẺ · FORM IN "CÒN THIẾU GÌ" (30/11 f — user chốt)
+
+- Mã (BTP hoặc dịch) chưa có công thức đang dùng ⇒ form Mở mẻ chặn: băng đỏ `batch-no-recipe` chỉ chỗ khai (Sản xuất (MES) → Định mức). Kho không định mức cũng cần công thức (chỉ danh sách mã). Sửa mẻ không xét lại.
+- Mọi điều kiện của nút lưu nằm ở MỘT hàm thuần `frontend/src/utils/batchOpenBlockers.ts`; form in danh sách đó (`batch-blockers`, "còn N việc"). Thêm điều kiện mới ⇒ thêm vào hàm này, không thêm vào `canSave`.
+- Lúc mở mẻ chỉ chọn bồn của CHẶNG ĐẦU (vd Trộn); bồn Đệm / Asep chọn lúc chuyển bồn — form ghi rõ (`batch-first-step-only`).
+- CHƯA LÀM: chặn ở server (`mes_batch_create`). Gói 63 mở khoảng 35 mẻ không công thức nên phải sửa gói và chạy lại (lượt nặng) cùng lúc.
+
 ## THIẾU MẺ DỊCH ⇒ CHẶN NẠP BỒN · MỘT MẺ BTP NHIỀU MẺ DỊCH (30/11 c — user chốt 5 lựa chọn; migration `20261130c_mes_dich_block_multi`)
 
 Năm lựa chọn mình tự đặt hôm 30/11, user trả lời từng cái — **đây là luật đang hiệu lực, thay các dòng trái ý ở hai mục 30/11 bên dưới**:

@@ -23,7 +23,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { MatLinesEditor, toMatLine, type MatLine } from './MatLinesEditor'
 import { defaultExtraForms } from '@/config/processForms'
-import { useProductionTanks, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart } from '@/api/productionHooks'
+import { useProductionTanks, useTankTypes, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart, type RouteStart } from '@/api/productionHooks'
 import { NoSemiFinishedHint } from './NoSemiFinishedHint'
 import { unitCode } from '@/utils/unitCode'
 import { codeNameLabel } from '@/utils/codeNameLabel'
@@ -225,6 +225,19 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const { data: machines = [] } = useMachines(wh || undefined)
   const activeMachines = machines.filter(m => m.is_active !== false)
   const { data: tanks = [] } = useProductionTanks(wh || undefined, false, open && !!wh)
+  const { data: tankTypes = [] } = useTankTypes(open)
+  /** Kho không có bồn nào khớp chặng đầu ⇒ nói rõ chặng cần loại bồn gì, kho đang có bồn nào (loại gì), và làm gì tiếp */
+  const noTankHint = (starts: RouteStart[] | undefined, testid: string) => {
+    const tyName = (c: string | null | undefined) => c ? tankTypes.find(t => t.code === c)?.name ?? c : 'chưa có loại'
+    const need = [...new Set((starts ?? []).map(st => st.tank_ids.length ? `bồn ghim sẵn của chặng "${st.name}"` : `loại "${tyName(st.type)}"`))].join(' hoặc ')
+    const have = tanks.filter(t => t.is_active !== false).map(t => `${t.code} (${tyName(t.tank_type)})`)
+    return (
+      <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 -mt-1" data-testid={testid}>
+        <b>Chưa chọn được bồn:</b> chặng đầu "{starts?.[0]?.name ?? ''}" của quy trình "{selRoute?.name}" cần bồn {need}, mà kho này {have.length ? <>chỉ có: {have.slice(0, 8).join(', ')}{have.length > 8 ? '…' : ''}</> : 'chưa khai bồn nào'}.
+        {' '}Khai thêm bồn đúng loại (hoặc sửa loại của bồn) ở trang <b>Bồn</b>, hoặc chọn quy trình bồn khác cho mẻ.
+      </div>
+    )
+  }
 
   // CẤU HÌNH CỦA MÃ: quy trình bồn · mã dịch con · quy đổi lít · hạn lưu · có yêu cầu mẻ dịch không
   const btp = useBtpRoutes(mat || undefined, open && !!mat)
@@ -484,7 +497,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
           placeholder={!wh ? 'Chọn kho trước' : tankOpts.length ? (tankIds.length ? 'Thêm bồn' : 'Chọn bồn') : selRoute ? 'Chưa có bồn đúng loại' : 'Chưa có bồn'} />
         {tankIds.length > 1 && <p className="text-[11px] text-slate-500 -mt-1.5" data-testid="batch-split">Khai {tankIds.length} bồn — lượng chia đều{share != null ? `, mỗi bồn ${nf3(share)} L` : ''}. Mã lô lấy mã bồn đầu tiên.</p>}
         {tightTank && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="batch-over-room">Bồn {tightTank.label} chỉ còn chỗ {nf3(tightTank.free)} L{share != null ? ` — phần của bồn này là ${nf3(share)} L` : ''}</p>}
-        {!!selRoute && !!wh && !tankOpts.length && <p className="text-[11px] text-amber-700 -mt-1.5">Kho này chưa có bồn thuộc chặng "{selRoute.starts[kind][0]?.name}" — khai loại bồn cho bồn ở trang Bồn.</p>}
+        {!!selRoute && !!wh && !tankOpts.length && noTankHint(selRoute.starts[kind], 'batch-no-tank')}
         {filled && <p className="text-[11px] text-slate-500 -mt-1.5">Mẻ đã nạp bồn — chu kỳ, số mẻ, bồn, quy đổi lít và hạn lưu không đổi được nữa. Đưa sang bồn khác: trang Bồn → Chuyển.</p>}
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-500">Mã lô</span>
@@ -528,6 +541,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
             </div>
             <TankPicker testid="batch-dich-tanks" label={`Bồn · chặng ${selRoute?.starts.DICH[0]?.name ?? 'trộn dịch'}`} ids={dTankIds} onChange={setDTankIds} opts={dTankOpts} share={dShare}
               placeholder={dTankOpts.length ? (dTankIds.length ? 'Thêm bồn' : 'Chọn bồn') : 'Chưa có bồn đúng loại'} />
+            {!!selRoute && selRoute.has_dich && !!wh && !dTankOpts.length && noTankHint(selRoute.starts.DICH, 'batch-dich-no-tank')}
             {dTight && <p className="text-[11px] text-red-600 -mt-1.5">Bồn {dTight.label} chỉ còn chỗ {nf3(dTight.free)} L{dShare != null ? ` — phần của bồn này là ${nf3(dShare)} L` : ''}</p>}
             {!!selRoute && !selRoute.has_dich && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="dich-route-mismatch">Quy trình "{selRoute.name}" không có nhánh Dịch — chọn quy trình có nhánh Dịch, hoặc bỏ "Mở kèm mẻ dịch" rồi mở mẻ dịch riêng.</p>}
             {dRecipeNoQty && <p className="text-[11px] text-red-600">Công thức "{dSelRecipe?.name}" của mã dịch chưa có số lượng — điền ở Định mức rồi mở mẻ.</p>}

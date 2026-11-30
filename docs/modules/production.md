@@ -24,7 +24,7 @@
 
 - **"Mã BTP bắt buộc phải khai quy đổi lít kg"**: mã bán thành phẩm tính KG (kể cả mã dịch) phải có `liters_per_kg`. Kiểm ở server (`BTP_RATIO_MSG`, 400) khi TẠO mã BTP · BẬT cờ BTP · xoá trống quy đổi · đổi đơn vị L → KG · thêm mã dịch — ở form, cửa Sản xuất và Excel (mã mới / mã vừa được bật cờ). Mã BTP cũ chưa có quy đổi vẫn sửa được ô khác. Hệ quả: tạo mã BTP tính KG cần quyền `manage_dich`.
 - **Ô chọn quy trình bồn** (`BtpRoutePicker`): form chỉ in các quy trình ĐÃ CHỌN (★ mặc định · ✕ bỏ); danh sách đầy đủ nằm trong ô chọn chuẩn `SingleSelect` — bấm mới xổ ra, hơn 6 quy trình thì có ô tìm. User: "quy trình bồn có rất nhiều… để ở form thì dài lắm".
-- **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: Đơn vị gốc (hai nút KG / L, cùng trường với ô Base Unit bên dưới) → 1 KG = ? L * → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
+- **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
 ## THIẾU MẺ DỊCH ⇒ CHẶN NẠP BỒN · MỘT MẺ BTP NHIỀU MẺ DỊCH (30/11 c — user chốt 5 lựa chọn; migration `20261130c_mes_dich_block_multi`)

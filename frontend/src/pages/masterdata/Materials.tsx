@@ -1120,7 +1120,7 @@ export default function Materials() {
             {/* 30/11: Mã + Mô tả + Tên rút gọn đứng ĐẦU form (trước đây nằm dưới các khối cờ — người mới phải cuộn qua khối bán thành phẩm mới thấy ô Mã hàng) */}
             {/* Mã hàng */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Mã hàng *</Label>
+              <Label className="text-xs">Mã hàng *</Label>
               <Input
                 className="col-span-2 h-7 text-xs font-mono"
                 value={form.material_code}
@@ -1132,7 +1132,7 @@ export default function Materials() {
 
             {/* Mô tả */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Mô tả *</Label>
+              <Label className="text-xs">Mô tả *</Label>
               <Input
                 className="col-span-2 h-7 text-xs"
                 value={form.material_description}
@@ -1143,7 +1143,7 @@ export default function Materials() {
 
             {/* Tên rút gọn */}
             <div className="grid grid-cols-3 items-start gap-2">
-              <Label className="text-xs text-right pt-1.5">Tên rút gọn</Label>
+              <Label className="text-xs pt-1.5">Tên rút gọn</Label>
               <div className="col-span-2">
                 <Input
                   className="h-7 text-xs"
@@ -1199,7 +1199,7 @@ export default function Materials() {
               <input type="checkbox" checked={semiFinished} onChange={e => setSemiFinished(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-violet-600 shrink-0" />
               <span className="min-w-0">
                 <span className="block text-xs font-medium text-violet-800">Mã là BÁN THÀNH PHẨM (dịch trộn, vào bồn)</span>
-                <span className="block text-[11px] text-violet-700 leading-snug">Chỉ mã này mới mở mẻ và khai định mức được. Đơn vị gốc là KG hoặc L.</span>
+                <span className="block text-[11px] text-violet-700 leading-snug">Chỉ mã này mới mở mẻ và khai định mức được. Base Unit phải là KG hoặc L.</span>
               </span>
             </label>
             )}
@@ -1207,28 +1207,18 @@ export default function Materials() {
             {semiFinished && !nonStock && !palletCarrier && (
               <div className="rounded-md border border-violet-200 px-2.5 py-2 grid gap-2.5" data-testid="material-btp-routes">
                 {editing?.dich_parent_id && <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="material-dich-of">Đây là <b>mã dịch</b> — mã con của <b className="font-mono">{dichParentOf(editing.dich_parent_id) ?? 'một mã bán thành phẩm'}</b>. Mẻ dịch đi theo nhánh Dịch trong quy trình bồn của mã đó.</p>}
-                {/* Đơn vị gốc quyết định có cần quy đổi lít không ⇒ chọn ngay tại đây (cùng một ô với "Base Unit" ở dưới) */}
-                <div className="grid grid-cols-3 items-center gap-2">
-                  <Label className="text-xs text-right">Đơn vị gốc *</Label>
-                  <div className="col-span-2 flex gap-1" data-testid="material-btp-unit">
-                    {['KG', 'L'].map(u => (
-                      <button key={u} type="button" aria-pressed={form.base_unit.trim().toUpperCase() === u} onClick={() => setField('base_unit', u)}
-                        className={`touch-target h-7 min-w-[52px] rounded-md border px-3 text-xs font-semibold disabled:opacity-60 ${form.base_unit.trim().toUpperCase() === u ? 'border-violet-500 bg-violet-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{u}</button>
-                    ))}
-                  </div>
-                </div>
                 {form.base_unit.trim().toUpperCase() !== 'L' && (
                   <div className="grid grid-cols-3 items-start gap-2">
-                    <Label className="text-xs text-right pt-1.5">1 KG = ? L *</Label>
+                    <Label className="text-xs pt-1.5">1 KG = ? L *</Label>
                     <div className="col-span-2">
                       <Input className="h-7 text-xs w-28" inputMode="decimal" value={litersPerKg} disabled={!canDich} onChange={e => setLitersPerKg(e.target.value)} placeholder="vd 0,97" aria-label="Quy đổi 1 KG ra lít" data-testid="material-liters-per-kg" />
-                      <p className="text-[10px] text-slate-500 mt-0.5">Bồn tính lít — mở mẻ quy đổi theo số này, sửa được trên từng mẻ.</p>
+                      <p className="text-[10px] text-slate-500 mt-0.5">Bồn tính lít — mở mẻ quy đổi theo số này, sửa được trên từng mẻ. Base Unit là L thì không cần khai.</p>
                     </div>
                   </div>
                 )}
                 {!editing?.dich_parent_id && <>
                   <div className="grid grid-cols-3 items-start gap-2">
-                    <Label className="text-xs text-right pt-1.5">Quy trình bồn *</Label>
+                    <Label className="text-xs pt-1.5">Quy trình bồn *</Label>
                     <div className="col-span-2">
                       <BtpRoutePicker routes={btpRouteList} disabled={!canMesConfig} picked={btpPicked} onPicked={setBtpPicked} def={btpDef} onDef={setBtpDef} />
                       {!canMesConfig && <p className="text-[10px] text-amber-700 mt-0.5">Cần quyền Cài đặt MES để gán — nhờ người có quyền (Cài đặt MES → Quy trình theo mã).</p>}
@@ -1255,7 +1245,7 @@ export default function Materials() {
             {!nonStock && (<>
             {/* Loại hàng — từ WMS Settings (SingleSelect chuẩn: có ô tìm) */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Loại hàng{semiFinished ? '' : ' *'}</Label>
+              <Label className="text-xs">Loại hàng{semiFinished ? '' : ' *'}</Label>
               <div className="col-span-2">
                 <SingleSelect
                   options={categories.map(c => ({ value: c, label: c }))}
@@ -1270,13 +1260,13 @@ export default function Materials() {
 
             {/* Loại SP (product_type) */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Loại SP</Label>
+              <Label className="text-xs">Loại SP</Label>
               <Input className="col-span-2 h-7 text-xs" value={form.product_type} onChange={e => setField('product_type', e.target.value)} placeholder="Vd: UHT, SCA, POSM (tùy chọn)" />
             </div>
 
             {/* Số / pallet mặc định — tính theo đơn vị quy cách nếu có (thùng / bao), không thì theo đơn vị gốc (27/11) */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">{palletUnitCap}/pallet{semiFinished ? '' : ' *'}</Label>
+              <Label className="text-xs">{palletUnitCap}/pallet{semiFinished ? '' : ' *'}</Label>
               <Input type="number" min={1} className="col-span-2 h-7 text-xs" value={form.cartons_per_pallet} onChange={e => setField('cartons_per_pallet', e.target.value)} placeholder="Mặc định cho mọi kho" />
             </div>
             {palletUnitHint && (
@@ -1288,7 +1278,7 @@ export default function Materials() {
 
             {/* Ngoại lệ theo kho */}
             <div className="grid grid-cols-3 items-start gap-2">
-              <Label className="text-xs text-right pt-1.5">Ngoại lệ kho</Label>
+              <Label className="text-xs pt-1.5">Ngoại lệ kho</Label>
               <div className="col-span-2 space-y-1.5">
                 {overrides.map((ov, i) => (
                   <div key={i} className="flex gap-1.5 items-center">
@@ -1320,7 +1310,7 @@ export default function Materials() {
 
             {/* Base Unit — đơn vị GỐC lưu trữ/tính toán (bắt buộc). Danh mục: Cài đặt WMS → Đơn vị tính. */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Base Unit *</Label>
+              <Label className="text-xs">Base Unit *</Label>
               <div className="col-span-2">
                 <SingleSelect
                   options={withCurrent(baseUnitOpts, form.base_unit)}
@@ -1335,7 +1325,7 @@ export default function Materials() {
 
             {/* Entry Unit — đơn vị nhập/thùng (tùy chọn). Phải KHÁC Base Unit. */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Entry Unit</Label>
+              <Label className="text-xs">Entry Unit</Label>
               <div className="col-span-2">
                 <SingleSelect
                   options={[{ value: '', label: '— Không có (mã lẻ theo Base) —' }, ...withCurrent(entryUnitOpts, form.entry_unit)]}
@@ -1351,7 +1341,7 @@ export default function Materials() {
             {/* EA/thùng — hệ số 1 Entry = N Base (chỉ cần khi có Entry Unit) */}
             {form.entry_unit.trim() && (
               <div className="grid grid-cols-3 items-center gap-2">
-                <Label className="text-xs text-right">1 {form.entry_unit.trim()} = ? {form.base_unit.trim() || 'Base'} *</Label>
+                <Label className="text-xs">1 {form.entry_unit.trim()} = ? {form.base_unit.trim() || 'Base'} *</Label>
                 <Input type="number" min={1} className="col-span-2 h-7 text-xs" value={form.units_per_carton} onChange={e => setField('units_per_carton', e.target.value)} placeholder="Số Base trong 1 Entry" />
               </div>
             )}
@@ -1370,19 +1360,19 @@ export default function Materials() {
 
             {/* Pallet/EA — quy đổi tồn EA → pallet (bắt buộc theo cờ Loại kho) */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Pallet/EA{needsPalletPerEa(form.category, whTypeMeta) && ' *'}</Label>
+              <Label className="text-xs">Pallet/EA{needsPalletPerEa(form.category, whTypeMeta) && ' *'}</Label>
               <Input inputMode="decimal" className="col-span-2 h-7 text-xs" value={form.pallet_per_ea} onChange={e => setField('pallet_per_ea', sanitizeDecimalInput(e.target.value, decSep))} placeholder={`1 EA = ? pallet (vd ${decHint})`} />
             </div>
 
             {/* KG */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">KG</Label>
+              <Label className="text-xs">KG</Label>
               <Input inputMode="decimal" className="col-span-2 h-7 text-xs" value={form.weight_kg} onChange={e => setField('weight_kg', sanitizeDecimalInput(e.target.value, decSep))} placeholder="Khối lượng (kg/thùng)" />
             </div>
 
             {/* Kích thước thùng carton (mm) — phục vụ sơ đồ xếp xe 3D */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Thùng D×R×C (mm)</Label>
+              <Label className="text-xs">Thùng D×R×C (mm)</Label>
               <div className="col-span-2 flex items-center gap-1.5">
                 <Input inputMode="decimal" className="h-7 text-xs" value={form.carton_length_mm} onChange={e => setField('carton_length_mm', sanitizeDecimalInput(e.target.value, decSep))} placeholder="Dài" />
                 <span className="text-slate-400 text-xs">×</span>
@@ -1394,7 +1384,7 @@ export default function Materials() {
 
             {/* Luật xếp chồng (xếp xe 3D): số lớp tối đa + hàng nhẹ được lên nóc hàng khác */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Số lớp xếp tối đa</Label>
+              <Label className="text-xs">Số lớp xếp tối đa</Label>
               <div className="col-span-2 flex items-center gap-3">
                 <Input type="number" min={1} className="h-7 text-xs w-24" value={form.max_stack_layers} onChange={e => setField('max_stack_layers', e.target.value)} placeholder="∞" />
                 <label className="flex items-center gap-1.5 text-xs cursor-pointer select-none">
@@ -1405,7 +1395,7 @@ export default function Materials() {
             </div>
             {/* Xe XÁ chồng được cao hơn trên pallet (sữa 110ml: pallet 14 lớp, xá 28) — trống = như số lớp tối đa */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Chồng khi xếp xá</Label>
+              <Label className="text-xs">Chồng khi xếp xá</Label>
               <Input type="number" min={1} className="col-span-2 h-7 text-xs w-24" value={form.loose_stack_layers}
                 onChange={e => setField('loose_stack_layers', e.target.value)}
                 placeholder={`Theo số lớp tối đa: ${form.max_stack_layers || '∞'}`} />
@@ -1413,7 +1403,7 @@ export default function Materials() {
 
             {/* HSD */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">
+              <Label className="text-xs">
                 HSD (ngày){needsShelfLife(form.category, whTypeMeta) && ' *'}
               </Label>
               <Input type="number" min={0} className="col-span-2 h-7 text-xs" value={form.shelf_life_days} onChange={e => setField('shelf_life_days', e.target.value)} placeholder="Số ngày hạn sử dụng" />
@@ -1422,7 +1412,7 @@ export default function Materials() {
             {/* Mã tắt (mã lô) — chỉ ĐV2 tem `;`: 2 ký tự đầu mã lô để sinh tem (vd TA → TA260705A018) */}
             {isV2Format && (
               <div className="grid grid-cols-3 items-center gap-2">
-                <Label className="text-xs text-right">Mã tắt (mã lô)</Label>
+                <Label className="text-xs">Mã tắt (mã lô)</Label>
                 <div className="col-span-2">
                   <Input maxLength={2} className="h-7 text-xs uppercase w-24" value={form.batch_prefix}
                     onChange={e => setField('batch_prefix', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
@@ -1434,7 +1424,7 @@ export default function Materials() {
 
             {/* HSD ngoại lệ theo NCC */}
             <div className="grid grid-cols-3 items-start gap-2">
-              <Label className="text-xs text-right pt-1.5">HSD theo NCC</Label>
+              <Label className="text-xs pt-1.5">HSD theo NCC</Label>
               <div className="col-span-2 space-y-1.5">
                 {supplierOverrides.map((ov, i) => (
                   <div key={i} className="flex gap-1.5 items-center">
@@ -1473,20 +1463,20 @@ export default function Materials() {
 
             {/* Mã cũ */}
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Mã cũ</Label>
+              <Label className="text-xs">Mã cũ</Label>
               <Input className="col-span-2 h-7 text-xs font-mono" value={form.old_code} onChange={e => setField('old_code', e.target.value)} placeholder="Mã trước đây (nếu có)" />
             </div>
 
             {/* Ghi chú */}
             <div className="grid grid-cols-3 items-start gap-2">
-              <Label className="text-xs text-right pt-1.5">Ghi chú</Label>
+              <Label className="text-xs pt-1.5">Ghi chú</Label>
               <Input className="col-span-2 h-7 text-xs" value={form.notes} onChange={e => setField('notes', e.target.value)} placeholder="Ghi chú thêm (tùy chọn)" />
             </div>
 
             {/* Quản tồn — chọn cách theo dõi tồn (SingleSelect cho rõ); ẩn với mã phi hàng hóa */}
             {!nonStock && (
             <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs text-right">Quản tồn</Label>
+              <Label className="text-xs">Quản tồn</Label>
               <div className="col-span-2">
                 <SingleSelect
                   options={[
@@ -1505,7 +1495,7 @@ export default function Materials() {
             {/* Trạng thái (edit only) */}
             {dialogMode === 'edit' && (
               <div className="grid grid-cols-3 items-center gap-2">
-                <Label className="text-xs text-right">Trạng thái</Label>
+                <Label className="text-xs">Trạng thái</Label>
                 <label className="col-span-2 flex items-center gap-2 text-xs cursor-pointer">
                   <div
                     onClick={() => setEditActive(v => !v)}

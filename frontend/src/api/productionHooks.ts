@@ -865,6 +865,16 @@ export function useDichParents(warehouseId: string | undefined, materialId: stri
 export const useSetDichRequired = () => useProdMutation(({ id, required }: { id: string; required: boolean }) => post<{ id: string; dich_required: boolean }>(`/wms/production/batches/${id}/dich-required`, { required }))
 export const useSaveBtpRoutes = () => useRouteMutation(({ materialId, ...b }: { materialId: string; routes: { route_id: string; is_default: boolean }[] }) =>
   apiClient.put(`/wms/production/btp-routes/${materialId}`, b).then(r => r.data.data as { routes: number }))
+/** Mã dịch · quy đổi lít · "mã yêu cầu mẻ dịch" — cửa ghi của Sản xuất (quyền production.manage_dich) */
+export const useCreateDichCode = () => useRouteMutation(({ parentId, ...b }: { parentId: string; material_code: string; name: string; liters_per_kg?: number | null }) =>
+  post<{ id: string }>(`/wms/production/btp/${parentId}/dich-codes`, b))
+export const useUpdateDichCode = () => useRouteMutation(({ id, ...b }: { id: string; name?: string; liters_per_kg?: number | null; dich_default?: true }) =>
+  apiClient.put(`/wms/production/dich-codes/${id}`, b).then(r => r.data.data as { id: string }))
+export const useSaveBtpMes = () => useRouteMutation(({ materialId, ...b }: { materialId: string; liters_per_kg?: number | null; dich_required?: boolean }) =>
+  apiClient.put(`/wms/production/btp/${materialId}/mes`, b).then(r => r.data.data as { id: string }))
+/** Gắn mẻ dịch đang đứng riêng vào một mẻ BTP (parent_batch_id), hoặc gỡ ra (null) */
+export const useLinkDichParent = () => useProdMutation(({ id, parent_batch_id }: { id: string; parent_batch_id: string | null }) =>
+  post<{ id: string; parent_batch_id: string | null; parent_code: string | null }>(`/wms/production/batches/${id}/dich-parent`, { parent_batch_id }))
 export const useTankDiscard = () => useProdMutation(({ tankId, qty, reason }: { tankId: string; qty: number; reason: string }) => post(`/wms/production/tanks/${tankId}/discard`, { qty, reason }))
 
 export const BATCH_STATUS_VI: Record<BatchStatus, string> = { OPEN: 'Đang mở', CANCELLED: 'Đã huỷ' }

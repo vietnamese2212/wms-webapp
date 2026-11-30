@@ -467,6 +467,7 @@ router.put('/production/recipes/:id',              P('manage_recipe'), validate(
 router.post('/production/batches/:id/approve-lead', P('approve_lead'), validate({ body: production.zApprove }), production.approveLead)
 router.post('/production/batches/:id/approve-qa',  P('approve_qa'),  validate({ body: production.zApprove }), production.approveQa)
 router.post('/production/batches/:id/dich-required', P('approve_qa'), validate({ body: production.zDichRequired }), production.setDichRequired)
+router.post('/production/batches/:id/dich-parent',   P('open_batch'), validate({ body: production.zDichParentLink }), production.linkDichParent)
 router.post('/production/batches/:id/labels',      P('print_label'), validate({ body: production.zBatchLabels }), production.batchLabels)
 // phiếu theo dõi ghi TỪNG Ô (18/11): bắt đầu phiếu (ghi giờ mốc đầu) · ghi một ô (ô giờ không gửi giá trị = giờ máy chủ)
 router.post('/production/batches/:id/process-log/:form/start', P('process_log'), validate({ params: production.zProcessLogParams, body: z.object({}) }), production.startProcessLog)
@@ -505,6 +506,10 @@ router.delete('/production/routes/:id',            P('configure'),  validate({ p
 router.get('/production/btp-routes',               P('view'),       prodRoute.listBtpRoutes)
 router.get('/production/btp-routes/:materialId',   P('view'),       prodRoute.getBtpRoutes)
 router.put('/production/btp-routes/:materialId',   P('configure'),  validate({ body: prodRoute.zBtpRoutesPut }), prodRoute.putBtpRoutes)
+// mã dịch · quy đổi lít · "mã yêu cầu mẻ dịch" — quyền riêng manage_dich (admin · Phó phòng QA · Trưởng phòng QA), không cần quyền Mã hàng
+router.post('/production/btp/:materialId/dich-codes', P('manage_dich'), validate({ params: prodRoute.zBtpParams, body: prodRoute.zDichCodeCreate }), prodRoute.createDichCode)
+router.put('/production/btp/:materialId/mes',         P('manage_dich'), validate({ params: prodRoute.zBtpParams, body: prodRoute.zBtpMes }), prodRoute.putBtpMes)
+router.put('/production/dich-codes/:id',              P('manage_dich'), validate({ params: prodRoute.zDichCodeParams, body: prodRoute.zDichCodeUpdate }), prodRoute.updateDichCode)
 // cửa đọc dùng chung với Sổ đóng gói (chọn bồn khi mở trang sổ) và Truy xuất lô
 router.get('/production/settings',                 P('view'),       validate({ query: production.zSettingsQuery }), production.getSettings)
 router.put('/production/settings',                 P('configure'),  validate({ body: production.zSettingsPut }), production.putSettings)

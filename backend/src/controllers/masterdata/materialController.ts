@@ -12,6 +12,7 @@ import { parseSheetByHeader, expandMergedCells, readWorkbookSafe, BAD_EXCEL_MSG,
 import { excelNumber } from '../../utils/excelNumber'
 import { isPreflight, buildPreflight } from '../../utils/uploadPreflight'
 import { semiFinishedFlagError } from '../../utils/semiFinished'
+import { hasPerm } from '../../middlewares/auth'
 
 /** 25/11 (X9 rà soát MES, user chốt): mã ĐANG được dùng (còn tồn · mẻ mở · phiếu mẻ mở · bồn còn hàng) thì không đổi đơn vị gốc —
  *  MỘT hàm DB material_base_unit_in_use cho cả form sửa mã lẫn nạp Excel. Trả map id → lý do. */
@@ -323,6 +324,11 @@ function mesFieldsOf(body: Record<string, unknown>): { patch: Record<string, unk
   if (body.dich_required !== undefined) patch.dich_required = Boolean(body.dich_required)
   return { patch }
 }
+/** 30/11 (user: "chức năng ở MES này thì có admin và Phó phòng QA, Trưởng phòng QA làm được thôi"): 4 trường MES của mã hàng cần quyền riêng
+ *  production.manage_dich ở MỌI cửa ghi Mã hàng (form · Excel · cửa Sản xuất gọi lại đúng hai hàm create / update dưới đây). */
+export const MES_MATERIAL_KEYS = ['liters_per_kg', 'dich_parent_id', 'dich_default', 'dich_required'] as const
+export const MES_PERM_MSG = 'Khai mã dịch / quy đổi lít / "mã yêu cầu mẻ dịch" cần quyền "Khai mã dịch" của Sản xuất (MES)'
+const mesPermDenied = (req: Request) => MES_MATERIAL_KEYS.some(k => (req.body as Record<string, unknown>)[k] !== undefined) && !hasPerm(req, 'production', 'manage_dich')
 const MES_NOT_BTP_MSG = 'Quy đổi lít / mã dịch chỉ khai cho mã bán thành phẩm — tích "Bán thành phẩm" cho mã này trước'
 
 export async function createMaterial(req: Request, res: Response) {
@@ -344,6 +350,7 @@ export async function createMaterial(req: Request, res: Response) {
     const btpErr = semiFinishedFlagError({ is_semi_finished: Boolean(is_semi_finished), base_unit, is_non_stock: Boolean(is_non_stock), is_pallet_carrier: Boolean(is_pallet_carrier) })
     if (btpErr) return fail(res, 400, 'VALIDATION_ERROR', btpErr)
     if (tankHold != null && !is_semi_finished) return fail(res, 400, 'VALIDATION_ERROR', HOLD_NOT_BTP_MSG)
+    if (mesPermDenied(req)) return fail(res, 403, 'FORBIDDEN', MES_PERM_MSG)
     const mes = mesFieldsOf(req.body as Record<string, unknown>)
     if ('error' in mes) return fail(res, 400, 'VALIDATION_ERROR', mes.error)
     if (!is_semi_finished && (mes.patch.liters_per_kg != null || mes.patch.dich_parent_id || mes.patch.dich_required)) return fail(res, 400, 'VALIDATION_ERROR', MES_NOT_BTP_MSG)
@@ -549,6 +556,7 @@ export async function updateMaterial(req: Request, res: Response) {
       patch.tank_hold_hours = th.value
     }
     {
+      if (mesPermDenied(req)) return fail(res, 403, 'FORBIDDEN', MES_PERM_MSG)
       const mes = mesFieldsOf(req.body as Record<string, unknown>)
       if ('error' in mes) return fail(res, 400, 'VALIDATION_ERROR', mes.error)
       Object.assign(patch, mes.patch)
@@ -630,6 +638,11 @@ const M_FIELDS: FieldDef[] = [
   { key: 'is_non_stock',         label: 'Mã phi hàng hóa',    aliases: ['ma phi hang hoa', 'ma phi hang hoa 1 0'] },
   { key: 'is_pallet_carrier',    label: 'Pallet mang hàng',   aliases: ['pallet mang hang', 'pallet mang hang 1 0'] },
   { key: 'is_semi_finished',     label: 'Bán thành phẩm',     aliases: ['ban thanh pham', 'btp', 'ban thanh pham 1 0'] },
+  // 30/11 — MES: quy đổi lít · mã dịch con · mã yêu cầu mẻ dịch (cùng luật + cùng quyền production.manage_dich với form)
+  { key: 'liters_per_kg',        label: '1 KG = ? L',         aliases: ['1 kg l', '1 kg ? l', 'quy doi lit', 'lit kg', 'l kg'] },
+  { key: 'dich_parent_code',     label: 'Mã dịch của mã BTP', aliases: ['ma dich cua ma btp', 'ma dich cua', 'ma btp cha', 'ma btp cua ma dich'] },
+  { key: 'dich_default',         label: 'Mã dịch mặc định',   aliases: ['ma dich mac dinh', 'ma dich mac dinh 1 0'] },
+  { key: 'dich_required',        label: 'Yêu cầu mẻ dịch',    aliases: ['yeu cau me dich', 'yeu cau me dich 1 0', 'ma yeu cau me dich'] },
 ]
 
 const mStr = (v: unknown): string | null => { const s = String(v ?? '').trim(); return s || null }
@@ -678,9 +691,11 @@ export async function uploadExcel(req: Request, res: Response) {
       cartons_per_pallet_mn: number | null; warehouse_pallet_overrides: unknown
       // 27/11: quy cách gợi ý của mã đơn vị đo (splitEntryPack) — có mặt ở MỌI bản ghi upsert, thiếu là bị ghi NULL đè
       pack_unit: string | null; pack_size: number | null
+      // 30/11: 4 cột MES — có mặt ở MỌI bản ghi upsert (thiếu là bị ghi NULL / false đè)
+      liters_per_kg: number | null; dich_parent_id: string | null; dich_default: boolean; dich_required: boolean
     }
     const existing = await fetchAllRowsParallel(() => supabase.from('Material').select(
-      'id, material_code, material_description, short_name, custom_short_name, category, product_type, weight_kg, cartons_per_pallet, units_per_carton, pallet_per_ea, shelf_life_days, notes, base_unit, entry_unit, batch_prefix, carton_length_mm, carton_width_mm, carton_height_mm, max_stack_layers, loose_stack_layers, stack_on_top, no_qr_tracking, is_non_stock, is_pallet_carrier, is_semi_finished, cartons_per_pallet_mn, warehouse_pallet_overrides, pack_unit, pack_size'
+      'id, material_code, material_description, short_name, custom_short_name, category, product_type, weight_kg, cartons_per_pallet, units_per_carton, pallet_per_ea, shelf_life_days, notes, base_unit, entry_unit, batch_prefix, carton_length_mm, carton_width_mm, carton_height_mm, max_stack_layers, loose_stack_layers, stack_on_top, no_qr_tracking, is_non_stock, is_pallet_carrier, is_semi_finished, cartons_per_pallet_mn, warehouse_pallet_overrides, pack_unit, pack_size, liters_per_kg, dich_parent_id, dich_default, dich_required'
     )) as ExistingMat[]
     const existingByCode = new Map<string, ExistingMat>()
     for (const m of existing) existingByCode.set(String(m.material_code).trim(), m)
@@ -696,6 +711,10 @@ export async function uploadExcel(req: Request, res: Response) {
     // Gom record (không ghi DB trong vòng lặp) → mã đã có = UPSERT lô, mã mới = INSERT lô (nhanh như upload Tồn kho)
     const upsertByCode = new Map<string, Record<string, unknown>>()
     const insertByCode = new Map<string, Record<string, unknown>>()
+    // 30/11 — cột MES: mã BTP cha khai bằng MÃ (đổi ra id sau khi đọc hết file, vì mã cha có thể nằm ở dòng dưới)
+    const dichParentCode = new Map<string, string>()   // mã dịch → mã BTP cha (file khai)
+    const dichDefaultSet = new Set<string>()           // mã dịch file khai là MẶC ĐỊNH
+    let mesTouched = false
 
     for (const row of rows) {
       const material_code = mStr(row.material_code)
@@ -722,7 +741,16 @@ export async function uploadExcel(req: Request, res: Response) {
       const noQr         = mBool(row.no_qr_tracking)      // mã không quản QR (kho QTY, hàng không tem)
       const nonStock     = mBool(row.is_non_stock)        // mã chiết khấu/dịch vụ — loại khỏi Xuất/Nhập/Tồn
       const palletCarry  = mBool(row.is_pallet_carrier)   // pallet mang hàng (Loscam) — không đếm trùng
-      const semiFin      = mBool(row.is_semi_finished)    // bán thành phẩm (dịch trộn, vào bồn) — C117
+      const dichOf       = mStr(row.dich_parent_code)     // mã dịch của mã BTP nào (mã hàng của mã cha)
+      const semiFin      = dichOf ? true : mBool(row.is_semi_finished)    // bán thành phẩm (dịch trộn, vào bồn) — C117; mã dịch luôn là BTP
+      const lpkRaw       = mStr(row.liters_per_kg) == null ? null : excelNumber(row.liters_per_kg)
+      const dichDef      = mBool(row.dich_default)
+      const dichReq      = mBool(row.dich_required)
+      if (mStr(row.liters_per_kg) != null && !(lpkRaw != null && Number.isFinite(lpkRaw) && lpkRaw > 0 && lpkRaw <= 100)) { errors.push(`${material_code} — cột "1 KG = ? L" phải là số lớn hơn 0 và không quá 100`); continue }
+      const lpk          = lpkRaw == null ? null : Math.round(lpkRaw * 10000) / 10000
+      if (dichOf != null || lpk != null || dichDef != null || dichReq != null) mesTouched = true
+      if (dichOf != null) dichParentCode.set(material_code, dichOf)
+      if (dichDef === true) dichDefaultSet.add(material_code); else if (dichDef === false) dichDefaultSet.delete(material_code)
       const baseUnit     = (() => { const s = mStr(row.base_unit);  return s ? s.toUpperCase() : null })()
       const entryUnit    = (() => { const s = mStr(row.entry_unit); return s ? s.toUpperCase() : null })()
       const shortOf = (d: string) => `${d} [${material_code.slice(-3)}]`
@@ -751,6 +779,9 @@ export async function uploadExcel(req: Request, res: Response) {
         if (nonStock     != null) base.is_non_stock = nonStock
         if (palletCarry  != null) base.is_pallet_carrier = palletCarry
         if (semiFin      != null) base.is_semi_finished = semiFin
+        if (lpk          != null) base.liters_per_kg = lpk
+        if (dichDef      != null) base.dich_default = dichDef
+        if (dichReq      != null) base.dich_required = dichReq
         base.updated_at = now
         return base
       }
@@ -801,6 +832,7 @@ export async function uploadExcel(req: Request, res: Response) {
           is_semi_finished: dbRow!.is_semi_finished,
           cartons_per_pallet_mn: dbRow!.cartons_per_pallet_mn, warehouse_pallet_overrides: dbRow!.warehouse_pallet_overrides,
           pack_unit: dbRow!.pack_unit, pack_size: dbRow!.pack_size,
+          liters_per_kg: dbRow!.liters_per_kg, dich_parent_id: dbRow!.dich_parent_id, dich_default: dbRow!.dich_default, dich_required: dbRow!.dich_required,
         }
         upsertByCode.set(material_code, apply(base))
       } else if (insertByCode.has(material_code)) {
@@ -817,8 +849,34 @@ export async function uploadExcel(req: Request, res: Response) {
           base_unit: baseUnit, entry_unit: entryUnit, pack_unit: null, pack_size: null,
           no_qr_tracking: noQr ?? false, is_non_stock: nonStock ?? false, is_pallet_carrier: palletCarry ?? false,
           is_semi_finished: semiFin ?? false,
+          liters_per_kg: lpk, dich_parent_id: null, dich_default: dichDef ?? false, dich_required: dichReq ?? false,
           is_active: true, created_at: now, updated_at: now,
         })
+      }
+    }
+    // 30/11 — cột MES: cần quyền production.manage_dich (như form); mã BTP cha đổi từ MÃ ra id; cùng luật với trigger material_dich_guard
+    // (cha phải là mã BTP, không lồng hai tầng) để báo lỗi TRƯỚC khi ghi (file là all-or-nothing).
+    if (mesTouched && !hasPerm(req, 'production', 'manage_dich')) errors.push(`File có cột quy đổi lít / mã dịch / yêu cầu mẻ dịch — ${MES_PERM_MSG}. Xoá các cột đó khỏi file rồi nạp lại`)
+    {
+      const recOf = (code: string) => upsertByCode.get(code) ?? insertByCode.get(code)
+      for (const [code, pCode] of dichParentCode) {
+        const rec = recOf(code); if (!rec) continue   // dòng đã bị loại vì lỗi khác
+        const pRec = recOf(pCode), pDb = existingByCode.get(pCode)
+        const pid = (pRec?.id ?? pDb?.id) as string | undefined
+        if (!pid) { errors.push(`${code} — cột "Mã dịch của mã BTP": không có mã hàng ${pCode}`); continue }
+        if (pCode === code) { errors.push(`${code} — một mã không thể là mã dịch của chính nó`); continue }
+        if (!(pRec ? pRec.is_semi_finished : pDb?.is_semi_finished)) { errors.push(`${code} — mã ${pCode} chưa là Bán thành phẩm nên không nhận mã dịch`); continue }
+        if (dichParentCode.has(pCode) || (!pRec && pDb?.dich_parent_id) || (pRec && pRec.dich_parent_id)) { errors.push(`${code} — mã ${pCode} đang là mã dịch của mã khác (mã dịch không có mã dịch con)`); continue }
+        rec.dich_parent_id = pid
+      }
+      // mã dịch file khai MẶC ĐỊNH ⇒ các mã dịch khác cùng cha có mặt trong file bỏ cờ (mã vắng mặt do trigger DB tự bỏ)
+      for (const code of dichDefaultSet) {
+        const rec = recOf(code); if (!rec?.dich_parent_id) { if (rec) errors.push(`${code} — "Mã dịch mặc định" chỉ khai cho mã dịch (điền cột "Mã dịch của mã BTP")`); continue }
+        for (const [c2, r2] of [...upsertByCode, ...insertByCode]) if (c2 !== code && r2.dich_parent_id === rec.dich_parent_id && !dichDefaultSet.has(c2)) r2.dich_default = false
+      }
+      for (const [code, rec] of [...upsertByCode, ...insertByCode]) {
+        if (!rec.is_semi_finished && (rec.liters_per_kg != null || rec.dich_parent_id || rec.dich_required)) errors.push(`${code} — ${MES_NOT_BTP_MSG}`)
+        if (rec.dich_parent_id && rec.dich_required) errors.push(`${code} — "Yêu cầu mẻ dịch" khai ở mã BTP, không khai ở mã dịch`)
       }
     }
     // Bán thành phẩm — cùng luật form (semiFinishedFlagError) trên bản CUỐI đã merge (mã khai nhiều dòng thì xét sau dòng cuối);
@@ -882,9 +940,11 @@ export async function uploadExcel(req: Request, res: Response) {
       toInsert: insertRecords.length, toUpdate: upsertRecords.length, warnings: palletNotes,
     }))
 
-    // INSERT mã mới theo lô 500 (lỗi lô → từng dòng để chỉ đúng mã hỏng)
-    for (let i = 0; i < insertRecords.length; i += 500) {
-      const chunk = insertRecords.slice(i, i + 500)
+    // INSERT mã mới theo lô 500 (lỗi lô → từng dòng để chỉ đúng mã hỏng). 30/11: mã DỊCH mới ghi SAU CÙNG (sau cả lượt cập nhật) —
+    // lúc đó mã BTP cha đã có trong DB và đã mang cờ Bán thành phẩm (trigger material_dich_guard đọc mã cha).
+    const insertRecs = async (list: Record<string, unknown>[]) => {
+    for (let i = 0; i < list.length; i += 500) {
+      const chunk = list.slice(i, i + 500)
       const { error } = await supabase.from('Material').insert(chunk)
       if (!error) { inserted += chunk.length; continue }
       for (const rec of chunk) {
@@ -903,6 +963,8 @@ export async function uploadExcel(req: Request, res: Response) {
         errors.push(`${rec.material_code} — lỗi thêm: ${e1.message}`)
       }
     }
+    }
+    await insertRecs(insertRecords.filter(r => !r.dich_parent_id))
 
     // UPSERT mã đã có theo lô 500 (onConflict id) — thay 1800 update lẻ bằng ~4 roundtrip
     for (let i = 0; i < upsertRecords.length; i += 500) {
@@ -915,6 +977,7 @@ export async function uploadExcel(req: Request, res: Response) {
         else updated++
       }
     }
+    await insertRecs(insertRecords.filter(r => !!r.dich_parent_id))
 
     ok(res, { inserted, updated, skipped, errors, warnings: palletNotes })
   } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }

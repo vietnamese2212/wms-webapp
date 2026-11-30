@@ -455,6 +455,20 @@ export async function setDichRequired(req: Request, res: Response) {
   } catch (e) { return failAny(res, e) }
 }
 
+// POST /wms/production/batches/:id/dich-parent — GẮN một mẻ dịch đang đứng riêng vào một mẻ BTP (parent_batch_id), hoặc gỡ ra (null).
+// Luật nằm trong hàm DB mes_batch_link_parent (cùng luật với lúc mở kèm: cùng kho · đúng mã BTP cha · mẻ BTP chưa có mẻ dịch · cùng quy trình).
+export const zDichParentLink = z.object({ parent_batch_id: zText(1, 64).nullable() })
+export async function linkDichParent(req: Request, res: Response) {
+  try {
+    const b = await loadBatch(req.params.id)
+    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
+    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const { data, error } = await db.rpc('mes_batch_link_parent', { p: { batch_id: b.id, parent_batch_id: (req.body as z.infer<typeof zDichParentLink>).parent_batch_id, actor_name: actor(req).actor_name } })
+    if (error) return mesFail(res, error)
+    return ok(res, data)
+  } catch (e) { return failAny(res, e) }
+}
+
 // GET /wms/production/batches/dich-parents?warehouse_id=&material_id=<mã dịch> — mẻ BTP đang mở của mã cha mà CHƯA có mẻ dịch (ô "Thuộc mẻ BTP" của form mở mẻ dịch)
 export const zDichParentsQuery = z.object({ warehouse_id: zText(1, 64), material_id: zText(1, 64) })
 export async function dichParents(req: Request, res: Response) {

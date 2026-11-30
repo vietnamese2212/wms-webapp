@@ -33,7 +33,7 @@ import { formProgress, formsOfBatch } from '@/config/processForms'
 import { FlowStrip, BatchLabelSheet, PourSheet, type FlowStep } from '@/components/wms/production/BatchFlow'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { BatchFillSheet, nfQty } from '@/components/wms/production/TankSheets'
-import { useSetDichRequired } from '@/api/productionHooks'
+import { useSetDichRequired, useLinkDichParent, useDichParents } from '@/api/productionHooks'
 import { MobileNumHead, MobileNumRow, type NumCol } from '@/components/wms/production/MobileNumGrid'
 import { MesQty } from '@/components/wms/production/MesQty'
 import { BatchOverviewSheet } from '@/components/wms/production/BatchOverviewSheet'
@@ -120,6 +120,10 @@ function ProductionBatchDetail() {
   const [editOpen, setEditOpen] = useState(false)
   const [dichOpen, setDichOpen] = useState(false)
   const setDichReq = useSetDichRequired()
+  // 30/11: gắn mẻ dịch đang đứng riêng vào một mẻ BTP (hoặc gỡ ra) sau khi đã mở
+  const linkParent = useLinkDichParent()
+  const [linking, setLinking] = useState(false)
+  const parentCands = useDichParents(q.data?.warehouse_id, q.data?.material_id, linking && q.data?.part === 'DICH')
   const [cloneOpen, setCloneOpen] = useState(false)
   // kính lúp cột Tồn kho (như cột Kho của Xuất kho): tồn của một mã trong kho chế biến gom theo %Date
   const [stockMat, setStockMat] = useState<string | null>(null)
@@ -383,6 +387,21 @@ function ProductionBatchDetail() {
               {parentBatch
                 ? <button type="button" onClick={() => navigate(`/wms/production/${parentBatch.id}`)} className="touch-target inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2 py-0.5 font-semibold text-sky-800 hover:bg-sky-50" data-testid="go-parent-batch">Mẻ BTP <span className="font-mono">{parentBatch.batch_code}</span> →</button>
                 : <span className="text-amber-700">· đứng riêng, chưa gắn mẻ BTP nào</span>}
+              {open && P('open_batch') && (parentBatch
+                ? <button type="button" disabled={linkParent.isPending} onClick={() => void run(async () => { if (await ask({ title: 'Gỡ mẻ dịch khỏi mẻ BTP?', body: `Mẻ dịch ${b.batch_code} sẽ đứng riêng, không còn gắn với mẻ ${parentBatch.batch_code}. Gắn lại được sau.`, confirmLabel: 'Gỡ' }) !== null) await linkParent.mutateAsync({ id: b.id, parent_batch_id: null }) })}
+                    className="touch-target underline decoration-dotted underline-offset-2 disabled:opacity-50" data-testid="unlink-parent-batch">Gỡ khỏi mẻ BTP</button>
+                : <button type="button" onClick={() => setLinking(v => !v)} className="touch-target inline-flex items-center rounded-md bg-amber-500 px-2.5 py-0.5 font-semibold text-white hover:bg-amber-600" data-testid="link-parent-batch">Gắn vào mẻ BTP</button>)}
+              {linking && !parentBatch && (
+                <span className="basis-full flex flex-wrap items-center gap-1.5" data-testid="link-parent-list">
+                  {parentCands.isLoading && <span className="text-slate-500">Đang tìm mẻ BTP…</span>}
+                  {!parentCands.isLoading && !(parentCands.data ?? []).length && <span className="text-slate-600">Không có mẻ BTP đang mở nào của mã {b.btp?.material_code ?? 'cha'} mà chưa có mẻ dịch.</span>}
+                  {(parentCands.data ?? []).map(c => (
+                    <button key={c.id} type="button" disabled={linkParent.isPending} onClick={() => void run(async () => { await linkParent.mutateAsync({ id: b.id, parent_batch_id: c.id }); setLinking(false) })}
+                      className="touch-target inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2 py-0.5 text-sky-800 hover:bg-sky-50 disabled:opacity-50" data-parent={c.batch_code}>
+                      <span className="font-mono font-semibold">{c.batch_code}</span><span className="text-slate-500">chu kỳ {c.cycle ?? '—'} · mẻ {c.batch_no ?? '—'}</span></button>
+                  ))}
+                </span>
+              )}
             </div>
           ) : (!!dichKid || !!b.dich_codes?.length) && (
             <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-xs w-fit max-w-full ${dichKid ? 'border-amber-300 bg-amber-50 text-amber-900' : b.dich_required && open ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`} data-testid="batch-dich-line">

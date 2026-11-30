@@ -26,6 +26,7 @@ import { defaultExtraForms } from '@/config/processForms'
 import { useProductionTanks, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart } from '@/api/productionHooks'
 import { NoSemiFinishedHint } from './NoSemiFinishedHint'
 import { unitCode } from '@/utils/unitCode'
+import { codeNameLabel } from '@/utils/codeNameLabel'
 import { tankOptions, type TankOpt } from '@/utils/tankOptions'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 
@@ -185,7 +186,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
     const seen = new Set<string>()
     return [...picked, ...found].filter(m => { if (seen.has(m.id)) return false; seen.add(m.id); return !!m.dich_parent_id === isDich })
       // nhãn = mã + TÊN: ô đã chọn in nhãn của lựa chọn, nên tên phải nằm trong nhãn (user 30/11: "ô mã phải in cả tên")
-      .map(m => { const nm = m.short_name ?? m.material_description ?? ''; return { value: m.id, label: `${m.material_code}${nm ? ` · ${nm}` : ''}`, sub: unitCode(m.base_unit) } })
+      .map(m => ({ value: m.id, label: codeNameLabel(m.material_code, m.short_name ?? m.material_description), sub: unitCode(m.base_unit) }))
   }, [picked, found, isDich, dichFor])
   const selMat = picked.find(m => m.id === mat) ?? found.find(m => m.id === mat)
   const matName = selMat ? (selMat.short_name ?? selMat.material_description ?? '') : (batch?.material_id === mat ? batch?.material?.short_name ?? '' : dichFor?.dich_codes?.find(d => d.id === mat)?.short_name ?? '')

@@ -255,6 +255,7 @@ export default function Materials() {
   // quy trình bồn của mã bán thành phẩm (29/11) — chỉ tải khi người dùng xem được Sản xuất; ghi cần quyền Cài đặt MES
   const canMesView = can(perms, 'production', 'view')
   const canMesConfig = can(perms, 'production', 'configure')
+  const canDich = can(perms, 'production', 'manage_dich')   // mã dịch · quy đổi lít · mã yêu cầu mẻ dịch (30/11: chỉ admin · Phó phòng QA · Trưởng phòng QA)
   const { data: btpRows = [] } = useBtpRouteList(canMesView)
   const { data: btpRouteList = [] } = useTankRoutes(canMesView)
   const saveBtp = useSaveBtpRoutes()
@@ -329,6 +330,8 @@ export default function Materials() {
     // Bán thành phẩm (dịch trộn vào bồn — Sản xuất chỉ nhận mã này) — trống = giữ nguyên / tắt với mã mới
     labels.push('Bán thành phẩm (1/0)')
     keys.push('is_semi_finished')
+    // 30/11 — MES: chỉ người có quyền "Khai mã dịch" mới nạp được 4 cột này nên mẫu của người khác không có
+    if (canDich) { labels.push('1 KG = ? L', 'Mã dịch của mã BTP', 'Mã dịch mặc định (1/0)', 'Yêu cầu mẻ dịch (1/0)'); keys.push('liters_per_kg', 'dich_parent_code', 'dich_default', 'dich_required') }
     // 19/11 (C125): sheet dữ liệu CHỈ có 2 dòng tên cột — ví dụ cũ nằm ngay dòng 3 (mã thật 210000262, loại "Thành phẩm")
     // nên quên xoá là cả file bị chặn "ngoài phạm vi" hoặc ghi đè mã thật. Ví dụ + giải thích chuyển sang sheet "Hướng dẫn".
     // Loại hàng của ví dụ = loại trong phạm vi người tải (ưu tiên loại bắt Pallet/EA — kiểu nguyên liệu), không viết cứng mã loại
@@ -432,7 +435,7 @@ export default function Materials() {
       setFormError('Mã bán thành phẩm phải khai quy trình bồn: chọn ít nhất một quy trình và quy trình mặc định'); return
     }
     const lpk = litersPerKg.trim() ? Number(litersPerKg.trim().replace(',', '.')) : null
-    if (btpOn && lpk != null && (!Number.isFinite(lpk) || lpk <= 0 || lpk > 100)) { setFormError('Quy đổi 1 KG ra lít phải là số lớn hơn 0 và không quá 100'); return }
+    if (btpOn && canDich && lpk != null && (!Number.isFinite(lpk) || lpk <= 0 || lpk > 100)) { setFormError('Quy đổi 1 KG ra lít phải là số lớn hơn 0 và không quá 100'); return }
     setFormError('')
     try {
       const palletOverrides: WarehousePalletOverride[] = overrides
@@ -470,7 +473,7 @@ export default function Materials() {
         is_pallet_carrier:             palletCarrier,
         is_semi_finished:              semiFinished && !nonStock && !palletCarrier,
         // MES 30/11: quy đổi lít + mã yêu cầu mẻ dịch — chỉ gửi khi mã là bán thành phẩm
-        ...(btpOn ? { liters_per_kg: form.base_unit.trim().toUpperCase() === 'L' ? null : lpk, ...(isDichCode ? {} : { dich_required: dichRequired }) } : {}),
+        ...(btpOn && canDich ? { liters_per_kg: form.base_unit.trim().toUpperCase() === 'L' ? null : lpk, ...(isDichCode ? {} : { dich_required: dichRequired }) } : {}),
         // Bỏ tick pallet thì màu về null luôn — không để giá trị ma nằm lại trên mã thường
         pallet_color:                  palletCarrier && palletColor ? palletColor : null,
         warehouse_pallet_overrides:    palletOverrides,
@@ -1151,19 +1154,20 @@ export default function Materials() {
                 {form.base_unit.trim().toUpperCase() !== 'L' && (
                   <div className="grid grid-cols-3 items-center gap-2">
                     <Label className="text-xs text-right">1 KG = ? L</Label>
-                    <Input className="h-7 text-xs" inputMode="decimal" value={litersPerKg} onChange={e => setLitersPerKg(e.target.value)} placeholder="vd 0,97" aria-label="Quy đổi 1 KG ra lít" data-testid="material-liters-per-kg" />
+                    <Input className="h-7 text-xs" inputMode="decimal" value={litersPerKg} disabled={!canDich} onChange={e => setLitersPerKg(e.target.value)} placeholder="vd 0,97" aria-label="Quy đổi 1 KG ra lít" data-testid="material-liters-per-kg" />
                     <span className="text-[10px] text-slate-500 leading-tight">Bồn tính lít: mở mẻ tự quy đổi theo số này (sửa được trên mẻ).</span>
                   </div>
                 )}
                 {!editing?.dich_parent_id && <>
-                  <DichCodesBox parent={dialogMode === 'edit' && editing ? editing : null} canEdit={dialogMode === 'edit' ? canEdit : false} />
+                  <DichCodesBox parent={dialogMode === 'edit' && editing ? editing : null} canEdit={dialogMode === 'edit' && canDich} />
                   <label className="flex items-start gap-2 cursor-pointer" data-testid="material-dich-required">
-                    <input type="checkbox" checked={dichRequired} onChange={e => setDichRequired(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-amber-600 shrink-0" />
+                    <input type="checkbox" checked={dichRequired} disabled={!canDich} onChange={e => setDichRequired(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-amber-600 shrink-0" />
                     <span className="min-w-0"><span className="block text-xs font-medium text-slate-800">Mã yêu cầu mẻ dịch</span>
                       <span className="block text-[11px] text-slate-500 leading-snug">Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch" để không quên; mẻ chưa có mẻ dịch thì trang mẻ nhắc đỏ. Mẻ nào không cần dịch, QA tắt trên mẻ đó. Chỉ có tác dụng khi mã có mã dịch.</span></span>
                   </label>
                   <BtpRoutePicker routes={btpRouteList} disabled={!canMesConfig} picked={btpPicked} onPicked={setBtpPicked} def={btpDef} onDef={setBtpDef} />
                 </>}
+                {!canDich && <p className="text-[11px] text-amber-700" data-testid="material-dich-noperm">Quy đổi lít, mã dịch và "mã yêu cầu mẻ dịch" cần quyền "Khai mã dịch" của Sản xuất (Phó phòng QA · Trưởng phòng QA) — bạn chỉ xem.</p>}
                 {!canMesConfig && !editing?.dich_parent_id && <p className="text-[11px] text-amber-700">Bạn không có quyền Cài đặt MES — nhờ người có quyền gán quy trình bồn cho mã này (Cài đặt MES → Quy trình theo mã).</p>}
               </div>
             )}

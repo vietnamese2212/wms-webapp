@@ -20,20 +20,30 @@
 //   [12] Huỷ mẻ BTP: mẻ dịch đang gắn được GỠ ra đứng riêng (không còn bắt huỷ mẻ dịch trước)
 //   [13] BỒN TÍNH LÍT: bồn chỉ có đơn vị L; mã tính KG phải có "1 KG = ? L" (của mã, sửa được trên mẻ tới khi nạp); giữ chỗ / kiểm sức chứa theo lít;
 //        hạn lưu của MẺ tính từ lúc nạp
+//   [14] QUYỀN "Khai mã dịch" (production.manage_dich — admin · Phó phòng QA · Trưởng phòng QA): quy đổi lít / mã dịch / cờ yêu cầu chỉ người có quyền
+//        ghi được, ở MỌI cửa (form Mã hàng · cửa Sản xuất · Excel); Excel có 4 cột MES, sai một dòng là cả file không ghi; mẻ dịch đứng riêng GẮN / GỠ
+//        được vào mẻ BTP sau khi mở, cùng luật với lúc mở kèm
 // Fixture QA65: kho cha QA65_PARENT + kho phụ QA65_CB · mã QA65* · bồn QA65-* · quy trình tên "QA65 …" — dọn bằng PostgREST.
-import { login, api, restAll, restWrite, restRpc, check, finish } from './lib.mjs'
+import { login, api, restAll, restWrite, restRpc, check, finish, BASE, authToken } from './lib.mjs'
+import { createRequire } from 'module'
+import { randomUUID } from 'crypto'
+const XLSX = createRequire(new URL('../../backend/package.json', import.meta.url))('xlsx')
 
 const PACK = '65-tank-routes'
 await login()
 const todayVN = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const ts = () => new Date().toISOString()
 const WP = 'QA65_PARENT', WC = 'QA65_CB'
+const JT_NODICH = 'QA65_JT_NODICH'   // [14] chức danh có quyền Mã hàng + Cài đặt MES nhưng không có "Khai mã dịch"
 const M_BTP = 'QA65_BTP', M_PLAIN = 'QA65_PLAIN', M_OLD = 'QA65_OLD', M_RM = 'QA65_RM', M_L = 'QA65_L'
 const num = (v) => Number(v ?? 0)
 const code = (r) => r.j?.error?.code
 const msg = (r) => String(r.j?.error?.message ?? '').slice(0, 160)
 
 async function cleanup() {
+  for (const e of await restAll('Employee', 'select=id&email=like.qa65role*')) { await restWrite('UserWarehouseAccess', 'DELETE', `employee_id=eq.${e.id}`); await restWrite('Employee', 'DELETE', `id=eq.${e.id}`) }
+  await restWrite('auth_login_events', 'DELETE', 'email=like.qa65role*').catch(() => {})
+  await restWrite('JobTitle', 'DELETE', `id=eq.${JT_NODICH}`)
   const tanks = await restAll('production_tank', `select=id&warehouse_id=eq.${WC}`)
   const batches = await restAll('production_batch', `select=id,parent_batch_id&warehouse_id=eq.${WC}`)
   const tIn = tanks.map(t => t.id).join(','), bIn = batches.map(b => b.id).join(',')
@@ -430,6 +440,114 @@ try {
   const mm2 = await api(`/masterdata/materials/${M_L}`, 'PUT', { liters_per_kg: 0 })
   const gg3 = await api(`/wms/production/btp-routes/${M_L}`)
   check('[13i] khai "1 KG = ? L" ở Mã hàng: lưu được, form mở mẻ đọc ra; số không hợp lệ ⇒ 400', mm1.s === 200 && mm2.s === 400 && num(gg3.j?.data?.liters_per_kg) === 0.95, `${mm1.s} ${msg(mm1)} / ${mm2.s} / ${gg3.j?.data?.liters_per_kg}`)
+
+// ── [14] QUYỀN "KHAI MÃ DỊCH" (production.manage_dich) · CỬA GHI CỦA SẢN XUẤT · CỘT EXCEL · GẮN MẺ DỊCH RỜI VÀO MẺ BTP (30/11 b) ──
+  {
+  const dc1 = await api(`/wms/production/btp/${M_PLAIN}/dich-codes`, 'POST', { material_code: 'qa65pd1', name: 'QA65 dịch sữa', liters_per_kg: 0.9 })
+  const PD1 = dc1.j?.data
+  check('[14a] thêm mã dịch qua cửa Sản xuất: mã IN HOA, chép đơn vị của mã BTP cha, là mã bán thành phẩm, mã đầu tự là mặc định', okS(dc1) && PD1?.material_code === 'QA65PD1' && PD1?.dich_parent_id === M_PLAIN
+    && PD1?.dich_default === true && PD1?.base_unit === 'KG' && PD1?.is_semi_finished === true && num(PD1?.liters_per_kg) === 0.9, `${dc1.s} ${msg(dc1)} ${JSON.stringify({ c: PD1?.material_code, d: PD1?.dich_default, u: PD1?.base_unit })}`)
+  const dc2 = await api(`/wms/production/dich-codes/${PD1?.id}`, 'PUT', { name: 'QA65 dịch sữa (sửa)', liters_per_kg: 0.85 })
+  const dc2b = await api(`/wms/production/btp/${M_PLAIN}/dich-codes`, 'POST', { material_code: 'QA65PD2', name: 'QA65 dịch sữa 2' })
+  const PD2 = dc2b.j?.data
+  const dc2c = await api(`/wms/production/dich-codes/${PD2?.id}`, 'PUT', { dich_default: true })
+  const kidsP = await restAll('Material', `select=material_code,material_description,liters_per_kg,dich_default&dich_parent_id=eq.${M_PLAIN}&order=material_code`)
+  check('[14b] sửa tên + quy đổi của mã dịch; đặt mã dịch thứ hai làm mặc định ⇒ mã kia nhường', dc2.s === 200 && okS(dc2b) && dc2c.s === 200 && kidsP.length === 2 && kidsP[0].material_description === 'QA65 dịch sữa (sửa)'
+    && num(kidsP[0].liters_per_kg) === 0.85 && kidsP[0].dich_default === false && kidsP[1].dich_default === true, `${dc2.s} ${msg(dc2)} / ${dc2b.s} / ${dc2c.s} ${JSON.stringify(kidsP)}`)
+  const dc3 = await api(`/wms/production/btp/${M_DICH}/dich-codes`, 'POST', { material_code: 'QA65PD9', name: 'QA65 dịch của dịch' })
+  const dc4 = await api(`/wms/production/btp/${M_RM}/dich-codes`, 'POST', { material_code: 'QA65PD9', name: 'QA65 dịch của NVL' })
+  const dc5 = await api(`/wms/production/dich-codes/${M_PLAIN}`, 'PUT', { name: 'QA65 không phải mã dịch' })
+  const dc6 = await api(`/wms/production/btp/${PD1?.id}/mes`, 'PUT', { dich_required: true })
+  const dc7 = await api(`/wms/production/btp/${M_PLAIN}/dich-codes`, 'POST', { material_code: 'QA65PD1', name: 'QA65 trùng mã' })
+  check('[14c] cửa Sản xuất giữ luật cha / con: mã dịch không có mã dịch con · NVL không nhận mã dịch · mã BTP không sửa qua cửa mã dịch · cờ yêu cầu không khai ở mã dịch · trùng mã ⇒ 409',
+    dc3.s === 422 && dc4.s === 422 && dc5.s === 404 && dc6.s === 422 && dc7.s === 409 && (await restAll('Material', 'select=id&material_code=eq.QA65PD9')).length === 0, [dc3, dc4, dc5, dc6, dc7].map(r => `${r.s} ${code(r)}`).join(' | '))
+  const ms1 = await api(`/wms/production/btp/${M_PLAIN}/mes`, 'PUT', { liters_per_kg: 0.9, dich_required: true })
+  const ms2 = await api(`/wms/production/btp/${M_PLAIN}/mes`, 'PUT', { liters_per_kg: 0 })
+  const rowP = (await restAll('Material', `select=liters_per_kg,dich_required&id=eq.${M_PLAIN}`))[0]
+  check('[14d] khai "1 KG = ? L" + "mã yêu cầu mẻ dịch" của mã BTP qua cửa Sản xuất; số không hợp lệ ⇒ 400, không ghi', ms1.s === 200 && ms2.s === 400 && num(rowP?.liters_per_kg) === 0.9 && rowP?.dich_required === true, `${ms1.s} ${msg(ms1)} / ${ms2.s} ${JSON.stringify(rowP)}`)
+
+  // chức danh có ĐỦ quyền Mã hàng + Cài đặt MES nhưng KHÔNG có "Khai mã dịch" (vd Quản lý kho) ⇒ 4 trường MES bị chặn ở mọi cửa, việc khác vẫn làm được
+  let bcrypt = null
+  try { bcrypt = await import('../../backend/node_modules/bcrypt/bcrypt.js').then(m => m.default ?? m) } catch { /* chưa npm i backend */ }
+  const xlsxOf = (rows) => { const ws = XLSX.utils.aoa_to_sheet(rows), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Sheet1'); return Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) }
+  const upload = async (tk, rows, preflight = false) => {
+    const fd = new FormData(); fd.append('file', new Blob([xlsxOf(rows)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'qa65.xlsx')
+    const r = await fetch(`${BASE}/api/masterdata/materials/upload${preflight ? '?preflight=1' : ''}`, { method: 'POST', headers: { Authorization: `Bearer ${tk}` }, body: fd })
+    let j = null; try { j = JSON.parse(await r.text()) } catch { /* không JSON */ }
+    return { s: r.status, j }
+  }
+  const XH = ['Mã hàng', '1 KG = ? L', 'Mã dịch của mã BTP', 'Mã dịch mặc định (1/0)', 'Yêu cầu mẻ dịch (1/0)']
+  if (!bcrypt) console.log('  ⏭  [14e–14f] không load được bcrypt của backend — bỏ qua phần chức danh')
+  else {
+    const pw = 'Qa' + randomUUID().slice(0, 10) + '!'   // dùng một lần, không in
+    await restWrite('JobTitle', 'POST', '', [{ id: JT_NODICH, name: 'QA65 quản lý không khai mã dịch', updated_at: ts(),
+      module_permissions: { materials: ['view', 'create', 'edit', 'import'], production: ['view', 'configure', 'open_batch', 'manage_recipe'] } }])
+    const eid = randomUUID()
+    await restWrite('Employee', 'POST', '', [{ id: eid, employee_code: 'QA65R1', name: 'QA65 vai 1', email: 'qa65role1@test.local', password: await bcrypt.hash(pw, 10), is_active: true,
+      job_title_id: JT_NODICH, warehouse_id: WC, warehouse_scope: 'ASSIGNED', updated_at: ts() }])
+    await restWrite('UserWarehouseAccess', 'POST', '', [{ id: randomUUID(), employee_id: eid, warehouse_id: WC }])
+    const lg = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'qa65role1@test.local', password: pw }) })
+    const tk = (await lg.json().catch(() => null))?.data?.token ?? null
+    const as = async (path, method, body) => { const r = await fetch(`${BASE}/api${path}`, { method, headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { s: r.status, j: await r.json().catch(() => null) } }
+    const p1 = await as(`/masterdata/materials/${M_PLAIN}`, 'PUT', { liters_per_kg: 0.5 })
+    const p2 = await as(`/masterdata/materials/${M_PLAIN}`, 'PUT', { dich_required: false })
+    const p3 = await as('/masterdata/materials', 'POST', { material_code: 'QA65PD8', material_description: 'QA65 dịch lậu', base_unit: 'KG', is_semi_finished: true, dich_parent_id: M_PLAIN })
+    const p4 = await as(`/wms/production/btp/${M_PLAIN}/dich-codes`, 'POST', { material_code: 'QA65PD8', name: 'QA65 dịch lậu' })
+    const p5 = await as(`/wms/production/btp/${M_PLAIN}/mes`, 'PUT', { liters_per_kg: 0.5 })
+    const p6 = await as(`/wms/production/dich-codes/${PD1?.id}`, 'PUT', { dich_default: true })
+    const p7 = await as(`/masterdata/materials/${M_PLAIN}`, 'PUT', { notes: 'QA65 sửa ghi chú' })
+    const rowP2 = (await restAll('Material', `select=liters_per_kg,dich_required,notes&id=eq.${M_PLAIN}`))[0]
+    check('[14e] chức danh có quyền Mã hàng + Cài đặt MES nhưng KHÔNG có "Khai mã dịch": 6 cửa ghi quy đổi lít / mã dịch / cờ yêu cầu đều 403, không ghi gì; sửa ô khác của mã vẫn được',
+      !!tk && [p1, p2, p3, p4, p5, p6].every(r => r.s === 403) && p7.s === 200 && num(rowP2?.liters_per_kg) === 0.9 && rowP2?.dich_required === true && rowP2?.notes === 'QA65 sửa ghi chú'
+      && (await restAll('Material', 'select=id&material_code=eq.QA65PD8')).length === 0, `tk=${!!tk} ${[p1, p2, p3, p4, p5, p6, p7].map(r => r.s).join('/')} ${JSON.stringify(rowP2)}`)
+    const u1 = await upload(tk, [XH, ['QA65PLAIN', 0.5, '', '', '']])
+    const u1b = await upload(tk, [['Mã hàng', 'Ghi chú'], ['QA65PLAIN', 'QA65 ghi chú qua Excel']])
+    const rowP3 = (await restAll('Material', `select=liters_per_kg,notes&id=eq.${M_PLAIN}`))[0]
+    check('[14f] Excel Mã hàng: chức danh thiếu quyền nạp file có cột quy đổi lít ⇒ cả file không ghi, báo đúng quyền; file không có cột MES vẫn nạp được', u1.s === 200 && u1.j?.data?.updated === 0
+      && (u1.j?.data?.errors ?? []).some(e => /Khai mã dịch/.test(e)) && u1b.s === 200 && u1b.j?.data?.updated === 1 && num(rowP3?.liters_per_kg) === 0.9 && rowP3?.notes === 'QA65 ghi chú qua Excel',
+      `${u1.s} ${JSON.stringify(u1.j?.data ?? u1.j?.error).slice(0, 160)} / ${u1b.s} ${JSON.stringify(u1b.j?.data ?? u1b.j?.error).slice(0, 100)}`)
+  }
+  // Excel bằng tài khoản có quyền: quy đổi lít · gán mã BTP cha bằng MÃ · đặt mặc định · cờ yêu cầu — ô trống giữ giá trị cũ
+  await restWrite('Material', 'POST', null, [{ id: 'QA65_XD', material_code: 'QA65XD', material_description: 'QA65 dịch gán qua Excel', short_name: 'QA65 dịch gán qua Excel', base_unit: 'KG', is_semi_finished: true, updated_at: ts() }])
+  const u2 = await upload(authToken(), [XH, ['QA65PLAIN', 0.8, '', '', 0], ['QA65XD', 1.1, 'QA65PLAIN', 1, ''], ['QA65PD1', '', '', '', '']])
+  const kidsX = await restAll('Material', `select=material_code,liters_per_kg,dich_default&dich_parent_id=eq.${M_PLAIN}&order=material_code`)
+  const rowP4 = (await restAll('Material', `select=liters_per_kg,dich_required&id=eq.${M_PLAIN}`))[0]
+  check('[14g] Excel Mã hàng (có quyền): quy đổi lít + cờ yêu cầu của mã BTP; mã có sẵn thành mã dịch của mã BTP khai bằng MÃ và là mặc định (mã đang mặc định nhường); ô trống giữ giá trị cũ',
+    u2.s === 200 && !(u2.j?.data?.errors ?? []).length && num(rowP4?.liters_per_kg) === 0.8 && rowP4?.dich_required === false && kidsX.map(k => k.material_code).join() === 'QA65PD1,QA65PD2,QA65XD'
+    && kidsX.filter(k => k.dich_default).map(k => k.material_code).join() === 'QA65XD' && num(kidsX[0].liters_per_kg) === 0.85 && num(kidsX[2].liters_per_kg) === 1.1,
+    `${u2.s} ${JSON.stringify(u2.j?.data ?? u2.j?.error).slice(0, 200)} ${JSON.stringify(kidsX)} ${JSON.stringify(rowP4)}`)
+  const u3 = await upload(authToken(), [XH, ['QA65PLAIN', 0.7, '', '', ''], ['QA65OLD', '', 'QA65RM', '', ''], ['QA65PD2', 500, '', '', ''], ['QA65LIT', '', 'QA65XD', '', '']])
+  const rowP5 = (await restAll('Material', `select=liters_per_kg&id=eq.${M_PLAIN}`))[0]
+  const er3 = (u3.j?.data?.errors ?? []).join(' | ')
+  check('[14h] Excel có dòng sai (mã cha là NVL · mã cha là mã dịch · quy đổi 500) ⇒ nêu từng dòng, CẢ FILE không ghi (dòng đúng cũng không)', u3.s === 200 && u3.j?.data?.updated === 0 && /QA65OLD/.test(er3) && /QA65PD2/.test(er3)
+    && /QA65LIT/.test(er3) && num(rowP5?.liters_per_kg) === 0.8, `${u3.s} ${er3.slice(0, 260)} ${rowP5?.liters_per_kg}`)
+
+  // gắn mẻ dịch đang đứng riêng vào mẻ BTP — cùng luật với lúc mở kèm
+  const [LK1, LK2, LK3, LK4] = [await TANK('QA65-LK1', 'TRON'), await TANK('QA65-LK2', 'TRON'), await TANK('QA65-LK3', 'TRON'), await TANK('QA65-LK4', 'TRON')]
+  const lb = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q9', material_id: M_BTP, tank_ids: [LK1.id], planned_qty: 100 }))
+  const ld = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q9', part: 'DICH', material_id: M_DICH, tank_ids: [LK2.id], planned_qty: 50 }))
+  const ld2 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q9', part: 'DICH', material_id: M_DICH2, tank_ids: [LK3.id], planned_qty: 50 }))
+  const lp = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q9', material_id: M_PLAIN, tank_ids: [LK4.id], planned_qty: 100, dich_required: false }))
+  const LB2 = lb.j?.data, LD = ld.j?.data, LD2 = ld2.j?.data, LP = lp.j?.data
+  const cand = await api(`/wms/production/batches/dich-parents?warehouse_id=${WC}&material_id=${M_DICH}`)
+  const ln1 = await api(`/wms/production/batches/${LD.id}/dich-parent`, 'POST', { parent_batch_id: LB2?.id })
+  const dLB = await api(`/wms/production/batches/${LB2?.id}`)
+  check('[14i] gắn mẻ dịch rời vào mẻ BTP sau khi mở: mẻ BTP hiện trong danh sách chọn; gắn xong trang mẻ BTP thấy mẻ dịch', [lb, ld, ld2, lp].every(r => r.s === 201) && LD?.parent_batch_id == null
+    && (cand.j?.data ?? []).some(c => c.id === LB2?.id) && ln1.s === 200 && ln1.j?.data?.parent_code === LB2?.batch_code && (dLB.j?.data?.siblings ?? []).some(s => s.id === LD?.id),
+    `${[lb, ld, ld2, lp].map(r => `${r.s} ${msg(r)}`).join(' / ')} · ${ln1.s} ${msg(ln1)}`)
+  const ln2 = await api(`/wms/production/batches/${LD2.id}/dich-parent`, 'POST', { parent_batch_id: LB2?.id })
+  const ln3 = await api(`/wms/production/batches/${LB2.id}/dich-parent`, 'POST', { parent_batch_id: LP?.id })
+  const ln4 = await api(`/wms/production/batches/${LD2.id}/dich-parent`, 'POST', { parent_batch_id: LP?.id })
+  const ln5 = await api(`/wms/production/batches/${LD2.id}/dich-parent`, 'POST', { parent_batch_id: LD?.id })
+  check('[14j] gắn sai bị chặn: mẻ BTP đã có mẻ dịch ⇒ 409 · mẻ BTP không phải mẻ dịch ⇒ 422 · mã dịch không thuộc mã BTP của mẻ ⇒ 422 · gắn vào một mẻ dịch ⇒ 404', ln2.s === 409 && code(ln2) === 'MES_HAS_DICH'
+    && ln3.s === 422 && code(ln3) === 'MES_KIND' && ln4.s === 422 && code(ln4) === 'MES_DICH' && ln5.s === 404, [ln2, ln3, ln4, ln5].map(r => `${r.s} ${code(r)}`).join(' | '))
+  const un1 = await api(`/wms/production/batches/${LD.id}/dich-parent`, 'POST', { parent_batch_id: null })
+  const ln6 = await api(`/wms/production/batches/${LD2.id}/dich-parent`, 'POST', { parent_batch_id: LB2?.id })
+  const linkRows = await restAll('production_batch', `select=id,parent_batch_id&id=in.(${LD?.id},${LD2?.id})`)
+  check('[14k] gỡ mẻ dịch ra đứng riêng; mẻ BTP vừa trống nhận được mẻ dịch khác', un1.s === 200 && ln6.s === 200 && linkRows.find(r => r.id === LD?.id)?.parent_batch_id === null
+    && linkRows.find(r => r.id === LD2?.id)?.parent_batch_id === LB2?.id, `${un1.s} ${msg(un1)} / ${ln6.s} ${msg(ln6)}`)
+  for (const x of [LB2, LD, LD2, LP]) if (x?.id) await stop(x.id)
+  }
 
 } catch (e) {
   check('chạy kịch bản', false, String(e?.stack ?? e).slice(0, 500))

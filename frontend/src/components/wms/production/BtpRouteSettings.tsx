@@ -12,8 +12,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { useCreateMaterial, useUpdateMaterial, useMaterials } from '@/api/hooks'
-import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes, type BtpRouteRow, type RouteRow } from '@/api/productionHooks'
+import { useMaterials } from '@/api/hooks'
+import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes, useCreateDichCode, useUpdateDichCode, useSaveBtpMes, type BtpRouteRow, type RouteRow } from '@/api/productionHooks'
 import { unitCode } from '@/utils/unitCode'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 
@@ -63,14 +63,14 @@ export function BtpRoutePicker({ routes, picked, onPicked, def, onDef, disabled 
 }
 
 /** MÃ DỊCH của một mã BTP: xem · thêm (mã + tên + quy đổi) · sửa tên / quy đổi · đặt mặc định. Mỗi mã dịch là một dòng Mã hàng thật — ghi qua
- *  đúng cửa Mã hàng (POST / PUT /masterdata/materials), các thuộc tính khác chép từ mã BTP cha. */
+ *  cửa của Sản xuất (quyền "Khai mã dịch"), server chép loại hàng · đơn vị · nhà sản xuất từ mã BTP cha. `canEdit` = có quyền đó. */
 export function DichCodesBox({ parent, canEdit }: {
   parent: { id: string; material_code: string; category?: string | null; product_type?: string | null; base_unit?: string | null; storage_category?: string | null; manufacturer_id?: string | null } | null
   canEdit: boolean
 }) {
   const qc = useQueryClient()
   const list = useMaterials({ semi_finished: 1, dich_parent_id: parent?.id ?? '', limit: 50 }, !!parent?.id)
-  const create = useCreateMaterial(); const update = useUpdateMaterial()
+  const create = useCreateDichCode(); const update = useUpdateDichCode()
   const [code, setCode] = useState(''); const [name, setName] = useState(''); const [ratio, setRatio] = useState('')
   const [edit, setEdit] = useState<{ id: string; name: string; ratio: string } | null>(null)
   const [err, setErr] = useState('')
@@ -85,9 +85,7 @@ export function DichCodesBox({ parent, canEdit }: {
     if (r === 'bad') { setErr('Quy đổi 1 KG ra lít là số lớn hơn 0, tối đa 100'); return }
     setErr('')
     try {
-      await create.mutateAsync({ material_code: code.trim().toUpperCase(), material_description: name.trim(),
-        ...{ category: parent.category ?? undefined, product_type: parent.product_type ?? undefined, base_unit: parent.base_unit ?? undefined, storage_category: parent.storage_category ?? undefined,
-          manufacturer_id: parent.manufacturer_id ?? undefined, is_semi_finished: true, dich_parent_id: parent.id, liters_per_kg: r } })
+      await create.mutateAsync({ parentId: parent.id, material_code: code.trim().toUpperCase(), name: name.trim(), liters_per_kg: r })
       setCode(''); setName(''); setRatio(''); refresh()
     } catch (e) { setErr(apiMsg(e)) }
   }
@@ -96,11 +94,11 @@ export function DichCodesBox({ parent, canEdit }: {
     const r = ratioOf(edit.ratio)
     if (r === 'bad') { setErr('Quy đổi 1 KG ra lít là số lớn hơn 0, tối đa 100'); return }
     setErr('')
-    try { await update.mutateAsync({ id: edit.id, material_description: edit.name.trim(), ...{ liters_per_kg: r } }); setEdit(null); refresh() } catch (e) { setErr(apiMsg(e)) }
+    try { await update.mutateAsync({ id: edit.id, name: edit.name.trim(), liters_per_kg: r }); setEdit(null); refresh() } catch (e) { setErr(apiMsg(e)) }
   }
   async function setDefault(id: string) {
     setErr('')
-    try { await update.mutateAsync({ id, ...{ dich_default: true } }); refresh() } catch (e) { setErr(apiMsg(e)) }
+    try { await update.mutateAsync({ id, dich_default: true }); refresh() } catch (e) { setErr(apiMsg(e)) }
   }
   const rows = list.data ?? []
   return (
@@ -147,30 +145,49 @@ export function DichCodesBox({ parent, canEdit }: {
   )
 }
 
-function BtpRouteForm({ row, routes, canMaterial, onClose }: { row: BtpRouteRow | null; routes: RouteRow[]; canMaterial: boolean; onClose: () => void }) {
-  const save = useSaveBtpRoutes()
+function BtpRouteForm({ row, routes, canConfigure, canDich, onClose }: { row: BtpRouteRow | null; routes: RouteRow[]; canConfigure: boolean; canDich: boolean; onClose: () => void }) {
+  const save = useSaveBtpRoutes(); const saveMes = useSaveBtpMes()
   const [picked, setPicked] = useState<string[]>([]); const [def, setDef] = useState(''); const [err, setErr] = useState('')
+  const [ratio, setRatio] = useState(''); const [req, setReq] = useState(false)
+  const kg = unitCode(row?.base_unit) !== 'L'
   useEffect(() => {
     if (!row) return
     setPicked(row.routes.map(r => r.route_id)); setDef(row.routes.find(r => r.is_default)?.route_id ?? ''); setErr('')
+    setRatio(vnNumberInput(row.liters_per_kg ?? null)); setReq(!!row.dich_required)
   }, [row?.material_id]) // eslint-disable-line react-hooks/exhaustive-deps
   async function onSave() {
     if (!row) return
     setErr('')
-    try { await save.mutateAsync({ materialId: row.material_id, routes: picked.map(id => ({ route_id: id, is_default: id === def })) }); onClose() }
-    catch (e) { setErr(apiMsg(e)) }
+    const n = ratio.trim() ? parseVnNumber(ratio) : null
+    if (canDich && kg && ratio.trim() && (n == null || n <= 0 || n > 100)) { setErr('Quy đổi 1 KG ra lít là số lớn hơn 0, tối đa 100'); return }
+    try {
+      if (canDich) await saveMes.mutateAsync({ materialId: row.material_id, ...(kg ? { liters_per_kg: n } : {}), dich_required: req })
+      if (canConfigure) await save.mutateAsync({ materialId: row.material_id, routes: picked.map(id => ({ route_id: id, is_default: id === def })) })
+      onClose()
+    } catch (e) { setErr(apiMsg(e)) }
   }
   return (
-    <FormSheet open={!!row} onClose={onClose} title={`Quy trình bồn — ${row?.material_code ?? ''}`} description={row?.short_name ?? undefined}
+    <FormSheet open={!!row} onClose={onClose} title={`Mã bán thành phẩm — ${row?.material_code ?? ''}`} description={row?.short_name ?? undefined}
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>
-        <Button size="sm" className="h-8" disabled={save.isPending || (picked.length > 0 && !def)} onClick={() => void onSave()}>{save.isPending ? 'Đang lưu…' : 'Lưu quy trình'}</Button>
+        <Button size="sm" className="h-8" disabled={save.isPending || saveMes.isPending || (canConfigure && picked.length > 0 && !def)} onClick={() => void onSave()}>{save.isPending || saveMes.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>}>
       {row && (
         <div className="space-y-4">
-          <BtpRoutePicker routes={routes} picked={picked} onPicked={setPicked} def={def} onDef={setDef} />
-          <DichCodesBox parent={{ id: row.material_id, material_code: row.material_code, base_unit: row.base_unit }} canEdit={false} />
-          <p className="text-[11px] text-slate-500 -mt-2">{canMaterial ? 'Thêm / sửa mã dịch, quy đổi lít, "mã yêu cầu mẻ dịch": ở Mã hàng → mở mã này.' : 'Mã dịch và quy đổi lít khai ở Mã hàng.'}</p>
+          {kg && (
+            <div data-testid="btp-mes-ratio">
+              <Label className="text-xs">Quy đổi vào bồn: 1 KG = ? L</Label>
+              <Input value={ratio} onChange={e => setRatio(e.target.value)} disabled={!canDich} inputMode="decimal" placeholder="vd 0,97" aria-label="Quy đổi 1 KG ra lít" className="mt-1 h-9 sm:h-8 w-32 text-xs" />
+            </div>
+          )}
+          <DichCodesBox parent={{ id: row.material_id, material_code: row.material_code, base_unit: row.base_unit }} canEdit={canDich} />
+          <label className={`flex items-start gap-2 ${canDich ? 'cursor-pointer' : 'opacity-70'}`} data-testid="btp-mes-required">
+            <input type="checkbox" checked={req} disabled={!canDich} onChange={e => setReq(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-amber-600 shrink-0" />
+            <span className="min-w-0"><span className="block text-xs font-medium text-slate-800">Mã yêu cầu mẻ dịch</span>
+              <span className="block text-[11px] text-slate-500 leading-snug">Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch"; mẻ chưa có mẻ dịch thì trang mẻ nhắc đỏ. Mẻ nào không cần dịch, QA tắt trên mẻ đó.</span></span>
+          </label>
+          {!canDich && <p className="text-[11px] text-amber-700">Mã dịch, quy đổi lít, "mã yêu cầu mẻ dịch": cần quyền "Khai mã dịch" (Phó phòng QA · Trưởng phòng QA).</p>}
+          <BtpRoutePicker routes={routes} picked={picked} onPicked={setPicked} def={def} onDef={setDef} disabled={!canConfigure} />
           {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
         </div>
       )}
@@ -178,7 +195,7 @@ function BtpRouteForm({ row, routes, canMaterial, onClose }: { row: BtpRouteRow 
   )
 }
 
-export function BtpRouteSettings({ canConfigure }: { canConfigure: boolean }) {
+export function BtpRouteSettings({ canConfigure, canDich }: { canConfigure: boolean; canDich: boolean }) {
   const { data: rows = [], isLoading, isError, error } = useBtpRouteList()
   const { data: routes = [] } = useTankRoutes()
   const [term, setTerm] = useState('')
@@ -225,7 +242,7 @@ export function BtpRouteSettings({ canConfigure }: { canConfigure: boolean }) {
                   </span>
                 </td>
                 <td className="px-2 py-1 text-right">
-                  {canConfigure && <button type="button" onClick={() => setEditId(m.material_id)} aria-label={`Sửa quy trình của ${m.material_code}`}
+                  {(canConfigure || canDich) && <button type="button" onClick={() => setEditId(m.material_id)} aria-label={`Sửa quy trình của ${m.material_code}`}
                     className="touch-target inline-flex items-center justify-center rounded border border-amber-200 bg-amber-50 p-1.5 text-amber-800 hover:bg-amber-100"><Pencil className="h-3.5 w-3.5" /></button>}
                 </td>
               </tr>
@@ -233,8 +250,8 @@ export function BtpRouteSettings({ canConfigure }: { canConfigure: boolean }) {
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-slate-500">Mã dịch, quy đổi "1 KG = ? L" và "mã yêu cầu mẻ dịch" khai ở Mã hàng (mở mã BTP). Mã chưa khai quy trình vẫn mở mẻ được (một chặng rồi rót).</p>
-      <BtpRouteForm row={rows.find(m => m.material_id === editId) ?? null} routes={routes} canMaterial onClose={() => setEditId('')} />
+      <p className="text-[11px] text-slate-500">Bấm bút ở cuối dòng để khai mã dịch, quy đổi "1 KG = ? L", "mã yêu cầu mẻ dịch" (quyền "Khai mã dịch") và quy trình bồn (quyền Cài đặt MES). Mã chưa khai quy trình vẫn mở mẻ được (một chặng rồi rót).</p>
+      <BtpRouteForm row={rows.find(m => m.material_id === editId) ?? null} routes={routes} canConfigure={canConfigure} canDich={canDich} onClose={() => setEditId('')} />
     </div>
   )
 }

@@ -6,7 +6,7 @@
 
 **Trang:** Mẻ chế biến (bàn làm việc của mẻ) · Bồn · Báo cáo NVL · Định mức · Cài đặt MES — nhóm menu CẤP 1 "Sản xuất (MES)" đứng TRÊN Kho (WMS) (user chốt 14/11 tối: "cho MES lên phía trên của WMS") (user chốt 14/11 "tách MES riêng": chỉ tách menu, vẫn chung app + chung DB; Sổ đóng gói giữ ở Kho (WMS) → Nhập hàng; đường dẫn `/wms/production…` không đổi)
 
-**Quyền (BE `ALL_PERMISSIONS`):** view · open_batch · consume · reverse · qa_release · manage_tank · tank_ops · export · configure · manage_recipe · shift_report · process_log · edit_requirement · approve_lead · approve_qa · print_label · pour · approve_expired · off_route (29/11 — chuyển bồn NGOÀI quy trình khi có sự cố, bắt buộc lý do; cấp cho chức danh đang có manage_tank)
+**Quyền (BE `ALL_PERMISSIONS`):** view · open_batch · consume · reverse · qa_release · manage_tank · tank_ops · export · configure · manage_recipe · shift_report · process_log · edit_requirement · approve_lead · approve_qa · print_label · pour · approve_expired · manage_dich (30/11 — khai mã dịch · quy đổi lít · "mã yêu cầu mẻ dịch"; chỉ Phó phòng QA + Trưởng phòng QA, xem mục 30/11 b) · off_route (29/11 — chuyển bồn NGOÀI quy trình khi có sự cố, bắt buộc lý do; cấp cho chức danh đang có manage_tank)
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
@@ -19,6 +19,28 @@
 - [`materials`](materials.md) — Mã hàng (`tank_hold_hours` hạn lưu bồn — sửa ở Cài đặt MES, form Mã hàng chỉ hiển thị; `batch_prefix` làm tiền tố mã lô gợi ý)
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn MES `frontend/src/help/guides/mes.ts` + ảnh `public/guide/mes/` — đổi giao diện / tên nút MES thì chụp lại ảnh + sửa chữ bài)
 <!-- giao-thoa:end -->
+
+## QUYỀN "KHAI MÃ DỊCH" · EXCEL · GẮN MẺ DỊCH RỜI (30/11 b — user: "chức năng ở MES này thì có admin và Phó phòng QA, Trưởng phòng QA làm được thôi"; migration `20261130b_mes_dich_perm_link`)
+
+- **Quyền `production.manage_dich`** gác 4 trường MES của mã hàng: `liters_per_kg` · `dich_parent_id` · `dich_default` · `dich_required`. Cấp cho **Phó phòng QA** và **Trưởng phòng QA** (chức danh hiện tên "QA Manager"); superadmin có sẵn. Chức danh khác (kể cả Quản lý kho toàn quốc có Cài đặt MES, NV SAP có quyền Mã hàng) chỉ XEM.
+- **Mọi cửa ghi cùng một luật** — cả ba cuối cùng đều chạy `createMaterial` / `updateMaterial` + `mesFieldsOf` + trigger `material_dich_guard`:
+  1. Form Mã hàng (`POST/PUT /masterdata/materials`): thân có một trong 4 trường mà thiếu quyền ⇒ 403. Form không gửi 4 trường khi người dùng thiếu quyền (ô khoá, có dòng nói cần quyền nào).
+  2. Cửa của Sản xuất — người khai KHÔNG cần quyền Mã hàng: `POST /wms/production/btp/:materialId/dich-codes` (thêm mã dịch; loại hàng · đơn vị · nhà sản xuất chép theo mã BTP) · `PUT /wms/production/dich-codes/:id` (tên · quy đổi · đặt mặc định) · `PUT /wms/production/btp/:materialId/mes` (quy đổi + cờ yêu cầu). Ba hàm chỉ dựng thân yêu cầu rồi gọi lại hai hàm của Mã hàng. Màn: Cài đặt MES → "Quy trình theo mã" → bút ở cuối dòng (form "Mã bán thành phẩm — …": quy đổi · mã dịch · cờ · quy trình; phần quy trình vẫn theo quyền `configure`), và khối "Mã dịch" trong form Mã hàng.
+  3. Excel Mã hàng: 4 cột `1 KG = ? L` · `Mã dịch của mã BTP` (khai bằng MÃ của mã cha) · `Mã dịch mặc định (1/0)` · `Yêu cầu mẻ dịch (1/0)`. File có ô nào trong 4 cột mà người nạp thiếu quyền ⇒ cả file không ghi. Mẫu tải về chỉ có 4 cột này khi người tải có quyền. Mã dịch MỚI ghi sau cùng (sau lượt cập nhật) để trigger thấy mã cha đã là BTP.
+- **Gắn / gỡ mẻ dịch rời** — `POST /wms/production/batches/:id/dich-parent { parent_batch_id | null }` (quyền `open_batch`), hàm DB `mes_batch_link_parent`. Luật gắn = luật lúc mở kèm: cùng kho · mã dịch thuộc mã BTP của mẻ · mẻ BTP chưa có mẻ dịch đang mở · **cùng quy trình bồn** (khác quy trình ⇒ 422, huỷ mẻ dịch rồi mở lại từ mẻ BTP). Màn: trang mẻ dịch, dòng "MẺ DỊCH …" có nút "Gắn vào mẻ BTP" (liệt kê mẻ BTP đang mở của mã cha chưa có mẻ dịch) hoặc "Gỡ khỏi mẻ BTP".
+
+| # | Tình huống | Kết quả |
+|---|---|---|
+| 1 | Trưởng phòng QA (không có quyền sửa Mã hàng, không có Cài đặt MES) mở mã BTP ở Cài đặt MES | thêm mã dịch, sửa quy đổi, tick cờ được; phần quy trình bồn chỉ xem |
+| 2 | Quản lý kho toàn quốc (có Cài đặt MES) mở cùng form | quy đổi + cờ khoá, không có khối thêm mã dịch, có dòng "cần quyền Khai mã dịch"; quy trình bồn sửa được |
+| 3 | Người có quyền Mã hàng nhưng thiếu `manage_dich` gửi quy đổi lít / mã dịch qua API hoặc Excel | 403 (API) · cả file không ghi (Excel); sửa ô khác của mã vẫn được |
+| 4 | Excel: mã cha là NVL · mã cha là một mã dịch · quy đổi ngoài 0–100 | nêu từng dòng, cả file không ghi |
+| 5 | Excel đặt một mã dịch là mặc định | mã đang mặc định của cùng mã cha nhường (dù có mặt trong file hay không) |
+| 6 | Gắn mẻ dịch rời vào mẻ BTP đã có mẻ dịch | 409 `MES_HAS_DICH` |
+| 7 | Gắn mẻ dịch vào mẻ BTP của mã khác / vào một mẻ dịch / gắn một mẻ BTP | 422 `MES_DICH` · 404 · 422 `MES_KIND` |
+| 8 | Gỡ mẻ dịch | đứng riêng, mẻ BTP nhận được mẻ dịch khác |
+
+Gói 65 mục [14] (11 phép). Dữ liệu staging 30/11: 4 mã BTP đang có khai tạm 1 KG = 0,9 L; 3 bồn CBBV "BD…" nhận loại Đệm.
 
 ## MÃ DỊCH CON · MẺ DỊCH ĐỨNG RIÊNG · BỒN TÍNH LÍT · HẠN LƯU THEO MẺ (30/11 — user xem màn 29/11 rồi chốt lại; migration `20261130_mes_dich_child_liters`)
 
@@ -509,7 +531,7 @@ view · **configure** = sửa Cài đặt MES (cấp theo năng lực: `wms_sett
 
 `scripts/qa/63-production.mjs` (170 phép — 19/11: [10q][10r][10s] nạp định mức từ Excel (kiểm trước không ghi · ghi đúng, thay trọn công thức đã có · file lỗi báo số dòng, không ghi gì · thiếu cột 400) + [14e] cần quyền manage_recipe; 18/11 g: [18] dữ liệu thô (số phát sinh = cấp + huỷ, Σ SL có dấu = sổ, lọc ngày VN + chặn khoảng sai, file 3 phần, phân trang) + sơ đồ 2D (lưu chỗ đặt, chặn dữ liệu sai, máy đóng gói đang rút) · [14d] quyền view / export / manage_tank + phạm vi kho của hai cửa mới; 18/11 f: [17] báo cáo NVL theo chu kỳ (danh sách chu kỳ · Σ thực cấp NVL × mẻ = sổ · nhân sự · chi tiết cấp kể cả lần huỷ · chu kỳ sai dạng 400) + mẻ trên sơ đồ bồn mang tình trạng / bước; 18/11 d: [16c2] [16m2] bước đang tới lead → qa → rm → fill → tankqa + dòng danh sách cùng bước · [16g] [16h] Check trước khi đổ bồn chỉ quét (tình trạng theo batch_id · quét ở thẻ bồn không gửi mẻ); thêm [2g] gom theo date · [2e] NVL hết hạn chờ QA duyệt · [2l] cửa Không có tem cùng luật luân chuyển · [14c] quyền duyệt hàng hết hạn (17/11 khuya); thêm [16] luồng của mẻ 17/11: mã lô tự ghép · bồn thiếu chỗ / khác mã · nạp sai bồn · hai duyệt chặn cả hai cửa cấp · tem pallet · đổ bồn sai bồn / sai tem / tem cũ · đổi bồn đổi mã lô · ô bắt buộc · bấm mốc giờ · QA ở bồn; thêm [10] bàn làm việc của mẻ / định mức / có tem phải quét · [11] báo cáo ca · [12] phiếu theo dõi · [13] mẫu phiếu cấu hình + sửa riêng tại bàn): mẻ ở kho phụ · mã lô gợi ý · tra tem · rút theo tem / theo lô · 5 người cùng rút một tem · bất biến nhập − còn = Σ rút sống · bồn (sức chứa, trộn, cặp id chéo kho, sửa bồn còn hàng) · trang sổ khai rút + công tắc QA · điều chỉnh / chuyển / xả · sửa / khai bù lượng rút của trang đã đóng (tăng · về 0 · trang mở · quá bồn · gia phả) · Cài đặt MES (đọc · ghi một lần · kho không phải chế biến · cửa Loại kho của Cài đặt WMS không đè) · lô QA loại chặn rút + nạp · đúng mã lô · dòng tồn không còn trong kho · gia phả ba chiều · sổ pallet · vòng đời mẻ.
 
-`scripts/qa/65-tank-routes.mjs` (74 phép — 29/11): loại bồn · kiểm sơ đồ (ô sai trả kèm id) · mã BTP ⇄ quy trình + mã dịch · mẻ 2 phiếu / nhiều bồn chia đều · tem theo phiếu · chuyển chặng (QA theo bồn, bỏ chặng, máy UHT, ngoài quy trình) · hoà chung (một mã, cảnh báo thiếu nhánh) · máy rót chỉ rút chặng cuối · truy xuất cả mẻ + đường đi qua bồn · huỷ. Fixture `QA65*`.
+`scripts/qa/65-tank-routes.mjs` (106 phép — 30/11 b thêm mục [14]: quyền "Khai mã dịch" ở mọi cửa ghi · cột Excel · gắn / gỡ mẻ dịch rời; 29/11): loại bồn · kiểm sơ đồ (ô sai trả kèm id) · mã BTP ⇄ quy trình + mã dịch · mẻ 2 phiếu / nhiều bồn chia đều · tem theo phiếu · chuyển chặng (QA theo bồn, bỏ chặng, máy UHT, ngoài quy trình) · hoà chung (một mã, cảnh báo thiếu nhánh) · máy rót chỉ rút chặng cuối · truy xuất cả mẻ + đường đi qua bồn · huỷ. Fixture `QA65*`.
 
 ## Ngoài giai đoạn 1
 

@@ -406,7 +406,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
             <label className="flex cursor-pointer items-center gap-2 text-xs">
               <input type="checkbox" className="h-4 w-4 accent-amber-600" checked={withDich} onChange={e => setWithDich(e.target.checked)} aria-label="Mở kèm mẻ dịch" />
               <span className="font-semibold text-slate-800">Mở kèm mẻ dịch</span>
-              {cfg?.dich_required && !reqOff && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white" data-testid="dich-required-tag">mã yêu cầu mẻ dịch</span>}
+              {cfg?.dich_required && !reqOff && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white" data-testid="dich-required-tag">bắt buộc có mẻ dịch</span>}
               <span className="text-slate-500">{dichCodes.length} mã dịch</span>
             </label>
             {!withDich && cfg?.dich_required && (

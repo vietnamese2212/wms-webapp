@@ -13,6 +13,7 @@ import { categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categorySco
 import { parseRouteGraph, normalizeRoute, routeHasDich, routeStarts, type RouteGraph } from '../../utils/tankRoute'
 import { mesFail } from './productionController'
 import { createMaterial, updateMaterial } from '../masterdata/materialController'
+import { nextDichCode } from '../../utils/dichCode'
 import type { Json } from '../../types/database'
 
 const nowIso = () => new Date().toISOString()
@@ -240,10 +241,10 @@ export async function putBtpRoutes(req: Request, res: Response) {
 // ═══ MÃ DỊCH · QUY ĐỔI LÍT · "MÃ YÊU CẦU MẺ DỊCH" — cửa ghi của Sản xuất (30/11, quyền production.manage_dich) ════════════════════════
 // User: "chức năng ở MES này thì có admin và Phó phòng QA, Trưởng phòng QA làm được thôi" ⇒ người khai không cần quyền Mã hàng.
 // Ba cửa dưới đây chỉ DỰNG thân yêu cầu rồi gọi lại đúng createMaterial / updateMaterial của Mã hàng — một bộ luật cho mọi cửa ghi mã.
-type MesMat = { id: string; category: string | null; product_type: string | null; base_unit: string | null; storage_category: string | null
+type MesMat = { id: string; material_code: string; category: string | null; product_type: string | null; base_unit: string | null; storage_category: string | null
   manufacturer_id: string | null; is_semi_finished: boolean | null; dich_parent_id: string | null }
 async function mesMat(id: string): Promise<MesMat | null> {
-  const { data, error } = await db.from('Material').select('id, category, product_type, base_unit, storage_category, manufacturer_id, is_semi_finished, dich_parent_id').eq('id', id).maybeSingle()
+  const { data, error } = await db.from('Material').select('id, material_code, category, product_type, base_unit, storage_category, manufacturer_id, is_semi_finished, dich_parent_id').eq('id', id).maybeSingle()
   if (error) throw error
   return data as MesMat | null
 }
@@ -252,14 +253,22 @@ export const zBtpParams = z.object({ materialId: zText(1, 64) })
 export const zDichCodeParams = z.object({ id: zText(1, 64) })
 
 // POST /wms/production/btp/:materialId/dich-codes — thêm một mã dịch cho mã BTP (loại hàng · đơn vị · nhà sản xuất chép theo mã BTP)
-export const zDichCodeCreate = z.object({ material_code: zText(1, 40), name: zText(1, 200), liters_per_kg: zRatio })   // mã tính KG thiếu quy đổi ⇒ createMaterial trả 400 (BTP_RATIO_MSG)
+// 30/11 (user: "mã dịch mới là mã dùng mã của BTP và thêm ký tự .1, .2"): không gửi material_code ⇒ server tự đặt <mã BTP>.<số kế tiếp>.
+export const zDichCodeCreate = z.object({ material_code: zText(1, 40).optional(), name: zText(1, 200), liters_per_kg: zRatio })
+   // mã tính KG thiếu quy đổi ⇒ createMaterial trả 400 (BTP_RATIO_MSG)
 export async function createDichCode(req: Request, res: Response) {
   try {
     const p = await mesMat(req.params.materialId)
     if (!p) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mã bán thành phẩm')
     if (!p.is_semi_finished || p.dich_parent_id) return fail(res, 422, 'MES_KIND', 'Mã dịch chỉ thêm được vào một mã BÁN THÀNH PHẨM (không phải mã dịch khác)')
     const b = req.body as z.infer<typeof zDichCodeCreate>
-    req.body = { material_code: b.material_code.trim().toUpperCase(), material_description: b.name.trim(), category: p.category ?? undefined, product_type: p.product_type ?? undefined,
+    let code = b.material_code?.trim().toUpperCase()
+    if (!code) {
+      const { data: sib, error: sErr } = await db.from('Material').select('material_code').like('material_code', `${p.material_code.replace(/[%_\\]/g, m => `\\${m}`)}.%`).limit(1000)   // ≤1000: mã dịch của MỘT mã BTP
+      if (sErr) return fail(res, sErr)
+      code = nextDichCode(p.material_code, (sib ?? []).map(x => x.material_code))
+    }
+    req.body = { material_code: code, material_description: b.name.trim(), category: p.category ?? undefined, product_type: p.product_type ?? undefined,
       base_unit: p.base_unit ?? undefined, storage_category: p.storage_category ?? undefined, manufacturer_id: p.manufacturer_id ?? undefined,
       is_semi_finished: true, dich_parent_id: p.id, ...(b.liters_per_kg != null ? { liters_per_kg: b.liters_per_kg } : {}) }
     return await createMaterial(req, res)

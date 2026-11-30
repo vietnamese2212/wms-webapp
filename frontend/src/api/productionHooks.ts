@@ -866,7 +866,7 @@ export const useSetDichRequired = () => useProdMutation(({ id, required }: { id:
 export const useSaveBtpRoutes = () => useRouteMutation(({ materialId, ...b }: { materialId: string; routes: { route_id: string; is_default: boolean }[] }) =>
   apiClient.put(`/wms/production/btp-routes/${materialId}`, b).then(r => r.data.data as { routes: number }))
 /** Mã dịch · quy đổi lít · "mã yêu cầu mẻ dịch" — cửa ghi của Sản xuất (quyền production.manage_dich) */
-export const useCreateDichCode = () => useRouteMutation(({ parentId, ...b }: { parentId: string; material_code: string; name: string; liters_per_kg?: number | null }) =>
+export const useCreateDichCode = () => useRouteMutation(({ parentId, ...b }: { parentId: string; material_code?: string; name: string; liters_per_kg?: number | null }) =>
   post<{ id: string }>(`/wms/production/btp/${parentId}/dich-codes`, b))
 export const useUpdateDichCode = () => useRouteMutation(({ id, ...b }: { id: string; name?: string; liters_per_kg?: number | null; dich_default?: true }) =>
   apiClient.put(`/wms/production/dich-codes/${id}`, b).then(r => r.data.data as { id: string }))

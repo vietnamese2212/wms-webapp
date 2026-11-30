@@ -458,6 +458,11 @@ try {
   const kidsP = await restAll('Material', `select=material_code,material_description,liters_per_kg,dich_default&dich_parent_id=eq.${M_PLAIN}&order=material_code`)
   check('[14b] sửa tên + quy đổi của mã dịch; đặt mã dịch thứ hai làm mặc định ⇒ mã kia nhường', dc2.s === 200 && okS(dc2b) && dc2c.s === 200 && kidsP.length === 2 && kidsP[0].material_description === 'QA65 dịch sữa (sửa)'
     && num(kidsP[0].liters_per_kg) === 0.85 && kidsP[0].dich_default === false && kidsP[1].dich_default === true, `${dc2.s} ${msg(dc2)} / ${dc2b.s} / ${dc2c.s} ${JSON.stringify(kidsP)}`)
+  // 30/11 e — user: "mã dịch mới là mã dùng mã của BTP và thêm ký tự .1, .2": không gửi mã ⇒ server tự đặt <mã BTP>.<số kế tiếp>
+  const au1 = await api(`/wms/production/btp/${M_OLD}/dich-codes`, 'POST', { name: 'QA65 dịch tự đặt mã 1', liters_per_kg: 1 })
+  const au2 = await api(`/wms/production/btp/${M_OLD}/dich-codes`, 'POST', { name: 'QA65 dịch tự đặt mã 2', liters_per_kg: 1 })
+  check('[14b2] thêm mã dịch không gửi mã ⇒ tự đặt <mã BTP>.1 rồi .2, gắn đúng mã cha', okS(au1) && au1.j?.data?.material_code === 'QA65OLD.1' && au1.j?.data?.dich_parent_id === M_OLD && okS(au2) && au2.j?.data?.material_code === 'QA65OLD.2',
+    `${au1.s} ${au1.j?.data?.material_code ?? msg(au1)} / ${au2.s} ${au2.j?.data?.material_code ?? msg(au2)}`)
   const dc3 = await api(`/wms/production/btp/${M_DICH}/dich-codes`, 'POST', { material_code: 'QA65PD9', name: 'QA65 dịch của dịch' })
   const dc4 = await api(`/wms/production/btp/${M_RM}/dich-codes`, 'POST', { material_code: 'QA65PD9', name: 'QA65 dịch của NVL' })
   const dc5 = await api(`/wms/production/dich-codes/${M_PLAIN}`, 'PUT', { name: 'QA65 không phải mã dịch' })

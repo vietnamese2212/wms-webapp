@@ -16,6 +16,7 @@ import { SingleSelect } from '@/components/shared/SingleSelect'
 import { useMaterials } from '@/api/hooks'
 import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes, useCreateDichCode, useUpdateDichCode, useSaveBtpMes, type BtpRouteRow, type RouteRow } from '@/api/productionHooks'
 import { unitCode } from '@/utils/unitCode'
+import { nextDichCode } from '@/utils/dichCode'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Không lưu được — thử lại'
@@ -62,20 +63,22 @@ export function BtpRoutePicker({ routes, picked, onPicked, def, onDef, disabled 
 
 /** MÃ DỊCH của một mã BTP: xem · thêm (mã + tên + quy đổi) · sửa tên / quy đổi · đặt mặc định. Mỗi mã dịch là một dòng Mã hàng thật — ghi qua
  *  cửa của Sản xuất (quyền "Khai mã dịch"), server chép loại hàng · đơn vị · nhà sản xuất từ mã BTP cha. `canEdit` = có quyền đó. */
-export interface DichDraft { code: string; name: string; ratio: number | null }
+export interface DichDraft { name: string; ratio: number | null }
 /** `drafts` + `onDrafts`: chế độ NHÁP cho form TẠO mã BTP (mã cha chưa có id) — nơi gọi tạo các mã dịch nháp sau khi lưu mã cha. `baseUnit` = đơn vị của mã cha đang gõ. */
-export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit }: {
+export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit, parentCode }: {
   drafts?: DichDraft[]; onDrafts?: (d: DichDraft[]) => void; baseUnit?: string | null
+  /** chế độ nháp: mã BTP đang gõ — để in trước mã dịch sẽ sinh (<mã BTP>.1, .2 …) */
+  parentCode?: string
   parent: { id: string; material_code: string; category?: string | null; product_type?: string | null; base_unit?: string | null; storage_category?: string | null; manufacturer_id?: string | null } | null
   canEdit: boolean
 }) {
   const qc = useQueryClient()
   const list = useMaterials({ semi_finished: 1, dich_parent_id: parent?.id ?? '', limit: 50 }, !!parent?.id)
   const create = useCreateDichCode(); const update = useUpdateDichCode()
-  const [code, setCode] = useState(''); const [name, setName] = useState(''); const [ratio, setRatio] = useState('')
+  const [name, setName] = useState(''); const [ratio, setRatio] = useState('')
   const [edit, setEdit] = useState<{ id: string; name: string; ratio: string } | null>(null)
   const [err, setErr] = useState('')
-  useEffect(() => { setCode(''); setName(''); setRatio(''); setEdit(null); setErr('') }, [parent?.id])
+  useEffect(() => { setName(''); setRatio(''); setEdit(null); setErr('') }, [parent?.id])
   const busy = create.isPending || update.isPending
   const draftMode = !parent?.id && !!onDrafts
   const kg = unitCode(draftMode ? baseUnit : parent?.base_unit) !== 'L'
@@ -83,11 +86,10 @@ export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit }: {
   const ratioOf = (s: string): number | null | 'bad' => { if (!s.trim()) return null; const n = parseVnNumber(s); return n == null || n <= 0 || n > 100 ? 'bad' : n }
   async function add() {
     if (draftMode) {
-      const r0 = ratioOf(ratio), c = code.trim().toUpperCase()
+      const r0 = ratioOf(ratio)
       if (r0 === 'bad') { setErr('Quy đổi 1 KG ra lít là số lớn hơn 0, tối đa 100'); return }
       if (kg && r0 == null) { setErr('Mã dịch tính KG phải khai quy đổi "1 KG = ? L"'); return }
-      if ((drafts ?? []).some(d => d.code === c)) { setErr(`Mã dịch ${c} đã có trong danh sách`); return }
-      setErr(''); onDrafts!([...(drafts ?? []), { code: c, name: name.trim(), ratio: kg ? r0 : null }]); setCode(''); setName(''); setRatio(''); return
+      setErr(''); onDrafts!([...(drafts ?? []), { name: name.trim(), ratio: kg ? r0 : null }]); setName(''); setRatio(''); return
     }
     if (!parent) return
     const r = ratioOf(ratio)
@@ -95,8 +97,8 @@ export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit }: {
     if (kg && r == null) { setErr('Mã dịch tính KG phải khai quy đổi "1 KG = ? L"'); return }
     setErr('')
     try {
-      await create.mutateAsync({ parentId: parent.id, material_code: code.trim().toUpperCase(), name: name.trim(), liters_per_kg: r })
-      setCode(''); setName(''); setRatio(''); refresh()
+      await create.mutateAsync({ parentId: parent.id, name: name.trim(), liters_per_kg: r })
+      setName(''); setRatio(''); refresh()
     } catch (e) { setErr(apiMsg(e)) }
   }
   async function saveEdit() {
@@ -112,6 +114,8 @@ export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit }: {
     try { await update.mutateAsync({ id, dich_default: true }); refresh() } catch (e) { setErr(apiMsg(e)) }
   }
   const rows = list.data ?? []
+  const draftCode = (i: number) => `${(parentCode ?? '').trim().toUpperCase() || '‹mã BTP›'}.${i + 1}`
+  const nextCode = draftMode ? draftCode((drafts ?? []).length) : parent ? nextDichCode(parent.material_code, rows.map(r => r.material_code)) : ''
   return (
     <div data-testid="dich-codes-box">
       <Label className="text-xs">Mã dịch của mã này</Label>
@@ -119,22 +123,22 @@ export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit }: {
         <div className="mt-1 space-y-1" data-testid="dich-drafts">
           {!(drafts ?? []).length && <p className="text-[11px] text-slate-500">Chưa có mã dịch — bỏ trống nếu mã này chạy một mẻ, không có mẻ dịch.</p>}
           {(drafts ?? []).map((d, i) => (
-            <div key={d.code} className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1.5 text-xs ${i === 0 ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'}`} data-dich={d.code}>
-              <span className="font-mono font-semibold">{d.code}</span><span className="min-w-0 flex-1 break-words">{d.name}</span>
+            <div key={i} className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1.5 text-xs ${i === 0 ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'}`} data-dich={draftCode(i)}>
+              <span className="font-mono font-semibold">{draftCode(i)}</span><span className="min-w-0 flex-1 break-words">{d.name}</span>
               {kg && d.ratio != null && <span className="tabular-nums text-slate-600">1 KG = {nf(d.ratio)} L</span>}
               {i === 0 && <span className="text-[11px] font-semibold text-amber-700">★ mặc định</span>}
-              <button type="button" onClick={() => onDrafts!((drafts ?? []).filter(x => x.code !== d.code))} aria-label={`Bỏ mã dịch ${d.code}`} className="touch-target inline-flex items-center justify-center rounded p-0.5 text-slate-400 hover:text-red-600"><X className="h-3.5 w-3.5" /></button>
+              <button type="button" onClick={() => onDrafts!((drafts ?? []).filter((_, k) => k !== i))} aria-label={`Bỏ mã dịch ${draftCode(i)}`} className="touch-target inline-flex items-center justify-center rounded p-0.5 text-slate-400 hover:text-red-600"><X className="h-3.5 w-3.5" /></button>
             </div>
           ))}
           {canEdit && (
             <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-dashed border-slate-300 px-2 py-1.5" data-testid="dich-add">
-              <Input value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={40} placeholder="Mã dịch mới" aria-label="Mã dịch mới" className="h-8 w-32 text-xs font-mono" />
+              <span className="font-mono text-xs font-semibold text-slate-500" data-testid="dich-next-code" title="Mã dịch tự đặt: mã BTP + .1, .2 …">{nextCode}</span>
               <Input value={name} onChange={e => setName(e.target.value)} maxLength={200} placeholder="Tên dịch" aria-label="Tên dịch" className="h-8 flex-1 min-w-[140px] text-xs" />
               {kg && <Input value={ratio} onChange={e => setRatio(e.target.value)} inputMode="decimal" placeholder="1 KG = ? L *" aria-label="Quy đổi 1 KG ra lít của mã dịch" className="h-8 w-24 text-xs" />}
-              <Button type="button" size="sm" variant="outline" className="h-8" disabled={!code.trim() || !name.trim()} onClick={() => void add()}><Plus className="h-3.5 w-3.5 mr-1" />Thêm mã dịch</Button>
+              <Button type="button" size="sm" variant="outline" className="h-8" disabled={!name.trim()} onClick={() => void add()}><Plus className="h-3.5 w-3.5 mr-1" />Thêm mã dịch</Button>
             </div>
           )}
-          <p className="text-[11px] text-slate-500">Các mã dịch này được tạo cùng lúc khi bấm Lưu (mỗi mã là một mã hàng riêng, đơn vị và loại hàng theo mã này).</p>
+          <p className="text-[11px] text-slate-500">Mã dịch tự đặt theo mã này + .1, .2 …; được tạo cùng lúc khi bấm Lưu (mỗi mã là một mã hàng riêng, đơn vị và loại hàng theo mã này).</p>
           {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
         </div>
       ) : !parent?.id ? <p className="mt-0.5 text-[11px] text-slate-500">Lưu mã bán thành phẩm trước, rồi mở lại để thêm mã dịch.</p> : (
@@ -164,13 +168,13 @@ export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit }: {
           ))}
           {canEdit && (
             <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-dashed border-slate-300 px-2 py-1.5" data-testid="dich-add">
-              <Input value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={40} placeholder="Mã dịch mới" aria-label="Mã dịch mới" className="h-8 w-32 text-xs font-mono" />
+              <span className="font-mono text-xs font-semibold text-slate-500" data-testid="dich-next-code" title="Mã dịch tự đặt: mã BTP + .1, .2 …">{nextCode}</span>
               <Input value={name} onChange={e => setName(e.target.value)} maxLength={200} placeholder="Tên dịch" aria-label="Tên dịch" className="h-8 flex-1 min-w-[140px] text-xs" />
               {kg && <Input value={ratio} onChange={e => setRatio(e.target.value)} inputMode="decimal" placeholder="1 KG = ? L *" aria-label="Quy đổi 1 KG ra lít của mã dịch" className="h-8 w-24 text-xs" />}
-              <Button size="sm" variant="outline" className="h-8" disabled={busy || !code.trim() || !name.trim()} onClick={() => void add()}><Plus className="h-3.5 w-3.5 mr-1" />Thêm mã dịch</Button>
+              <Button size="sm" variant="outline" className="h-8" disabled={busy || !name.trim()} onClick={() => void add()}><Plus className="h-3.5 w-3.5 mr-1" />Thêm mã dịch</Button>
             </div>
           )}
-          <p className="text-[11px] text-slate-500">Mã dịch là một mã hàng riêng (tìm được ở Mã hàng, nhãn "Dịch"), đơn vị và loại hàng chép theo mã này. Có hơn một mã dịch thì mở mẻ dịch phải chọn mã.</p>
+          <p className="text-[11px] text-slate-500">Mã dịch tự đặt theo mã này + .1, .2 …; là một mã hàng riêng (tìm được ở Mã hàng, nhãn "Dịch"), đơn vị và loại hàng chép theo mã này. Có hơn một mã dịch thì mở mẻ dịch phải chọn mã.</p>
           {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
         </div>
       )}
@@ -216,10 +220,10 @@ function BtpRouteForm({ row, routes, canConfigure, canDich, onClose }: { row: Bt
           <DichCodesBox parent={{ id: row.material_id, material_code: row.material_code, base_unit: row.base_unit }} canEdit={canDich} />
           <label className={`flex items-start gap-2 ${canDich ? 'cursor-pointer' : 'opacity-70'}`} data-testid="btp-mes-required">
             <input type="checkbox" checked={req} disabled={!canDich} onChange={e => setReq(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-amber-600 shrink-0" />
-            <span className="min-w-0"><span className="block text-xs font-medium text-slate-800">Mã yêu cầu mẻ dịch</span>
-              <span className="block text-[11px] text-slate-500 leading-snug">Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch"; mẻ chưa có mẻ dịch thì CHƯA NẠP BỒN được. Mẻ nào không cần dịch, QA tắt trên mẻ đó.</span></span>
+            <span className="min-w-0"><span className="block text-xs font-medium text-slate-800">Mở mẻ mã này bắt buộc có mẻ dịch</span>
+              <span className="block text-[11px] text-slate-500 leading-snug">Dùng cho mã luôn sản xuất cùng dịch (vd SP thạch = mẻ base + mẻ dịch thạch): form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch", mẻ BTP chưa có mẻ dịch thì chưa nạp bồn được; mẻ nào không cần dịch, QA tắt trên mẻ đó. Không phải phiếu theo dõi "Dịch thạch".</span></span>
           </label>
-          {!canDich && <p className="text-[11px] text-amber-700">Mã dịch, quy đổi lít, "mã yêu cầu mẻ dịch": cần quyền "Khai mã dịch" (Phó phòng QA · Trưởng phòng QA).</p>}
+          {!canDich && <p className="text-[11px] text-amber-700">Mã dịch, quy đổi lít, ô "bắt buộc có mẻ dịch": cần quyền "Khai mã dịch" (Phó phòng QA · Trưởng phòng QA).</p>}
           <div>
             <Label className="text-xs">Quy trình bồn <span className="text-red-500">*</span></Label>
             <div className="mt-1"><BtpRoutePicker routes={routes} picked={picked} onPicked={setPicked} def={def} onDef={setDef} disabled={!canConfigure} /></div>
@@ -268,7 +272,7 @@ export function BtpRouteSettings({ canConfigure, canDich }: { canConfigure: bool
                   <span className="flex flex-wrap items-center gap-1">
                     {m.dich_codes.map(d => <span key={d.id} className={`rounded border px-1.5 py-0.5 font-mono ${d.is_default ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-600'} ${d.is_active ? '' : 'opacity-50'}`} title={d.short_name ?? ''}>{d.is_default && m.dich_codes.length > 1 ? '★ ' : ''}{d.material_code}</span>)}
                     {!m.dich_codes.length && <span className="text-slate-300">—</span>}
-                    {m.dich_required && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">yêu cầu mẻ dịch</span>}
+                    {m.dich_required && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">bắt buộc có mẻ dịch</span>}
                   </span>
                 </td>
                 <td className="px-2 py-1.5">
@@ -287,7 +291,7 @@ export function BtpRouteSettings({ canConfigure, canDich }: { canConfigure: bool
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-slate-500">Bấm bút ở cuối dòng để khai mã dịch, quy đổi "1 KG = ? L", "mã yêu cầu mẻ dịch" (quyền "Khai mã dịch") và quy trình bồn (quyền Cài đặt MES). Mã chưa khai quy trình vẫn mở mẻ được (một chặng rồi rót).</p>
+      <p className="text-[11px] text-slate-500">Bấm bút ở cuối dòng để khai mã dịch, quy đổi "1 KG = ? L", ô "bắt buộc có mẻ dịch" (quyền "Khai mã dịch") và quy trình bồn (quyền Cài đặt MES). Mã chưa khai quy trình vẫn mở mẻ được (một chặng rồi rót).</p>
       <BtpRouteForm row={rows.find(m => m.material_id === editId) ?? null} routes={routes} canConfigure={canConfigure} canDich={canDich} onClose={() => setEditId('')} />
     </div>
   )

@@ -259,6 +259,8 @@ export default function Materials() {
   // quy trình bồn của mã bán thành phẩm (29/11) — chỉ tải khi người dùng xem được Sản xuất; ghi cần quyền Cài đặt MES
   const canMesView = can(perms, 'production', 'view')
   const canMesConfig = can(perms, 'production', 'configure')
+  /** form của mã BÁN THÀNH PHẨM: hàng vào bồn, không lên pallet ⇒ ẩn các ô pallet / thùng / xếp chồng / HSD / quản tồn (30/11) */
+  const btpForm = semiFinished && !nonStock && !palletCarrier
   const canDich = can(perms, 'production', 'manage_dich')   // mã dịch · quy đổi lít · mã yêu cầu mẻ dịch (30/11: chỉ admin · Phó phòng QA · Trưởng phòng QA)
   const { data: btpRows = [] } = useBtpRouteList(canMesView)
   const { data: btpRouteList = [] } = useTankRoutes(canMesView)
@@ -508,8 +510,8 @@ export default function Materials() {
       if (dialogMode === 'add' && btpOn && canDich && savedId && dichDrafts.length) {
         const failed: string[] = []
         for (const d of dichDrafts) {
-          try { await createDich.mutateAsync({ parentId: savedId, material_code: d.code, name: d.name, liters_per_kg: d.ratio }) }
-          catch (e: unknown) { failed.push(`${d.code} (${(e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? 'lỗi không xác định'})`) }
+          try { await createDich.mutateAsync({ parentId: savedId, name: d.name, liters_per_kg: d.ratio }) }
+          catch (e: unknown) { failed.push(`${d.name} (${(e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? 'lỗi không xác định'})`) }
         }
         setDichDrafts([])
         if (failed.length) toast({ title: `Đã lưu mã ${form.material_code.trim()} nhưng ${failed.length} mã dịch CHƯA tạo được`, description: `${failed.join(' · ')} — mở mã này để thêm lại.`, variant: 'destructive' })
@@ -1196,7 +1198,7 @@ export default function Materials() {
                 Ô "Mã bán thành phẩm" của Sản xuất (Mở mẻ · Định mức · Hạn lưu bồn) CHỈ liệt kê mã đã tích ô này. */}
             {!nonStock && !palletCarrier && (
             <label className="flex items-start gap-2 cursor-pointer rounded-md border border-violet-200 bg-violet-50 px-2.5 py-2">
-              <input type="checkbox" checked={semiFinished} onChange={e => setSemiFinished(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-violet-600 shrink-0" />
+              <input type="checkbox" checked={semiFinished} onChange={e => { setSemiFinished(e.target.checked); if (e.target.checked && !['KG', 'L'].includes(form.base_unit.trim().toUpperCase())) setField('base_unit', 'KG') }} className="h-4 w-4 mt-0.5 rounded accent-violet-600 shrink-0" />
               <span className="min-w-0">
                 <span className="block text-xs font-medium text-violet-800">Mã là BÁN THÀNH PHẨM (dịch trộn, vào bồn)</span>
                 <span className="block text-[11px] text-violet-700 leading-snug">Chỉ mã này mới mở mẻ và khai định mức được. Base Unit phải là KG hoặc L.</span>
@@ -1228,16 +1230,16 @@ export default function Materials() {
                     ? <>
                         {dialogMode === 'edit' && editing
                           ? <DichCodesBox parent={editing} canEdit={canDich} />
-                          : <DichCodesBox parent={null} canEdit={canDich} drafts={dichDrafts} onDrafts={setDichDrafts} baseUnit={form.base_unit} />}
-                        <label className={`flex items-center gap-2 ${canDich ? 'cursor-pointer' : 'opacity-70'}`} data-testid="material-dich-required">
+                          : <DichCodesBox parent={null} canEdit={canDich} drafts={dichDrafts} onDrafts={setDichDrafts} baseUnit={form.base_unit} parentCode={form.material_code} />}
+                        {(dialogMode === 'edit' && editing ? (btpRows.find(r => r.material_id === editing.id)?.dich_codes.length ?? 0) > 0 || dichRequired : dichDrafts.length > 0) && <label className={`flex items-center gap-2 ${canDich ? 'cursor-pointer' : 'opacity-70'}`} data-testid="material-dich-required">
                           <input type="checkbox" checked={dichRequired} disabled={!canDich} onChange={e => setDichRequired(e.target.checked)} className="h-4 w-4 rounded accent-amber-600 shrink-0" />
-                          <span className="text-xs font-medium text-slate-800">Mã yêu cầu mẻ dịch</span>
-                          <InfoTip tip={'Form Mở mẻ bật sẵn phần "Mở kèm mẻ dịch". Mẻ BTP chưa có mẻ dịch thì chưa nạp bồn được; mẻ nào không cần dịch thì QA tắt trên mẻ đó. Chỉ có tác dụng khi mã có mã dịch.'} />
-                        </label>
+                          <span className="text-xs font-medium text-slate-800">Mở mẻ mã này bắt buộc có mẻ dịch</span>
+                          <InfoTip tip={"Dùng cho mã luôn sản xuất CÙNG dịch (vd SP thạch = mẻ base + mẻ dịch thạch). Bật ô này thì: form Mở mẻ tự bật sẵn phần \"Mở kèm mẻ dịch\", và mẻ BTP chưa có mẻ dịch thì chưa nạp bồn được. Mẻ nào thật sự không cần dịch, QA tắt trên mẻ đó. Đây KHÔNG phải phiếu theo dõi \"Dịch thạch\" — phiếu theo dõi chọn ở form Mở mẻ, mẫu phiếu khai ở Cài đặt MES."} />
+                        </label>}
                       </>
                     : <p className="text-[11px] text-slate-500" data-testid="material-dich-later">Mã dịch (nếu có) do người có quyền "Khai mã dịch" thêm sau.</p>}
                 </>}
-                {!canDich && <p className="text-[11px] text-amber-700" data-testid="material-dich-noperm">Quy đổi lít, mã dịch và "mã yêu cầu mẻ dịch" cần quyền "Khai mã dịch" của Sản xuất (Phó phòng QA · Trưởng phòng QA) — bạn chỉ xem.</p>}
+                {!canDich && <p className="text-[11px] text-amber-700" data-testid="material-dich-noperm">Quy đổi lít và mã dịch cần quyền "Khai mã dịch" của Sản xuất (Phó phòng QA · Trưởng phòng QA) — bạn chỉ xem.</p>}
               </div>
             )}
 
@@ -1264,6 +1266,7 @@ export default function Materials() {
               <Input className="col-span-2 h-7 text-xs" value={form.product_type} onChange={e => setField('product_type', e.target.value)} placeholder="Vd: UHT, SCA, POSM (tùy chọn)" />
             </div>
 
+            {!btpForm && (<>
             {/* Số / pallet mặc định — tính theo đơn vị quy cách nếu có (thùng / bao), không thì theo đơn vị gốc (27/11) */}
             <div className="grid grid-cols-3 items-center gap-2">
               <Label className="text-xs">{palletUnitCap}/pallet{semiFinished ? '' : ' *'}</Label>
@@ -1308,21 +1311,23 @@ export default function Materials() {
               </div>
             </div>
 
+            </>)}
             {/* Base Unit — đơn vị GỐC lưu trữ/tính toán (bắt buộc). Danh mục: Cài đặt WMS → Đơn vị tính. */}
             <div className="grid grid-cols-3 items-center gap-2">
               <Label className="text-xs">Base Unit *</Label>
               <div className="col-span-2">
                 <SingleSelect
-                  options={withCurrent(baseUnitOpts, form.base_unit)}
+                  options={withCurrent(btpForm ? baseUnitOpts.filter(o => ['KG', 'L'].includes(String(o.value).toUpperCase())) : baseUnitOpts, form.base_unit)}
                   value={form.base_unit}
                   onChange={v => setField('base_unit', v)}
-                  placeholder="Chọn Base Unit (HOP/BT/KG/EA…)"
+                  placeholder={btpForm ? 'KG hoặc L' : 'Chọn Base Unit (HOP/BT/KG/EA…)'}
                   searchPlaceholder="Tìm đơn vị…"
                   triggerClassName="h-7 w-full text-xs"
                 />
               </div>
             </div>
 
+            {!btpForm && (<>
             {/* Entry Unit — đơn vị nhập/thùng (tùy chọn). Phải KHÁC Base Unit. */}
             <div className="grid grid-cols-3 items-center gap-2">
               <Label className="text-xs">Entry Unit</Label>
@@ -1460,6 +1465,7 @@ export default function Materials() {
               </div>
             </div>
             </>)}
+            </>)}
 
             {/* Mã cũ */}
             <div className="grid grid-cols-3 items-center gap-2">
@@ -1474,7 +1480,7 @@ export default function Materials() {
             </div>
 
             {/* Quản tồn — chọn cách theo dõi tồn (SingleSelect cho rõ); ẩn với mã phi hàng hóa */}
-            {!nonStock && (
+            {!nonStock && !btpForm && (
             <div className="grid grid-cols-3 items-center gap-2">
               <Label className="text-xs">Quản tồn</Label>
               <div className="col-span-2">

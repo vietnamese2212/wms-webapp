@@ -245,7 +245,7 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
             <div className="rounded-lg border border-slate-200 px-3 py-2 space-y-0.5">
               <p className="font-mono text-base font-bold text-slate-900" data-testid="pour-batch-code">{view.batch.batch_code}</p>
               <p className="text-slate-600 truncate"><span className="font-mono font-semibold">{view.batch.material?.material_code}</span> {view.batch.material?.short_name ?? ''}</p>
-              <p className="text-slate-500">{view.batch.part === 'DICH' ? 'Phiếu Dịch · bồn ' : 'Bồn '}<b className="font-mono text-slate-800">{(view.batch.tanks?.length ? view.batch.tanks.map(x => x.code).join(', ') : view.batch.tank?.code)}</b>{tank ? ` · bồn ${tank.code} đang chứa ${nf(tank.content)} / ${nf(tank.capacity)} ${tank.unit}` : ''}</p>
+              <p className="text-slate-500">{view.batch.part === 'DICH' ? 'Mẻ dịch · bồn ' : 'Bồn '}<b className="font-mono text-slate-800">{(view.batch.tanks?.length ? view.batch.tanks.map(x => x.code).join(', ') : view.batch.tank?.code)}</b>{tank ? ` · bồn ${tank.code} đang chứa ${nf(tank.content)} / ${nf(tank.capacity)} ${tank.unit}` : ''}</p>
             </div>
             {!total ? <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800">QA chưa in tem pallet cho mẻ này — chưa đổ bồn được.</p> : (
               <div>

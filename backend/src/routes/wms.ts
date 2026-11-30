@@ -424,6 +424,7 @@ router.get('/production/batches',                  P('view'),       validate({ q
 // 27/11: kho KHÔNG định mức do QA lập mẻ (approve_qa) — controller chốt quyền theo chế độ của kho / mẻ
 const OPEN_OR_QA = requireAnyPerm(['production', 'open_batch'], ['production', 'approve_qa'])
 router.get('/production/batches/next-code',        OPEN_OR_QA, validate({ query: production.zNextCodeQuery }), production.nextCode)
+router.get('/production/batches/dich-parents',     OPEN_OR_QA, validate({ query: production.zDichParentsQuery }), production.dichParents)
 router.get('/production/batches/:id',              P('view'),       production.getBatch)
 router.post('/production/batches',                 OPEN_OR_QA, validate({ body: production.zBatchCreate }), production.createBatch)
 router.patch('/production/batches/:id',            OPEN_OR_QA, validate({ body: production.zBatchUpdate }), production.updateBatch)
@@ -465,6 +466,7 @@ router.post('/production/recipes',                 P('manage_recipe'), validate(
 router.put('/production/recipes/:id',              P('manage_recipe'), validate({ body: production.zRecipePut }), production.putRecipe)
 router.post('/production/batches/:id/approve-lead', P('approve_lead'), validate({ body: production.zApprove }), production.approveLead)
 router.post('/production/batches/:id/approve-qa',  P('approve_qa'),  validate({ body: production.zApprove }), production.approveQa)
+router.post('/production/batches/:id/dich-required', P('approve_qa'), validate({ body: production.zDichRequired }), production.setDichRequired)
 router.post('/production/batches/:id/labels',      P('print_label'), validate({ body: production.zBatchLabels }), production.batchLabels)
 // phiếu theo dõi ghi TỪNG Ô (18/11): bắt đầu phiếu (ghi giờ mốc đầu) · ghi một ô (ô giờ không gửi giá trị = giờ máy chủ)
 router.post('/production/batches/:id/process-log/:form/start', P('process_log'), validate({ params: production.zProcessLogParams, body: z.object({}) }), production.startProcessLog)

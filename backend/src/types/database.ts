@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-11-29T14:34:47.815Z · 134 bảng/view · 307 hàm · 0 enum
+// Sinh lúc 2026-11-30T01:34:10.967Z · 134 bảng/view · 309 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -1271,7 +1271,10 @@ export type Database = {
           is_semi_finished: boolean
           pack_unit: string | null
           pack_size: number | null
-          companion_material_id: string | null
+          dich_parent_id: string | null
+          dich_default: boolean
+          dich_required: boolean
+          liters_per_kg: number | null
         }
         Insert: {
           id: string
@@ -1317,7 +1320,10 @@ export type Database = {
           is_semi_finished?: boolean
           pack_unit?: string | null
           pack_size?: number | null
-          companion_material_id?: string | null
+          dich_parent_id?: string | null
+          dich_default?: boolean
+          dich_required?: boolean
+          liters_per_kg?: number | null
         }
         Update: {
           id?: string
@@ -1363,7 +1369,10 @@ export type Database = {
           is_semi_finished?: boolean
           pack_unit?: string | null
           pack_size?: number | null
-          companion_material_id?: string | null
+          dich_parent_id?: string | null
+          dich_default?: boolean
+          dich_required?: boolean
+          liters_per_kg?: number | null
         }
         Relationships: []
       }
@@ -5698,6 +5707,9 @@ export type Database = {
           route_id: string | null
           route_name: string | null
           route_graph: Json | null
+          liters_per_kg: number | null
+          hold_hours: number | null
+          dich_required: boolean
         }
         Insert: {
           id: string
@@ -5748,6 +5760,9 @@ export type Database = {
           route_id?: string | null
           route_name?: string | null
           route_graph?: Json | null
+          liters_per_kg?: number | null
+          hold_hours?: number | null
+          dich_required?: boolean
         }
         Update: {
           id?: string
@@ -5798,6 +5813,9 @@ export type Database = {
           route_id?: string | null
           route_name?: string | null
           route_graph?: Json | null
+          liters_per_kg?: number | null
+          hold_hours?: number | null
+          dich_required?: boolean
         }
         Relationships: []
       }
@@ -6278,7 +6296,7 @@ export type Database = {
           code: string
           name?: string | null
           capacity: number
-          unit: string
+          unit?: string
           is_active?: boolean
           note?: string | null
           created_by?: string | null
@@ -8074,7 +8092,7 @@ export type Database = {
         Returns: Json
       }
       mes_next_batch_no: {
-        Args: { p_wh: string | null; p_cycle: string | null; p_tank: string | null }
+        Args: { p_wh: string | null; p_cycle: string | null; p_tank: string | null; p_part: string | null } | { p_wh: string | null; p_cycle: string | null; p_tank: string | null }
         Returns: number
       }
       mes_no_norm_code_check: {
@@ -8208,6 +8226,10 @@ export type Database = {
       mes_tank_update: {
         Args: { p: Json | null }
         Returns: Json
+      }
+      mes_to_liters: {
+        Args: { p_material: string | null; p_ratio: number | null; p_qty: number | null }
+        Returns: number
       }
       mes_vn_today: {
         Args: Record<PropertyKey, never>

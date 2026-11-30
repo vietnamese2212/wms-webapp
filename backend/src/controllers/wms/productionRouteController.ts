@@ -150,8 +150,12 @@ export async function deleteRoute(req: Request, res: Response) {
   } catch (e) { return failAny(res, e) }
 }
 
-// ═══ MÃ BTP ⇄ QUY TRÌNH + MÃ DỊCH KÈM THEO ═══════════════════════════════════════════════════════════════════
-type BtpRow = { id: string; material_code: string; short_name: string | null; base_unit: string | null; category: string | null; is_active: boolean | null; companion_material_id: string | null }
+// ═══ MÃ BTP ⇄ QUY TRÌNH + MÃ DỊCH CON (30/11: mã dịch = mã con của mã BTP, khai ở Mã hàng) ═══════════════════════════════════
+type BtpRow = { id: string; material_code: string; short_name: string | null; base_unit: string | null; category: string | null; is_active: boolean | null
+  dich_parent_id: string | null; dich_default: boolean; dich_required: boolean; liters_per_kg: number | null; tank_hold_hours: number | null }
+const BTP_COLS = 'id, material_code, short_name, base_unit, category, is_active, dich_parent_id, dich_default, dich_required, liters_per_kg, tank_hold_hours'
+const dichView = (c: BtpRow) => ({ id: c.id, material_code: c.material_code, short_name: c.short_name, base_unit: c.base_unit, is_default: c.dich_default,
+  is_active: c.is_active !== false, liters_per_kg: c.liters_per_kg, tank_hold_hours: c.tank_hold_hours })
 async function btpRoutesOf(ids: string[]) {
   const links: { material_id: string; route_id: string; is_default: boolean }[] = []
   for (let i = 0; i < ids.length; i += 300) {
@@ -162,70 +166,71 @@ async function btpRoutesOf(ids: string[]) {
   return links
 }
 
-// GET /wms/production/btp-routes — mọi mã BTP kèm mã dịch + quy trình đã khai (tab "Quy trình theo mã" của Cài đặt MES)
+// GET /wms/production/btp-routes — mọi mã BTP kèm các mã dịch con + quy trình đã khai (tab "Quy trình theo mã" của Cài đặt MES)
 export async function listBtpRoutes(_req: Request, res: Response) {
   try {
-    const { data: mats, error } = await db.from('Material').select('id, material_code, short_name, base_unit, category, is_active, companion_material_id')
-      .eq('is_semi_finished', true).order('material_code').limit(1000)   // ≤1000: mã BTP của nhà máy (vài chục – vài trăm)
+    const { data: mats, error } = await db.from('Material').select(BTP_COLS)
+      .eq('is_semi_finished', true).order('material_code').limit(1000)   // ≤1000: mã BTP + mã dịch của nhà máy (vài chục – vài trăm)
     if (error) return fail(res, error)
     const rows = (mats ?? []) as BtpRow[]
-    const links = await btpRoutesOf(rows.map(m => m.id))
-    const byId = new Map(rows.map(m => [m.id, m]))
-    const dichOf = new Map<string, string[]>()   // mã dịch ⇒ các mã BTP đang kèm nó
-    for (const m of rows) if (m.companion_material_id) dichOf.set(m.companion_material_id, [...(dichOf.get(m.companion_material_id) ?? []), m.material_code])
-    return ok(res, rows.map(m => {
-      const c = m.companion_material_id ? byId.get(m.companion_material_id) : null
-      return {
-        material_id: m.id, material_code: m.material_code, short_name: m.short_name, base_unit: m.base_unit, is_active: m.is_active !== false,
-        companion: c ? { id: c.id, material_code: c.material_code, short_name: c.short_name } : null,
-        companion_of: dichOf.get(m.id) ?? [],
-        routes: links.filter(l => l.material_id === m.id).map(l => ({ route_id: l.route_id, is_default: l.is_default })),
-      }
-    }))
+    const btps = rows.filter(m => !m.dich_parent_id)
+    const links = await btpRoutesOf(btps.map(m => m.id))
+    return ok(res, btps.map(m => ({
+      material_id: m.id, material_code: m.material_code, short_name: m.short_name, base_unit: m.base_unit, is_active: m.is_active !== false,
+      liters_per_kg: m.liters_per_kg, tank_hold_hours: m.tank_hold_hours, dich_required: m.dich_required,
+      dich_codes: rows.filter(c => c.dich_parent_id === m.id).map(dichView),
+      routes: links.filter(l => l.material_id === m.id).map(l => ({ route_id: l.route_id, is_default: l.is_default })),
+    })))
   } catch (e) { return failAny(res, e) }
 }
 
-// GET /wms/production/btp-routes/:materialId — form mở mẻ: quy trình của mã (kèm ô đầu từng nhánh) + mã dịch
+// GET /wms/production/btp-routes/:materialId — form mở mẻ. Mã BTP: quy trình của mã + các mã dịch con. Mã DỊCH: mã BTP cha + các quy trình
+// CÓ NHÁNH DỊCH của mã cha (mẻ dịch đi theo nhánh Dịch). Kèm quy đổi lít · hạn lưu của mã để form điền sẵn.
 export async function getBtpRoutes(req: Request, res: Response) {
   try {
-    const { data: m, error } = await db.from('Material').select('id, material_code, short_name, base_unit, companion_material_id').eq('id', req.params.materialId).maybeSingle()
+    const { data: m0, error } = await db.from('Material').select(BTP_COLS).eq('id', req.params.materialId).maybeSingle()
     if (error) return fail(res, error)
+    const m = m0 as BtpRow | null
     if (!m) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mã hàng')
-    const links = await btpRoutesOf([m.id])
+    const ownerId = m.dich_parent_id ?? m.id
+    const links = await btpRoutesOf([ownerId])
     const rIds = links.map(l => l.route_id)
-    const [{ data: routes, error: rErr }, { data: comp, error: cErr }] = await Promise.all([
+    const [{ data: routes, error: rErr }, { data: fam, error: cErr }] = await Promise.all([
       rIds.length ? db.from('production_route').select('id, name, graph, note, is_active, updated_at, updated_by_name').in('id', rIds.slice(0, 300)).limit(300)
         : Promise.resolve({ data: [] as RouteRow[], error: null }),
-      m.companion_material_id ? db.from('Material').select('id, material_code, short_name, base_unit').eq('id', m.companion_material_id).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
+      m.dich_parent_id ? db.from('Material').select(BTP_COLS).eq('id', m.dich_parent_id).limit(1)
+        : db.from('Material').select(BTP_COLS).eq('dich_parent_id', m.id).order('material_code').limit(50),
     ])
     if (rErr) return fail(res, rErr)
     if (cErr) return fail(res, cErr)
+    const kin = (fam ?? []) as BtpRow[]
     const defId = links.find(l => l.is_default)?.route_id
+    const views = ((routes ?? []) as RouteRow[]).map(r => ({ ...routeView(r, false), is_default: r.id === defId }))
+      .filter(r => !m.dich_parent_id || r.has_dich)
+      .sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.name.localeCompare(b.name, 'vi'))
     return ok(res, {
-      material_id: m.id, companion: comp ?? null,
-      routes: ((routes ?? []) as RouteRow[]).map(r => ({ ...routeView(r, false), is_default: r.id === defId }))
-        .sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.name.localeCompare(b.name, 'vi')),
+      material_id: m.id, kind: m.dich_parent_id ? 'DICH' : 'BTP', base_unit: m.base_unit, liters_per_kg: m.liters_per_kg, tank_hold_hours: m.tank_hold_hours,
+      dich_required: !m.dich_parent_id && m.dich_required,
+      parent: m.dich_parent_id && kin[0] ? { id: kin[0].id, material_code: kin[0].material_code, short_name: kin[0].short_name } : null,
+      dich_codes: m.dich_parent_id ? [] : kin.filter(c => c.is_active !== false).map(dichView),
+      /** mã cha có khai quy trình nhưng không quy trình nào có nhánh Dịch ⇒ mẻ dịch chưa mở được (form báo ngay) */
+      parent_routes: m.dich_parent_id ? rIds.length : 0,
+      routes: views,
     })
   } catch (e) { return failAny(res, e) }
 }
 
 export const zBtpRoutesPut = z.object({
-  companion_material_id: zText(1, 64).nullable().optional(),
   routes: z.array(z.object({ route_id: zText(1, 64), is_default: z.boolean() })).max(30),
 })
 export async function putBtpRoutes(req: Request, res: Response) {
   try {
     const body = req.body as z.infer<typeof zBtpRoutesPut>
-    const { data: m, error } = await db.from('Material').select('id, category, companion_material_id').eq('id', req.params.materialId).maybeSingle()
+    const { data: m, error } = await db.from('Material').select('id, category').eq('id', req.params.materialId).maybeSingle()
     if (error) return fail(res, error)
     if (!m) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mã hàng')
     if (!categoryAllowed(req, m.category)) return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
-    const { data, error: sErr } = await db.rpc('mes_material_routes_save', { p: {
-      material_id: m.id,
-      companion_material_id: body.companion_material_id === undefined ? m.companion_material_id : body.companion_material_id,
-      routes: body.routes, actor_name: resolveActorName(req),
-    } })
+    const { data, error: sErr } = await db.rpc('mes_material_routes_save', { p: { material_id: m.id, routes: body.routes, actor_name: resolveActorName(req) } })
     if (sErr) return mesFail(res, sErr)
     return ok(res, data)
   } catch (e) { return failAny(res, e) }

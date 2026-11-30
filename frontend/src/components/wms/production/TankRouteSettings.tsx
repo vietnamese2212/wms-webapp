@@ -1,4 +1,6 @@
 // CÀI ĐẶT MES → tab "Quy trình bồn" (29/11): danh sách quy trình (sơ đồ có tên) + sơ đồ kéo thả + danh mục LOẠI BỒN.
+// 30/11 (user): các nút tạo (Quy trình mới · mẫu) nằm TRÊN; khoang dưới chỉ giữ các quy trình ĐÃ LƯU — thấy khoảng 10 quy trình rồi mới cuộn,
+// nhiều hơn thì có ô tìm.
 // Lưu sơ đồ: backend kiểm (thiếu Rót · ô lẻ · vòng lặp · bồn ghim sai loại · lệch với mã đang gán) — ô sai tô đỏ ngay trên sơ đồ.
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
@@ -14,7 +16,7 @@ import {
   useTankTypes, useCreateTankType, useUpdateTankType, useTankRoutes, useSaveRoute, useDeleteRoute, useProductionTanks,
   type RouteGraph, type RouteRow, type TankType,
 } from '@/api/productionHooks'
-import { RouteDesigner, routeTemplate, type PinTank } from './RouteDesigner'
+import { RouteDesigner, routeTemplate, alignGraph, type PinTank } from './RouteDesigner'
 
 type ApiErr = AxiosError<{ error?: { message?: string; details?: { message: string; node_ids: string[] }[] } }>
 const apiMsg = (e: unknown) => (e as ApiErr)?.response?.data?.error?.message ?? 'Không lưu được — thử lại'
@@ -54,7 +56,7 @@ function TankTypeBox({ canConfigure }: { canConfigure: boolean }) {
         })}
         {canConfigure && (
           <div className="flex items-center gap-1.5 pt-1">
-            <Input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="Thêm loại bồn (vd Bồn ủ)" className="h-9 sm:h-7 text-xs flex-1 min-w-0" aria-label="Tên loại bồn mới"
+            <Input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="Thêm loại bồn" className="h-9 sm:h-7 text-xs flex-1 min-w-0" aria-label="Tên loại bồn mới"
               onKeyDown={e => { if (e.key === 'Enter') void add() }} />
             <Button type="button" size="sm" variant="outline" className="h-9 sm:h-7 text-xs shrink-0" disabled={!name.trim() || create.isPending} onClick={() => void add()}><Plus className="h-3.5 w-3.5 mr-1" />Thêm</Button>
           </div>
@@ -78,9 +80,12 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
   const [dirty, setDirty] = useState(false)
   const [err, setErr] = useState(''); const [bad, setBad] = useState<Set<string>>(new Set())
   const cur = routes.find(r => r.id === selId)
+  const [find, setFind] = useState('')
+  const fq = find.trim().toLowerCase()
+  const shown = routes.filter(r => !fq || r.name.toLowerCase().includes(fq))
 
   function load(r: RouteRow | null) {
-    setName(r?.name ?? ''); setNote(r?.note ?? ''); setActive(r?.is_active ?? true); setGraph(r?.graph ?? EMPTY)
+    setName(r?.name ?? ''); setNote(r?.note ?? ''); setActive(r?.is_active ?? true); setGraph(r?.graph ? alignGraph(r.graph) : EMPTY)   // sơ đồ cũ đặt tự do ⇒ đưa về lưới cột Bước
     setDirty(false); setErr(''); setBad(new Set())
   }
   // đang sửa dở thì giữ bản nháp khi realtime làm mới danh sách; chưa sửa gì thì theo bản mới trên server
@@ -113,27 +118,32 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
       {dialog}
       <div className={`space-y-3 ${editing ? 'hidden lg:block' : ''}`}>
         <SettingsGroup title="Quy trình bồn" tip={<>Mỗi quy trình là một sơ đồ đường đi của dịch qua các loại bồn tới máy rót. Gán cho mã bán thành phẩm ở tab "Quy trình theo mã".</>}>
-          <div className="py-1.5 space-y-1" data-testid="route-list">
+          {canConfigure && (
+            <div className="flex flex-wrap gap-1.5 pt-1.5" data-testid="route-new">
+              <Button type="button" size="sm" className="h-9 sm:h-7 text-xs" onClick={() => void pick(NEW, null)}><Plus className="h-3.5 w-3.5 mr-1" />Quy trình mới</Button>
+              <Button type="button" size="sm" variant="outline" className="h-9 sm:h-7 text-xs" disabled={!types.length} onClick={() => void pick(NEW, null, routeTemplate('single', types))}>Mẫu một nhánh</Button>
+              <Button type="button" size="sm" variant="outline" className="h-9 sm:h-7 text-xs" disabled={!types.length} onClick={() => void pick(NEW, null, routeTemplate('dich', types))}>Mẫu Base + Dịch</Button>
+            </div>
+          )}
+          <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-1.5">
+            <span className="text-[11px] font-semibold text-slate-600">Đã lưu ({routes.length})</span>
+            {routes.length > 10 && <Input value={find} onChange={e => setFind(e.target.value)} placeholder="Tìm quy trình" aria-label="Tìm quy trình" className="h-8 sm:h-7 w-36 text-xs" />}
+          </div>
+          <div className="py-1.5 space-y-1 max-h-[452px] overflow-y-auto pr-0.5" data-testid="route-list">
             {isLoading && <p className="text-[11px] text-slate-400">Đang tải…</p>}
             {isError && <p className="text-[11px] text-red-600">{apiMsg(error)}</p>}
-            {!isLoading && !routes.length && <p className="text-[11px] text-slate-400">Chưa có quy trình nào.</p>}
-            {routes.map(r => (
+            {!isLoading && !routes.length && <p className="text-[11px] text-slate-400">Chưa có quy trình nào — bấm "Quy trình mới" hoặc một mẫu ở trên.</p>}
+            {!isLoading && routes.length > 0 && !shown.length && <p className="text-[11px] text-slate-400">Không có quy trình nào khớp.</p>}
+            {shown.map(r => (
               <button key={r.id} type="button" onClick={() => void pick(r.id, r)} data-route={r.name}
                 className={`w-full text-left rounded-md border px-2 py-1.5 touch-target ${selId === r.id ? 'border-sky-400 bg-sky-50' : 'border-slate-200 hover:bg-slate-50'}`}>
                 <span className={`block text-xs font-semibold ${r.is_active ? 'text-slate-900' : 'text-slate-400 line-through'}`}>{r.name}</span>
                 <span className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">
                   {r.steps} chặng{r.machines.length ? ` · ${r.machines.join(', ')}` : ''} · {r.materials ?? 0} mã
-                  {r.has_dich && <StatusBadge tone="amber">có Dịch</StatusBadge>}
+                  {r.has_dich && <StatusBadge tone="amber">có nhánh Dịch</StatusBadge>}
                 </span>
               </button>
             ))}
-            {canConfigure && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <Button type="button" size="sm" variant="outline" className="h-9 sm:h-7 text-xs" onClick={() => void pick(NEW, null)}><Plus className="h-3.5 w-3.5 mr-1" />Quy trình mới</Button>
-                <Button type="button" size="sm" variant="outline" className="h-9 sm:h-7 text-xs" disabled={!types.length} onClick={() => void pick(NEW, null, routeTemplate('single', types))}>Mẫu một nhánh</Button>
-                <Button type="button" size="sm" variant="outline" className="h-9 sm:h-7 text-xs" disabled={!types.length} onClick={() => void pick(NEW, null, routeTemplate('dich', types))}>Mẫu Base + Dịch</Button>
-              </div>
-            )}
           </div>
         </SettingsGroup>
         <TankTypeBox canConfigure={canConfigure} />
@@ -166,7 +176,7 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
         </div>
       ) : (
         <div className="hidden lg:flex items-center justify-center rounded-md border border-dashed border-slate-300 bg-white p-8 text-xs text-slate-400 min-h-[240px]">
-          Chọn một quy trình bên trái để xem sơ đồ, hoặc tạo quy trình mới.
+          Chọn một quy trình đã lưu bên trái để xem sơ đồ, hoặc bấm "Quy trình mới" / một mẫu.
         </div>
       )}
     </div>

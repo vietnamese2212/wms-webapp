@@ -81,7 +81,7 @@ export function mesFail(res: Response, e: unknown): Response {
   const [, code, text] = m
   const status = code === 'NOT_FOUND' ? 404 : ['QTY', 'REASON', 'UNIT', 'KIND', 'SAME_TANK', 'DUPLICATE', 'SELF', 'NAME', 'MISMATCH', 'RECIPE_MISMATCH', 'RECIPE_INACTIVE', 'CYCLE', 'BATCH_NO', 'TANK', 'NO_PLANT', 'FORM_INVALID',
     'EXPIRED', 'EXPIRED_REJECTED', 'NOT_EXPIRED', 'DECISION', 'SUBJECT', 'KEY', 'TIME', 'TOO_LONG', 'DATE_RANGE', 'WAREHOUSE', 'BLOCK_QTY', 'BAD_INPUT',
-    'ROUTE_INVALID', 'ROUTE_MISMATCH', 'ROUTE_TANK', 'MACHINE', 'DEFAULT', 'DICH'].includes(code) ? 422 : 409
+    'ROUTE_INVALID', 'ROUTE_MISMATCH', 'ROUTE_TANK', 'MACHINE', 'DEFAULT', 'DICH', 'RATIO'].includes(code) ? 422 : 409
   return fail(res, status, `MES_${code}`, text.trim())
 }
 
@@ -187,7 +187,7 @@ export async function listBatches(req: Request, res: Response) {
 }
 
 // GET /wms/production/batches/next-code — số mẻ kế tiếp của chu kỳ + mã lô sẽ ghép (17/11: <chữ nhà máy><chu kỳ><số mẻ 4 số><mã bồn>)
-export const zNextCodeQuery = z.object({ warehouse_id: zText(1, 64), cycle: zText(0, 20).optional(), tank_id: zText(1, 64).optional(), batch_no: z.coerce.number().int().min(1).max(9999).optional() })
+export const zNextCodeQuery = z.object({ warehouse_id: zText(1, 64), cycle: zText(0, 20).optional(), tank_id: zText(1, 64).optional(), batch_no: z.coerce.number().int().min(1).max(9999).optional(), part: z.enum(['BASE', 'DICH']).optional() })
 export async function nextCode(req: Request, res: Response) {
   try {
     const q = req.query as unknown as z.infer<typeof zNextCodeQuery>
@@ -202,13 +202,13 @@ export async function nextCode(req: Request, res: Response) {
     let next_no: number | null = null
     if (CYCLE_RE.test(cycle)) {
       // MỘT luật số kế tiếp với hàm tạo mẻ (mes_next_batch_no — nhảy qua mã lô của mẻ đã huỷ trên cùng bồn, B2 rà soát 25/11)
-      const { data: nx, error: nErr } = await db.rpc('mes_next_batch_no', { p_wh: q.warehouse_id, p_cycle: cycle, p_tank: t ? q.tank_id! : null })
+      const { data: nx, error: nErr } = await db.rpc('mes_next_batch_no', { p_wh: q.warehouse_id, p_cycle: cycle, p_tank: (t ? q.tank_id! : null) as string, p_part: q.part ?? 'BASE' })   // 30/11: mẻ dịch có dãy số riêng
       if (nErr) return mesFail(res, nErr)
       next_no = Number(nx)
     }
     const no = q.batch_no ?? next_no
     let code: string | null = null
-    if (plant && CYCLE_RE.test(cycle) && no && t) code = `${plant}${cycle}${String(no).padStart(4, '0')}${t.code}`
+    if (plant && CYCLE_RE.test(cycle) && no && t) code = `${plant}${cycle}${String(no).padStart(4, '0')}${t.code}${q.part === 'DICH' ? '-D' : ''}`
     return ok(res, { plant: plant || null, cycle, next_no, code })
   } catch (e) { return failAny(res, e) }
 }
@@ -224,11 +224,13 @@ type ConsJoin = Tables<'batch_consumption'> & {
 export async function getBatch(req: Request, res: Response) {
   try {
     const { data: b, error } = await db.from('production_batch')
-      .select('*, material:Material!production_batch_material_id_fkey(id, material_code, short_name, base_unit, entry_unit, units_per_carton, category, tank_hold_hours), warehouse:Warehouse!production_batch_warehouse_id_fkey(id, code, name, parent_warehouse_id), recipe:production_recipe!production_batch_recipe_id_fkey(id, name, base_qty, is_active), tank:production_tank!production_batch_tank_id_fkey(id, code, name, capacity, unit)')
+      .select('*, material:Material!production_batch_material_id_fkey(id, material_code, short_name, base_unit, entry_unit, units_per_carton, category, tank_hold_hours, liters_per_kg, dich_parent_id, dich_required), warehouse:Warehouse!production_batch_warehouse_id_fkey(id, code, name, parent_warehouse_id), recipe:production_recipe!production_batch_recipe_id_fkey(id, name, base_qty, is_active), tank:production_tank!production_batch_tank_id_fkey(id, code, name, capacity, unit)')
       .eq('id', req.params.id).maybeSingle()
     if (error) return fail(res, error)
     if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
     if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const SIB = 'id, batch_code, part, status, planned_qty, cycle, batch_no, material:Material!production_batch_material_id_fkey(material_code, short_name)'
+    const dichParentId = (b.material as unknown as { dich_parent_id: string | null } | null)?.dich_parent_id ?? null
     const parts = await Promise.all([
       db.from('batch_consumption')
         .select('*, material:Material!batch_consumption_material_id_fkey(material_code, short_name, base_unit, entry_unit, units_per_carton, shelf_life_days, supplier_shelf_life_overrides), entry:InventoryEntry!batch_consumption_entry_id_fkey(cartons_remaining, production_date, expiry_date, expiry_calc, shelf_life_days, ncc_id, location:Location(location_code))')
@@ -248,14 +250,19 @@ export async function getBatch(req: Request, res: Response) {
       db.from('inventory_block').select('consumption_id, qty, qty_written_off, qty_released').eq('batch_id', b.id).limit(2000),
       // 29/11 mẻ nhiều bồn + phiếu Base / Dịch: các bồn phiếu này khai · các phiếu còn lại của CÙNG mẻ
       db.from('production_batch_tank').select('sort_order, tank:production_tank!production_batch_tank_tank_id_fkey(id, code, name, capacity, unit, tank_type)').eq('batch_id', b.id).order('sort_order').limit(20),
-      b.parent_batch_id
-        ? db.from('production_batch').select('id, batch_code, part, status, planned_qty, material:Material!production_batch_material_id_fkey(material_code, short_name)').eq('id', b.parent_batch_id).limit(1)
-        : db.from('production_batch').select('id, batch_code, part, status, planned_qty, material:Material!production_batch_material_id_fkey(material_code, short_name)').eq('parent_batch_id', b.id).order('created_at').limit(5),
+      // 30/11: mẻ dịch ĐỨNG RIÊNG — mẻ dịch trả mẻ BTP nó gắn vào (nếu có), mẻ BTP trả các mẻ dịch đang gắn
+      b.part === 'DICH'
+        ? (b.parent_batch_id ? db.from('production_batch').select(SIB).eq('id', b.parent_batch_id).limit(1) : Promise.resolve({ data: [], error: null }))
+        : db.from('production_batch').select(SIB).eq('parent_batch_id', b.id).order('created_at').limit(5),
+      // mã dịch là mã CON của mã BTP: mẻ BTP ⇒ các mã dịch của mã (nút "Mở mẻ dịch"); mẻ dịch ⇒ mã BTP cha
+      dichParentId
+        ? db.from('Material').select('id, material_code, short_name, dich_default').eq('id', dichParentId).limit(1)
+        : db.from('Material').select('id, material_code, short_name, dich_default').eq('dich_parent_id', b.material_id).eq('is_active', true).order('material_code').limit(50),
     ])
     // 25/11 B9: một phần đọc lỗi (quá tải 57014) ⇒ báo lỗi (failAny → 503), KHÔNG trả 200 với bàn NVL trống / cổng rỗng
     const partErr = parts.find(x => x.error)?.error
     if (partErr) throw partErr
-    const [{ data: cons }, { data: moves }, { data: lots }, { data: board }, { data: plogs }, { data: gate }, { data: scans }, { data: expiry }, { data: blocks }, { data: btanks }, { data: sibs }] = parts
+    const [{ data: cons }, { data: moves }, { data: lots }, { data: board }, { data: plogs }, { data: gate }, { data: scans }, { data: expiry }, { data: blocks }, { data: btanks }, { data: sibs }, { data: dmats }] = parts
     const blockOf = new Map<string, { qty: number; open: number }>()
     for (const k of (blocks ?? []) as { consumption_id: string | null; qty: number; qty_written_off: number; qty_released: number }[])
       if (k.consumption_id) blockOf.set(k.consumption_id, { qty: Number(k.qty), open: Number(k.qty) - Number(k.qty_written_off) - Number(k.qty_released) })
@@ -283,7 +290,8 @@ export async function getBatch(req: Request, res: Response) {
     return ok(res, { ...head, route_steps: graph ? graph.nodes.filter(n => n.kind === 'tank' && (n.branch === b.part || n.branch === 'MIX')).map(n => n.name) : [],
       recipe, consumption, movements: moves ?? [], lots: lotsOut, board: board ?? [], process_logs: plogs ?? [],
       gate: gate ?? null, pour_scans: scans ?? [], labels, expiry_approvals: expiry ?? [],
-      tanks: ((btanks ?? []) as unknown as { tank: unknown }[]).map(x => x.tank).filter(Boolean), siblings: sibs ?? [] })
+      tanks: ((btanks ?? []) as unknown as { tank: unknown }[]).map(x => x.tank).filter(Boolean), siblings: sibs ?? [],
+      dich_codes: dichParentId ? [] : dmats ?? [], btp: dichParentId ? (dmats ?? [])[0] ?? null : null })
   } catch (e) { return failAny(res, e) }
 }
 
@@ -295,8 +303,15 @@ export const zBatchCreate = z.object({
   // 29/11 mẻ khai NHIỀU bồn (lượng chia đều) — `tank_id` giữ cho client cũ; bồn ĐẦU TIÊN nuôi mã lô
   tank_id: zText(1, 64).optional(), tank_ids: z.array(zText(1, 64)).min(1).max(12).optional(),
   route_id: zText(1, 64).optional(),   // quy trình bồn (trống = quy trình mặc định của mã)
-  // PHIẾU DỊCH của mẻ (mã có dịch kèm theo): bồn trộn dịch + lượng dịch (+ công thức / danh sách mã)
+  // 30/11: MẺ BTP hay MẺ DỊCH (mã dịch = mã con của mã BTP). Mẻ dịch đứng riêng; `parent_batch_id` = gắn vào một mẻ BTP (tuỳ chọn)
+  part: z.enum(['BASE', 'DICH']).optional(), parent_batch_id: zText(1, 64).optional(),
+  // quy đổi 1 KG = ? lít và hạn lưu (giờ) của MẺ — vắng = lấy theo mã
+  liters_per_kg: z.number().positive().max(100).optional(), hold_hours: z.number().int().min(1).max(8760).optional(),
+  dich_required: z.boolean().optional(),   // false = tắt yêu cầu mẻ dịch của mã (cần quyền QA duyệt phiếu)
+  // MỞ KÈM MẺ DỊCH: mã dịch (bắt buộc khi mã BTP có hơn một mã dịch) · bồn trộn dịch · lượng dịch (+ công thức / danh sách mã)
   dich: z.object({
+    material_id: zText(1, 64).optional(), batch_no: z.number().int().min(1).max(9999).optional(),
+    liters_per_kg: z.number().positive().max(100).optional(), hold_hours: z.number().int().min(1).max(8760).optional(),
     tank_ids: z.array(zText(1, 64)).min(1).max(12), planned_qty: z.number().positive().max(10_000_000).nullable().optional(),
     recipe_id: zText(1, 64).optional(), items: z.array(z.object({ material_id: zText(1, 64) })).max(300).optional(),
     extra_forms: z.array(zText(1, 20)).max(20).optional(),
@@ -321,10 +336,14 @@ export async function createBatch(req: Request, res: Response) {
     if (noNorm ? !hasPerm(req, 'production', 'approve_qa') : !hasPerm(req, 'production', 'open_batch'))
       return fail(res, 403, 'FORBIDDEN', noNorm ? NO_NORM_OPEN_MSG : 'Cần quyền Mở mẻ')
     if (noNorm && body.planned_qty == null) return fail(res, 422, 'MES_QTY', 'Nhập lượng mẻ (theo phiếu chế biến)')
-    const { data: m } = await db.from('Material').select('id, material_code, batch_prefix, base_unit, is_active, is_semi_finished').eq('id', body.material_id).maybeSingle()
+    const { data: m } = await db.from('Material').select('id, material_code, batch_prefix, base_unit, is_active, is_semi_finished, dich_parent_id').eq('id', body.material_id).maybeSingle()
     if (!m) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mã bán thành phẩm')
     const btpErr = btpUseError(m)
     if (btpErr) return fail(res, 422, btpErr.code, btpErr.message)
+    const part = body.part ?? 'BASE'
+    if ((part === 'DICH') !== !!m.dich_parent_id)
+      return fail(res, 422, 'MES_KIND', m.dich_parent_id ? `Mã ${m.material_code} là mã dịch — chọn "Mẻ dịch" khi mở mẻ` : `Mã ${m.material_code} không phải mã dịch — chọn "Mẻ BTP" cho mã này`)
+    if (body.dich_required === false && !hasPerm(req, 'production', 'approve_qa')) return fail(res, 403, 'FORBIDDEN', 'Tắt yêu cầu mẻ dịch cần quyền QA duyệt phiếu')
     // công thức chọn lúc mở phải thuộc ĐÚNG mã và đang dùng — kiểm TRƯỚC khi tạo mẻ (không để mẻ ra đời với bàn trống vì chọn sai)
     if (body.recipe_id) {
       const { data: rc } = await db.from('production_recipe').select('id, material_id, name, is_active').eq('id', body.recipe_id).maybeSingle()
@@ -337,8 +356,12 @@ export async function createBatch(req: Request, res: Response) {
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data, error } = await db.rpc('mes_batch_create', { p: {
         warehouse_id: body.warehouse_id, material_id: m.id, prod_date: body.prod_date, cycle, batch_no: body.batch_no ?? null, tank_ids: tankIds,
-        route_id: body.route_id ?? null,
-        ...(body.dich ? { dich: { tank_ids: body.dich.tank_ids, planned_qty: body.dich.planned_qty == null ? null : round3(body.dich.planned_qty), recipe_id: body.dich.recipe_id ?? null,
+        route_id: body.route_id ?? null, part, ...(part === 'DICH' && body.parent_batch_id ? { parent_batch_id: body.parent_batch_id } : {}),
+        ...(body.liters_per_kg != null ? { liters_per_kg: body.liters_per_kg } : {}), ...(body.hold_hours != null ? { hold_hours: body.hold_hours } : {}),
+        ...(body.dich_required === false ? { dich_required: false } : {}),
+        ...(body.dich && part === 'BASE' ? { dich: { tank_ids: body.dich.tank_ids, planned_qty: body.dich.planned_qty == null ? null : round3(body.dich.planned_qty), recipe_id: body.dich.recipe_id ?? null,
+          ...(body.dich.material_id ? { material_id: body.dich.material_id } : {}), ...(body.dich.batch_no ? { batch_no: body.dich.batch_no } : {}),
+          ...(body.dich.liters_per_kg != null ? { liters_per_kg: body.dich.liters_per_kg } : {}), ...(body.dich.hold_hours != null ? { hold_hours: body.dich.hold_hours } : {}),
           ...(noNorm && body.dich.items ? { items: body.dich.items.map(i => ({ material_id: i.material_id })) } : {}),
           ...(body.dich.extra_forms ? { extra_forms: body.dich.extra_forms } : {}) } } : {}),
         machine_code: body.machine_code ? body.machine_code.toUpperCase() : null, shift: body.shift || null,
@@ -348,7 +371,7 @@ export async function createBatch(req: Request, res: Response) {
         recipe_id: body.recipe_id ?? null, ...(body.extra_forms ? { extra_forms: body.extra_forms } : {}),
         ...(noNorm && body.items ? { items: body.items.map(i => ({ material_id: i.material_id })) } : {}),
       } })
-      if (!error) return ok(res, data as { id: string; requirement_count: number; dich_id: string | null }, 201)
+      if (!error) return ok(res, data as { id: string; requirement_count: number; dich_id: string | null; dich_code: string | null }, 201)
       if (error.code !== '23505') return mesFail(res, error)
       if (body.batch_no) return fail(res, 409, 'BATCH_NO_DUP', `Chu kỳ ${cycle} đã có mẻ số ${body.batch_no} — đổi số mẻ hoặc để trống cho app lấy số kế tiếp`)
       await jitter(attempt)   // hai người cùng mở mẻ một lúc ⇒ người sau lấy số kế
@@ -367,6 +390,8 @@ export const zBatchUpdate = z.object({
   machine_code: zText(0, 20).nullable().optional(), shift: zText(1, 40).optional(),   // ca bắt buộc (21/11): sửa mẻ không xoá được ca
   planned_qty: z.number().positive().max(10_000_000).nullable().optional(), note: zText(0, 500).nullable().optional(),
   extra_forms: z.array(zText(1, 20)).max(20).optional(),   // phiếu bổ sung — lưu CÙNG lệnh sửa (25/11 F9: trước là hai API nối nhau)
+  // 30/11: quy đổi lít + hạn lưu của mẻ — đổi được tới khi nạp bồn (null = bỏ, lấy theo mã lúc nạp)
+  liters_per_kg: z.number().positive().max(100).nullable().optional(), hold_hours: z.number().int().min(1).max(8760).nullable().optional(),
 })
 export async function updateBatch(req: Request, res: Response) {
   try {
@@ -401,6 +426,8 @@ export async function updateBatch(req: Request, res: Response) {
     if (body.tank_ids !== undefined) p.tank_ids = body.tank_ids
     else if (body.tank_id !== undefined) p.tank_id = body.tank_id
     if (body.extra_forms !== undefined) p.extra_forms = body.extra_forms
+    if (body.liters_per_kg !== undefined) p.liters_per_kg = body.liters_per_kg
+    if (body.hold_hours !== undefined) p.hold_hours = body.hold_hours
     const { data, error } = await db.rpc('mes_batch_update', { p: p as Json })
     if (error) {
       if (error.code === '23505') return fail(res, 409, 'BATCH_NO_DUP', 'Chu kỳ này đã có mẻ mang số đó — đổi số mẻ')
@@ -414,6 +441,43 @@ export async function updateBatch(req: Request, res: Response) {
 }
 
 // PUT /wms/production/batches/:id/forms — PHIẾU BỔ SUNG của mẻ (trưởng ca · QA thêm / bớt khi mẻ còn mở). Phiếu đã ghi không bỏ được.
+// POST /wms/production/batches/:id/dich-required — bật / tắt "mẻ này cần mẻ dịch" (mã BTP khai sẵn; QA tắt khi mẻ không cần dịch, bật lại khi tắt nhầm)
+export const zDichRequired = z.object({ required: z.boolean() })
+export async function setDichRequired(req: Request, res: Response) {
+  try {
+    const b = await loadBatch(req.params.id)
+    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
+    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    if (b.status === 'CANCELLED') return fail(res, 409, 'BATCH_CANCELLED', 'Mẻ đã huỷ — không sửa được')
+    const { data, error } = await db.rpc('mes_batch_update', { p: { batch_id: b.id, dich_required: (req.body as z.infer<typeof zDichRequired>).required, actor_name: actor(req).actor_name } })
+    if (error) return mesFail(res, error)
+    return ok(res, { id: b.id, dich_required: (data as { dich_required?: boolean } | null)?.dich_required === true })
+  } catch (e) { return failAny(res, e) }
+}
+
+// GET /wms/production/batches/dich-parents?warehouse_id=&material_id=<mã dịch> — mẻ BTP đang mở của mã cha mà CHƯA có mẻ dịch (ô "Thuộc mẻ BTP" của form mở mẻ dịch)
+export const zDichParentsQuery = z.object({ warehouse_id: zText(1, 64), material_id: zText(1, 64) })
+export async function dichParents(req: Request, res: Response) {
+  try {
+    const q = req.query as unknown as z.infer<typeof zDichParentsQuery>
+    if (!(await inScope(req, q.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const { data: m, error: mErr } = await db.from('Material').select('dich_parent_id').eq('id', q.material_id).maybeSingle()
+    if (mErr) return fail(res, mErr)
+    if (!m?.dich_parent_id) return ok(res, [])
+    const { data, error } = await db.from('production_batch').select('id, batch_code, cycle, batch_no, prod_date, shift, planned_qty, route_name, route_id')
+      .eq('warehouse_id', q.warehouse_id).eq('material_id', m.dich_parent_id).eq('part', 'BASE').eq('status', 'OPEN').order('created_at', { ascending: false }).limit(60)
+    if (error) return fail(res, error)
+    const ids = (data ?? []).map(x => x.id)
+    const taken = new Set<string>()
+    if (ids.length) {
+      const { data: kids, error: kErr } = await db.from('production_batch').select('parent_batch_id').in('parent_batch_id', ids).neq('status', 'CANCELLED').limit(200)
+      if (kErr) return fail(res, kErr)
+      for (const k of kids ?? []) if (k.parent_batch_id) taken.add(k.parent_batch_id)
+    }
+    return ok(res, (data ?? []).filter(x => !taken.has(x.id)))
+  } catch (e) { return failAny(res, e) }
+}
+
 export const zBatchForms = z.object({ forms: z.array(zText(1, 20)).max(20) })
 export async function setBatchForms(req: Request, res: Response) {
   try {
@@ -1364,7 +1428,7 @@ export async function saveTankLayout(req: Request, res: Response) {
 // POST /wms/production/tanks · PATCH /wms/production/tanks/:id — danh mục bồn (manage_tank)
 export const zTankCreate = z.object({
   warehouse_id: zText(1, 64), code: zText(1, 20), name: zText(0, 100).optional(), capacity: z.number().positive().max(10_000_000),
-  unit: z.enum(['L', 'KG']), note: zText(0, 500).optional(), tank_type: zText(1, 20).nullable().optional(),
+  unit: z.literal('L').optional(), note: zText(0, 500).optional(), tank_type: zText(1, 20).nullable().optional(),   // 30/11: bồn nào cũng tính lít
 })
 export async function createTank(req: Request, res: Response) {
   try {
@@ -1374,11 +1438,13 @@ export async function createTank(req: Request, res: Response) {
     if (whErr) return fail(res, 422, 'NOT_PRODUCTION_WAREHOUSE', whErr)
     const code = normalizeBatchCode(body.code)
     if (!/^[A-Z0-9][A-Z0-9_.-]{0,19}$/.test(code)) return fail(res, 422, 'TANK_CODE', 'Mã bồn chỉ gồm chữ, số và _ . - (tối đa 20 ký tự)')
+    // 30/11 (user): loại bồn BẮT BUỘC khi khai bồn — bồn không loại thì không chặng nào của quy trình nhận
+    if (!body.tank_type) return fail(res, 422, 'TANK_TYPE', 'Chọn loại bồn (Trộn, Đệm, Asep…) — bồn phải có loại để vào đúng chặng của quy trình')
     const typeErr = await tankTypeError(body.tank_type)
     if (typeErr) return fail(res, 422, 'TANK_TYPE', typeErr)
     const a = actor(req)
     const { data, error } = await db.from('production_tank').insert({
-      id: randomUUID(), warehouse_id: body.warehouse_id, code, name: body.name || null, capacity: body.capacity, unit: body.unit,
+      id: randomUUID(), warehouse_id: body.warehouse_id, code, name: body.name || null, capacity: body.capacity, unit: 'L',
       note: body.note || null, tank_type: body.tank_type || null, is_active: true, created_by: a.actor_name, updated_by: a.actor_name, updated_at: nowIso(),
     }).select('*').single()
     if (error) return error.code === '23505' ? fail(res, 409, 'TANK_DUP', `Bồn ${code} đã có ở kho này`) : fail(res, error)
@@ -1387,7 +1453,7 @@ export async function createTank(req: Request, res: Response) {
 }
 export const zTankUpdate = z.object({
   name: zText(0, 100).nullable().optional(), capacity: z.number().positive().max(10_000_000).optional(),
-  unit: z.enum(['L', 'KG']).optional(), is_active: z.boolean().optional(), note: zText(0, 500).nullable().optional(),
+  unit: z.literal('L').optional(), is_active: z.boolean().optional(), note: zText(0, 500).nullable().optional(),
   tank_type: zText(1, 20).nullable().optional(),
 })
 export async function updateTank(req: Request, res: Response) {
@@ -1399,13 +1465,13 @@ export async function updateTank(req: Request, res: Response) {
     // 25/11 (B8 rà soát): mes_tank_update khoá bồn rồi mới kiểm — bồn còn hàng HOẶC đã đặt cho mẻ chưa nạp thì không đổi đơn vị /
     // không ngừng dùng (trước đây đọc tồn bồn ngoài giao dịch và bỏ qua mẻ đã đặt ⇒ mẻ kẹt không nạp được)
     if (body.tank_type !== undefined) {
+      if (!body.tank_type) return fail(res, 422, 'TANK_TYPE', 'Bồn phải có loại — chọn loại khác, không bỏ trống được')
       const typeErr = await tankTypeError(body.tank_type)
       if (typeErr) return fail(res, 422, 'TANK_TYPE', typeErr)
     }
     const p: Record<string, unknown> = { tank_id: t.id, actor_name: resolveActorName(req) }
     if (body.name !== undefined) p.name = body.name ?? null
     if (body.capacity !== undefined) p.capacity = body.capacity
-    if (body.unit !== undefined) p.unit = body.unit
     if (body.is_active !== undefined) p.is_active = body.is_active
     if (body.note !== undefined) p.note = body.note ?? null
     const { data, error } = await db.rpc('mes_tank_update', { p: p as Json })

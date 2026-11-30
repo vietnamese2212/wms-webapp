@@ -49,8 +49,8 @@ export function defaultKitchen(kitchens: ProdWarehouse[], globalWh: string | nul
 /** Ô chọn "Mã bán thành phẩm" (Mở mẻ · Định mức · Hạn lưu bồn) — CHỈ mã đã đánh dấu "Bán thành phẩm" ở Mã hàng (C117, 16/11).
  *  Trước đây ba ô tự lọc "mã tính L / KG" ⇒ chỉ toàn nguyên liệu. Luật nằm ở server (`semi_finished=1`); BE còn chặn ở mọi cửa ghi.
  *  `none` = danh mục chưa có mã BTP nào (ô tìm trống mà không ra dòng) ⇒ màn hình chỉ lối sang Mã hàng. */
-export function useSemiFinishedSearch(term: string, enabled: boolean, activeOnly = false) {
-  const q = useMaterials({ search: term || undefined, limit: 50, semi_finished: 1, ...(activeOnly ? { active: true as const } : {}) }, enabled)
+export function useSemiFinishedSearch(term: string, enabled: boolean, activeOnly = false, kind?: 'btp' | 'dich') {
+  const q = useMaterials({ search: term || undefined, limit: 50, semi_finished: 1, ...(activeOnly ? { active: true as const } : {}), ...(kind ? { semi_kind: kind } : {}) }, enabled)
   const found = q.data ?? []
   return { found, isFetching: q.isFetching, none: enabled && !term && q.isSuccess && !q.isFetching && found.length === 0 }
 }
@@ -61,7 +61,7 @@ export type BatchStatus = 'OPEN' | 'CANCELLED'
 export type BatchQa = 'HOLD' | 'RELEASED' | 'REJECTED'
 /** 29/11 — phiếu của mẻ: Base (mã BTP) · Dịch (mã dịch kèm theo) */
 export type BatchPart = 'BASE' | 'DICH'
-export const PART_VI: Record<BatchPart, string> = { BASE: 'Base', DICH: 'Dịch' }
+export const PART_VI: Record<BatchPart, string> = { BASE: 'BTP', DICH: 'Dịch' }
 
 export interface BatchRow {
   id: string; warehouse_id: string; warehouse_name: string; batch_code: string
@@ -79,6 +79,8 @@ export interface BatchRow {
   no_norm?: boolean
   /** 29/11: một mẻ tối đa 2 PHIẾU (Base · Dịch) — mỗi phiếu một dòng; phiếu Dịch trỏ về phiếu Base. `tank_codes` = mọi bồn phiếu khai */
   part?: BatchPart; parent_batch_id?: string | null; route_name?: string | null; tank_codes?: string[]
+  /** 30/11: mẻ dịch đứng riêng — mã lô mẻ BTP nó gắn vào (nếu có) · quy đổi 1 KG = ? L của mẻ */
+  parent_code?: string | null; liters_per_kg?: number | null
 }
 /** ô tổng của danh sách mẻ: số mẻ theo từng tình trạng (trong bộ lọc ngày / kho / tìm) + total theo cả lọc tình trạng */
 export interface BatchSummary { total: number; new: number; wait_lead: number; wait_qa: number; working: number; filled: number; closing?: number; released: number; rejected: number; cancelled: number }
@@ -174,7 +176,11 @@ export interface BatchDetail {
   /** 29/11: mọi bồn phiếu khai (lượng chia đều) · phiếu Base / Dịch · các phiếu còn lại của cùng mẻ · quy trình bồn mẻ giữ lúc mở */
   tanks?: { id: string; code: string; name: string | null; capacity: number; unit: string; tank_type: string | null }[]
   part?: BatchPart; parent_batch_id?: string | null; route_id?: string | null; route_name?: string | null; route_steps?: string[]
-  siblings?: { id: string; batch_code: string; part: BatchPart; status: BatchStatus; planned_qty: number | null; material: { material_code: string; short_name: string | null } | null }[]
+  siblings?: { id: string; batch_code: string; part: BatchPart; status: BatchStatus; planned_qty: number | null; cycle?: string | null; batch_no?: number | null; material: { material_code: string; short_name: string | null } | null }[]
+  /** 30/11: mẻ BTP ⇒ các mã dịch con của mã (mở mẻ dịch từ mẻ này) · mẻ dịch ⇒ mã BTP cha · quy đổi lít + hạn lưu của MẺ · mẻ cần mẻ dịch */
+  dich_codes?: { id: string; material_code: string; short_name: string | null; dich_default: boolean }[]
+  btp?: { id: string; material_code: string; short_name: string | null } | null
+  liters_per_kg?: number | null; hold_hours?: number | null; dich_required?: boolean
   lead_ok_at: string | null; lead_ok_by_name: string | null; qa_ok_at: string | null; qa_ok_by_name: string | null
   label_count: number | null; label_ver: number; label_at: string | null; label_by_name: string | null
   gate: BatchGate | null; pour_scans: PourScan[]; labels: BatchLabel[]
@@ -184,7 +190,7 @@ export interface BatchDetail {
   id: string; warehouse_id: string; batch_code: string; material_id: string; machine_code: string | null; shift: string | null
   prod_date: string; planned_qty: number | null; status: BatchStatus; qa_status: BatchQa; qa_by_name: string | null; qa_at: string | null; qa_note: string | null
   note: string | null; opened_by_name: string | null; created_at: string; closed_at: string | null; closed_by_name: string | null
-  material: ({ id: string; material_code: string; short_name: string | null; category: string | null; tank_hold_hours: number | null } & MatUnits) | null
+  material: ({ id: string; material_code: string; short_name: string | null; category: string | null; tank_hold_hours: number | null; liters_per_kg?: number | null; dich_parent_id?: string | null; dich_required?: boolean } & MatUnits) | null
   warehouse: { id: string; code: string; name: string; parent_warehouse_id: string | null } | null
   consumption: ConsumptionRow[]; movements: TankMoveRow[]; lots: BatchLot[]
   /** NVL hết hạn: yêu cầu / quyết định QA của mẻ (17/11) */
@@ -259,7 +265,7 @@ export function useProductionBatch(id: string | undefined) {
   })
 }
 /** Số mẻ kế tiếp của chu kỳ + mã lô sẽ ghép (17/11: <chữ nhà máy><chu kỳ><số mẻ 4 số><mã bồn>). plant = null ⇒ kho chưa khai Mã NMSX. */
-export function useNextBatchCode(p: { warehouse_id?: string; cycle?: string; tank_id?: string; batch_no?: number }, enabled = true) {
+export function useNextBatchCode(p: { warehouse_id?: string; cycle?: string; tank_id?: string; batch_no?: number; part?: BatchPart }, enabled = true) {
   return useQuery({
     queryKey: ['prod-next-code', p], enabled: enabled && !!p.warehouse_id, staleTime: 0,
     queryFn: async () => (await apiClient.get('/wms/production/batches/next-code', { params: p })).data.data as { plant: string | null; cycle: string; next_no: number | null; code: string | null },
@@ -397,12 +403,12 @@ export function useSaveProductionSettings() {
 }
 
 /** 29/11 phiếu Dịch của mẻ (mã có dịch kèm theo): bồn trộn dịch · lượng dịch · công thức / danh sách mã của MÃ DỊCH */
-export interface DichInput { tank_ids: string[]; planned_qty?: number | null; recipe_id?: string; items?: { material_id: string }[] }
-export interface BatchInput { warehouse_id: string; material_id: string; prod_date: string; cycle: string; batch_no?: number; tank_id?: string; tank_ids?: string[]; route_id?: string; dich?: DichInput; machine_code?: string; shift?: string; planned_qty?: number | null; note?: string; recipe_id?: string; extra_forms?: string[]
+export interface DichInput { material_id?: string; batch_no?: number; tank_ids: string[]; planned_qty?: number | null; recipe_id?: string; items?: { material_id: string }[]; liters_per_kg?: number; hold_hours?: number }
+export interface BatchInput { part?: BatchPart; parent_batch_id?: string; liters_per_kg?: number | null; hold_hours?: number | null; dich_required?: boolean; warehouse_id: string; material_id: string; prod_date: string; cycle: string; batch_no?: number; tank_id?: string; tank_ids?: string[]; route_id?: string; dich?: DichInput; machine_code?: string; shift?: string; planned_qty?: number | null; note?: string; recipe_id?: string; extra_forms?: string[]
   /** 27/11 kho không định mức: danh sách mã QA đối chiếu với phiếu chế biến (thay danh sách của công thức) */
   items?: { material_id: string }[] }
-export const useCreateBatch = () => useProdMutation((b: BatchInput) => post<BatchDetail & { dich_id?: string | null }>('/wms/production/batches', b))
-export const useUpdateBatch = () => useProdMutation(({ id, ...b }: { id: string } & Partial<Omit<BatchInput, 'warehouse_id' | 'machine_code' | 'shift' | 'note' | 'recipe_id' | 'dich' | 'route_id'>> & { machine_code?: string | null; shift?: string | null; note?: string | null }) => patch<BatchDetail & { relabel?: boolean }>(`/wms/production/batches/${id}`, b))
+export const useCreateBatch = () => useProdMutation((b: BatchInput) => post<BatchDetail & { dich_id?: string | null; dich_code?: string | null }>('/wms/production/batches', b))
+export const useUpdateBatch = () => useProdMutation(({ id, ...b }: { id: string } & Partial<Omit<BatchInput, 'warehouse_id' | 'machine_code' | 'shift' | 'note' | 'recipe_id' | 'dich' | 'route_id' | 'part' | 'parent_batch_id' | 'dich_required'>> & { machine_code?: string | null; shift?: string | null; note?: string | null }) => patch<BatchDetail & { relabel?: boolean }>(`/wms/production/batches/${id}`, b))
 /** đặt phiếu bổ sung của mẻ (trưởng ca · QA) — phiếu đã ghi không bỏ được */
 export const useSetBatchForms = () => useProdMutation(({ id, forms }: { id: string; forms: string[] }) => apiClient.put(`/wms/production/batches/${id}/forms`, { forms }).then(r => r.data.data as { extra_forms: string[] }))
 // ── Luồng của mẻ (17/11): hai bước duyệt · tem pallet · bấm ghi giờ · đổ bồn · QA ở bồn ──
@@ -792,7 +798,7 @@ export async function fetchVarianceEvents(p: VarianceParams): Promise<VarianceEv
   return out
 }
 
-export interface TankInput { warehouse_id: string; code: string; name?: string; capacity: number; unit: 'L' | 'KG'; note?: string; tank_type?: string | null }
+export interface TankInput { warehouse_id: string; code: string; name?: string; capacity: number; unit?: 'L'; note?: string; tank_type?: string | null }
 export const useCreateTank = () => useProdMutation((t: TankInput) => post<TankRow>('/wms/production/tanks', t))
 export const useUpdateTank = () => useProdMutation(({ id, ...t }: { id: string; name?: string | null; capacity?: number; unit?: 'L' | 'KG'; is_active?: boolean; note?: string | null; tank_type?: string | null }) => patch<TankRow>(`/wms/production/tanks/${id}`, t))
 export const useTankFill = () => useProdMutation(({ tankId, batch_id, qty }: { tankId: string; batch_id: string; qty: number }) => post(`/wms/production/tanks/${tankId}/fill`, { batch_id, qty }))
@@ -810,8 +816,13 @@ export interface RouteStart { node_id: string; name: string; type: string | null
 export interface RouteRow { id: string; name: string; note: string | null; is_active: boolean; updated_at: string; updated_by_name: string | null
   has_dich: boolean; starts: { BASE: RouteStart[]; DICH: RouteStart[] }; steps: number; machines: string[]; graph?: RouteGraph; materials?: number; is_default?: boolean }
 export interface BtpRouteRow { material_id: string; material_code: string; short_name: string | null; base_unit: string | null; is_active: boolean
-  companion: { id: string; material_code: string; short_name: string | null } | null; companion_of: string[]; routes: { route_id: string; is_default: boolean }[] }
-export interface BtpRoutes { material_id: string; companion: { id: string; material_code: string; short_name: string | null; base_unit: string | null } | null; routes: RouteRow[] }
+  liters_per_kg: number | null; tank_hold_hours: number | null; dich_required: boolean; dich_codes: DichCode[]; routes: { route_id: string; is_default: boolean }[] }
+/** Mã dịch = mã con của một mã BTP (khai ở Mã hàng) */
+export interface DichCode { id: string; material_code: string; short_name: string | null; base_unit: string | null; is_default: boolean; is_active: boolean; liters_per_kg: number | null; tank_hold_hours: number | null }
+/** Form mở mẻ: mã BTP ⇒ quy trình + mã dịch con; mã dịch ⇒ mã BTP cha + các quy trình CÓ NHÁNH DỊCH của mã cha */
+export interface BtpRoutes { material_id: string; kind: 'BTP' | 'DICH'; base_unit: string | null; liters_per_kg: number | null; tank_hold_hours: number | null; dich_required: boolean
+  parent: { id: string; material_code: string; short_name: string | null } | null; dich_codes: DichCode[]; parent_routes: number; routes: RouteRow[] }
+export interface DichParentBatch { id: string; batch_code: string; cycle: string | null; batch_no: number | null; prod_date: string; shift: string | null; planned_qty: number | null; route_name: string | null; route_id: string | null }
 export interface TankTarget { id: string; code: string; name: string | null; tank_type: string | null; capacity: number; unit: string; content: number; on_route: boolean; step: string | null; machine: string | null }
 export interface TankTargets { source: { routed: number; lots: number; steps: string[]; route_names: string[]; final: boolean; qa_wait: string[] }; targets: TankTarget[] }
 const RK = { types: ['prod-tank-types'] as const, routes: ['prod-routes'] as const, btp: ['prod-btp-routes'] as const }
@@ -846,7 +857,13 @@ export const useUpdateTankType = () => useRouteMutation(({ code, ...b }: { code:
 export const useSaveRoute = () => useRouteMutation(({ id, ...b }: { id?: string; name: string; note?: string | null; is_active?: boolean; graph: RouteGraph }) =>
   (id ? apiClient.put(`/wms/production/routes/${id}`, b) : apiClient.post('/wms/production/routes', b)).then(r => r.data.data as RouteRow))
 export const useDeleteRoute = () => useRouteMutation((id: string) => apiClient.delete(`/wms/production/routes/${id}`).then(r => r.data.data as { id: string }))
-export const useSaveBtpRoutes = () => useRouteMutation(({ materialId, ...b }: { materialId: string; companion_material_id: string | null; routes: { route_id: string; is_default: boolean }[] }) =>
+/** Mẻ BTP đang mở của mã cha mà chưa có mẻ dịch — ô "Thuộc mẻ BTP" khi mở mẻ dịch */
+export function useDichParents(warehouseId: string | undefined, materialId: string | undefined, enabled = true) {
+  return useQuery({ queryKey: ['prod-batches', 'dich-parents', warehouseId, materialId], enabled: enabled && !!warehouseId && !!materialId, staleTime: 15_000,
+    queryFn: async () => (await apiClient.get('/wms/production/batches/dich-parents', { params: { warehouse_id: warehouseId, material_id: materialId } })).data.data as DichParentBatch[] })
+}
+export const useSetDichRequired = () => useProdMutation(({ id, required }: { id: string; required: boolean }) => post<{ id: string; dich_required: boolean }>(`/wms/production/batches/${id}/dich-required`, { required }))
+export const useSaveBtpRoutes = () => useRouteMutation(({ materialId, ...b }: { materialId: string; routes: { route_id: string; is_default: boolean }[] }) =>
   apiClient.put(`/wms/production/btp-routes/${materialId}`, b).then(r => r.data.data as { routes: number }))
 export const useTankDiscard = () => useProdMutation(({ tankId, qty, reason }: { tankId: string; qty: number; reason: string }) => post(`/wms/production/tanks/${tankId}/discard`, { qty, reason }))
 

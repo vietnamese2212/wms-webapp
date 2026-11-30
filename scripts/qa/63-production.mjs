@@ -159,14 +159,14 @@ try {
   ])
 
   // ── bồn dựng trước (17/11: mẻ chọn bồn ngay lúc tạo) — các phép 5a / 5b ở dưới đọc lại kết quả ──
-  const t1 = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'qa63-t1', capacity: 1000, unit: 'L' })
+  const t1 = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'qa63-t1', capacity: 1000, unit: 'L', tank_type: 'ASEP' })
   const T1 = t1.j?.data
-  const t1dup = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T1', capacity: 10, unit: 'L' })
-  const T2 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T2', capacity: 500, unit: 'L' })).j?.data
-  const T3 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC2, code: 'QA63-T3', capacity: 500, unit: 'L' })).j?.data
-  const T4 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T4', capacity: 2000, unit: 'L' })).j?.data   // các mẻ M_BTP2
-  const T5 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC2, code: 'QA63-T5', capacity: 500, unit: 'L' })).j?.data
-  const T6 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T6', capacity: 500, unit: 'L' })).j?.data    // mẻ đổi mã (10j)
+  const t1dup = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T1', capacity: 10, unit: 'L', tank_type: 'ASEP' })
+  const T2 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T2', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
+  const T3 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC2, code: 'QA63-T3', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
+  const T4 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T4', capacity: 2000, unit: 'L', tank_type: 'ASEP' })).j?.data   // các mẻ M_BTP2
+  const T5 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC2, code: 'QA63-T5', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
+  const T6 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T6', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data    // mẻ đổi mã (10j)
   const NEW = (o) => ({ warehouse_id: WC, prod_date: todayVN, cycle: 'Q1', shift: 'Ca 1', ...o })   // ca bắt buộc từ 21/11
 
   // ── [0] kho phụ TẠO PHIẾU NHẬP trực tiếp được (user chốt 19/11 "cứ cho nhập đi thôi" — trước đó 400 "Kho phụ nội bộ chỉ
@@ -457,10 +457,10 @@ try {
   check('5g. Danh sách bồn: bồn 1 chứa 1000, 2 lô, có lô chưa QA thả, hạn lưu 48 giờ', tl.s === 200 && num(v1?.content) === 1000 && v1?.lots?.length === 2 && v1?.qa_pending === true && !!v1?.next_expiry, JSON.stringify({ c: v1?.content, n: v1?.lots?.length, q: v1?.qa_pending }))
 
   const up1 = await api(`/wms/production/tanks/${T1.id}`, 'PATCH', { is_active: false })
-  const up2 = await api(`/wms/production/tanks/${T1.id}`, 'PATCH', { name: 'QA63 bồn 1', unit: 'KG' })
+  const up2 = await api(`/wms/production/tanks/${T1.id}`, 'PATCH', { name: 'QA63 bồn 1', unit: 'KG' })   // 30/11: bồn chỉ tính lít ⇒ từ chối ngay ở khâu kiểm đầu vào
   const up3 = await api(`/wms/production/tanks/${T1.id}`, 'PATCH', { name: 'QA63 bồn 1' })
-  check('5h. Sửa bồn: ngừng dùng / đổi đơn vị khi còn hàng ⇒ 409 TANK_NOT_EMPTY; đổi tên ⇒ 200',
-    up1.s === 409 && up1.j?.error?.code === 'TANK_NOT_EMPTY' && up2.s === 409 && up3.s === 200 && up3.j?.data?.name === 'QA63 bồn 1', `http=${up1.s}/${up2.s}/${up3.s}`)
+  check('5h. Sửa bồn: ngừng dùng khi còn hàng ⇒ 409 TANK_NOT_EMPTY; đổi đơn vị sang KG ⇒ từ chối (bồn chỉ tính lít); đổi tên ⇒ 200',
+    up1.s === 409 && up1.j?.error?.code === 'TANK_NOT_EMPTY' && up2.s >= 400 && up2.s < 500 && up3.s === 200 && up3.j?.data?.name === 'QA63 bồn 1', `http=${up1.s}/${up2.s}/${up3.s}`)
 
   // ── [6] trang sổ đóng gói rút từ bồn ──
   const tfr = await api(`/wms/production/tanks-for-run?warehouse_id=${WP}`)
@@ -1218,7 +1218,7 @@ try {
     // (đặt SAU [19] dashboard: mẻ này cùng kho 2, cùng ngày — đứng trước sẽ đổi số đếm của dashboard)
     // ── [16p] QA BỒN ĐẠT mà phiếu chưa đóng ⇒ "Chờ đóng phiếu" (26/11 — user chốt) — mẻ riêng ở bồn riêng ──
     {
-      const T7 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC2, code: 'QA63-T7', capacity: 500, unit: 'L' })).j?.data
+      const T7 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC2, code: 'QA63-T7', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
       const FC = (await api('/wms/production/batches', 'POST', { warehouse_id: WC2, material_id: M_BTP, prod_date: todayVN, shift: 'Ca 1', cycle: 'Q4', tank_id: T7?.id, planned_qty: 10 })).j?.data
       await api(`/wms/production/batches/${FC?.id}/requirements`, 'PUT', { reason: 'QA63 khai phiếu', items: [{ material_id: M_RM, qty: 1 }] })
       await api(`/wms/production/batches/${FC?.id}/approve-lead`, 'POST', { approve: true })
@@ -1315,7 +1315,7 @@ try {
   // ── [20] HÀNG CHẶN — "NVL đã mất" (25/11, user chốt: "huỷ lô nào thì tồn lô đó hồi về, block đúng lô; điều chỉnh làm đúng lô block" ·
   //        kiểm kê đối chiếu SAP ⇒ sổ chênh lệch). Oracle: tự tính tồn tem / phần chặn / tồn sổ rồi so với app.
   {
-    const T20 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T20', capacity: 1000, unit: 'L' })).j?.data
+    const T20 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA63-T20', capacity: 1000, unit: 'L', tank_type: 'ASEP' })).j?.data
     await restWrite('InventoryEntry', 'POST', null, [E('QA63_E20', 'QA63_P20', 30, WC, '2026-10-01', '2026-12-31')])   // NSX / HSD sớm nhất ⇒ đầu thứ tự luân chuyển
     const mkB = async (cycle) => (await api('/wms/production/batches', 'POST', { warehouse_id: WC, material_id: M_BTP, prod_date: todayVN, shift: 'Ca 1', cycle, tank_id: T20?.id })).j?.data
     const scan = async (bid, qty) => (await api(`/wms/production/batches/${bid}/consume-scan`, 'POST', { entry_id: 'QA63_E20', qty, qty_semantics: 'base' })).j?.data?.rows?.[0]
@@ -1767,7 +1767,7 @@ try {
       { ...E('QA63_E3C', 'QA63_P3C', 9, WC3, '2026-11-01', '2027-01-01'), material_id: M_EA },   // mã NGOÀI danh sách
     ])
     const s1 = await api('/wms/production/settings', 'PUT', { warehouse_id: WC3, mes_flow_gate: true, mes_no_norm: true })
-    const T8 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC3, code: 'QA63-T8', capacity: 500, unit: 'L' })).j?.data
+    const T8 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC3, code: 'QA63-T8', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
     const rcList = await api('/wms/production/recipes', 'POST', { material_id: M_BTP2, name: 'QA63 chỉ mã', lines: [{ material_id: M_RM }, { material_id: M_RM2 }] })
     const rcHalf = await api('/wms/production/recipes', 'POST', { material_id: M_BTP2, name: 'QA63 nửa vời', base_qty: 100, lines: [{ material_id: M_RM, qty: 1 }, { material_id: M_RM2 }] })
     const RL = rcList.j?.data
@@ -1829,7 +1829,7 @@ try {
     // đổi công tắc về CÓ định mức: mẻ đã lập giữ chế độ; lập mẻ mới bằng công thức chỉ mã ⇒ 409 RECIPE_NO_QTY (user chốt: chặn)
     const s2 = await api('/wms/production/settings', 'PUT', { warehouse_id: WC3, mes_no_norm: false })
     const nbAfter = (await api(`/wms/production/batches/${NB?.id}`)).j?.data
-    const T9 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC3, code: 'QA63-T9', capacity: 500, unit: 'L' })).j?.data
+    const T9 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC3, code: 'QA63-T9', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
     const q3 = await api('/wms/production/batches', 'POST', NN({ planned_qty: 10, cycle: 'N2', tank_id: T9?.id }))
     let roleNote = 'bỏ (không load được bcrypt)', roleOk = true
     if (bcrypt) {
@@ -1848,7 +1848,7 @@ try {
       }
       const tkQA = await mk3(JT_QA3, 7), tkTC = await mk3(JT_TC3, 8)
       const postAs3 = async (tk, p, body) => { const r = await fetch(`${BASE}/api${p}`, { method: 'POST', headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { s: r.status, j: await r.json().catch(() => null) } }
-      const T10 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC3, code: 'QA63-T10', capacity: 500, unit: 'L' })).j?.data
+      const T10 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC3, code: 'QA63-T10', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
       const qaNorm = tkQA ? await postAs3(tkQA, '/wms/production/batches', NN({ planned_qty: 10, cycle: 'N3', tank_id: T10?.id, items })) : { s: 0 }   // kho đang CÓ định mức
       await api('/wms/production/settings', 'PUT', { warehouse_id: WC3, mes_no_norm: true })
       const tcNN = tkTC ? await postAs3(tkTC, '/wms/production/batches', NN({ planned_qty: 10, cycle: 'N3', tank_id: T10?.id, items })) : { s: 0 }

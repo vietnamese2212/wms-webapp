@@ -75,7 +75,7 @@ function BatchCard({ b, highlight, onTraceFg }: { b: GenealogyBatch; highlight?:
         {canSeePath('/wms/production')
           ? <button type="button" className="font-mono font-semibold text-blue-700 hover:underline" onClick={() => navigate(`/wms/production/${b.id}`)}>{b.batch_code}</button>
           : <span className="font-mono font-semibold">{b.batch_code}</span>}
-        {b.part === 'DICH' && <span className="rounded bg-amber-600 px-1 text-[9px] font-bold leading-4 text-white">Phiếu Dịch</span>}
+        {b.part === 'DICH' && <span className="rounded bg-amber-600 px-1 text-[9px] font-bold leading-4 text-white">Mẻ dịch</span>}
         <span><span className="font-mono">{b.material_code}</span> {b.material_name ?? ''}</span>
         <span className="text-slate-500">· SX {formatDate(b.prod_date)}{b.machine_code ? ` · máy ${b.machine_code}` : ''} · {b.warehouse_name}</span>
         <StatusBadge tone={b.qa_status === 'RELEASED' ? 'green' : b.qa_status === 'REJECTED' ? 'red' : 'amber'}>{BATCH_QA_VI[b.qa_status]}</StatusBadge>

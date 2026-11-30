@@ -20,6 +20,52 @@
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn MES `frontend/src/help/guides/mes.ts` + ảnh `public/guide/mes/` — đổi giao diện / tên nút MES thì chụp lại ảnh + sửa chữ bài)
 <!-- giao-thoa:end -->
 
+## MÃ DỊCH CON · MẺ DỊCH ĐỨNG RIÊNG · BỒN TÍNH LÍT · HẠN LƯU THEO MẺ (30/11 — user xem màn 29/11 rồi chốt lại; migration `20261130_mes_dich_child_liters`)
+
+**Đọc mục này TRƯỚC mục 29/11 bên dưới — nó THAY các phần: "mã dịch kèm theo của mã khác", "một mẻ hai PHIẾU cùng số mẻ", "mã lô phiếu Dịch = mã lô Base + -D",
+"sơ đồ có nhánh Dịch ⇔ mã có mã dịch", "huỷ phiếu Dịch trước", "bồn tính theo đơn vị của mã".** Phần còn lại của mục 29/11 (loại bồn, sơ đồ, chặng, máy trên
+đường chuyển, QA theo bồn, chặng cuối, mẻ nhiều bồn chia đều) giữ nguyên.
+
+User 30/11: "Tôi muốn mã Dịch sẽ là mã con của Mã BTP … có thể tồn tại nhiều mã dịch cho mã BTP đó, có thiết lập mặc định" · mẻ dịch "đứng riêng, nhưng có
+thể mở từ mẻ BTP nếu nó có — tránh nhầm lẫn" · mã yêu cầu mẻ dịch: "config sẵn trong mã, tới lúc tạo tự bật lên để người dùng ko quên, nếu k cần thì tắt đi
+(theo quyền sửa qa)" · "mã btp yêu cầu khai quy đổi 1 KG = bao nhiêu lít … quy đổi khi mở Mẻ (có thể sửa được khi mở mẻ) ⇒ Chuyển toàn bộ bồn về Lít" ·
+"mã dịch và mã btp có tỷ lệ riêng, config trong Mã hàng" · "Hạn lưu theo mở mẻ … chuyển bồn k tính lại" · "Ủ: gọi là đệm rồi mà" · "Loại bồn là bắt buộc khi khai bồn".
+
+| # | Tình huống | Kết quả |
+|---|---|---|
+| 1 | Tạo mã dịch | Trong form Mã hàng của mã BTP, khối "Mã dịch của mã này": nhập mã + tên + "1 KG = ? L" ⇒ một MÃ HÀNG mới (cờ BTP, `dich_parent_id` = mã BTP), đơn vị / loại hàng chép theo mã cha. Ghi qua đúng cửa Mã hàng. |
+| 2 | Mã BTP có nhiều mã dịch | Đúng MỘT mã mặc định (mã đầu tiên tự là mặc định; đặt mã khác thì mã cũ nhường). |
+| 3 | Lồng hai tầng / cha không phải BTP / mã dịch bỏ cờ BTP / mã còn mã dịch con bỏ cờ BTP | Chặn (trigger `material_dich_guard`, câu tiếng Việt). |
+| 4 | Tìm mã dịch ở Mã hàng | Có, nhãn "Dịch" (mã BTP nhãn "BTP"); mở ra thấy "mã con của …". Sửa được ở đó hoặc trong mã BTP. |
+| 5 | Mã dịch khai quy trình bồn | Không — mẻ dịch đi theo NHÁNH DỊCH trong quy trình của mã BTP cha (422 nếu cố gán). |
+| 6 | Form Mở mẻ | Chọn ngay đầu: **Mẻ BTP** hay **Mẻ dịch**; ô mã chỉ hiện đúng loại mã, in cả tên; 3 cột. |
+| 7 | Mã BTP có mã dịch | Dưới ô mã có "Mở kèm mẻ dịch". Mã có cờ "yêu cầu mẻ dịch" ⇒ BẬT SẴN. Bật ⇒ tạo HAI mẻ trong một giao dịch. |
+| 8 | Mã yêu cầu mẻ dịch mà chỉ mở mẻ BTP | Được (mở mẻ dịch sau). Mẻ mang cờ `dich_required` ⇒ trang mẻ nhắc đỏ "chưa có mẻ dịch" + nút "Mở mẻ dịch". |
+| 9 | Mẻ không cần dịch | Người có quyền QA duyệt phiếu (`approve_qa`) tắt yêu cầu — trên form hoặc trên trang mẻ; bật lại được. |
+| 10 | Mở kèm mà mã có hơn một mã dịch | Phải CHỌN mã dịch (422 nếu không chọn). |
+| 11 | Mẻ dịch | Mẻ RIÊNG: dãy số mẻ riêng trong chu kỳ, mã lô riêng = chữ nhà máy + chu kỳ + số mẻ + bồn dịch đầu + "-D"; duyệt / cấp NVL / tem / nạp riêng. |
+| 12 | Mở mẻ dịch từ mẻ BTP | Gắn vào mẻ đó (`parent_batch_id`), đi theo bản quy trình mẻ BTP giữ. Mỗi mẻ BTP gắn MỘT mẻ dịch đang mở. |
+| 13 | Mở mẻ dịch rời | Chọn "Mẻ dịch" + mã dịch; ô "Thuộc mẻ BTP" tuỳ chọn (các mẻ BTP đang mở của mã cha chưa có mẻ dịch). Không gắn ⇒ theo quy trình có nhánh Dịch của mã cha (mặc định trước). |
+| 14 | Mã cha có quy trình nhưng không quy trình nào vẽ nhánh Dịch | Mẻ dịch không mở được — form báo ngay. Mã cha chưa khai quy trình nào ⇒ mẻ dịch chạy không quy trình. |
+| 15 | Đổi chu kỳ / số mẻ / bồn của một mẻ | Chỉ mã lô của mẻ đó đổi (mẻ dịch không còn đi theo mẻ BTP). |
+| 16 | Huỷ mẻ BTP đang gắn mẻ dịch | Được; mẻ dịch được GỠ ra đứng riêng, vẫn mở. |
+| 17 | Lô của mẻ dịch vào bồn hoà chung | Mang mã BTP CHA của mã dịch (không cần gắn mẻ BTP). |
+| 18 | Đơn vị của bồn | Chỉ LÍT (`production_tank.unit` = 'L', CHECK). Form bồn không còn chọn đơn vị. |
+| 19 | Mã tính KG vào bồn | Lít = KG × `production_batch.liters_per_kg` (lấy sẵn từ `Material.liters_per_kg`, sửa được trên mẻ tới khi nạp). Mã tính L: giữ nguyên. Chưa có tỷ lệ ⇒ 422 `MES_RATIO`. |
+| 20 | Giữ chỗ / kiểm sức chứa bồn | Theo LÍT (`mes_tank_incoming`, `mes_tank_room_check`). Đổi tỷ lệ làm vượt bồn ⇒ chặn. |
+| 21 | Nạp · chuyển · rút cho Sổ đóng gói | Số nhập là LÍT; sổ bồn ghi lít. Lượng kế hoạch + định mức NVL vẫn theo đơn vị của mã. |
+| 22 | Hạn lưu | `production_batch.hold_hours` nhập lúc mở mẻ (lấy sẵn `Material.tank_hold_hours`), tính từ lúc nạp; chuyển bồn giữ nguyên; đã nạp ⇒ không sửa. |
+| 23 | Loại bồn "Ủ" | Bỏ (bồn / ô sơ đồ đang dùng chuyển sang Đệm). |
+| 24 | Khai bồn không chọn loại | Chặn (422); bồn đã có loại không bỏ trống được. Bồn cũ chưa có loại vẫn chạy tới khi được sửa. |
+
+**Một chỗ đổi KG → lít:** hàm DB `mes_to_liters(mã, tỷ lệ, lượng)`; form chỉ tính để HIỆN ("≈ 970 L vào bồn"). Báo cáo đọc lượng nạp (`tank_movement`) nay là lít —
+danh sách mẻ, trang mẻ, báo cáo chu kỳ in "L".
+**Sơ đồ quy trình (30/11):** chia cột "Bước 1, 2, 3…" — ô tự gióng vào ô lưới, luôn dư một cột trống, nút "+" ở đầu cột; sơ đồ cũ tự đưa về lưới khi mở
+(`alignGraph`). Kéo dây: trạng thái giữ bằng ref (lỗi "thấy nét đứt mà không gắn" do đọc state cũ lúc nhả chuột nhanh — C146 ở sổ lớp lỗi). Danh sách quy
+trình: nút tạo ở trên, các quy trình đã lưu ở dưới (khoảng 10 dòng rồi cuộn, hơn 10 có ô tìm).
+**Chưa làm:** cột mã dịch / tỷ lệ lít trong file Excel nạp Mã hàng · gắn một mẻ dịch rời vào mẻ BTP sau khi đã mở · chặn rót khi mẻ cần dịch mà chưa có (hiện chỉ nhắc).
+**Gói QA:** 65 (`scripts/qa/65-tank-routes.mjs`) viết lại theo bảng này.
+
 ## QUY TRÌNH BỒN · MẺ NHIỀU BỒN · PHIẾU BASE / DỊCH (29/11 — user chốt qua ảnh viết tay + bảng 19 tình huống; migration `20261129_mes_tank_routes`)
 
 **Đọc mục này trước các mục cũ về bồn — nó THAY: "mẻ gắn MỘT bồn", "Chuyển bồn tự do", "Sổ đóng gói rút từ bồn nào cũng được", "QA ghi trên mẻ".**

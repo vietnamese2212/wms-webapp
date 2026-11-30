@@ -1,12 +1,14 @@
 // Form MỞ / SỬA MẺ chế biến. 17/11 (user chốt): CHU KỲ · SỐ MẺ (4 số) · BỒN bắt buộc ngay lúc tạo; mã lô KHÔNG gõ tay — app ghép
 // <chữ nhà máy><chu kỳ><số mẻ><mã bồn> (vd B300001BD62). Đổi bồn trước khi nạp ⇒ mã lô đổi theo, tem đã in phải in lại.
-// Mẻ chỉ mở ở KHO CHẾ BIẾN (kho phụ nội bộ). Mã bán thành phẩm phải tính theo L hoặc KG (vào bồn).
-// 27/11 — kho chạy KHÔNG ĐỊNH MỨC (Cài đặt MES): QA "Lập mẻ" theo phiếu chế biến giấy — lượng mẻ bắt buộc, danh sách mã của công thức
-// hiện sẵn để QA đối chiếu với phiếu (bỏ / thêm cho khớp), không số lượng, không hai bước duyệt. Ai thấy kho nào: kho không định mức =
-// quyền QA duyệt phiếu, kho có định mức = quyền Mở mẻ (server chốt cùng luật).
-// 29/11 — QUY TRÌNH BỒN: mã có quy trình ⇒ chọn quy trình (mặc định chọn sẵn), bồn chỉ hiện bồn đúng CHẶNG ĐẦU của nhánh; một phiếu khai
-// NHIỀU bồn (lượng chia đều, bồn đầu nuôi mã lô); mã có MÃ DỊCH ⇒ khai luôn PHIẾU DỊCH (bồn trộn dịch · lượng dịch · công thức của mã dịch).
-import { useEffect, useMemo, useState } from 'react'
+// 27/11 — kho chạy KHÔNG ĐỊNH MỨC: QA "Lập mẻ" theo phiếu chế biến giấy — lượng mẻ bắt buộc, danh sách mã không số lượng, không hai bước duyệt.
+// 29/11 — QUY TRÌNH BỒN: mã có quy trình ⇒ bồn chỉ hiện bồn đúng CHẶNG ĐẦU của nhánh; một mẻ khai NHIỀU bồn (lượng chia đều, bồn đầu nuôi mã lô).
+// 30/11 (user xem màn rồi chốt lại):
+//   • Chọn ngay đầu form: MẺ BTP hay MẺ DỊCH. Mã dịch là mã CON của mã BTP (khai ở Mã hàng); mẻ dịch ĐỨNG RIÊNG (số mẻ + mã lô riêng, thêm
+//     "-D"), gắn được vào một mẻ BTP. Mã BTP có mã dịch ⇒ phần "Mở kèm mẻ dịch" nằm ngay dưới ô mã, bật sẵn khi mã YÊU CẦU mẻ dịch.
+//   • Bồn tính LÍT: lượng kế hoạch theo đơn vị của mã (KG) × "1 KG = ? L" (lấy sẵn theo mã, sửa được) = lít vào bồn.
+//   • Hạn lưu (giờ) nhập ngay lúc mở mẻ (lấy sẵn theo mã), tính từ lúc nạp bồn, chuyển bồn không tính lại.
+//   • Ô chọn mã in cả TÊN; form xếp 3 cột cho đỡ cuộn.
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AxiosError } from 'axios'
 import { X } from 'lucide-react'
 import { FormSheet } from '@/components/shared/FormSheet'
@@ -21,7 +23,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { MatLinesEditor, toMatLine, type MatLine } from './MatLinesEditor'
 import { defaultExtraForms } from '@/config/processForms'
-import { useProductionTanks, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, useBtpRoutes, tankFitsStarts, SEMI_FINISHED_PLACEHOLDER, type BatchDetail } from '@/api/productionHooks'
+import { useProductionTanks, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart } from '@/api/productionHooks'
 import { NoSemiFinishedHint } from './NoSemiFinishedHint'
 import { unitCode } from '@/utils/unitCode'
 import { tankOptions, type TankOpt } from '@/utils/tankOptions'
@@ -30,12 +32,18 @@ import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const todayVN = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const nf3 = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 3 })
+const IN = 'h-9 sm:h-8 text-xs mt-0.5'
+const numOf = (s: string) => (s.trim() ? parseVnNumber(s) : null)
 
-/** Ô chọn NHIỀU bồn cho một phiếu (29/11): bồn đã chọn thành thẻ (bồn đầu nuôi mã lô), thêm bồn bằng ô xổ; phần chia đều in ngay trên thẻ. */
-function TankPicker({ label, ids, onChange, opts, disabled, share, unit, placeholder, firstTag, testid }: {
+function F({ label, req, className, children }: { label: string; req?: boolean; className?: string; children: ReactNode }) {
+  return <div className={className}><Label className="text-xs">{label}{req && <span className="text-red-500"> *</span>}</Label>{children}</div>
+}
+
+/** Ô chọn NHIỀU bồn cho một mẻ: bồn đã chọn thành thẻ (bồn đầu nuôi mã lô), thêm bồn bằng ô xổ; phần chia đều (LÍT) in ngay trên thẻ. */
+function TankPicker({ label, ids, onChange, opts, disabled, share, placeholder, testid }: {
   label: string; ids: string[]; onChange: (ids: string[]) => void; opts: TankOpt[]; disabled?: boolean
-  /** phần mỗi bồn nhận (lượng / số bồn) — null khi chưa nhập lượng */
-  share: number | null; unit: string; placeholder: string; firstTag?: boolean; testid: string
+  /** phần mỗi bồn nhận, tính LÍT (lượng × quy đổi / số bồn) — null khi chưa đủ số để tính */
+  share: number | null; placeholder: string; testid: string
 }) {
   const rest = opts.filter(o => !ids.includes(o.value))
   return (
@@ -44,12 +52,12 @@ function TankPicker({ label, ids, onChange, opts, disabled, share, unit, placeho
       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
         {ids.map((id, i) => {
           const o = opts.find(x => x.value === id)
-          const over = !!o && share != null && !o.wrongUnit && share > o.free + 0.0005
+          const over = !!o && share != null && share > o.free + 0.0005
           return (
-            <span key={id} data-tank={o?.label} className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs ${over || o?.wrongUnit ? 'border-red-300 bg-red-50 text-red-800' : 'border-sky-300 bg-sky-50 text-sky-900'}`}>
+            <span key={id} data-tank={o?.label} className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs ${over ? 'border-red-300 bg-red-50 text-red-800' : 'border-sky-300 bg-sky-50 text-sky-900'}`}>
               <span className="font-mono font-semibold">{o?.label ?? '…'}</span>
-              {firstTag && i === 0 && ids.length > 1 && <span className="rounded bg-sky-600 px-1 text-[9px] font-bold leading-4 text-white" title="Mã lô lấy mã của bồn đầu tiên">mã lô</span>}
-              {share != null && ids.length > 1 && <span className="tabular-nums text-[11px]">{nf3(share)} {unit}</span>}
+              {i === 0 && ids.length > 1 && <span className="rounded bg-sky-600 px-1 text-[9px] font-bold leading-4 text-white" title="Mã lô lấy mã của bồn đầu tiên">mã lô</span>}
+              {share != null && <span className="tabular-nums text-[11px]">{nf3(share)} L</span>}
               {!disabled && <button type="button" onClick={() => onChange(ids.filter(x => x !== id))} aria-label={`Bỏ bồn ${o?.label ?? ''}`} className="touch-target -mr-1 inline-flex items-center justify-center rounded p-0.5 hover:bg-white/70"><X className="h-3 w-3" /></button>}
             </span>
           )
@@ -63,20 +71,38 @@ function TankPicker({ label, ids, onChange, opts, disabled, share, unit, placeho
   )
 }
 
-export function BatchFormSheet({ open, onClose, batch, template, onSaved }: {
+/** "1 KG = ? L" + số lít ra bồn. Mã tính L thì không quy đổi. */
+function RatioField({ unit, value, onChange, planned, disabled, testid }: { unit: string; value: string; onChange: (v: string) => void; planned: number | null; disabled?: boolean; testid: string }) {
+  if (unit === 'L') return <F label="Vào bồn"><p className={`${IN} flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 text-slate-600`}>{planned != null ? `${nf3(planned)} L` : 'theo lít'}</p></F>
+  const r = numOf(value)
+  const bad = !!value.trim() && (r == null || r <= 0 || r > 100)
+  return (
+    <F label="Quy đổi: 1 KG = ? L" req>
+      <Input value={value} onChange={e => onChange(e.target.value)} inputMode="decimal" disabled={disabled} aria-label="Quy đổi 1 KG ra lít" data-testid={testid}
+        placeholder="vd 0,97" className={`${IN} ${bad || !value.trim() ? 'border-amber-400' : ''}`} />
+      <p className="mt-0.5 text-[11px] text-slate-500">{planned != null && r != null && r > 0 && !bad ? <>≈ <b className="tabular-nums text-slate-700">{nf3(planned * r)} L</b> vào bồn</> : !value.trim() ? 'Mã chưa khai — nhập ở đây hoặc ở Mã hàng' : bad ? 'Số lớn hơn 0, tối đa 100' : 'Bồn tính lít'}</p>
+    </F>
+  )
+}
+
+export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSaved }: {
   open: boolean; onClose: () => void
   /** có = sửa mẻ này; không = mở mẻ mới */
   batch?: BatchDetail | null
   /** mở mẻ MỚI điền sẵn theo một mẻ có trước (kho · mã BTP · máy · ca · kế hoạch) — ngày = hôm nay, mã lô gợi ý lại */
   template?: { warehouse_id: string; material_id: string; machine_code: string | null; shift: string | null; cycle?: string | null; tank_id?: string | null; planned_qty: number | null; recipe_id?: string | null } | null
+  /** mở MẺ DỊCH từ một mẻ BTP (30/11): kho · ngày · ca · chu kỳ lấy theo mẻ BTP, mẻ dịch gắn vào mẻ đó */
+  dichFor?: BatchDetail | null
   onSaved?: (id: string) => void
 }) {
   const editing = !!batch
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
+  const isQa = can(perms, 'production', 'approve_qa')
   const { data: { kitchens: allKitchens } } = useProductionWarehouses()
   // lập mẻ MỚI: kho không định mức chỉ cho QA (approve_qa), kho có định mức cho người có quyền Mở mẻ — cùng luật server
   const kitchens = useMemo(() => (editing ? allKitchens
     : allKitchens.filter(k => (k.mes_no_norm ? can(perms, 'production', 'approve_qa') : can(perms, 'production', 'open_batch')))), [allKitchens, editing, perms])
+  const [kind, setKind] = useState<BatchPart>('BASE')
   const [wh, setWh] = useState('')
   const [mat, setMat] = useState('')
   const [matTerm, setMatTerm] = useState('')
@@ -87,19 +113,26 @@ export function BatchFormSheet({ open, onClose, batch, template, onSaved }: {
   const [planned, setPlanned] = useState('')
   const [batchNo, setBatchNo] = useState('')
   const [noTouched, setNoTouched] = useState(false)
-  // 29/11: một phiếu khai NHIỀU bồn — bồn đầu tiên nuôi mã lô
   const [tankIds, setTankIds] = useState<string[]>([])
   const tank = tankIds[0] ?? ''
   const setTank = (id: string) => setTankIds(id ? [id] : [])
   const [routeId, setRouteId] = useState('')
-  // PHIẾU DỊCH (mã có mã dịch kèm theo): bồn trộn dịch · lượng dịch · công thức / danh sách mã của MÃ DỊCH
+  const [ratio, setRatio] = useState(''); const [ratioFor, setRatioFor] = useState('')
+  const [hold, setHold] = useState('')
+  // mẻ dịch mở RIÊNG: gắn vào mẻ BTP nào (tuỳ chọn)
+  const [parentId, setParentId] = useState('')
+  // MỞ KÈM MẺ DỊCH (mẻ BTP của mã có mã dịch)
+  const [withDich, setWithDich] = useState(false); const [withDichFor, setWithDichFor] = useState('')
+  const [reqOff, setReqOff] = useState(false)
+  const [dMat, setDMat] = useState('')
   const [dTankIds, setDTankIds] = useState<string[]>([])
   const [dPlanned, setDPlanned] = useState('')
+  const [dRatio, setDRatio] = useState(''); const [dRatioFor, setDRatioFor] = useState('')
+  const [dHold, setDHold] = useState('')
   const [dRecipeId, setDRecipeId] = useState('')
   const [dCodes, setDCodes] = useState<MatLine[]>([])
   const [dCodesFor, setDCodesFor] = useState('')
   const [note, setNote] = useState('')
-  // CÔNG THỨC (17/11): một mã có nhiều công thức — chọn sẵn công thức mặc định (Mở mẻ giống: công thức của mẻ gốc)
   const [recipeId, setRecipeId] = useState('')
   // PHIẾU BỔ SUNG (17/11): tick sẵn theo mã BTP (Cài đặt MES → Mẫu phiếu), người mở chỉnh được; phiếu đã ghi không bỏ được
   const { data: processForms = [] } = useProcessForms()
@@ -115,33 +148,47 @@ export function BatchFormSheet({ open, onClose, batch, template, onSaved }: {
 
   useEffect(() => {
     if (!open) return
-    setErr(''); setNoTouched(editing); setExtrasTouched(false); setCodes([]); setCodesFor('')
-    setRouteId(''); setDTankIds([]); setDPlanned(''); setDRecipeId(''); setDCodes([]); setDCodesFor('')
+    setErr(''); setNoTouched(editing); setExtrasTouched(false); setCodes([]); setCodesFor(''); setMatTerm('')
+    setRouteId(''); setDTankIds([]); setDPlanned(''); setDRecipeId(''); setDCodes([]); setDCodesFor(''); setDMat(''); setDRatio(''); setDRatioFor(''); setDHold('')
+    setParentId(''); setWithDich(false); setWithDichFor(''); setReqOff(false); setRatioFor('')
     setExtras(batch?.extra_forms ?? [])
     if (batch) {
+      setKind(batch.part ?? 'BASE')
       setWh(batch.warehouse_id); setMat(batch.material_id); setDate(batch.prod_date); setMachine(batch.machine_code ?? '')
       setShift(batch.shift ?? ''); setCycle(batch.cycle ?? ''); setPlanned(vnNumberInput(batch.planned_qty)); setBatchNo(batch.batch_no ? String(batch.batch_no) : ''); setTankIds(batch.tanks?.length ? batch.tanks.map(t => t.id) : batch.tank_id ? [batch.tank_id] : []); setNote(batch.note ?? '')
+      setRatio(vnNumberInput(batch.liters_per_kg ?? null)); setRatioFor(batch.material_id); setHold(batch.hold_hours ? String(batch.hold_hours) : '')
+    } else if (dichFor) {
+      const ds = dichFor.dich_codes ?? []
+      setKind('DICH'); setWh(dichFor.warehouse_id); setMat((ds.find(d => d.dich_default) ?? (ds.length === 1 ? ds[0] : undefined))?.id ?? ''); setDate(dichFor.prod_date); setMachine(dichFor.machine_code ?? '')
+      setShift(dichFor.shift ?? ''); setCycle(dichFor.cycle ?? ''); setPlanned(''); setBatchNo(''); setTank(''); setNote(''); setRecipeId(''); setRatio(''); setHold('')
+      setParentId(dichFor.id)
     } else if (template) {
+      setKind('BASE')
       setWh(template.warehouse_id); setMat(template.material_id); setDate(todayVN()); setMachine(template.machine_code ?? '')
       setShift(template.shift ?? ''); setCycle(template.cycle ?? ''); setPlanned(vnNumberInput(template.planned_qty)); setBatchNo(''); setTank(template.tank_id ?? ''); setNote('')
-      setRecipeId(template.recipe_id ?? '')
+      setRecipeId(template.recipe_id ?? ''); setRatio(''); setHold('')
     } else {
+      setKind('BASE')
       // bối cảnh Kho toàn cục: là kho chế biến thì lấy luôn; là kho nhà máy có đúng MỘT kho chế biến thì lấy kho đó
       setWh(defaultKitchen(kitchens, useGlobalScopeStore.getState().warehouseId, true))
-      setMat(''); setDate(todayVN()); setMachine(''); setShift(''); setCycle(''); setPlanned(''); setBatchNo(''); setTank(''); setNote(''); setRecipeId('')
+      setMat(''); setDate(todayVN()); setMachine(''); setShift(''); setCycle(''); setPlanned(''); setBatchNo(''); setTank(''); setNote(''); setRecipeId(''); setRatio(''); setHold('')
     }
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const isDich = kind === 'DICH'
   const term = useDebouncedValue(matTerm, 250)
-  // chỉ mã đã đánh dấu "Bán thành phẩm" ở Mã hàng (C117) — mã đang chọn (sửa mẻ cũ) vẫn giữ nhãn qua `picked`
-  const { found, isFetching, none: noBtp } = useSemiFinishedSearch(term, open, true)
+  // mẻ BTP chỉ nhận mã BTP, mẻ dịch chỉ nhận mã dịch (server chốt cùng luật) — mã đang chọn vẫn giữ nhãn qua `picked`
+  const { found, isFetching, none: noBtp } = useSemiFinishedSearch(term, open && !dichFor, true, isDich ? 'dich' : 'btp')
   const { data: picked = [] } = useMaterialsByIds(mat ? [mat] : [], open && !!mat)
   const matOpts = useMemo(() => {
+    if (dichFor) return (dichFor.dich_codes ?? []).map(d => ({ value: d.id, label: d.material_code, sub: `${d.short_name ?? ''}${d.dich_default ? ' · mặc định' : ''}` }))
     const seen = new Set<string>()
-    return [...picked, ...found].filter(m => { if (seen.has(m.id)) return false; seen.add(m.id); return true })
+    return [...picked, ...found].filter(m => { if (seen.has(m.id)) return false; seen.add(m.id); return !!m.dich_parent_id === isDich })
       .map(m => ({ value: m.id, label: m.material_code, sub: `${m.short_name ?? m.material_description ?? ''} · ${unitCode(m.base_unit)}` }))
-  }, [picked, found])
+  }, [picked, found, isDich, dichFor])
   const selMat = picked.find(m => m.id === mat) ?? found.find(m => m.id === mat)
+  const matName = selMat ? (selMat.short_name ?? selMat.material_description ?? '') : (batch?.material_id === mat ? batch?.material?.short_name ?? '' : dichFor?.dich_codes?.find(d => d.id === mat)?.short_name ?? '')
+  const matCode = selMat?.material_code ?? (batch?.material_id === mat ? batch?.material?.material_code : dichFor?.dich_codes?.find(d => d.id === mat)?.material_code)
   const { data: recipes = [], isFetching: recipesLoading } = useRecipes(mat || undefined, true, open && !editing && !!mat)
   // công thức đang chọn không thuộc mã hiện tại (vừa đổi mã) ⇒ chọn lại công thức mặc định của mã mới
   useEffect(() => {
@@ -175,82 +222,110 @@ export function BatchFormSheet({ open, onClose, batch, template, onSaved }: {
   const toggleExtra = (code: string) => { setExtrasTouched(true); setExtras(x => x.includes(code) ? x.filter(c => c !== code) : [...x, code]) }
   const { data: machines = [] } = useMachines(wh || undefined)
   const activeMachines = machines.filter(m => m.is_active !== false)
-  // BỒN của kho chế biến; chỗ trống = sức chứa − đang chứa − phần mẻ KHÁC đã đặt.
-  // 27/11 (user: "lúc ẩn lúc hiện thông tin bồn khi tạo mẻ" · "tạo bồn mới có vẻ chưa realtime"): trước đây bồn KHÁC đơn vị với mã BTP bị
-  // LỌC BỎ âm thầm, và đơn vị của mã đọc từ kết quả ô tìm (đang tải lại ⇒ trống ⇒ hiện mọi bồn) ⇒ bồn lít BD63 lúc hiện lúc mất, bồn mới
-  // tạo sai đơn vị thì "không thấy". Nay: đơn vị của mã NHỚ theo mã đã chọn; bồn khác đơn vị vẫn hiện nhưng KHOÁ kèm lý do.
   const { data: tanks = [] } = useProductionTanks(wh || undefined, false, open && !!wh)
-  const [matUnitOf, setMatUnitOf] = useState<{ id: string; unit: string } | null>(null)
-  useEffect(() => { if (selMat && selMat.id === mat && selMat.base_unit) setMatUnitOf({ id: mat, unit: unitCode(selMat.base_unit) }) }, [selMat?.id, selMat?.base_unit, mat]) // eslint-disable-line react-hooks/exhaustive-deps
-  const matUnit = matUnitOf?.id === mat ? matUnitOf.unit : (batch && batch.material_id === mat ? unitCode(batch.material?.base_unit) : '')
-  // QUY TRÌNH BỒN của mã: mặc định chọn sẵn; sửa mẻ ⇒ quy trình mẻ đã giữ lúc mở (không đổi)
+
+  // CẤU HÌNH CỦA MÃ: quy trình bồn · mã dịch con · quy đổi lít · hạn lưu · có yêu cầu mẻ dịch không
   const btp = useBtpRoutes(mat || undefined, open && !!mat)
-  const routes = useMemo(() => (btp.data?.material_id === mat ? btp.data.routes : []).filter(r => r.is_active || r.id === batch?.route_id), [btp.data, mat, batch?.route_id])
+  const cfg = btp.data?.material_id === mat ? btp.data : undefined
+  const unit = unitCode(cfg?.base_unit ?? selMat?.base_unit ?? (batch?.material_id === mat ? batch?.material?.base_unit : null))
+  // quy đổi + hạn lưu lấy sẵn theo MÃ (mỗi lần đổi mã); sửa mẻ thì giữ số của mẻ
+  useEffect(() => {
+    if (!cfg || ratioFor === mat) return
+    setRatio(vnNumberInput(cfg.liters_per_kg)); setHold(cfg.tank_hold_hours ? String(cfg.tank_hold_hours) : ''); setRatioFor(mat)
+  }, [cfg, mat]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dichParents = useDichParents(wh || undefined, mat || undefined, open && isDich && !editing && !dichFor && !!mat)
+  const parentRow = dichFor ? { id: dichFor.id, batch_code: dichFor.batch_code, route_id: dichFor.route_id ?? null, route_name: dichFor.route_name ?? null }
+    : (dichParents.data ?? []).find(p => p.id === parentId)
+  const routes = useMemo(() => (cfg?.routes ?? []).filter(r => r.is_active || r.id === batch?.route_id), [cfg, batch?.route_id])
   useEffect(() => {
     if (editing || !mat || btp.isFetching) return
     if (!routes.some(r => r.id === routeId)) setRouteId(routes.find(r => r.is_default)?.id ?? routes[0]?.id ?? '')
   }, [mat, routes, btp.isFetching, editing]) // eslint-disable-line react-hooks/exhaustive-deps
-  const selRoute = routes.find(r => r.id === (editing ? batch?.route_id : routeId))
-  const part = batch?.part ?? 'BASE'
-  const hasDich = !editing && !!selRoute?.has_dich
-  const companion = btp.data?.material_id === mat ? btp.data.companion : null
-  const allTankOpts = useMemo(() => tankOptions(tanks, wh, matUnit, batch?.id, tank), [tanks, wh, matUnit, batch?.id, tank])
+  // mẻ dịch gắn vào mẻ BTP ⇒ đi theo quy trình mẻ BTP đã giữ
+  const routeFixed = editing ? batch?.route_id ?? '' : isDich && parentRow ? parentRow.route_id ?? '' : null
+  const selRoute = routes.find(r => r.id === (routeFixed ?? routeId))
+  const routeName = editing ? batch?.route_name : isDich && parentRow ? parentRow.route_name : selRoute?.name
+  const noDichBranch = !editing && isDich && !!cfg && cfg.parent_routes > 0 && !routes.length
+  const dichCodes = cfg?.kind === 'BTP' ? cfg.dich_codes : []
+  const canDich = !editing && !isDich && dichCodes.length > 0
+  // mã YÊU CẦU mẻ dịch ⇒ phần mẻ dịch bật sẵn (mỗi lần đổi mã); mã không yêu cầu ⇒ tắt sẵn, bật khi cần
+  useEffect(() => {
+    if (!cfg || withDichFor === mat) return
+    setWithDich(cfg.kind === 'BTP' && cfg.dich_required && cfg.dich_codes.length > 0); setReqOff(false); setWithDichFor(mat)
+    setDMat(cfg.dich_codes.length === 1 ? cfg.dich_codes[0].id : ''); setDTankIds([]); setDPlanned('')
+  }, [cfg, mat]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dichOn = canDich && withDich
+  const dCode = dichCodes.find(d => d.id === dMat)
+  useEffect(() => {
+    if (!dCode || dRatioFor === dCode.id) return
+    setDRatio(vnNumberInput(dCode.liters_per_kg)); setDHold(dCode.tank_hold_hours ? String(dCode.tank_hold_hours) : ''); setDRatioFor(dCode.id)
+  }, [dCode]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const allTankOpts = useMemo(() => tankOptions(tanks, wh, 'L', batch?.id, tank), [tanks, wh, batch?.id, tank])
   // có quy trình ⇒ chỉ bồn đúng CHẶNG ĐẦU của nhánh (đúng loại bồn / đúng bồn ghim); bồn đang chọn sẵn vẫn hiện để form báo đỏ
-  const fit = (ids: string[], p: 'BASE' | 'DICH', other: string[]) => allTankOpts.filter(o => !other.includes(o.value)
+  const fit = (ids: string[], p: BatchPart, other: string[]) => allTankOpts.filter(o => !other.includes(o.value)
     && (!selRoute || ids.includes(o.value) || tankFitsStarts(tanks.find(t => t.id === o.value) ?? { id: o.value }, selRoute.starts[p])))
-  const tankOpts = useMemo(() => fit(tankIds, part, dTankIds), [allTankOpts, selRoute, tankIds, dTankIds, part]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tankOpts = useMemo(() => fit(tankIds, kind, dichOn ? dTankIds : []), [allTankOpts, selRoute, tankIds, dTankIds, kind, dichOn]) // eslint-disable-line react-hooks/exhaustive-deps
   const dTankOpts = useMemo(() => fit(dTankIds, 'DICH', tankIds), [allTankOpts, selRoute, tankIds, dTankIds]) // eslint-disable-line react-hooks/exhaustive-deps
-  const selTank = tankOpts.find(t => t.value === tank)
-  // công thức của MÃ DỊCH (phiếu Dịch) — cùng luật với công thức của phiếu Base
-  const { data: dRecipes = [], isFetching: dRecipesLoading } = useRecipes(companion?.id, true, open && hasDich && !!companion)
+  // công thức của MÃ DỊCH (mở kèm mẻ dịch) — cùng luật với công thức của mẻ BTP
+  const { data: dRecipes = [], isFetching: dRecipesLoading } = useRecipes(dMat || undefined, true, open && dichOn && !!dMat)
   useEffect(() => {
-    if (!hasDich || dRecipesLoading) return
+    if (!dichOn || dRecipesLoading) return
     if (!dRecipes.some(r => r.id === dRecipeId)) setDRecipeId(dRecipes.find(r => r.is_default)?.id ?? dRecipes[0]?.id ?? '')
-  }, [hasDich, dRecipes, dRecipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dichOn, dMat, dRecipes, dRecipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
   const dSelRecipe = dRecipes.find(r => r.id === dRecipeId)
-  const dRecipeNoQty = hasDich && !noNorm && !!dSelRecipe && recipeListOnly(dSelRecipe)
-  const drd = useRecipe(open && hasDich && noNorm && dRecipeId ? dRecipeId : undefined)
+  const dRecipeNoQty = dichOn && !noNorm && !!dSelRecipe && recipeListOnly(dSelRecipe)
+  const drd = useRecipe(open && dichOn && noNorm && dRecipeId ? dRecipeId : undefined)
   useEffect(() => {
-    if (!noNorm || !hasDich) return
-    const key = `${companion?.id}|${dRecipeId}`
+    if (!noNorm || !dichOn) return
+    const key = `${dMat}|${dRecipeId}`
     if (dCodesFor === key) return
-    if (!dRecipeId) { if (!dRecipesLoading && companion) { setDCodes([]); setDCodesFor(key) } return }
+    if (!dRecipeId) { if (!dRecipesLoading && dMat) { setDCodes([]); setDCodesFor(key) } return }
     if (!drd.data || drd.data.id !== dRecipeId) return
     setDCodes(drd.data.lines.map(l => toMatLine({ material_id: l.material_id, material_code: l.material?.material_code ?? '', material_name: l.material?.short_name ?? null, base_unit: l.material?.base_unit ?? null }, null)))
     setDCodesFor(key)
-  }, [noNorm, hasDich, companion?.id, dRecipeId, drd.data, dRecipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [noNorm, dichOn, dMat, dRecipeId, drd.data, dRecipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
   const cycleNorm = cycle.toUpperCase().replace(/[^A-Z0-9]/g, '')
   const noNum = /^\d{1,4}$/.test(batchNo.trim()) ? Number(batchNo) : null
-  // đã nạp bồn ⇒ mã lô đứng yên: chu kỳ / số mẻ / bồn khoá (đưa sang bồn khác = Chuyển bồn ở trang Bồn)
+  // đã nạp bồn ⇒ mã lô đứng yên: chu kỳ / số mẻ / bồn / quy đổi / hạn lưu khoá (đưa sang bồn khác = Chuyển bồn ở trang Bồn)
   const filled = !!batch?.movements.length
-  // 25/11 (cải tiến rà soát MES): khoá sẵn ô mà server sẽ từ chối — đỡ bấm Lưu rồi mới nhận 409
   const approved = !!batch?.qa_ok_at
-  const matLocked = !!batch && (filled || approved || (batch.consumption ?? []).some(c => !c.reversed_at))
-  const next = useNextBatchCode({ warehouse_id: wh || undefined, cycle: cycleNorm || undefined, tank_id: tank || undefined, batch_no: noNum ?? undefined }, open)
+  const matLocked = !!batch && (filled || approved || (batch.consumption ?? []).some(c => !c.reversed_at)) || !!batch?.route_id || batch?.part === 'DICH'
+  const next = useNextBatchCode({ warehouse_id: wh || undefined, cycle: cycleNorm || undefined, tank_id: tank || undefined, batch_no: noNum ?? undefined, part: kind }, open)
   useEffect(() => { if (!editing && !noTouched && next.data?.next_no) setBatchNo(String(next.data.next_no)) }, [next.data?.next_no, editing, noTouched])
   const codePreview = filled ? batch?.batch_code : next.data?.code
   const codeChanges = editing && !filled && !!codePreview && codePreview !== batch?.batch_code
+  // mã lô mẻ dịch ghép theo bồn dịch ĐẦU TIÊN (cùng luật mã lô mẻ BTP) — chỉ để xem trước
+  const dTank = dTankIds.length ? dTankIds[0] : ''
+  const dNext = useNextBatchCode({ warehouse_id: wh || undefined, cycle: cycleNorm || undefined, tank_id: dTank || undefined, part: 'DICH' }, open && dichOn)
 
   const saving = create.isPending || update.isPending
-  const plannedNum = planned.trim() ? parseVnNumber(planned) : null
+  const plannedNum = numOf(planned)
   const plannedBad = !planned.trim() || plannedNum == null || plannedNum <= 0
-  // chia đều: mỗi bồn nhận lượng / số bồn — bồn nào không đủ chỗ thì báo ngay trên thẻ bồn
-  const share = plannedNum != null && plannedNum > 0 && tankIds.length ? plannedNum / tankIds.length : null
-  const pickedOpts = tankIds.map(id => tankOpts.find(t => t.value === id)).filter((t): t is TankOpt => !!t)
-  const tightTank = filled || share == null ? undefined : pickedOpts.find(t => !t.wrongUnit && share > t.free + 0.0005)
-  const overRoom = !!tightTank
-  const tankUnitBad = pickedOpts.some(t => t.wrongUnit) && !filled
+  const litersOf = (u: string, qty: number | null, r: string) => { const k = u === 'L' ? 1 : numOf(r); return qty != null && qty > 0 && k != null && k > 0 && k <= 100 ? qty * k : null }
+  const ratioBad = unit !== 'L' && litersOf(unit, 1, ratio) == null
+  const holdNum = hold.trim() ? Number(hold) : null
+  const holdBad = holdNum != null && (!Number.isInteger(holdNum) || holdNum < 1 || holdNum > 8760)
+  // chia đều: mỗi bồn nhận (lượng × quy đổi) / số bồn, tính LÍT — bồn nào không đủ chỗ thì báo ngay trên thẻ bồn
+  const liters = litersOf(unit, plannedNum, ratio)
+  const share = liters != null && tankIds.length ? liters / tankIds.length : null
+  const tightTank = filled || share == null ? undefined : tankIds.map(id => tankOpts.find(t => t.value === id)).find(t => !!t && share > t.free + 0.0005)
   const codesOk = editing || !noNorm || codes.length > 0
-  const dPlannedNum = dPlanned.trim() ? parseVnNumber(dPlanned) : null
+  const dUnit = unitCode(dCode?.base_unit)
+  const dPlannedNum = numOf(dPlanned)
   const dPlannedBad = !dPlanned.trim() || dPlannedNum == null || dPlannedNum <= 0
-  const dShare = dPlannedNum != null && dPlannedNum > 0 && dTankIds.length ? dPlannedNum / dTankIds.length : null
-  const dTight = dShare == null ? undefined : dTankIds.map(id => dTankOpts.find(t => t.value === id)).find(t => !!t && !t.wrongUnit && dShare > t.free + 0.0005)
-  const dichOk = !hasDich || (!!companion && dTankIds.length > 0 && !dPlannedBad && !dTight && !dRecipeNoQty && (!noNorm || dCodes.length > 0))
-  const canSave = !!wh && !!mat && !!date && !!shift && !plannedBad && !!cycleNorm && cycleNorm.length <= 6 && !!noNum && noNum >= 1 && !!tank && !saving && codesOk && !recipeNoQty && !tankUnitBad && !overRoom && dichOk
+  const dLiters = litersOf(dUnit, dPlannedNum, dRatio)
+  const dShare = dLiters != null && dTankIds.length ? dLiters / dTankIds.length : null
+  const dTight = dShare == null ? undefined : dTankIds.map(id => dTankOpts.find(t => t.value === id)).find(t => !!t && dShare > t.free + 0.0005)
+  const dHoldNum = dHold.trim() ? Number(dHold) : null
+  const dHoldBad = dHoldNum != null && (!Number.isInteger(dHoldNum) || dHoldNum < 1 || dHoldNum > 8760)
+  const dichOk = !dichOn || (!!dCode && dTankIds.length > 0 && !dPlannedBad && dLiters != null && !dTight && !dHoldBad && !dRecipeNoQty && (!noNorm || dCodes.length > 0))
+  const canSave = !!wh && !!mat && !!date && !!shift && !plannedBad && !ratioBad && !holdBad && !!cycleNorm && cycleNorm.length <= 6 && !!noNum && noNum >= 1 && !!tank && !saving && codesOk && !recipeNoQty && !tightTank && dichOk && !noDichBranch
 
   async function save() {
     setErr('')
     try {
+      const k = unit === 'L' ? undefined : numOf(ratio) ?? undefined
       if (batch) {
         const same = (a: string[], b: string[]) => a.length === b.length && a.every(c => b.includes(c))
         const formsChanged = batch.status === 'OPEN' && (mat !== batch.material_id || !same(extras, batch.extra_forms ?? []))
@@ -258,14 +333,19 @@ export function BatchFormSheet({ open, onClose, batch, template, onSaved }: {
         const r = await update.mutateAsync({ id: batch.id, prod_date: date, machine_code: machine || null, shift,
           planned_qty: plannedNum, note: note || null,
           ...(filled ? {} : { ...(cycleNorm !== batch.cycle ? { cycle: cycleNorm } : {}), ...(noNum !== batch.batch_no ? { batch_no: noNum ?? undefined } : {}),
-            ...(tankIds.join() !== (batch.tanks?.length ? batch.tanks.map(t => t.id) : [batch.tank_id]).join() ? { tank_ids: tankIds } : {}) }),
+            ...(tankIds.join() !== (batch.tanks?.length ? batch.tanks.map(t => t.id) : [batch.tank_id]).join() ? { tank_ids: tankIds } : {}),
+            ...((k ?? null) !== (batch.liters_per_kg ?? null) ? { liters_per_kg: k ?? null } : {}), ...((holdNum ?? null) !== (batch.hold_hours ?? null) ? { hold_hours: holdNum } : {}) }),
           ...(mat !== batch.material_id ? { material_id: mat } : {}),
           ...(formsChanged ? { extra_forms: extras } : {}) })
         onSaved?.(r.id); onClose()
       } else {
-        const r = await create.mutateAsync({ warehouse_id: wh, material_id: mat, prod_date: date, cycle: cycleNorm, batch_no: noNum ?? undefined, tank_ids: tankIds,
-          ...(routeId ? { route_id: routeId } : {}),
-          ...(hasDich ? { dich: { tank_ids: dTankIds, planned_qty: dPlannedNum, recipe_id: dRecipeId || undefined, ...(noNorm ? { items: dCodes.map(c => ({ material_id: c.material_id })) } : {}) } } : {}),
+        const dk = dUnit === 'L' ? undefined : numOf(dRatio) ?? undefined
+        const r = await create.mutateAsync({ part: kind, warehouse_id: wh, material_id: mat, prod_date: date, cycle: cycleNorm, batch_no: noNum ?? undefined, tank_ids: tankIds,
+          ...(isDich && parentRow ? { parent_batch_id: parentRow.id } : routeId ? { route_id: routeId } : {}),
+          ...(k != null ? { liters_per_kg: k } : {}), ...(holdNum != null ? { hold_hours: holdNum } : {}),
+          ...(canDich && cfg?.dich_required && reqOff ? { dich_required: false } : {}),
+          ...(dichOn ? { dich: { material_id: dMat, tank_ids: dTankIds, planned_qty: dPlannedNum, recipe_id: dRecipeId || undefined, ...(dk != null ? { liters_per_kg: dk } : {}), ...(dHoldNum != null ? { hold_hours: dHoldNum } : {}),
+            ...(noNorm ? { items: dCodes.map(c => ({ material_id: c.material_id })) } : {}) } } : {}),
           machine_code: machine || undefined, shift, planned_qty: plannedNum, note: note || undefined,
           recipe_id: recipeId || undefined, extra_forms: extras, ...(noNorm ? { items: codes.map(c => ({ material_id: c.material_id })) } : {}) })
         onSaved?.(r.id); onClose()
@@ -273,140 +353,200 @@ export function BatchFormSheet({ open, onClose, batch, template, onSaved }: {
     } catch (e) { setErr(apiMsg(e)) }
   }
 
+  const kindLabel = isDich ? 'mẻ dịch' : 'mẻ BTP'
   return (
-    <FormSheet open={open} onClose={onClose} title={editing ? `Sửa mẻ ${batch?.batch_code}` : noNorm ? 'Lập mẻ chế biến (không định mức)' : 'Mở mẻ chế biến'}
-      description={noNorm && !editing ? 'Theo phiếu chế biến giấy của trưởng ca: lượng mẻ + danh sách mã nguyên liệu (không số lượng). QA lập mẻ là đã duyệt — không qua bước duyệt.'
-        : 'Chu kỳ, số mẻ, bồn và ca bắt buộc. Mã lô tự ghép: chữ nhà máy + chu kỳ + số mẻ + mã bồn.'}
+    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-3xl"
+      title={editing ? `Sửa ${kindLabel} ${batch?.batch_code}` : dichFor ? `Mở mẻ dịch cho mẻ ${dichFor.batch_code}` : noNorm ? 'Lập mẻ chế biến (không định mức)' : 'Mở mẻ chế biến'}
+      description={noNorm && !editing ? 'Theo phiếu chế biến giấy: lượng mẻ + danh sách mã nguyên liệu (không số lượng). QA lập mẻ là đã duyệt.' : 'Mã lô tự ghép: chữ nhà máy + chu kỳ + số mẻ + mã bồn đầu (mẻ dịch thêm "-D").'}
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
-        <Button size="sm" className="h-8" disabled={!canSave} onClick={() => void save()}>{saving ? 'Đang lưu…' : editing ? 'Lưu' : noNorm ? 'Lập mẻ' : 'Mở mẻ'}</Button>
+        <Button size="sm" className="h-8" disabled={!canSave} onClick={() => void save()}>{saving ? 'Đang lưu…' : editing ? 'Lưu' : dichOn ? 'Mở 2 mẻ' : noNorm ? 'Lập mẻ' : 'Mở mẻ'}</Button>
       </>}>
       <div className="space-y-3">
-        <div>
-          <Label className="text-xs">Kho chế biến <span className="text-red-500">*</span></Label>
-          <SingleSelect value={wh} onChange={v => { setWh(v); setMachine(''); setTank(''); setDTankIds([]); setNoTouched(false) }} disabled={editing}
-            placeholder={kitchens.length ? 'Chọn kho chế biến' : 'Chưa có kho chế biến trong phạm vi'}
-            options={kitchens.map(k => ({ value: k.id, label: k.name, sub: `${k.parent_name ? `thuộc ${k.parent_name}` : k.code}${k.mes_no_norm ? ' · không định mức' : ''}` }))} />
-          {!kitchens.length && <p className="text-[11px] text-amber-700 mt-1">Khai kho chế biến là kho phụ nội bộ: Cài đặt WMS → Kho → "Trực thuộc kho".</p>}
-        </div>
-        <div>
-          <Label className="text-xs">Mã bán thành phẩm <span className="text-red-500">*</span></Label>
-          <SingleSelect value={mat} onChange={setMat} serverSearch onSearchChange={setMatTerm} loading={isFetching} disabled={matLocked}
-            selectedLabel={selMat ? selMat.material_code : (batch?.material_id === mat ? batch?.material?.material_code : undefined)} placeholder={SEMI_FINISHED_PLACEHOLDER} options={matOpts} />
-          {matLocked && <p className="text-[11px] text-slate-500 mt-0.5">{approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới đổi mã' : 'Mẻ đã cấp NVL / đã nạp bồn — không đổi mã bán thành phẩm'}</p>}
-          {noBtp && !mat && <NoSemiFinishedHint />}
-        </div>
-        {!!mat && (routes.length > 0 || (editing && !!batch?.route_name)) && (
-          <div data-testid="batch-route">
-            <Label className="text-xs">Quy trình bồn</Label>
-            {editing ? <p className="mt-0.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">{batch?.route_name ?? '—'}{batch?.part === 'DICH' ? ' · phiếu Dịch' : ''} <span className="text-slate-500">· giữ theo lúc mở mẻ</span></p>
-              : <SingleSelect value={routeId} onChange={v => { setRouteId(v); setTankIds([]); setDTankIds([]) }} searchable={routes.length > 6} triggerClassName="h-9 sm:h-8 text-xs mt-0.5"
-                  options={routes.map(r => ({ value: r.id, label: r.name, sub: [`${r.steps} chặng`, r.machines.join(', '), r.has_dich ? 'có phiếu Dịch' : '', r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />}
-            {!editing && selRoute && <p className="text-[11px] text-slate-500 mt-0.5">Chặng đầu: {selRoute.starts.BASE.map(s => s.name).join(', ')}{selRoute.has_dich ? ` · phiếu Dịch: ${selRoute.starts.DICH.map(s => s.name).join(', ')}` : ''} — ô Bồn chỉ hiện bồn đúng chặng.</p>}
+        {!editing && !dichFor && (
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="tablist" aria-label="Loại mẻ" data-testid="batch-kind">
+            {(['BASE', 'DICH'] as const).map(k => (
+              <button key={k} type="button" role="tab" aria-selected={kind === k} data-kind={k}
+                onClick={() => { if (kind === k) return; setKind(k); setMat(''); setMatTerm(''); setTankIds([]); setDTankIds([]); setParentId(''); setRouteId(''); setNoTouched(false) }}
+                className={`touch-target rounded-md px-4 py-1.5 text-xs font-semibold ${kind === k ? (k === 'DICH' ? 'bg-amber-500 text-white shadow-sm' : 'bg-sky-700 text-white shadow-sm') : 'text-slate-600 hover:bg-white'}`}>
+                {k === 'BASE' ? 'Mẻ BTP' : 'Mẻ dịch'}
+              </button>
+            ))}
           </div>
         )}
-        {!editing && !!mat && !btp.isFetching && !routes.length && <p className="text-[11px] text-amber-700 -mt-1.5" data-testid="batch-no-route">Mã này chưa khai quy trình bồn — mẻ chạy như trước (một chặng rồi rót). Khai ở Cài đặt MES → Quy trình theo mã.</p>}
-        {!editing && !!mat && (
-          <div>
-            <Label className="text-xs">Công thức</Label>
-            {recipes.length ? (
-              <SingleSelect value={recipeId} onChange={setRecipeId} searchable={recipes.length > 6} triggerClassName="h-8 text-xs mt-0.5"
-                options={recipes.map(r => ({ value: r.id, label: r.name, sub: [recipeListOnly(r) ? 'chỉ danh sách mã' : r.base_qty == null ? '' : `cỡ chuẩn ${Number(r.base_qty).toLocaleString('vi-VN', { maximumFractionDigits: 3 })} ${unitCode(r.material?.base_unit)}`, r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />
-            ) : (
-              <p className="text-[11px] text-amber-700 mt-0.5">{recipesLoading ? 'Đang tải công thức…' : noNorm ? 'Mã này chưa có công thức đang dùng — thêm các mã của phiếu chế biến vào danh sách bên dưới.' : 'Mã này chưa có công thức đang dùng — phiếu của mẻ sẽ trống (khai ở Sản xuất (MES) → Định mức, hoặc thêm tay trên mẻ).'}</p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <F label="Kho chế biến" req>
+            <SingleSelect value={wh} onChange={v => { setWh(v); setMachine(''); setTank(''); setDTankIds([]); setParentId(''); setNoTouched(false) }} disabled={editing || !!dichFor}
+              triggerClassName={IN} placeholder={kitchens.length ? 'Chọn kho chế biến' : 'Chưa có kho chế biến trong phạm vi'}
+              options={kitchens.map(k => ({ value: k.id, label: k.name, sub: `${k.parent_name ? `thuộc ${k.parent_name}` : k.code}${k.mes_no_norm ? ' · không định mức' : ''}` }))} />
+          </F>
+          <F label={isDich ? 'Mã dịch' : 'Mã bán thành phẩm'} req className="sm:col-span-2">
+            <div data-testid="batch-material">
+              {dichFor
+                ? <SingleSelect value={mat} onChange={v => { setMat(v); setTankIds([]) }} searchable={matOpts.length > 6} triggerClassName={IN} placeholder="Chọn mã dịch"
+                    options={matOpts.map(o => ({ ...o, label: `${o.label}${o.sub ? ` · ${o.sub}` : ''}`, sub: undefined }))} />
+                : <SingleSelect value={mat} onChange={v => { setMat(v); setTankIds([]); setDTankIds([]); setParentId('') }} serverSearch onSearchChange={setMatTerm} loading={isFetching} disabled={matLocked}
+                    triggerClassName={IN} selectedLabel={matCode ? `${matCode}${matName ? ` · ${matName}` : ''}` : undefined}
+                    placeholder={isDich ? 'Tìm mã dịch (mã hoặc tên)' : 'Tìm mã bán thành phẩm (mã hoặc tên)'} options={matOpts} />}
+            </div>
+          </F>
+        </div>
+        {!kitchens.length && <p className="text-[11px] text-amber-700 -mt-1.5">Khai kho chế biến là kho phụ nội bộ: Cài đặt WMS → Kho → "Trực thuộc kho".</p>}
+        {matLocked && editing && <p className="text-[11px] text-slate-500 -mt-1.5">{approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới đổi mã' : batch?.part === 'DICH' || batch?.route_id ? 'Mẻ gắn với quy trình bồn của mã lúc mở — muốn đổi mã thì huỷ mẻ, mở mẻ mới' : 'Mẻ đã cấp NVL / đã nạp bồn — không đổi mã'}</p>}
+        {noBtp && !mat && !dichFor && (isDich
+          ? <p className="text-[11px] text-amber-700 -mt-1.5" data-testid="no-dich-hint">Chưa có mã dịch nào. Mã dịch là mã con của mã BTP — tạo ở Mã hàng: mở mã BTP → khối "Mã dịch".</p>
+          : <NoSemiFinishedHint />)}
+        {isDich && !!cfg?.parent && <p className="text-[11px] text-amber-800 -mt-1.5" data-testid="dich-parent-code">Mã dịch của <b className="font-mono">{cfg.parent.material_code}</b> {cfg.parent.short_name ?? ''}</p>}
+
+        {/* MỞ KÈM MẺ DỊCH — ngay dưới ô mã (30/11): mã yêu cầu mẻ dịch thì bật sẵn để không quên */}
+        {canDich && (
+          <div className={`rounded-lg border px-3 py-2 ${withDich ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200 bg-slate-50'}`} data-testid="batch-dich-toggle">
+            <label className="flex cursor-pointer items-center gap-2 text-xs">
+              <input type="checkbox" className="h-4 w-4 accent-amber-600" checked={withDich} onChange={e => setWithDich(e.target.checked)} aria-label="Mở kèm mẻ dịch" />
+              <span className="font-semibold text-slate-800">Mở kèm mẻ dịch</span>
+              {cfg?.dich_required && !reqOff && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white" data-testid="dich-required-tag">mã yêu cầu mẻ dịch</span>}
+              <span className="text-slate-500">{dichCodes.length} mã dịch</span>
+            </label>
+            {!withDich && cfg?.dich_required && (
+              <div className="mt-1.5 text-[11px] text-amber-800">
+                {reqOff ? 'Đã tắt yêu cầu: mẻ này không cần mẻ dịch.' : 'Chưa mở kèm — mẻ sẽ nhắc "chưa có mẻ dịch"; mở sau bằng nút "Mở mẻ dịch" trên trang mẻ.'}
+                {isQa ? <label className="ml-2 inline-flex cursor-pointer items-center gap-1 font-semibold" data-testid="dich-required-off"><input type="checkbox" className="h-3.5 w-3.5 accent-amber-600" checked={reqOff} onChange={e => setReqOff(e.target.checked)} /> Mẻ này không cần dịch</label>
+                  : !reqOff && <span className="text-slate-500"> Mẻ không cần dịch thì QA tắt yêu cầu.</span>}
+              </div>
             )}
-            {selRecipe && !noNorm && !recipeNoQty && <p className="text-[11px] text-slate-500 mt-0.5">{selRecipe.line_count ?? 0} nguyên liệu · nhân theo lượng kế hoạch / cỡ chuẩn{selRecipe.note ? ` · ${selRecipe.note}` : ''}</p>}
-            {recipeNoQty && <p className="text-[11px] text-red-600 mt-0.5" data-testid="recipe-no-qty">Công thức "{selRecipe?.name}" chỉ có danh sách mã, chưa có số lượng — kho này chạy có định mức: điền số lượng ở Sản xuất (MES) → Định mức rồi mở mẻ.</p>}
           </div>
         )}
-        {!editing && noNorm && !!mat && (
-          <div data-testid="batch-codes">
-            <Label className="text-xs">Danh sách nguyên liệu theo phiếu chế biến <span className="text-red-500">*</span></Label>
-            <p className="text-[11px] text-slate-500">Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách; đủ / thiếu so tay với phiếu.</p>
-            <div className="mt-1"><MatLinesEditor lines={codes} onChange={setCodes} excludeId={mat} codesOnly emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
-          </div>
+
+        {isDich && !editing && !dichFor && !!mat && (
+          <F label="Thuộc mẻ BTP">
+            <div data-testid="dich-parent">
+              <SingleSelect value={parentId} onChange={v => { setParentId(v); setTankIds([]) }} searchable={(dichParents.data ?? []).length > 6} triggerClassName={IN}
+                placeholder={dichParents.isFetching ? 'Đang tải…' : (dichParents.data ?? []).length ? 'Không gắn — mẻ dịch đứng riêng' : 'Chưa có mẻ BTP nào đang chờ dịch — mẻ dịch đứng riêng'}
+                options={[{ value: '', label: 'Không gắn — mẻ dịch đứng riêng' }, ...(dichParents.data ?? []).map(p => ({ value: p.id, label: p.batch_code, sub: [p.prod_date, p.shift, p.planned_qty != null ? `${nf3(Number(p.planned_qty))} KG` : '', p.route_name].filter(Boolean).join(' · ') }))]} />
+            </div>
+          </F>
         )}
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <Label className="text-xs">Chu kỳ <span className="text-red-500">*</span></Label>
-            <Input value={cycle} onChange={e => { setCycle(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); setNoTouched(false) }} maxLength={6} disabled={filled || part === 'DICH'}
-              placeholder="vd 30" className="h-9 sm:h-8 text-xs mt-0.5 font-mono" aria-label="Chu kỳ" />
-          </div>
-          <div>
-            <Label className="text-xs">Số mẻ <span className="text-red-500">*</span></Label>
-            <Input value={batchNo} onChange={e => { setBatchNo(e.target.value.replace(/\D/g, '').slice(0, 4)); setNoTouched(true) }} disabled={filled || part === 'DICH'}
-              inputMode="numeric" placeholder={next.isFetching ? '…' : 'Số kế tiếp'} className="h-9 sm:h-8 text-xs mt-0.5 font-mono" aria-label="Số mẻ" />
-          </div>
+        {!!dichFor && <p className="text-[11px] text-amber-800 -mt-1.5">Mẻ dịch này gắn vào mẻ BTP <b className="font-mono">{dichFor.batch_code}</b>; số mẻ và mã lô của mẻ dịch là riêng.</p>}
+        {noDichBranch && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="no-dich-branch">Mã BTP cha có quy trình bồn nhưng chưa quy trình nào vẽ nhánh Dịch — thêm nhánh Dịch ở Cài đặt MES → Quy trình bồn rồi mở mẻ dịch.</p>}
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {!!mat && (routes.length > 0 || !!routeName) && (
+            <F label="Quy trình bồn" className="col-span-2 sm:col-span-1">
+              <div data-testid="batch-route">
+                {routeFixed != null ? <p className={`${IN} flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 truncate`} title={editing ? 'Giữ theo lúc mở mẻ' : 'Theo mẻ BTP'}>{routeName ?? '—'}</p>
+                  : <SingleSelect value={routeId} onChange={v => { setRouteId(v); setTankIds([]); setDTankIds([]) }} searchable={routes.length > 6} triggerClassName={IN}
+                      options={routes.map(r => ({ value: r.id, label: r.name, sub: [`${r.steps} chặng`, r.machines.join(', '), r.has_dich ? 'có nhánh Dịch' : '', r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />}
+              </div>
+            </F>
+          )}
+          {!editing && !!mat && (
+            <F label="Công thức" className="col-span-2 sm:col-span-1">
+              {recipes.length ? (
+                <SingleSelect value={recipeId} onChange={setRecipeId} searchable={recipes.length > 6} triggerClassName={IN}
+                  options={recipes.map(r => ({ value: r.id, label: r.name, sub: [recipeListOnly(r) ? 'chỉ danh sách mã' : r.base_qty == null ? '' : `cỡ chuẩn ${nf3(Number(r.base_qty))} ${unitCode(r.material?.base_unit)}`, r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />
+              ) : <p className={`${IN} flex items-center text-[11px] text-amber-700`}>{recipesLoading ? 'Đang tải…' : 'Chưa có công thức đang dùng'}</p>}
+            </F>
+          )}
+          <F label="Ca" req>
+            {/* cùng danh mục ca với báo cáo ca + Sổ đóng gói. BẮT BUỘC (21/11): Báo cáo NVL chia lệch định mức theo ca */}
+            <SingleSelect value={shift} onChange={setShift} searchable={false} placeholder="Chọn ca" triggerClassName={IN} options={shiftNames.map(s => ({ value: s, label: s }))} />
+          </F>
+          <F label="Chu kỳ" req>
+            <Input value={cycle} onChange={e => { setCycle(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); setNoTouched(false) }} maxLength={6} disabled={filled}
+              placeholder="vd 30" className={`${IN} font-mono`} aria-label="Chu kỳ" />
+          </F>
+          <F label={isDich ? 'Số mẻ dịch' : 'Số mẻ'} req>
+            <Input value={batchNo} onChange={e => { setBatchNo(e.target.value.replace(/\D/g, '').slice(0, 4)); setNoTouched(true) }} disabled={filled}
+              inputMode="numeric" placeholder={next.isFetching ? '…' : 'Số kế tiếp'} className={`${IN} font-mono`} aria-label="Số mẻ" />
+          </F>
+          <F label="Ngày sản xuất" req>
+            <Input type="date" value={date} onChange={e => setDate(e.target.value)} className={IN} />
+          </F>
+          <F label={`${noNorm ? 'Lượng (theo phiếu)' : 'Lượng kế hoạch'}${unit ? ` (${unit})` : ''}`} req>
+            <Input value={planned} onChange={e => setPlanned(e.target.value)} inputMode="decimal" aria-label="Lượng kế hoạch" disabled={approved} title={approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới sửa kế hoạch' : undefined} className={`${IN} ${(planned.trim() && plannedBad) || tightTank ? 'border-red-400' : ''}`} />
+          </F>
+          <RatioField unit={unit} value={ratio} onChange={setRatio} planned={plannedNum != null && plannedNum > 0 ? plannedNum : null} disabled={filled} testid="batch-ratio" />
+          <F label="Hạn lưu (giờ)">
+            <Input value={hold} onChange={e => setHold(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" disabled={filled} aria-label="Hạn lưu (giờ)" data-testid="batch-hold"
+              placeholder="Không giới hạn" className={`${IN} ${holdBad ? 'border-red-400' : ''}`} />
+            <p className="mt-0.5 text-[11px] text-slate-500">Tính từ lúc nạp bồn; chuyển bồn không tính lại</p>
+          </F>
         </div>
-        {part === 'DICH' && <p className="text-[11px] text-slate-500 -mt-1.5">Chu kỳ và số mẻ của phiếu Dịch đi theo phiếu Base — sửa ở phiếu Base.</p>}
-        <TankPicker testid="batch-tanks" label={selRoute ? `Bồn · chặng ${selRoute.starts[part][0]?.name ?? 'đầu'}${hasDich ? ' (phiếu Base)' : ''}` : 'Bồn'} ids={tankIds} onChange={setTankIds} opts={tankOpts}
-          disabled={filled || !wh} share={share} unit={matUnit} firstTag={part === 'BASE'}
+        {!editing && !!mat && !btp.isFetching && !isDich && !routes.length && <p className="text-[11px] text-amber-700 -mt-1.5" data-testid="batch-no-route">Mã này chưa khai quy trình bồn — mẻ chạy một chặng rồi rót. Khai ở Cài đặt MES → Quy trình theo mã.</p>}
+        {selRecipe && !noNorm && !recipeNoQty && !editing && <p className="text-[11px] text-slate-500 -mt-1.5">Công thức: {selRecipe.line_count ?? 0} nguyên liệu · nhân theo lượng kế hoạch / cỡ chuẩn{selRecipe.note ? ` · ${selRecipe.note}` : ''}</p>}
+        {!editing && !!mat && !recipes.length && !recipesLoading && <p className="text-[11px] text-amber-700 -mt-1.5">{noNorm ? 'Mã chưa có công thức — thêm các mã của phiếu chế biến vào danh sách bên dưới.' : 'Mã chưa có công thức — phiếu của mẻ sẽ trống (khai ở Định mức, hoặc thêm tay trên mẻ).'}</p>}
+        {recipeNoQty && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="recipe-no-qty">Công thức "{selRecipe?.name}" chỉ có danh sách mã, chưa có số lượng — kho này chạy có định mức: điền số lượng ở Sản xuất (MES) → Định mức rồi mở mẻ.</p>}
+
+        <TankPicker testid="batch-tanks" label={selRoute ? `Bồn · chặng ${selRoute.starts[kind][0]?.name ?? 'đầu'}` : 'Bồn'} ids={tankIds} onChange={setTankIds} opts={tankOpts}
+          disabled={filled || !wh} share={share}
           placeholder={!wh ? 'Chọn kho trước' : tankOpts.length ? (tankIds.length ? 'Thêm bồn' : 'Chọn bồn') : selRoute ? 'Chưa có bồn đúng loại' : 'Chưa có bồn'} />
-        {tankIds.length > 1 && <p className="text-[11px] text-slate-500 -mt-1.5" data-testid="batch-split">Khai {tankIds.length} bồn — lượng chia đều{share != null ? `, mỗi bồn ${nf3(share)} ${matUnit}` : ''}. Mã lô lấy mã bồn đầu tiên.</p>}
-        {!!selRoute && !!wh && !tankOpts.length && <p className="text-[11px] text-amber-700 -mt-1.5">Kho này chưa có bồn thuộc chặng "{selRoute.starts[part][0]?.name}" — khai loại bồn cho bồn ở trang Bồn.</p>}
-        {filled && <p className="text-[11px] text-slate-500 -mt-1.5">Mẻ đã nạp bồn — chu kỳ, số mẻ, bồn không đổi được nữa. Đưa sang bồn khác: trang Bồn → Chuyển.</p>}
-        {tankUnitBad && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="tank-unit-bad">Bồn {pickedOpts.find(t => t.wrongUnit)?.label} tính {tanks.find(t => t.id === pickedOpts.find(o => o.wrongUnit)?.value)?.unit} — mã bán thành phẩm tính {matUnit}: chọn bồn cùng đơn vị (hoặc sửa đơn vị của bồn ở trang Bồn khi bồn trống).</p>}
-        {!!matUnit && !!wh && tankOpts.length > 0 && tankOpts.every(t => t.wrongUnit) && <p className="text-[11px] text-amber-700 -mt-1.5">Kho này chưa có bồn tính {matUnit} — khai bồn ở trang Bồn.</p>}
-        {/* bồn khác đơn vị: ô xổ chỉ ghi ngắn (ô hẹp) — câu đủ ở đây, thấy ngay không cần mở ô (27/11, C143) */}
-        {!!matUnit && !tankUnitBad && tankOpts.some(t => t.wrongUnit) && !tankOpts.every(t => t.wrongUnit) && (
-          <p className="text-[11px] text-slate-500 -mt-1.5" data-testid="tank-unit-note">Bồn {tankOpts.filter(t => t.wrongUnit).map(t => t.label).join(', ')} tính khác đơn vị ({[...new Set(tanks.filter(t => tankOpts.some(o => o.wrongUnit && o.value === t.id)).map(t => t.unit))].join(' / ')}) — không dùng được cho mã tính {matUnit}.</p>
-        )}
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between gap-2">
+        {tankIds.length > 1 && <p className="text-[11px] text-slate-500 -mt-1.5" data-testid="batch-split">Khai {tankIds.length} bồn — lượng chia đều{share != null ? `, mỗi bồn ${nf3(share)} L` : ''}. Mã lô lấy mã bồn đầu tiên.</p>}
+        {tightTank && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="batch-over-room">Bồn {tightTank.label} chỉ còn chỗ {nf3(tightTank.free)} L{share != null ? ` — phần của bồn này là ${nf3(share)} L` : ''}</p>}
+        {!!selRoute && !!wh && !tankOpts.length && <p className="text-[11px] text-amber-700 -mt-1.5">Kho này chưa có bồn thuộc chặng "{selRoute.starts[kind][0]?.name}" — khai loại bồn cho bồn ở trang Bồn.</p>}
+        {filled && <p className="text-[11px] text-slate-500 -mt-1.5">Mẻ đã nạp bồn — chu kỳ, số mẻ, bồn, quy đổi lít và hạn lưu không đổi được nữa. Đưa sang bồn khác: trang Bồn → Chuyển.</p>}
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-500">Mã lô</span>
           <span className={`font-mono text-sm font-semibold tracking-wide ${codePreview ? 'text-slate-900' : 'text-slate-300'}`} data-testid="batch-code-preview">{codePreview ?? '—'}</span>
         </div>
         {open && !!wh && next.data && !next.data.plant && <p className="text-[11px] text-amber-700 -mt-1.5">Kho chưa khai "Mã NMSX" (chữ nhà máy trong mã lô) — khai ở Cài đặt WMS → Kho.</p>}
         {codeChanges && <p className="text-[11px] text-amber-700 -mt-1.5">Mã lô sẽ đổi từ {batch?.batch_code}.{batch?.label_at ? ' Tem pallet đã in mất hiệu lực — in lại sau khi lưu.' : ''}</p>}
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <Label className="text-xs">{hasDich ? (noNorm ? 'Lượng Base (theo phiếu)' : 'Lượng Base kế hoạch') : noNorm ? 'Lượng mẻ (theo phiếu)' : 'Lượng kế hoạch'}{selMat ? ` (${unitCode(selMat.base_unit)})` : ''} <span className="text-red-500">*</span></Label>
-            <Input value={planned} onChange={e => setPlanned(e.target.value)} inputMode="decimal" aria-label="Lượng kế hoạch" disabled={approved} title={approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới sửa kế hoạch' : undefined} className={`h-9 sm:h-8 text-xs mt-0.5 ${(planned.trim() && plannedBad) || overRoom ? 'border-red-400' : ''}`} />
-            {overRoom && <p className="text-[11px] text-red-600 mt-0.5">Bồn {tightTank?.label} chỉ còn chỗ {nf3(tightTank?.free ?? 0)}{tankIds.length > 1 && share != null ? ` — phần chia cho bồn này là ${nf3(share)}` : ''}</p>}
-          </div>
-          <div>
-            <Label className="text-xs">Ngày sản xuất <span className="text-red-500">*</span></Label>
-            <Input type="date" value={date} onChange={e => setDate(e.target.value)} className="h-9 sm:h-8 text-xs mt-0.5" />
-          </div>
-        </div>
-        {hasDich && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50/60 p-2.5 space-y-2.5" data-testid="batch-dich">
-            <p className="text-xs font-semibold text-amber-900">Phiếu Dịch{companion ? <> — <span className="font-mono">{companion.material_code}</span> <span className="font-normal">{companion.short_name ?? ''}</span></> : null}</p>
-            {!companion ? <p className="text-[11px] text-red-600">Quy trình có nhánh Dịch nhưng mã này chưa khai mã dịch kèm theo — khai ở Cài đặt MES → Quy trình theo mã.</p> : <>
-              <p className="text-[11px] text-amber-800 -mt-1.5">Cùng chu kỳ và số mẻ với phiếu Base; trưởng ca và QA duyệt riêng từng phiếu. Mã lô phiếu Dịch = mã lô Base + "-D".</p>
-              <TankPicker testid="batch-dich-tanks" label={`Bồn · chặng ${selRoute?.starts.DICH[0]?.name ?? 'Trộn Dịch'}`} ids={dTankIds} onChange={setDTankIds} opts={dTankOpts} share={dShare} unit={unitCode(companion.base_unit)}
-                placeholder={dTankOpts.length ? (dTankIds.length ? 'Thêm bồn' : 'Chọn bồn') : 'Chưa có bồn đúng loại'} />
-              <div className="grid grid-cols-2 gap-2">
-                <div><Label className="text-xs">{noNorm ? 'Lượng dịch (theo phiếu)' : 'Lượng dịch kế hoạch'} ({unitCode(companion.base_unit)}) <span className="text-red-500">*</span></Label>
-                  <Input value={dPlanned} onChange={e => setDPlanned(e.target.value)} inputMode="decimal" aria-label="Lượng dịch" className={`h-9 sm:h-8 text-xs mt-0.5 bg-white ${(dPlanned.trim() && dPlannedBad) || dTight ? 'border-red-400' : ''}`} />
-                  {dTight && <p className="text-[11px] text-red-600 mt-0.5">Bồn {dTight.label} chỉ còn chỗ {nf3(dTight.free)}{dTankIds.length > 1 && dShare != null ? ` — phần chia là ${nf3(dShare)}` : ''}</p>}</div>
-                <div><Label className="text-xs">Công thức dịch</Label>
-                  {dRecipes.length ? <SingleSelect value={dRecipeId} onChange={setDRecipeId} searchable={dRecipes.length > 6} triggerClassName="h-9 sm:h-8 text-xs mt-0.5 bg-white"
-                      options={dRecipes.map(r => ({ value: r.id, label: r.name, sub: [recipeListOnly(r) ? 'chỉ danh sách mã' : '', r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />
-                    : <p className="text-[11px] text-amber-800 mt-1">{dRecipesLoading ? 'Đang tải…' : 'Mã dịch chưa có công thức đang dùng.'}</p>}</div>
-              </div>
-              {dRecipeNoQty && <p className="text-[11px] text-red-600">Công thức "{dSelRecipe?.name}" của mã dịch chưa có số lượng — điền ở Định mức rồi mở mẻ.</p>}
-              {noNorm && (
-                <div data-testid="batch-dich-codes">
-                  <Label className="text-xs">Danh sách nguyên liệu của phiếu Dịch <span className="text-red-500">*</span></Label>
-                  <div className="mt-1"><MatLinesEditor lines={dCodes} onChange={setDCodes} excludeId={companion.id} codesOnly emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến dịch." /></div>
-                </div>
-              )}
-            </>}
+        {!editing && noNorm && !!mat && (
+          <div data-testid="batch-codes">
+            <Label className="text-xs">Danh sách nguyên liệu theo phiếu chế biến <span className="text-red-500">*</span></Label>
+            <p className="text-[11px] text-slate-500">Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách.</p>
+            <div className="mt-1"><MatLinesEditor lines={codes} onChange={setCodes} excludeId={mat} codesOnly emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
           </div>
         )}
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <Label className="text-xs">Ca <span className="text-red-500">*</span></Label>
-            {/* cùng danh mục ca với báo cáo ca + Sổ đóng gói — một ca một nhãn. BẮT BUỘC (21/11): Báo cáo NVL chia lệch định mức theo ca */}
-            <SingleSelect value={shift} onChange={setShift} searchable={false} placeholder="Chọn ca" triggerClassName="h-9 sm:h-8 text-xs mt-0.5"
-              options={shiftNames.map(s => ({ value: s, label: s }))} />
+
+        {dichOn && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50/60 p-2.5 space-y-2.5" data-testid="batch-dich">
+            <p className="text-xs font-semibold text-amber-900">Mẻ dịch <span className="font-normal text-amber-800">— mẻ riêng (số mẻ, mã lô, duyệt riêng), gắn vào mẻ BTP này; cùng ngày, ca, chu kỳ</span></p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <F label="Mã dịch" req className="col-span-2 sm:col-span-1">
+                <div data-testid="batch-dich-code">
+                  <SingleSelect value={dMat} onChange={v => { setDMat(v); setDTankIds([]) }} searchable={dichCodes.length > 6} triggerClassName={`${IN} bg-white`} placeholder="Chọn mã dịch"
+                    options={dichCodes.map(d => ({ value: d.id, label: `${d.material_code}${d.short_name ? ` · ${d.short_name}` : ''}`, sub: d.is_default ? 'mặc định' : undefined }))} />
+                </div>
+              </F>
+              <F label={`${noNorm ? 'Lượng dịch (theo phiếu)' : 'Lượng dịch kế hoạch'}${dCode ? ` (${dUnit})` : ''}`} req>
+                <Input value={dPlanned} onChange={e => setDPlanned(e.target.value)} inputMode="decimal" aria-label="Lượng dịch" className={`${IN} bg-white ${(dPlanned.trim() && dPlannedBad) || dTight ? 'border-red-400' : ''}`} />
+              </F>
+              {!!dCode && <RatioField unit={dUnit} value={dRatio} onChange={setDRatio} planned={dPlannedNum != null && dPlannedNum > 0 ? dPlannedNum : null} testid="batch-dich-ratio" />}
+              <F label="Công thức dịch" className="col-span-2 sm:col-span-1">
+                {dRecipes.length ? <SingleSelect value={dRecipeId} onChange={setDRecipeId} searchable={dRecipes.length > 6} triggerClassName={`${IN} bg-white`}
+                    options={dRecipes.map(r => ({ value: r.id, label: r.name, sub: [recipeListOnly(r) ? 'chỉ danh sách mã' : '', r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />
+                  : <p className={`${IN} flex items-center text-[11px] text-amber-800`}>{!dMat ? 'Chọn mã dịch trước' : dRecipesLoading ? 'Đang tải…' : 'Mã dịch chưa có công thức'}</p>}
+              </F>
+              <F label="Hạn lưu dịch (giờ)">
+                <Input value={dHold} onChange={e => setDHold(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" aria-label="Hạn lưu dịch (giờ)" placeholder="Không giới hạn" className={`${IN} bg-white ${dHoldBad ? 'border-red-400' : ''}`} />
+              </F>
+              <F label="Mã lô mẻ dịch">
+                <p className={`${IN} flex items-center rounded-md border border-amber-200 bg-white px-2 font-mono font-semibold ${dNext.data?.code ? 'text-slate-900' : 'text-slate-300'}`} data-testid="batch-dich-code-preview">{dNext.data?.code ?? '—'}</p>
+              </F>
+            </div>
+            <TankPicker testid="batch-dich-tanks" label={`Bồn · chặng ${selRoute?.starts.DICH[0]?.name ?? 'trộn dịch'}`} ids={dTankIds} onChange={setDTankIds} opts={dTankOpts} share={dShare}
+              placeholder={dTankOpts.length ? (dTankIds.length ? 'Thêm bồn' : 'Chọn bồn') : 'Chưa có bồn đúng loại'} />
+            {dTight && <p className="text-[11px] text-red-600 -mt-1.5">Bồn {dTight.label} chỉ còn chỗ {nf3(dTight.free)} L{dShare != null ? ` — phần của bồn này là ${nf3(dShare)} L` : ''}</p>}
+            {!!selRoute && !selRoute.has_dich && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="dich-route-mismatch">Quy trình "{selRoute.name}" không có nhánh Dịch — chọn quy trình có nhánh Dịch, hoặc bỏ "Mở kèm mẻ dịch" rồi mở mẻ dịch riêng.</p>}
+            {dRecipeNoQty && <p className="text-[11px] text-red-600">Công thức "{dSelRecipe?.name}" của mã dịch chưa có số lượng — điền ở Định mức rồi mở mẻ.</p>}
+            {noNorm && !!dMat && (
+              <div data-testid="batch-dich-codes">
+                <Label className="text-xs">Danh sách nguyên liệu của mẻ dịch <span className="text-red-500">*</span></Label>
+                <div className="mt-1"><MatLinesEditor lines={dCodes} onChange={setDCodes} excludeId={dMat} codesOnly emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến dịch." /></div>
+              </div>
+            )}
           </div>
-          <div>
-            <Label className="text-xs">Máy / thiết bị trộn</Label>
+        )}
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <F label="Máy / thiết bị trộn">
             {activeMachines.length
-              ? <SingleSelect value={machine} onChange={setMachine} placeholder="Chọn máy" triggerClassName="h-9 sm:h-8 text-xs mt-0.5" options={activeMachines.map(m => ({ value: m.code, label: m.code, sub: m.note ?? undefined }))} />
-              : <Input value={machine} onChange={e => setMachine(e.target.value.toUpperCase())} maxLength={20} placeholder="Tuỳ chọn" className="h-9 sm:h-8 text-xs mt-0.5" />}
-          </div>
+              ? <SingleSelect value={machine} onChange={setMachine} placeholder="Chọn máy" triggerClassName={IN} options={activeMachines.map(m => ({ value: m.code, label: m.code, sub: m.note ?? undefined }))} />
+              : <Input value={machine} onChange={e => setMachine(e.target.value.toUpperCase())} maxLength={20} placeholder="Tuỳ chọn" className={IN} />}
+          </F>
+          <F label="Ghi chú" className="sm:col-span-2">
+            <Input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="Tuỳ chọn" className={IN} />
+          </F>
         </div>
         {optForms.length > 0 && (!editing || batch?.status === 'OPEN') && (
           <div>
@@ -425,13 +565,9 @@ export function BatchFormSheet({ open, onClose, batch, template, onSaved }: {
                 )
               })}
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">Tick sẵn theo mã bán thành phẩm.{baseForms ? ` Mẻ nào cũng có: ${baseForms}.` : ''}</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Tick sẵn theo mã.{baseForms ? ` Mẻ nào cũng có: ${baseForms}.` : ''}</p>
           </div>
         )}
-        <div>
-          <Label className="text-xs">Ghi chú</Label>
-          <Input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="Tuỳ chọn" className="h-8 text-xs mt-0.5" />
-        </div>
         {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
       </div>
     </FormSheet>

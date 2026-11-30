@@ -33,7 +33,7 @@ import { formProgress, formsOfBatch } from '@/config/processForms'
 import { FlowStrip, BatchLabelSheet, PourSheet, type FlowStep } from '@/components/wms/production/BatchFlow'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { BatchFillSheet, nfQty } from '@/components/wms/production/TankSheets'
-import { PART_VI } from '@/api/productionHooks'
+import { useSetDichRequired } from '@/api/productionHooks'
 import { MobileNumHead, MobileNumRow, type NumCol } from '@/components/wms/production/MobileNumGrid'
 import { MesQty } from '@/components/wms/production/MesQty'
 import { BatchOverviewSheet } from '@/components/wms/production/BatchOverviewSheet'
@@ -118,6 +118,8 @@ function ProductionBatchDetail() {
   const [labelOpen, setLabelOpen] = useState(false)
   const [pourOpen, setPourOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
+  const [dichOpen, setDichOpen] = useState(false)
+  const setDichReq = useSetDichRequired()
   const [cloneOpen, setCloneOpen] = useState(false)
   // kính lúp cột Tồn kho (như cột Kho của Xuất kho): tồn của một mã trong kho chế biến gom theo %Date
   const [stockMat, setStockMat] = useState<string | null>(null)
@@ -154,6 +156,12 @@ function ProductionBatchDetail() {
 
   const u = unitCode(b.material?.base_unit)
   const open = b.status === 'OPEN'
+  // 30/11: bồn tính LÍT — lượng kế hoạch theo đơn vị của mã × quy đổi của mẻ
+  const ratio = u === 'L' ? 1 : b.liters_per_kg != null ? Number(b.liters_per_kg) : null
+  const plannedL = b.planned_qty != null && ratio != null ? Math.round(Number(b.planned_qty) * ratio * 1000) / 1000 : null
+  const isDichBatch = b.part === 'DICH'
+  const dichKid = isDichBatch ? undefined : (b.siblings ?? []).find(s => s.status !== 'CANCELLED')
+  const parentBatch = isDichBatch ? (b.siblings ?? [])[0] : undefined
   const live = b.consumption.filter(c => !c.reversed_at)
   const filled = b.movements.filter(m => m.kind === 'FILL').reduce((s, m) => s + Number(m.qty), 0)
   const inTank = b.lots.filter(l => l.status === 'ACTIVE').reduce((s, l) => s + Number(l.qty_remaining), 0)
@@ -309,7 +317,7 @@ function ProductionBatchDetail() {
   if (open && !!b.tank_id && P('print_label') && (!strict || nn || !!b.qa_ok_at))
     actions.push({ key: 'label', icon: Printer, label: labelsOk ? 'In lại tem' : 'In tem pallet', tip: 'In tem pallet của mẻ (QR 1/n … n/n) để dán lên pallet nguyên liệu đã cấp', ...opsOf('label'), onClick: () => setLabelOpen(true) })
   if (open && labelsOk && !hasFill && (P('pour') || P('tank_ops')))
-    actions.push({ key: 'pour', icon: ArrowDownToLine, label: 'Check trước khi đổ bồn', tip: `Đứng ở bồn ${(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '')}, quét từng tem pallet của ${b.part === 'DICH' ? 'phiếu Dịch' : 'mẻ'} — đúng mẻ, đúng bồn mới đổ`, ...opsOf('pour'), onClick: () => setPourOpen(true) })
+    actions.push({ key: 'pour', icon: ArrowDownToLine, label: 'Check trước khi đổ bồn', tip: `Đứng ở bồn ${(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '')}, quét từng tem pallet của ${b.part === 'DICH' ? 'mẻ dịch' : 'mẻ'} — đúng mẻ, đúng bồn mới đổ`, ...opsOf('pour'), onClick: () => setPourOpen(true) })
   // Nạp BTP vào bồn: cổng của mẻ chưa cho nạp (mes_batch_gate.fill_blockers — chỉ có ở luồng chặt) ⇒ nút KHOÁ kèm lý do và KHÔNG chiếm
   // chỗ ngoài ⋮ (điện thoại xem lý do ở dòng menu; máy tính rê chuột) — tới bước thì ra ngoài như bước khác
   const fillBlock = g?.fill_blockers ?? []
@@ -367,20 +375,29 @@ function ProductionBatchDetail() {
             </div>
             <ActionCluster mobileInline mobilePrimaryOnly items={actions} />
           </div>
-          {/* 29/11: một mẻ tối đa 2 PHIẾU (Base · Dịch) — duyệt, cấp NVL, tem, nạp bồn riêng từng phiếu; bấm để sang phiếu còn lại */}
-          {!!b.siblings?.length && (
-            <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs font-medium w-fit max-w-full" role="tablist" aria-label="Phiếu của mẻ" data-testid="batch-parts">
-              {[{ id: b.id, part: b.part ?? 'BASE', code: b.material?.material_code ?? '', status: b.status }, ...b.siblings.map(s => ({ id: s.id, part: s.part, code: s.material?.material_code ?? '', status: s.status }))]
-                .sort((x, y) => (x.part === 'BASE' ? -1 : 1) - (y.part === 'BASE' ? -1 : 1)).map((s, i) => (
-                  <button key={s.id} type="button" role="tab" aria-selected={s.id === b.id} onClick={() => { if (s.id !== b.id) navigate(`/wms/production/${s.id}`) }}
-                    className={`h-9 sm:h-7 px-3 whitespace-nowrap ${i > 0 ? 'border-l border-slate-200 ' : ''}${s.id === b.id ? (s.part === 'DICH' ? 'bg-amber-600 text-white' : 'bg-sky-600 text-white') : 'text-slate-600 hover:bg-slate-50'} ${s.status === 'CANCELLED' ? 'line-through' : ''}`}>
-                    Phiếu {PART_VI[s.part]} <span className="font-mono font-normal opacity-80">{s.code}</span>
-                  </button>
-                ))}
+          {/* 30/11: mẻ dịch ĐỨNG RIÊNG (số mẻ, mã lô, duyệt riêng) — một dòng nói rõ mẻ này là gì và nối với mẻ nào */}
+          {isDichBatch ? (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 w-fit max-w-full" data-testid="batch-dich-line">
+              <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">MẺ DỊCH</span>
+              {b.btp && <span>của mã BTP <b className="font-mono">{b.btp.material_code}</b> {b.btp.short_name ?? ''}</span>}
+              {parentBatch
+                ? <button type="button" onClick={() => navigate(`/wms/production/${parentBatch.id}`)} className="touch-target inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2 py-0.5 font-semibold text-sky-800 hover:bg-sky-50" data-testid="go-parent-batch">Mẻ BTP <span className="font-mono">{parentBatch.batch_code}</span> →</button>
+                : <span className="text-amber-700">· đứng riêng, chưa gắn mẻ BTP nào</span>}
+            </div>
+          ) : (!!dichKid || !!b.dich_codes?.length) && (
+            <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-xs w-fit max-w-full ${dichKid ? 'border-amber-300 bg-amber-50 text-amber-900' : b.dich_required && open ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`} data-testid="batch-dich-line">
+              <span className="font-semibold">Mẻ dịch:</span>
+              {dichKid
+                ? <button type="button" onClick={() => navigate(`/wms/production/${dichKid.id}`)} className="touch-target inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100" data-testid="go-dich-batch"><span className="font-mono">{dichKid.batch_code}</span> <span className="font-normal">{dichKid.material?.material_code ?? ''}</span> →</button>
+                : <span data-testid="dich-none">{b.dich_required ? 'mã yêu cầu mẻ dịch — chưa có' : b.material?.dich_required ? 'chưa có · QA đã tắt yêu cầu cho mẻ này' : 'chưa có'}</span>}
+              {!dichKid && open && (nn ? P('approve_qa') : P('open_batch')) && <button type="button" onClick={() => setDichOpen(true)} className="touch-target inline-flex items-center rounded-md bg-amber-500 px-2.5 py-0.5 font-semibold text-white hover:bg-amber-600" data-testid="open-dich-batch">Mở mẻ dịch</button>}
+              {!dichKid && open && P('approve_qa') && !!b.material?.dich_required && (
+                <button type="button" disabled={setDichReq.isPending} onClick={() => setDichReq.mutate({ id: b.id, required: !b.dich_required })} className="touch-target underline decoration-dotted underline-offset-2 disabled:opacity-50" data-testid="toggle-dich-required">{b.dich_required ? 'Mẻ này không cần dịch' : 'Bật lại yêu cầu'}</button>
+              )}
             </div>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 sm:gap-x-4 text-xs text-slate-600">
-            <span><span className="text-slate-400 text-[10px]">Bán thành phẩm:</span> <span className="font-mono font-semibold">{b.material?.material_code}</span> {b.material?.short_name ?? ''}</span>
+            <span><span className="text-slate-400 text-[10px]">{isDichBatch ? 'Mã dịch:' : 'Bán thành phẩm:'}</span> <span className="font-mono font-semibold">{b.material?.material_code}</span> {b.material?.short_name ?? ''}</span>
             {b.recipe && <span><span className="text-slate-400 text-[10px]">Công thức:</span> <span className="font-semibold">{b.recipe.name}</span></span>}
             <span><span className="text-slate-400 text-[10px]">Ngày SX:</span> {formatDate(b.prod_date)}</span>
             <span><span className="text-slate-400 text-[10px]">Kho:</span> {b.warehouse?.name ?? '—'}</span>
@@ -390,7 +407,8 @@ function ProductionBatchDetail() {
               : <span className="font-mono font-semibold">{(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '') || '—'}</span>}{(b.tanks?.length ?? 0) > 1 && <span className="text-slate-400 text-[10px]"> · chia đều</span>}</span>
             {b.route_name && <span data-testid="batch-route-name"><span className="text-slate-400 text-[10px]">Quy trình bồn:</span> <span className="font-semibold">{b.route_name}</span></span>}
             {(b.machine_code || b.shift) && <span><span className="text-slate-400 text-[10px]">Máy · Ca:</span> {[b.machine_code, b.shift].filter(Boolean).join(' · ')}</span>}
-            {b.material?.tank_hold_hours && <span><span className="text-slate-400 text-[10px]">Hạn lưu bồn:</span> {b.material.tank_hold_hours} giờ</span>}
+            {u !== 'L' && <span data-testid="batch-ratio-line"><span className="text-slate-400 text-[10px]">Quy đổi:</span> {ratio != null ? <>1 KG = <b className="tabular-nums">{nfQty(ratio)}</b> L</> : <span className="text-red-600">chưa khai (sửa mẻ để nhập)</span>}</span>}
+            {(b.hold_hours ?? b.material?.tank_hold_hours) && <span><span className="text-slate-400 text-[10px]">Hạn lưu bồn:</span> {b.hold_hours ?? b.material?.tank_hold_hours} giờ</span>}
             <span className="hidden sm:inline"><span className="text-slate-400 text-[10px]">{nn ? 'QA lập:' : 'Mở:'}</span> {b.opened_by_name ?? '—'} · {formatDateTime(b.created_at)}</span>
             {b.lead_ok_at && <span className="hidden sm:inline"><span className="text-slate-400 text-[10px]">Trưởng ca duyệt:</span> {b.lead_ok_by_name ?? '—'} · {formatDateTime(b.lead_ok_at)}</span>}
             {b.qa_ok_at && <span className="hidden sm:inline"><span className="text-slate-400 text-[10px]">QA duyệt:</span> {b.qa_ok_by_name ?? '—'} · {formatDateTime(b.qa_ok_at)}</span>}
@@ -416,7 +434,7 @@ function ProductionBatchDetail() {
           {b.qa_status === 'REJECTED' && inTank > 0 && (
             <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-1.5 text-xs text-red-700 flex items-center gap-1.5 flex-wrap">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>Lô bị QA loại còn <b className="tabular-nums">{nfQty(inTank)} {u}</b> trong bồn — bồn đó không rút cho đóng gói được cho tới khi xả bỏ.</span>
+              <span>Lô bị QA loại còn <b className="tabular-nums">{nfQty(inTank)} L</b> trong bồn — bồn đó không rút cho đóng gói được cho tới khi xả bỏ.</span>
               {canSeeTanks && <button type="button" className="underline font-semibold" onClick={() => navigate('/wms/production/tanks')}>Mở màn Bồn</button>}
             </div>
           )}
@@ -438,9 +456,10 @@ function ProductionBatchDetail() {
           ...(offTol ? [{ label: 'Lệch mức', value: offTol.toLocaleString('vi-VN'), accent: true, tip: 'Số nguyên liệu cấp ngoài mức lệch cho phép (tô đỏ — vẫn cho cấp)' }] : []),
           { label: 'Lần cấp', value: live.length.toLocaleString('vi-VN'), tip: `${rmMats} mã nguyên liệu đã cấp vào mẻ (không tính dòng đã huỷ)` },
           { label: `${nn ? 'Lượng mẻ' : 'Kế hoạch'} (${u})`, value: b.planned_qty != null ? nfQty(b.planned_qty) : '—' },
-          { label: `Đã nạp (${u})`, value: nfQty(filled) },
-          { label: `Còn bồn (${u})`, value: nfQty(inTank) },
-          { label: `Đã đóng gói (${u})`, value: nfQty(drawn), tip: 'Phần của mẻ đã rút khỏi bồn cho các trang Sổ đóng gói (bồn nhiều mẻ ⇒ chia theo tỷ lệ)' },
+          ...(u !== 'L' ? [{ label: 'Vào bồn (L)', value: plannedL != null ? nfQty(plannedL) : '—', tip: 'Lượng kế hoạch × quy đổi 1 KG = ? L của mẻ' }] : []),
+          { label: 'Đã nạp (L)', value: nfQty(filled) },
+          { label: 'Còn bồn (L)', value: nfQty(inTank) },
+          { label: 'Đã đóng gói (L)', value: nfQty(drawn), tip: 'Phần của mẻ đã rút khỏi bồn cho các trang Sổ đóng gói (bồn nhiều mẻ ⇒ chia theo tỷ lệ)' },
         ]} mobilePairs />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
           <div className={`px-3 sm:px-4 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 ${consByMat.size ? 'py-1' : 'py-1.5 sm:py-2'}`}>
@@ -761,13 +780,14 @@ function ProductionBatchDetail() {
       {open && <RequirementSheet open={reqOpen} onClose={() => setReqOpen(false)} batch={b} />}
       {logForm && processForms.some(d => d.code === logForm) && <ProcessLogSheet open onClose={() => setLogForm(null)} batch={b} def={processForms.find(d => d.code === logForm)!}
         canWrite={can(perms, 'production', 'process_log')} canConfirm={can(perms, 'production', 'qa_release')} canExport={can(perms, 'production', 'export')} />}
-      <BatchFillSheet open={fillOpen} onClose={() => setFillOpen(false)} batchId={b.id} batchCode={b.batch_code} warehouseId={b.warehouse_id} unit={b.material?.base_unit ?? null}
-        materialCode={b.material?.material_code ?? null} suggestQty={b.planned_qty != null ? Math.round((Number(b.planned_qty) - filled) * 1000) / 1000 : null}
+      <BatchFillSheet open={fillOpen} onClose={() => setFillOpen(false)} batchId={b.id} batchCode={b.batch_code} warehouseId={b.warehouse_id} unit="L"
+        materialCode={b.material?.material_code ?? null} suggestQty={plannedL != null ? Math.round((plannedL - filled) * 1000) / 1000 : null}
         fixedTankId={b.tank_id} fixedTankIds={b.tanks?.map(t => t.id)} blockers={g?.fill_blockers ?? []} />
       <BatchLabelSheet open={labelOpen} onClose={() => setLabelOpen(false)} batch={b} />
       <PourSheet open={pourOpen} onClose={() => setPourOpen(false)} warehouseId={b.warehouse_id} batchId={b.id} tankId={b.tank_id ?? ''}
         canScan={P('pour')} canFill={canFill} />
       <BatchFormSheet open={editOpen} onClose={() => setEditOpen(false)} batch={b} />
+      <BatchFormSheet open={dichOpen} onClose={() => setDichOpen(false)} dichFor={b} onSaved={nid => navigate(`/wms/production/${nid}`)} />
       <BatchFormSheet open={cloneOpen} onClose={() => setCloneOpen(false)} template={b}
         onSaved={nid => navigate(`/wms/production/${nid}`)} />
       <ReverseLineSheet line={revLine} onClose={() => setRevLine(null)} />

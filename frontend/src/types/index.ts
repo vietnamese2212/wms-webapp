@@ -240,6 +240,12 @@ export interface Material {
   carton_height_mm?:          number | null
   max_stack_layers?:          number | null   // số lớp xếp tối đa 1 chân hàng (null = theo chiều cao xe)
   loose_stack_layers?:        number | null   // số lớp khi xếp XÁ (xe thùng rời) — null = như max_stack_layers
+  // MES 30/11: mã DỊCH là mã con của mã BTP (dich_parent_id = mã BTP cha; một cha nhiều mã dịch, một mặc định) · mã BTP yêu cầu mẻ dịch ·
+  // quy đổi 1 KG = ? lít (bồn tính lít)
+  dich_parent_id?:            string | null
+  dich_default?:              boolean
+  dich_required?:             boolean
+  liters_per_kg?:             number | null
   tank_hold_hours?:           number | null   // MES 14/11: hạn lưu bồn của mã BÁN THÀNH PHẨM (giờ) — null = không giới hạn
   stack_on_top?:              boolean         // hàng nhẹ — được xếp TRÊN mã hàng khác (ưu tiên lên nóc)
   base_unit?:                 string | null   // ĐV GỐC (lưu trữ/tính toán sau semantic flip): HOP/BT/KG/EA… — tùy biến

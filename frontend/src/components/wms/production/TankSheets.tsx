@@ -29,30 +29,19 @@ const ErrBox = ({ msg }: { msg: string }) => (msg ? <div className="rounded-lg b
 export function TankFormSheet({ open, onClose, tank, defaultWarehouseId }: { open: boolean; onClose: () => void; tank?: TankRow | null; defaultWarehouseId?: string }) {
   const { data: { kitchens } } = useProductionWarehouses()
   const [wh, setWh] = useState(''); const [code, setCode] = useState(''); const [name, setName] = useState('')
-  const [cap, setCap] = useState(''); const [unit, setUnit] = useState<'L' | 'KG'>('L'); const [note, setNote] = useState('')
+  const [cap, setCap] = useState(''); const [note, setNote] = useState('')   // 30/11: bồn nào cũng tính LÍT (mã tính KG quy đổi theo "1 KG = ? L" của mẻ)
   const [active, setActive] = useState(true); const [err, setErr] = useState('')
   // 29/11 LOẠI BỒN: mỗi chặng của quy trình bồn chỉ nhận bồn đúng loại
   const [type, setType] = useState('')
   const { data: types = [] } = useTankTypes(open)
   const create = useCreateTank(); const update = useUpdateTank()
-  // 27/11: mặc định cũ "Lít" ⇒ bồn BD63 khai thành lít trong khi mọi mã BTP của nhà máy tính KG ⇒ không mẻ nào chọn được bồn đó.
-  // Nay mặc định = đơn vị nhiều nhất của bồn đang có trong kho; kho chưa có bồn ⇒ đơn vị nhiều nhất của mã BTP; không có gì ⇒ Lít như cũ.
-  const [unitTouched, setUnitTouched] = useState(false)
-  const { data: whTanks = [] } = useProductionTanks(wh || undefined, true, open && !tank && !!wh)
-  const { found: btps } = useSemiFinishedSearch('', open && !tank)
-  const btpUnits = useMemo(() => new Set(btps.map(m => unitCode(m.base_unit)).filter(u => u === 'L' || u === 'KG')), [btps])
-  const suggestUnit = useMemo((): 'L' | 'KG' | null => {
-    const major = (us: string[]) => { const kg = us.filter(u => u === 'KG').length, l = us.filter(u => u === 'L').length; return kg === l ? null : kg > l ? 'KG' : 'L' }
-    return major(whTanks.filter(t => t.warehouse_id === wh).map(t => t.unit)) ?? major(btps.map(m => unitCode(m.base_unit)))
-  }, [whTanks, wh, btps])
-  useEffect(() => { if (open && !tank && !unitTouched && suggestUnit) setUnit(suggestUnit) }, [open, tank, unitTouched, suggestUnit])
   useEffect(() => {
     if (!open) return
-    setErr(''); setUnitTouched(false)
-    if (tank) { setWh(tank.warehouse_id); setCode(tank.code); setName(tank.name ?? ''); setCap(vnNumberInput(tank.capacity)); setUnit(tank.unit); setNote(tank.note ?? ''); setActive(tank.is_active); setType(tank.tank_type ?? '') }
+    setErr('')
+    if (tank) { setWh(tank.warehouse_id); setCode(tank.code); setName(tank.name ?? ''); setCap(vnNumberInput(tank.capacity)); setNote(tank.note ?? ''); setActive(tank.is_active); setType(tank.tank_type ?? '') }
     else {
       const k = kitchens.find(x => x.id === defaultWarehouseId) ?? kitchens.filter(x => x.parent_warehouse_id === defaultWarehouseId)[0] ?? (kitchens.length === 1 ? kitchens[0] : undefined)
-      setWh(k?.id ?? ''); setCode(''); setName(''); setCap(''); setUnit('L'); setNote(''); setActive(true); setType('')
+      setWh(k?.id ?? ''); setCode(''); setName(''); setCap(''); setNote(''); setActive(true); setType('')
     }
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const capN = parseNum(cap)
@@ -60,17 +49,17 @@ export function TankFormSheet({ open, onClose, tank, defaultWarehouseId }: { ope
   async function save() {
     setErr('')
     try {
-      if (tank) await update.mutateAsync({ id: tank.id, name: name || null, capacity: capN ?? undefined, unit, is_active: active, note: note || null, ...((tank.tank_type ?? '') !== type ? { tank_type: type || null } : {}) })
-      else await create.mutateAsync({ warehouse_id: wh, code, name: name || undefined, capacity: capN ?? 0, unit, note: note || undefined, tank_type: type || null })
+      if (tank) await update.mutateAsync({ id: tank.id, name: name || null, capacity: capN ?? undefined, is_active: active, note: note || null, ...((tank.tank_type ?? '') !== type ? { tank_type: type || null } : {}) })
+      else await create.mutateAsync({ warehouse_id: wh, code, name: name || undefined, capacity: capN ?? 0, note: note || undefined, tank_type: type || null })
       onClose()
     } catch (e) { setErr(apiMsg(e)) }
   }
   return (
     <FormSheet open={open} onClose={onClose} title={tank ? `Sửa bồn ${tank.code}` : 'Khai bồn'}
-      description="Đơn vị của bồn phải trùng đơn vị gốc của mã bán thành phẩm nạp vào (L hoặc KG)."
+      description="Bồn tính theo lít. Mã bán thành phẩm tính KG được quy đổi theo tỷ lệ 1 KG = ? L của mẻ."
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
-        <Button size="sm" className="h-8" disabled={saving || !wh || !code.trim() || !capN || capN <= 0} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Lưu'}</Button>
+        <Button size="sm" className="h-8" disabled={saving || !wh || !code.trim() || !capN || capN <= 0 || !type} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Lưu'}</Button>
       </>}>
       <div className="space-y-3">
         <div>
@@ -85,23 +74,13 @@ export function TankFormSheet({ open, onClose, tank, defaultWarehouseId }: { ope
             <Input value={name} onChange={e => setName(e.target.value)} maxLength={100} placeholder="Tuỳ chọn" className="h-8 text-xs mt-0.5" /></div>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <div><Label className="text-xs">Sức chứa <span className="text-red-500">*</span></Label>
-            <Input value={cap} onChange={e => setCap(e.target.value)} inputMode="decimal" placeholder="10.000" className="h-8 text-xs mt-0.5" /></div>
-          <div><Label className="text-xs">Đơn vị <span className="text-red-500">*</span></Label>
-            <div className="flex rounded-lg border overflow-hidden mt-0.5">
-              {(['L', 'KG'] as const).map(u => (
-                <button key={u} type="button" onClick={() => { setUnit(u); setUnitTouched(true) }}
-                  className={['flex-1 h-8 text-xs font-medium transition-colors', unit === u ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'].join(' ')}>{u === 'L' ? 'Lít' : 'Kg'}</button>
-              ))}
-            </div></div>
+          <div><Label className="text-xs">Sức chứa (L) <span className="text-red-500">*</span></Label>
+            <Input value={cap} onChange={e => setCap(e.target.value)} inputMode="decimal" placeholder="10.000" className="h-8 text-xs mt-0.5" aria-label="Sức chứa (lít)" /></div>
         </div>
-        {btps.length > 0 && !btpUnits.has(unit) && (
-          <p className="text-[11px] text-amber-700 -mt-1.5" data-testid="tank-unit-warn">Chưa mã bán thành phẩm nào tính {unit === 'L' ? 'lít' : 'kg'} (mã BTP đang tính {[...btpUnits].join(' / ')}) — bồn {unit} sẽ không mẻ nào chọn được.</p>
-        )}
-        <div><Label className="text-xs">Loại bồn</Label>
+        <div><Label className="text-xs">Loại bồn <span className="text-red-500">*</span></Label>
           <SingleSelect value={type} onChange={setType} searchable={false} placeholder="Chọn loại bồn" triggerClassName="h-9 sm:h-8 text-xs mt-0.5"
-            options={[{ value: '', label: 'Chưa khai loại' }, ...types.filter(t => t.is_active || t.code === type).map(t => ({ value: t.code, label: t.name }))]} />
-          <p className="text-[11px] text-slate-500 mt-0.5">Mẻ của mã có quy trình bồn chỉ chọn được bồn đúng loại ở từng chặng (Trộn → Đệm → Asep…). Thêm loại ở Cài đặt MES → Quy trình bồn.</p></div>
+            options={types.filter(t => t.is_active || t.code === type).map(t => ({ value: t.code, label: t.name }))} />
+          <p className="text-[11px] text-slate-500 mt-0.5">Bắt buộc. Mẻ của mã có quy trình bồn chỉ chọn được bồn đúng loại ở từng chặng (Trộn → Đệm → Asep…). Thêm loại ở Cài đặt MES → Quy trình bồn.</p></div>
         <div><Label className="text-xs">Ghi chú</Label>
           <Input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="Tuỳ chọn" className="h-8 text-xs mt-0.5" /></div>
         {tank && (
@@ -137,8 +116,8 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
   const batchOpts = useMemo(() => (open && op === 'FILL' ? (batches.data?.rows ?? []) : [])
     .filter(b => b.status !== 'CANCELLED' && b.qa_status !== 'REJECTED' && b.warehouse_id === tank?.warehouse_id
       && (!b.tank_id || b.tank_id === tank?.id || (b.tank_codes ?? []).includes(tank?.code ?? ''))   // mẻ đã đặt bồn thì chỉ nạp đúng (các) bồn đó — 29/11 mẻ nhiều bồn
-      && (!tankMat || b.material_code === tankMat) && String(b.base_unit ?? '').toUpperCase() === tank?.unit)
-    .map(b => ({ value: b.id, label: b.batch_code, sub: `${b.material_code} · ${b.prod_date}` })), [batches.data, open, op, tank?.warehouse_id, tank?.unit, tankMat])
+      && (!tankMat || b.material_code === tankMat))
+    .map(b => ({ value: b.id, label: b.batch_code, sub: `${b.material_code} · ${b.prod_date}` })), [batches.data, open, op, tank?.warehouse_id, tankMat])
   // mẻ khai n bồn ⇒ số nhập là TỔNG của phiếu, chia đều (29/11)
   const fillBatch = (batches.data?.rows ?? []).find(b => b.id === batchId)
   const fillN = Math.max(fillBatch?.tank_codes?.length ?? 1, 1)
@@ -301,7 +280,7 @@ export function BatchFillSheet({ open, onClose, batchId, batchCode, warehouseId,
   const u = String(unit ?? '').toUpperCase()
   const multi = (fixedTankIds?.length ?? 0) > 1 ? fixedTankIds! : null
   const multiTanks = multi ? multi.map(id => tanks.find(t => t.id === id)).filter((t): t is TankRow => !!t) : []
-  const usable = tanks.filter(t => t.warehouse_id === warehouseId && t.unit === u && (multi ? t.id === multi[0] : !fixedTankId || t.id === fixedTankId)
+  const usable = tanks.filter(t => t.warehouse_id === warehouseId && (multi ? t.id === multi[0] : !fixedTankId || t.id === fixedTankId)
     && (!t.lots.length || !materialCode || t.lots[0].batch?.material?.material_code === materialCode))
   // chọn sẵn bồn: bồn đang chứa chính mẻ này (nạp tiếp), không thì bồn duy nhất dùng được
   const usableKey = usable.map(t => t.id).join(',')

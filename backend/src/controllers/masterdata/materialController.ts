@@ -98,6 +98,7 @@ const MATERIAL_LITE_COLS =
   'id, material_code, material_description, short_name, product_type, category, is_active,' +
   'cartons_per_pallet, pallet_per_ea, units_per_carton, base_unit, entry_unit, shelf_life_days,' +
   'no_qr_tracking, is_non_stock, is_pallet_carrier, is_semi_finished, batch_prefix,' +
+  'dich_parent_id, dich_default, dich_required, liters_per_kg, tank_hold_hours,' +
   'warehouse_pallet_overrides, supplier_shelf_life_overrides'
 
 // ─── Phân trang SERVER cho TRANG DANH MỤC Mã hàng ───────────────────────────────────────────────
@@ -179,7 +180,7 @@ export async function listMaterialsSummary(req: Request, res: Response) {
 
 export async function listMaterials(req: Request, res: Response) {
   try {
-    const { active, search, manufacturer_id, storage_category, category, view, limit, codes, ids, pallet_carrier, semi_finished } = req.query
+    const { active, search, manufacturer_id, storage_category, category, view, limit, codes, ids, pallet_carrier, semi_finished, semi_kind, dich_parent_id } = req.query
     // Từ khóa dạng SQL-injection bị WAF trước Supabase chặn (trả HTML) → từng thành 500; báo 400 rõ.
     if (search && searchLooksLikeInjection(search)) return fail(res, 400, 'INVALID_SEARCH', SEARCH_INVALID_MSG)
     // Scope Loại hàng: chỉ thấy mã hàng thuộc loại được phân quyền (mã chưa gán loại vẫn hiện)
@@ -217,6 +218,11 @@ export async function listMaterials(req: Request, res: Response) {
       if (pallet_carrier === '1') query = query.eq('is_pallet_carrier', true)
       // semi_finished=1: ô chọn "Mã bán thành phẩm" của Sản xuất (Mở mẻ · Định mức · Hạn lưu bồn) — chỉ mã đã đánh dấu BTP (C117)
       if (semi_finished === '1') query = query.eq('is_semi_finished', true)
+      // 30/11 mã dịch là mã CON của mã BTP: ô chọn "Mẻ BTP" chỉ lấy mã BTP (semi_kind=btp), "Mẻ dịch" chỉ lấy mã dịch (semi_kind=dich);
+      // dich_parent_id=<mã BTP> = các mã dịch con của một mã (khối "Mã dịch" trong form Mã hàng)
+      if (semi_kind === 'btp') query = query.is('dich_parent_id', null)
+      if (semi_kind === 'dich') query = query.not('dich_parent_id', 'is', null)
+      if (dich_parent_id) query = query.eq('dich_parent_id', String(dich_parent_id))
       if (scopeCats && pallet_carrier !== '1') query = query.or(`category.is.null,category.in.(${scopeCats.map(c => `"${c}"`).join(',')})`)
       // codes=A,B,C — tra ĐÚNG các mã đang có trên màn (luồng dán Excel / gõ tay), thay cho
       // việc nạp cả danh mục về trình duyệt chỉ để dựng map code→mã hàng.
@@ -300,6 +306,24 @@ function tankHoldHoursOf(v: unknown): { value: number | null } | { error: string
 }
 // Khai hạn lưu bồn chỉ cho mã bán thành phẩm (cùng luật cửa Cài đặt MES — `btpUseError`); gỡ (null) thì mã nào cũng được.
 const HOLD_NOT_BTP_MSG = 'Hạn lưu bồn chỉ khai cho mã bán thành phẩm — tích "Bán thành phẩm" cho mã này trước'
+// 30/11 — bốn trường MES của mã bán thành phẩm: quy đổi 1 KG = ? lít (bồn tính lít) · mã BTP cha của mã DỊCH · mã dịch mặc định · mã yêu cầu mẻ dịch.
+// Một hàm đọc cho create + update; luật cha / con (cha phải là mã BTP, không lồng hai tầng, một mặc định) do trigger DB material_dich_guard gác.
+function mesFieldsOf(body: Record<string, unknown>): { patch: Record<string, unknown> } | { error: string } {
+  const patch: Record<string, unknown> = {}
+  if (body.liters_per_kg !== undefined) {
+    if (body.liters_per_kg === null || body.liters_per_kg === '') patch.liters_per_kg = null
+    else {
+      const n = Number(body.liters_per_kg)
+      if (typeof body.liters_per_kg === 'boolean' || !Number.isFinite(n) || n <= 0 || n > 100) return { error: 'Quy đổi 1 KG ra lít phải là số lớn hơn 0 và không quá 100' }
+      patch.liters_per_kg = Math.round(n * 10000) / 10000
+    }
+  }
+  if (body.dich_parent_id !== undefined) patch.dich_parent_id = body.dich_parent_id ? String(body.dich_parent_id) : null
+  if (body.dich_default !== undefined) patch.dich_default = Boolean(body.dich_default)
+  if (body.dich_required !== undefined) patch.dich_required = Boolean(body.dich_required)
+  return { patch }
+}
+const MES_NOT_BTP_MSG = 'Quy đổi lít / mã dịch chỉ khai cho mã bán thành phẩm — tích "Bán thành phẩm" cho mã này trước'
 
 export async function createMaterial(req: Request, res: Response) {
   try {
@@ -320,6 +344,9 @@ export async function createMaterial(req: Request, res: Response) {
     const btpErr = semiFinishedFlagError({ is_semi_finished: Boolean(is_semi_finished), base_unit, is_non_stock: Boolean(is_non_stock), is_pallet_carrier: Boolean(is_pallet_carrier) })
     if (btpErr) return fail(res, 400, 'VALIDATION_ERROR', btpErr)
     if (tankHold != null && !is_semi_finished) return fail(res, 400, 'VALIDATION_ERROR', HOLD_NOT_BTP_MSG)
+    const mes = mesFieldsOf(req.body as Record<string, unknown>)
+    if ('error' in mes) return fail(res, 400, 'VALIDATION_ERROR', mes.error)
+    if (!is_semi_finished && (mes.patch.liters_per_kg != null || mes.patch.dich_parent_id || mes.patch.dich_required)) return fail(res, 400, 'VALIDATION_ERROR', MES_NOT_BTP_MSG)
     // Scope Loại hàng: không tạo mã thuộc loại ngoài phạm vi (mã chưa gán loại → cho qua)
     if (!categoryAllowed(req, category)) return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
     const catErr = await unknownCategoryError(category)
@@ -373,6 +400,7 @@ export async function createMaterial(req: Request, res: Response) {
         old_code: old_code ? String(old_code).trim() : null,
         batch_prefix: batch_prefix ? String(batch_prefix).trim().toUpperCase() : null,
         tank_hold_hours: tankHold,
+        ...mes.patch,
         image_url: image_url ?? null,
         manufacturer_id: manufacturer_id ?? null,
         notes: notes ?? null,
@@ -519,6 +547,11 @@ export async function updateMaterial(req: Request, res: Response) {
       const th = tankHoldHoursOf(tank_hold_hours)
       if ('error' in th) return fail(res, 400, 'VALIDATION_ERROR', th.error)
       patch.tank_hold_hours = th.value
+    }
+    {
+      const mes = mesFieldsOf(req.body as Record<string, unknown>)
+      if ('error' in mes) return fail(res, 400, 'VALIDATION_ERROR', mes.error)
+      Object.assign(patch, mes.patch)
     }
     if (image_url !== undefined) patch.image_url = image_url
     if (manufacturer_id !== undefined) patch.manufacturer_id = manufacturer_id || null

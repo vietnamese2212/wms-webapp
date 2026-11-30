@@ -200,7 +200,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
           ...g.batches.map(b => {
             const st = lineStats(rows, [b])
             return [g.shift, b.batch_no ?? '', b.batch_code, b.material_code, b.tank_code ?? '', b.planned_qty != null ? `${nf(Number(b.planned_qty))} ${unitCode(b.base_unit)}` : '',
-              b.filled_qty ? `${nf(Number(b.filled_qty))} ${unitCode(b.base_unit)}` : '', b.no_norm ? 'không định mức' : `${st.ok}/${st.lines}`, b.no_norm ? '' : st.short, b.no_norm ? '' : st.over, b.no_norm ? '' : st.extra, b.rm_bad, b.rm_exp, b.rm_rev,
+              b.filled_qty ? `${nf(Number(b.filled_qty))} L` : '', b.no_norm ? 'không định mức' : `${st.ok}/${st.lines}`, b.no_norm ? '' : st.short, b.no_norm ? '' : st.over, b.no_norm ? '' : st.extra, b.rm_bad, b.rm_exp, b.rm_rev,
               stageLabel(b.stage, b.step), whenBy(b.created_at, b.opened_by_name), b.rm_first_at ? `${hm(b.rm_first_at)}–${hm(b.rm_last_at)}` : '', whenBy(b.filled_at, b.filled_by_name),
               durLabel(minutesBetween(b.created_at, b.filled_at)), whenBy(b.lead_ok_at, b.lead_ok_by_name), whenBy(b.qa_ok_at, b.qa_ok_by_name), whenBy(b.label_at, b.label_by_name), whenBy(b.tank_qa_at, b.tank_qa_by_name)]
           }),
@@ -503,7 +503,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
                           <TableCell className={`${TD} font-mono`}>{b.tank_code ?? dash}</TableCell>
                           <TableCell className={TD}><StageBadge stage={b.stage} step={b.step} /></TableCell>
                           <TableCell className={NUM}>{b.planned_qty != null ? <>{nf(Number(b.planned_qty))} <span className="font-normal text-slate-400">{unitCode(b.base_unit)}</span></> : dash}</TableCell>
-                          <TableCell className={NUM}>{Number(b.filled_qty) ? <>{nf(Number(b.filled_qty))} <span className="font-normal text-slate-400">{unitCode(b.base_unit)}</span></> : dash}</TableCell>
+                          <TableCell className={NUM}>{Number(b.filled_qty) ? <>{nf(Number(b.filled_qty))} <span className="font-normal text-slate-400">L</span></> : dash}</TableCell>
                           {!hidden && <>
                           <TableCell className={NUM}>{st.lines ? `${st.ok}/${st.lines}` : dash}</TableCell>
                           <TableCell className={`${NUM} text-amber-700`}>{n0(st.short)}</TableCell>

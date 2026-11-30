@@ -1,20 +1,25 @@
-// GÓI 65 — MES: LOẠI BỒN · QUY TRÌNH BỒN THEO MÃ BTP · MẺ NHIỀU BỒN (chia đều) · PHIẾU BASE / DỊCH (29/11 — user chốt qua ảnh viết tay
-// + bảng 19 tình huống; migration 20261129_mes_tank_routes, docs/modules/production.md mục "Quy trình bồn").
-// Điều phải giữ (số trong ngoặc = dòng của bảng tình huống user duyệt):
+// GÓI 65 — MES: LOẠI BỒN · QUY TRÌNH BỒN THEO MÃ BTP · MẺ NHIỀU BỒN (chia đều) · MÃ DỊCH CON + MẺ DỊCH ĐỨNG RIÊNG · BỒN TÍNH LÍT
+// (29/11 user chốt qua ảnh viết tay + bảng 19 tình huống; 30/11 user xem màn rồi chốt lại phần dịch + lít — migration 20261129_mes_tank_routes
+// + 20261130_mes_dich_child_liters, docs/modules/production.md mục "Quy trình bồn").
+// Điều phải giữ:
 //   [1] Loại bồn là danh mục tự thêm; loại đang có bồn / đang nằm trong quy trình không ngừng dùng được
-//   [2] Sơ đồ sai (thiếu Rót · ô lẻ · vòng lặp) ⇒ 422 kèm ĐÚNG ô sai (1); bồn ghim sai loại ⇒ chặn; trùng tên ⇒ 409
-//   [3] Sơ đồ có nhánh Dịch ⇔ mã có mã dịch kèm theo (2); đúng MỘT quy trình mặc định; sửa sơ đồ đang gán làm lệch ⇒ chặn; xoá khi đang gán ⇒ chặn
-//   [4] Mở mẻ: quy trình mặc định tự chọn (5) · mã có dịch ⇒ 2 phiếu cùng số mẻ, mã lô Dịch = mã lô Base + "-D" (6) · bồn đúng chặng đầu của nhánh,
-//       một bồn không nhận cả Base lẫn Dịch (7) · chia đều, bồn thiếu chỗ ⇒ chặn (8) · mã lô = mã bồn Base ĐẦU TIÊN · mã chưa khai quy trình chạy như cũ (4)
-//   [5] Đổi bồn khi chưa nạp ⇒ mã lô cả hai phiếu đổi theo (9) · mẻ giữ bản sơ đồ lúc mở (3)
-//   [6] Tem theo phiếu: quét ở bất kỳ bồn nào phiếu khai; bồn của phiếu kia ⇒ sai bồn (11)
-//   [7] Nạp: một số tổng chia đều, phần lẻ dồn bồn đầu (12); đã nạp ⇒ không đổi bồn (9)
-//   [8] Chuyển chặng: chặng cần QA mà lô chưa đạt ⇒ chặn; QA theo TỪNG bồn (18) · bỏ chặng ⇒ chặn (15) · đường có máy ⇒ bắt khai máy (14) ·
-//       ngoài quy trình: thiếu lý do 422, có lý do thì ghi vết (15)
-//   [9] Hoà chung: lô Dịch vào bồn hoà chung mang mã BTP, bồn vẫn một mã; mã khác ⇒ chặn (16); rút khi mới có một nhánh ⇒ CẢNH BÁO, vẫn rút (user chọn)
-//   [10] Máy rót chỉ rút ở chặng cuối: bồn trộn / đệm / Asep nhánh không hiện ở Sổ đóng gói, hàm rút chặn (17)
-//   [11] Truy xuất: tra phiếu nào cũng ra cả mẻ (Base + Dịch) kèm đường đi qua bồn + máy (19)
-//   [12] Huỷ: phiếu Base còn phiếu Dịch mở ⇒ huỷ phiếu Dịch trước
+//   [2] Sơ đồ sai (thiếu Rót · ô lẻ · vòng lặp) ⇒ 422 kèm ĐÚNG ô sai; bồn ghim sai loại ⇒ chặn; trùng tên ⇒ chặn
+//   [3] MÃ DỊCH là mã CON của mã BTP, tạo qua cửa Mã hàng: nhiều mã dịch / mã BTP, đúng MỘT mặc định; không lồng hai tầng; mã dịch không khai
+//       quy trình riêng; ô chọn "Mẻ BTP" / "Mẻ dịch" không lẫn nhau; đúng MỘT quy trình mặc định; xoá quy trình đang gán ⇒ chặn
+//   [4] Mở mẻ: mã YÊU CẦU mẻ dịch vẫn mở riêng mẻ BTP được (mẻ mang cờ để nhắc, QA tắt / bật) · mẻ dịch ĐỨNG RIÊNG — số mẻ + mã lô riêng (thêm "-D"),
+//       mở từ mẻ BTP (gắn, mỗi mẻ BTP một mẻ dịch) hoặc mở rời · mã BTP có hơn một mã dịch ⇒ mở kèm phải CHỌN mã · bồn đúng chặng đầu của nhánh,
+//       một bồn không nhận cả hai mẻ · chia đều, bồn thiếu chỗ ⇒ chặn · mã lô = mã bồn ĐẦU TIÊN · mã chưa khai quy trình chạy như cũ
+//   [5] Đổi bồn / chu kỳ khi chưa nạp: mẻ nào đổi mã lô mẻ đó (mẻ dịch không còn đi theo mẻ BTP) · mẻ giữ bản sơ đồ lúc mở
+//   [6] Tem theo mẻ: quét ở bất kỳ bồn nào mẻ khai; bồn của mẻ kia ⇒ sai bồn
+//   [7] Nạp: một số tổng chia đều, phần lẻ dồn bồn đầu; đã nạp ⇒ không đổi bồn
+//   [8] Chuyển chặng: chặng cần QA mà lô chưa đạt ⇒ chặn; QA theo TỪNG bồn · bỏ chặng ⇒ chặn · đường có máy ⇒ bắt khai máy ·
+//       ngoài quy trình: thiếu lý do 422, có lý do thì ghi vết
+//   [9] Hoà chung: lô của mẻ dịch vào bồn hoà chung mang mã BTP CHA, bồn vẫn một mã; mã khác ⇒ chặn; rút khi mới có một nhánh ⇒ CẢNH BÁO, vẫn rút
+//   [10] Máy rót chỉ rút ở chặng cuối: bồn trộn / đệm / Asep nhánh không hiện ở Sổ đóng gói, hàm rút chặn
+//   [11] Truy xuất: tra mẻ nào cũng ra cả mẻ BTP + mẻ dịch đang gắn, kèm đường đi qua bồn + máy
+//   [12] Huỷ mẻ BTP: mẻ dịch đang gắn được GỠ ra đứng riêng (không còn bắt huỷ mẻ dịch trước)
+//   [13] BỒN TÍNH LÍT: bồn chỉ có đơn vị L; mã tính KG phải có "1 KG = ? L" (của mã, sửa được trên mẻ tới khi nạp); giữ chỗ / kiểm sức chứa theo lít;
+//        hạn lưu của MẺ tính từ lúc nạp
 // Fixture QA65: kho cha QA65_PARENT + kho phụ QA65_CB · mã QA65* · bồn QA65-* · quy trình tên "QA65 …" — dọn bằng PostgREST.
 import { login, api, restAll, restWrite, restRpc, check, finish } from './lib.mjs'
 
@@ -23,7 +28,7 @@ await login()
 const todayVN = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const ts = () => new Date().toISOString()
 const WP = 'QA65_PARENT', WC = 'QA65_CB'
-const M_BTP = 'QA65_BTP', M_DICH = 'QA65_DICH', M_PLAIN = 'QA65_PLAIN', M_OLD = 'QA65_OLD', M_RM = 'QA65_RM'
+const M_BTP = 'QA65_BTP', M_PLAIN = 'QA65_PLAIN', M_OLD = 'QA65_OLD', M_RM = 'QA65_RM', M_L = 'QA65_L'
 const num = (v) => Number(v ?? 0)
 const code = (r) => r.j?.error?.code
 const msg = (r) => String(r.j?.error?.message ?? '').slice(0, 160)
@@ -36,17 +41,22 @@ async function cleanup() {
   if (batches.length) {
     for (const t of ['batch_consumption', 'batch_pour_scan', 'batch_process_log', 'batch_requirement', 'production_batch_tank']) await restWrite(t, 'DELETE', `batch_id=in.(${bIn})`)
     const kids = batches.filter(b => b.parent_batch_id)
-    if (kids.length) await restWrite('production_batch', 'DELETE', `id=in.(${kids.map(b => b.id).join(',')})`)   // phiếu Dịch trước (trỏ về phiếu Base)
+    if (kids.length) await restWrite('production_batch', 'DELETE', `id=in.(${kids.map(b => b.id).join(',')})`)   // mẻ dịch đang gắn trước (trỏ về mẻ BTP)
     await restWrite('production_batch', 'DELETE', `warehouse_id=eq.${WC}`)
   }
-  const mats = [M_BTP, M_DICH, M_PLAIN, M_OLD, M_RM].join(',')
-  await restWrite('production_material_route', 'DELETE', `material_id=in.(${mats})`)
+  // mã QA65*: kể cả mã dịch tạo qua API (id do server sinh) — mã con xoá trước mã cha
+  const mats = (await restAll('Material', 'select=id,dich_parent_id&material_code=like.QA65*'))
+  const mIn = mats.map(m => m.id).join(',')
+  if (mats.length) await restWrite('production_material_route', 'DELETE', `material_id=in.(${mIn})`)
   await restWrite('production_route', 'DELETE', 'name=like.QA65*')
   if (tanks.length) await restWrite('production_tank', 'DELETE', `id=in.(${tIn})`)
   await restWrite('production_tank_type', 'DELETE', 'code=like.QA65*')
-  await restWrite('Material', 'PATCH', `id=in.(${mats})`, { companion_material_id: null, updated_at: ts() })
-  await restWrite('production_recipe', 'DELETE', `material_id=in.(${mats})`)
-  await restWrite('Material', 'DELETE', `id=in.(${mats})`)
+  if (mats.length) {
+    await restWrite('production_recipe', 'DELETE', `material_id=in.(${mIn})`)
+    const kids = mats.filter(m => m.dich_parent_id)
+    if (kids.length) await restWrite('Material', 'DELETE', `id=in.(${kids.map(m => m.id).join(',')})`)
+    await restWrite('Material', 'DELETE', 'material_code=like.QA65*')
+  }
   await restWrite('Warehouse', 'DELETE', `id=eq.${WC}`)
   await restWrite('Warehouse', 'DELETE', `id=eq.${WP}`)
 }
@@ -55,10 +65,11 @@ await cleanup()
 try {
   await restWrite('Warehouse', 'POST', null, { id: WP, code: 'QA65PARENT', name: 'QA65 — nhà máy (bộ kiểm tự dùng)', warehouse_type: 'CENTRAL', inventory_mode: 'QR', nmsx_code: 'Z', updated_at: ts() })
   await restWrite('Warehouse', 'POST', null, { id: WC, code: 'QA65CB', name: 'QA65 — kho chế biến', warehouse_type: 'CENTRAL', inventory_mode: 'QR', parent_warehouse_id: WP, updated_at: ts() })
-  const MAT = (id, c, desc, btp) => ({ id, material_code: c, material_description: desc, short_name: desc, base_unit: 'KG', is_semi_finished: btp, updated_at: ts() })
+  // mã BTP tính KG, quy đổi 1 KG = 1 L (số trong gói giữ nguyên); QA65LIT cố ý CHƯA khai quy đổi (mục [13]); mã dịch tạo qua API ở mục [3]
+  const MAT = (id, c, desc, btp, ratio = null) => ({ id, material_code: c, material_description: desc, short_name: desc, base_unit: 'KG', is_semi_finished: btp, liters_per_kg: ratio, updated_at: ts() })
   await restWrite('Material', 'POST', null, [
-    MAT(M_BTP, 'QA65BTP', 'QA65 SP thạch (base)', true), MAT(M_DICH, 'QA65DICH', 'QA65 dịch thạch', true),
-    MAT(M_PLAIN, 'QA65PLAIN', 'QA65 sữa tươi', true), MAT(M_OLD, 'QA65OLD', 'QA65 mã chưa khai quy trình', true), MAT(M_RM, 'QA65RM', 'QA65 NVL', false),
+    MAT(M_BTP, 'QA65BTP', 'QA65 SP thạch (base)', true, 1), MAT(M_PLAIN, 'QA65PLAIN', 'QA65 sữa tươi', true, 1), MAT(M_OLD, 'QA65OLD', 'QA65 mã chưa khai quy trình', true, 1),
+    MAT(M_L, 'QA65LIT', 'QA65 mã chưa khai quy đổi lít', true), MAT(M_RM, 'QA65RM', 'QA65 NVL', false),
   ])
 
   // ── [1] LOẠI BỒN ──
@@ -69,15 +80,18 @@ try {
   const ty1dup = await api('/wms/production/tank-types', 'POST', { name: 'qa65 Thử Nghiệm' })
   check('[1c] trùng loại bồn ⇒ 409', ty1dup.s === 409, `${ty1dup.s} ${code(ty1dup)}`)
 
-  const TANK = async (c, type, capacity = 1000) => (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: c, capacity, unit: 'KG', ...(type ? { tank_type: type } : {}) })).j?.data
+  const TANK = async (c, type, capacity = 1000) => (await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: c, capacity, ...(type ? { tank_type: type } : {}) })).j?.data
   const [TR1, TR2, TR3, TR4, DE1, DE2, AS1, AS2, ASM, X1, TX] = [
     await TANK('QA65-TR1', 'TRON'), await TANK('QA65-TR2', 'TRON'), await TANK('QA65-TR3', 'TRON'), await TANK('QA65-TR4', 'TRON'),
     await TANK('QA65-DE1', 'DEM', 3000), await TANK('QA65-DE2', 'DEM', 3000),
     await TANK('QA65-AS1', 'ASEP', 5000), await TANK('QA65-AS2', 'ASEP', 5000), await TANK('QA65-ASM', 'ASEP', 5000),
-    await TANK('QA65-X1', null, 2000), await TANK('QA65-TX', 'QA65_THU_NGHIEM'),
+    await TANK('QA65-X1', 'LENMEN', 2000), await TANK('QA65-TX', 'QA65_THU_NGHIEM'),
   ]
-  check('[1d] bồn khai loại lúc tạo', TR1?.tank_type === 'TRON' && X1?.tank_type == null && TX?.tank_type === 'QA65_THU_NGHIEM', `${TR1?.tank_type} / ${X1?.tank_type} / ${TX?.tank_type}`)
-  const tyBad = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA65-BAD', capacity: 10, unit: 'KG', tank_type: 'KHONGCO' })
+  const tNoType = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA65-NOTYPE', capacity: 10 })
+  const tClear = await api(`/wms/production/tanks/${TR1.id}`, 'PATCH', { tank_type: null })
+  check('[1d] loại bồn BẮT BUỘC khi khai bồn: thiếu loại ⇒ 422; bồn đã có loại không bỏ trống được', TR1?.tank_type === 'TRON' && TX?.tank_type === 'QA65_THU_NGHIEM' && tNoType.s === 422 && code(tNoType) === 'TANK_TYPE' && tClear.s === 422,
+    `${TR1?.tank_type} / ${TX?.tank_type} / ${tNoType.s} ${code(tNoType)} / ${tClear.s}`)
+  const tyBad = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA65-BAD', capacity: 10, tank_type: 'KHONGCO' })
   check('[1e] loại bồn không có trong danh mục ⇒ 422', tyBad.s === 422, `${tyBad.s} ${code(tyBad)}`)
   const tyOff = await api('/wms/production/tank-types/QA65_THU_NGHIEM', 'PATCH', { is_active: false })
   check('[1f] loại đang có bồn ⇒ không ngừng dùng được', tyOff.s === 409 && code(tyOff) === 'TANK_TYPE_IN_USE', `${tyOff.s} ${msg(tyOff)}`)
@@ -119,50 +133,109 @@ try {
   const tyUsed = await api('/wms/production/tank-types/ASEP', 'PATCH', { is_active: false })
   check('[2g] loại bồn đang nằm trong quy trình ⇒ không ngừng dùng được', tyUsed.s === 409, `${tyUsed.s} ${msg(tyUsed)}`)
 
-  // ── [3] MÃ BTP ⇄ QUY TRÌNH + MÃ DỊCH ──
-  const a1 = await api(`/wms/production/btp-routes/${M_PLAIN}`, 'PUT', { companion_material_id: null, routes: [{ route_id: R_DICH.id, is_default: true }] })
-  check('[3a] sơ đồ có nhánh Dịch gán cho mã KHÔNG có mã dịch ⇒ 422', a1.s === 422 && code(a1) === 'MES_ROUTE_MISMATCH', `${a1.s} ${msg(a1)}`)
-  const a2 = await api(`/wms/production/btp-routes/${M_BTP}`, 'PUT', { companion_material_id: M_DICH, routes: [{ route_id: R_UHT.id, is_default: true }] })
-  check('[3b] sơ đồ một nhánh gán cho mã CÓ mã dịch ⇒ 422', a2.s === 422 && code(a2) === 'MES_ROUTE_MISMATCH', `${a2.s} ${msg(a2)}`)
-  const a3 = await api(`/wms/production/btp-routes/${M_BTP}`, 'PUT', { companion_material_id: M_DICH, routes: [{ route_id: R_DICH.id, is_default: false }] })
-  check('[3c] không có quy trình mặc định ⇒ 422', a3.s === 422 && code(a3) === 'MES_DEFAULT', `${a3.s} ${code(a3)}`)
-  const a4 = await api(`/wms/production/btp-routes/${M_BTP}`, 'PUT', { companion_material_id: M_BTP, routes: [] })
-  const a5 = await api(`/wms/production/btp-routes/${M_BTP}`, 'PUT', { companion_material_id: M_RM, routes: [] })
-  check('[3d] mã dịch là chính nó / mã không phải BTP ⇒ 422', a4.s === 422 && a5.s === 422, `${a4.s} ${code(a4)} / ${a5.s} ${code(a5)}`)
-  const a6 = await api(`/wms/production/btp-routes/${M_BTP}`, 'PUT', { companion_material_id: M_DICH, routes: [{ route_id: R_DICH.id, is_default: true }] })
+// ── [3] MÃ DỊCH = MÃ CON CỦA MÃ BTP (cửa Mã hàng) · QUY TRÌNH THEO MÃ ──
+  const mk = (c, desc, extra) => api('/masterdata/materials', 'POST', { material_code: c, material_description: desc, base_unit: 'KG', is_semi_finished: true, liters_per_kg: 1, ...extra })
+  const okS = (r) => r.s === 200 || r.s === 201, bad4 = (r) => r.s >= 400 && r.s < 500
+  const d1c = await mk('QA65DICH', 'QA65 dịch thạch', { dich_parent_id: M_BTP })
+  const d2c = await mk('QA65DICH2', 'QA65 dịch nha đam', { dich_parent_id: M_BTP })
+  const M_DICH = d1c.j?.data?.id, M_DICH2 = d2c.j?.data?.id
+  check('[3a] tạo mã dịch NGAY TRONG mã BTP qua cửa Mã hàng: mã đầu tiên tự là mặc định, mã sau thì không', okS(d1c) && d1c.j?.data?.dich_parent_id === M_BTP && d1c.j?.data?.dich_default === true
+    && okS(d2c) && d2c.j?.data?.dich_default === false, `${d1c.s} ${msg(d1c)} / ${d2c.s} ${msg(d2c)}`)
+  const sd = await api(`/masterdata/materials/${M_DICH2}`, 'PUT', { dich_default: true })
+  const afterSd = await restAll('Material', `select=id,dich_default&dich_parent_id=eq.${M_BTP}`)
+  check('[3b] đặt mặc định mới ⇒ mã đang mặc định nhường (luôn đúng MỘT mặc định)', sd.s === 200 && afterSd.filter(x => x.dich_default).length === 1 && afterSd.find(x => x.dich_default)?.id === M_DICH2,
+    `${sd.s} ${msg(sd)} ${JSON.stringify(afterSd.map(x => x.dich_default))}`)
+  await api(`/masterdata/materials/${M_DICH}`, 'PUT', { dich_default: true })
+  const n1 = await mk('QA65DICH3', 'QA65 dịch của dịch', { dich_parent_id: M_DICH })
+  const n2 = await mk('QA65DICH4', 'QA65 dịch của NVL', { dich_parent_id: M_RM })
+  const n3 = await api(`/masterdata/materials/${M_DICH}`, 'PUT', { is_semi_finished: false })
+  const n4 = await api(`/masterdata/materials/${M_BTP}`, 'PUT', { is_semi_finished: false })
+  const n5 = await api(`/masterdata/materials/${M_BTP}`, 'PUT', { dich_parent_id: M_PLAIN })
+  check('[3c] luật cha / con: không lồng hai tầng · cha phải là mã BTP · mã dịch giữ cờ BTP · mã còn mã dịch con không bỏ cờ, không thành mã dịch', [n1, n2, n3, n4, n5].every(bad4)
+    && (await restAll('Material', 'select=id&material_code=in.(QA65DICH3,QA65DICH4)')).length === 0, [n1, n2, n3, n4, n5].map(r => `${r.s} ${msg(r).slice(0, 50)}`).join(' | '))
+  const pick = async (q) => ((await api(`/masterdata/materials?view=lite&semi_finished=1&limit=50&${q}`)).j?.data ?? []).map(m => m.material_code).filter(c => c.startsWith('QA65')).sort().join()
+  const l1 = await pick('semi_kind=btp&search=QA65'), l2 = await pick('semi_kind=dich&search=QA65'), l3 = await pick(`dich_parent_id=${M_BTP}`)
+  check('[3d] ô chọn: "Mẻ BTP" không lẫn mã dịch · "Mẻ dịch" chỉ mã dịch · mã dịch con của một mã BTP', l1 === 'QA65BTP,QA65LIT,QA65OLD,QA65PLAIN' && l2 === 'QA65DICH,QA65DICH2' && l3 === 'QA65DICH,QA65DICH2', `${l1} | ${l2} | ${l3}`)
+  const a3 = await api(`/wms/production/btp-routes/${M_BTP}`, 'PUT', { routes: [{ route_id: R_DICH.id, is_default: false }] })
+  check('[3e] không có quy trình mặc định ⇒ 422', a3.s === 422 && code(a3) === 'MES_DEFAULT', `${a3.s} ${code(a3)}`)
+  const a5 = await api(`/wms/production/btp-routes/${M_DICH}`, 'PUT', { routes: [{ route_id: R_DICH.id, is_default: true }] })
+  check('[3f] mã dịch không khai quy trình riêng (đi theo nhánh Dịch của mã cha) ⇒ 422', a5.s === 422 && code(a5) === 'MES_KIND', `${a5.s} ${msg(a5)}`)
+  const a6 = await api(`/wms/production/btp-routes/${M_BTP}`, 'PUT', { routes: [{ route_id: R_DICH.id, is_default: true }, { route_id: R_UHT.id, is_default: false }] })
   const a7 = await api(`/wms/production/btp-routes/${M_PLAIN}`, 'PUT', { routes: [{ route_id: R_UHT.id, is_default: true }] })
-  check('[3e] gán đúng: mã có dịch ⇄ sơ đồ Base + Dịch · mã thường ⇄ sơ đồ một nhánh', a6.s === 200 && a7.s === 200, `${a6.s} ${msg(a6)} / ${a7.s} ${msg(a7)}`)
-  const g1 = await api(`/wms/production/btp-routes/${M_BTP}`)
-  check('[3f] form mở mẻ đọc được quy trình của mã: mặc định · ô đầu từng nhánh · mã dịch', g1.s === 200 && g1.j?.data?.companion?.material_code === 'QA65DICH'
-    && g1.j?.data?.routes?.[0]?.is_default === true && g1.j?.data?.routes?.[0]?.starts?.DICH?.[0]?.type === 'TRON', JSON.stringify(g1.j?.data?.routes?.[0]?.starts ?? msg(g1)).slice(0, 140))
-  const e1 = await api(`/wms/production/routes/${R_UHT.id}`, 'PUT', { name: 'QA65 UHT', graph: G_DICH })
-  check('[3g] sửa sơ đồ đang gán thành có nhánh Dịch (mã đang gán không có dịch) ⇒ chặn', e1.s === 409 && code(e1) === 'MES_ROUTE_IN_USE', `${e1.s} ${msg(e1)}`)
+  check('[3g] gán quy trình: mã có mã dịch nhận sơ đồ có nhánh Dịch (mặc định) và cả sơ đồ một nhánh; mã thường ⇄ sơ đồ một nhánh', a6.s === 200 && a7.s === 200, `${a6.s} ${msg(a6)} / ${a7.s} ${msg(a7)}`)
+  const rq = await api(`/masterdata/materials/${M_BTP}`, 'PUT', { dich_required: true })
+  const g1 = await api(`/wms/production/btp-routes/${M_BTP}`), g2 = await api(`/wms/production/btp-routes/${M_DICH}`)
+  check('[3h] form mở mẻ — mã BTP: quy trình (mặc định trước) + 2 mã dịch (một mặc định) + cờ "yêu cầu mẻ dịch" + quy đổi lít', rq.s === 200 && g1.s === 200 && g1.j?.data?.kind === 'BTP'
+    && g1.j?.data?.dich_codes?.length === 2 && g1.j?.data?.dich_codes?.find(d => d.is_default)?.material_code === 'QA65DICH' && g1.j?.data?.dich_required === true
+    && num(g1.j?.data?.liters_per_kg) === 1 && g1.j?.data?.routes?.length === 2 && g1.j?.data?.routes?.[0]?.is_default === true && g1.j?.data?.routes?.[0]?.starts?.DICH?.[0]?.type === 'TRON',
+    JSON.stringify({ k: g1.j?.data?.kind, d: g1.j?.data?.dich_codes?.map(d => [d.material_code, d.is_default]), rq: g1.j?.data?.dich_required, r: g1.j?.data?.routes?.length }).slice(0, 200))
+  check('[3i] form mở mẻ — mã dịch: mã BTP cha + CHỈ quy trình có nhánh Dịch của mã cha', g2.s === 200 && g2.j?.data?.kind === 'DICH' && g2.j?.data?.parent?.material_code === 'QA65BTP'
+    && g2.j?.data?.routes?.length === 1 && g2.j?.data?.routes?.[0]?.has_dich === true, JSON.stringify({ k: g2.j?.data?.kind, p: g2.j?.data?.parent?.material_code, r: g2.j?.data?.routes?.map(r => r.name) }))
   const d1 = await api(`/wms/production/routes/${R_UHT.id}`, 'DELETE')
-  check('[3h] xoá quy trình đang gán cho mã ⇒ chặn', d1.s === 409, `${d1.s} ${code(d1)}`)
+  check('[3j] xoá quy trình đang gán cho mã ⇒ chặn', d1.s === 409, `${d1.s} ${code(d1)}`)
   const lst = await api('/wms/production/btp-routes')
-  const rowBtp = (lst.j?.data ?? []).find(m => m.material_id === M_BTP), rowDich = (lst.j?.data ?? []).find(m => m.material_id === M_DICH)
-  check('[3i] bảng "quy trình theo mã": mã BTP thấy mã dịch, mã dịch thấy nó đang kèm mã nào', rowBtp?.companion?.id === M_DICH && rowBtp?.routes?.length === 1 && (rowDich?.companion_of ?? []).includes('QA65BTP'),
-    JSON.stringify({ c: rowBtp?.companion?.material_code, of: rowDich?.companion_of }))
+  const rowBtp = (lst.j?.data ?? []).find(m => m.material_id === M_BTP)
+  check('[3k] bảng "quy trình theo mã": mỗi mã BTP một dòng kèm các mã dịch con; mã dịch không thành dòng riêng', rowBtp?.dich_codes?.length === 2 && rowBtp?.routes?.length === 2
+    && !(lst.j?.data ?? []).some(m => m.material_id === M_DICH), JSON.stringify({ d: rowBtp?.dich_codes?.map(d => d.material_code), r: rowBtp?.routes?.length }))
 
-  // ── [4] MỞ MẺ ──
+  
+// ── [4] MỞ MẺ ──
   const NEW = (o) => ({ warehouse_id: WC, prod_date: todayVN, cycle: 'Q5', shift: 'Ca 1', ...o })
-  const b0 = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR2.id], planned_qty: 600 }))
-  check('[4a] mã có dịch mà không khai phiếu Dịch ⇒ 422', b0.s === 422 && code(b0) === 'MES_DICH', `${b0.s} ${msg(b0)}`)
-  const bWrong = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [DE1.id], planned_qty: 600, dich: { tank_ids: [TR3.id], planned_qty: 200 } }))
-  check('[4b] bồn Đệm khai cho chặng đầu (Trộn) ⇒ 422', bWrong.s === 422 && code(bWrong) === 'MES_ROUTE_TANK', `${bWrong.s} ${msg(bWrong)}`)
-  const bSame = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR2.id], planned_qty: 600, dich: { tank_ids: [TR1.id], planned_qty: 200 } }))
-  check('[4c] một bồn khai cho cả Base lẫn Dịch ⇒ chặn, không tạo phiếu nào', bSame.s === 409 && code(bSame) === 'MES_MIX_MATERIAL'
-    && (await restAll('production_batch', `select=id&warehouse_id=eq.${WC}`)).length === 0, `${bSame.s} ${msg(bSame)}`)
-  const bBig = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR2.id], planned_qty: 2500, dich: { tank_ids: [TR3.id], planned_qty: 200 } }))
-  check('[4d] chia đều 2.500 / 2 bồn = 1.250 > sức chứa 1.000 ⇒ chặn, nêu tên bồn', bBig.s === 409 && code(bBig) === 'MES_OVER_CAPACITY' && /QA65-TR/.test(msg(bBig)), `${bBig.s} ${msg(bBig)}`)
-  const bDup = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR1.id], planned_qty: 600, dich: { tank_ids: [TR3.id], planned_qty: 200 } }))
-  check('[4e] một bồn chọn hai lần ⇒ chặn', bDup.s === 409 || bDup.s === 422, `${bDup.s} ${code(bDup)}`)
-  const b1 = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR2.id], planned_qty: 600, dich: { tank_ids: [TR3.id], planned_qty: 200 } }))
+  const stop = (id) => api(`/wms/production/batches/${id}/cancel`, 'POST', { lines: [] })
+  // mã YÊU CẦU mẻ dịch (chu kỳ Q4 — các mẻ thử này huỷ ngay, không đụng dãy số của Q5)
+  const r0 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', material_id: M_BTP, tank_ids: [TR1.id], planned_qty: 100 }))
+  const R0 = r0.j?.data
+  check('[4a] mã yêu cầu mẻ dịch: mở riêng mẻ BTP vẫn được (mở mẻ dịch sau) — mẻ mang cờ "cần mẻ dịch" để trang mẻ nhắc', r0.s === 201 && R0?.dich_required === true && R0?.dich_id == null && R0?.part === 'BASE',
+    `${r0.s} ${msg(r0)} cần dịch=${R0?.dich_required}`)
+  const k0 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', part: 'DICH', material_id: M_DICH, parent_batch_id: R0.id, tank_ids: [TR3.id], planned_qty: 50 }))
+  const K0 = k0.j?.data
+  check('[4b] mở mẻ dịch TỪ mẻ BTP: số mẻ + mã lô RIÊNG (thêm "-D"), gắn mẻ BTP, đi theo quy trình mẻ BTP đã giữ', k0.s === 201 && K0?.part === 'DICH' && K0?.parent_batch_id === R0.id
+    && K0?.batch_code === 'ZQ40001QA65-TR3-D' && K0?.batch_no === 1 && K0?.route_id === R_DICH.id, `${k0.s} ${K0?.batch_code ?? msg(k0)}`)
+  const k1 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', part: 'DICH', material_id: M_DICH2, parent_batch_id: R0.id, tank_ids: [TR4.id], planned_qty: 30 }))
+  check('[4c] một mẻ BTP chỉ gắn MỘT mẻ dịch đang mở', k1.s === 409 && code(k1) === 'MES_HAS_DICH', `${k1.s} ${msg(k1)}`)
+  const kb1 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', part: 'DICH', material_id: M_PLAIN, tank_ids: [TR4.id], planned_qty: 30 }))
+  const kb2 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', material_id: M_DICH2, tank_ids: [TR4.id], planned_qty: 30 }))
+  check('[4d] chọn sai loại mẻ: "Mẻ dịch" với mã BTP · "Mẻ BTP" với mã dịch ⇒ 422', kb1.s === 422 && code(kb1) === 'MES_KIND' && kb2.s === 422 && code(kb2) === 'MES_KIND', `${kb1.s} ${code(kb1)} / ${kb2.s} ${code(kb2)}`)
+  const k2 = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', part: 'DICH', material_id: M_DICH2, tank_ids: [TR4.id], planned_qty: 30 }))
+  const K2 = k2.j?.data
+  check('[4e] mẻ dịch mở RỜI (không gắn mẻ BTP): theo quy trình có nhánh Dịch của mã cha, số mẻ kế tiếp của dãy mẻ dịch', k2.s === 201 && K2?.parent_batch_id == null && K2?.route_id === R_DICH.id
+    && K2?.batch_code === 'ZQ40002QA65-TR4-D', `${k2.s} ${K2?.batch_code ?? msg(k2)}`)
+  const dt0 = await api(`/wms/production/batches/${R0.id}`), dt1 = await api(`/wms/production/batches/${K0?.id}`)
+  const dps = await api(`/wms/production/batches/dich-parents?warehouse_id=${WC}&material_id=${M_DICH}`)
+  check('[4f] trang mẻ nối hai chiều: mẻ BTP thấy mẻ dịch + các mã dịch của mã; mẻ dịch thấy mã BTP cha + mẻ BTP; mẻ BTP đã có dịch không còn trong ô "Thuộc mẻ BTP"',
+    dt0.j?.data?.siblings?.[0]?.id === K0?.id && dt0.j?.data?.dich_codes?.length === 2 && dt1.j?.data?.btp?.material_code === 'QA65BTP' && dt1.j?.data?.siblings?.[0]?.id === R0.id
+    && dps.s === 200 && !(dps.j?.data ?? []).some(x => x.id === R0.id), `${dt0.j?.data?.siblings?.length} · ${dt1.j?.data?.btp?.material_code} · ${dps.s} ${(dps.j?.data ?? []).length}`)
+  const rqOff = await api(`/wms/production/batches/${R0.id}/dich-required`, 'POST', { required: false })
+  const rqOn = await api(`/wms/production/batches/${R0.id}/dich-required`, 'POST', { required: true })
+  check('[4g0] QA tắt "mẻ này cần mẻ dịch", bật lại được khi tắt nhầm', rqOff.s === 200 && rqOff.j?.data?.dich_required === false && rqOn.s === 200 && rqOn.j?.data?.dich_required === true, `${rqOff.s} ${msg(rqOff)} / ${rqOn.s}`)
+  const rNo = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q4', material_id: M_BTP, tank_ids: [TR2.id], planned_qty: 100, dich_required: false }))
+  check('[4g1] tắt yêu cầu ngay lúc mở mẻ ⇒ mẻ không mang cờ', rNo.s === 201 && rNo.j?.data?.dich_required === false, `${rNo.s} ${msg(rNo)}`)
+  const cR0 = await stop(R0.id)
+  const K0b = (await restAll('production_batch', `select=status,parent_batch_id&id=eq.${K0?.id}`))[0]
+  check('[12a] huỷ mẻ BTP không còn bắt huỷ mẻ dịch trước: mẻ dịch được GỠ ra đứng riêng, vẫn mở', cR0.s === 200 && K0b?.status === 'OPEN' && K0b?.parent_batch_id === null, `${cR0.s} ${msg(cR0)} ${JSON.stringify(K0b)}`)
+  await stop(K0.id); await stop(K2.id); await stop(rNo.j?.data?.id)
+
+  const DI = (o) => ({ material_id: M_DICH, ...o })
+  const bPick = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR2.id], planned_qty: 600, dich: { tank_ids: [TR3.id], planned_qty: 200 } }))
+  check('[4h0] mã BTP có HƠN MỘT mã dịch: mở kèm mẻ dịch mà không chọn mã ⇒ 422', bPick.s === 422 && code(bPick) === 'MES_DICH', `${bPick.s} ${msg(bPick)}`)
+  const bNoBr = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, route_id: R_UHT.id, tank_ids: [TR1.id], planned_qty: 100, dich: DI({ tank_ids: [TR3.id], planned_qty: 50 }) }))
+  check('[4h1] mẻ BTP chọn quy trình KHÔNG có nhánh Dịch mà mở kèm mẻ dịch ⇒ 422, không tạo mẻ nào', bNoBr.s === 422 && code(bNoBr) === 'MES_ROUTE_MISMATCH', `${bNoBr.s} ${msg(bNoBr)}`)
+  const bWrong = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [DE1.id], planned_qty: 600, dich: DI({ tank_ids: [TR3.id], planned_qty: 200 }) }))
+  check('[4h2] bồn Đệm khai cho chặng đầu (Trộn) ⇒ 422', bWrong.s === 422 && code(bWrong) === 'MES_ROUTE_TANK', `${bWrong.s} ${msg(bWrong)}`)
+  const bSame = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR2.id], planned_qty: 600, dich: DI({ tank_ids: [TR1.id], planned_qty: 200 }) }))
+  check('[4h3] một bồn khai cho cả mẻ BTP lẫn mẻ dịch ⇒ chặn, không tạo mẻ nào', bSame.s === 409 && code(bSame) === 'MES_MIX_MATERIAL'
+    && (await restAll('production_batch', `select=id&warehouse_id=eq.${WC}&status=eq.OPEN`)).length === 0, `${bSame.s} ${msg(bSame)}`)
+  const bBig = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR2.id], planned_qty: 2500, dich: DI({ tank_ids: [TR3.id], planned_qty: 200 }) }))
+  check('[4h4] chia đều 2.500 / 2 bồn = 1.250 L > sức chứa 1.000 L ⇒ chặn, nêu tên bồn', bBig.s === 409 && code(bBig) === 'MES_OVER_CAPACITY' && /QA65-TR/.test(msg(bBig)), `${bBig.s} ${msg(bBig)}`)
+  const bDup = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR1.id], planned_qty: 600, dich: DI({ tank_ids: [TR3.id], planned_qty: 200 }) }))
+  check('[4h5] một bồn chọn hai lần ⇒ chặn', bDup.s === 409 || bDup.s === 422, `${bDup.s} ${code(bDup)}`)
+  const b1 = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id, TR2.id], planned_qty: 600, dich: DI({ tank_ids: [TR3.id], planned_qty: 200 }) }))
   const B = b1.j?.data
   const D = B?.dich_id ? (await restAll('production_batch', `select=*&id=eq.${B.dich_id}`))[0] : null
-  check('[4f] mẻ có dịch ⇒ HAI phiếu cùng chu kỳ + số mẻ; mã lô = bồn Base ĐẦU TIÊN, phiếu Dịch = mã lô Base + "-D"', b1.s === 201 && B?.batch_code === 'ZQ50001QA65-TR1'
-    && D?.batch_code === 'ZQ50001QA65-TR1-D' && D?.part === 'DICH' && D?.material_id === M_DICH && D?.batch_no === B?.batch_no && D?.parent_batch_id === B?.id,
+  check('[4i0] mở KÈM mẻ dịch ⇒ HAI mẻ trong một giao dịch: mã lô mẻ BTP = bồn ĐẦU TIÊN; mẻ dịch số mẻ + mã lô riêng (bồn dịch, thêm "-D"), gắn vào mẻ BTP', b1.s === 201 && B?.batch_code === 'ZQ50001QA65-TR1'
+    && D?.batch_code === 'ZQ50001QA65-TR3-D' && B?.dich_code === 'ZQ50001QA65-TR3-D' && D?.part === 'DICH' && D?.material_id === M_DICH && D?.batch_no === 1 && D?.parent_batch_id === B?.id,
     `${b1.s} ${B?.batch_code ?? msg(b1)} / ${D?.batch_code}`)
+
   check('[4g] mẻ giữ quy trình lúc mở (tên + bản sơ đồ), quy trình mặc định tự chọn', B?.route_id === R_DICH.id && B?.route_name === 'QA65 Base + Dịch' && D?.route_id === R_DICH.id && !!D?.route_graph, `${B?.route_name}`)
   const tk1 = await api(`/wms/production/tanks?warehouse_id=${WC}`)
   const tv = (id) => (tk1.j?.data ?? []).find(t => t.id === id)
@@ -170,25 +243,28 @@ try {
     `${tv(TR1.id)?.reserved} / ${tv(TR2.id)?.reserved} / ${tv(TR3.id)?.reserved}`)
   const bP = await api('/wms/production/batches', 'POST', NEW({ material_id: M_PLAIN, tank_ids: [TR4.id], planned_qty: 400 }))
   const P = bP.j?.data
-  check('[4i] mã một nhánh: một phiếu, quy trình mặc định', bP.s === 201 && P?.route_name === 'QA65 UHT' && P?.dich_id == null && P?.part === 'BASE', `${bP.s} ${P?.route_name ?? msg(bP)}`)
+  check('[4i] mã một nhánh: một mẻ, quy trình mặc định', bP.s === 201 && P?.route_name === 'QA65 UHT' && P?.dich_id == null && P?.part === 'BASE', `${bP.s} ${P?.route_name ?? msg(bP)}`)
   const bO = await api('/wms/production/batches', 'POST', NEW({ material_id: M_OLD, tank_id: X1.id, planned_qty: 100 }))
   const O = bO.j?.data
   check('[4j] mã CHƯA khai quy trình mở mẻ như cũ (một bồn, không quy trình)', bO.s === 201 && O?.route_id == null && O?.batch_code === 'ZQ50003QA65-X1', `${bO.s} ${O?.batch_code ?? msg(bO)}`)
   const detail = await api(`/wms/production/batches/${B.id}`)
-  check('[4k] trang mẻ: đủ các bồn phiếu khai + phiếu còn lại của mẻ; sơ đồ đầy đủ không trả về', detail.j?.data?.tanks?.length === 2 && detail.j?.data?.siblings?.[0]?.id === D?.id
-    && detail.j?.data?.route_graph === undefined && (detail.j?.data?.route_steps ?? []).join(' > ') === 'Trộn Base > Đệm Base > Asep 1 > Asep hoà chung',
+  check('[4k] trang mẻ: đủ các bồn mẻ khai + mẻ dịch đang gắn; sơ đồ đầy đủ không trả về', detail.j?.data?.tanks?.length === 2 && detail.j?.data?.siblings?.[0]?.id === D?.id
+    && detail.j?.data?.route_graph === undefined && (detail.j?.data?.route_steps ?? []).join(' > ') === 'Trộn Base > Đệm Base > Asep 1 > Asep hoà chung' && num(detail.j?.data?.liters_per_kg) === 1,
     `${detail.j?.data?.tanks?.length} bồn · ${(detail.j?.data?.route_steps ?? []).join(' > ')}`)
   const page = await api(`/wms/production/batches?warehouse_id=${WC}`)
   const rowB = (page.j?.data?.rows ?? []).find(r => r.id === B.id), rowD = (page.j?.data?.rows ?? []).find(r => r.id === D?.id)
-  check('[4l] danh sách mẻ: phiếu Base / Dịch + mọi bồn của phiếu', rowB?.part === 'BASE' && (rowB?.tank_codes ?? []).join() === 'QA65-TR1,QA65-TR2' && rowD?.part === 'DICH' && rowD?.parent_batch_id === B.id,
+  check('[4l] danh sách mẻ: mẻ BTP / mẻ dịch + mọi bồn của mẻ', rowB?.part === 'BASE' && (rowB?.tank_codes ?? []).join() === 'QA65-TR1,QA65-TR2' && rowD?.part === 'DICH' && rowD?.parent_batch_id === B.id,
     `${rowB?.part} ${JSON.stringify(rowB?.tank_codes)} · ${rowD?.part}`)
 
   // ── [5] ĐỔI BỒN KHI CHƯA NẠP · MẺ GIỮ SƠ ĐỒ LÚC MỞ ──
   const u1 = await api(`/wms/production/batches/${B.id}`, 'PATCH', { tank_ids: [TR2.id, TR1.id] })
   const D2 = (await restAll('production_batch', `select=batch_code&id=eq.${D.id}`))[0]
-  check('[5a] đổi bồn đầu ⇒ mã lô Base đổi, phiếu Dịch đổi theo', u1.s === 200 && u1.j?.data?.batch_code === 'ZQ50001QA65-TR2' && D2?.batch_code === 'ZQ50001QA65-TR2-D', `${u1.s} ${u1.j?.data?.batch_code ?? msg(u1)} / ${D2?.batch_code}`)
+  check('[5a] đổi bồn đầu của mẻ BTP ⇒ mã lô mẻ BTP đổi; mẻ dịch đứng riêng nên GIỮ mã lô của nó', u1.s === 200 && u1.j?.data?.batch_code === 'ZQ50001QA65-TR2' && D2?.batch_code === 'ZQ50001QA65-TR3-D',
+    `${u1.s} ${u1.j?.data?.batch_code ?? msg(u1)} / ${D2?.batch_code}`)
   const u2 = await api(`/wms/production/batches/${D.id}`, 'PATCH', { cycle: 'Q9' })
-  check('[5b] chu kỳ của phiếu Dịch đi theo phiếu Base ⇒ không sửa riêng', u2.s === 422 && code(u2) === 'MES_DICH', `${u2.s} ${msg(u2)}`)
+  const u2b = await api(`/wms/production/batches/${D.id}`, 'PATCH', { cycle: 'Q5' })
+  check('[5b] mẻ dịch tự đổi chu kỳ được (mã lô ghép lại, vẫn mang "-D")', u2.s === 200 && u2.j?.data?.batch_code === 'ZQ90001QA65-TR3-D' && u2b.s === 200 && u2b.j?.data?.batch_code === 'ZQ50001QA65-TR3-D',
+    `${u2.s} ${u2.j?.data?.batch_code ?? msg(u2)} / ${u2b.s} ${u2b.j?.data?.batch_code}`)
   const u3 = await api(`/wms/production/batches/${B.id}`, 'PATCH', { tank_ids: [TR1.id, TR2.id] })
   check('[5c] đổi lại bồn đầu', u3.s === 200 && u3.j?.data?.batch_code === 'ZQ50001QA65-TR1', `${u3.s} ${u3.j?.data?.batch_code}`)
   const u4 = await api(`/wms/production/batches/${B.id}`, 'PATCH', { material_id: M_PLAIN })
@@ -202,7 +278,7 @@ try {
   // ── [6] TEM THEO PHIẾU · CHECK ĐỔ BỒN ──
   const lb = await api(`/wms/production/batches/${B.id}/labels`, 'POST', { count: 2 })
   const ld = await api(`/wms/production/batches/${D.id}/labels`, 'POST', { count: 1 })
-  const qrB = (i) => `MEB;ZQ50001QA65-TR1;${i};2;${lb.j?.data?.ver}`, qrD = `MEB;ZQ50001QA65-TR1-D;1;1;${ld.j?.data?.ver}`
+  const qrB = (i) => `MEB;ZQ50001QA65-TR1;${i};2;${lb.j?.data?.ver}`, qrD = `MEB;ZQ50001QA65-TR3-D;1;1;${ld.j?.data?.ver}`
   const s1 = await api('/wms/production/pour-scan', 'POST', { batch_id: B.id, tank_id: TR2.id, code: qrB(1) })
   const s2 = await api('/wms/production/pour-scan', 'POST', { batch_id: B.id, tank_id: TR3.id, code: qrB(2) })
   const s3 = await api('/wms/production/pour-scan', 'POST', { batch_id: B.id, tank_id: TR1.id, code: qrB(2) })
@@ -277,7 +353,7 @@ try {
   // ── [10] MÁY RÓT CHỈ RÚT Ở CHẶNG CUỐI (trước khi hoà chung) ──
   const fr = await api(`/wms/production/tanks-for-run?warehouse_id=${WP}`)
   const frCodes = (fr.j?.data ?? []).map(t => t.code).filter(c => c.startsWith('QA65')).sort()
-  check('[10a] Sổ đóng gói: bồn trộn / đệm / Asep của nhánh KHÔNG hiện; bồn hoà chung + bồn chưa khai loại hiện', fr.s === 200 && frCodes.join() === 'QA65-ASM,QA65-X1', frCodes.join())
+  check('[10a] Sổ đóng gói: bồn trộn / đệm / Asep của nhánh KHÔNG hiện; bồn hoà chung + bồn của mẻ không quy trình hiện', fr.s === 200 && frCodes.join() === 'QA65-ASM,QA65-X1', frCodes.join())
   let nf = ''
   try { await restRpc('mes_tank_take', { p: { tank_id: AS1.id, qty: 10, kind: 'DRAW' } }) } catch (e) { nf = String(e.message) }
   check('[10b] hàm rút chặn bồn chưa ở chặng cuối (Asep 1 → còn phải qua bồn hoà chung)', /MESERR:NOT_FINAL/.test(nf), nf.slice(0, 140))
@@ -308,22 +384,53 @@ try {
   check('[9f] QA loại ở bồn hoà chung ⇒ không rút cho máy rót', qa2.s === 200 && /MESERR:QA_REJECTED/.test(rj), `${qa2.s} ${rj.slice(0, 100)}`)
 
   // ── [11] TRUY XUẤT ──
-  const gen = await api(`/wms/production/genealogy?kind=BATCH&value=${encodeURIComponent('ZQ50001QA65-TR1-D')}`)
+  const gen = await api(`/wms/production/genealogy?kind=BATCH&value=${encodeURIComponent('ZQ50001QA65-TR3-D')}`)
   const gb = (gen.j?.data?.batches ?? []).find(x => x.id === B.id), gd = (gen.j?.data?.batches ?? []).find(x => x.id === D.id)
   const path = (gb?.tank_path ?? []).map(p => `${p.tank_code}${p.machine_code ? '(' + p.machine_code + ')' : ''}`)
   check('[11a] tra mã lô phiếu Dịch ⇒ ra CẢ mẻ (Base + Dịch)', gen.s === 200 && gb?.part === 'BASE' && gd?.part === 'DICH', `${gen.s} ${(gen.j?.data?.batches ?? []).map(x => x.part).join()}`)
   check('[11b] đường đi qua bồn của phiếu Base: 2 bồn trộn → đệm → Asep 1 (máy UHT) → hoà chung', ['QA65-TR1', 'QA65-TR2', 'QA65-DE1', 'QA65-AS1(UHT-01)', 'QA65-ASM'].every(x => path.includes(x)), path.join(' → '))
 
-  // ── [12] HUỶ ──
-  const b3 = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id], planned_qty: 100, dich: { tank_ids: [TR3.id], planned_qty: 50 } }))
-  const c1 = await api(`/wms/production/batches/${b3.j?.data?.id}/cancel`, 'POST', { lines: [] })
-  const c2 = await api(`/wms/production/batches/${b3.j?.data?.dich_id}/cancel`, 'POST', { lines: [] })
-  const c3 = await api(`/wms/production/batches/${b3.j?.data?.id}/cancel`, 'POST', { lines: [] })
-  check('[12a] huỷ phiếu Base khi phiếu Dịch còn mở ⇒ chặn; huỷ Dịch trước rồi huỷ Base', b3.s === 201 && c1.s === 409 && code(c1) === 'MES_HAS_DICH' && c2.s === 200 && c3.s === 200,
-    `${b3.s} ${msg(b3)} / ${c1.s} ${code(c1)} / ${c2.s} / ${c3.s}`)
+// ── [12] HUỶ ──
+  const b3 = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP, tank_ids: [TR1.id], planned_qty: 100, dich: DI({ tank_ids: [TR3.id], planned_qty: 50 }) }))
+  const c1 = await stop(b3.j?.data?.id)
+  const c2 = await stop(b3.j?.data?.dich_id)
+  check('[12b] mở kèm rồi huỷ: huỷ mẻ BTP trước được, huỷ mẻ dịch sau', b3.s === 201 && c1.s === 200 && c2.s === 200, `${b3.s} ${msg(b3)} / ${c1.s} ${code(c1)} / ${c2.s}`)
   const tk3 = await api(`/wms/production/tanks?warehouse_id=${WC}`)
-  check('[12b] mẻ huỷ nhả chỗ đã giữ ở các bồn', num((tk3.j?.data ?? []).find(t => t.id === TR1.id)?.reserved) === 0 && num((tk3.j?.data ?? []).find(t => t.id === TR3.id)?.reserved) === 0,
+  check('[12c] mẻ huỷ nhả chỗ đã giữ ở các bồn', num((tk3.j?.data ?? []).find(t => t.id === TR1.id)?.reserved) === 0 && num((tk3.j?.data ?? []).find(t => t.id === TR3.id)?.reserved) === 0,
     `${(tk3.j?.data ?? []).find(t => t.id === TR1.id)?.reserved} / ${(tk3.j?.data ?? []).find(t => t.id === TR3.id)?.reserved}`)
+
+  // ── [13] BỒN TÍNH LÍT · HẠN LƯU THEO MẺ ──
+  const tKg = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'QA65-KG', capacity: 10, unit: 'KG' })
+  check('[13a] bồn nào cũng tính lít: khai bồn KG ⇒ từ chối; bồn đã khai đều là L', tKg.s >= 400 && tKg.s < 500 && TR1.unit === 'L' && X1.unit === 'L', `${tKg.s} ${TR1.unit}/${X1.unit}`)
+  const NL = (o) => NEW({ cycle: 'Q6', material_id: M_L, tank_ids: [TX.id], ...o })
+  const resTX = async () => num(((await api(`/wms/production/tanks?warehouse_id=${WC}`)).j?.data ?? []).find(t => t.id === TX.id)?.reserved)
+  const lt0 = await api('/wms/production/batches', 'POST', NL({ planned_qty: 1000 }))
+  check('[13b] mã tính KG chưa khai "1 KG = ? L" ⇒ 422, nói rõ khai ở đâu', lt0.s === 422 && code(lt0) === 'MES_RATIO' && /Mã hàng/.test(msg(lt0)), `${lt0.s} ${msg(lt0)}`)
+  const lt1 = await api('/wms/production/batches', 'POST', NL({ planned_qty: 1300, liters_per_kg: 0.8 }))
+  check('[13c] kiểm sức chứa theo LÍT: 1.300 KG × 0,8 = 1.040 L > bồn 1.000 L ⇒ chặn', lt1.s === 409 && code(lt1) === 'MES_OVER_CAPACITY', `${lt1.s} ${msg(lt1)}`)
+  const lt2 = await api('/wms/production/batches', 'POST', NL({ planned_qty: 1000, liters_per_kg: 0.8, hold_hours: 5 }))
+  const LB = lt2.j?.data
+  check('[13d] nhập quy đổi + hạn lưu ngay lúc mở mẻ: mẻ giữ số của mình, bồn giữ chỗ 1.000 KG × 0,8 = 800 L', lt2.s === 201 && num(LB?.liters_per_kg) === 0.8 && LB?.hold_hours === 5 && await resTX() === 800,
+    `${lt2.s} ${msg(lt2)} tỷ lệ ${LB?.liters_per_kg} · giữ ${await resTX()}`)
+  const lt3 = await api(`/wms/production/batches/${LB.id}`, 'PATCH', { liters_per_kg: 0.9 })
+  const res3 = await resTX()
+  const lt4 = await api(`/wms/production/batches/${LB.id}`, 'PATCH', { liters_per_kg: 1.2 })
+  check('[13e] sửa quy đổi trên mẻ (chưa nạp): chỗ giữ tính lại 900 L; quy đổi làm vượt bồn (1.200 L) ⇒ chặn', lt3.s === 200 && res3 === 900 && lt4.s === 409 && code(lt4) === 'MES_OVER_CAPACITY', `${lt3.s} ${res3} / ${lt4.s} ${code(lt4)}`)
+  const lt5 = await api(`/wms/production/tanks/${TX.id}/fill`, 'POST', { batch_id: LB.id, qty: 900 })
+  const lotL = (await restAll('tank_lot', `select=qty_remaining,filled_at,expires_at&batch_id=eq.${LB.id}&status=eq.ACTIVE`))[0]
+  const holdH = lotL ? (Date.parse(lotL.expires_at) - Date.parse(lotL.filled_at)) / 3600000 : null
+  check('[13f] nạp theo LÍT; hạn lưu = hạn của MẺ (5 giờ) tính từ lúc nạp', lt5.s === 200 && num(lotL?.qty_remaining) === 900 && holdH != null && Math.abs(holdH - 5) < 0.01, `${lt5.s} ${msg(lt5)} ${lotL?.qty_remaining} L · ${holdH} giờ`)
+  const lt6 = await api(`/wms/production/batches/${LB.id}`, 'PATCH', { liters_per_kg: 0.7 })
+  const lt6b = await api(`/wms/production/batches/${LB.id}`, 'PATCH', { hold_hours: 9 })
+  check('[13g] đã nạp ⇒ không đổi quy đổi lít / hạn lưu của mẻ', lt6.s === 409 && code(lt6) === 'MES_FILLED' && lt6b.s === 409, `${lt6.s} ${code(lt6)} / ${lt6b.s} ${code(lt6b)}`)
+  const mv1 = await api(`/wms/production/tanks/${TX.id}/transfer`, 'POST', { to_tank_id: X1.id, qty: 100 })
+  const lotX = (await restAll('tank_lot', `select=expires_at&batch_id=eq.${LB.id}&tank_id=eq.${TX.id}&status=eq.ACTIVE`))[0]
+  check('[13h] chuyển bồn không tính lại hạn lưu (mã khác đang ở bồn đích ⇒ chặn, hạn của lô giữ nguyên)', mv1.s === 409 && lotX?.expires_at === lotL?.expires_at, `${mv1.s} ${code(mv1)}`)
+  const mm1 = await api(`/masterdata/materials/${M_L}`, 'PUT', { liters_per_kg: 0.95 })
+  const mm2 = await api(`/masterdata/materials/${M_L}`, 'PUT', { liters_per_kg: 0 })
+  const gg3 = await api(`/wms/production/btp-routes/${M_L}`)
+  check('[13i] khai "1 KG = ? L" ở Mã hàng: lưu được, form mở mẻ đọc ra; số không hợp lệ ⇒ 400', mm1.s === 200 && mm2.s === 400 && num(gg3.j?.data?.liters_per_kg) === 0.95, `${mm1.s} ${msg(mm1)} / ${mm2.s} / ${gg3.j?.data?.liters_per_kg}`)
+
 } catch (e) {
   check('chạy kịch bản', false, String(e?.stack ?? e).slice(0, 500))
 } finally {

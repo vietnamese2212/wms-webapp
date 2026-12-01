@@ -39,7 +39,7 @@ const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }
 // THỨ TỰ CỘT (18/11 — user: "Mã lô cho ra sau cùng cũng được: Ngày, Chu kỳ · mẻ, bồn, Bán thành phẩm …"): mã lô ghép từ chu kỳ + mẻ +
 // bồn nên đứng cuối; tình trạng có KÝ HIỆU ngay trong ô Chu kỳ · Mẻ (điện thoại thấy ngay, không phải vuốt sang cột Tình trạng)
 const COLS: RtColDef[] = [
-  { id: 'day', label: 'Ngày SX', w: 104 },
+  { id: 'day', label: 'Ngày SX', w: 120 },
   { id: 'cyc', label: 'Chu kỳ · Mẻ', w: 100, head: <span className="inline-flex items-center gap-1">Chu kỳ · Mẻ<InfoTip tip={<StageLegend />} /></span> },
   { id: 'tank', label: 'Bồn', w: 64 }, { id: 'mat', label: 'Bán thành phẩm', w: 200 },
   { id: 'stage', label: 'Tình trạng', w: 150 },   // mẻ đang làm ghi bước đang tới — "Check trước khi đổ bồn" là chữ dài nhất
@@ -144,7 +144,7 @@ export default function ProductionBatches() {
           ...(totalPages > 1 ? [{ label: 'Trang', value: `${page}/${totalPages}` }] : []),
         ]} />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-          <ResizableTable storageKey="production_batches_cols_v5" cols={COLS}>
+          <ResizableTable storageKey="production_batches_cols_v6" cols={COLS}>
             <TableBody>
               {q.isError && <TableEmptyRow colSpan={COLS.length}><span className="text-red-600">{apiMsg(q.error)}</span></TableEmptyRow>}
               {!q.isError && q.isLoading && !rows.length && <TableEmptyRow colSpan={COLS.length}>Đang tải…</TableEmptyRow>}

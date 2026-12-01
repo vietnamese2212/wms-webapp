@@ -689,8 +689,8 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
             </div>
           ))}
           <svg className="absolute left-0 top-0 pointer-events-none overflow-visible" width={layout.width} height={layout.height} aria-hidden data-testid="map-links">
-            {/* đầu mũi tên (1/12 — user: "symbol này thô quá"): trước là tam giác đặc rộng GẤP 5 nét ống; nay mũi tên vát đuôi, rộng 2,4 lần nét, góc bo tròn, mũi che vừa đầu tròn của ống */}
-            <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="7.9" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto-start-reverse"><path d="M0.6,1 L9.4,5 L0.6,9 L2.8,5 z" fill="#0284c7" stroke="#0284c7" strokeWidth="1.2" strokeLinejoin="round" /></marker></defs>
+            {/* đầu mũi tên (1/12 — user: "symbol này thô quá"): trước là tam giác đặc rộng GẤP 5 nét ống; nay tam giác nhỏ góc bo, rộng 2,6 lần nét, đặt NỐI TIẾP đầu ống (đế che đầu tròn của ống, mũi nhô ra ~1,7 lần nét — linkPath chừa LINK_TIP cho mũi) */}
+            <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="1.6" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto-start-reverse"><path d="M1,1.2 L8.6,5 L1,8.8 z" fill="#0284c7" stroke="#0284c7" strokeWidth="1.4" strokeLinejoin="round" /></marker></defs>
             {links.map(l => {
               const a = layout.nodes.get(l.from), b = layout.nodes.get(l.to)
               if (!a || !b) return null

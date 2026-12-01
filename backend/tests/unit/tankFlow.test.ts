@@ -2,7 +2,7 @@
 // (mẻ rút hết thì đường mất) · gốc tích đường đi của mẻ in thành chữ.
 import { describe, it, expect } from 'vitest'
 import { routeTypeRanks, batchTankPaths, type RouteGraph, type TankMove } from '../../src/utils/tankRoute'
-import { layoutTanks, tankLinks, linkPath, pathText, NODE_W, NODE_H, ROW_HEAD, GAP_X, LINK_BAND, LINK_IN_DX, type LayoutTank } from '../../../frontend/src/utils/tankMapLayout'
+import { layoutTanks, tankLinks, linkPath, pathText, NODE_W, NODE_H, ROW_HEAD, GAP_X, LINK_BAND, LINK_IN_DX, LINK_TIP, type LayoutTank } from '../../../frontend/src/utils/tankMapLayout'
 
 const N = (id: string, type: string | null, kind: 'tank' | 'fill' = 'tank') => ({ id, kind, name: id, type, branch: null, tank_ids: [], qa: false, x: 0, y: 0 })
 const G = (nodes: ReturnType<typeof N>[], edges: [string, string][]): RouteGraph => ({ nodes, edges: edges.map(([from, to]) => ({ from, to, machine: null })) })
@@ -65,7 +65,7 @@ describe('layoutTanks — xếp hàng theo chặng', () => {
   })
   it('đường nối đi từ ĐÁY bồn hàng trên tới ĐỈNH bồn hàng dưới', () => {
     const a = L.nodes.get('tr1')!, b = L.nodes.get('de1')!, p = linkPath(a, b)
-    expect(p.d.startsWith(`M${a.x + NODE_W / 2},${a.y + NODE_H} `)).toBe(true); expect(p.d.endsWith(` ${b.x + NODE_W / 2},${b.y - 4}`)).toBe(true)
+    expect(p.d.startsWith(`M${a.x + NODE_W / 2},${a.y + NODE_H} `)).toBe(true); expect(p.d.endsWith(` ${b.x + NODE_W / 2},${b.y - LINK_TIP}`)).toBe(true)
     expect(p.my).toBeGreaterThan(a.y + NODE_H); expect(p.my).toBeLessThan(b.y)
   })
   // 1/12 (user: "đường đi Asep 1, 2, 3 vẽ tệ quá"): cùng hàng ⇒ không đâm xuyên bồn đứng giữa
@@ -74,7 +74,7 @@ describe('layoutTanks — xếp hàng theo chặng', () => {
     for (const [a, b] of [[{ x: 0, y: 500 }, { x: 2 * step, y: 500 }], [{ x: 2 * step, y: 500 }, { x: 0, y: 500 }], [{ x: step, y: 500 }, { x: 2 * step, y: 500 }]]) {
       const p = linkPath(a, b), right = b.x > a.x, bottom = 500 + NODE_H, yU = bottom + LINK_BAND
       expect(p.d.startsWith(`M${a.x + NODE_W / 2},${bottom} `)).toBe(true)        // ra từ ĐÁY bồn nguồn
-      expect(p.d.endsWith(`V${bottom + 6}`)).toBe(true)                          // dừng ở mép dưới bồn đích
+      expect(p.d.endsWith(`V${bottom + LINK_TIP}`)).toBe(true); expect(LINK_BAND - 14).toBeGreaterThan(LINK_TIP)   // đoạn đi lên còn dài sau góc bo                          // dừng ở mép dưới bồn đích
       // mọi toạ độ y của đường đều nằm DƯỚI mép dưới hàng bồn ⇒ không cắt thân bồn nào
       const ys = [...p.d.matchAll(/(?:,|V)(-?\d+(?:\.\d+)?)/g)].map(m => Number(m[1]))
       expect(Math.min(...ys)).toBeGreaterThanOrEqual(bottom); expect(Math.max(...ys)).toBe(yU)

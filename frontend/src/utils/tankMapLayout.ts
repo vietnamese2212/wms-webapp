@@ -102,7 +102,7 @@ export function layoutTanks(tanks: LayoutTank[], names: Record<string, string>, 
         cw = Math.max(cw, lx + NODE_W); ch = Math.max(ch, ly + NODE_H)
       })
     }
-    sizes.set(a, { w: cw + 2 * AREA_PAD, h: ch + 2 * AREA_PAD + AREA_HEAD + 16 })   // +16: chỗ cho ống cùng hàng chạy dưới hàng bồn cuối
+    sizes.set(a, { w: cw + 2 * AREA_PAD, h: ch + 2 * AREA_PAD + AREA_HEAD + 24 })   // +24: chỗ cho ống cùng hàng chạy dưới hàng bồn cuối
   }
   const areas: MapArea[] = []
   let cx = 0, cy = 0
@@ -175,19 +175,21 @@ export function tankLinks(tanks: { id: string; lots: LotLike[] }[]): TankLink[] 
  *  bồn nào, không chen vào dải phía trên (nơi các mũi tên từ hàng trên đổ xuống); nhiều bồn cùng đổ về một bồn thì các ống nhập làm một.
  *  Nhãn nằm trên đoạn ngang, sát bồn nguồn. Ngược lên hàng trên: vòng qua bên hông. */
 /** ống cùng hàng chạy ngang cách mép dưới của hàng bồn bấy nhiêu điểm (nằm trong khoảng trống giữa hai hàng) */
-export const LINK_BAND = 26
+export const LINK_BAND = 34
+/** ống dừng cách bồn đích bấy nhiêu điểm — chỗ cho ĐẦU MŨI TÊN (nối tiếp sau đầu ống) không đè lên thẻ bồn */
+export const LINK_TIP = 16
 /** điểm ống cùng hàng đi vào bồn đích: lệch khỏi tim bồn bấy nhiêu điểm về phía bồn nguồn (tim đáy bồn dành cho ống ra máy đóng gói) */
 export const LINK_IN_DX = 80
 export function linkPath(a: { x: number; y: number }, b: { x: number; y: number }): { d: string; mx: number; my: number } {
   const ax = a.x + NODE_W / 2, bx = b.x + NODE_W / 2
   if (b.y >= a.y + NODE_H) {
-    const y1 = a.y + NODE_H, y2 = b.y - 4, my = (y1 + y2) / 2
+    const y1 = a.y + NODE_H, y2 = b.y - LINK_TIP, my = (y1 + y2) / 2
     return { d: `M${ax},${y1} C${ax},${my} ${bx},${my} ${bx},${y2}`, mx: (ax + bx) / 2, my }
   }
   const right = b.x >= a.x, x1 = right ? a.x + NODE_W : a.x, x2 = right ? b.x : b.x + NODE_W
   if (Math.abs(b.y - a.y) < NODE_H && Math.abs(bx - ax) >= NODE_W) {
     const s = right ? 1 : -1, r = 14, yU = Math.max(a.y, b.y) + NODE_H + LINK_BAND, ex = bx - s * LINK_IN_DX
-    return { d: `M${ax},${a.y + NODE_H} V${yU - r} Q${ax},${yU} ${ax + s * r},${yU} H${ex - s * r} Q${ex},${yU} ${ex},${yU - r} V${b.y + NODE_H + 6}`,
+    return { d: `M${ax},${a.y + NODE_H} V${yU - r} Q${ax},${yU} ${ax + s * r},${yU} H${ex - s * r} Q${ex},${yU} ${ex},${yU - r} V${b.y + NODE_H + LINK_TIP}`,
       mx: ax + s * 78, my: yU }
   }
   const y1 = a.y + NODE_H / 2, y2 = b.y + NODE_H / 2, bend = right ? Math.max(40, (x2 - x1) / 2) : -Math.max(40, (x1 - x2) / 2)

@@ -4,7 +4,7 @@
 // sổ nạp / rút). Số lượng NVL in CON SỐ TRẦN + cột ĐVT bằng mã danh mục (utils/unitCode — user 17/11 "hạn chế văn viết"), số bồn in theo đơn vị bồn.
 // 27/11 — MẺ KHÔNG ĐỊNH MỨC (b.no_norm): QA lập (không hai bước duyệt) · bảng NVL chỉ "Đã cấp" + tồn (không Cần / Thiếu) · "Sửa danh sách
 // NVL" (chỉ mã) · đủ / thiếu đối chiếu tay với phiếu chế biến giấy. Server chặn mã ngoài danh sách và nạp bồn khi còn mã chưa cấp.
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { AxiosError } from 'axios'
 import { ArrowLeft, Plus, Pencil, XCircle, ShieldCheck, Container, Undo2, Copy, AlertTriangle, ListChecks, Check, Printer, Play, FileText, FileCheck, ArrowDownToLine, RotateCcw, Search, ChevronDown, ChevronRight, Bookmark, Maximize2 } from 'lucide-react'
@@ -22,7 +22,8 @@ import { ResizableTable, type RtColDef } from '@/components/shared/ResizableTabl
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { FactGroup, Fact } from '@/components/shared/FactGrid'
+import { Fact } from '@/components/shared/FactGrid'
+import { InfoTip } from '@/components/shared/InfoTip'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { CollapseSection } from '@/components/shared/CollapseSection'
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -99,12 +100,8 @@ function ProductionBatchDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
-  // khối "Thông số mẻ": mở sẵn trên máy tính, thu gọn sẵn trên điện thoại; nhớ lựa chọn theo máy (không có storage thì vẫn chạy)
-  const [factsOpen, setFactsOpen] = useState(() => {
-    try { const v = localStorage.getItem('mes_batch_facts_open'); if (v != null) return v === '1' } catch { /* bỏ qua */ }
-    return typeof window === 'undefined' || window.innerWidth >= 640
-  })
-  const toggleFacts = () => setFactsOpen(v => { try { localStorage.setItem('mes_batch_facts_open', v ? '0' : '1') } catch { /* bỏ qua */ } return !v })
+  // khối thông số trên ĐIỆN THOẠI: một dòng tóm tắt, bấm mới mở đủ (máy tính luôn hiện một hàng)
+  const [factsOpen, setFactsOpen] = useState(false)
   const q = useProductionBatch(id)
   const b = q.data
   const cancelMut = useCancelBatch()
@@ -365,6 +362,50 @@ function ProductionBatchDetail() {
   }
   // XEM TEM ĐÃ CẤP của CẢ MẺ — nút ở thanh "Nguyên liệu của mẻ", không nằm trong ⋮ (user 18/11: "cho nút mở rộng này ra khỏi ba chấm")
   const anyOpen = [...openMats].some(m => consByMat.has(m))
+  const dichLine = isDichBatch ? (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 w-fit max-w-full" data-testid="batch-dich-line">
+                <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">MẺ DỊCH</span>
+                {b.btp && <span>của mã BTP <b className="font-mono">{b.btp.material_code}</b> {b.btp.short_name ?? ''}</span>}
+                {parentBatch
+                  ? <button type="button" onClick={() => navigate(`/wms/production/${parentBatch.id}`)} className="relative max-sm:min-h-[26px] max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 max-sm:after:content-[''] inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2 py-0.5 font-semibold text-sky-800 hover:bg-sky-50" data-testid="go-parent-batch">Mẻ BTP <span className="font-mono">{parentBatch.batch_code}</span> →</button>
+                  : <span className="text-amber-700">· đứng riêng, chưa gắn mẻ BTP nào</span>}
+                {open && P('open_batch') && (parentBatch
+                  ? <button type="button" disabled={linkParent.isPending} onClick={() => void run(async () => { if (await ask({ title: 'Gỡ mẻ dịch khỏi mẻ BTP?', body: `Mẻ dịch ${b.batch_code} sẽ đứng riêng, không còn gắn với mẻ ${parentBatch.batch_code}. Gắn lại được sau.`, confirmLabel: 'Gỡ' }) !== null) await linkParent.mutateAsync({ id: b.id, parent_batch_id: null }) })}
+                      className="relative max-sm:min-h-[26px] max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 max-sm:after:content-[''] underline decoration-dotted underline-offset-2 disabled:opacity-50" data-testid="unlink-parent-batch">Gỡ khỏi mẻ BTP</button>
+                  : <button type="button" onClick={() => setLinking(v => !v)} className="relative max-sm:min-h-[26px] max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 max-sm:after:content-[''] inline-flex items-center rounded-md bg-amber-500 px-2.5 py-0.5 font-semibold text-white hover:bg-amber-600" data-testid="link-parent-batch">Gắn vào mẻ BTP</button>)}
+                {linking && !parentBatch && (
+                  <span className="basis-full flex flex-wrap items-center gap-1.5" data-testid="link-parent-list">
+                    {parentCands.isLoading && <span className="text-slate-500">Đang tìm mẻ BTP…</span>}
+                    {!parentCands.isLoading && !(parentCands.data ?? []).length && <span className="text-slate-600">Không có mẻ BTP đang mở nào của mã {b.btp?.material_code ?? 'cha'} .</span>}
+                    {(parentCands.data ?? []).map(c => (
+                      <button key={c.id} type="button" disabled={linkParent.isPending} onClick={() => void run(async () => { await linkParent.mutateAsync({ id: b.id, parent_batch_id: c.id }); setLinking(false) })}
+                        className="relative max-sm:min-h-[26px] max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 max-sm:after:content-[''] inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2 py-0.5 text-sky-800 hover:bg-sky-50 disabled:opacity-50" data-parent={c.batch_code}>
+                        <span className="font-mono font-semibold">{c.batch_code}</span><span className="text-slate-500">chu kỳ {c.cycle ?? '—'} · mẻ {c.batch_no ?? '—'}</span></button>
+                    ))}
+                  </span>
+                )}
+              </div>
+            ) : (!!dichKid || !!b.dich_codes?.length) && (
+              <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-xs w-fit max-w-full ${dichKid ? 'border-amber-300 bg-amber-50 text-amber-900' : b.dich_required && open ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 bg-slate-50 text-slate-600'} max-sm:py-0.5`} data-testid="batch-dich-line">
+                <span className="font-semibold">Mẻ dịch:</span>
+                {dichKids.length
+                  ? dichKids.map(k => <button key={k.id} type="button" onClick={() => navigate(`/wms/production/${k.id}`)} className="relative max-sm:min-h-[26px] max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 max-sm:after:content-[''] inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100" data-testid="go-dich-batch"><span className="font-mono">{k.batch_code}</span> <span className="font-normal">{k.material?.material_code ?? ''}</span> →</button>)
+                  : <span data-testid="dich-none">{b.dich_required ? <><span className="sm:hidden">bắt buộc — chưa có</span><span className="hidden sm:inline" title="Mã này bắt buộc có mẻ dịch — chưa có mẻ dịch thì chưa nạp bồn được">bắt buộc — chưa có, chưa nạp bồn được</span></> : b.material?.dich_required ? 'chưa có · QA đã tắt yêu cầu cho mẻ này' : 'chưa có'}</span>}
+                {open && !!b.dich_codes?.length && (nn ? P('approve_qa') : P('open_batch')) && <button type="button" onClick={() => setDichOpen(true)} className={`relative max-sm:min-h-[26px] max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 max-sm:after:content-[''] inline-flex items-center rounded-md px-2.5 py-0.5 font-semibold ${dichKid ? 'border border-amber-400 bg-white text-amber-900 hover:bg-amber-100' : 'bg-amber-500 text-white hover:bg-amber-600'}`} data-testid="open-dich-batch">{dichKid ? 'Mở thêm mẻ dịch' : 'Mở mẻ dịch'}</button>}
+                {!dichKid && open && P('approve_qa') && !!b.material?.dich_required && (
+                  <button type="button" disabled={setDichReq.isPending} onClick={() => setDichReq.mutate({ id: b.id, required: !b.dich_required })} className="relative max-sm:min-h-[26px] max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 max-sm:after:content-[''] underline decoration-dotted underline-offset-2 disabled:opacity-50" data-testid="toggle-dich-required">{b.dich_required ? 'Mẻ này không cần dịch' : 'Bật lại yêu cầu'}</button>
+                )}
+              </div>
+            )
+  const pinInfo = (<>
+            <button type="button" onClick={() => isBatchPinned(b.id) ? unpinBatch(b.id) : pinBatch({ id: b.id, code: b.batch_code, stage: g?.stage ?? '' })}
+              className={`p-1 rounded transition-colors shrink-0 ${isBatchPinned(b.id) ? 'text-amber-500' : 'text-slate-300 hover:text-slate-500'}`}
+              title={isBatchPinned(b.id) ? 'Bỏ đánh dấu đang làm' : 'Đánh dấu đang làm mẻ này — hiện thành tab để chuyển nhanh giữa các mẻ'}
+              aria-label={isBatchPinned(b.id) ? 'Bỏ đánh dấu đang làm' : 'Đánh dấu đang làm'} aria-pressed={isBatchPinned(b.id)}>
+              <Bookmark className="h-3.5 w-3.5" fill={isBatchPinned(b.id) ? 'currentColor' : 'none'} />
+            </button>
+            <span className="shrink-0" data-testid="batch-people"><InfoTip tip={<BatchPeople b={b} nn={nn} />} /></span>
+  </>)
   const tankText = (b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '') || ''
   const temTotal = consumedNoun(live)
   const canReverse = open && !hasFill && can(perms, 'production', 'reverse')
@@ -372,102 +413,54 @@ function ProductionBatchDetail() {
   return (
     <div className="flex flex-col h-full sm:p-3">
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
-        <div className="border-b bg-white px-3 pt-2 pb-2 space-y-1 sm:px-4 sm:pt-3 sm:pb-3 sm:space-y-2 shrink-0 sm:rounded-t-xl">
-          <div className="flex items-center justify-between gap-x-2 gap-y-1.5 flex-wrap">
-            <div className="flex items-center gap-2 min-w-0">
+        <div className="border-b bg-white px-3 pt-1 pb-1 space-y-0.5 sm:px-4 sm:pt-2 sm:pb-2 sm:space-y-1.5 shrink-0 sm:rounded-t-xl">
+          <div className="flex items-center justify-between gap-x-2 gap-y-1.5 flex-nowrap sm:flex-wrap xl:flex-nowrap">
+            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
               <button type="button" onClick={() => navigate('/wms/production')} className="p-1 rounded hover:bg-slate-100 text-slate-500 shrink-0 transition-colors" title="Về danh sách mẻ">
                 <ArrowLeft className="h-4 w-4" />
               </button>
               <span data-stage={stageOf(g?.stage)} className={`font-semibold font-mono text-xs sm:text-sm leading-tight break-all whitespace-normal sm:truncate min-w-0 ${stageText(g?.stage)}`}>{b.batch_code}</span>
               <StageBadge stage={g?.stage} step={g?.step} title={stageOf(g?.stage) === 'rejected' && b.qa_note ? `QA loại: ${b.qa_note}` : undefined} />
-              <button type="button" onClick={() => isBatchPinned(b.id) ? unpinBatch(b.id) : pinBatch({ id: b.id, code: b.batch_code, stage: g?.stage ?? '' })}
-                className={`p-1 rounded transition-colors shrink-0 ${isBatchPinned(b.id) ? 'text-amber-500' : 'text-slate-300 hover:text-slate-500'}`}
-                title={isBatchPinned(b.id) ? 'Bỏ đánh dấu đang làm' : 'Đánh dấu đang làm mẻ này — hiện thành tab để chuyển nhanh giữa các mẻ'}
-                aria-label={isBatchPinned(b.id) ? 'Bỏ đánh dấu đang làm' : 'Đánh dấu đang làm'} aria-pressed={isBatchPinned(b.id)}>
-                <Bookmark className="h-3.5 w-3.5" fill={isBatchPinned(b.id) ? 'currentColor' : 'none'} />
-              </button>
+              <span className="hidden sm:inline-flex items-center gap-2 shrink-0">{pinInfo}</span>
             </div>
+            <div className="hidden xl:block min-w-0 mr-auto empty:hidden">{dichLine}</div>
             <ActionCluster mobileInline mobilePrimaryOnly items={actions} />
           </div>
-          {/* 30/11: mẻ dịch ĐỨNG RIÊNG (số mẻ, mã lô, duyệt riêng) — một dòng nói rõ mẻ này là gì và nối với mẻ nào */}
-          {isDichBatch ? (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 w-fit max-w-full" data-testid="batch-dich-line">
-              <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">MẺ DỊCH</span>
-              {b.btp && <span>của mã BTP <b className="font-mono">{b.btp.material_code}</b> {b.btp.short_name ?? ''}</span>}
-              {parentBatch
-                ? <button type="button" onClick={() => navigate(`/wms/production/${parentBatch.id}`)} className="touch-target inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2 py-0.5 font-semibold text-sky-800 hover:bg-sky-50" data-testid="go-parent-batch">Mẻ BTP <span className="font-mono">{parentBatch.batch_code}</span> →</button>
-                : <span className="text-amber-700">· đứng riêng, chưa gắn mẻ BTP nào</span>}
-              {open && P('open_batch') && (parentBatch
-                ? <button type="button" disabled={linkParent.isPending} onClick={() => void run(async () => { if (await ask({ title: 'Gỡ mẻ dịch khỏi mẻ BTP?', body: `Mẻ dịch ${b.batch_code} sẽ đứng riêng, không còn gắn với mẻ ${parentBatch.batch_code}. Gắn lại được sau.`, confirmLabel: 'Gỡ' }) !== null) await linkParent.mutateAsync({ id: b.id, parent_batch_id: null }) })}
-                    className="touch-target underline decoration-dotted underline-offset-2 disabled:opacity-50" data-testid="unlink-parent-batch">Gỡ khỏi mẻ BTP</button>
-                : <button type="button" onClick={() => setLinking(v => !v)} className="touch-target inline-flex items-center rounded-md bg-amber-500 px-2.5 py-0.5 font-semibold text-white hover:bg-amber-600" data-testid="link-parent-batch">Gắn vào mẻ BTP</button>)}
-              {linking && !parentBatch && (
-                <span className="basis-full flex flex-wrap items-center gap-1.5" data-testid="link-parent-list">
-                  {parentCands.isLoading && <span className="text-slate-500">Đang tìm mẻ BTP…</span>}
-                  {!parentCands.isLoading && !(parentCands.data ?? []).length && <span className="text-slate-600">Không có mẻ BTP đang mở nào của mã {b.btp?.material_code ?? 'cha'} .</span>}
-                  {(parentCands.data ?? []).map(c => (
-                    <button key={c.id} type="button" disabled={linkParent.isPending} onClick={() => void run(async () => { await linkParent.mutateAsync({ id: b.id, parent_batch_id: c.id }); setLinking(false) })}
-                      className="touch-target inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2 py-0.5 text-sky-800 hover:bg-sky-50 disabled:opacity-50" data-parent={c.batch_code}>
-                      <span className="font-mono font-semibold">{c.batch_code}</span><span className="text-slate-500">chu kỳ {c.cycle ?? '—'} · mẻ {c.batch_no ?? '—'}</span></button>
-                  ))}
-                </span>
-              )}
-            </div>
-          ) : (!!dichKid || !!b.dich_codes?.length) && (
-            <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-xs w-fit max-w-full ${dichKid ? 'border-amber-300 bg-amber-50 text-amber-900' : b.dich_required && open ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`} data-testid="batch-dich-line">
-              <span className="font-semibold">Mẻ dịch:</span>
-              {dichKids.length
-                ? dichKids.map(k => <button key={k.id} type="button" onClick={() => navigate(`/wms/production/${k.id}`)} className="touch-target inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100" data-testid="go-dich-batch"><span className="font-mono">{k.batch_code}</span> <span className="font-normal">{k.material?.material_code ?? ''}</span> →</button>)
-                : <span data-testid="dich-none">{b.dich_required ? 'mã này bắt buộc có mẻ dịch — chưa có, chưa nạp bồn được' : b.material?.dich_required ? 'chưa có · QA đã tắt yêu cầu cho mẻ này' : 'chưa có'}</span>}
-              {open && !!b.dich_codes?.length && (nn ? P('approve_qa') : P('open_batch')) && <button type="button" onClick={() => setDichOpen(true)} className={`touch-target inline-flex items-center rounded-md px-2.5 py-0.5 font-semibold ${dichKid ? 'border border-amber-400 bg-white text-amber-900 hover:bg-amber-100' : 'bg-amber-500 text-white hover:bg-amber-600'}`} data-testid="open-dich-batch">{dichKid ? 'Mở thêm mẻ dịch' : 'Mở mẻ dịch'}</button>}
-              {!dichKid && open && P('approve_qa') && !!b.material?.dich_required && (
-                <button type="button" disabled={setDichReq.isPending} onClick={() => setDichReq.mutate({ id: b.id, required: !b.dich_required })} className="touch-target underline decoration-dotted underline-offset-2 disabled:opacity-50" data-testid="toggle-dich-required">{b.dich_required ? 'Mẻ này không cần dịch' : 'Bật lại yêu cầu'}</button>
-              )}
-            </div>
-          )}
-          {/* THÔNG SỐ MẺ (1/12 — user: "các trường thông tin dính vào nhau, rối mắt"): chia nhóm, mỗi ô nhãn trên · giá trị dưới, thẳng cột.
-              Thu gọn được để nhường chỗ cho bảng nguyên liệu; điện thoại thu gọn sẵn. */}
+          {/* THÔNG SỐ MẺ (1/12, làm lại theo user: "table NVL cần nhiều không gian nhất — tiêu chuẩn 70:30; người làm, người sửa đưa vào nút info"):
+              MỘT hàng ô thẳng cột (nhãn nhỏ trên · giá trị dưới, vạch ngăn giữa các ô) — không thẻ, không tiêu đề nhóm. Điện thoại: một dòng tóm tắt, bấm mới mở.
+              Người mở / duyệt / ghi chú / kho nằm trong nút ⓘ cạnh mã lô. */}
           <div data-testid="batch-facts">
-            <button type="button" onClick={toggleFacts} aria-expanded={factsOpen} data-testid="batch-facts-toggle"
-              className="touch-target flex w-full items-center gap-1.5 text-left text-xs text-slate-600 hover:text-slate-900">
-              <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${factsOpen ? '' : '-rotate-90'}`} />
-              <span className="font-semibold text-slate-700">Thông số mẻ</span>
-              {!factsOpen && <span className="min-w-0 break-words text-slate-500"><span className="font-mono font-semibold text-slate-800">{b.material?.material_code}</span> {b.material?.short_name ?? ''} · bồn <span className="font-mono">{tankText || '—'}</span>{b.shift ? ` · ${b.shift}` : ''}</span>}
+            <div className="sm:hidden flex items-center gap-1">
+            <button type="button" onClick={() => setFactsOpen(v => !v)} aria-expanded={factsOpen} data-testid="batch-facts-toggle"
+              className="flex min-w-0 flex-1 items-start gap-1 text-left text-[11px] leading-snug text-slate-600">
+              <ChevronDown className={`mt-0.5 h-3.5 w-3.5 shrink-0 transition-transform ${factsOpen ? '' : '-rotate-90'}`} />
+              <span className="min-w-0 break-words"><span className="font-mono font-semibold text-slate-900">{b.material?.material_code}</span> {b.material?.short_name ?? ''} · bồn <span className="font-mono font-semibold text-slate-800">{tankText || '—'}</span>{b.shift ? ` · ${b.shift}` : ''}</span>
             </button>
-            {factsOpen && (
-              <div className="mt-1.5 grid grid-cols-1 gap-2 lg:grid-cols-[1.5fr_1.2fr_1.3fr]">
-                <FactGroup title="Mẻ">
-                  <Fact label={isDichBatch ? 'Mã dịch' : 'Bán thành phẩm'} className="col-span-2"><span className="font-mono font-semibold">{b.material?.material_code}</span> <span className="font-normal text-slate-700">{b.material?.short_name ?? ''}</span></Fact>
-                  <Fact label="Công thức">{b.recipe?.name ?? <span className="font-normal text-slate-400">—</span>}</Fact>
-                  <Fact label="Ngày sản xuất">{formatDate(b.prod_date)}</Fact>
-                  <Fact label="Chu kỳ · Mẻ"><span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span></Fact>
-                  <Fact label="Máy · Ca">{[b.machine_code, b.shift].filter(Boolean).join(' · ') || '—'}</Fact>
-                  <Fact label="Kho" className="col-span-2 sm:col-span-3">{b.warehouse?.name ?? '—'}</Fact>
-                </FactGroup>
-                <FactGroup title="Bồn" cols="grid-cols-2">
-                  <Fact label="Bồn">{canEditTank
-                    ? <button type="button" className="font-mono font-semibold text-blue-700 underline decoration-dotted underline-offset-2" title="Đổi bồn (đổi bồn đầu thì mã lô đổi theo)" onClick={() => setEditOpen(true)}>{tankText || 'chọn bồn'}</button>
-                    : <span className="font-mono font-semibold">{tankText || '—'}</span>}{(b.tanks?.length ?? 0) > 1 && <span className="font-normal text-slate-500"> · chia đều</span>}</Fact>
-                  <Fact label="Hạn lưu bồn">{(b.hold_hours ?? b.material?.tank_hold_hours) ? `${b.hold_hours ?? b.material?.tank_hold_hours} giờ` : <span className="font-normal text-slate-500">không giới hạn</span>}</Fact>
-                  {b.route_name && <Fact label="Quy trình bồn" className="col-span-2" testid="batch-route-name">{b.route_name}</Fact>}
-                  {u !== 'L' && <Fact label="Quy đổi" className="col-span-2" testid="batch-ratio-line">{ratio != null ? <>1 KG = <b className="tabular-nums">{nfQty(ratio)}</b> L</> : <span className="text-red-600">chưa khai (sửa mẻ để nhập)</span>}</Fact>}
-                </FactGroup>
-                <FactGroup title="Người làm" cols="grid-cols-2">
-                  <Fact label={nn ? 'QA lập' : 'Mở mẻ'}>{b.opened_by_name ?? '—'}<span className="block font-normal text-slate-500">{formatDateTime(b.created_at)}</span></Fact>
-                  {!nn && <Fact label="Trưởng ca duyệt">{b.lead_ok_at ? <>{b.lead_ok_by_name ?? '—'}<span className="block font-normal text-slate-500">{formatDateTime(b.lead_ok_at)}</span></> : <span className="font-normal text-slate-400">chưa</span>}</Fact>}
-                  {!nn && <Fact label="QA duyệt">{b.qa_ok_at ? <>{b.qa_ok_by_name ?? '—'}<span className="block font-normal text-slate-500">{formatDateTime(b.qa_ok_at)}</span></> : <span className="font-normal text-slate-400">chưa</span>}</Fact>}
-                  <Fact label="QA bồn">{b.qa_at ? <>{b.qa_by_name ?? '—'}<span className="block font-normal text-slate-500">{formatDateTime(b.qa_at)}{b.qa_note ? ` · ${b.qa_note}` : ''}</span></> : <span className="font-normal text-slate-400">chưa</span>}</Fact>
-                  {b.note && <Fact label="Ghi chú" className="col-span-2"><span className="font-normal text-slate-700">{b.note}</span></Fact>}
-                  {b.status === 'CANCELLED' && (b.cancel_reason || b.cancelled_by_name) && (
-                    <Fact label="Huỷ mẻ" className="col-span-2" testid="cancel-reason"><span className="text-red-700">{b.cancel_reason ?? ''}{b.cancelled_by_name ? ` · ${b.cancelled_by_name}` : ''}{b.cancelled_at ? ` · ${formatDateTime(b.cancelled_at)}` : ''}</span></Fact>
-                  )}
-                </FactGroup>
-              </div>
+            <span className="inline-flex items-center gap-1.5 shrink-0">{pinInfo}</span>
+            </div>
+            <dl className={`${factsOpen ? 'mt-1 grid' : 'hidden'} grid-cols-2 gap-x-3 gap-y-1.5 sm:mt-0 sm:flex sm:flex-wrap sm:gap-0 sm:divide-x sm:divide-slate-200 sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50/60 xl:flex-nowrap`} data-testid="batch-facts-grid">
+              <Fact label={isDichBatch ? 'Mã dịch' : 'Bán thành phẩm'} className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[2.2_1_0%]"><span className="font-mono font-semibold">{b.material?.material_code}</span> <span className="font-normal text-slate-700">{b.material?.short_name ?? ''}</span></Fact>
+              <Fact label="Công thức" className="sm:px-2.5 sm:py-0.5 sm:flex-[1.3_1_0%]">{b.recipe?.name ?? <span className="font-normal text-slate-400">—</span>}</Fact>
+              <Fact label="Ngày SX" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]">{formatDate(b.prod_date)}</Fact>
+              <Fact label="Chu kỳ · Mẻ" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]"><span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span></Fact>
+              <Fact label="Máy · Ca" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]">{[b.machine_code, b.shift].filter(Boolean).join(' · ') || '—'}</Fact>
+              <Fact label="Bồn" className="sm:px-2.5 sm:py-0.5 sm:flex-[1.2_1_0%]">{canEditTank
+                ? <button type="button" className="font-mono font-semibold text-blue-700 underline decoration-dotted underline-offset-2" title="Đổi bồn (đổi bồn đầu thì mã lô đổi theo)" onClick={() => setEditOpen(true)}>{tankText || 'chọn bồn'}</button>
+                : <span className="font-mono font-semibold">{tankText || '—'}</span>}{(b.tanks?.length ?? 0) > 1 && <span className="font-normal text-slate-500"> · chia đều</span>}</Fact>
+              {b.route_name && <Fact label="Quy trình bồn" className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[1.8_1_0%]" testid="batch-route-name">{b.route_name}</Fact>}
+              <Fact label={u !== 'L' ? 'Quy đổi · Hạn lưu' : 'Hạn lưu bồn'} className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[1.4_1_0%]" testid="batch-ratio-line">
+                {u !== 'L' && (ratio != null ? <>1 KG = <b className="tabular-nums">{nfQty(ratio)}</b> L</> : <span className="text-red-600">chưa khai quy đổi</span>)}{u !== 'L' && ' · '}
+                {(b.hold_hours ?? b.material?.tank_hold_hours) ? `${b.hold_hours ?? b.material?.tank_hold_hours} giờ` : <span className="font-normal text-slate-500">không hạn</span>}
+              </Fact>
+            </dl>
+            {b.status === 'CANCELLED' && (b.cancel_reason || b.cancelled_by_name) && (
+              <p className="mt-1 text-[11px] text-red-700" data-testid="cancel-reason"><span className="text-slate-500">Huỷ mẻ:</span> {b.cancel_reason ?? ''}{b.cancelled_by_name ? ` · ${b.cancelled_by_name}` : ''}{b.cancelled_at ? ` · ${formatDateTime(b.cancelled_at)}` : ''}</p>
             )}
           </div>
+          <div className="xl:hidden empty:hidden" data-testid="batch-dich-row">{dichLine}</div>
           {strict && b.status !== 'CANCELLED' && <FlowStrip steps={steps} />}
           {strict && open && !hasFill && !g?.can_consume && (!nn && (!g?.lead_ok || !g?.qa_ok)
-            ? <p className="text-[11px] text-amber-700">Phiếu chưa đủ hai bước duyệt (trưởng ca → QA) — chưa cấp nguyên liệu được.</p>
+            ? null
             : g?.need_open && <p className="text-[11px] text-amber-700" data-testid="need-open">Chưa mở phiếu theo dõi ({g.open_forms ?? 'phiếu chính'}) — bấm "Bắt đầu phiếu" để ghi giờ bắt đầu rồi mới cấp nguyên liệu.</p>)}
           {nn && b.status !== 'CANCELLED' && <p className="text-[11px] text-slate-600" data-testid="no-norm-note">Mẻ không định mức — app chỉ chặn mã ngoài danh sách; đủ / thiếu thì đối chiếu số đã cấp với phiếu chế biến giấy.</p>}
           {open && hasFill && (P('consume') || P('reverse')) && <p className="text-[11px] text-slate-500" data-testid="nvl-locked">Mẻ đã nạp BTP vào bồn — sổ nguyên liệu đã khoá: không cấp thêm, không huỷ dòng cấp.</p>}
@@ -509,7 +502,7 @@ function ProductionBatchDetail() {
           { label: 'Đã đóng gói (L)', value: nfQty(drawn), tip: 'Phần của mẻ đã rút khỏi bồn cho các trang Sổ đóng gói (bồn nhiều mẻ ⇒ chia theo tỷ lệ)' },
         ]} mobilePairs />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-          <div className={`px-3 sm:px-4 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 ${consByMat.size ? 'py-1' : 'py-1.5 sm:py-2'}`}>
+          <div className={`px-3 sm:px-4 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 py-1`}>
             <span className="h-3.5 w-1 rounded-full bg-sky-500" />
             {/* điện thoại: tiêu đề + hai nút trên MỘT hàng (27/11 — "xem được càng nhiều thông tin table càng tốt") ⇒ chữ ngắn, không xuống dòng */}
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600 whitespace-nowrap"><span className="sm:hidden">Nguyên liệu</span><span className="hidden sm:inline">Nguyên liệu của mẻ</span></h2>
@@ -846,6 +839,25 @@ function ProductionBatchDetail() {
 
 // ── NVL HẾT HẠN của mẻ (user chốt 17/11 "chặn và cho qua khi QA duyệt"): yêu cầu người cấp gửi + quyết định của QA ──
 // QA (quyền production.approve_expired) duyệt / từ chối kèm căn cứ ngay tại đây; người cấp thấy kết quả tức thì trong form cấp (realtime).
+/** Nội dung nút ⓘ cạnh mã lô: ai mở, ai duyệt, QA bồn, kho, ghi chú — không chiếm chỗ của bảng nguyên liệu */
+function BatchPeople({ b, nn }: { b: BatchDetail; nn: boolean }) {
+  const who = (name: string | null | undefined, at: string | null | undefined, extra?: string | null) => at
+    ? <>{name ?? '—'} · {formatDateTime(at)}{extra ? ` · ${extra}` : ''}</> : <span className="opacity-60">chưa</span>
+  const rows: [string, ReactNode][] = [
+    [nn ? 'QA lập mẻ' : 'Mở mẻ', who(b.opened_by_name, b.created_at)],
+    ...(nn ? [] : [['Trưởng ca duyệt', who(b.lead_ok_by_name, b.lead_ok_at)], ['QA duyệt phiếu', who(b.qa_ok_by_name, b.qa_ok_at)]] as [string, ReactNode][]),
+    ['QA bồn', who(b.qa_by_name, b.qa_at, b.qa_note)],
+    ['Kho', b.warehouse?.name ?? '—'],
+    ...(b.note ? [['Ghi chú', b.note]] as [string, ReactNode][] : []),
+  ]
+  return (
+    <div className="space-y-1" data-testid="batch-people-body">
+      <p className="font-semibold">Người làm · ghi chú</p>
+      {rows.map(([k, v]) => <p key={k}><span className="opacity-70">{k}:</span> {v}</p>)}
+    </div>
+  )
+}
+
 function ExpiryApprovalsBlock({ b, canDecide }: { b: BatchDetail; canDecide: boolean }) {
   const decide = useExpiryDecide()
   const [notes, setNotes] = useState<Record<string, string>>({})

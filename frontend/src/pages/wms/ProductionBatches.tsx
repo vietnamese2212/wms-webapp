@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { AxiosError } from 'axios'
 import * as XLSX from 'xlsx'
-import { Plus, FileDown, AlignJustify, Rows3, Container, Bookmark } from 'lucide-react'
+import { Plus, FileDown, AlignJustify, Rows3, Container, Bookmark, CornerDownRight } from 'lucide-react'
 import { useActiveBatchesStore } from '@/stores/activeBatchesStore'
 import { SavedViews } from '@/components/shared/SavedViews'
 import { useSavedViewsStore } from '@/stores/savedViewsStore'
@@ -69,6 +69,9 @@ export default function ProductionBatches() {
     date_from: f.dateFrom || undefined, date_to: f.dateTo || undefined, search: search || undefined, page, pageSize,
   })
   const rows = q.data?.rows ?? []
+  // cụm mẻ BTP + các mẻ dịch của nó trên trang đang xem (mẻ BTP ở trang khác / bị lọc mất thì mẻ dịch đứng như dòng thường, vẫn có nhãn "Dịch")
+  const pageIds = new Set(rows.map(r => r.id))
+  const heads = new Set(rows.map(r => r.parent_batch_id).filter((x): x is string => !!x && pageIds.has(x)))
   const sum = q.data?.summary
   const total = Number(sum?.total ?? 0)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -148,17 +151,20 @@ export default function ProductionBatches() {
               {!q.isError && !q.isLoading && !rows.length && <TableEmptyRow colSpan={COLS.length}>{kitchens.length ? 'Không có mẻ nào trong khoảng đang lọc.' : 'Chưa có kho chế biến trong phạm vi — khai kho phụ nội bộ ở Cài đặt WMS → Kho.'}</TableEmptyRow>}
               {rows.map(r => {
                 const u = unitCode(r.base_unit)
+                // 1/12: mẻ dịch nằm NGAY DƯỚI mẻ BTP của nó (máy chủ xếp) — vạch cam bên trái nối cả cụm, mẻ dịch có nét gấp ↳ + nền nhạt
+                const kid = !!r.parent_batch_id && pageIds.has(r.parent_batch_id), grp = kid || heads.has(r.id)
                 const pinned = isBatchPinned(r.id)
                 return (
-                  <TableRow key={r.id} data-stage={stageOf(r.stage)} className={`cursor-pointer ${stageRowText(r.stage)} ${dense ? '' : '[&_td]:py-2.5'}`}
+                  <TableRow key={r.id} data-stage={stageOf(r.stage)} data-pair={kid ? 'dich' : grp ? 'btp' : undefined} className={`cursor-pointer ${stageRowText(r.stage)} ${dense ? '' : '[&_td]:py-2.5'} ${kid ? 'bg-amber-50/60' : ''}`}
                     onClick={() => navigate(`/wms/production/${r.id}`)} title="Mở mẻ">
-                    <TableCell className={`${TD} sticky left-0 z-10 bg-white tabular-nums`}>
+                    <TableCell className={`${TD} sticky left-0 z-10 tabular-nums ${kid ? 'bg-amber-50' : 'bg-white'} ${grp ? 'shadow-[inset_3px_0_0_#d97706]' : ''}`}>
                       {/* 🔖 = đánh dấu ĐANG LÀM ⇒ tab "Đang làm:" trên trang mẻ (như danh sách Xuất kho) — đi theo cột ĐẦU */}
                       <button type="button" onClick={e => { e.stopPropagation(); if (pinned) unpinBatch(r.id); else pinBatch({ id: r.id, code: r.batch_code, stage: r.stage }) }}
                         className={`p-1 -my-1 -ml-1 mr-0.5 rounded align-middle transition-colors ${pinned ? 'text-amber-500' : 'text-slate-300 hover:text-slate-500'}`}
                         title={pinned ? 'Bỏ đánh dấu đang làm' : 'Đánh dấu đang làm'} aria-label={`${pinned ? 'Bỏ đánh dấu' : 'Đánh dấu'} đang làm ${r.batch_code}`} aria-pressed={pinned}>
                         <Bookmark className="h-3 w-3" fill={pinned ? 'currentColor' : 'none'} />
                       </button>
+                      {kid && <CornerDownRight className="mr-0.5 inline h-3 w-3 align-middle text-amber-600" aria-label={`Mẻ dịch của mẻ ${r.parent_code ?? ''}`} />}
                       {formatDate(r.prod_date)}
                     </TableCell>
                     <TableCell className={`${TD} font-mono`} data-cyc>

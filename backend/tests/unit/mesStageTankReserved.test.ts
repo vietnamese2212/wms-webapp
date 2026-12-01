@@ -43,4 +43,16 @@ describe('MES — chọn bồn chặng sau', () => {
     expect(page).toContain("key: 'unlink-parent'")
     expect(page).not.toContain('data-testid="unlink-parent-batch"')
   })
+  it('danh sách mẻ: mẻ dịch xếp ngay dưới mẻ BTP của nó (khoá xếp ở máy chủ) và màn có dấu nối cụm', () => {
+    const m = read('backend/migrations/20261201f_mes_batch_page_dich_next_to_parent.sql')
+    expect(m).toContain('ORDER BY f.g_date DESC, f.g_code DESC, f.g_child, f.batch_code DESC')
+    expect(m).toContain('ORDER BY pg.g_date DESC, pg.g_code DESC, pg.g_child, pg.batch_code DESC')
+    const list = read('frontend/src/pages/wms/ProductionBatches.tsx')
+    expect(list).toContain("data-pair={kid ? 'dich' : grp ? 'btp' : undefined}")
+  })
+  it('sơ đồ bồn: đầu mũi tên của ống không rộng quá 3 lần nét ống (từng là 5 lần — "thô quá")', () => {
+    const map = read('frontend/src/components/wms/production/TankMap2D.tsx')
+    const w = Number(/id="tm-arrow"[^>]*markerWidth="([\d.]+)"/.exec(map)?.[1])
+    expect(w).toBeGreaterThan(1.5); expect(w).toBeLessThanOrEqual(3)
+  })
 })

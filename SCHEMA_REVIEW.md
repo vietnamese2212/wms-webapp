@@ -1091,3 +1091,8 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 
 - Chỉ thay thân hàm `mes_batch_page` (thêm khoá `now_tanks` vào từng dòng). Không đổi bảng, không đổi chữ ký.
 - **Lưu ý khi lên production:** áp sau `20261201d`; code cũ không đọc khoá mới nên áp trước hay sau bản code đều được.
+
+## 1/12/2026 (f) — MES: danh sách mẻ xếp mẻ dịch ngay dưới mẻ BTP (`20261201f_mes_batch_page_dich_next_to_parent.sql`)
+
+- Chỉ thay thân hàm `mes_batch_page` (đổi khoá xếp). Không đổi bảng, không đổi chữ ký.
+- **Lưu ý khi lên production:** áp sau `20261201e`; áp trước hay sau bản code đều được (bản code cũ chỉ thấy thứ tự dòng khác).

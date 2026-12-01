@@ -33,6 +33,12 @@
 - **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
+## TRANG ĐỊNH MỨC GOM THEO MÃ (1/12 — user: "hiển thị Mã BTP, expand thì thấy các công thức; lọc nhanh mã chưa có định mức")
+
+- Mỗi dòng một MÃ (mã BTP, mã dịch ngay dưới mã cha), kể cả mã CHƯA có công thức; bấm dòng mở các công thức của mã; nút "Thêm công thức" trên dòng mở form sẵn đúng mã.
+- Chip lọc Tất cả / Chưa có công thức / Đã có. "Chưa có" = không có công thức ĐANG DÙNG — cùng điều kiện form Mở mẻ chặn.
+- Gom + lọc ở hàm thuần `frontend/src/utils/recipeCoverage.ts` (test `backend/tests/unit/recipeCoverage.test.ts`). Danh sách mã lấy từ `GET /wms/production/btp-routes` (không thêm route).
+
 ## KHÔNG CÓ CÔNG THỨC ⇒ KHÔNG MỞ MẺ · FORM IN "CÒN THIẾU GÌ" (30/11 f — user chốt)
 
 - Mã (BTP hoặc dịch) chưa có công thức đang dùng ⇒ form Mở mẻ chặn: băng đỏ `batch-no-recipe` chỉ chỗ khai (Sản xuất (MES) → Định mức). Kho không định mức cũng cần công thức (chỉ danh sách mã). Sửa mẻ không xét lại.

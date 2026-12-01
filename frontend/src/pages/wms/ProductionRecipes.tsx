@@ -4,9 +4,9 @@
 // thành PHIẾU của mẻ. Cấu hình: vài chục – vài trăm công thức ⇒ một danh sách không phân trang. Bảng theo chuẩn bảng của app.
 // 27/11 — kho chạy KHÔNG ĐỊNH MỨC (Cài đặt MES): công thức "chỉ danh sách mã" (tắt "Có số lượng": không cỡ mẻ, không số lượng).
 // Kho có định mức không lập mẻ được bằng công thức chỉ mã (server chặn — điền số lượng ở đây trước).
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
-import { Plus, Copy, FileUp } from 'lucide-react'
+import { Plus, Copy, FileUp, ChevronRight, ChevronsUpDown } from 'lucide-react'
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,19 +27,26 @@ import { MatLinesEditor, toMatLine, matLineError, recipeLinesPayload, codeLinesP
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { useMaterialsByIds } from '@/api/hooks'
-import { useRecipes, useRecipe, useSaveRecipe, useImportRecipes, fetchRecipeImportCatalog, useSemiFinishedSearch, useProductionWarehouses, recipeListOnly, SEMI_FINISHED_PLACEHOLDER, type RecipeRow } from '@/api/productionHooks'
+import { recipeCoverage, filterCoverage, type CovFilter } from '@/utils/recipeCoverage'
+import { useBtpRouteList, useRecipes, useRecipe, useSaveRecipe, useImportRecipes, fetchRecipeImportCatalog, useSemiFinishedSearch, useProductionWarehouses, recipeListOnly, SEMI_FINISHED_PLACEHOLDER, type RecipeRow } from '@/api/productionHooks'
 import { buildRecipeTemplate } from '@/components/wms/production/recipeTemplate'
 import { NoSemiFinishedHint } from '@/components/wms/production/NoSemiFinishedHint'
 import { unitCode } from '@/utils/unitCode'
+import { codeNameLabel } from '@/utils/codeNameLabel'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 import { formatDateTime } from '@/utils/formatters'
 
 const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const COLS: RtColDef[] = [
-  { id: 'code', label: 'Mã bán thành phẩm', w: 140 }, { id: 'name', label: 'Tên bán thành phẩm', w: 220 }, { id: 'recipe', label: 'Công thức', w: 200 },
+  { id: 'code', label: 'Mã bán thành phẩm / mã dịch', w: 190 }, { id: 'name', label: 'Tên', w: 220 }, { id: 'recipe', label: 'Công thức', w: 220 },
   { id: 'base', label: 'Cỡ mẻ chuẩn', w: 110, align: 'right' }, { id: 'lines', label: 'Số NVL', w: 70, align: 'right' },
-  { id: 'st', label: 'Trạng thái', w: 110 }, { id: 'note', label: 'Ghi chú', w: 220 }, { id: 'upd', label: 'Sửa lần cuối', w: 170 },
+  { id: 'st', label: 'Trạng thái', w: 130 }, { id: 'note', label: 'Ghi chú', w: 200 }, { id: 'upd', label: 'Sửa lần cuối', w: 170 },
+]
+const FILTERS: { v: CovFilter; label: string; on: string; idle: string }[] = [
+  { v: 'all', label: 'Tất cả', on: 'bg-slate-800 text-white border-slate-800', idle: 'text-slate-600' },
+  { v: 'missing', label: 'Chưa có công thức', on: 'bg-red-600 text-white border-red-600', idle: 'text-red-600' },
+  { v: 'has', label: 'Đã có', on: 'bg-green-600 text-white border-green-600', idle: 'text-green-700' },
 ]
 const nf = (n: number) => Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 3 })
 
@@ -54,22 +61,29 @@ export default function ProductionRecipes() {
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
   const canManage = can(perms, 'production', 'manage_recipe')
   const q = useRecipes()
+  const btp = useBtpRouteList()
   const [search, setSearch] = useState('')
-  const [form, setForm] = useState<{ open: boolean; recipeId: string | null }>({ open: false, recipeId: null })
+  const [filter, setFilter] = useState<CovFilter>('all')
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set())
+  const [form, setForm] = useState<{ open: boolean; recipeId: string | null; preset: string | null }>({ open: false, recipeId: null, preset: null })
   const [showImport, setShowImport] = useState(false)
   const importMut = useImportRecipes()
-  // cùng mã đứng liền nhau: mặc định trước, rồi theo tên
-  const rows = useMemo(() => {
-    const t = search.trim().toLowerCase()
-    return (q.data ?? [])
-      .filter(r => !t || `${r.material?.material_code ?? ''} ${r.material?.short_name ?? ''} ${r.name}`.toLowerCase().includes(t))
-      .sort((a, b) => (a.material?.material_code ?? '').localeCompare(b.material?.material_code ?? '') || Number(b.is_default) - Number(a.is_default) || a.name.localeCompare(b.name, 'vi'))
-  }, [q.data, search])
   const all = q.data ?? []
-  const actions: ActionItem[] = canManage
-    ? [{ key: 'new', icon: Plus, label: 'Thêm công thức', tip: 'Thêm công thức cho một mã bán thành phẩm (một mã có thể có nhiều công thức)', primary: true, variant: 'default', onClick: () => setForm({ open: true, recipeId: null }) },
-       { key: 'import', icon: FileUp, label: 'Nạp Excel', tip: 'Nạp nhiều công thức một lần từ file Excel (mỗi dòng một nguyên liệu) — kiểm file trước, bấm Xác nhận mới ghi', mobileHidden: true, onClick: () => setShowImport(true) }]
-    : []
+  // MỖI DÒNG MỘT MÃ (mã BTP, mã dịch ngay dưới mã cha) — mã chưa có công thức cũng hiện; bấm dòng để mở các công thức của mã
+  const groups = useMemo(() => recipeCoverage(btp.data ?? [], q.data ?? []), [btp.data, q.data])
+  const rows = useMemo(() => filterCoverage(groups, filter, search), [groups, filter, search])
+  const count = { all: groups.length, missing: groups.filter(g => g.missing).length, has: groups.filter(g => g.activeCount > 0).length }
+  const isOpen = (g: (typeof rows)[number]) => g.recipes.length > 0 && (openIds.has(g.code.id) || g.hitRecipe)
+  const toggle = (id: string) => setOpenIds(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const expandable = rows.filter(g => g.recipes.length > 0)
+  const allOpen = expandable.length > 0 && expandable.every(g => openIds.has(g.code.id))
+  const loading = q.isLoading || btp.isLoading
+  const loadErr = q.isError ? q.error : btp.isError ? btp.error : null
+  const actions: ActionItem[] = [
+    ...(canManage ? [{ key: 'new', icon: Plus, label: 'Thêm công thức', tip: 'Thêm công thức cho một mã bán thành phẩm / mã dịch (một mã có thể có nhiều công thức)', primary: true, variant: 'default' as const, onClick: () => setForm({ open: true, recipeId: null, preset: null }) },
+      { key: 'import', icon: FileUp, label: 'Nạp Excel', tip: 'Nạp nhiều công thức một lần từ file Excel (mỗi dòng một nguyên liệu) — kiểm file trước, bấm Xác nhận mới ghi', mobileHidden: true, onClick: () => setShowImport(true) }] : []),
+    { key: 'expand', icon: ChevronsUpDown, label: allOpen ? 'Thu gọn' : 'Mở hết', tip: 'Mở / thu gọn công thức của mọi mã đang hiện', onClick: () => setOpenIds(allOpen ? new Set() : new Set(expandable.map(g => g.code.id))) },
+  ]
 
   return (
     <div className="flex flex-col h-full sm:p-3">
@@ -80,49 +94,94 @@ export default function ProductionRecipes() {
             <div className="flex-1 min-w-0"><SearchInput value={search} onChange={setSearch} placeholder="Tìm mã / tên bán thành phẩm / công thức" /></div>
             <ActionCluster className="w-auto shrink-0" items={actions} />
           </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1" data-testid="recipe-filter">
+            {FILTERS.map(f => (
+              <button key={f.v} type="button" data-filter={f.v} aria-pressed={filter === f.v} onClick={() => setFilter(f.v)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${filter === f.v ? f.on : `bg-white border-slate-200 hover:bg-slate-50 ${f.idle}`}`}>
+                {f.label} ({count[f.v].toLocaleString('vi-VN')})
+              </button>
+            ))}
+          </div>
         </div>
         <SummaryBand tiles={[
-          { label: 'Mã bán thành phẩm', value: new Set(all.map(r => r.material_id)).size.toLocaleString('vi-VN'), tip: 'Số mã bán thành phẩm đã có ít nhất một công thức' },
+          { label: 'Mã BTP + mã dịch', value: groups.length.toLocaleString('vi-VN'), tip: 'Mọi mã bán thành phẩm và mã dịch đang dùng (kể cả mã chưa có công thức)' },
+          { label: 'Chưa có công thức', value: count.missing.toLocaleString('vi-VN'), tip: 'Mã không có công thức đang dùng — chưa mở mẻ được cho các mã này' },
           { label: 'Công thức đang dùng', value: all.filter(r => r.is_active).length.toLocaleString('vi-VN') },
           { label: 'Ngừng dùng', value: all.filter(r => !r.is_active).length.toLocaleString('vi-VN') },
           ...(all.some(recipeListOnly) ? [{ label: 'Chỉ danh sách mã', value: all.filter(r => r.is_active && recipeListOnly(r)).length.toLocaleString('vi-VN'),
             tip: 'Công thức đang dùng không có số lượng (kho chạy không định mức). Kho có định mức không lập mẻ được bằng các công thức này' }] : []),
         ]} />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-          <ResizableTable storageKey="production_recipes_cols_v2" cols={COLS}>
+          <ResizableTable storageKey="production_recipes_cols_v3" cols={COLS}>
             <TableBody>
-              {q.isError && <TableEmptyRow colSpan={COLS.length}><span className="text-red-600">{apiMsg(q.error)}</span></TableEmptyRow>}
-              {!q.isError && q.isLoading && <TableEmptyRow colSpan={COLS.length}>Đang tải…</TableEmptyRow>}
-              {!q.isError && !q.isLoading && !rows.length && <TableEmptyRow colSpan={COLS.length}>{all.length ? 'Không có công thức nào khớp.' : 'Chưa có công thức nào — mẻ mở ra sẽ có phiếu trống, người mở phải tự thêm nguyên liệu.'}</TableEmptyRow>}
-              {rows.map(r => (
-                <TableRow key={r.id} className={`cursor-pointer ${r.is_active ? '' : 'text-slate-400'}`} onClick={() => setForm({ open: true, recipeId: r.id })}>
-                  <TableCell className={`${TD} sticky left-0 z-10 bg-white font-mono font-semibold`}>{r.material?.material_code ?? '—'}</TableCell>
-                  <TableCell className={`${TD} truncate`} title={r.material?.short_name ?? ''}>{r.material?.short_name ?? ''}</TableCell>
-                  <TableCell className={`${TD} truncate font-semibold`} title={r.name}>{r.name}</TableCell>
-                  <TableCell className={`${TD} text-right font-semibold tabular-nums`}>{recipeListOnly(r)
-                    ? <StatusBadge tone="slate" title="Công thức chỉ danh sách mã — không có số lượng (kho chạy không định mức)">Chỉ mã</StatusBadge>
-                    : r.base_qty == null ? <span className="text-slate-300 font-normal">—</span> : <>{nf(r.base_qty)} <span className="text-slate-400 font-normal">{unitCode(r.material?.base_unit)}</span></>}</TableCell>
-                  <TableCell className={`${TD} text-right tabular-nums`}>{r.line_count ?? '—'}</TableCell>
-                  <TableCell className={TD}>{!r.is_active ? <StatusBadge tone="slate">Ngừng</StatusBadge> : r.is_default ? <StatusBadge tone="sky">Mặc định</StatusBadge> : <StatusBadge tone="green">Đang dùng</StatusBadge>}</TableCell>
-                  <TableCell className={`${TD} truncate`} title={r.note ?? ''}>{r.note ?? <span className="text-slate-300">—</span>}</TableCell>
-                  <TableCell className={`${TD} truncate`}>{r.updated_by ?? '—'} · {formatDateTime(r.updated_at)}</TableCell>
-                </TableRow>
-              ))}
+              {loadErr != null && <TableEmptyRow colSpan={COLS.length}><span className="text-red-600">{apiMsg(loadErr)}</span></TableEmptyRow>}
+              {loadErr == null && loading && <TableEmptyRow colSpan={COLS.length}>Đang tải…</TableEmptyRow>}
+              {loadErr == null && !loading && !rows.length && <TableEmptyRow colSpan={COLS.length}>{!groups.length ? 'Chưa có mã bán thành phẩm nào — đánh dấu "Bán thành phẩm" ở Mã hàng trước.'
+                : filter === 'missing' && !search.trim() ? 'Mọi mã đều đã có công thức đang dùng.' : 'Không có mã nào khớp.'}</TableEmptyRow>}
+              {rows.map(g => {
+                const open = isOpen(g)
+                const def = g.recipes.find(r => r.is_active && r.is_default) ?? g.recipes.find(r => r.is_active)
+                const dich = g.code.kind === 'DICH'
+                return (
+                  <Fragment key={g.code.id}>
+                    <TableRow data-testid="recipe-code-row" data-code={g.code.code} data-missing={g.missing ? '1' : '0'}
+                      className={`${g.recipes.length ? 'cursor-pointer' : ''} ${g.missing ? 'bg-red-50/50' : 'bg-slate-50/60'}`} onClick={() => g.recipes.length && toggle(g.code.id)}>
+                      <TableCell className={`${TD} sticky left-0 z-10 font-mono font-semibold ${g.missing ? 'bg-red-50' : 'bg-slate-50'}`}>
+                        <span className={`inline-flex items-center gap-1 ${dich ? 'pl-4' : ''}`}>
+                          {g.recipes.length ? <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`} /> : <span className="inline-block w-3.5" />}
+                          {g.code.code}
+                        </span>
+                      </TableCell>
+                      <TableCell className={`${TD} truncate`} title={g.code.name ?? ''}>
+                        {dich && <span className="mr-1 rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold text-amber-800" title={`Mã dịch của ${g.code.parentCode}`}>Dịch</span>}
+                        {g.code.name ?? ''}{!g.code.active && <span className="ml-1 text-slate-400">(mã đã ngừng)</span>}
+                      </TableCell>
+                      <TableCell className={TD}>
+                        {g.missing ? <span data-testid="recipe-missing"><StatusBadge tone="red" title="Mã không có công thức đang dùng — chưa mở mẻ được">Chưa có công thức</StatusBadge></span>
+                          : <span className="text-slate-700"><b>{g.activeCount}</b> công thức{def ? <span className="text-slate-500"> · {def.is_default ? 'mặc định: ' : ''}{def.name}</span> : ''}</span>}
+                        {g.recipes.length > g.activeCount && <span className="ml-1 text-slate-400">· {g.recipes.length - g.activeCount} đã ngừng</span>}
+                      </TableCell>
+                      <TableCell className={TD} /><TableCell className={TD} />
+                      <TableCell className={TD}>
+                        {canManage && g.code.active && (
+                          <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" data-testid="recipe-add-for"
+                            onClick={e => { e.stopPropagation(); setForm({ open: true, recipeId: null, preset: g.code.id }) }}><Plus className="mr-0.5 h-3 w-3" />Thêm công thức</Button>
+                        )}
+                      </TableCell>
+                      <TableCell className={TD} /><TableCell className={TD} />
+                    </TableRow>
+                    {open && g.recipes.map(r => (
+                      <TableRow key={r.id} data-testid="recipe-row" className={`cursor-pointer ${r.is_active ? '' : 'text-slate-400'}`} onClick={() => setForm({ open: true, recipeId: r.id, preset: null })}>
+                        <TableCell className={`${TD} sticky left-0 z-10 bg-white`} />
+                        <TableCell className={TD} />
+                        <TableCell className={`${TD} truncate font-semibold`} title={r.name}>{r.name}</TableCell>
+                        <TableCell className={`${TD} text-right font-semibold tabular-nums`}>{recipeListOnly(r)
+                          ? <StatusBadge tone="slate" title="Công thức chỉ danh sách mã — không có số lượng (kho chạy không định mức)">Chỉ mã</StatusBadge>
+                          : r.base_qty == null ? <span className="text-slate-300 font-normal">—</span> : <>{nf(r.base_qty)} <span className="text-slate-400 font-normal">{unitCode(r.material?.base_unit)}</span></>}</TableCell>
+                        <TableCell className={`${TD} text-right tabular-nums`}>{r.line_count ?? '—'}</TableCell>
+                        <TableCell className={TD}>{!r.is_active ? <StatusBadge tone="slate">Ngừng</StatusBadge> : r.is_default ? <StatusBadge tone="sky">Mặc định</StatusBadge> : <StatusBadge tone="green">Đang dùng</StatusBadge>}</TableCell>
+                        <TableCell className={`${TD} truncate`} title={r.note ?? ''}>{r.note ?? <span className="text-slate-300">—</span>}</TableCell>
+                        <TableCell className={`${TD} truncate`}>{r.updated_by ?? '—'} · {formatDateTime(r.updated_at)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </Fragment>
+                )
+              })}
             </TableBody>
           </ResizableTable>
         </div>
-        <ListFooter page={1} pageSize={Math.max(rows.length, 1)} total={rows.length} unit="công thức" options={[]} onPageSize={() => {}} />
+        <ListFooter page={1} pageSize={Math.max(rows.length, 1)} total={rows.length} unit="mã" options={[]} onPageSize={() => {}} />
       </div>
       {showImport && (
         <UploadExcelDialog title="Nạp định mức từ Excel" hint={IMPORT_HINT} onClose={() => setShowImport(false)}
           onDownloadTemplate={downloadImportTemplate} onUpload={(file, preflight) => importMut.mutateAsync({ file, preflight })} />
       )}
-      <RecipeSheet open={form.open} recipeId={form.recipeId} canManage={canManage} onClose={() => setForm(f => ({ ...f, open: false }))} all={all} />
+      <RecipeSheet open={form.open} recipeId={form.recipeId} presetMat={form.preset} canManage={canManage} onClose={() => setForm(f => ({ ...f, open: false }))} all={all} />
     </div>
   )
 }
 
-function RecipeSheet({ open, onClose, recipeId, canManage, all }: { open: boolean; onClose: () => void; recipeId: string | null; canManage: boolean; all: RecipeRow[] }) {
+function RecipeSheet({ open, onClose, recipeId, presetMat, canManage, all }: { open: boolean; onClose: () => void; recipeId: string | null; presetMat: string | null; canManage: boolean; all: RecipeRow[] }) {
   // rid = công thức đang sửa; null = tạo mới (kể cả "Chép thành công thức mới" từ công thức đang mở)
   const [rid, setRid] = useState<string | null>(null)
   const [mat, setMat] = useState('')
@@ -144,9 +203,9 @@ function RecipeSheet({ open, onClose, recipeId, canManage, all }: { open: boolea
   const rq = useRecipe(open && rid ? rid : undefined)
   useEffect(() => {
     if (!open) return
-    setRid(recipeId); setMat(''); setName(''); setBase(''); setNote(''); setActive(true); setIsDefault(false); setLines([]); setErr(''); setMatTerm(''); setLoadedFor('')
+    setRid(recipeId); setMat(recipeId ? '' : presetMat ?? ''); setName(''); setBase(''); setNote(''); setActive(true); setIsDefault(false); setLines([]); setErr(''); setMatTerm(''); setLoadedFor('')
     setWithQty(!allNoNorm)
-  }, [open, recipeId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, recipeId, presetMat]) // eslint-disable-line react-hooks/exhaustive-deps
   // nạp công thức đang sửa — chỉ khi dữ liệu là của ĐÚNG công thức đang mở
   const loaded = rq.data && rq.data.id === rid ? rq.data : null
   useEffect(() => {
@@ -201,8 +260,8 @@ function RecipeSheet({ open, onClose, recipeId, canManage, all }: { open: boolea
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
             <Label className="text-xs">Mã bán thành phẩm <span className="text-red-500">*</span></Label>
-            <SingleSelect value={mat} onChange={setMat} disabled={!creating || !!loadedFor || !canManage} serverSearch onSearchChange={setMatTerm} loading={isFetching}
-              selectedLabel={selMat?.material_code ?? loaded?.material?.material_code} placeholder={SEMI_FINISHED_PLACEHOLDER} options={matOpts} triggerClassName="h-9 sm:h-8 text-xs mt-0.5" />
+            <SingleSelect value={mat} onChange={setMat} disabled={!creating || !!loadedFor || !canManage || (!!presetMat && mat === presetMat)} serverSearch onSearchChange={setMatTerm} loading={isFetching}
+              selectedLabel={selMat ? codeNameLabel(selMat.material_code, selMat.short_name) : loaded?.material?.material_code} placeholder={SEMI_FINISHED_PLACEHOLDER} options={matOpts} triggerClassName="h-9 sm:h-8 text-xs mt-0.5" />
             {noBtp && !mat && <NoSemiFinishedHint />}
             {mat && selMat && <p className="text-[11px] text-slate-500 mt-0.5 truncate">{selMat.short_name ?? selMat.material_description}</p>}
           </div>

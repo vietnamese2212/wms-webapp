@@ -97,7 +97,7 @@ export const MES_GUIDE: Guide = {
           who: ['QA', 'Quản lý xưởng'],
           text: [
             'Chỉ người có quyền **Xem công thức** (QA, người khai định mức) thấy trang Định mức và số lượng trong công thức; người khác khi mở mẻ chỉ thấy tên công thức và danh sách mã.',
-            'Vào **Định mức** → **Thêm công thức**. Một mã BTP có thể có nhiều công thức (vd "Chuẩn", "Mùa hè"), đúng một công thức **Mặc định** — form Mở mẻ chọn sẵn công thức này.',
+            'Trang **Định mức** liệt kê mỗi dòng một mã BTP (mã dịch ngay dưới mã cha); bấm dòng để mở các công thức của mã. Chip **Chưa có công thức** lọc ra mã chưa khai — mã chưa có công thức đang dùng thì chưa mở mẻ được. Bấm **Thêm công thức** trên dòng của mã (hoặc nút trên cùng). Một mã BTP có thể có nhiều công thức (vd "Chuẩn", "Mùa hè"), đúng một công thức **Mặc định** — form Mở mẻ chọn sẵn công thức này.',
             '- **Cỡ mẻ chuẩn**: số lượng BTP của một mẻ chuẩn (vd 6.000 KG). Mẻ có kế hoạch khác thì app tự nhân theo tỷ lệ.',
             '- Bảng nguyên liệu: mã, **Số lượng** cho một mẻ cỡ chuẩn (theo đơn vị gốc của mã), cột **± %** = mức lệch cho phép (cấp ngoài mức này dòng tô đỏ, vẫn cho cấp; để trống = không kiểm).',
             '- Muốn làm công thức gần giống: mở công thức cũ → **Chép thành công thức mới** → sửa vài dòng → Lưu.',

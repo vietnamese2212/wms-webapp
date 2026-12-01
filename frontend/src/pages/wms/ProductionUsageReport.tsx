@@ -65,7 +65,7 @@ export default function ProductionUsageReport() {
   useEffect(() => {
     const wh = sp.get('wh'), cycle = sp.get('cycle')
     if (!wh && !cycle) return
-    setF({ rtab: 'cycle', ...(wh ? { warehouseId: wh } : {}), cycle: cycle ?? '' })
+    setF({ rtab: 'cycle', ...(wh ? { warehouseId: wh } : {}), cycle: cycle ?? '', cyclePeriod: sp.get('period') ?? '' })
     setSp({}, { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const tabs = useMobileTabs('/wms/production/usage-report', TABS, f.rtab, k => setF({ rtab: k }))

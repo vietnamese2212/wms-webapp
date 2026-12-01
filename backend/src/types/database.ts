@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-01T07:27:31.402Z · 136 bảng/view · 314 hàm · 0 enum
+// Sinh lúc 2026-12-01T09:45:35.020Z · 136 bảng/view · 314 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -5710,6 +5710,7 @@ export type Database = {
           liters_per_kg: number | null
           hold_hours: number | null
           dich_required: boolean
+          prod_period: string
         }
         Insert: {
           id: string
@@ -5763,6 +5764,7 @@ export type Database = {
           liters_per_kg?: number | null
           hold_hours?: number | null
           dich_required?: boolean
+          prod_period: string
         }
         Update: {
           id?: string
@@ -5816,6 +5818,7 @@ export type Database = {
           liters_per_kg?: number | null
           hold_hours?: number | null
           dich_required?: boolean
+          prod_period?: string
         }
         Relationships: []
       }
@@ -8112,7 +8115,7 @@ export type Database = {
         Returns: Json
       }
       mes_cycle_report: {
-        Args: { p_wh: string | null; p_cycle: string | null }
+        Args: { p_wh: string | null; p_cycle: string | null; p_period?: string | null }
         Returns: Json
       }
       mes_dash_batches: {
@@ -8184,7 +8187,7 @@ export type Database = {
         Returns: Json
       }
       mes_next_batch_no: {
-        Args: { p_wh: string | null; p_cycle: string | null; p_tank: string | null } | { p_wh: string | null; p_cycle: string | null; p_tank: string | null; p_part: string | null }
+        Args: { p_wh: string | null; p_cycle: string | null; p_tank: string | null; p_part: string | null; p_period: string | null }
         Returns: number
       }
       mes_no_norm_code_check: {
@@ -8193,6 +8196,10 @@ export type Database = {
       }
       mes_open_batch_wh: {
         Args: { p_batch_id: string | null }
+        Returns: string
+      }
+      mes_period: {
+        Args: { p_period: string | null; p_date: string | null }
         Returns: string
       }
       mes_plant_letter: {
@@ -8604,7 +8611,7 @@ export type Database = {
         Returns: boolean
       }
       unaccent: {
-        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
+        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
         Returns: string
       }
       unaccent_init: {

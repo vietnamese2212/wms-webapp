@@ -141,6 +141,7 @@ export const MES_GUIDE: Guide = {
             'Bấm **Mở mẻ**, điền:',
             '- **Mã bán thành phẩm** (gõ mã hoặc tên dịch để tìm) → **Công thức** (chọn sẵn công thức mặc định).',
             '- **Chu kỳ** · **Số mẻ** (app gợi ý số kế tiếp) · **Bồn** (danh sách ghi chỗ trống của từng bồn).',
+            '- **Tháng SX**: lấy sẵn theo ngày sản xuất, chọn lại được. Chu kỳ và số mẻ đếm lại mỗi tháng — sang tháng mới dùng lại chu kỳ cũ thì số mẻ về 1, mã lô được trùng mã lô tháng trước.',
             '- **Lượng kế hoạch**, **Ngày sản xuất**, **Ca*** (bắt buộc — báo cáo NVL chia lệch định mức theo ca), máy trộn (tuỳ chọn), phiếu theo dõi bổ sung nếu có.',
             '**Mã lô tự ghép**, không gõ tay: chữ nhà máy + chu kỳ + số mẻ 4 số + mã bồn (vd **B260003BD66**). Bấm **Mở mẻ** — app vào thẳng trang của mẻ.',
           ],

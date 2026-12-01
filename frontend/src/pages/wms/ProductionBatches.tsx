@@ -28,6 +28,7 @@ import { StageBadge, StageSymbol, StageLegend, BATCH_STAGE, BATCH_STAGES, stageO
 import { InfoTip } from '@/components/shared/InfoTip'
 import { unitCode } from '@/utils/unitCode'
 import { formatDate } from '@/utils/formatters'
+import { periodDiffers, periodLabel } from '@/utils/prodPeriod'
 import { saveWorkbook } from '@/utils/saveExcel'
 import { sanitizeRows } from '@/utils/excelSafe'
 
@@ -163,6 +164,7 @@ export default function ProductionBatches() {
                     <TableCell className={`${TD} font-mono`} data-cyc>
                       <span className="inline-flex items-center gap-1.5">
                         {r.cycle || r.batch_no ? `${r.cycle ?? '—'} · ${r.batch_no ? String(r.batch_no).padStart(4, '0') : '—'}` : <span className="text-slate-300">—</span>}
+                        {periodDiffers(r.prod_period, r.prod_date) && <span className="text-[9px] font-normal text-amber-700" title="Tháng SX của mẻ — khác tháng của ngày sản xuất" data-testid="row-period">T{periodLabel(r.prod_period)}</span>}
                         <StageSymbol stage={r.stage} step={r.step} />
                       </span>
                     </TableCell>

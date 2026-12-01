@@ -658,6 +658,56 @@ try {
   check('[14k] gỡ hết mẻ dịch ra đứng riêng ⇒ mẻ BTP lại bị chặn nạp bồn', un1.s === 200 && ln6.s === 200 && linkRows.every(r => r.parent_batch_id === null) && linkRows.length === 2
     && g2b.some(x => /mẻ dịch/.test(x)), `${un1.s} ${msg(un1)} / ${ln6.s} ${msg(ln6)}`)
   for (const x of [LB2, LD, LD2, LP]) if (x?.id) await stop(x.id)
+
+  // ── [17] THÁNG SX (1/12 — user: "mỗi tháng sẽ reset về chu kỳ cũ" · "tháng dương lịch ngày SX, có thể tự gõ" · "chấp nhận mã lô trùng giữa các
+  //    tháng, không thêm tháng vào mã lô"): chu kỳ · số mẻ · mã lô chỉ duy nhất TRONG một tháng SX ──
+  const [PM1, PM2] = [await TANK('QA65-PM1', 'TRON'), await TANK('QA65-PM2', 'TRON')]
+  const MON = (o) => NEW({ cycle: 'Q7', material_id: M_PLAIN, tank_ids: [PM1.id], planned_qty: 100, dich_required: false, ...o })
+  const thisP = todayVN.slice(0, 7)
+  const [py, pm] = thisP.split('-').map(Number)
+  const nextDay = pm === 12 ? `${py + 1}-01-05` : `${py}-${String(pm + 1).padStart(2, '0')}-05`
+  const nextP = nextDay.slice(0, 7)
+  const NX = (p) => api(`/wms/production/batches/next-code?warehouse_id=${WC}&cycle=Q7&tank_id=${PM1.id}&prod_period=${p}`)
+  const pa = await api('/wms/production/batches', 'POST', MON({}))
+  const pa2 = await api('/wms/production/batches', 'POST', MON({ tank_ids: [PM2.id] }))
+  const PA = pa.j?.data, PA2 = pa2.j?.data
+  const nx0 = await NX(thisP), nx1 = await NX(nextP)
+  check('[17a] mẻ mới mang tháng SX = tháng của ngày sản xuất; số mẻ kế tiếp tính TRONG tháng: tháng này đã có 2 mẻ ⇒ 3, tháng sau cùng chu kỳ ⇒ về 1',
+    pa.s === 201 && pa2.s === 201 && PA?.prod_period === thisP && PA?.batch_no === 1 && PA2?.batch_no === 2 && nx0.j?.data?.next_no === 3 && nx1.j?.data?.next_no === 1,
+    `${pa.s} ${msg(pa)} / ${pa2.s} ${msg(pa2)} · tháng ${PA?.prod_period} · kế ${nx0.j?.data?.next_no} / ${nx1.j?.data?.next_no}`)
+  const pb = await api('/wms/production/batches', 'POST', MON({ prod_date: nextDay }))
+  const PB = pb.j?.data
+  check('[17b] tháng sau dùng lại chu kỳ cũ: số mẻ về 1, mã lô TRÙNG mã lô tháng trước (mã lô không mang tháng)',
+    pb.s === 201 && PB?.prod_period === nextP && PB?.batch_no === 1 && !!PA?.batch_code && PB?.batch_code === PA?.batch_code, `${pb.s} ${msg(pb)} · ${PB?.batch_code} ↔ ${PA?.batch_code}`)
+  const pc = await api('/wms/production/batches', 'POST', MON({ prod_date: nextDay, batch_no: 1 }))
+  const pc2 = await api('/wms/production/batches', 'POST', MON({ prod_date: nextDay, batch_no: 1, tank_ids: [PM2.id] }))
+  check('[17c] trong CÙNG tháng SX: trùng mã lô ⇒ chặn; cùng chu kỳ + số mẻ khác bồn ⇒ 409 BATCH_NO_DUP nêu tháng', pc.s === 409 && pc2.s === 409 && code(pc2) === 'BATCH_NO_DUP' && /Tháng \d\d\/\d{4}/.test(msg(pc2)),
+    `${pc.s} ${code(pc)} / ${pc2.s} ${code(pc2)} ${msg(pc2)}`)
+  const pd = await api('/wms/production/batches', 'POST', MON({ prod_date: nextDay, prod_period: thisP, tank_ids: [PM2.id] }))
+  const PD = pd.j?.data
+  const pe = await api('/wms/production/batches', 'POST', MON({ prod_period: '2026-13' }))
+  check('[17d] tự chọn tháng SX khác tháng của ngày sản xuất ⇒ số mẻ đếm theo tháng ĐÃ CHỌN (3); tháng sai dạng ⇒ từ chối',
+    pd.s === 201 && PD?.prod_period === thisP && PD?.batch_no === 3 && pe.s >= 400 && pe.s < 500, `${pd.s} ${msg(pd)} · tháng ${PD?.prod_period} số ${PD?.batch_no} · sai dạng ${pe.s}`)
+  const up1 = await api(`/wms/production/batches/${PB?.id}`, 'PATCH', { prod_period: thisP })
+  const up2 = await api(`/wms/production/batches/${PD?.id}`, 'PATCH', { prod_period: nextP })
+  check('[17e] sửa tháng SX: sang tháng đã có mã lô đó ⇒ 409 MES_CODE_USED, không ghi; sang tháng trống ⇒ được, mã lô giữ nguyên nên tem không phải in lại',
+    up1.s === 409 && code(up1) === 'MES_CODE_USED' && up2.s === 200 && up2.j?.data?.prod_period === nextP && up2.j?.data?.batch_code === PD?.batch_code && up2.j?.data?.relabel === false
+    && (await restAll('production_batch', `select=prod_period&id=eq.${PB?.id}`))[0]?.prod_period === nextP,
+    `${up1.s} ${code(up1)} ${msg(up1)} / ${up2.s} ${msg(up2)}`)
+  const cl = await api(`/wms/production/cycles?warehouse_id=${WC}&search=Q7`)
+  const q7 = (cl.j?.data ?? []).filter(x => x.cycle === 'Q7')
+  const crN = await api(`/wms/production/cycles/report?warehouse_id=${WC}&cycle=Q7&prod_period=${nextP}`)
+  const crT = await api(`/wms/production/cycles/report?warehouse_id=${WC}&cycle=Q7&prod_period=${thisP}`)
+  const cr0 = await api(`/wms/production/cycles/report?warehouse_id=${WC}&cycle=Q7`)
+  const ids = (r) => (r.j?.data?.batches ?? []).map(b => b.id).sort().join()
+  check('[17f] báo cáo theo chu kỳ tách theo tháng SX: danh sách có một dòng / (tháng, chu kỳ); báo cáo của tháng nào chỉ gồm mẻ tháng đó; không gửi tháng ⇒ tháng mới nhất',
+    q7.length === 2 && q7.find(x => x.prod_period === thisP)?.batches === 2 && q7.find(x => x.prod_period === nextP)?.batches === 2
+    && ids(crN) === [PB?.id, PD?.id].sort().join() && ids(crT) === [PA?.id, PA2?.id].sort().join() && cr0.j?.data?.prod_period === nextP,
+    `${q7.map(x => `${x.prod_period}:${x.batches}`).join(' ')} · ${crN.s}/${crT.s}/${cr0.s} · mặc định ${cr0.j?.data?.prod_period}`)
+  const pg = await api(`/wms/production/batches?warehouse_id=${WC}&search=${PA?.batch_code}`)
+  check('[17g] danh sách mẻ trả tháng SX của từng dòng (hai mẻ cùng mã lô phân biệt bằng tháng)',
+    new Set((pg.j?.data?.rows ?? pg.j?.data ?? []).filter(r => r.batch_code === PA?.batch_code).map(r => r.prod_period)).size === 2, `${pg.s} ${msg(pg)}`)
+  for (const x of [PA, PA2, PB, PD]) if (x?.id) await stop(x.id)
   }
 
 } catch (e) {

@@ -67,6 +67,8 @@ export interface BatchRow {
   id: string; warehouse_id: string; warehouse_name: string; batch_code: string
   material_id: string; material_code: string; material_name: string | null; base_unit: string | null
   machine_code: string | null; shift: string | null; cycle?: string | null; prod_date: string; planned_qty: number | null
+  /** 1/12: tháng SX 'YYYY-MM' — chu kỳ · số mẻ · mã lô duy nhất trong tháng này */
+  prod_period?: string | null
   batch_no: number | null; tank_id: string | null; tank_code: string | null; lead_ok_at: string | null; qa_ok_at: string | null
   status: BatchStatus; qa_status: BatchQa; qa_at: string | null; qa_by_name: string | null
   /** tình trạng theo bước (18/11 — hàm DB mes_batch_stage): new · wait_lead · wait_qa · working · filled · released · rejected · cancelled */
@@ -180,7 +182,7 @@ export interface BatchDetail {
   fill_voids?: { id: string; qty: number; filled_at: string; filled_by_name: string | null; reason: string; voided_by_name: string | null; created_at: string; tank: { code: string } | null }[]
   /** 25/11 — huỷ mẻ: lý do · lúc · người (mẻ hỏng đã cấp NVL) */
   cancel_reason?: string | null; cancelled_at?: string | null; cancelled_by_name?: string | null
-  cycle: string | null; board: BoardRow[]; process_logs: ProcessLog[]
+  cycle: string | null; prod_period?: string | null; board: BoardRow[]; process_logs: ProcessLog[]
   /** phiếu bổ sung của mẻ (mã mẫu phiếu) — 17/11 */
   extra_forms: string[]
   batch_no: number | null; tank_id: string | null; tank: { id: string; code: string; name: string | null; capacity: number; unit: string } | null
@@ -281,7 +283,7 @@ export function useProductionBatch(id: string | undefined) {
   })
 }
 /** Số mẻ kế tiếp của chu kỳ + mã lô sẽ ghép (17/11: <chữ nhà máy><chu kỳ><số mẻ 4 số><mã bồn>). plant = null ⇒ kho chưa khai Mã NMSX. */
-export function useNextBatchCode(p: { warehouse_id?: string; cycle?: string; tank_id?: string; batch_no?: number; part?: BatchPart }, enabled = true) {
+export function useNextBatchCode(p: { warehouse_id?: string; cycle?: string; tank_id?: string; batch_no?: number; part?: BatchPart; prod_period?: string }, enabled = true) {
   return useQuery({
     queryKey: ['prod-next-code', p], enabled: enabled && !!p.warehouse_id, staleTime: 0,
     queryFn: async () => (await apiClient.get('/wms/production/batches/next-code', { params: p })).data.data as { plant: string | null; cycle: string; next_no: number | null; code: string | null },
@@ -420,7 +422,7 @@ export function useSaveProductionSettings() {
 
 /** 29/11 phiếu Dịch của mẻ (mã có dịch kèm theo): bồn trộn dịch · lượng dịch · công thức / danh sách mã của MÃ DỊCH */
 export interface DichInput { material_id?: string; batch_no?: number; tank_ids: string[]; planned_qty?: number | null; recipe_id?: string; items?: { material_id: string }[]; liters_per_kg?: number; hold_hours?: number }
-export interface BatchInput { part?: BatchPart; parent_batch_id?: string; liters_per_kg?: number | null; hold_hours?: number | null; dich_required?: boolean; warehouse_id: string; material_id: string; prod_date: string; cycle: string; batch_no?: number; tank_id?: string; tank_ids?: string[]; route_id?: string; dich?: DichInput; machine_code?: string; shift?: string; planned_qty?: number | null; note?: string; recipe_id?: string; extra_forms?: string[]
+export interface BatchInput { part?: BatchPart; parent_batch_id?: string; liters_per_kg?: number | null; hold_hours?: number | null; dich_required?: boolean; warehouse_id: string; material_id: string; prod_date: string; prod_period?: string; cycle: string; batch_no?: number; tank_id?: string; tank_ids?: string[]; route_id?: string; dich?: DichInput; machine_code?: string; shift?: string; planned_qty?: number | null; note?: string; recipe_id?: string; extra_forms?: string[]
   /** 27/11 kho không định mức: danh sách mã QA đối chiếu với phiếu chế biến (thay danh sách của công thức) */
   items?: { material_id: string }[] }
 export const useCreateBatch = () => useProdMutation((b: BatchInput) => post<BatchDetail & { dich_id?: string | null; dich_code?: string | null }>('/wms/production/batches', b))
@@ -582,6 +584,8 @@ export interface ShiftReport {
 }
 // ── BÁO CÁO NVL THEO CHU KỲ (18/11 f — chu kỳ lớn hơn ca, mẻ; báo cáo cuối tách ca · mẻ · nhân sự) ────────────────────────────────────
 export interface CycleListRow {
+  /** 1/12: một dòng / (tháng SX, chu kỳ) — chu kỳ lặp lại mỗi tháng */
+  prod_period: string
   cycle: string; batches: number; cancelled: number; filled: number; first_at: string; last_at: string
   date_from: string | null; date_to: string | null; shifts: string[]; btp: string[]
 }
@@ -611,7 +615,7 @@ export interface CyclePerson {
   name: string; open: number; lead: number; qaok: number; label: number; rm: number; rm_rev: number; rm_bad: number; rm_exp: number; rm_batches: number
   pour: number; fill: number; tankqa: number; log: number; logok: number; batches: number; shifts: string[]; first_at: string | null; last_at: string | null
 }
-export interface CycleReport { warehouse_id: string; cycle: string; batches: CycleBatch[]; rows: CycleRow[]; people: CyclePerson[]
+export interface CycleReport { warehouse_id: string; cycle: string; prod_period?: string | null; batches: CycleBatch[]; rows: CycleRow[]; people: CyclePerson[]
   /** 27/11: người xem không có quyền Xem công thức ⇒ server bỏ số định mức / lệch (ô NVL × mẻ mang hid) */
   norm_hidden?: boolean }
 export function useCycles(warehouseId: string | undefined, search = '') {
@@ -620,10 +624,10 @@ export function useCycles(warehouseId: string | undefined, search = '') {
     queryFn: async () => (await apiClient.get('/wms/production/cycles', { params: { warehouse_id: warehouseId, search: search || undefined } })).data.data as CycleListRow[],
   })
 }
-export function useCycleReport(warehouseId: string | undefined, cycle: string | undefined) {
+export function useCycleReport(warehouseId: string | undefined, cycle: string | undefined, period?: string) {
   return useQuery({
-    queryKey: ['prod-cycle', warehouseId, cycle], enabled: !!warehouseId && !!cycle, staleTime: 10_000,
-    queryFn: async () => (await apiClient.get('/wms/production/cycles/report', { params: { warehouse_id: warehouseId, cycle } })).data.data as CycleReport,
+    queryKey: ['prod-cycle', warehouseId, cycle, period ?? ''], enabled: !!warehouseId && !!cycle, staleTime: 10_000,
+    queryFn: async () => (await apiClient.get('/wms/production/cycles/report', { params: { warehouse_id: warehouseId, cycle, prod_period: period || undefined } })).data.data as CycleReport,
   })
 }
 // ── DASHBOARD BÁO CÁO NVL THEO THỜI GIAN (22/11) — mes_dashboard: mọi khối trong MỘT lời gọi; mes_dashboard_detail: dữ liệu khi bấm vào ──
@@ -686,7 +690,7 @@ export function useMesDashboardDetail(q: DashDetailQuery | null) {
 /** DỮ LIỆU THÔ TIÊU HAO NVL (18/11 g — "để làm việc với ERP SAP"): mỗi dòng một phát sinh Cấp (+) / Huỷ cấp (−). Lọc theo ngày của phát sinh
  *  (giờ VN) hoặc theo chu kỳ. Màn hình: một trang + tổng + dải số. */
 export interface RawFilter {
-  warehouse_id: string; date_from?: string; date_to?: string; cycle?: string; search?: string
+  warehouse_id: string; date_from?: string; date_to?: string; cycle?: string; prod_period?: string; search?: string
   event?: 'ISSUE' | 'REVERSAL'; flag?: 'rotation' | 'expiry' | 'reversed'
 }
 export function useConsumptionRaw(f: RawFilter & { page: number; page_size: number }, enabled = true) {
@@ -838,7 +842,7 @@ export interface DichCode { id: string; material_code: string; short_name: strin
 /** Form mở mẻ: mã BTP ⇒ quy trình + mã dịch con; mã dịch ⇒ mã BTP cha + các quy trình CÓ NHÁNH DỊCH của mã cha */
 export interface BtpRoutes { material_id: string; kind: 'BTP' | 'DICH'; base_unit: string | null; liters_per_kg: number | null; tank_hold_hours: number | null; dich_required: boolean
   parent: { id: string; material_code: string; short_name: string | null } | null; dich_codes: DichCode[]; parent_routes: number; routes: RouteRow[] }
-export interface DichParentBatch { id: string; batch_code: string; cycle: string | null; batch_no: number | null; prod_date: string; shift: string | null; planned_qty: number | null; route_name: string | null; route_id: string | null }
+export interface DichParentBatch { id: string; batch_code: string; cycle: string | null; batch_no: number | null; prod_date: string; prod_period?: string | null; shift: string | null; planned_qty: number | null; route_name: string | null; route_id: string | null }
 export interface TankTarget { id: string; code: string; name: string | null; tank_type: string | null; capacity: number; unit: string; content: number; on_route: boolean; step: string | null; machine: string | null
   /** 1/12: bồn này nằm trong các bồn mẻ đã chọn cho chặng sau (chỉ có nghĩa khi source.plan_enforced) */
   planned?: boolean }

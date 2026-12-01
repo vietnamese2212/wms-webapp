@@ -25,6 +25,7 @@ import { can, type ModulePermissions } from '@/config/permissions'
 import { MatLinesEditor, toMatLine, type MatLine } from './MatLinesEditor'
 import { defaultExtraForms } from '@/config/processForms'
 import { batchOpenBlockers } from '@/utils/batchOpenBlockers'
+import { PERIOD_RE, periodOfDate } from '@/utils/prodPeriod'
 import { useProductionTanks, useTankTypes, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart, type RouteStart } from '@/api/productionHooks'
 import { NoSemiFinishedHint } from './NoSemiFinishedHint'
 import { unitCode } from '@/utils/unitCode'
@@ -113,6 +114,9 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const [machine, setMachine] = useState('')
   const [shift, setShift] = useState('')
   const [cycle, setCycle] = useState('')
+  // 1/12 THÁNG SX: chu kỳ · số mẻ · mã lô đếm lại mỗi tháng. Lấy sẵn theo ngày sản xuất; người mở mẻ chọn lại được (rồi thôi đi theo ngày)
+  const [period, setPeriod] = useState('')
+  const [periodTouched, setPeriodTouched] = useState(false)
   const [planned, setPlanned] = useState('')
   const [batchNo, setBatchNo] = useState('')
   const [noTouched, setNoTouched] = useState(false)
@@ -155,6 +159,9 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
     setRouteId(''); setDTankIds([]); setDPlanned(''); setDRecipeId(''); setDCodes([]); setDCodesFor(''); setDMat(''); setDRatio(''); setDRatioFor(''); setDHold('')
     setParentId(''); setWithDich(false); setWithDichFor(''); setReqOff(false); setRatioFor('')
     setExtras(batch?.extra_forms ?? [])
+    const src = batch ?? dichFor ?? null
+    const p0 = src ? src.prod_period || periodOfDate(src.prod_date) : periodOfDate(todayVN())
+    setPeriod(p0); setPeriodTouched(!!src && p0 !== periodOfDate(src.prod_date))
     if (batch) {
       setKind(batch.part ?? 'BASE')
       setWh(batch.warehouse_id); setMat(batch.material_id); setDate(batch.prod_date); setMachine(batch.machine_code ?? '')
@@ -308,13 +315,13 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const filled = !!batch?.movements.length
   const approved = !!batch?.qa_ok_at
   const matLocked = !!batch && (filled || approved || (batch.consumption ?? []).some(c => !c.reversed_at)) || !!batch?.route_id || batch?.part === 'DICH'
-  const next = useNextBatchCode({ warehouse_id: wh || undefined, cycle: cycleNorm || undefined, tank_id: tank || undefined, batch_no: noNum ?? undefined, part: kind }, open)
+  const next = useNextBatchCode({ warehouse_id: wh || undefined, cycle: cycleNorm || undefined, tank_id: tank || undefined, batch_no: noNum ?? undefined, part: kind, prod_period: period || undefined }, open)
   useEffect(() => { if (!editing && !noTouched && next.data?.next_no) setBatchNo(String(next.data.next_no)) }, [next.data?.next_no, editing, noTouched])
   const codePreview = filled ? batch?.batch_code : next.data?.code
   const codeChanges = editing && !filled && !!codePreview && codePreview !== batch?.batch_code
   // mã lô mẻ dịch ghép theo bồn dịch ĐẦU TIÊN (cùng luật mã lô mẻ BTP) — chỉ để xem trước
   const dTank = dTankIds.length ? dTankIds[0] : ''
-  const dNext = useNextBatchCode({ warehouse_id: wh || undefined, cycle: cycleNorm || undefined, tank_id: dTank || undefined, part: 'DICH' }, open && dichOn)
+  const dNext = useNextBatchCode({ warehouse_id: wh || undefined, cycle: cycleNorm || undefined, tank_id: dTank || undefined, part: 'DICH', prod_period: period || undefined }, open && dichOn)
 
   const saving = create.isPending || update.isPending
   const plannedNum = numOf(planned)
@@ -339,7 +346,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const dichOk = !dichOn || (!!dCode && dTankIds.length > 0 && !dPlannedBad && dLiters != null && !dTight && !dHoldBad && !dRecipeNoQty && (!noNorm || dCodes.length > 0))
   // MỘT danh sách "còn thiếu gì" — nút lưu khoá theo nó và form in nguyên nó ra (không để nút mờ mà không nói lý do)
   const blockers = batchOpenBlockers({
-    editing, noNorm, hasWarehouse: !!wh, hasMaterial: !!mat, hasDate: !!date, hasShift: !!shift, cycleOk: !!cycleNorm && cycleNorm.length <= 6, batchNoOk: !!noNum && noNum >= 1,
+    editing, noNorm, hasWarehouse: !!wh, hasMaterial: !!mat, hasDate: !!date, periodOk: PERIOD_RE.test(period), hasShift: !!shift, cycleOk: !!cycleNorm && cycleNorm.length <= 6, batchNoOk: !!noNum && noNum >= 1,
     plannedBad, ratioBad, holdBad, tankCount: tankIds.length, noTankOption: !!selRoute && !!wh && !tankOpts.length, tightTank: tightTank?.label ?? null,
     recipesLoading, recipeCount: recipes.length, recipeNoQty, codesCount: codes.length, firstStep: selRoute?.starts[kind][0]?.name ?? null, noDichBranch,
     dich: dichOn ? { hasMaterial: !!dCode, plannedBad: dPlannedBad, ratioBad: !!dCode && !dPlannedBad && dLiters == null, holdBad: dHoldBad, tankCount: dTankIds.length,
@@ -358,7 +365,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
         // MỘT lệnh sửa (25/11 F9): phiếu bổ sung đi cùng, server ghi tất cả trong một giao dịch — lỗi thì không ghi gì
         const r = await update.mutateAsync({ id: batch.id, prod_date: date, machine_code: machine || null, shift,
           planned_qty: plannedNum, note: note || null,
-          ...(filled ? {} : { ...(cycleNorm !== batch.cycle ? { cycle: cycleNorm } : {}), ...(noNum !== batch.batch_no ? { batch_no: noNum ?? undefined } : {}),
+          ...(filled ? {} : { ...(period !== (batch.prod_period || periodOfDate(batch.prod_date)) ? { prod_period: period } : {}), ...(cycleNorm !== batch.cycle ? { cycle: cycleNorm } : {}), ...(noNum !== batch.batch_no ? { batch_no: noNum ?? undefined } : {}),
             ...(tankIds.join() !== (batch.tanks?.length ? batch.tanks.map(t => t.id) : [batch.tank_id]).join() ? { tank_ids: tankIds } : {}),
             ...((k ?? null) !== (batch.liters_per_kg ?? null) ? { liters_per_kg: k ?? null } : {}), ...((holdNum ?? null) !== (batch.hold_hours ?? null) ? { hold_hours: holdNum } : {}) }),
           ...(mat !== batch.material_id ? { material_id: mat } : {}),
@@ -366,7 +373,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
         onSaved?.(r.id); onClose()
       } else {
         const dk = dUnit === 'L' ? undefined : numOf(dRatio) ?? undefined
-        const r = await create.mutateAsync({ part: kind, warehouse_id: wh, material_id: mat, prod_date: date, cycle: cycleNorm, batch_no: noNum ?? undefined, tank_ids: tankIds,
+        const r = await create.mutateAsync({ part: kind, warehouse_id: wh, material_id: mat, prod_date: date, prod_period: period, cycle: cycleNorm, batch_no: noNum ?? undefined, tank_ids: tankIds,
           ...(isDich && parentRow ? { parent_batch_id: parentRow.id } : routeId ? { route_id: routeId } : {}),
           ...(k != null ? { liters_per_kg: k } : {}), ...(holdNum != null ? { hold_hours: holdNum } : {}),
           ...(canDich && cfg?.dich_required && reqOff ? { dich_required: false } : {}),
@@ -446,7 +453,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
         {isDich && !editing && !dichFor && !!mat && (
           <F label="Thuộc mẻ BTP">
             <div data-testid="dich-parent">
-              <SingleSelect value={parentId} onChange={v => { setParentId(v); setTankIds([]) }} searchable={(dichParents.data ?? []).length > 6} triggerClassName={IN}
+              <SingleSelect value={parentId} onChange={v => { setParentId(v); setTankIds([]); const pp = (dichParents.data ?? []).find(x => x.id === v)?.prod_period; if (pp) { setPeriod(pp); setPeriodTouched(true); setNoTouched(false) } }} searchable={(dichParents.data ?? []).length > 6} triggerClassName={IN}
                 placeholder={dichParents.isFetching ? 'Đang tải…' : (dichParents.data ?? []).length ? 'Không gắn — mẻ dịch đứng riêng' : 'Chưa có mẻ BTP nào đang chờ dịch — mẻ dịch đứng riêng'}
                 options={[{ value: '', label: 'Không gắn — mẻ dịch đứng riêng' }, ...(dichParents.data ?? []).map(p => ({ value: p.id, label: p.batch_code, sub: [p.prod_date, p.shift, p.planned_qty != null ? `${nf3(Number(p.planned_qty))} KG` : '', p.route_name].filter(Boolean).join(' · ') }))]} />
             </div>
@@ -486,7 +493,12 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
               inputMode="numeric" placeholder={next.isFetching ? '…' : 'Số kế tiếp'} className={`${IN} font-mono`} aria-label="Số mẻ" />
           </F>
           <F label="Ngày sản xuất" req>
-            <Input type="date" value={date} onChange={e => setDate(e.target.value)} className={IN} />
+            <Input type="date" value={date} onChange={e => { setDate(e.target.value); const p = periodOfDate(e.target.value); if (p && !periodTouched && !filled) { setPeriod(p); if (!editing) setNoTouched(false) } }} className={IN} />
+          </F>
+          <F label="Tháng SX" req>
+            <Input type="month" value={period} onChange={e => { setPeriod(e.target.value); setPeriodTouched(true); if (!editing) setNoTouched(false) }} disabled={filled}
+              title="Chu kỳ và số mẻ đếm lại theo tháng này. Lấy sẵn theo ngày sản xuất, chọn lại được."
+              className={`${IN} ${period && !PERIOD_RE.test(period) ? 'border-red-400' : ''}`} aria-label="Tháng sản xuất" data-testid="batch-period" />
           </F>
           <F label={`${noNorm ? 'Lượng (theo phiếu)' : 'Lượng kế hoạch'}${unit ? ` (${unit})` : ''}`} req>
             <Input value={planned} onChange={e => setPlanned(e.target.value)} inputMode="decimal" aria-label="Lượng kế hoạch" disabled={approved} title={approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới sửa kế hoạch' : undefined} className={`${IN} ${(planned.trim() && plannedBad) || tightTank ? 'border-red-400' : ''}`} />

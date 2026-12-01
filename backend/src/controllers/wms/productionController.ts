@@ -81,7 +81,7 @@ export function mesFail(res: Response, e: unknown): Response {
   const [, code, text] = m
   const status = code === 'NOT_FOUND' ? 404 : ['QTY', 'REASON', 'UNIT', 'KIND', 'SAME_TANK', 'DUPLICATE', 'SELF', 'NAME', 'MISMATCH', 'RECIPE_MISMATCH', 'RECIPE_INACTIVE', 'CYCLE', 'BATCH_NO', 'TANK', 'NO_PLANT', 'FORM_INVALID',
     'EXPIRED', 'EXPIRED_REJECTED', 'NOT_EXPIRED', 'DECISION', 'SUBJECT', 'KEY', 'TIME', 'TOO_LONG', 'DATE_RANGE', 'WAREHOUSE', 'BLOCK_QTY', 'BAD_INPUT',
-    'ROUTE_INVALID', 'ROUTE_MISMATCH', 'ROUTE_TANK', 'MACHINE', 'DEFAULT', 'DICH', 'RATIO'].includes(code) ? 422 : 409
+    'ROUTE_INVALID', 'ROUTE_MISMATCH', 'ROUTE_TANK', 'MACHINE', 'DEFAULT', 'DICH', 'RATIO', 'PERIOD'].includes(code) ? 422 : 409
   return fail(res, status, `MES_${code}`, text.trim())
 }
 
@@ -186,8 +186,13 @@ export async function listBatches(req: Request, res: Response) {
   } catch (e) { return failAny(res, e) }
 }
 
-// GET /wms/production/batches/next-code — số mẻ kế tiếp của chu kỳ + mã lô sẽ ghép (17/11: <chữ nhà máy><chu kỳ><số mẻ 4 số><mã bồn>)
-export const zNextCodeQuery = z.object({ warehouse_id: zText(1, 64), cycle: zText(0, 20).optional(), tank_id: zText(1, 64).optional(), batch_no: z.coerce.number().int().min(1).max(9999).optional(), part: z.enum(['BASE', 'DICH']).optional() })
+// THÁNG SẢN XUẤT của mẻ (1/12 — user: "mỗi tháng sẽ reset về chu kỳ cũ"): 'YYYY-MM'. Chu kỳ · số mẻ · mã lô chỉ duy nhất TRONG một tháng SX;
+// vắng ⇒ DB lấy tháng của ngày sản xuất (hàm mes_period — một chỗ). Mã lô không mang tháng (theo SAP).
+export const zPeriod = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, 'Tháng sản xuất dạng YYYY-MM')
+const periodLabel = (p: string | null | undefined) => (p ? `${p.slice(5, 7)}/${p.slice(0, 4)}` : '')
+// GET /wms/production/batches/next-code — số mẻ kế tiếp của chu kỳ TRONG THÁNG SX + mã lô sẽ ghép (17/11: <chữ nhà máy><chu kỳ><số mẻ 4 số><mã bồn>)
+export const zNextCodeQuery = z.object({ warehouse_id: zText(1, 64), cycle: zText(0, 20).optional(), tank_id: zText(1, 64).optional(), batch_no: z.coerce.number().int().min(1).max(9999).optional(), part: z.enum(['BASE', 'DICH']).optional(),
+  prod_period: zPeriod.optional(), prod_date: zDay.optional() })
 export async function nextCode(req: Request, res: Response) {
   try {
     const q = req.query as unknown as z.infer<typeof zNextCodeQuery>
@@ -202,7 +207,8 @@ export async function nextCode(req: Request, res: Response) {
     let next_no: number | null = null
     if (CYCLE_RE.test(cycle)) {
       // MỘT luật số kế tiếp với hàm tạo mẻ (mes_next_batch_no — nhảy qua mã lô của mẻ đã huỷ trên cùng bồn, B2 rà soát 25/11)
-      const { data: nx, error: nErr } = await db.rpc('mes_next_batch_no', { p_wh: q.warehouse_id, p_cycle: cycle, p_tank: (t ? q.tank_id! : null) as string, p_part: q.part ?? 'BASE' })   // 30/11: mẻ dịch có dãy số riêng
+      const { data: nx, error: nErr } = await db.rpc('mes_next_batch_no', { p_wh: q.warehouse_id, p_cycle: cycle, p_tank: (t ? q.tank_id! : null) as string, p_part: q.part ?? 'BASE',   // 30/11: mẻ dịch có dãy số riêng
+        p_period: (q.prod_period ?? (q.prod_date ? q.prod_date.slice(0, 7) : null)) as string })   // 1/12: số kế tiếp tính trong tháng SX (vắng ⇒ tháng hiện tại)
       if (nErr) return mesFail(res, nErr)
       next_no = Number(nx)
     }
@@ -229,7 +235,7 @@ export async function getBatch(req: Request, res: Response) {
     if (error) return fail(res, error)
     if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
     if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const SIB = 'id, batch_code, part, status, planned_qty, cycle, batch_no, material:Material!production_batch_material_id_fkey(material_code, short_name)'
+    const SIB = 'id, batch_code, part, status, planned_qty, cycle, batch_no, prod_period, material:Material!production_batch_material_id_fkey(material_code, short_name)'
     const dichParentId = (b.material as unknown as { dich_parent_id: string | null } | null)?.dich_parent_id ?? null
     const parts = await Promise.all([
       db.from('batch_consumption')
@@ -329,6 +335,7 @@ export async function setBatchStageTanks(req: Request, res: Response) {
 // kiểm chỗ, sinh mã, ghi mẻ trong một giao dịch). Số mẻ để trống ⇒ số kế tiếp của chu kỳ.
 export const zBatchCreate = z.object({
   warehouse_id: zText(1, 64), material_id: zText(1, 64), prod_date: zDay,
+  prod_period: zPeriod.optional(),   // tháng SX — vắng = tháng của ngày sản xuất
   cycle: zText(1, 20), batch_no: z.number().int().min(1).max(9999).optional(),
   // 29/11 mẻ khai NHIỀU bồn (lượng chia đều) — `tank_id` giữ cho client cũ; bồn ĐẦU TIÊN nuôi mã lô
   tank_id: zText(1, 64).optional(), tank_ids: z.array(zText(1, 64)).min(1).max(12).optional(),
@@ -385,7 +392,7 @@ export async function createBatch(req: Request, res: Response) {
     const a = actor(req)
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data, error } = await db.rpc('mes_batch_create', { p: {
-        warehouse_id: body.warehouse_id, material_id: m.id, prod_date: body.prod_date, cycle, batch_no: body.batch_no ?? null, tank_ids: tankIds,
+        warehouse_id: body.warehouse_id, material_id: m.id, prod_date: body.prod_date, ...(body.prod_period ? { prod_period: body.prod_period } : {}), cycle, batch_no: body.batch_no ?? null, tank_ids: tankIds,
         route_id: body.route_id ?? null, part, ...(part === 'DICH' && body.parent_batch_id ? { parent_batch_id: body.parent_batch_id } : {}),
         ...(body.liters_per_kg != null ? { liters_per_kg: body.liters_per_kg } : {}), ...(body.hold_hours != null ? { hold_hours: body.hold_hours } : {}),
         ...(body.dich_required === false ? { dich_required: false } : {}),
@@ -403,7 +410,7 @@ export async function createBatch(req: Request, res: Response) {
       } })
       if (!error) return ok(res, data as { id: string; requirement_count: number; dich_id: string | null; dich_code: string | null }, 201)
       if (error.code !== '23505') return mesFail(res, error)
-      if (body.batch_no) return fail(res, 409, 'BATCH_NO_DUP', `Chu kỳ ${cycle} đã có mẻ số ${body.batch_no} — đổi số mẻ hoặc để trống cho app lấy số kế tiếp`)
+      if (body.batch_no) return fail(res, 409, 'BATCH_NO_DUP', `Tháng ${periodLabel(body.prod_period ?? body.prod_date.slice(0, 7))} · chu kỳ ${cycle} đã có mẻ số ${body.batch_no} — đổi số mẻ hoặc để trống cho app lấy số kế tiếp`)
       await jitter(attempt)   // hai người cùng mở mẻ một lúc ⇒ người sau lấy số kế
     }
     return fail(res, 409, 'BUSY', 'Nhiều người đang mở mẻ cùng lúc — thử lại')
@@ -414,7 +421,7 @@ export async function createBatch(req: Request, res: Response) {
 //   • Chu kỳ / số mẻ / BỒN (17/11): đổi được tới khi mẻ nạp bồn; mã lô ghép lại theo, tem đã in mất hiệu lực (trả `relabel`).
 //   • Mã BTP: chỉ khi mẻ chưa rút NVL và chưa nạp bồn. QA đã duyệt phiếu ⇒ khoá mã / kế hoạch.
 export const zBatchUpdate = z.object({
-  material_id: zText(1, 64).optional(), prod_date: zDay.optional(),
+  material_id: zText(1, 64).optional(), prod_date: zDay.optional(), prod_period: zPeriod.optional(),
   cycle: zText(1, 20).optional(), batch_no: z.number().int().min(1).max(9999).optional(), tank_id: zText(1, 64).optional(),
   tank_ids: z.array(zText(1, 64)).min(1).max(12).optional(),   // 29/11 mẻ nhiều bồn
   machine_code: zText(0, 20).nullable().optional(), shift: zText(1, 40).optional(),   // ca bắt buộc (21/11): sửa mẻ không xoá được ca
@@ -452,6 +459,7 @@ export async function updateBatch(req: Request, res: Response) {
     if (body.shift !== undefined) p.shift = body.shift
     if (body.note !== undefined) p.note = body.note ?? null
     if (cycle !== undefined) p.cycle = cycle
+    if (body.prod_period !== undefined) p.prod_period = body.prod_period
     if (body.batch_no !== undefined) p.batch_no = body.batch_no
     if (body.tank_ids !== undefined) p.tank_ids = body.tank_ids
     else if (body.tank_id !== undefined) p.tank_id = body.tank_id
@@ -460,7 +468,7 @@ export async function updateBatch(req: Request, res: Response) {
     if (body.hold_hours !== undefined) p.hold_hours = body.hold_hours
     const { data, error } = await db.rpc('mes_batch_update', { p: p as Json })
     if (error) {
-      if (error.code === '23505') return fail(res, 409, 'BATCH_NO_DUP', 'Chu kỳ này đã có mẻ mang số đó — đổi số mẻ')
+      if (error.code === '23505') return fail(res, 409, 'BATCH_NO_DUP', 'Tháng sản xuất + chu kỳ này đã có mẻ mang số đó — đổi số mẻ')
       const code = MES_RE.exec(String(error.message ?? ''))?.[1]
       if (code === 'BATCH_LOCKED' || code === 'BATCH_CANCELLED') return fail(res, 409, code, String(error.message).split('|')[1]?.trim() ?? '')
       return mesFail(res, error)
@@ -508,7 +516,7 @@ export async function dichParents(req: Request, res: Response) {
     const { data: m, error: mErr } = await db.from('Material').select('dich_parent_id').eq('id', q.material_id).maybeSingle()
     if (mErr) return fail(res, mErr)
     if (!m?.dich_parent_id) return ok(res, [])
-    const { data, error } = await db.from('production_batch').select('id, batch_code, cycle, batch_no, prod_date, shift, planned_qty, route_name, route_id')
+    const { data, error } = await db.from('production_batch').select('id, batch_code, cycle, batch_no, prod_date, prod_period, shift, planned_qty, route_name, route_id')
       .eq('warehouse_id', q.warehouse_id).eq('material_id', m.dich_parent_id).eq('part', 'BASE').eq('status', 'OPEN').order('created_at', { ascending: false }).limit(60)
     if (error) return fail(res, error)
     return ok(res, data ?? [])   // 30/11 c: một mẻ BTP gắn được nhiều mẻ dịch ⇒ không còn loại mẻ BTP đã có mẻ dịch
@@ -1720,8 +1728,11 @@ export async function pourScan(req: Request, res: Response) {
       const t = await loadTank(body.tank_id)
       if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
       if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-      const { data: hit } = await db.from('production_batch').select('id')
-        .eq('warehouse_id', t.warehouse_id).eq('batch_code', label.batch_code).eq('status', 'OPEN').limit(1).maybeSingle()
+      // 1/12: mã lô lặp lại giữa các THÁNG SX ⇒ có thể hơn một mẻ đang mở cùng mã: lấy mẻ CHƯA nạp bồn trước, rồi tháng mới nhất
+      const { data: hits } = await db.from('production_batch').select('id')
+        .eq('warehouse_id', t.warehouse_id).eq('batch_code', label.batch_code).eq('status', 'OPEN')
+        .order('first_filled_at', { ascending: true, nullsFirst: true }).order('prod_period', { ascending: false }).limit(1)
+      const hit = hits?.[0]
       if (!hit) return fail(res, 404, 'MES_LABEL_NO_BATCH', `Không có mẻ đang mở mã lô ${label.batch_code} ở kho của bồn ${t.code} — tem cũ (mẻ đã đổi bồn / số mẻ) thì nhờ QA in lại tem`)
       batchId = hit.id
     }
@@ -2017,26 +2028,27 @@ export async function listCycles(req: Request, res: Response) {
   } catch (e) { return failAny(res, e) }
 }
 // for=export (27/11): màn gọi lại ngay trước khi dựng file Excel ⇒ cần quyền export, ghi nhật ký "xuất dữ liệu định mức"
-export const zCycleQuery = z.object({ warehouse_id: zText(1, 64), cycle: zText(1, 20), for: z.enum(['export']).optional() })
+export const zCycleQuery = z.object({ warehouse_id: zText(1, 64), cycle: zText(1, 20), prod_period: zPeriod.optional(), for: z.enum(['export']).optional() })
 /** kho trong phạm vi + chu kỳ đúng dạng (cùng luật ô Chu kỳ của form Mở mẻ) — trả null khi đã trả lỗi */
-async function cycleArgs(req: Request, res: Response): Promise<{ wh: string; cycle: string } | null> {
+async function cycleArgs(req: Request, res: Response): Promise<{ wh: string; cycle: string; period: string | null } | null> {
   const q = req.query as unknown as z.infer<typeof zCycleQuery>
   if (!(await inScope(req, q.warehouse_id))) { fail(res, 403, 'FORBIDDEN', SCOPE_MSG); return null }
   const cycle = normalizeCycle(q.cycle)
   if (!CYCLE_RE.test(cycle)) { fail(res, 400, 'BAD_CYCLE', 'Chu kỳ chỉ gồm chữ và số, tối đa 6 ký tự'); return null }
-  return { wh: q.warehouse_id, cycle }
+  return { wh: q.warehouse_id, cycle, period: q.prod_period ?? null }
 }
-// GET /wms/production/cycles/report?warehouse_id=&cycle= — mẻ · NVL × mẻ (định mức ↔ thực cấp) · nhân sự của một chu kỳ
+// GET /wms/production/cycles/report?warehouse_id=&cycle=&prod_period= — mẻ · NVL × mẻ (định mức ↔ thực cấp) · nhân sự của một chu kỳ TRONG MỘT THÁNG SX
+// (1/12: chu kỳ lặp lại mỗi tháng; không gửi tháng ⇒ tháng mới nhất có chu kỳ đó)
 export async function cycleReport(req: Request, res: Response) {
   try {
     const a = await cycleArgs(req, res)
     if (!a) return res
     const forExport = (req.query as { for?: string }).for === 'export'
     if (forExport && !hasPerm(req, 'production', 'export')) return fail(res, 403, 'FORBIDDEN', 'Xuất file cần quyền Xuất dữ liệu sản xuất')
-    const { data, error } = await db.rpc('mes_cycle_report', { p_wh: a.wh, p_cycle: a.cycle })
+    const { data, error } = await db.rpc('mes_cycle_report', { p_wh: a.wh, p_cycle: a.cycle, ...(a.period ? { p_period: a.period } : {}) })
     if (error) return fail(res, error)
     const see = canSeeRecipeQty(req)
-    if (forExport && see) await logAdmin(req, { action: 'RECIPE_EXPORT', target_type: 'ProductionReport', target_id: a.wh, target_label: `Báo cáo NVL chu kỳ ${a.cycle}` })
+    if (forExport && see) await logAdmin(req, { action: 'RECIPE_EXPORT', target_type: 'ProductionReport', target_id: a.wh, target_label: `Báo cáo NVL chu kỳ ${a.cycle}${a.period ? ` tháng ${periodLabel(a.period)}` : ''}` })
     return ok(res, see ? data : hideNormFigures(data))
   } catch (e) { return failAny(res, e) }
 }
@@ -2095,7 +2107,7 @@ export async function dashboardDetail(req: Request, res: Response) {
 // Mỗi dòng MỘT phát sinh như chứng từ kho của SAP: CẤP (+SL, lúc cấp) · HUỶ CẤP (−SL, lúc huỷ) — lọc theo ngày của chính phát sinh (giờ VN).
 // MỘT hàm DB (mes_consumption_raw) cho màn "Dữ liệu thô", file xuất của nó và sheet thô của báo cáo chu kỳ ⇒ hai file cùng khuôn cột.
 const zRawBase = {
-  warehouse_id: zText(1, 64), date_from: zDay.optional(), date_to: zDay.optional(), cycle: zText(0, 20).optional(), search: zText(0, 80).optional(),
+  warehouse_id: zText(1, 64), date_from: zDay.optional(), date_to: zDay.optional(), cycle: zText(0, 20).optional(), prod_period: zPeriod.optional(), search: zText(0, 80).optional(),
   event: z.enum(['ISSUE', 'REVERSAL']).optional(), flag: z.enum(['rotation', 'expiry', 'reversed']).optional(), sort: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().min(1).max(100000).optional(),
 }
@@ -2121,7 +2133,7 @@ async function rawArgs(req: Request, res: Response): Promise<Record<string, stri
     if (days < 0 || days > RAW_MAX_DAYS) { fail(res, 400, 'DATE_RANGE', `Khoảng ngày không hợp lệ — Đến ngày phải sau Từ ngày, tối đa ${RAW_MAX_DAYS + 1} ngày`); return null }
   }
   return {
-    warehouse_id: q.warehouse_id, date_from: from, date_to: to, cycle, search: q.search?.trim() || null, event: q.event ?? null, flag: q.flag ?? null,
+    warehouse_id: q.warehouse_id, date_from: from, date_to: to, cycle, prod_period: cycle ? q.prod_period ?? null : null, search: q.search?.trim() || null, event: q.event ?? null, flag: q.flag ?? null,
     sort: q.sort ?? 'desc', page: q.page ?? 1,
   }
 }

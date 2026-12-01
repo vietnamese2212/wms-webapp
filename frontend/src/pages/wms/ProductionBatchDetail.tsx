@@ -5,6 +5,7 @@
 // 27/11 — MẺ KHÔNG ĐỊNH MỨC (b.no_norm): QA lập (không hai bước duyệt) · bảng NVL chỉ "Đã cấp" + tồn (không Cần / Thiếu) · "Sửa danh sách
 // NVL" (chỉ mã) · đủ / thiếu đối chiếu tay với phiếu chế biến giấy. Server chặn mã ngoài danh sách và nạp bồn khi còn mã chưa cấp.
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { periodDiffers, periodLabel } from '@/utils/prodPeriod'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { AxiosError } from 'axios'
 import { ArrowLeft, Plus, Pencil, XCircle, ShieldCheck, Container, Undo2, Copy, AlertTriangle, ListChecks, Check, Printer, Play, FileText, FileCheck, ArrowDownToLine, RotateCcw, Search, ChevronDown, ChevronRight, Bookmark, Maximize2 } from 'lucide-react'
@@ -466,7 +467,7 @@ function ProductionBatchDetail() {
             <dl className={`${factsOpen ? 'mt-1 grid' : 'hidden'} grid-cols-2 gap-x-3 gap-y-1.5 sm:mt-0 sm:flex sm:flex-wrap sm:gap-0 sm:divide-x sm:divide-slate-200 sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50/60 xl:flex-nowrap`} data-testid="batch-facts-grid">
               <Fact label={isDichBatch ? 'Mã dịch' : 'Bán thành phẩm'} className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[2.2_1_0%]"><span className="font-mono font-semibold">{b.material?.material_code}</span> <span className="font-normal text-slate-700">{b.material?.short_name ?? ''}</span></Fact>
               <Fact label="Công thức" className="sm:px-2.5 sm:py-0.5 sm:flex-[1.3_1_0%]">{b.recipe?.name ?? <span className="font-normal text-slate-400">—</span>}{nn && <span className="ml-1 rounded bg-slate-200 px-1 py-px text-[9px] font-semibold text-slate-600" data-testid="no-norm-note" title="Mẻ không định mức — app chỉ chặn mã ngoài danh sách; đủ / thiếu đối chiếu số đã cấp với phiếu chế biến giấy">không định mức</span>}</Fact>
-              <Fact label="Ngày SX" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]"><span className="whitespace-nowrap">{formatDate(b.prod_date)}</span></Fact>
+              <Fact label="Ngày SX" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]"><span className="whitespace-nowrap">{formatDate(b.prod_date)}</span>{periodDiffers(b.prod_period, b.prod_date) && <span className="ml-1 whitespace-nowrap text-[10px] font-normal text-amber-700" title="Tháng SX của mẻ — chu kỳ và số mẻ đếm theo tháng này" data-testid="batch-period-fact">T{periodLabel(b.prod_period)}</span>}</Fact>
               <Fact label="Chu kỳ · Mẻ" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]"><span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span></Fact>
               <Fact label="Máy · Ca" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]">{[b.machine_code, b.shift].filter(Boolean).join(' · ') || '—'}</Fact>
               <Fact label="Bồn" className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[3_1_0%]" testid="batch-stage-tanks">

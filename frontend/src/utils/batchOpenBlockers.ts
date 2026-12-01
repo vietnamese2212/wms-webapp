@@ -28,6 +28,8 @@ export interface BatchOpenFacts extends PartFacts {
   noNorm: boolean
   hasWarehouse: boolean
   hasDate: boolean
+  /** 1/12: tháng SX đúng dạng (vắng = không xét — nơi gọi cũ) */
+  periodOk?: boolean
   hasShift: boolean
   cycleOk: boolean
   batchNoOk: boolean
@@ -68,6 +70,7 @@ export function batchOpenBlockers(f: BatchOpenFacts): string[] {
   if (!f.cycleOk) out.push('Nhập chu kỳ (tối đa 6 ký tự)')
   if (!f.batchNoOk) out.push('Nhập số mẻ')
   if (!f.hasDate) out.push('Chọn ngày sản xuất')
+  if (f.periodOk === false) out.push('Chọn tháng sản xuất')
   // sửa mẻ: công thức / danh sách mã đã chép vào mẻ lúc mở ⇒ không xét lại
   out.push(...partBlockers(f, f.noNorm, { qty: 'lượng của mẻ', tank: 'bồn', what: 'mã này', firstStep: f.firstStep, recipe: !f.editing }))
   if (f.dich) {

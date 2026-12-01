@@ -16,6 +16,7 @@
 // Số gốc tính ở DB (mes_cycle_report); phép gom ở utils/cycleReport.ts (có test) — bảng, dải số và Excel đọc cùng hàm.
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { cycleKey, parseCycleKey, periodLabel } from '@/utils/prodPeriod'
 import type { AxiosError } from 'axios'
 import * as XLSX from 'xlsx'
 import { FileDown, LayoutGrid, ChevronDown, ChevronRight } from 'lucide-react'
@@ -77,9 +78,12 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
   const listQ = useCycles(wh || undefined)
   const cycles = listQ.data ?? []
   const cycle = f.cycle || cycles[0]?.cycle || ''
-  const q = useCycleReport(wh || undefined, cycle || undefined)
+  // 1/12: chu kỳ lặp lại mỗi THÁNG SX ⇒ báo cáo là của (tháng, chu kỳ). Chưa chọn tháng (lối từ sơ đồ bồn) ⇒ máy chủ lấy tháng mới nhất có chu kỳ đó
+  const pickedPeriod = f.cycle ? f.cyclePeriod || '' : cycles[0]?.prod_period ?? ''
+  const q = useCycleReport(wh || undefined, cycle || undefined, pickedPeriod || undefined)
   // chỉ dùng số của ĐÚNG chu kỳ + kho đang chọn (đổi chu kỳ mà bảng cũ còn hiện thì Excel xuất nhầm)
-  const rep = q.data && q.data.cycle === cycle && q.data.warehouse_id === wh ? q.data : undefined
+  const rep = q.data && q.data.cycle === cycle && q.data.warehouse_id === wh && (!pickedPeriod || q.data.prod_period === pickedPeriod) ? q.data : undefined
+  const period = pickedPeriod || rep?.prod_period || ''
   // 27/11 (user chốt): không có quyền Xem công thức ⇒ server đã bỏ số định mức / lệch; màn ẩn các cột đó, bỏ cách xem "Lệch ca · mẻ"
   const hidden = !!rep?.norm_hidden
   const views = hidden ? VIEWS.filter(v => v.key !== 'dash') : VIEWS
@@ -122,23 +126,24 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
 
   const cycleOpts = useMemo(() => {
     const opts = cycles.map(c => ({
-      value: c.cycle, label: `Chu kỳ ${c.cycle}`,
+      value: cycleKey(c.prod_period, c.cycle), label: `Chu kỳ ${c.cycle} · ${periodLabel(c.prod_period)}`,
       sub: `${c.batches} mẻ · ${c.filled}/${c.batches} đã nạp bồn${c.filled < c.batches ? ' · đang chạy' : ''}${c.date_from ? ` · ${formatDate(c.date_from)}` : ''}`,
     }))
-    if (cycle && !opts.some(o => o.value === cycle)) opts.unshift({ value: cycle, label: `Chu kỳ ${cycle}`, sub: '' })
+    const cur = cycleKey(period, cycle)
+    if (cycle && !opts.some(o => o.value === cur)) opts.unshift({ value: cur, label: `Chu kỳ ${cycle}${period ? ` · ${periodLabel(period)}` : ''}`, sub: '' })
     return opts
-  }, [cycles, cycle])
+  }, [cycles, cycle, period])
 
   async function exportExcel() {
     if (!rep) return
     setErr(''); setBusy(true)
     try {
       // 27/11: gọi báo cáo với for=export ⇒ máy chủ kiểm quyền xuất + ghi nhật ký "xuất dữ liệu định mức" (dữ liệu dựng file vẫn là bản đang xem)
-      await apiClient.get('/wms/production/cycles/report', { params: { warehouse_id: wh, cycle, for: 'export' } })
-      const lines = await fetchRawAll({ warehouse_id: wh, cycle }, 'events')
+      await apiClient.get('/wms/production/cycles/report', { params: { warehouse_id: wh, cycle, prod_period: period || undefined, for: 'export' } })
+      const lines = await fetchRawAll({ warehouse_id: wh, cycle, prod_period: period || undefined }, 'events')
       const wb = XLSX.utils.book_new()
       const head = [
-        [`BÁO CÁO SỬ DỤNG NGUYÊN VẬT LIỆU — CHU KỲ ${cycle}`],
+        [`BÁO CÁO SỬ DỤNG NGUYÊN VẬT LIỆU — CHU KỲ ${cycle}${period ? ` · THÁNG SX ${periodLabel(period)}` : ''}`],
         [`Kho chế biến: ${whName}`, '', `Ngày SX: ${dateText}`, '', `${running ? 'ĐANG CHẠY' : 'ĐÃ XONG'} · ${filled}/${live.length} mẻ đã nạp bồn${cancelled ? ` · ${cancelled} mẻ huỷ` : ''}`, '', `Xuất lúc ${formatDateTime(new Date().toISOString())}`],
         [],
       ]
@@ -227,7 +232,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
       const ws4 = XLSX.utils.aoa_to_sheet(sanitizeAoa(rawAoa(RAW_EVENT_COLS, lines)))
       ws4['!cols'] = rawColWidths(RAW_EVENT_COLS)
       XLSX.utils.book_append_sheet(wb, ws4, 'Tiêu hao NVL (thô)')
-      await saveWorkbook(wb, `bao_cao_nvl_chu_ky_${cycle}${running ? '_dang_chay' : ''}.xlsx`)
+      await saveWorkbook(wb, `bao_cao_nvl_chu_ky_${cycle}${period ? `_${period}` : ''}${running ? '_dang_chay' : ''}.xlsx`)
     } catch (e) { setErr(apiMsg(e)) } finally { setBusy(false) }
   }
 
@@ -324,11 +329,11 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
             {tabBar}
             {kitchens.length > 1 && (
               <div className="w-40 sm:w-48 min-w-0 shrink">
-                <SingleSelect value={wh} onChange={v => setF({ warehouseId: v, cycle: '' })} triggerClassName="h-9 sm:h-7" placeholder="Kho chế biến" options={kitchens.map(k => ({ value: k.id, label: k.name }))} />
+                <SingleSelect value={wh} onChange={v => setF({ warehouseId: v, cycle: '', cyclePeriod: '' })} triggerClassName="h-9 sm:h-7" placeholder="Kho chế biến" options={kitchens.map(k => ({ value: k.id, label: k.name }))} />
               </div>
             )}
             <div className="flex-1 min-w-[150px] max-w-xs" data-testid="cycle-select">
-              <SingleSelect value={cycle} onChange={v => setF({ cycle: v })} triggerClassName="h-9 sm:h-7" searchable={cycleOpts.length > 8}
+              <SingleSelect value={cycle ? cycleKey(period, cycle) : ''} onChange={v => { const k = parseCycleKey(v); setF({ cycle: k.cycle, cyclePeriod: k.period }) }} triggerClassName="h-9 sm:h-7" searchable={cycleOpts.length > 8}
                 placeholder={listQ.isLoading ? 'Đang tải…' : 'Chưa có chu kỳ nào'} options={cycleOpts} />
             </div>
             <ActionCluster mobileInline className="sm:ml-auto" items={actions} />

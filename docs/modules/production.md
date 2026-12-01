@@ -33,6 +33,32 @@
 - **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
+## THÁNG SX — CHU KỲ · SỐ MẺ · MÃ LÔ ĐẾM LẠI MỖI THÁNG (1/12 — user: "mỗi tháng sẽ reset về chu kỳ cũ" · "tháng dương lịch ngày SX, nhưng có thể tự gõ, thêm thông tin tháng năm SX để chọn" · "chấp nhận mã lô trùng giữa các tháng, không thêm vào mã lô vì SAP là như thế" · số mẻ dịch GIỮ đếm riêng; migration `20261201c_mes_month_period`)
+
+Mỗi mẻ mang **tháng SX** `production_batch.prod_period` dạng `YYYY-MM`. Chu kỳ, số mẻ và mã lô chỉ duy nhất **trong một tháng SX** của một kho (trước 1/12: duy nhất mãi mãi trong kho ⇒ tháng sau dùng lại chu kỳ thì số mẻ nối tiếp và mã lô bị chặn trùng).
+
+| Tình huống | Kết quả |
+|---|---|
+| Mở mẻ, không đụng ô Tháng SX | Tháng SX = tháng dương lịch của ngày sản xuất; đổi ngày sang tháng khác thì ô đi theo |
+| Người mở mẻ tự chọn Tháng SX (vd ngày 01/01 nhưng tính vào tháng 12) | Lưu đúng tháng đã chọn; từ đó ô không đi theo ngày nữa. Danh sách và trang mẻ in "T12/2026" cạnh ngày vì khác tháng của ngày |
+| Tháng mới, dùng lại chu kỳ cũ | Số mẻ kế tiếp về 1 (mẻ BTP và mẻ dịch mỗi loại một dãy như cũ) |
+| Mã lô tháng này trùng mã lô tháng trước (cùng chu kỳ + số mẻ + bồn đầu) | Nhận. Mã lô KHÔNG mang tháng (theo SAP); hai mẻ phân biệt bằng tháng SX / ngày SX |
+| Cùng tháng SX + chu kỳ + số mẻ + loại mẻ | 409 `BATCH_NO_DUP` (thông báo nêu tháng) |
+| Cùng tháng SX, trùng mã lô (kể cả mẻ đã huỷ) | Chặn `MES_CODE_USED` |
+| Sửa Tháng SX của mẻ chưa nạp bồn | Được nếu tháng đích chưa có mã lô / số mẻ đó. Mã lô không đổi nên tem đã in còn dùng. Đã nạp bồn ⇒ khoá như chu kỳ / số mẻ |
+| Mẻ dịch mở từ một mẻ BTP, không khai tháng | Đi theo tháng SX của mẻ BTP |
+| Quét tem pallet tại bồn (không biết mẻ) mà có hơn một mẻ đang mở cùng mã lô | Lấy mẻ CHƯA nạp bồn trước, rồi tháng SX mới nhất |
+| Báo cáo NVL → Theo chu kỳ | Một dòng chọn / (chu kỳ, tháng SX). Lối tắt không kèm tháng (từ sơ đồ bồn) ⇒ tháng mới nhất có chu kỳ đó |
+| Dữ liệu thô lọc theo chu kỳ | Kèm `prod_period` thì chỉ lấy tháng đó (sheet thô của báo cáo chu kỳ gửi kèm); màn Dữ liệu thô vốn có khoảng ngày |
+
+- **Một chỗ chốt tháng:** hàm DB `mes_period(tháng, ngày)` (vắng tháng ⇒ tháng của ngày; sai dạng ⇒ `MESERR:PERIOD`). Trigger `trg_production_batch_period` điền tháng cho cửa ghi nào quên. FE chỉ lấy sẵn + in: `utils/prodPeriod.ts`.
+- **Chỉ mục:** `production_batch_period_code_uq (warehouse_id, prod_period, batch_code)` thay ràng buộc `(warehouse_id, batch_code)`; `production_batch_cycle_no_uq` thêm `prod_period`.
+- **Hàm đổi theo:** `mes_next_batch_no` (thêm `p_period`) · `mes_batch_create` · `mes_batch_identity` · `mes_batch_update` · `mes_batch_set_stage_tanks` (cặp "cùng chu kỳ + số mẻ" chỉ tính trong cùng tháng) · `mes_cycle_list` · `mes_cycle_report(p_wh, p_cycle, p_period)` · `mes_consumption_raw` · `mes_batch_page`.
+- **API:** `prod_period` ở mở mẻ / sửa mẻ / `next-code` / `cycles/report` / `consumption-raw` (tuỳ chọn, dạng `YYYY-MM`).
+- **Cửa mới đụng tới chu kỳ / số mẻ / mã lô phải lọc kèm `prod_period`** — tìm mẻ theo mã lô không còn ra một mẻ duy nhất.
+- Lưới: gói 65 mục [17] (7 phép) · `backend/tests/unit/prodPeriod.test.ts` (hàm thuần + khoá từng cửa: migration, API, form, báo cáo).
+- Chưa làm: màn Dữ liệu thô chưa có ô chọn tháng SX riêng (đang dựa khoảng ngày); thẻ bồn / sơ đồ bồn in "CK · Mẻ" không kèm tháng.
+
 ## HUỶ NẠP BỒN + GẮN BỒN TRÊN SƠ ĐỒ (1/12 đêm — user: "muốn sửa gỡ lại bước trước" · "ok làm theo đề xuất" · "bấm Gắn bồn hiện luôn quy trình bồn để gắn trực tiếp; gắn luôn bồn cho mẻ dịch liên quan"; migration `20261201b_mes_unfill`)
 
 **Huỷ nạp bồn** = huỷ GHI NHẬN nạp khi nạp nhầm / sai bồn (không phải đổ dịch — đổ dịch là "Xả bỏ").

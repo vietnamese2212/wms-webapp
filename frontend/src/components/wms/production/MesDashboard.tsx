@@ -131,7 +131,7 @@ export function MesDashboard({ tabBar }: { tabBar: ReactNode }) {
           {tabBar}
           {kitchens.length > 1 && (
             <div className="w-40 sm:w-48 min-w-0 shrink">
-              <SingleSelect value={wh} onChange={v => setF({ warehouseId: v, cycle: '' })} triggerClassName="h-9 sm:h-7" placeholder="Kho chế biến" options={kitchens.map(k => ({ value: k.id, label: k.name }))} />
+              <SingleSelect value={wh} onChange={v => setF({ warehouseId: v, cycle: '', cyclePeriod: '' })} triggerClassName="h-9 sm:h-7" placeholder="Kho chế biến" options={kitchens.map(k => ({ value: k.id, label: k.name }))} />
             </div>
           )}
           {kitchens.length === 1 && <span className="text-xs text-slate-500 dark:text-slate-400 truncate">{kitchens[0].name}</span>}

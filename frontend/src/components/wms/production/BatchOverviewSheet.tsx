@@ -8,6 +8,7 @@ import { MesQty } from './MesQty'
 import { matUnitCode, unitCode } from '@/utils/unitCode'
 import { qtyTotalsByUnit, qtyTotalsText } from '@/utils/qtyUnits'
 import { formatDate } from '@/utils/formatters'
+import { periodDiffers, periodLabel } from '@/utils/prodPeriod'
 import { nfQty } from './TankSheets'
 import type { BatchDetail, BoardRow } from '@/api/productionHooks'
 
@@ -21,7 +22,7 @@ export function BatchOverviewSheet({ open, onClose, b, rows }: { open: boolean; 
   const facts: [string, ReactNode][] = [
     ['Bán thành phẩm', <><span className="font-mono font-semibold">{b.material?.material_code}</span> {b.material?.short_name ?? ''}</>],
     ...(b.recipe ? [['Công thức', b.recipe.name] as [string, ReactNode]] : []),
-    ['Ngày SX', formatDate(b.prod_date)],
+    ['Ngày SX', periodDiffers(b.prod_period, b.prod_date) ? `${formatDate(b.prod_date)} · tháng SX ${periodLabel(b.prod_period)}` : formatDate(b.prod_date)],
     ['Chu kỳ · Mẻ', <span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span>],
     ['Bồn', <span className="font-mono font-semibold">{b.tank?.code ?? '—'}</span>],
     ...((b.machine_code || b.shift) ? [['Máy · Ca', [b.machine_code, b.shift].filter(Boolean).join(' · ')] as [string, ReactNode]] : []),

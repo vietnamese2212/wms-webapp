@@ -1074,3 +1074,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 
 - Bảng mới `tank_fill_void` (sổ các lần huỷ nạp; RLS bật, anon / authenticated 0 quyền); hàm `mes_batch_unfill`; quyền mới `production.unfill` cấp cho chức danh có `approve_lead` hoặc `off_route`.
 - **Lưu ý khi lên production:** áp sau `20261201_mes_stage_tanks`. Migration tự cấp quyền theo chức danh đang có ở DB đó — rà lại danh sách chức danh nhận quyền sau khi áp. Gói QA 65 mục [16] phải xanh.
+
+## 1/12/2026 — MES: tháng SX của mẻ (`20261201c_mes_month_period.sql`)
+
+- Cột mới `production_batch.prod_period` (`YYYY-MM`, NOT NULL, điền lại từ `prod_date`); trigger `trg_production_batch_period`; hàm `mes_period`.
+- Bỏ ràng buộc `production_batch_warehouse_id_batch_code_key`; thêm `production_batch_period_code_uq`; `production_batch_cycle_no_uq` và `idx_prod_batch_wh_cycle` thêm `prod_period`; thêm `idx_prod_batch_wh_code`.
+- Đổi chữ ký: `mes_next_batch_no` (5 tham số, hai bản cũ bị xoá) · `mes_cycle_report` (thêm `p_period`, bản 2 tham số bị xoá).
+- **Lưu ý khi lên production:** áp sau `20261201b_mes_unfill`, CÙNG lúc với bản code này — code cũ gọi `mes_next_batch_no` 4 tham số sẽ lỗi ở ô "số mẻ kế tiếp" của form Mở mẻ. Thân hàm trong migration là bản staging ngày 1/12 + thay thế; nếu production lệch bản hàm thì sinh lại bằng cách tương tự. Gói QA 65 mục [17] phải xanh.

@@ -375,7 +375,7 @@ export const MES_GUIDE: Guide = {
         },
         {
           title: 'Muốn đổi bồn của mẻ',
-          text: ['Chưa nạp: bấm **Gắn bồn** ở đầu trang mẻ — một form cho bồn của mọi chặng (Trộn, Đệm, Asep…). Đổi bồn đầu tiên của chặng Trộn thì mã lô đổi theo, phải in lại tem. Đã nạp: dùng **Chuyển** ở trang Bồn.'],
+          text: ['Chưa nạp: bấm **Gắn bồn** ở đầu trang mẻ — một form cho bồn của mọi chặng (Trộn, Đệm, Asep…). Form vẽ theo quy trình từ trên xuống, chọn bồn ngay trong từng ô; mẻ có mẻ dịch thì cột bên phải là bồn của mẻ dịch. Đổi bồn đầu tiên của chặng Trộn thì mã lô đổi theo, phải in lại tem. Đã nạp: dùng **Chuyển** ở trang Bồn. Nạp nhầm mà dịch còn nguyên, QA bồn chưa kết luận: **⋮ → Huỷ nạp bồn** (ghi lý do) — mẻ quay về bước trước, quét lại tem rồi nạp lại.'],
         },
         {
           title: 'App tự về trang đăng nhập, báo "Mật khẩu tài khoản đã được đổi"',

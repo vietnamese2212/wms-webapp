@@ -16,9 +16,9 @@ describe('Trang mẻ — khối phụ đóng sẵn, một nút Gắn bồn', () 
     expect(src).toContain("tankBtn('batch-stage-open')")
     expect(src).toContain("tankBtn('batch-stage-open-m')")
   })
-  it('không còn action "Sửa / đổi bồn"; form bồn nhận quyền sửa bồn chặng đầu', () => {
+  it('không còn action "Sửa / đổi bồn"; form bồn tự tính quyền theo từng mẻ', () => {
     expect(src).not.toContain('Sửa / đổi bồn')
-    expect(src).toContain('canEditFirst={canEditTank}')
+    expect(src).toContain('<StageTanksSheet open={stageOpen} onClose={() => setStageOpen(false)} batch={b} P={P} />')
   })
   it('form Sửa mẻ không còn ô chọn bồn', () => expect(fe('components/wms/production/BatchFormSheet.tsx')).toMatch(/\{!editing && <TankPicker testid="batch-tanks"/))
 })

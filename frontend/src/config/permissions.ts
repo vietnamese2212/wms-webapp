@@ -367,6 +367,7 @@ export const MODULES = {
       manage_tank: 'Khai danh mục BỒN (mã, loại bồn, sức chứa, đơn vị, ngừng dùng)',
       tank_ops:    'Nạp mẻ vào bồn · chuyển bồn theo quy trình · điều chỉnh mức · xả bỏ',
       off_route:   'Chuyển bồn NGOÀI quy trình khi có sự cố (bỏ chặng / sai loại bồn — bắt buộc lý do)',
+      unfill:      'HUỶ NẠP BỒN ghi nhầm khi dịch còn nguyên (chưa chuyển / rút / QA bồn — bắt buộc lý do); mẻ quay về bước trước',
       manage_dich: 'Khai MÃ DỊCH của mã bán thành phẩm · quy đổi "1 KG = ? L" · ô "mở mẻ bắt buộc có mẻ dịch" (không cần quyền Mã hàng)',
       export:      'Xuất Excel danh sách mẻ',
       configure:   'Cài đặt MES (rút bồn còn lô chờ QA · hạn lưu bồn theo mã · mẫu phiếu theo dõi · loại bồn · quy trình bồn theo mã BTP)',

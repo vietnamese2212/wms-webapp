@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-01T04:31:33.996Z · 135 bảng/view · 313 hàm · 0 enum
+// Sinh lúc 2026-12-01T07:27:31.402Z · 136 bảng/view · 314 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -6638,6 +6638,48 @@ export type Database = {
         }
         Relationships: []
       }
+      tank_fill_void: {
+        Row: {
+          id: string
+          batch_id: string
+          tank_id: string
+          qty: number
+          filled_at: string
+          filled_by_name: string | null
+          reason: string
+          voided_by: string | null
+          voided_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          batch_id: string
+          tank_id: string
+          qty: number
+          filled_at: string
+          filled_by_name?: string | null
+          reason: string
+          voided_by?: string | null
+          voided_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          batch_id?: string
+          tank_id?: string
+          qty?: number
+          filled_at?: string
+          filled_by_name?: string | null
+          reason?: string
+          voided_by?: string | null
+          voided_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       tank_lot: {
         Row: {
           id: string
@@ -8020,6 +8062,10 @@ export type Database = {
       mes_batch_tanks_check: {
         Args: { p_tanks: unknown | null; p_wh: string | null; p_material: string | null; p_planned: number | null; p_exclude: string | null; p_graph: Json | null; p_part: string | null; p_route_name: string | null }
         Returns: undefined
+      }
+      mes_batch_unfill: {
+        Args: { p: Json | null }
+        Returns: Json
       }
       mes_batch_update: {
         Args: { p: Json | null }

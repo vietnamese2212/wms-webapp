@@ -174,6 +174,10 @@ export interface StageWarning { tank: string; batch: string }
 export interface BatchDetail {
   /** 1/12: bồn các chặng sau (rỗng = mẻ không có quy trình / quy trình một chặng) · khoá khi mẻ đã đổ vào bồn */
   stage_plan?: StagePlan[]; stage_locked?: boolean
+  /** sơ đồ quy trình của mẻ (ô + mũi tên) — form "Bồn của mẻ" gắn bồn ngay trên sơ đồ */
+  route_view?: import('@/utils/batchTankPlan').PlanView | null
+  /** các lần HUỶ NẠP BỒN của mẻ (dòng nạp đã gỡ khỏi sổ bồn) */
+  fill_voids?: { id: string; qty: number; filled_at: string; filled_by_name: string | null; reason: string; voided_by_name: string | null; created_at: string; tank: { code: string } | null }[]
   /** 25/11 — huỷ mẻ: lý do · lúc · người (mẻ hỏng đã cấp NVL) */
   cancel_reason?: string | null; cancelled_at?: string | null; cancelled_by_name?: string | null
   cycle: string | null; board: BoardRow[]; process_logs: ProcessLog[]
@@ -888,6 +892,8 @@ export const useSaveBtpMes = () => useRouteMutation(({ materialId, ...b }: { mat
   apiClient.put(`/wms/production/btp/${materialId}/mes`, b).then(r => r.data.data as { id: string }))
 /** Gắn mẻ dịch đang đứng riêng vào một mẻ BTP (parent_batch_id), hoặc gỡ ra (null) */
 /** Khai bồn các chặng sau của mẻ (thay trọn danh sách) — trả cảnh báo khi mẻ khác đang mở cũng chọn bồn đó */
+/** HUỶ NẠP BỒN (1/12): huỷ ghi nhận nạp khi dịch còn nguyên — mẻ quay về bước trước */
+export const useUnfillBatch = () => useProdMutation(({ id, reason }: { id: string; reason: string }) => post<{ batch_id: string; rows: number; qty: number }>(`/wms/production/batches/${id}/unfill`, { reason }))
 export function useSetStageTanks() {
   const qc = useQueryClient()
   return useMutation({

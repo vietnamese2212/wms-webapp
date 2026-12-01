@@ -144,6 +144,7 @@ const TABLE_QUERY_MAP: Record<string, string[][]> = {
   inventory_block_event:    [['prod-stock-variance'], ['prod-shift-report'], ['prod-shift-adjust-plan'], ['prod-batch'], ['pallet-ledger']],
   production_recipe:        [['prod-recipes'], ['prod-recipe']],
   production_batch_stage_tank: [['prod-batch'], ['prod-batches'], ['prod-tank-targets']],
+  tank_fill_void: [['prod-batch']],
   production_recipe_line:   [['prod-recipe']],
   tank_movement:            [['prod-tank-moves'], ['prod-batch'], ['prod-genealogy'], ['packing-run'], ['prod-cycles'], ['prod-cycle'], ['prod-dash'], ['prod-dash-detail']],
   warehouse_machines:       [['machines']],

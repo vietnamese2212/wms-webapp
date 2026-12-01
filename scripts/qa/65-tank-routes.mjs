@@ -357,6 +357,31 @@ try {
   check('[7d] phiếu Dịch nạp bồn trộn dịch: chặng đầu nhánh Dịch, mã DỊCH', f2.s === 200 && lotsD[0]?.node_id === 'td' && lotsD[0]?.material_id === M_DICH, `${f2.s} ${lotsD[0]?.node_id} ${lotsD[0]?.material_id}`)
   const u5 = await api(`/wms/production/batches/${B.id}`, 'PATCH', { tank_ids: [TR1.id] })
   check('[7e] đã nạp ⇒ không đổi bồn của phiếu', u5.s === 409 && code(u5) === 'MES_FILLED', `${u5.s} ${code(u5)}`)
+  // ── [16] HUỶ NẠP BỒN (1/12 — nạp nhầm: huỷ ghi nhận nạp khi dịch còn nguyên; mẻ quay về bước trước) ──
+  const UNF = (id, reason) => api(`/wms/production/batches/${id}/unfill`, 'POST', { reason })
+  const un0 = await UNF(B.id, 'x')
+  const un1 = await UNF(B.id, 'QA-SUITE nạp nhầm bồn')
+  const lots16 = await restAll('tank_lot', `select=id&batch_id=eq.${B.id}`)
+  const mv16 = await restAll('tank_movement', `select=id&batch_id=eq.${B.id}`)
+  const void16 = await restAll('tank_fill_void', `select=qty,reason,tank_id&batch_id=eq.${B.id}`)
+  const scan16 = await restAll('batch_pour_scan', `select=id&batch_id=eq.${B.id}`)
+  const d16 = (await api(`/wms/production/batches/${B.id}`)).j?.data
+  check('[16a] huỷ nạp thiếu lý do ⇒ từ chối, không ghi gì', un0.s >= 400 && un0.s < 500, `${un0.s} ${code(un0)}`)
+  check('[16b] dịch còn nguyên ⇒ huỷ nạp được: lô + dòng nạp rời sổ bồn, sổ huỷ nạp giữ đủ 2 dòng (Σ = lượng đã nạp), tem đã quét bị xoá để quét lại',
+    un1.s === 200 && lots16.length === 0 && mv16.length === 0 && void16.length === 2 && Math.abs(void16.reduce((a, v) => a + num(v.qty), 0) - 600.001) < 0.0005 && scan16.length === 0,
+    `${un1.s} ${msg(un1)} · lô ${lots16.length} · sổ ${mv16.length} · huỷ ${void16.length} · quét ${scan16.length}`)
+  check('[16c] sau huỷ nạp mẻ quay về bước trước: bồn các chặng mở khoá, trang mẻ kèm lịch sử huỷ nạp + sơ đồ quy trình',
+    d16?.stage_locked === false && (d16?.fill_voids ?? []).length === 2 && (d16?.route_view?.nodes ?? []).length > 0 && (d16?.gate?.scanned ?? 0) === 0,
+    `khoá ${d16?.stage_locked} · huỷ ${(d16?.fill_voids ?? []).length} · ô ${(d16?.route_view?.nodes ?? []).length} · đã quét ${d16?.gate?.scanned}`)
+  const un2 = await UNF(B.id, 'QA-SUITE huỷ lần hai')
+  check('[16d] mẻ chưa nạp ⇒ huỷ nạp báo 409 MES_NOT_FILLED', un2.s === 409 && code(un2) === 'MES_NOT_FILLED', `${un2.s} ${code(un2)}`)
+  // quét lại tem rồi nạp lại như cũ — các mục sau chạy tiếp trên đúng trạng thái trước khi huỷ
+  const rs1 = await api('/wms/production/pour-scan', 'POST', { batch_id: B.id, tank_id: TR2.id, code: qrB(1) })
+  const rs2 = await api('/wms/production/pour-scan', 'POST', { batch_id: B.id, tank_id: TR1.id, code: qrB(2) })
+  const f1b = await api(`/wms/production/tanks/${TR2.id}/fill`, 'POST', { batch_id: B.id, qty: 600.001 })
+  const lots16b = await restAll('tank_lot', `select=tank_id,qty_remaining&batch_id=eq.${B.id}&status=eq.ACTIVE`)
+  check('[16e] quét lại tem + nạp lại được như lần đầu', f1b.s === 200 && lots16b.length === 2 && num(lotAt(lots16b, TR1.id)?.qty_remaining) === 300,
+    `quét ${rs1.s}/${rs2.s} ${msg(rs1)} · nạp ${f1b.s} ${msg(f1b)} · ${lots16b.length} lô`)
   await api(`/wms/production/tanks/${TR4.id}/fill`, 'POST', { batch_id: P.id, qty: 400 })
   await api(`/wms/production/tanks/${X1.id}/fill`, 'POST', { batch_id: O.id, qty: 100 })
 
@@ -414,6 +439,9 @@ try {
   const o3 = await move(TR4, DE2, 100, { off_route: true, reason: 'QA65 thử — bật cờ nhưng vẫn đúng đường' })
   const mvO3 = await restAll('tank_movement', `select=off_route&batch_id=eq.${P.id}&tank_id=eq.${DE2.id}&kind=eq.TRANSFER_IN`)
   check('[8n] bật cờ mà bồn đích vẫn đúng chặng kế ⇒ ghi là chuyển ĐÚNG đường', o3.s === 200 && mvO3[0]?.off_route === false, `${o3.s} ${JSON.stringify(mvO3[0])}`)
+
+  const un9 = await UNF(B.id, 'QA-SUITE sau khi chuyển')
+  check('[16f] dịch đã chuyển bồn ⇒ không huỷ nạp được (409 MES_NOT_INTACT)', un9.s === 409 && code(un9) === 'MES_NOT_INTACT', `${un9.s} ${code(un9)}`)
 
   // ── [10] MÁY RÓT CHỈ RÚT Ở CHẶNG CUỐI (trước khi hoà chung) ──
   const fr = await api(`/wms/production/tanks-for-run?warehouse_id=${WP}`)

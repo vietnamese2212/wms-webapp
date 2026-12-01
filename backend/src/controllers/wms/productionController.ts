@@ -297,12 +297,16 @@ export async function getBatch(req: Request, res: Response) {
       stagePlan = stageNodes.map(n => ({ node_id: n.id, name: n.name, type: n.type, pinned: n.tank_ids, tanks: rows.filter(r => r.node_id === n.id).flatMap(r => (r.tank ? [r.tank] : [])) }))
     }
     const { route_graph: _graph, ...head } = b
+    const { data: voids, error: vErr } = await db.from('tank_fill_void').select('id, qty, filled_at, filled_by_name, reason, voided_by_name, created_at, tank:production_tank!tank_fill_void_tank_id_fkey(code)')
+      .eq('batch_id', b.id).order('created_at', { ascending: false }).limit(50)
+    if (vErr) throw vErr
+    const routeView = graph ? { nodes: graph.nodes.map(n => ({ id: n.id, kind: n.kind, name: n.name, type: n.type ?? null, branch: n.branch ?? null, pinned: n.tank_ids ?? [] })), edges: graph.edges.map(e => ({ from: e.from, to: e.to, machine: e.machine ?? null })) } : null
     return ok(res, { ...head, route_steps: graph ? graph.nodes.filter(n => n.kind === 'tank' && (n.branch === b.part || n.branch === 'MIX')).map(n => n.name) : [],
       recipe, consumption, movements: moves ?? [], lots: lotsOut, board: board ?? [], process_logs: plogs ?? [],
       gate: gate ?? null, pour_scans: scans ?? [], labels, expiry_approvals: expiry ?? [],
       tanks: ((btanks ?? []) as unknown as { tank: unknown }[]).map(x => x.tank).filter(Boolean), siblings: sibs ?? [],
       dich_codes: dichParentId ? [] : dmats ?? [], btp: dichParentId ? (dmats ?? [])[0] ?? null : null,
-      stage_plan: stagePlan, stage_locked: (moves ?? []).length > 0 })
+      stage_plan: stagePlan, stage_locked: (moves ?? []).length > 0, route_view: routeView, fill_voids: voids ?? [] })
   } catch (e) { return failAny(res, e) }
 }
 
@@ -1613,6 +1617,20 @@ export async function tankTargets(req: Request, res: Response) {
     const out = data as { source: Record<string, unknown>; targets: { id: string }[] }
     return ok(res, { source: { ...out.source, plan_enforced: plan.size > 0 },
       targets: (out.targets ?? []).map(x => ({ ...x, planned: plan.size > 0 && [...plan.values()].every(p => p.has(x.id)) })) })
+  } catch (e) { return failAny(res, e) }
+}
+
+// POST /wms/production/batches/:id/unfill { reason } — HUỶ NẠP BỒN (1/12): huỷ ghi nhận nạp khi dịch còn nguyên (chưa chuyển / rút / QA bồn);
+// mẻ quay về bước trước: sửa được bồn, sổ nguyên liệu mở lại, tem pallet phải quét lại. Luật ở hàm DB mes_batch_unfill.
+export const zBatchUnfill = z.object({ reason: zText(3, 500) })
+export async function unfillBatch(req: Request, res: Response) {
+  try {
+    const b = await loadBatch(req.params.id)
+    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
+    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const { data, error } = await db.rpc('mes_batch_unfill', { p: { batch_id: b.id, reason: (req.body as z.infer<typeof zBatchUnfill>).reason, ...actor(req) } })
+    if (error) return mesFail(res, error)
+    return ok(res, data)
   } catch (e) { return failAny(res, e) }
 }
 

@@ -1,99 +1,143 @@
-// BỒN CỦA MẺ — MỘT form cho mọi chặng (1/12 — user: "gom thao tác chọn bồn trộn trong đó luôn, bỏ action sửa bồn").
-// Chặng ĐẦU (Trộn): bồn chọn lúc mở mẻ, đổi được tới khi mẻ có dòng sổ bồn (bồn đầu tiên nuôi mã lô) — ghi qua cửa Sửa mẻ (mes_batch_update).
-// Các chặng SAU (Đệm, Asep…): mỗi chặng MỘT HOẶC NHIỀU bồn đúng loại, phải xong trước khi in tem; đã đổ vào bồn thì khoá.
-// Luật kiểm ở hàm DB mes_batch_update · mes_batch_set_stage_tanks.
+// BỒN CỦA MẺ — gắn bồn NGAY TRÊN SƠ ĐỒ QUY TRÌNH (1/12 — user: "bấm Gắn bồn hiện luôn quy trình bồn để gắn trực tiếp cho trực quan";
+// "gắn luôn bồn cho mẻ dịch liên quan"; "gom thao tác chọn bồn trộn trong đó luôn, bỏ action sửa bồn").
+// Sơ đồ xếp từ trên xuống theo chặng (utils/batchTankPlan): cột Base = mẻ BTP, cột Dịch = mẻ dịch gắn với nó, ô Hoà chung dùng chung cho cả cặp.
+// Ô ĐẦU của nhánh = bồn chọn lúc mở mẻ (ghi qua mes_batch_update, bồn đầu tiên nuôi mã lô); các ô SAU ghi qua mes_batch_set_stage_tanks.
+// Mỗi mẻ lưu bằng cửa của chính nó; lỗi giữa chừng thì form báo đỏ, bấm Lưu lại chỉ ghi phần còn lại.
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
-import { X } from 'lucide-react'
+import { ArrowDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { SingleSelect } from '@/components/shared/SingleSelect'
-import { useProductionTanks, useSetStageTanks, useTankTypes, useUpdateBatch, type BatchDetail, type StageWarning } from '@/api/productionHooks'
+import { useProductionBatch, useProductionTanks, useSetStageTanks, useTankTypes, useUpdateBatch, type BatchDetail, type StageWarning } from '@/api/productionHooks'
+import { planBands, planMachinesInto, planStart, singleStepView, type PlanNode, type PlanView } from '@/utils/batchTankPlan'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const nf = (n: number) => Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 1 })
 const firstOf = (b: BatchDetail) => (b.tanks?.length ? b.tanks.map(t => t.id) : b.tank_id ? [b.tank_id] : [])
+const BOX = { BASE: 'border-sky-300 bg-sky-50/70', DICH: 'border-amber-300 bg-amber-50/70', MIX: 'border-violet-300 bg-violet-50/70' } as const
 
-export function StageTanksSheet({ open, onClose, batch, canEdit, canEditFirst }: {
+export function StageTanksSheet({ open, onClose, batch, P }: {
   open: boolean; onClose: () => void; batch: BatchDetail
-  /** sửa bồn các chặng SAU (quyền Mở mẻ / QA duyệt phiếu, mẻ chưa đổ bồn) */
-  canEdit: boolean
-  /** sửa bồn chặng ĐẦU (quyền sửa mẻ, mẻ chưa có dòng sổ bồn) */
-  canEditFirst: boolean
+  /** quyền production của người đang xem */
+  P: (action: string) => boolean
 }) {
-  const stages = batch.stage_plan ?? []
-  const locked = !!batch.stage_locked || batch.status !== 'OPEN'
-  const editable = canEdit && !locked
-  const firstEditable = canEditFirst && !locked
+  const selfPart = batch.part === 'DICH' ? 'DICH' : 'BASE'
+  // MẺ LIÊN QUAN: mẻ dịch của mẻ BTP này (nhiều mẻ dịch ⇒ chọn một) · hoặc mẻ BTP mà mẻ dịch này gắn vào. Chỉ ghép khi cùng quy trình.
+  const rel = (batch.siblings ?? []).filter(s => s.status !== 'CANCELLED')
+  const [relId, setRelId] = useState<string | null>(null)
+  const pickedRel = rel.find(s => s.id === relId) ?? rel[0]
+  const otherQ = useProductionBatch(open && pickedRel ? pickedRel.id : undefined)
+  const other = otherQ.data && otherQ.data.id === pickedRel?.id && !!batch.route_view && otherQ.data.route_id === batch.route_id && otherQ.data.part !== batch.part ? otherQ.data : null
+  const relLoading = !!pickedRel && otherQ.isLoading
   const { data: tanks = [] } = useProductionTanks(batch.warehouse_id, false, open)
   const { data: types = [] } = useTankTypes(open)
   const save = useSetStageTanks()
   const update = useUpdateBatch()
-  const [first, setFirst] = useState<string[]>([])
+  const view: PlanView = useMemo(() => batch.route_view ?? singleStepView(selfPart, batch.tanks?.[0]?.tank_type ?? null), [batch.route_view, selfPart, batch.tanks])
+  const bands = useMemo(() => planBands(view), [view])
+  const twoCols = view.nodes.some(n => n.kind === 'tank' && n.branch === 'DICH') && view.nodes.some(n => n.kind === 'tank' && (n.branch ?? 'BASE') === 'BASE')
+  const mates = useMemo(() => [batch, ...(other ? [other] : [])], [batch, other])
+  const caps = (d: BatchDetail) => {
+    const locked = !!d.stage_locked || d.status !== 'OPEN'
+    return { locked, first: !locked && (P('open_batch') || (!!d.no_norm && P('approve_qa'))) && !d.movements.length, stage: !locked && (P('open_batch') || P('approve_qa')) }
+  }
+  const startOf = (d: BatchDetail) => planStart(view, d.part === 'DICH' ? 'DICH' : 'BASE')
+  const ownerOf = (n: PlanNode): BatchDetail | null => n.branch === 'MIX' || (n.branch ?? 'BASE') === selfPart ? batch : other
   const [pick, setPick] = useState<Record<string, string[]>>({})
   const [err, setErr] = useState('')
   const [warn, setWarn] = useState<StageWarning[] | null>(null)
   useEffect(() => {
     if (!open) return
-    setFirst(firstOf(batch)); setPick(Object.fromEntries(stages.map(s => [s.node_id, s.tanks.map(t => t.id)]))); setErr(''); setWarn(null)
-  }, [open, batch.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const orig = useMemo(() => firstOf(batch), [batch.tanks, batch.tank_id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const firstType = batch.tanks?.[0]?.tank_type ?? null
-  const used = useMemo(() => new Set([...first, ...Object.values(pick).flat()]), [first, pick])
-  const tyName = (c: string | null) => (c ? types.find(t => t.code === c)?.name ?? c : 'chưa có loại')
-  const codeOf = (id: string) => tanks.find(t => t.id === id)?.code ?? stages.flatMap(s => s.tanks).find(t => t.id === id)?.code
-    ?? (batch.tanks ?? []).find(t => t.id === id)?.code ?? (batch.tank?.id === id ? batch.tank.code : undefined) ?? '…'
-  const optOf = (t: (typeof tanks)[number]) => ({ value: t.id, label: t.code, sub: `còn chỗ ${nf(Number(t.capacity) - Number(t.content))} ${t.unit}${t.lots.length ? ' · đang chứa' : ' · trống'}` })
-  const missing = stages.filter(s => !(pick[s.node_id] ?? []).length)
-  const stageDirty = editable && stages.some(s => (pick[s.node_id] ?? []).join() !== s.tanks.map(t => t.id).join())
-  const firstDirty = firstEditable && first.join() !== orig.join()
-  // đã in tem ⇒ không được để chặng nào trống; chưa in tem thì lưu dần được (in tem sẽ đòi đủ)
-  const blockEmpty = !!batch.label_at && missing.length > 0
+    const p: Record<string, string[]> = {}
+    for (const d of [...mates].reverse()) {       // mẻ đang mở ghi sau cùng ⇒ ô Hoà chung lấy theo nó
+      const st = startOf(d); if (st) p[st.id] = firstOf(d)
+      for (const s of d.stage_plan ?? []) p[s.node_id] = s.tanks.map(t => t.id)
+    }
+    setPick(p); setErr(''); setWarn(null)
+  }, [open, batch.id, other?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const used = useMemo(() => new Set(Object.values(pick).flat()), [pick])
+  const tyName = (c: string | null) => (c ? types.find(t => t.code === c)?.name ?? c : '')
+  const codeOf = (id: string) => tanks.find(t => t.id === id)?.code
+    ?? mates.flatMap(d => [...(d.stage_plan ?? []).flatMap(s => s.tanks), ...(d.tanks ?? []), ...(d.tank ? [d.tank] : [])]).find(t => t.id === id)?.code ?? '…'
+  const dirtyOf = (d: BatchDetail) => {
+    const c = caps(d), st = startOf(d)
+    return { first: c.first && !!st && (pick[st.id] ?? []).join() !== firstOf(d).join(),
+      stage: c.stage && (d.stage_plan ?? []).some(s => (pick[s.node_id] ?? []).join() !== s.tanks.map(t => t.id).join()) }
+  }
+  const anyDirty = mates.some(d => { const x = dirtyOf(d); return x.first || x.stage })
+  const canWrite = mates.some(d => { const c = caps(d); return c.first || c.stage }) && !warn
+  // đã in tem ⇒ không để chặng nào trống; bồn chặng đầu luôn phải có
+  const blockEmpty = mates.some(d => (!!d.label_at && (d.stage_plan ?? []).some(s => !(pick[s.node_id] ?? []).length)) || (!!startOf(d) && !(pick[startOf(d)!.id] ?? []).length))
+  const relabel = mates.filter(d => { const st = startOf(d); return !!st && dirtyOf(d).first && !!pick[st.id]?.length && pick[st.id][0] !== firstOf(d)[0] })
   const busy = save.isPending || update.isPending
   async function doSave() {
     setErr('')
     try {
-      // chặng đầu trước (đổi bồn đầu ⇒ mã lô đổi); lỗi ở bước sau thì bước trước đã lưu — form báo đỏ, bấm Lưu lại chỉ ghi phần còn lại
-      if (firstDirty) await update.mutateAsync({ id: batch.id, tank_ids: first })
-      if (stageDirty) {
-        const r = await save.mutateAsync({ id: batch.id, stages: stages.map(s => ({ node_id: s.node_id, tank_ids: pick[s.node_id] ?? [] })) })
-        if (r.warnings?.length) { setWarn(r.warnings); return }
+      const ws: StageWarning[] = []
+      for (const d of mates) {
+        const x = dirtyOf(d), st = startOf(d)
+        if (x.first && st) await update.mutateAsync({ id: d.id, tank_ids: pick[st.id] })
+        if (x.stage) ws.push(...((await save.mutateAsync({ id: d.id, stages: (d.stage_plan ?? []).map(s => ({ node_id: s.node_id, tank_ids: pick[s.node_id] ?? [] })) })).warnings ?? []))
       }
-      onClose()
+      if (ws.length) setWarn(ws); else onClose()
     } catch (e) { setErr(apiMsg(e)) }
   }
-  const canWrite = (editable || firstEditable) && !warn
-  const row = (key: string, name: string, type: string | null, ids: string[], set: (v: string[]) => void, edit: boolean, opts: { value: string; label: string; sub: string }[], lotTag: boolean) => (
-    <div key={key} data-testid="stage-row" data-stage={name}>
-      <Label className="text-xs">{name} <span className="font-normal text-slate-500">· {tyName(type)}</span>{!ids.length && <span className="ml-1 text-red-600">— chưa chọn</span>}</Label>
-      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-        {ids.map((id, i) => (
-          <span key={id} data-tank={codeOf(id)} className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-sky-50 px-2 py-1 text-xs text-sky-900">
-            <span className="font-mono font-semibold">{codeOf(id)}</span>
-            {lotTag && i === 0 && <span className="rounded bg-sky-600 px-1 text-[9px] font-bold leading-4 text-white" title="Mã lô lấy mã của bồn đầu tiên">mã lô</span>}
-            {edit && <button type="button" onClick={() => set(ids.filter(x => x !== id))} aria-label={`Bỏ bồn ${codeOf(id)}`} className="touch-target -mr-1 inline-flex items-center justify-center rounded p-0.5 hover:bg-white/70"><X className="h-3 w-3" /></button>}
-          </span>
-        ))}
-        {edit && (opts.length > 0 || !ids.length) && (
-          <div className="w-full sm:w-64">
-            <SingleSelect value="" onChange={v => { if (v) set([...ids, v]) }} searchable={opts.length > 8} triggerClassName="h-9 sm:h-8 text-xs"
-              placeholder={opts.length ? (ids.length ? 'Thêm bồn' : 'Chọn bồn') : 'Chưa có bồn đúng loại'} options={opts} />
-          </div>
-        )}
-        {!edit && !ids.length && <span className="text-xs text-slate-400">—</span>}
+  const live = tanks.filter(t => t.is_active !== false && !used.has(t.id))
+  const nodeBox = (n: PlanNode) => {
+    const owner = ownerOf(n)
+    const isStart = !!owner && startOf(owner)?.id === n.id
+    const c = owner ? caps(owner) : null
+    const edit = !!c && !warn && (isStart ? c.first : c.stage)
+    const ids = pick[n.id] ?? []
+    const pinned = n.pinned ?? []
+    const opts = live.filter(t => (!n.type || (t.tank_type ?? null) === n.type) && (!pinned.length || pinned.includes(t.id)))
+      .map(t => ({ value: t.id, label: t.code, sub: `còn chỗ ${nf(Number(t.capacity) - Number(t.content))} ${t.unit}${t.lots.length ? ' · đang chứa' : ' · trống'}` }))
+    const machines = planMachinesInto(view, n.id)
+    const into = view.edges.some(e => e.to === n.id)
+    return (
+      <div key={n.id} className="flex min-w-0 flex-col items-center" data-testid="stage-row" data-stage={n.name} data-branch={n.branch ?? 'BASE'}>
+        {into && <span className="flex items-center gap-1 py-0.5 text-[10px] font-semibold text-slate-500"><ArrowDown className="h-3.5 w-3.5" />{machines.length > 0 && <span className="rounded bg-slate-200 px-1 font-mono text-slate-700">{machines.join(', ')}</span>}</span>}
+        <div className={`w-full rounded-lg border px-2 py-1.5 ${BOX[(n.branch ?? 'BASE') as keyof typeof BOX]} ${!owner ? 'opacity-50' : ''}`}>
+          <p className="text-xs font-semibold text-slate-800">{n.name}{tyName(n.type) && tyName(n.type) !== n.name && <span className="font-normal text-slate-500"> · {tyName(n.type)}</span>}
+            {owner && !ids.length && <span className="ml-1 font-semibold text-red-600">chưa chọn</span>}</p>
+          {!owner ? <p className="text-[11px] text-slate-500">{relLoading ? 'đang tải…' : selfPart === 'BASE' ? 'chưa có mẻ dịch' : 'chưa gắn mẻ BTP'}</p> : (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {ids.map((id, i) => (
+                <span key={id} data-tank={codeOf(id)} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900">
+                  <span className="font-mono font-semibold">{codeOf(id)}</span>
+                  {isStart && i === 0 && <span className="rounded bg-sky-600 px-1 text-[9px] font-bold leading-4 text-white" title="Mã lô lấy mã của bồn đầu tiên">mã lô</span>}
+                  {edit && <button type="button" onClick={() => setPick(p => ({ ...p, [n.id]: ids.filter(x => x !== id) }))} aria-label={`Bỏ bồn ${codeOf(id)}`} className="touch-target -mr-1 inline-flex items-center justify-center rounded p-0.5 hover:bg-slate-100"><X className="h-3 w-3" /></button>}
+                </span>
+              ))}
+              {edit && (opts.length > 0 || !ids.length) && (
+                <div className="w-full min-w-0">
+                  <SingleSelect value="" onChange={v => { if (v) setPick(p => ({ ...p, [n.id]: [...ids, v] })) }} searchable={opts.length > 8} triggerClassName="h-9 sm:h-8 text-xs bg-white"
+                    placeholder={opts.length ? (ids.length ? 'Thêm bồn' : 'Chọn bồn') : 'Chưa có bồn đúng loại'} options={opts} />
+                </div>
+              )}
+              {!edit && !ids.length && <span className="text-xs text-slate-400">—</span>}
+            </div>
+          )}
+        </div>
       </div>
+    )
+  }
+  const head = (d: BatchDetail | null, part: 'BASE' | 'DICH') => (
+    <div className={`rounded-md px-2 py-1 text-[11px] ${part === 'BASE' ? 'bg-sky-100 text-sky-900' : 'bg-amber-100 text-amber-900'}`} data-testid={`stage-col-${part}`}>
+      <span className="font-semibold">{part === 'BASE' ? 'Mẻ BTP' : 'Mẻ dịch'}</span> {d ? <span className="font-mono font-semibold break-all">{d.batch_code}</span> : <span className="opacity-70">— {relLoading ? 'đang tải…' : part === 'BASE' ? 'chưa gắn' : 'chưa có'}</span>}
+      {d && caps(d).locked && <span className="ml-1 rounded bg-white/70 px-1 text-[10px] font-semibold text-slate-600">đã đổ bồn · chỉ xem</span>}
     </div>
   )
-  const live = tanks.filter(t => t.is_active !== false && !used.has(t.id))
+  const byPart = (part: 'BASE' | 'DICH') => (selfPart === part ? batch : other)
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-xl" title={`Bồn của mẻ ${batch.batch_code}`}
-      description={locked ? 'Đã đổ vào bồn — chỉ xem.' : 'Chọn bồn cho từng chặng trước khi in tem. Lúc chuyển bồn chỉ chuyển được tới bồn đã chọn ở đây. Bồn đầu tiên của chặng đầu nuôi mã lô: đổi bồn đó thì mã lô đổi, tem đã in phải in lại. Một chặng chọn được nhiều bồn; bồn chặng sau không giữ chỗ.'}
+    <FormSheet open={open} onClose={onClose} widthClass={twoCols ? 'sm:max-w-2xl' : 'sm:max-w-md'} title={`Bồn của mẻ ${batch.batch_code}`}
+      description="Gắn bồn ngay trên quy trình, đọc từ trên xuống. Chọn đủ bồn trước khi in tem; lúc chuyển bồn chỉ chuyển được tới bồn đã chọn ở đây. Bồn đầu tiên của chặng đầu nuôi mã lô: đổi bồn đó thì mã lô đổi, tem đã in phải in lại. Một chặng chọn được nhiều bồn; bồn chặng sau không giữ chỗ. Mẻ đã đổ vào bồn thì chỉ xem."
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>{canWrite ? 'Huỷ' : 'Đóng'}</Button>
-        {canWrite && <Button size="sm" className="h-8" disabled={(!stageDirty && !firstDirty) || blockEmpty || !first.length || busy} onClick={() => void doSave()} data-testid="stage-save">{busy ? 'Đang lưu…' : 'Lưu'}</Button>}
+        {canWrite && <Button size="sm" className="h-8" disabled={!anyDirty || blockEmpty || busy} onClick={() => void doSave()} data-testid="stage-save">{busy ? 'Đang lưu…' : 'Lưu'}</Button>}
       </>}>
-      <div className="space-y-3" data-testid="stage-sheet">
+      <div className="space-y-2" data-testid="stage-sheet">
         {err && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" data-testid="stage-error">{err}</div>}
         {warn && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="stage-warn">
@@ -101,14 +145,35 @@ export function StageTanksSheet({ open, onClose, batch, canEdit, canEditFirst }:
             <ul className="mt-1 list-disc space-y-0.5 pl-4">{warn.map(w => <li key={w.tank + w.batch}>Bồn <b className="font-mono">{w.tank}</b> — mẻ <b className="font-mono">{w.batch}</b></li>)}</ul>
           </div>
         )}
-        <div data-testid="stage-first">
-          {row('first', batch.route_steps?.[0] ?? 'Chặng đầu', firstType, first, setFirst, firstEditable,
-            live.filter(t => !firstType || (t.tank_type ?? null) === firstType).map(optOf), first.length > 1 || firstEditable)}
+        {selfPart === 'BASE' && rel.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600" data-testid="stage-rel-pick">Mẻ dịch:
+            {rel.map(s => <button key={s.id} type="button" onClick={() => setRelId(s.id)} aria-pressed={s.id === pickedRel?.id}
+              className={`touch-target rounded-md border px-2 py-0.5 font-mono font-semibold ${s.id === pickedRel?.id ? 'border-amber-500 bg-amber-100 text-amber-900' : 'border-slate-200 bg-white text-slate-700'}`}>{s.batch_code}</button>)}
+          </div>
+        )}
+        {twoCols && <div className="grid grid-cols-2 gap-2">{head(byPart('BASE'), 'BASE')}{head(byPart('DICH'), 'DICH')}</div>}
+        <div data-testid="stage-diagram" className="space-y-0.5">
+          {bands.map(b => (
+            <div key={b.rank} data-rank={b.rank}>
+              {(b.base.length > 0 || b.dich.length > 0) && (
+                <div className={twoCols ? 'grid grid-cols-2 gap-2' : ''}>
+                  <div className="space-y-0.5">{b.base.map(nodeBox)}</div>
+                  {twoCols && <div className="space-y-0.5">{b.dich.map(nodeBox)}</div>}
+                  {!twoCols && b.dich.map(nodeBox)}
+                </div>
+              )}
+              {b.mix.map(nodeBox)}
+              {b.fill.map(n => (
+                <div key={n.id} className="flex flex-col items-center">
+                  <ArrowDown className="my-0.5 h-3.5 w-3.5 text-slate-500" />
+                  <span className="rounded-full border border-emerald-400 bg-emerald-50 px-3 py-0.5 text-xs font-semibold text-emerald-800">{n.name || 'Rót'}</span>
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
-        {firstDirty && first[0] !== orig[0] && !!first.length && <p className="text-[11px] text-amber-700" data-testid="stage-relabel">Mã lô sẽ đổi theo bồn {codeOf(first[0])}{batch.label_at ? ' — in lại tem sau khi lưu' : ''}.</p>}
-        {stages.map(s => row(s.node_id, s.name, s.type, pick[s.node_id] ?? [], v => setPick(p => ({ ...p, [s.node_id]: v })), editable,
-          live.filter(t => (t.tank_type ?? null) === s.type && (!s.pinned.length || s.pinned.includes(t.id))).map(optOf), false))}
-        {editable && blockEmpty && <p className="text-[11px] text-red-600">Mẻ đã in tem — mỗi chặng phải còn ít nhất một bồn.</p>}
+        {relabel.map(d => <p key={d.id} className="text-[11px] text-amber-700" data-testid="stage-relabel">Mã lô của {d.batch_code} sẽ đổi theo bồn {codeOf(pick[startOf(d)!.id][0])}{d.label_at ? ' — in lại tem sau khi lưu' : ''}.</p>)}
+        {canWrite && blockEmpty && <p className="text-[11px] text-red-600">Bồn chặng đầu phải có; mẻ đã in tem thì mỗi chặng phải còn ít nhất một bồn.</p>}
       </div>
     </FormSheet>
   )

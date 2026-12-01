@@ -33,6 +33,24 @@
 - **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
+## HUỶ NẠP BỒN + GẮN BỒN TRÊN SƠ ĐỒ (1/12 đêm — user: "muốn sửa gỡ lại bước trước" · "ok làm theo đề xuất" · "bấm Gắn bồn hiện luôn quy trình bồn để gắn trực tiếp; gắn luôn bồn cho mẻ dịch liên quan"; migration `20261201b_mes_unfill`)
+
+**Huỷ nạp bồn** = huỷ GHI NHẬN nạp khi nạp nhầm / sai bồn (không phải đổ dịch — đổ dịch là "Xả bỏ").
+
+| Tình huống | Kết quả |
+|---|---|
+| Mẻ chỉ có dòng nạp, lô còn đủ lượng đã nạp, QA bồn chưa kết luận | Huỷ được (bắt buộc lý do ≥ 3 ký tự). Dòng nạp + lô rời sổ bồn, chép sang `tank_fill_void` (ai nạp, lúc nào, bao nhiêu, ai huỷ, lý do) |
+| Dịch đã chuyển / rút / điều chỉnh / xả | Chặn `MES_NOT_INTACT` |
+| QA bồn đã kết luận (đạt / không đạt) | Chặn `MES_QA_DONE` — QA đổi về "Chờ QA" rồi mới huỷ |
+| Mẻ chưa nạp | `MES_NOT_FILLED` |
+| Sau khi huỷ | Mẻ như chưa nạp: sửa được bồn mọi chặng, sổ nguyên liệu mở lại (cấp thêm / huỷ dòng cấp), tem pallet đã quét bị xoá — quét lại rồi mới nạp |
+
+- Quyền riêng `production.unfill` (cấp cho chức danh có `approve_lead` hoặc `off_route`: Trưởng ca, Giám sát kho, Quản lý kho toàn quốc, Phó phòng QA). API `POST /wms/production/batches/:id/unfill { reason }`; hàm `mes_batch_unfill`. Nút trong ⋮ của trang mẻ; khối "Sổ nạp / rút" in lịch sử huỷ nạp (`fill_voids`).
+- **Ngoại lệ của "sổ bồn chỉ ghi thêm":** dòng nạp bị huỷ được CHUYỂN sang sổ `tank_fill_void` (chỉ ghi thêm) thay vì ghi dòng đảo, vì ~20 hàm / báo cáo hiểu "mẻ có dòng FILL = đã nạp" — giữ một nghĩa đó. Không có lối sửa / xoá nào khác trên sổ bồn.
+
+**Form "Bồn của mẻ" vẽ theo quy trình** (`StageTanksSheet` + `utils/batchTankPlan.ts`): các ô xếp từ trên xuống theo tầng (tầng = quãng đường dài nhất từ ô đầu), cột Base = mẻ BTP, cột Dịch = mẻ dịch gắn với nó, ô Hoà chung một ô cho cả cặp, mũi tên kèm tên máy. Chọn bồn ngay trong ô. Lưu một lần: mỗi mẻ ghi qua cửa của chính nó (bồn chặng đầu `mes_batch_update`, chặng sau `mes_batch_set_stage_tanks`); ô Hoà chung ghi cho cả hai mẻ. Mẻ BTP có nhiều mẻ dịch ⇒ chọn mẻ dịch đang xem bằng nhãn ở đầu form. Mẻ dịch có số mẻ + mã lô RIÊNG (thêm "-D"); cặp nối nhau bằng `parent_batch_id`, chỉ ghép khi cùng `route_id`. API chi tiết mẻ trả `route_view` (ô + mũi tên + bồn ghim).
+- Lưới: gói 65 mục [16] (6 phép) · `backend/tests/unit/batchTankPlan.test.ts`.
+
 ## TRANG MẺ GỌN LẠI + MỘT NÚT "GẮN BỒN" (1/12 tối — user: "từ phiếu theo dõi trở xuống thể hiện dạng expand, mặc định đóng"; "nút gắn bồn đem ra ngoài, gom chọn bồn trộn trong đó luôn, bỏ action sửa bồn"; "diễn giải đưa vào tooltip")
 
 - **Khối phụ đóng sẵn:** Phiếu theo dõi · Nhật ký cấp nguyên liệu · Ra bồn · Sổ nạp / rút là `CollapseSection defaultOpen={false}` ở mọi cỡ màn; thanh tiêu đề in số tóm tắt ("1/2 đã đóng", "5 dòng"). Bảng Nguyên liệu của mẻ luôn mở.

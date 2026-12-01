@@ -1069,3 +1069,8 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Bảng mới `production_batch_stage_tank` (PK batch_id + node_id + tank_id; RLS bật, anon / authenticated 0 quyền). 3 hàm mới + thay `mes_batch_labels`, `mes_batch_gate`, `mes_tank_transfer`.
 - **Lưu ý khi lên production:** áp migration CÙNG lúc với bản code có ô "Bồn chặng sau". Áp migration trước mà code chưa lên ⇒ mẻ có quy trình nhiều chặng KHÔNG in tem mới được (chưa có chỗ chọn bồn). Mẻ đang chạy dở: in lại tem cũ vẫn được; chuyển bồn giữ luật cũ cho tới khi mẻ khai bồn chặng sau.
 - Gói QA 65 mục [15] phải xanh sau khi áp.
+
+## 1/12/2026 — MES: huỷ nạp bồn (`20261201b_mes_unfill.sql`)
+
+- Bảng mới `tank_fill_void` (sổ các lần huỷ nạp; RLS bật, anon / authenticated 0 quyền); hàm `mes_batch_unfill`; quyền mới `production.unfill` cấp cho chức danh có `approve_lead` hoặc `off_route`.
+- **Lưu ý khi lên production:** áp sau `20261201_mes_stage_tanks`. Migration tự cấp quyền theo chức danh đang có ở DB đó — rà lại danh sách chức danh nhận quyền sau khi áp. Gói QA 65 mục [16] phải xanh.

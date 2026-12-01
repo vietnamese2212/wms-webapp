@@ -102,7 +102,7 @@ export function layoutTanks(tanks: LayoutTank[], names: Record<string, string>, 
         cw = Math.max(cw, lx + NODE_W); ch = Math.max(ch, ly + NODE_H)
       })
     }
-    sizes.set(a, { w: cw + 2 * AREA_PAD, h: ch + 2 * AREA_PAD + AREA_HEAD })
+    sizes.set(a, { w: cw + 2 * AREA_PAD, h: ch + 2 * AREA_PAD + AREA_HEAD + 16 })   // +16: chỗ cho ống cùng hàng chạy dưới hàng bồn cuối
   }
   const areas: MapArea[] = []
   let cx = 0, cy = 0
@@ -169,7 +169,15 @@ export function tankLinks(tanks: { id: string; lots: LotLike[] }[]): TankLink[] 
   }
   return [...out.values()]
 }
-/** đường cong nối đáy bồn nguồn tới đỉnh bồn đích (bồn đích nằm hàng dưới); cùng hàng / ngược lên thì vòng qua bên hông */
+/** đường cong nối đáy bồn nguồn tới đỉnh bồn đích (bồn đích nằm hàng dưới).
+ *  CÙNG HÀNG (1/12 — user: "đường đi Asep 1, 2, 3 vẽ tệ quá": đường ngang giữa thân bồn đâm xuyên bồn đứng giữa, nhãn đè lên bồn): ống ra ở
+ *  ĐÁY bồn nguồn (cửa xả thật), chạy ngang ở dải trống NGAY DƯỚI hàng rồi đi lên mép dưới bồn đích, lệch về phía bồn nguồn — không cắt qua
+ *  bồn nào, không chen vào dải phía trên (nơi các mũi tên từ hàng trên đổ xuống); nhiều bồn cùng đổ về một bồn thì các ống nhập làm một.
+ *  Nhãn nằm trên đoạn ngang, sát bồn nguồn. Ngược lên hàng trên: vòng qua bên hông. */
+/** ống cùng hàng chạy ngang cách mép dưới của hàng bồn bấy nhiêu điểm (nằm trong khoảng trống giữa hai hàng) */
+export const LINK_BAND = 26
+/** điểm ống cùng hàng đi vào bồn đích: lệch khỏi tim bồn bấy nhiêu điểm về phía bồn nguồn (tim đáy bồn dành cho ống ra máy đóng gói) */
+export const LINK_IN_DX = 80
 export function linkPath(a: { x: number; y: number }, b: { x: number; y: number }): { d: string; mx: number; my: number } {
   const ax = a.x + NODE_W / 2, bx = b.x + NODE_W / 2
   if (b.y >= a.y + NODE_H) {
@@ -177,6 +185,11 @@ export function linkPath(a: { x: number; y: number }, b: { x: number; y: number 
     return { d: `M${ax},${y1} C${ax},${my} ${bx},${my} ${bx},${y2}`, mx: (ax + bx) / 2, my }
   }
   const right = b.x >= a.x, x1 = right ? a.x + NODE_W : a.x, x2 = right ? b.x : b.x + NODE_W
+  if (Math.abs(b.y - a.y) < NODE_H && Math.abs(bx - ax) >= NODE_W) {
+    const s = right ? 1 : -1, r = 14, yU = Math.max(a.y, b.y) + NODE_H + LINK_BAND, ex = bx - s * LINK_IN_DX
+    return { d: `M${ax},${a.y + NODE_H} V${yU - r} Q${ax},${yU} ${ax + s * r},${yU} H${ex - s * r} Q${ex},${yU} ${ex},${yU - r} V${b.y + NODE_H + 6}`,
+      mx: ax + s * 78, my: yU }
+  }
   const y1 = a.y + NODE_H / 2, y2 = b.y + NODE_H / 2, bend = right ? Math.max(40, (x2 - x1) / 2) : -Math.max(40, (x1 - x2) / 2)
   return { d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 }
 }

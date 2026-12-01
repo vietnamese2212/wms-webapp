@@ -327,7 +327,10 @@ export function BatchFillSheet({ open, onClose, batchId, batchCode, warehouseId,
           <Input value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && tank && qtyN && qtyN > 0 && !over && !fill.isPending && blockers.length === 0) void save() }}
             inputMode="decimal" autoFocus className={`h-9 sm:h-8 text-sm mt-0.5 ${over ? 'border-red-400' : ''}`} />
           {tank && !multi && <p className={`text-[11px] mt-0.5 ${over ? 'text-red-600' : 'text-slate-500'}`}>{over ? 'Vượt chỗ còn trống — bồn' : 'Bồn'} còn chỗ {nfQty(room)} {tank.unit}</p>}
-          {multi && tight && <p className="text-[11px] mt-0.5 text-red-600">Phần chia cho bồn {tight.code} vượt chỗ còn trống.</p>}</div>
+          {multi && tight && <p className="text-[11px] mt-0.5 text-red-600">Phần chia cho bồn {tight.code} vượt chỗ còn trống.</p>}
+          {suggestQty != null && suggestQty > 0 && qtyN != null && qtyN > suggestQty + 1e-9 && (
+            <p className="text-[11px] mt-0.5 font-semibold text-amber-700" data-testid="fill-over-plan">Nhiều hơn phần còn lại của mẻ {nfQty(Math.round((qtyN - suggestQty) * 1000) / 1000)} {u} (mẻ còn {nfQty(suggestQty)} {u}) — vẫn nạp được, kiểm lại số.</p>
+          )}</div>
         {blockers.length > 0 && (
           <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
             <p className="font-semibold">Chưa nạp bồn được:</p>

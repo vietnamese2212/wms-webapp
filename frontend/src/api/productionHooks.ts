@@ -77,6 +77,8 @@ export interface BatchRow {
   step?: string | null
   note: string | null; opened_by_name: string | null; created_at: string
   rm_lines: number; rm_materials: number; filled: number; in_tank: number
+  /** 1/12: mã các bồn đang giữ dịch của mẻ (lô còn lượng) */
+  now_tanks?: string[]
   /** 27/11: mẻ lập lúc kho chạy KHÔNG định mức (nhớ theo mẻ) */
   no_norm?: boolean
   /** 29/11: một mẻ tối đa 2 PHIẾU (Base · Dịch) — mỗi phiếu một dòng; phiếu Dịch trỏ về phiếu Base. `tank_codes` = mọi bồn phiếu khai */

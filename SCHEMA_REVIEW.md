@@ -1086,3 +1086,8 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 
 - Chỉ thay thân hàm `mes_batch_set_stage_tanks` (thêm phép kiểm `mes_tank_incoming`). Không đổi bảng, không đổi chữ ký.
 - **Lưu ý khi lên production:** áp sau `20261201c`. Thân hàm là bản staging ngày 1/12 + thay thế. Gói QA 65 [15b2] phải xanh.
+
+## 1/12/2026 (e) — MES: danh sách mẻ trả mã bồn đang giữ dịch (`20261201e_mes_batch_page_now_tanks.sql`)
+
+- Chỉ thay thân hàm `mes_batch_page` (thêm khoá `now_tanks` vào từng dòng). Không đổi bảng, không đổi chữ ký.
+- **Lưu ý khi lên production:** áp sau `20261201d`; code cũ không đọc khoá mới nên áp trước hay sau bản code đều được.

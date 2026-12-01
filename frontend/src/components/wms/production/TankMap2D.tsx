@@ -28,6 +28,8 @@ import { TANK_TONE, layerFill } from './TankMimic'
 import { FitText } from '@/components/shared/FitText'
 
 const MIN = 0.08, MAX = 3
+/** bề ngang cột nút thu phóng nổi bên phải — "Vừa màn" trên điện thoại chừa phần này để nút không đè lên bồn */
+const CTL_W = 48
 const nf = (n: number) => Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 1 })
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 
@@ -358,7 +360,8 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   const [dragId, setDragId] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const save = useSaveTankLayout()
-  // điện thoại: mặc định lưới thẻ gọn; bản vẽ 2D mở bằng nút (Sắp xếp / toàn màn hình luôn dùng bản vẽ)
+  // điện thoại (1/12 — user xem bản vẽ thu vừa màn rồi chốt "trên điện thoại tôi cần giao diện như thế này thôi"): MẶC ĐỊNH là bản vẽ 2D
+  // thu vừa màn (thấy hết bồn, không phải rê); lưới thẻ gọn là lựa chọn phụ mở bằng nút ở dải lọc
   const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches)
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 639px)')
@@ -366,7 +369,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
     mq.addEventListener('change', on)
     return () => mq.removeEventListener('change', on)
   }, [])
-  const [phoneMap, setPhoneMap] = useState(false)
+  const [phoneMap, setPhoneMap] = useState(true)
   const tiles = phone && !phoneMap && !arrange && !full
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -395,7 +398,8 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   const fit = useCallback(() => {
     const L = layoutRef.current, s = sizeRef.current
     if (s.w < 50 || !L.width) return
-    setView(fitView(L.width, L.height, s.w, Math.max(s.h - padRef.current, s.h * 0.6), 24, MIN, 1.2))
+    const f = fitView(L.width, L.height, s.w < 640 ? s.w - CTL_W : s.w, Math.max(s.h - padRef.current, s.h * 0.6), s.w < 640 ? 8 : 24, MIN, 1.2)
+    setView(s.w < 640 ? { ...f, oy: Math.min(f.oy, 8) } : f)   // điện thoại: bản vẽ nằm sát mép trên, không lơ lửng giữa khung
   }, [])
   // mở màn / đổi kho: cả sơ đồ vừa khung nếu chữ còn đọc được (tỉ lệ ≥ 0,4); nhiều bồn trên màn nhỏ ⇒ tỉ lệ đọc được từ góc trái trên,
   // kéo / thu phóng để xem tiếp — nút "Vừa màn" luôn cho toàn cảnh
@@ -405,8 +409,10 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
     if (!lv.key || !tanks.length || fitted.current === fitKey) return
     fitted.current = fitKey
     const L = layoutRef.current
-    const f = fitView(L.width, L.height, lv.W, Math.max(lv.H - padRef.current, lv.H * 0.6), 24, MIN, 1.2)
-    setView(f.scale >= 0.4 ? f : { scale: 0.6, ox: 16, oy: 16 })
+    const small = lv.W < 640
+    const f = fitView(L.width, L.height, small ? lv.W - CTL_W : lv.W, Math.max(lv.H - padRef.current, lv.H * 0.6), small ? 8 : 24, MIN, 1.2)
+    // điện thoại: luôn thấy hết bồn (bấm bồn để xem chi tiết); máy tính: vừa khung nếu chữ còn đọc được, không thì 60% từ góc trái trên
+    setView(small ? { ...f, oy: Math.min(f.oy, 8) } : f.scale >= 0.4 ? f : { scale: 0.6, ox: 16, oy: 16 })
   }, [fitKey, lv.key, lv.W, lv.H, tanks.length])
 
   const lod = lodOf(view.scale)
@@ -636,10 +642,10 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
           <span className="hidden sm:inline">Trực tiếp{updatedAt ? ` · ${formatTimestampTime(new Date(updatedAt).toISOString()).slice(0, 5)}` : ''}</span>
         </span>
         {phone && !arrange && !full && (
-          <button type="button" onClick={() => setPhoneMap(v => !v)} data-testid="map-mode" aria-pressed={phoneMap} title={phoneMap ? 'Xem dạng thẻ gọn' : 'Xem bản vẽ 2D (thu phóng, rê)'}
+          <button type="button" onClick={() => setPhoneMap(v => !v)} data-testid="map-mode" aria-pressed={phoneMap} title={phoneMap ? 'Xem dạng thẻ (chữ to, nút việc trên thẻ)' : 'Xem bản vẽ 2D'}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-300 bg-white text-slate-700">{phoneMap ? <LayoutGrid className="h-4 w-4" /> : <MapIcon className="h-4 w-4" />}</button>
         )}
-        <div className={`w-24 sm:w-36 shrink-0 ${tiles ? 'hidden' : ''}`} data-testid="map-goto">
+        <div className="hidden sm:block sm:w-36 shrink-0" data-testid="map-goto">
           <SingleSelect value={gotoId} onChange={v => { setGotoId(v); focusTank(v) }} triggerClassName="h-8 sm:h-7" placeholder="Đến bồn…" searchPlaceholder="Mã bồn…"
             searchable={tanks.length > 8} options={tanks.map(t => ({ value: t.id, label: t.code, sub: t.name ?? undefined }))} />
         </div>

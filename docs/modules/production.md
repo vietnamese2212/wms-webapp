@@ -45,11 +45,16 @@ Chạy bằng vai thật (QA chế biến · Giám sát kho NVL · Trưởng ca 
 | Mẻ sau QA bồn | Bước của mẻ là "Chờ đóng phiếu" dù dịch đang ở bồn đệm / Asep / hoà chung / đang rót. Trang mẻ nay in **"Đang ở <bồn> <lít>"** ở ô Bồn; danh sách mẻ chưa có cột này |
 | Mẻ đã nạp bồn | Nút "Nạp BTP vào bồn" đổi thành "Nạp thêm vào bồn" trong ⋮ (không còn đứng cạnh nút của bước đang tới) |
 | Trang mẻ dịch | Dải chỉ còn nhãn **MẺ DỊCH** + link "Mẻ BTP <mã lô> →"; **Gắn vào / Gỡ khỏi mẻ BTP nằm trong ⋮** (user: "muốn gỡ liên kết thì dùng action"). Mã lô ở đầu trang không còn bị cắt "…" trên máy tính |
-| Màn Bồn trên điện thoại | Mặc định **lưới thẻ gọn hai cột** theo hàng loại bồn (`TankTile` trong `TankMap2D.tsx`): chỉ cuộn dọc, chữ cỡ thường, nút việc chính trên thẻ, đường chuyển in chữ ("TRON3 → BD63", "→ ASEP1"). Nút bản đồ ở dải lọc mở bản vẽ 2D như cũ. Sắp xếp / toàn màn hình luôn dùng bản vẽ |
+| Màn Bồn trên điện thoại | Mặc định **bản vẽ 2D thu vừa màn** (user xem rồi chốt "trên điện thoại tôi cần giao diện như thế này thôi"): thấy hết bồn không phải rê, bản vẽ sát mép trên, "Vừa màn" chừa cột nút bên phải, bỏ ô "Đến bồn". Nút ở dải lọc đổi sang **lưới thẻ hai cột** (`TankTile`: chữ cỡ thường, nút việc trên thẻ) cho ai cần đọc số |
+| Đường nối hai bồn CÙNG HÀNG (Asep 1 / Asep 2 → Asep hoà chung) | Ống ra ở đáy bồn nguồn, chạy ngang ngay DƯỚI hàng bồn, đi lên mép dưới bồn đích; nhiều bồn đổ về một bồn thì nhập làm một ống; nhãn mẻ nằm trên ống sát bồn nguồn (`linkPath`, test `tankFlow.test.ts`). Trước đó đường ngang đâm xuyên bồn đứng giữa, nhãn đè lên bồn |
+| Danh sách mẻ — dịch đang ở đâu | Ô "Còn trong bồn" in thêm mã bồn đang giữ dịch (`mes_batch_page.now_tanks`, migration `20261201e`); Excel có cột "Đang ở bồn" |
+| Sổ đóng gói — ô chọn bồn | Bồn TRỐNG mà các mẻ đang mở chỉ chọn cho chặng chưa phải cuối (Asep 1, Asep 2) không hiện nữa; bồn mẻ nào đó chọn cho chặng cuối, và bồn chưa mẻ nào chọn, hiện như cũ (`tanksNotDrawable`) |
+| Nạp bồn nhiều hơn phần còn lại của mẻ | Form nhắc màu vàng "Nhiều hơn phần còn lại của mẻ … L", vẫn cho nạp (số đo thật ở bồn có thể lệch) |
+| Quét tem đã cấp hết | 409 `PALLET_EMPTY` "Tem … đã cấp hết, không còn tồn — lấy tem khác" (trước: "Không tìm thấy tồn của tem") |
 
 **Dữ liệu thử để lại ở CBBV (staging)** — xoá bằng `cycle in ('101','109')` của tháng 12/2026 + tem NVL chu kỳ 99: bồn mới TRON3 · TRON4 · TRON5 · BD66 · ASEP1 · ASEP2 · ASEP3 (kho trước đó KHÔNG có bồn Asep nào nên hai mẻ của user không đi quá bước in tem được); 10 tem NVL (3 mã của mẻ dịch trước đó tồn 0); chu kỳ 101: mẻ 1 đang rót ở bồn hoà chung · mẻ 2 ở Asep 1 / Asep 2 · mẻ 3 ở bồn đệm (dịch chia hai bồn) · mẻ 4 chờ QA bồn · mẻ 5 cấp NVL dở / check đổ bồn 1/2 · mẻ 6 vừa lập, thiếu mẻ dịch; chu kỳ 109: mẻ 1 QA loại · mẻ 2 đã huỷ.
 
-**Chưa xử lý, chờ user:** bồn Asep 1 / Asep 2 lúc TRỐNG vẫn hiện trong ô chọn bồn của Sổ đóng gói (lọc theo LOẠI bồn của chặng cuối; có dịch chưa tới chặng cuối thì ẩn, và hàm rút chặn) · danh sách mẻ chưa có cột "đang ở bồn nào" · tem đã cấp hết quét lại báo "Không tìm thấy tồn của tem" (đúng nhưng chưa nói rõ là tem đã hết).
+**Bốn mục đề xuất user đồng ý (1/12 tối) đã làm** — xem bốn dòng cuối của bảng. Chưa có phép kiểm DB thật cho ô chọn bồn của Sổ đóng gói với bồn trống (gói 65 [15b2] và phần này chưa chạy vì hạn mức ngày).
 
 ## THÁNG SX — CHU KỲ · SỐ MẺ · MÃ LÔ ĐẾM LẠI MỖI THÁNG (1/12 — user: "mỗi tháng sẽ reset về chu kỳ cũ" · "tháng dương lịch ngày SX, nhưng có thể tự gõ, thêm thông tin tháng năm SX để chọn" · "chấp nhận mã lô trùng giữa các tháng, không thêm vào mã lô vì SAP là như thế" · số mẻ dịch GIỮ đếm riêng; migration `20261201c_mes_month_period`)
 

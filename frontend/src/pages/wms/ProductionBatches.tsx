@@ -86,7 +86,7 @@ export default function ProductionBatches() {
     const sheet = rows.map((r: BatchRow) => ({
       'Mã lô': r.batch_code, 'Ngày SX': r.prod_date, 'Mã BTP': r.material_code, 'Tên BTP': r.material_name ?? '', 'Đơn vị': unitCode(r.base_unit),
       'Tình trạng': stageLabel(r.stage, r.step), 'Dòng NVL đã rút': r.rm_lines, 'Số mã NVL': r.rm_materials,
-      'Đã nạp bồn (L)': Number(r.filled), 'Còn trong bồn (L)': Number(r.in_tank), 'Kế hoạch': r.planned_qty ?? '', 'Kho chế biến': r.warehouse_name,
+      'Đã nạp bồn (L)': Number(r.filled), 'Còn trong bồn (L)': Number(r.in_tank), 'Đang ở bồn': (r.now_tanks ?? []).join(', '), 'Kế hoạch': r.planned_qty ?? '', 'Kho chế biến': r.warehouse_name,
       'Máy': r.machine_code ?? '', 'Ca': r.shift ?? '', 'Người mở': r.opened_by_name ?? '', 'Ghi chú': r.note ?? '',
     }))
     const wb = XLSX.utils.book_new()
@@ -173,7 +173,7 @@ export default function ProductionBatches() {
                     <TableCell className={TD} data-step={r.step ?? undefined}><StageBadge stage={r.stage} step={r.step} /></TableCell>
                     <TableCell className={NUM} title={`${r.rm_lines} dòng rút · ${r.rm_materials} mã nguyên liệu`}>{r.rm_lines ? <>{r.rm_lines} <span className="text-slate-400 font-normal">dòng</span></> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
                     <TableCell className={NUM}>{Number(r.filled) ? <>{nf(r.filled)} <span className="text-slate-400 font-normal">L</span></> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
-                    <TableCell className={NUM}>{Number(r.in_tank) ? <>{nf(r.in_tank)} <span className="text-slate-400 font-normal">L</span></> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
+                    <TableCell className={NUM} data-testid="row-in-tank">{Number(r.in_tank) ? <>{nf(r.in_tank)} <span className="text-slate-400 font-normal">L</span>{!!r.now_tanks?.length && <span className="block font-mono text-[10px] font-semibold leading-tight text-emerald-700 whitespace-normal [overflow-wrap:anywhere]">{r.now_tanks.join(', ')}</span>}</> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
                     <TableCell className={NUM}>{r.planned_qty != null ? <>{nf(r.planned_qty)} <span className="text-slate-400 font-normal">{u}</span></> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
                     <TableCell className={`${TD} truncate`}>{r.warehouse_name}</TableCell>
                     <TableCell className={TD}>{[r.machine_code, r.shift].filter(Boolean).join(' · ') || <span className="text-slate-300">—</span>}</TableCell>

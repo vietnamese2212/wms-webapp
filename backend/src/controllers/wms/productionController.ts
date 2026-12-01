@@ -1000,6 +1000,9 @@ export async function scanCheck(req: Request, res: Response) {
       .eq('warehouse_id', b.warehouse_id).eq('pallet_code', code).in('status', ['IN_STOCK', 'PARTIAL']).limit(20)
     if (error) return fail(res, error)
     if (!rows?.length) {
+      // 1/12: tem có trong kho này nhưng đã hết ⇒ nói rõ "đã cấp hết" (trước đây báo chung "không tìm thấy tồn" — người quét tưởng sai tem)
+      const { data: used } = await db.from('InventoryEntry').select('id').eq('warehouse_id', b.warehouse_id).eq('pallet_code', code).limit(1).maybeSingle()
+      if (used) return fail(res, 409, 'PALLET_EMPTY', `Tem ${code} đã cấp hết, không còn tồn — lấy tem khác`)
       const { data: other } = await db.from('InventoryEntry').select('warehouse:Warehouse(name)').eq('pallet_code', code).in('status', ['IN_STOCK', 'PARTIAL']).limit(1).maybeSingle()
       const whName = (other?.warehouse as unknown as { name: string } | null)?.name
       return fail(res, 404, 'NOT_IN_WAREHOUSE', whName
@@ -2209,6 +2212,21 @@ async function tanksNotDrawable(tanks: { id: string; tank_type: string | null }[
   for (const l of lots) { const g = parseRouteGraph(l.batch?.route_graph); if (g && !routeIsFinal(g, l.node_id)) bad.add(l.tank_id) }
   if ((routes ?? []).length) for (const t of tanks)
     if (!filled.has(t.id) && t.tank_type && !finalTypes.has(t.tank_type) && !finalPinned.has(t.id)) bad.add(t.id)
+  // 1/12 (user đồng ý đề xuất): bồn TRỐNG cùng LOẠI với bồn chặng cuối (Asep 1 / Asep 2 so với Asep hoà chung) vẫn hiện ở ô chọn của Sổ đóng gói.
+  // Mẻ đang mở đã chọn bồn cho từng chặng ⇒ bồn trống chỉ được chọn cho chặng CHƯA phải cuối (và không mẻ nào chọn nó cho chặng cuối) thì ẩn.
+  const empty = tanks.filter(t => !filled.has(t.id) && !bad.has(t.id)).map(t => t.id)
+  const midOnly = new Set<string>(), lastToo = new Set<string>()
+  for (let i = 0; i < empty.length; i += 300) {
+    const { data, error } = await db.from('production_batch_stage_tank').select('tank_id, node_id, batch:production_batch!inner(status, route_graph)')
+      .in('tank_id', empty.slice(i, i + 300)).eq('batch.status', 'OPEN').limit(2000)
+    if (error) throw error
+    for (const r of (data ?? []) as unknown as { tank_id: string; node_id: string; batch: { route_graph: unknown } | null }[]) {
+      const g = parseRouteGraph(r.batch?.route_graph)
+      if (!g) continue
+      if (routeIsFinal(g, r.node_id)) lastToo.add(r.tank_id); else midOnly.add(r.tank_id)
+    }
+  }
+  for (const id of midOnly) if (!lastToo.has(id)) bad.add(id)
   return bad
 }
 async function tankTypeError(code: string | null | undefined): Promise<string | null> {

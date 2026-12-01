@@ -20,10 +20,23 @@ describe('MES — chọn bồn chặng sau', () => {
   it('ô chọn bồn của form Gắn bồn khoá sẵn bồn đang đặt cho mẻ khác mã', () => {
     expect(read('frontend/src/components/wms/production/StageTanksSheet.tsx')).toContain('đã đặt cho mã')
   })
-  it('điện thoại: sơ đồ bồn có bản thẻ gọn (không buộc rê bản vẽ 2D)', () => {
+  it('điện thoại: màn Bồn mặc định là bản vẽ thu VỪA MÀN (user chốt), chừa cột nút; thẻ gọn là lựa chọn phụ', () => {
     const map = read('frontend/src/components/wms/production/TankMap2D.tsx')
+    expect(map).toContain('const [phoneMap, setPhoneMap] = useState(true)')
+    expect(map).toContain('small ? lv.W - CTL_W : lv.W')
     expect(map).toContain('data-testid="tank-tiles"')
-    expect(map).toContain("matchMedia('(max-width: 639px)')")
+  })
+  it('danh sách mẻ: hàm phân trang trả now_tanks và ô "Còn trong bồn" in mã bồn đang giữ dịch', () => {
+    expect(read('backend/migrations/20261201e_mes_batch_page_now_tanks.sql')).toContain("'now_tanks'")
+    expect(read('frontend/src/pages/wms/ProductionBatches.tsx')).toContain('r.now_tanks.join')
+  })
+  it('Sổ đóng gói: bồn trống chỉ được mẻ đang mở chọn cho chặng chưa phải cuối thì không hiện', () => {
+    const c = read('backend/src/controllers/wms/productionController.ts')
+    expect(c).toContain("for (const id of midOnly) if (!lastToo.has(id)) bad.add(id)")
+  })
+  it('quét tem đã cấp hết ⇒ PALLET_EMPTY nói rõ; form nạp bồn nhắc khi nạp nhiều hơn phần còn lại của mẻ', () => {
+    expect(read('backend/src/controllers/wms/productionController.ts')).toContain("'PALLET_EMPTY'")
+    expect(read('frontend/src/components/wms/production/TankSheets.tsx')).toContain('data-testid="fill-over-plan"')
   })
   it('trang mẻ dịch: Gắn / Gỡ mẻ BTP nằm trong ⋮, dải chỉ còn nhãn + link', () => {
     const page = read('frontend/src/pages/wms/ProductionBatchDetail.tsx')

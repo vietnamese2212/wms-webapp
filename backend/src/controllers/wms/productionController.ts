@@ -17,7 +17,7 @@ import { normalizeBatchCode } from '../../utils/batchCode'
 import { normalizeCycle, CYCLE_RE, parseBatchLabel, batchLabelQr } from '../../utils/batchLabel'
 import { processBlocksError } from '../../utils/processBlocks'
 import { btpUseError } from '../../utils/semiFinished'
-import { parseRouteGraph, routeIsFinal, routeNodeName, type RouteGraph } from '../../utils/tankRoute'
+import { parseRouteGraph, routeIsFinal, routeNodeName, routeTypeRanks, batchTankPaths, type RouteGraph, type TankMove } from '../../utils/tankRoute'
 import { PRODUCTION_QA_GATES } from '../../utils/putaway'
 import { invalidatePutawayConfig } from '../../services/putawayContext'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
@@ -1354,6 +1354,27 @@ export async function listTanks(req: Request, res: Response) {
       if (se) return fail(res, se)
       steps = (data ?? {}) as typeof steps
     }
+    // 1/12 SƠ ĐỒ THEO QUY TRÌNH: (a) thứ tự chặng của từng loại bồn (đọc các quy trình đang dùng — vài chục) ⇒ sơ đồ xếp hàng từ trên xuống;
+    // (b) ĐƯỜNG ĐI của các mẻ còn dịch trong bồn (sổ bồn: Nạp + Chuyển tới) ⇒ đường nối giữa các bồn, tự mất khi mẻ rút hết.
+    const { data: routeRows, error: rtErr } = await db.from('production_route').select('graph').eq('is_active', true).limit(500)
+    if (rtErr) throw rtErr
+    const typeRank = routeTypeRanks((routeRows ?? []).map(r => parseRouteGraph(r.graph)))
+    const liveBatches = [...new Set(lots.map(l => l.batch_id))]
+    const moves: TankMove[] = []
+    for (let i = 0; i < liveBatches.length; i += 300) {
+      const { data, error: me } = await db.from('tank_movement').select('batch_id, tank_id, ref_tank_id, kind, qty, machine_code, off_route, created_at')
+        .in('batch_id', liveBatches.slice(i, i + 300)).in('kind', ['FILL', 'TRANSFER_IN']).order('created_at').limit(1000)
+      if (me) throw me
+      moves.push(...((data ?? []) as TankMove[]))
+    }
+    const tankCode = new Map((tanks ?? []).map(t => [t.id, t.code]))
+    const strange = [...new Set(moves.flatMap(m => [m.tank_id, m.ref_tank_id]).filter((x): x is string => !!x && !tankCode.has(x)))]
+    for (let i = 0; i < strange.length; i += 300) {   // bồn ngoài danh sách đang xem (đã ngừng / kho khác) — chỉ lấy mã để in đường đi
+      const { data, error: ce } = await db.from('production_tank').select('id, code').in('id', strange.slice(i, i + 300)).limit(300)
+      if (ce) throw ce
+      for (const x of data ?? []) tankCode.set(x.id, x.code)
+    }
+    const paths = batchTankPaths(moves, id => (id ? tankCode.get(id) ?? null : null))
     const now = Date.now()
     // 29/11 QUY TRÌNH BỒN: mỗi lô kèm CHẶNG đang đứng (tên ô của sơ đồ mẻ giữ lúc mở) + có phải chặng cuối không; mã hiển thị = mã HIỆU LỰC
     // của lô trong bồn (bồn hoà chung: lô Dịch mang mã BTP); QA đọc theo lô TRONG BỒN. Sơ đồ đầy đủ không trả về (nặng, không cần).
@@ -1363,7 +1384,7 @@ export async function listTanks(req: Request, res: Response) {
       const g = graphOf(l)
       const { route_graph: _g, ...batch } = l.batch ?? ({} as NonNullable<LotView['batch']>)
       return { ...l, batch: l.batch ? { ...batch, qa_status: l.qa_status, material: l.material ?? l.batch.material } : null,
-        step: routeNodeName(g, l.node_id), routed: !!g, final: g ? routeIsFinal(g, l.node_id) : true }
+        step: routeNodeName(g, l.node_id), routed: !!g, final: g ? routeIsFinal(g, l.node_id) : true, path: paths.get(l.batch_id) ?? [] }
     }
     const out = (tanks ?? []).map(t => {
       const ls = lots.filter(l => l.tank_id === t.id).map(lotOut)
@@ -1377,6 +1398,7 @@ export async function listTanks(req: Request, res: Response) {
       const qa = ls.map(l => l.qa_status)
       return {
         ...t, content, lots: ls, incoming, tank_type_name: t.tank_type ? typeName.get(t.tank_type) ?? t.tank_type : null,
+        stage_rank: t.tank_type && typeRank.has(t.tank_type) ? typeRank.get(t.tank_type) ?? null : null,
         steps: [...new Set(ls.map(l => l.step).filter((x): x is string => !!x))], can_draw: ls.every(l => l.final), reserved: round3(incoming.reduce((s, x) => s + x.qty, 0)),
         runs: runs.filter(r => r.tank_id === t.id).map(r => ({ id: r.id, machine_code: r.machine_code, material_code: r.material_code, start_at: r.start_at, shift: r.shift })),
         qa_state: !ls.length ? 'EMPTY' : qa.includes('REJECTED') ? 'REJECTED' : qa.some(x => x !== 'RELEASED') ? 'HOLD' : 'RELEASED',

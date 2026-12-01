@@ -213,7 +213,10 @@ export interface TankLotView {
   batch: { batch_code: string; batch_no?: number | null; cycle?: string | null; shift?: string | null; qa_status: BatchQa; part?: BatchPart; route_name?: string | null; material: { material_code: string; short_name: string | null } | null } | null
   /** 29/11 QUY TRÌNH BỒN: tên chặng lô đang đứng · mẻ của lô có quy trình không · đã ở chặng cuối (máy rót rút được) */
   step?: string | null; routed?: boolean; final?: boolean; qa_status?: BatchQa
+  /** 1/12: ĐƯỜNG ĐI của mẻ qua các bồn (Nạp + Chuyển tới, theo thời gian) — sơ đồ vẽ đường nối, thẻ bồn in gốc tích */
+  path?: TankPathStep[]
 }
+export interface TankPathStep { tank_id: string; code: string | null; from_tank_id: string | null; from_code: string | null; at: string; kind: 'FILL' | 'TRANSFER_IN'; qty: number; machine: string | null; off_route: boolean }
 /** Mẻ đang mở ĐÃ ĐẶT bồn này mà chưa nạp đủ — phần "sắp vào" */
 export interface TankIncoming {
   batch_id: string; batch_code: string; cycle: string | null; batch_no: number | null; material_code: string | null; material_name: string | null; qty: number; started: boolean
@@ -233,6 +236,8 @@ export interface TankRow {
   runs?: TankRun[]
   /** 29/11: loại bồn (danh mục) · các chặng của lô đang chứa · máy rót rút được không */
   tank_type?: string | null; tank_type_name?: string | null; steps?: string[]; can_draw?: boolean
+  /** 1/12: thứ tự chặng của loại bồn trong các quy trình đang dùng (0 = chặng đầu) — sơ đồ xếp hàng từ trên xuống */
+  stage_rank?: number | null
 }
 export interface TankRun { id: string; machine_code: string; material_code: string; start_at: string; shift: string | null }
 export interface RunTank { id: string; code: string; name: string | null; unit: string; capacity: number; warehouse_id: string; warehouse: { name: string } | null }

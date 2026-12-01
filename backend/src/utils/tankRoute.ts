@@ -147,3 +147,44 @@ export function routeNodeName(g: RouteGraph | null, nodeId: string | null | unde
   if (!g || !nodeId) return null
   return g.nodes.find(n => n.id === nodeId)?.name || null
 }
+
+/**
+ * THỨ TỰ CHẶNG của từng LOẠI BỒN (1/12 — sơ đồ bồn xếp hàng từ trên xuống theo quy trình): độ sâu của ô trong sơ đồ (đường dài nhất từ ô đầu),
+ * một loại bồn xuất hiện ở nhiều chỗ / nhiều quy trình thì lấy độ sâu LỚN NHẤT (bồn đứng sau trong một quy trình thì nằm hàng dưới).
+ * Sơ đồ có vòng (không nên có — kiểm lúc lưu) thì dừng sau số ô lần lặp.
+ */
+export function routeTypeRanks(graphs: (RouteGraph | null)[]): Map<string, number> {
+  const rank = new Map<string, number>()
+  for (const g of graphs) {
+    if (!g) continue
+    const depth = new Map<string, number>(g.nodes.map(n => [n.id, 0]))
+    for (let i = 0; i < g.nodes.length; i++) {
+      let moved = false
+      for (const e of g.edges) {
+        const d = (depth.get(e.from) ?? 0) + 1
+        if (depth.has(e.to) && d > (depth.get(e.to) ?? 0)) { depth.set(e.to, d); moved = true }
+      }
+      if (!moved) break
+    }
+    for (const n of g.nodes) if (n.kind === 'tank' && n.type) rank.set(n.type, Math.max(rank.get(n.type) ?? 0, depth.get(n.id) ?? 0))
+  }
+  return rank
+}
+
+export type TankMove = { batch_id: string; tank_id: string; ref_tank_id: string | null; kind: string; qty: number | string | null; machine_code: string | null; off_route: boolean | null; created_at: string }
+export type TankPathStep = { tank_id: string; code: string | null; from_tank_id: string | null; from_code: string | null; at: string; kind: 'FILL' | 'TRANSFER_IN'; qty: number; machine: string | null; off_route: boolean }
+/** ĐƯỜNG ĐI của từng mẻ qua các bồn: các lần NẠP + CHUYỂN TỚI theo thời gian (sổ bồn chỉ ghi thêm ⇒ đọc thẳng từ sổ) */
+export function batchTankPaths(moves: TankMove[], codeOf: (id: string | null) => string | null): Map<string, TankPathStep[]> {
+  const out = new Map<string, TankPathStep[]>()
+  const sorted = [...moves].filter(m => m.kind === 'FILL' || m.kind === 'TRANSFER_IN').sort((a, b) => a.created_at.localeCompare(b.created_at))
+  for (const m of sorted) {
+    const step: TankPathStep = { tank_id: m.tank_id, code: codeOf(m.tank_id), from_tank_id: m.kind === 'TRANSFER_IN' ? m.ref_tank_id : null,
+      from_code: m.kind === 'TRANSFER_IN' ? codeOf(m.ref_tank_id) : null, at: m.created_at, kind: m.kind as 'FILL' | 'TRANSFER_IN', qty: Number(m.qty ?? 0), machine: m.machine_code, off_route: !!m.off_route }
+    const a = out.get(m.batch_id)
+    if (!a) { out.set(m.batch_id, [step]); continue }
+    // cùng một chặng đi nhiều lần (nạp / chuyển làm nhiều đợt) ⇒ MỘT bước, cộng lượng, giữ giờ đầu
+    const same = a.find(x => x.kind === step.kind && x.tank_id === step.tank_id && x.from_tank_id === step.from_tank_id)
+    if (same) { same.qty += step.qty; same.machine = same.machine ?? step.machine; same.off_route = same.off_route || step.off_route } else a.push(step)
+  }
+  return out
+}

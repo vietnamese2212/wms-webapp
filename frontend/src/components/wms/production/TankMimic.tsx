@@ -7,6 +7,7 @@
 //   • thang chia 25 / 50 / 75 / 100 % ở mép phải, số theo đơn vị bồn.
 // Dữ liệu = danh sách bồn đang sống (`useProductionTanks`, realtime qua production_tank / production_batch) — không gọi thêm API.
 import type { ReactNode } from 'react'
+import { pathText } from '@/utils/tankMapLayout'
 import type { TankRow, TankQaState } from '@/api/productionHooks'
 import { STAGE_LIQUID, lotStage } from './BatchStage'
 
@@ -121,6 +122,10 @@ export function TankMimic({ tank, onOpenBatch, menu, footer }: {
                 <button type="button" className="min-w-0 font-mono hover:underline text-left [overflow-wrap:anywhere]" onClick={() => onOpenBatch?.(l.batch_id)}>{l.batch?.batch_code}</button>
                 <span className="ml-auto shrink-0 tabular-nums text-slate-500">{nf(Number(l.qty_remaining))}</span>
               </p>
+            ))}
+            {/* GỐC TÍCH (1/12): mẻ trong bồn đã đi qua những bồn nào */}
+            {[...new Set(tank.lots.filter(l => (l.path ?? []).some(p => p.kind === 'TRANSFER_IN')).map(l => pathText(l.path, tank.id)))].filter(x => x.includes('→')).map(tr => (
+              <p key={tr} className="font-mono text-sky-700 [overflow-wrap:anywhere]" data-testid="tank-trail" title="Đường đi của mẻ qua các bồn">{tr}</p>
             ))}
             {tank.incoming.map(x => (
               <p key={x.batch_id} className="flex items-center gap-1 min-w-0 text-slate-500" title="Mẻ đã đặt bồn này, chưa nạp">

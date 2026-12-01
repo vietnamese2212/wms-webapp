@@ -13,10 +13,15 @@ export const AREA_PAD = 36
 export const AREA_HEAD = 56
 export const AREA_GAP = 120
 
-export interface LayoutTank { id: string; warehouse_id: string; map_x: number | null; map_y: number | null }
+/** stage_rank = thứ tự chặng của LOẠI BỒN trong các quy trình đang dùng (server tính) — null = loại bồn không nằm trong quy trình nào */
+export interface LayoutTank { id: string; warehouse_id: string; map_x: number | null; map_y: number | null; stage_rank?: number | null; tank_type_name?: string | null }
+/** một HÀNG CHẶNG của khu (1/12): nhãn = tên loại bồn, bồn của hàng nằm ngay dưới nhãn */
+export interface MapRow { area: string; label: string; x: number; y: number; w: number }
+export const ROW_HEAD = 48
+export const ROW_MAX_COLS = 8
 export interface MapArea { id: string; name: string; x: number; y: number; w: number; h: number; count: number }
 export interface PlacedNode { id: string; area: string; x: number; y: number; lx: number; ly: number; pinned: boolean }
-export interface MapLayout { nodes: Map<string, PlacedNode>; areas: MapArea[]; width: number; height: number }
+export interface MapLayout { nodes: Map<string, PlacedNode>; areas: MapArea[]; rows: MapRow[]; width: number; height: number }
 /** chỗ đặt đang sửa (chế độ Sắp xếp): không có khoá = theo DB · null = tự xếp · {x,y} = đặt tại đó (trong khu) */
 export type LayoutDraft = Map<string, { x: number; y: number } | null>
 
@@ -58,6 +63,7 @@ export function layoutTanks(tanks: LayoutTank[], names: Record<string, string>, 
   const aw = landscape ? Math.max(W / n, 1) : W, ah = landscape ? H : Math.max(H / n, 1)
   const local = new Map<string, { area: string; lx: number; ly: number; pinned: boolean }>()
   const sizes = new Map<string, { w: number; h: number }>()
+  const localRows: { area: string; label: string; ly: number }[] = []
   for (const a of order) {
     const list = byArea.get(a)!
     const fixed: { t: LayoutTank; p: { x: number; y: number } }[] = []
@@ -68,7 +74,24 @@ export function layoutTanks(tanks: LayoutTank[], names: Record<string, string>, 
       local.set(t.id, { area: a, lx: p.x, ly: p.y, pinned: true })
       cw = Math.max(cw, p.x + NODE_W); ch = Math.max(ch, p.y + NODE_H)
     }
-    if (autos.length) {
+    // 1/12 — XẾP THEO QUY TRÌNH: khu chưa ai kéo tay và có bồn thuộc quy trình ⇒ mỗi CHẶNG một hàng, từ trên xuống theo thứ tự chặng;
+    // bồn của loại không nằm trong quy trình nào đứng hàng cuối. Khu đã kéo tay (có bồn ghim) giữ nguyên bản vẽ của người sắp xếp.
+    if (!fixed.length && autos.some(t => t.stage_rank != null)) {
+      const groups = new Map<number, LayoutTank[]>()
+      for (const t of autos) { const k = t.stage_rank ?? Number.MAX_SAFE_INTEGER; const a2 = groups.get(k); if (a2) a2.push(t); else groups.set(k, [t]) }
+      let y = 0
+      for (const k of [...groups.keys()].sort((p, q) => p - q)) {
+        const g = groups.get(k)!
+        const label = k === Number.MAX_SAFE_INTEGER ? 'Chưa thuộc quy trình nào' : [...new Set(g.map(t => t.tank_type_name).filter((x): x is string => !!x))].join(' · ') || 'Chặng'
+        localRows.push({ area: a, label, ly: y })
+        g.forEach((t, i) => {
+          const lx = (i % ROW_MAX_COLS) * (NODE_W + GAP_X), ly = y + ROW_HEAD + Math.floor(i / ROW_MAX_COLS) * (NODE_H + GAP_Y)
+          local.set(t.id, { area: a, lx, ly, pinned: false })
+          cw = Math.max(cw, lx + NODE_W); ch = Math.max(ch, ly + NODE_H)
+        })
+        y = ch + GAP_Y
+      }
+    } else if (autos.length) {
       const cols = fixed.length
         ? Math.max(1, Math.floor((cw + GAP_X) / (NODE_W + GAP_X)))
         : bestColumns(autos.length, aw - 2 * AREA_PAD, ah - 2 * AREA_PAD - AREA_HEAD)
@@ -94,9 +117,10 @@ export function layoutTanks(tanks: LayoutTank[], names: Record<string, string>, 
     const ar = at.get(l.area)!
     nodes.set(id, { id, area: l.area, lx: l.lx, ly: l.ly, x: ar.x + AREA_PAD + l.lx, y: ar.y + AREA_HEAD + AREA_PAD + l.ly, pinned: l.pinned })
   }
+  const rows: MapRow[] = localRows.map(r => { const ar = at.get(r.area)!; return { area: r.area, label: r.label, x: ar.x + AREA_PAD, y: ar.y + AREA_HEAD + AREA_PAD + r.ly, w: ar.w - 2 * AREA_PAD } })
   const width = areas.reduce((m, x) => Math.max(m, x.x + x.w), 0)
   const height = areas.reduce((m, x) => Math.max(m, x.y + x.h), 0)
-  return { nodes, areas, width, height }
+  return { nodes, areas, rows, width, height }
 }
 
 /** Ghim mọi bồn của một khu tại chỗ đang thấy (lần kéo đầu tiên trong khu) — bồn tự xếp không bị dồn chỗ khi một bồn rời lưới. */
@@ -123,3 +147,51 @@ export type Lod = 1 | 2 | 3
 export const LOD2_AT = 0.6
 export const LOD3_AT = 1.1
 export const lodOf = (scale: number): Lod => (scale >= LOD3_AT ? 3 : scale >= LOD2_AT ? 2 : 1)
+
+/** ĐƯỜNG NỐI giữa hai bồn (1/12): một lần chuyển bồn của mẻ CÒN DỊCH trong bồn. Gom theo cặp bồn; mẻ rút hết ⇒ lô không còn ⇒ đường tự mất. */
+export interface PathStepLike { tank_id: string; from_tank_id: string | null; kind: string; at: string; machine: string | null }
+export interface LotLike { batch_id: string; batch?: { batch_code?: string | null; batch_no?: number | null } | null; path?: PathStepLike[] }
+export interface TankLink { key: string; from: string; to: string; batches: { id: string; code: string; no: number | null }[]; machine: string | null; at: string }
+export function tankLinks(tanks: { id: string; lots: LotLike[] }[]): TankLink[] {
+  const out = new Map<string, TankLink>()
+  const seen = new Set<string>()
+  for (const t of tanks) for (const l of t.lots) {
+    if (seen.has(l.batch_id)) continue
+    seen.add(l.batch_id)
+    for (const p of l.path ?? []) {
+      if (p.kind !== 'TRANSFER_IN' || !p.from_tank_id || p.from_tank_id === p.tank_id) continue
+      const key = p.from_tank_id + '>' + p.tank_id
+      const k = out.get(key) ?? { key, from: p.from_tank_id, to: p.tank_id, batches: [], machine: p.machine, at: p.at }
+      if (!k.batches.some(b => b.id === l.batch_id)) k.batches.push({ id: l.batch_id, code: l.batch?.batch_code ?? '', no: l.batch?.batch_no ?? null })
+      if (p.at > k.at) { k.at = p.at; k.machine = p.machine ?? k.machine }
+      out.set(key, k)
+    }
+  }
+  return [...out.values()]
+}
+/** đường cong nối đáy bồn nguồn tới đỉnh bồn đích (bồn đích nằm hàng dưới); cùng hàng / ngược lên thì vòng qua bên hông */
+export function linkPath(a: { x: number; y: number }, b: { x: number; y: number }): { d: string; mx: number; my: number } {
+  const ax = a.x + NODE_W / 2, bx = b.x + NODE_W / 2
+  if (b.y >= a.y + NODE_H) {
+    const y1 = a.y + NODE_H, y2 = b.y - 4, my = (y1 + y2) / 2
+    return { d: `M${ax},${y1} C${ax},${my} ${bx},${my} ${bx},${y2}`, mx: (ax + bx) / 2, my }
+  }
+  const right = b.x >= a.x, x1 = right ? a.x + NODE_W : a.x, x2 = right ? b.x : b.x + NODE_W
+  const y1 = a.y + NODE_H / 2, y2 = b.y + NODE_H / 2, bend = right ? Math.max(40, (x2 - x1) / 2) : -Math.max(40, (x1 - x2) / 2)
+  return { d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 }
+}
+/** đường đi của một mẻ in thành chữ: các bồn NẠP đầu tiên nối bằng " + " (một mẻ chia nhiều bồn trộn), rồi các bồn chuyển tới: "TR-01 + TR-02 → BD-02 → AS-01" */
+export function pathText(path: { code: string | null; kind: string; tank_id?: string }[] | undefined, uptoTankId?: string): string {
+  const fills: string[] = [], next: string[] = []
+  // GỐC TÍCH của dịch đang nằm ở bồn `uptoTankId`: chỉ tính tới lần CUỐI dịch về bồn đó (phần mẻ đã đi tiếp sang bồn sau không thuộc gốc tích của bồn này)
+  const all = path ?? []
+  let end = all.length
+  if (uptoTankId) { for (let i = all.length - 1; i >= 0; i--) if (all[i].tank_id === uptoTankId) { end = i + 1; break } }
+  for (const p of all.slice(0, end)) {
+    const c = p.code ?? '?'
+    if (p.kind === 'FILL') { if (!fills.includes(c) && !next.includes(c)) fills.push(c) }
+    else if (next[next.length - 1] !== c) next.push(c)
+  }
+  // các bồn nạp đầu là SONG SONG (một mẻ chia nhiều bồn) ⇒ xếp theo mã cho ổn định, không theo mili-giây ghi sổ
+  return [fills.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(' + '), ...next].filter(Boolean).join(' → ')
+}

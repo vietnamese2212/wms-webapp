@@ -33,6 +33,14 @@
 - **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
+## SƠ ĐỒ BỒN THEO QUY TRÌNH · ĐƯỜNG NỐI · GỐC TÍCH (1/12 — user: "sắp xếp bồn từ trên xuống theo quy trình, bồn được chọn có đường nối tới lúc hoàn thành thì ngắt; nhìn vào bồn biết trạng thái, biết gốc tích đường đi của BTP realtime")
+
+- **Xếp hàng theo chặng:** `GET /wms/production/tanks` trả thêm `stage_rank` cho từng bồn = độ sâu của LOẠI BỒN trong các quy trình đang dùng (`routeTypeRanks`, lấy độ sâu lớn nhất). Sơ đồ (`utils/tankMapLayout.ts` → `layoutTanks`) xếp mỗi chặng một hàng từ trên xuống, có nhãn tên loại bồn; loại bồn không thuộc quy trình nào đứng hàng cuối. Khu đã có người kéo tay (bồn có `map_x`) GIỮ bản vẽ tay — muốn về xếp theo quy trình thì bỏ ghim.
+- **Đường nối:** mỗi lô đang trong bồn mang `path` = các lần Nạp + Chuyển tới của MẺ đó (đọc sổ bồn `tank_movement`, hàm thuần `batchTankPaths`; nạp / chuyển nhiều đợt gộp một bước). Sơ đồ vẽ một đường cho mỗi cặp bồn nguồn → đích (`tankLinks`), có nhãn mẻ + máy trên đường chuyển. Chỉ tính mẻ CÒN lô đang hoạt động ⇒ mẻ rút hết (đóng gói / xả bỏ) thì mọi đường của mẻ tự mất. Bấm một bồn: đường của các mẻ trong bồn đó sáng, đường khác mờ.
+- **Gốc tích:** thẻ bồn (từ mức phóng 60%) và khung chi tiết bồn in `TR-01 + TR-02 → BD-01 → AS-01` (`pathText`): các bồn nạp đầu nối bằng " + ", rồi các bồn chuyển tới; tính tới bồn đang xem.
+- **Realtime:** không thêm kênh — dữ liệu nằm trong danh sách bồn (`prod-tanks`, đã nghe `tank_lot` / `production_batch` / `production_tank`).
+- Test: `backend/tests/unit/tankFlow.test.ts` (12 phép).
+
 ## TRANG ĐỊNH MỨC GOM THEO MÃ (1/12 — user: "hiển thị Mã BTP, expand thì thấy các công thức; lọc nhanh mã chưa có định mức")
 
 - Mỗi dòng một MÃ (mã BTP, mã dịch ngay dưới mã cha), kể cả mã CHƯA có công thức; bấm dòng mở các công thức của mã; nút "Thêm công thức" trên dòng mở form sẵn đúng mã.

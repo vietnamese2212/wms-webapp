@@ -33,6 +33,24 @@
 - **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
+## BỒN CÁC CHẶNG SAU CHỌN TRÊN MẺ (1/12 — user: "phải xử lý ở Mẻ … tại bước in tem QR là phải chọn xong bồn rồi. Không cho sửa nếu đã đổ vào bồn"; migration `20261201_mes_stage_tanks`)
+
+| Tình huống | Kết quả |
+|---|---|
+| Mở mẻ | Chỉ chọn bồn chặng ĐẦU (Trộn) — như cũ (`production_batch_tank`, giữ chỗ, ghép mã lô) |
+| Trang mẻ, trước khi in tem | Ô "Bồn chặng sau" → form chọn bồn cho TỪNG chặng sau (Đệm, Asep…); một chặng nhiều bồn; chỉ bồn đúng loại / đúng ô ghim. Quyền: Mở mẻ hoặc QA duyệt phiếu |
+| In tem khi còn chặng chưa có bồn | Chặn `MES_STAGE_TANKS` (nút In tem khoá, ghi rõ chặng thiếu). In LẠI tem cũ không xét — mẻ đang chạy dở không kẹt |
+| Một bồn chọn hai lần trong CÙNG mẻ (hai chặng, lặp, trùng bồn chặng đầu) | Chặn `MES_DUPLICATE` |
+| Mẻ KHÁC đang mở cũng chọn bồn đó | Lưu được, chỉ BÁO (không giữ chỗ; sức chứa kiểm lúc chuyển). Cặp mẻ BTP ⇄ mẻ dịch của nhau dùng chung bồn hoà chung thì không báo |
+| Chuyển bồn tới bồn đúng chặng nhưng không nằm trong bồn đã chọn | Chặn `MES_NOT_PLANNED`; form Chuyển chỉ đưa ra bồn đã chọn. Lối thoát khi bồn đã chọn hỏng: quyền "Ngoài quy trình" + lý do (ghi `off_route`) |
+| Mẻ đã đổ vào bồn (có dòng sổ bồn) | Không sửa bồn các chặng sau (`MES_FILLED`); form chỉ xem |
+| Mẻ chưa khai bồn chặng sau nào (mở trước 1/12 / kho không in tem) | Chuyển bồn theo luật cũ (bồn nào đúng chặng cũng được) |
+
+- Bảng `production_batch_stage_tank (batch_id, node_id, tank_id)`; hàm `mes_batch_stage_nodes` · `mes_batch_stage_missing` · `mes_batch_set_stage_tanks`; cổng `mes_batch_gate.stage_missing`; `mes_batch_labels` + `mes_tank_transfer` kiểm. JS cùng luật: `routeStageNodes` (`backend/src/utils/tankRoute.ts`).
+- API: `POST /wms/production/batches/:id/stage-tanks`; chi tiết mẻ trả `stage_plan` + `stage_locked`; `GET /tanks/:id/targets` trả `planned` + `source.plan_enforced`.
+- FE: `components/wms/production/StageTanksSheet.tsx`; ô "Bồn chặng sau" trong hàng thông số của trang mẻ.
+- Lưới: gói 65 mục [15] (6 phép) · `backend/tests/unit/stageNodes.test.ts`.
+
 ## SƠ ĐỒ BỒN THEO QUY TRÌNH · ĐƯỜNG NỐI · GỐC TÍCH (1/12 — user: "sắp xếp bồn từ trên xuống theo quy trình, bồn được chọn có đường nối tới lúc hoàn thành thì ngắt; nhìn vào bồn biết trạng thái, biết gốc tích đường đi của BTP realtime")
 
 - **Xếp hàng theo chặng:** `GET /wms/production/tanks` trả thêm `stage_rank` cho từng bồn = độ sâu của LOẠI BỒN trong các quy trình đang dùng (`routeTypeRanks`, lấy độ sâu lớn nhất). Sơ đồ (`utils/tankMapLayout.ts` → `layoutTanks`) xếp mỗi chặng một hàng từ trên xuống, có nhãn tên loại bồn; loại bồn không thuộc quy trình nào đứng hàng cuối. Khu đã có người kéo tay (bồn có `map_x`) GIỮ bản vẽ tay — muốn về xếp theo quy trình thì bỏ ghim.

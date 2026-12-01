@@ -468,6 +468,7 @@ router.post('/production/batches/:id/approve-lead', P('approve_lead'), validate(
 router.post('/production/batches/:id/approve-qa',  P('approve_qa'),  validate({ body: production.zApprove }), production.approveQa)
 router.post('/production/batches/:id/dich-required', P('approve_qa'), validate({ body: production.zDichRequired }), production.setDichRequired)
 router.post('/production/batches/:id/dich-parent',   P('open_batch'), validate({ body: production.zDichParentLink }), production.linkDichParent)
+router.post('/production/batches/:id/stage-tanks', OPEN_OR_QA, validate({ body: production.zBatchStageTanks }), production.setBatchStageTanks)
 router.post('/production/batches/:id/labels',      P('print_label'), validate({ body: production.zBatchLabels }), production.batchLabels)
 // phiếu theo dõi ghi TỪNG Ô (18/11): bắt đầu phiếu (ghi giờ mốc đầu) · ghi một ô (ô giờ không gửi giá trị = giờ máy chủ)
 router.post('/production/batches/:id/process-log/:form/start', P('process_log'), validate({ params: production.zProcessLogParams, body: z.object({}) }), production.startProcessLog)

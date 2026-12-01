@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-11-30T06:56:23.539Z · 134 bảng/view · 310 hàm · 0 enum
+// Sinh lúc 2026-12-01T04:31:33.996Z · 135 bảng/view · 313 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -5957,6 +5957,36 @@ export type Database = {
         }
         Relationships: []
       }
+      production_batch_stage_tank: {
+        Row: {
+          batch_id: string
+          node_id: string
+          tank_id: string
+          sort_order: number
+          updated_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          batch_id: string
+          node_id: string
+          tank_id: string
+          sort_order?: number
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          batch_id?: string
+          node_id?: string
+          tank_id?: string
+          sort_order?: number
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       production_batch_tank: {
         Row: {
           batch_id: string
@@ -7963,9 +7993,21 @@ export type Database = {
         Args: { p: Json | null }
         Returns: Json
       }
+      mes_batch_set_stage_tanks: {
+        Args: { p: Json | null }
+        Returns: Json
+      }
       mes_batch_stage: {
         Args: { p_status: string | null; p_qa: string | null; p_lead: string | null; p_qa_ok: string | null; p_filled: boolean | null; p_consumed: boolean | null; p_gate: boolean | null; p_log_pending: boolean | null; p_no_norm?: boolean | null }
         Returns: string
+      }
+      mes_batch_stage_missing: {
+        Args: { p_batch_id: string | null }
+        Returns: unknown
+      }
+      mes_batch_stage_nodes: {
+        Args: { p_graph: Json | null; p_part: string | null }
+        Returns: Record<string, unknown>[]
       }
       mes_batch_steps: {
         Args: { p_ids: unknown | null }
@@ -8516,7 +8558,7 @@ export type Database = {
         Returns: boolean
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {

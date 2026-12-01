@@ -145,6 +145,8 @@ export interface BatchGate {
   no_norm?: boolean
   missing: { form: string; title: string; key: string; label: string }[]; need_log: boolean
   fill_blockers: string[]
+  /** 1/12: tên các chặng sau CHƯA chọn bồn — còn thiếu thì chưa in tem được */
+  stage_missing?: string[]
   /** 26/11: phiếu CHÍNH chưa mở (chưa bấm Bắt đầu) ⇒ chưa cấp NVL được (kho chặn theo bước); tên phiếu chưa mở; còn phiếu chưa đóng */
   need_open?: boolean; open_forms?: string | null; log_pending?: boolean
   /** tình trạng của mẻ (18/11) — cùng hàm mes_batch_stage với danh sách */
@@ -166,7 +168,12 @@ export interface ExpiryApproval {
 /** Tình trạng hạn của tem / lô với mẻ: hết hạn chưa · HSD hiệu lực · dòng QA duyệt */
 export interface MesExpiry { expired: boolean; expiry_date: string | null; approval: ExpiryApproval | null }
 export interface PourScan { pallet_no: number; scanned_by_name: string | null; created_at: string }
+/** 1/12: một CHẶNG SAU của mẻ + các bồn đã chọn cho chặng đó */
+export interface StagePlan { node_id: string; name: string; type: string | null; pinned: string[]; tanks: { id: string; code: string }[] }
+export interface StageWarning { tank: string; batch: string }
 export interface BatchDetail {
+  /** 1/12: bồn các chặng sau (rỗng = mẻ không có quy trình / quy trình một chặng) · khoá khi mẻ đã đổ vào bồn */
+  stage_plan?: StagePlan[]; stage_locked?: boolean
   /** 25/11 — huỷ mẻ: lý do · lúc · người (mẻ hỏng đã cấp NVL) */
   cancel_reason?: string | null; cancelled_at?: string | null; cancelled_by_name?: string | null
   cycle: string | null; board: BoardRow[]; process_logs: ProcessLog[]
@@ -828,8 +835,10 @@ export interface DichCode { id: string; material_code: string; short_name: strin
 export interface BtpRoutes { material_id: string; kind: 'BTP' | 'DICH'; base_unit: string | null; liters_per_kg: number | null; tank_hold_hours: number | null; dich_required: boolean
   parent: { id: string; material_code: string; short_name: string | null } | null; dich_codes: DichCode[]; parent_routes: number; routes: RouteRow[] }
 export interface DichParentBatch { id: string; batch_code: string; cycle: string | null; batch_no: number | null; prod_date: string; shift: string | null; planned_qty: number | null; route_name: string | null; route_id: string | null }
-export interface TankTarget { id: string; code: string; name: string | null; tank_type: string | null; capacity: number; unit: string; content: number; on_route: boolean; step: string | null; machine: string | null }
-export interface TankTargets { source: { routed: number; lots: number; steps: string[]; route_names: string[]; final: boolean; qa_wait: string[] }; targets: TankTarget[] }
+export interface TankTarget { id: string; code: string; name: string | null; tank_type: string | null; capacity: number; unit: string; content: number; on_route: boolean; step: string | null; machine: string | null
+  /** 1/12: bồn này nằm trong các bồn mẻ đã chọn cho chặng sau (chỉ có nghĩa khi source.plan_enforced) */
+  planned?: boolean }
+export interface TankTargets { source: { routed: number; lots: number; steps: string[]; route_names: string[]; final: boolean; qa_wait: string[]; plan_enforced?: boolean }; targets: TankTarget[] }
 const RK = { types: ['prod-tank-types'] as const, routes: ['prod-routes'] as const, btp: ['prod-btp-routes'] as const }
 /** bồn `t` có khớp một trong các ô đầu không (chỉ để LỌC danh sách chọn — server kiểm lại bằng mes_route_match) */
 export const tankFitsStarts = (t: { id: string; tank_type?: string | null }, starts: RouteStart[]) =>
@@ -878,6 +887,15 @@ export const useUpdateDichCode = () => useRouteMutation(({ id, ...b }: { id: str
 export const useSaveBtpMes = () => useRouteMutation(({ materialId, ...b }: { materialId: string; liters_per_kg?: number | null; dich_required?: boolean }) =>
   apiClient.put(`/wms/production/btp/${materialId}/mes`, b).then(r => r.data.data as { id: string }))
 /** Gắn mẻ dịch đang đứng riêng vào một mẻ BTP (parent_batch_id), hoặc gỡ ra (null) */
+/** Khai bồn các chặng sau của mẻ (thay trọn danh sách) — trả cảnh báo khi mẻ khác đang mở cũng chọn bồn đó */
+export function useSetStageTanks() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, stages }: { id: string; stages: { node_id: string; tank_ids: string[] }[] }) =>
+      (await apiClient.post('/wms/production/batches/' + id + '/stage-tanks', { stages })).data.data as { batch_id: string; missing: string[]; warnings: StageWarning[] },
+    onSettled: () => { for (const k of [['prod-batch'], ['prod-batches'], ['prod-tanks'], ['prod-tank-targets']]) void qc.invalidateQueries({ queryKey: k }) },
+  })
+}
 export const useLinkDichParent = () => useProdMutation(({ id, parent_batch_id }: { id: string; parent_batch_id: string | null }) =>
   post<{ id: string; parent_batch_id: string | null; parent_code: string | null }>(`/wms/production/batches/${id}/dich-parent`, { parent_batch_id }))
 export const useTankDiscard = () => useProdMutation(({ tankId, qty, reason }: { tankId: string; qty: number; reason: string }) => post(`/wms/production/tanks/${tankId}/discard`, { qty, reason }))

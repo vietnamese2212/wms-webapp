@@ -1063,3 +1063,9 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - **receipt_rating** (Cài đặt WMS → Hệ thống → Đánh giá chuyến giao): user chốt 19/11 "bỏ chấm sao" ⇒ staging đặt `{ mode: 'off' }` (trước `required`: phiếu nhận chuyển kho không hoàn thành được nếu chưa chấm sao — Phó phòng QA ở kho chế biến không có quyền chấm). **Production: kiểm giá trị hiện tại, đặt `off` cùng đợt.**
 - Dữ liệu thử 17/11 ở Chế biến Ba Vì (19 pallet NVL, tem 5 đoạn) đã đổi sang tem chuẩn 6 đoạn `ddmmyy_Mã_Lot_MãNCC_STT_B` (+ Lot vào `cycle`, gắn NCC WILMAR cho 2 pallet dầu cọ, đổi theo 13 dòng `batch_consumption`) — chỉ staging.
 - Route mới `DELETE /wms/pallet-prints/batch/:batchId` (C127) — không đổi schema.
+
+## 1/12/2026 — MES: bồn các chặng sau của mẻ (`20261201_mes_stage_tanks.sql`)
+
+- Bảng mới `production_batch_stage_tank` (PK batch_id + node_id + tank_id; RLS bật, anon / authenticated 0 quyền). 3 hàm mới + thay `mes_batch_labels`, `mes_batch_gate`, `mes_tank_transfer`.
+- **Lưu ý khi lên production:** áp migration CÙNG lúc với bản code có ô "Bồn chặng sau". Áp migration trước mà code chưa lên ⇒ mẻ có quy trình nhiều chặng KHÔNG in tem mới được (chưa có chỗ chọn bồn). Mẻ đang chạy dở: in lại tem cũ vẫn được; chuyển bồn giữ luật cũ cho tới khi mẻ khai bồn chặng sau.
+- Gói QA 65 mục [15] phải xanh sau khi áp.

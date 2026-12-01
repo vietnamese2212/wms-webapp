@@ -17,7 +17,7 @@ import { normalizeBatchCode } from '../../utils/batchCode'
 import { normalizeCycle, CYCLE_RE, parseBatchLabel, batchLabelQr } from '../../utils/batchLabel'
 import { processBlocksError } from '../../utils/processBlocks'
 import { btpUseError } from '../../utils/semiFinished'
-import { parseRouteGraph, routeIsFinal, routeNodeName, routeTypeRanks, batchTankPaths, type RouteGraph, type TankMove } from '../../utils/tankRoute'
+import { parseRouteGraph, routeIsFinal, routeNodeName, routeTypeRanks, batchTankPaths, routeStageNodes, type RouteGraph, type TankMove } from '../../utils/tankRoute'
 import { PRODUCTION_QA_GATES } from '../../utils/putaway'
 import { invalidatePutawayConfig } from '../../services/putawayContext'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
@@ -286,12 +286,38 @@ export async function getBatch(req: Request, res: Response) {
     // 29/11 QUY TRÌNH BỒN: lô kèm tên CHẶNG đang đứng; sơ đồ đầy đủ không trả về (chỉ dãy tên chặng của nhánh phiếu này)
     const graph = parseRouteGraph(b.route_graph)
     const lotsOut = ((lots ?? []) as unknown as { node_id: string | null }[]).map(l => ({ ...l, step: routeNodeName(graph, l.node_id), final: graph ? routeIsFinal(graph, l.node_id) : null }))
+    // 1/12 BỒN CÁC CHẶNG SAU: mỗi chặng (ô của sơ đồ mẻ) + các bồn đã chọn; khoá khi mẻ đã đổ vào bồn (có dòng sổ bồn)
+    const stageNodes = routeStageNodes(graph, b.part)
+    let stagePlan: { node_id: string; name: string; type: string | null; pinned: string[]; tanks: { id: string; code: string }[] }[] = []
+    if (stageNodes.length) {
+      const { data: st, error: stErr } = await db.from('production_batch_stage_tank')
+        .select('node_id, sort_order, tank:production_tank!production_batch_stage_tank_tank_id_fkey(id, code)').eq('batch_id', b.id).order('sort_order').limit(200)
+      if (stErr) throw stErr
+      const rows = (st ?? []) as unknown as { node_id: string; tank: { id: string; code: string } | null }[]
+      stagePlan = stageNodes.map(n => ({ node_id: n.id, name: n.name, type: n.type, pinned: n.tank_ids, tanks: rows.filter(r => r.node_id === n.id).flatMap(r => (r.tank ? [r.tank] : [])) }))
+    }
     const { route_graph: _graph, ...head } = b
     return ok(res, { ...head, route_steps: graph ? graph.nodes.filter(n => n.kind === 'tank' && (n.branch === b.part || n.branch === 'MIX')).map(n => n.name) : [],
       recipe, consumption, movements: moves ?? [], lots: lotsOut, board: board ?? [], process_logs: plogs ?? [],
       gate: gate ?? null, pour_scans: scans ?? [], labels, expiry_approvals: expiry ?? [],
       tanks: ((btanks ?? []) as unknown as { tank: unknown }[]).map(x => x.tank).filter(Boolean), siblings: sibs ?? [],
-      dich_codes: dichParentId ? [] : dmats ?? [], btp: dichParentId ? (dmats ?? [])[0] ?? null : null })
+      dich_codes: dichParentId ? [] : dmats ?? [], btp: dichParentId ? (dmats ?? [])[0] ?? null : null,
+      stage_plan: stagePlan, stage_locked: (moves ?? []).length > 0 })
+  } catch (e) { return failAny(res, e) }
+}
+
+// POST /wms/production/batches/:id/stage-tanks — khai BỒN CỦA CÁC CHẶNG SAU (1/12; thay trọn danh sách). Phải chọn xong trước khi in tem;
+// đã đổ vào bồn thì không sửa (hàm mes_batch_set_stage_tanks kiểm). Trả cảnh báo khi mẻ khác đang mở cũng chọn bồn đó (không giữ chỗ).
+export const zBatchStageTanks = z.object({ stages: z.array(z.object({ node_id: zText(1, 40), tank_ids: z.array(zText(1, 64)).max(12) })).max(40) })
+export async function setBatchStageTanks(req: Request, res: Response) {
+  try {
+    const b = await loadBatch(req.params.id)
+    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
+    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const body = req.body as z.infer<typeof zBatchStageTanks>
+    const { data, error } = await db.rpc('mes_batch_set_stage_tanks', { p: { batch_id: b.id, stages: body.stages, actor_name: actor(req).actor_name } })
+    if (error) return mesFail(res, error)
+    return ok(res, data)
   } catch (e) { return failAny(res, e) }
 }
 
@@ -1574,7 +1600,19 @@ export async function tankTargets(req: Request, res: Response) {
     if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
     const { data, error } = await db.rpc('mes_tank_targets', { p_tank: t.id })
     if (error) return mesFail(res, error)
-    return ok(res, data)
+    // 1/12: mẻ đã khai bồn các chặng sau ⇒ form Chuyển chỉ đưa ra bồn ĐÃ CHỌN trên mẻ (hàm mes_tank_transfer chặn lại lần nữa)
+    const { data: srcLots, error: slErr } = await db.from('tank_lot').select('batch_id').eq('tank_id', t.id).eq('status', 'ACTIVE').gt('qty_remaining', 0).limit(200)
+    if (slErr) return fail(res, slErr)
+    const bids = [...new Set((srcLots ?? []).map(l => l.batch_id))]
+    const plan = new Map<string, Set<string>>()
+    if (bids.length) {
+      const { data: st, error: stErr } = await db.from('production_batch_stage_tank').select('batch_id, tank_id').in('batch_id', bids.slice(0, 200)).limit(2000)
+      if (stErr) return fail(res, stErr)
+      for (const r of st ?? []) { const a = plan.get(r.batch_id); if (a) a.add(r.tank_id); else plan.set(r.batch_id, new Set([r.tank_id])) }
+    }
+    const out = data as { source: Record<string, unknown>; targets: { id: string }[] }
+    return ok(res, { source: { ...out.source, plan_enforced: plan.size > 0 },
+      targets: (out.targets ?? []).map(x => ({ ...x, planned: plan.size > 0 && [...plan.values()].every(p => p.has(x.id)) })) })
   } catch (e) { return failAny(res, e) }
 }
 

@@ -126,14 +126,17 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
   const src = tq.data?.source
   const routed = (src?.routed ?? 0) > 0
   const allTargets = tq.data?.targets ?? []
-  const targets = routed && !offRoute ? allTargets.filter(t => t.on_route) : allTargets
+  // 1/12: mẻ đã khai bồn các chặng sau ⇒ chỉ đưa ra bồn ĐÃ CHỌN trên mẻ (đúng quy trình VÀ nằm trong bồn đã chọn); ngoài ra là "ngoài quy trình"
+  const planOn = !!tq.data?.source.plan_enforced
+  const okTarget = (t: { on_route: boolean; planned?: boolean }) => t.on_route && (!planOn || !!t.planned)
+  const targets = routed && !offRoute ? allTargets.filter(okTarget) : allTargets
   const qtyN = parseNum(qty)
   const needReason = op === 'ADJUST' || op === 'DISCARD'
   const room = tank ? tank.capacity - tank.content : 0
   const saving = fill.isPending || transfer.isPending || adjust.isPending || discard.isPending
   const target = targets.find(t => t.id === toTank)
-  const needMachine = op === 'TRANSFER' && !!target?.machine && target.on_route
-  const offNow = op === 'TRANSFER' && routed && !!target && !target.on_route
+  const needMachine = op === 'TRANSFER' && !!target?.machine && okTarget(target)
+  const offNow = op === 'TRANSFER' && routed && !!target && !okTarget(target)
   // báo ngay tại ô nhập, không đợi bấm Xác nhận rồi mới bị từ chối
   const qtyErr = !tank || qtyN == null ? '' : op === 'FILL' && qtyN / fillN > room + 1e-9 ? `Vượt chỗ còn trống của bồn (${nfQty(room)} ${tank.unit}${fillN > 1 ? ` — phần của bồn này ${nfQty(qtyN / fillN)}` : ''})`
     : (op === 'TRANSFER' || op === 'DISCARD') && qtyN > tank.content + 1e-9 ? `Bồn chỉ đang chứa ${nfQty(tank.content)} ${tank.unit}`

@@ -289,6 +289,47 @@ try {
   check('[5e] sửa sơ đồ sau khi mở mẻ ⇒ mẻ đang chạy giữ bản lúc mở', e2.s === 200 && (Pdb?.route_graph?.nodes ?? []).find(n => n.id === 'dem')?.name === 'Đệm',
     `${e2.s} ${(Pdb?.route_graph?.nodes ?? []).find(n => n.id === 'dem')?.name}`)
 
+  // ── [15] BỒN CÁC CHẶNG SAU CỦA MẺ (1/12 — chọn trên mẻ, xong trước khi in tem; chuyển bồn chỉ tới bồn đã chọn) ──
+  const tkAll = (await api(`/wms/production/tanks?warehouse_id=${WC}`)).j?.data ?? []
+  const dB15 = (await api(`/wms/production/batches/${B.id}`)).j?.data
+  const lb0 = await api(`/wms/production/batches/${B.id}/labels`, 'POST', { count: 2 })
+  check('[15a] mẻ BTP của quy trình Base + Dịch có 3 chặng sau (Đệm Base → Asep 1 → Asep hoà chung), chưa chọn bồn ⇒ cổng báo thiếu cả 3 và CHƯA in tem được',
+    (dB15?.stage_plan ?? []).map(x => x.name).join() === 'Đệm Base,Asep 1,Asep hoà chung' && (dB15?.gate?.stage_missing ?? []).length === 3 && dB15?.stage_locked === false
+    && lb0.s === 409 && code(lb0) === 'MES_STAGE_TANKS', `${(dB15?.stage_plan ?? []).map(x => x.name).join()} · thiếu ${(dB15?.gate?.stage_missing ?? []).length} · in tem ${lb0.s} ${code(lb0)}`)
+  const STG = (id, stages) => api(`/wms/production/batches/${id}/stage-tanks`, 'POST', { stages })
+  const st1 = await STG(B.id, [{ node_id: 'db', tank_ids: [AS1.id] }])
+  const st2 = await STG(B.id, [{ node_id: 'tb', tank_ids: [TR4.id] }])
+  const st3 = await STG(B.id, [{ node_id: 'db', tank_ids: [DE1.id, DE1.id] }])
+  const st4 = await STG(B.id, [{ node_id: 'ab', tank_ids: [AS2.id] }])
+  const st5 = await STG(B.id, [{ node_id: 'dd', tank_ids: [DE1.id] }])
+  const st6 = await STG(B.id, [{ node_id: 'db', tank_ids: [TR1.id] }])
+  const none15 = (await restAll('production_batch_stage_tank', `select=tank_id&batch_id=eq.${B.id}`)).length
+  check('[15b] chọn sai bị chặn và KHÔNG ghi gì: sai loại bồn · chặng đầu · một bồn hai lần · ô ghim bồn khác · chặng của nhánh Dịch · trùng bồn chặng đầu của mẻ',
+    code(st1) === 'MES_ROUTE_MISMATCH' && code(st2) === 'MES_STAGE' && code(st3) === 'MES_DUPLICATE' && code(st4) === 'MES_ROUTE_MISMATCH' && code(st5) === 'MES_STAGE'
+    && [st1, st2, st3, st4, st5, st6].every(r => r.s >= 400 && r.s < 500) && none15 === 0, [st1, st2, st3, st4, st5, st6].map(r => `${r.s} ${code(r)}`).join(' | '))
+  // chọn MỌI bồn hợp lệ cho từng chặng (một chặng nhiều bồn) — các bước chuyển bồn ở mục [8] trở đi vẫn đi được như trước
+  const planAll = async (bt, only = {}) => {
+    const d = (await api(`/wms/production/batches/${bt.id}`)).j?.data
+    const first = (d?.tanks ?? []).map(t => t.id), used = new Set()
+    return STG(bt.id, (d?.stage_plan ?? []).map(x => {
+      const ids = only[x.node_id] ?? tkAll.filter(t => (t.tank_type ?? null) === x.type && (!x.pinned.length || x.pinned.includes(t.id)) && !first.includes(t.id) && !used.has(t.id)).map(t => t.id)
+      ids.forEach(i => used.add(i)); return { node_id: x.node_id, tank_ids: ids }
+    }))
+  }
+  const pa = await STG(B.id, [{ node_id: 'db', tank_ids: [DE1.id] }])
+  const lb1 = await api(`/wms/production/batches/${B.id}/labels`, 'POST', { count: 2 })
+  const pb = await planAll(B), pd = await planAll(D)
+  const dB15b = (await api(`/wms/production/batches/${B.id}`)).j?.data
+  check('[15c] chọn dần được (còn thiếu chặng thì vẫn chưa in tem); chọn đủ ⇒ không còn chặng thiếu; một chặng nhận NHIỀU bồn',
+    pa.s === 200 && (pa.j?.data?.missing ?? []).length === 2 && code(lb1) === 'MES_STAGE_TANKS' && pb.s === 200 && (pb.j?.data?.missing ?? []).length === 0 && pd.s === 200
+    && (dB15b?.gate?.stage_missing ?? []).length === 0 && ((dB15b?.stage_plan ?? []).find(x => x.node_id === 'db')?.tanks ?? []).length >= 2,
+    `${pa.s} thiếu ${(pa.j?.data?.missing ?? []).length} / in tem ${code(lb1)} / ${pb.s} ${msg(pb)} / ${pd.s} ${msg(pd)}`)
+  // mẻ KHÁC (mẻ P) chọn trùng bồn ⇒ vẫn lưu, chỉ BÁO; cặp mẻ BTP ⇄ mẻ dịch dùng chung bồn hoà chung thì không báo
+  const pp = await planAll(P, { dem: [DE2.id] })
+  check('[15d] bồn đã chọn KHÔNG giữ chỗ: mẻ khác đang mở chọn trùng ⇒ lưu được + trả cảnh báo; mẻ dịch dùng chung bồn hoà chung với mẻ BTP của nó ⇒ không báo',
+    pp.s === 200 && (pp.j?.data?.warnings ?? []).some(w => w.batch === B.batch_code) && (pd.j?.data?.warnings ?? []).every(w => w.batch !== B.batch_code),
+    `${pp.s} ${msg(pp)} · ${JSON.stringify(pp.j?.data?.warnings ?? []).slice(0, 160)} · ${JSON.stringify(pd.j?.data?.warnings ?? []).slice(0, 80)}`)
+
   // ── [6] TEM THEO PHIẾU · CHECK ĐỔ BỒN ──
   const lb = await api(`/wms/production/batches/${B.id}/labels`, 'POST', { count: 2 })
   const ld = await api(`/wms/production/batches/${D.id}/labels`, 'POST', { count: 1 })
@@ -321,6 +362,16 @@ try {
 
   // ── [8] CHUYỂN CHẶNG ──
   const move = (from, to, qty, extra = {}) => api(`/wms/production/tanks/${from.id}/transfer`, 'POST', { to_tank_id: to.id, qty, ...extra })
+  // [15] tiếp: mẻ đã đổ vào bồn ⇒ khoá sửa; chuyển bồn chỉ tới bồn ĐÃ CHỌN (mẻ P chỉ chọn DE2 cho chặng Đệm)
+  const stF = await STG(B.id, [{ node_id: 'db', tank_ids: [DE2.id] }])
+  const dB15c = (await api(`/wms/production/batches/${B.id}`)).j?.data
+  const np1 = await move(TR4, DE1, 50)
+  const tgP = (await api(`/wms/production/tanks/${TR4.id}/targets`)).j?.data
+  const tgOf = (t) => (tgP?.targets ?? []).find(x => x.id === t.id)
+  check('[15e] mẻ đã đổ vào bồn ⇒ không sửa bồn các chặng sau (409 MES_FILLED), trang mẻ báo đã khoá', stF.s === 409 && code(stF) === 'MES_FILLED' && dB15c?.stage_locked === true, `${stF.s} ${code(stF)} · khoá ${dB15c?.stage_locked}`)
+  check('[15f] chuyển bồn tới bồn đúng chặng nhưng KHÔNG nằm trong bồn đã chọn ⇒ 409 MES_NOT_PLANNED; form Chuyển đánh dấu bồn đã chọn',
+    np1.s === 409 && code(np1) === 'MES_NOT_PLANNED' && tgP?.source?.plan_enforced === true && tgOf(DE2)?.planned === true && tgOf(DE1)?.planned === false && tgOf(DE1)?.on_route === true,
+    `${np1.s} ${code(np1)} ${msg(np1)} · DE2 ${tgOf(DE2)?.planned} · DE1 ${tgOf(DE1)?.planned}`)
   const m0 = await move(TR1, DE1, 300)
   check('[8a] chặng cần QA mà lô chưa có kết luận ⇒ không chuyển tiếp', m0.s === 409 && code(m0) === 'MES_QA_STEP', `${m0.s} ${msg(m0)}`)
   const q1 = await api(`/wms/production/tanks/${TR1.id}/qa`, 'POST', { qa_status: 'RELEASED' })

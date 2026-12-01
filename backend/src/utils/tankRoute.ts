@@ -188,3 +188,20 @@ export function batchTankPaths(moves: TankMove[], codeOf: (id: string | null) =>
   }
   return out
 }
+
+/**
+ * Các CHẶNG SAU của một nhánh (1/12 — mẻ khai bồn cho từng chặng trước khi in tem): ô bồn thuộc nhánh của mẻ hoặc ô hoà chung, CÓ mũi tên đi vào
+ * (ô đầu nhánh đã chọn lúc mở mẻ). Xếp theo thứ tự chặng. Cùng luật với hàm DB `mes_batch_stage_nodes`.
+ */
+export function routeStageNodes(g: RouteGraph | null, part: string): RouteNode[] {
+  if (!g) return []
+  const depth = new Map<string, number>(g.nodes.map(n => [n.id, 0]))
+  for (let i = 0; i < g.nodes.length; i++) {
+    let moved = false
+    for (const e of g.edges) { const d = (depth.get(e.from) ?? 0) + 1; if (depth.has(e.to) && d > (depth.get(e.to) ?? 0)) { depth.set(e.to, d); moved = true } }
+    if (!moved) break
+  }
+  const hasIn = new Set(g.edges.map(e => e.to))
+  return g.nodes.filter(n => n.kind === 'tank' && (n.branch === part || n.branch === 'MIX') && hasIn.has(n.id))
+    .sort((a, b) => (depth.get(a.id) ?? 0) - (depth.get(b.id) ?? 0) || a.name.localeCompare(b.name, 'vi'))
+}

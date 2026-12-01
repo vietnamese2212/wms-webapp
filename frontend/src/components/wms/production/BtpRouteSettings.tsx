@@ -3,6 +3,7 @@
 // 30/11 (user chốt lại): MÃ DỊCH là MÃ CON của mã BTP — tạo ngay trong mã BTP (khối `DichCodesBox`, dùng ở form Mã hàng và ở tab này), một mã
 // BTP có nhiều mã dịch, một mã mặc định; mã dịch vẫn là một mã hàng riêng (tìm được ở Mã hàng, mang nhãn "Dịch"). Mã dịch không khai quy
 // trình: mẻ dịch đi theo NHÁNH DỊCH trong quy trình của mã BTP cha. Mỗi mã khai "1 KG = ? L" (bồn tính lít).
+import { TipNote } from '@/components/shared/TipNote'
 import { useEffect, useState } from 'react'
 import type { AxiosError } from 'axios'
 import { Pencil, Plus, Star, X } from 'lucide-react'
@@ -138,7 +139,7 @@ export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit, pare
               <Button type="button" size="sm" variant="outline" className="h-8" disabled={!name.trim()} onClick={() => void add()}><Plus className="h-3.5 w-3.5 mr-1" />Thêm mã dịch</Button>
             </div>
           )}
-          <p className="text-[11px] text-slate-500">Mã dịch tự đặt theo mã này + .1, .2 …; được tạo cùng lúc khi bấm Lưu (mỗi mã là một mã hàng riêng, đơn vị và loại hàng theo mã này).</p>
+          <TipNote label="Mã dịch tự đặt: mã này + .1, .2 …" tip="Mã dịch được tạo cùng lúc khi bấm Lưu; mỗi mã là một mã hàng riêng, đơn vị và loại hàng theo mã này." />
           {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
         </div>
       ) : !parent?.id ? <p className="mt-0.5 text-[11px] text-slate-500">Lưu mã bán thành phẩm trước, rồi mở lại để thêm mã dịch.</p> : (
@@ -174,7 +175,7 @@ export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit, pare
               <Button size="sm" variant="outline" className="h-8" disabled={busy || !name.trim()} onClick={() => void add()}><Plus className="h-3.5 w-3.5 mr-1" />Thêm mã dịch</Button>
             </div>
           )}
-          <p className="text-[11px] text-slate-500">Mã dịch tự đặt theo mã này + .1, .2 …; là một mã hàng riêng (tìm được ở Mã hàng, nhãn "Dịch"), đơn vị và loại hàng chép theo mã này. Có hơn một mã dịch thì mở mẻ dịch phải chọn mã.</p>
+          <TipNote label="Mã dịch tự đặt: mã này + .1, .2 …" tip='Mỗi mã dịch là một mã hàng riêng (tìm được ở Mã hàng, nhãn "Dịch"), đơn vị và loại hàng chép theo mã này. Có hơn một mã dịch thì mở mẻ dịch phải chọn mã.' />
           {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
         </div>
       )}
@@ -227,7 +228,7 @@ function BtpRouteForm({ row, routes, canConfigure, canDich, onClose }: { row: Bt
           <div>
             <Label className="text-xs">Quy trình bồn <span className="text-red-500">*</span></Label>
             <div className="mt-1"><BtpRoutePicker routes={routes} picked={picked} onPicked={setPicked} def={def} onDef={setDef} disabled={!canConfigure} /></div>
-            <p className="text-[11px] text-slate-500 mt-0.5">Mở mẻ chọn sẵn quy trình mặc định, đổi được sang quy trình khác của mã (vd xưởng 1 / xưởng 2). Mã có mã dịch: chọn quy trình <b>có nhánh Dịch</b>.</p>
+            <TipNote className="mt-0.5" label="Mở mẻ chọn sẵn quy trình mặc định" tip="Lúc mở mẻ đổi được sang quy trình khác của mã (vd xưởng 1 / xưởng 2). Mã có mã dịch: chọn quy trình có nhánh Dịch." />
           </div>
           {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
         </div>
@@ -291,7 +292,7 @@ export function BtpRouteSettings({ canConfigure, canDich }: { canConfigure: bool
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-slate-500">Bấm bút ở cuối dòng để khai mã dịch, quy đổi "1 KG = ? L", ô "bắt buộc có mẻ dịch" (quyền "Khai mã dịch") và quy trình bồn (quyền Cài đặt MES). Mã chưa khai quy trình vẫn mở mẻ được (một chặng rồi rót).</p>
+      <TipNote label="Bấm bút cuối dòng để khai" tip='Khai mã dịch, quy đổi "1 KG = ? L", ô "bắt buộc có mẻ dịch" (quyền "Khai mã dịch") và quy trình bồn (quyền Cài đặt MES). Mã chưa khai quy trình vẫn mở mẻ được (một chặng rồi rót).' />
       <BtpRouteForm row={rows.find(m => m.material_id === editId) ?? null} routes={routes} canConfigure={canConfigure} canDich={canDich} onClose={() => setEditId('')} />
     </div>
   )

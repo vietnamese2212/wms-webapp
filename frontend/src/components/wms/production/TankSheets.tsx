@@ -1,5 +1,6 @@
 // BỒN (MES 14/11): form khai bồn + form thao tác (nạp từ mẻ · chuyển bồn · điều chỉnh mức · xả bỏ) + sổ bồn.
 // Mọi số lượng theo đơn vị của bồn (L hoặc KG = base của mã bán thành phẩm). Lấy ra khỏi bồn chứa nhiều mẻ ⇒ BE chia theo tỷ lệ.
+import { TipNote } from '@/components/shared/TipNote'
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
 import { FormSheet } from '@/components/shared/FormSheet'
@@ -80,7 +81,7 @@ export function TankFormSheet({ open, onClose, tank, defaultWarehouseId }: { ope
         <div><Label className="text-xs">Loại bồn <span className="text-red-500">*</span></Label>
           <SingleSelect value={type} onChange={setType} searchable={false} placeholder="Chọn loại bồn" triggerClassName="h-9 sm:h-8 text-xs mt-0.5"
             options={types.filter(t => t.is_active || t.code === type).map(t => ({ value: t.code, label: t.name }))} />
-          <p className="text-[11px] text-slate-500 mt-0.5">Bắt buộc. Mẻ của mã có quy trình bồn chỉ chọn được bồn đúng loại ở từng chặng (Trộn → Đệm → Asep…). Thêm loại ở Cài đặt MES → Quy trình bồn.</p></div>
+          <TipNote className="mt-0.5" label="Bắt buộc" tip="Mẻ của mã có quy trình bồn chỉ chọn được bồn đúng loại ở từng chặng (Trộn → Đệm → Asep…). Thêm loại ở Cài đặt MES → Quy trình bồn." /></div>
         <div><Label className="text-xs">Ghi chú</Label>
           <Input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="Tuỳ chọn" className="h-8 text-xs mt-0.5" /></div>
         {tank && (
@@ -199,7 +200,7 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
         {needMachine && (
           <div><Label className="text-xs">Máy {target?.machine} đã dùng <span className="text-red-500">*</span></Label>
             <Input value={machine} onChange={e => setMachine(e.target.value.toUpperCase())} maxLength={20} placeholder={`vd ${target?.machine}-01`} className="h-9 sm:h-8 text-xs mt-0.5 font-mono" aria-label="Máy đã dùng" />
-            <p className="text-[11px] text-slate-500 mt-0.5">Đường chuyển sang {target?.step ?? 'chặng kế'} đi qua {target?.machine} — ghi máy vào sổ bồn để truy xuất.</p></div>
+</div>
         )}
         <div>
           <div className="flex items-center justify-between gap-2">

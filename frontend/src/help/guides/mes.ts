@@ -164,7 +164,7 @@ export const MES_GUIDE: Guide = {
           title: 'B3. Trang của mẻ',
           text: [
             'Đầu trang: mã lô, tình trạng, thông tin mẻ và **dải 8 bước** — bước xanh đã xong, bước đậm là bước đang tới. Bước chờ người khác hiện "Chờ …".',
-            '**Nút chính ở góc phải là việc tiếp theo** của mẻ (Duyệt phiếu → QA duyệt → Quét cấp NVL → …). Việc quản trị (Sửa / đổi bồn, Sửa định mức, Bỏ duyệt, Mở mẻ giống, Huỷ mẻ) nằm trong nút **⋮**. Trên **điện thoại** chỉ nút của bước đang tới nằm ngoài, các nút khác (Bắt đầu phiếu, In tem…) nằm trong **⋮** để bảng có nhiều chỗ hơn.',
+            '**Nút chính ở góc phải là việc tiếp theo** của mẻ (Duyệt phiếu → QA duyệt → Quét cấp NVL → …). Việc quản trị (Sửa mẻ, Sửa định mức, Bỏ duyệt, Mở mẻ giống, Huỷ mẻ) nằm trong nút **⋮**. Trên **điện thoại** chỉ nút của bước đang tới nằm ngoài, các nút khác (Bắt đầu phiếu, In tem…) nằm trong **⋮** để bảng có nhiều chỗ hơn.',
             'Bảng **Nguyên liệu của mẻ**: Cần · Đã cấp · Thiếu · Tồn kho của từng nguyên liệu (tính từ định mức × kế hoạch). Nguyên liệu tính theo kg có quy cách bao (vd đường 1 bao = 20 kg) thì dưới mỗi số có dòng nhỏ **số bao** ("2 bao + 5 kg") để đối chiếu với định mức.',
           ],
           images: [d('22-trang-me', 'Trang mẻ vừa mở: chờ trưởng ca duyệt')],
@@ -375,7 +375,7 @@ export const MES_GUIDE: Guide = {
         },
         {
           title: 'Muốn đổi bồn của mẻ',
-          text: ['Chưa nạp: **⋮ → Sửa / đổi bồn** (mã lô đổi theo, phải in lại tem). Đã nạp: dùng **Chuyển** ở trang Bồn.'],
+          text: ['Chưa nạp: bấm **Gắn bồn** ở đầu trang mẻ — một form cho bồn của mọi chặng (Trộn, Đệm, Asep…). Đổi bồn đầu tiên của chặng Trộn thì mã lô đổi theo, phải in lại tem. Đã nạp: dùng **Chuyển** ở trang Bồn.'],
         },
         {
           title: 'App tự về trang đăng nhập, báo "Mật khẩu tài khoản đã được đổi"',

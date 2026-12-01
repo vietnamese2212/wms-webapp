@@ -9,17 +9,20 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
  *   bảng dòng hàng giữ scroll NGANG, tuyệt đối không mở/đóng từng row dọc (user chốt 24/08).
  * Thanh tiêu đề theo đúng section-band Manhattan: nền slate + vạch accent sky + chữ IN HOA.
  */
-export function CollapseSection({ title, badge, children, className }: {
+export function CollapseSection({ title, badge, children, className, defaultOpen, testid }: {
   title: string
   badge?: React.ReactNode   // đếm/tóm tắt hiện ngay trên thanh khi đang gọn (vd "2 phiếu")
   children: React.ReactNode
   className?: string
+  /** ép trạng thái lúc mở trang (1/12: khối phụ của trang mẻ ĐÓNG sẵn ở mọi cỡ màn — nhường chỗ cho bảng chính); bỏ trống = theo cỡ màn */
+  defaultOpen?: boolean
+  testid?: string
 }) {
-  const [open, setOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
+  const [open, setOpen] = useState<boolean>(() => defaultOpen ??
+    (typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches))
   return (
-    <div className={className}>
-      <button type="button" onClick={() => setOpen(o => !o)}
+    <div className={className} data-testid={testid} data-open={open}>
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
         className="w-full flex items-center gap-2 bg-slate-100 border-y border-slate-200 px-2 py-1.5 text-left">
         <span className="w-1 self-stretch bg-sky-500 rounded-sm shrink-0" />
         <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600 flex-1 truncate">{title}</span>

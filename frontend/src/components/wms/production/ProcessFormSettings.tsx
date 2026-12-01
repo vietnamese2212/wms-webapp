@@ -1,6 +1,7 @@
 // CÀI ĐẶT MES → tab "MẪU PHIẾU THEO DÕI" (14/11 khuya — user: "những cái khác bạn cho nó là số liệu config được").
 // Trái: danh sách mẫu (bấm để chọn, + Thêm mẫu phiếu). Phải: tên phiếu · tên ngắn · Đang dùng · Sửa | Xem thử · MỘT nút Lưu.
 // Sửa mẫu áp cho phiếu MỚI và phiếu chưa sửa riêng; phiếu đã sửa riêng tại bàn hoặc QA đã xác nhận giữ cấu trúc của nó.
+import { TipNote } from '@/components/shared/TipNote'
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
 import { Save, Plus, Eye, Pencil, X } from 'lucide-react'
@@ -174,7 +175,7 @@ export function ProcessFormSettings({ canConfigure }: { canConfigure: boolean })
             </div>
             <ExtraFormScope draft={draft} setDraft={setDraft} disabled={!canConfigure} />
             {invalid && dirty && <p className="text-[11px] text-amber-700">{invalid}</p>}
-            <p className="text-[10px] text-slate-500">Sửa mẫu áp cho phiếu mới và phiếu chưa sửa riêng. Phiếu đã sửa riêng tại bàn hoặc đã đóng (QA) giữ nguyên cấu trúc của nó; giá trị đã ghi không bao giờ mất.</p>
+            <TipNote label="Sửa mẫu áp cho phiếu mới" tip="Sửa mẫu áp cho phiếu mới và phiếu chưa sửa riêng. Phiếu đã sửa riêng tại bàn hoặc đã đóng (QA) giữ nguyên cấu trúc của nó; giá trị đã ghi không bao giờ mất." />
           </div>
           {view === 'edit'
             ? <ProcessFormEditor blocks={draft.blocks} onChange={b => setDraft({ ...draft, blocks: b })} lockedKeys={lockedKeys} disabled={!canConfigure} />

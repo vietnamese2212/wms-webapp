@@ -8,6 +8,7 @@
 //   • Bồn tính LÍT: lượng kế hoạch theo đơn vị của mã (KG) × "1 KG = ? L" (lấy sẵn theo mã, sửa được) = lít vào bồn.
 //   • Hạn lưu (giờ) nhập ngay lúc mở mẻ (lấy sẵn theo mã), tính từ lúc nạp bồn, chuyển bồn không tính lại.
 //   • Ô chọn mã in cả TÊN; form xếp 3 cột cho đỡ cuộn.
+import { TipNote } from '@/components/shared/TipNote'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AxiosError } from 'axios'
 import { X } from 'lucide-react'
@@ -492,13 +493,11 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
           </F>
           <RatioField unit={unit} value={ratio} onChange={setRatio} planned={plannedNum != null && plannedNum > 0 ? plannedNum : null} disabled={filled} testid="batch-ratio" />
           <F label="Hạn lưu (giờ)">
-            <Input value={hold} onChange={e => setHold(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" disabled={filled} aria-label="Hạn lưu (giờ)" data-testid="batch-hold"
+            <Input title="Tính từ lúc nạp bồn; chuyển bồn không tính lại" value={hold} onChange={e => setHold(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" disabled={filled} aria-label="Hạn lưu (giờ)" data-testid="batch-hold"
               placeholder="Không giới hạn" className={`${IN} ${holdBad ? 'border-red-400' : ''}`} />
-            <p className="mt-0.5 text-[11px] text-slate-500">Tính từ lúc nạp bồn; chuyển bồn không tính lại</p>
           </F>
         </div>
-        {!editing && !!mat && !btp.isFetching && !isDich && !routes.length && <p className="text-[11px] text-amber-700 -mt-1.5" data-testid="batch-no-route">Mã này chưa khai quy trình bồn — mẻ chạy một chặng rồi rót. Khai ở Cài đặt MES → Quy trình theo mã.</p>}
-        {selRecipe && !noNorm && !recipeNoQty && !editing && <p className="text-[11px] text-slate-500 -mt-1.5">Công thức: {selRecipe.line_count ?? 0} nguyên liệu · nhân theo lượng kế hoạch / cỡ chuẩn{selRecipe.note ? ` · ${selRecipe.note}` : ''}</p>}
+        {!editing && !!mat && !btp.isFetching && !isDich && !routes.length && <p className="text-[11px] text-amber-700 -mt-1.5" data-testid="batch-no-route">Mã chưa khai quy trình bồn — mẻ chạy một chặng rồi rót.</p>}
         {!editing && !!mat && !recipes.length && !recipesLoading && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 -mt-1" data-testid="batch-no-recipe">
             <b>Chưa mở mẻ được:</b> mã {matCode ? <b className="font-mono">{matCode}</b> : 'này'} chưa có công thức đang dùng. Khai công thức ở <b>Sản xuất (MES) → Định mức</b>
@@ -507,14 +506,14 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
         )}
         {recipeNoQty && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="recipe-no-qty">Công thức "{selRecipe?.name}" chỉ có danh sách mã, chưa có số lượng — kho này chạy có định mức: điền số lượng ở Sản xuất (MES) → Định mức rồi mở mẻ.</p>}
 
-        <TankPicker testid="batch-tanks" label={selRoute ? `Bồn · chặng ${selRoute.starts[kind][0]?.name ?? 'đầu'}` : 'Bồn'} ids={tankIds} onChange={setTankIds} opts={tankOpts}
+        {/* sửa mẻ: bồn đổi ở nút "Gắn bồn" của trang mẻ (một form cho bồn mọi chặng) */}
+        {!editing && <TankPicker testid="batch-tanks" label={selRoute ? `Bồn · chặng ${selRoute.starts[kind][0]?.name ?? 'đầu'}` : 'Bồn'} ids={tankIds} onChange={setTankIds} opts={tankOpts}
           disabled={filled || !wh} share={share}
-          placeholder={!wh ? 'Chọn kho trước' : tankOpts.length ? (tankIds.length ? 'Thêm bồn' : 'Chọn bồn') : selRoute ? 'Chưa có bồn đúng loại' : 'Chưa có bồn'} />
-        {!!selRoute && !filled && selRoute.steps > 1 && <p className="text-[11px] text-slate-500 -mt-1.5" data-testid="batch-first-step-only">Lúc mở mẻ chỉ chọn bồn của chặng đầu{selRoute.starts[kind][0]?.name ? ` "${selRoute.starts[kind][0].name}"` : ''}. Bồn các chặng sau chọn lúc chuyển bồn (trang Bồn → Chuyển), không khai bây giờ.</p>}
-        {tankIds.length > 1 && <p className="text-[11px] text-slate-500 -mt-1.5" data-testid="batch-split">Khai {tankIds.length} bồn — lượng chia đều{share != null ? `, mỗi bồn ${nf3(share)} L` : ''}. Mã lô lấy mã bồn đầu tiên.</p>}
-        {tightTank && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="batch-over-room">Bồn {tightTank.label} chỉ còn chỗ {nf3(tightTank.free)} L{share != null ? ` — phần của bồn này là ${nf3(share)} L` : ''}</p>}
+          placeholder={!wh ? 'Chọn kho trước' : tankOpts.length ? (tankIds.length ? 'Thêm bồn' : 'Chọn bồn') : selRoute ? 'Chưa có bồn đúng loại' : 'Chưa có bồn'} />}
+        {!editing && !!selRoute && !filled && selRoute.steps > 1 && <p className="text-[11px] text-slate-500 -mt-1.5" data-testid="batch-first-step-only">Bồn các chặng sau: nút "Gắn bồn" trên trang mẻ.</p>}
+        {!editing && tightTank && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="batch-over-room">Bồn {tightTank.label} chỉ còn chỗ {nf3(tightTank.free)} L{share != null ? ` — phần của bồn này là ${nf3(share)} L` : ''}</p>}
         {!!selRoute && !!wh && !tankOpts.length && noTankHint(selRoute.starts[kind], 'batch-no-tank')}
-        {filled && <p className="text-[11px] text-slate-500 -mt-1.5">Mẻ đã nạp bồn — chu kỳ, số mẻ, bồn, quy đổi lít và hạn lưu không đổi được nữa. Đưa sang bồn khác: trang Bồn → Chuyển.</p>}
+        {filled && <p className="text-[11px] text-slate-500 -mt-1.5">Mẻ đã nạp bồn — chu kỳ, số mẻ, quy đổi và hạn lưu không đổi được nữa.</p>}
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-500">Mã lô</span>
           <span className={`font-mono text-sm font-semibold tracking-wide ${codePreview ? 'text-slate-900' : 'text-slate-300'}`} data-testid="batch-code-preview">{codePreview ?? '—'}</span>
@@ -524,14 +523,14 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
         {!editing && noNorm && !!mat && (
           <div data-testid="batch-codes">
             <Label className="text-xs">Danh sách nguyên liệu theo phiếu chế biến <span className="text-red-500">*</span></Label>
-            <p className="text-[11px] text-slate-500">Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách.</p>
+            <TipNote className="ml-1.5" tip="Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách." />
             <div className="mt-1"><MatLinesEditor lines={codes} onChange={setCodes} excludeId={mat} codesOnly emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
           </div>
         )}
 
         {dichOn && (
           <div className="rounded-lg border border-amber-300 bg-amber-50/60 p-2.5 space-y-2.5" data-testid="batch-dich">
-            <p className="text-xs font-semibold text-amber-900">Mẻ dịch <span className="font-normal text-amber-800">— mẻ riêng (số mẻ, mã lô, duyệt riêng), gắn vào mẻ BTP này; cùng ngày, ca, chu kỳ</span></p>
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">Mẻ dịch <TipNote tip="Mẻ riêng (số mẻ, mã lô, duyệt riêng), gắn vào mẻ BTP này; cùng ngày, ca, chu kỳ." /></p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               <F label="Mã dịch" req className="col-span-2 sm:col-span-1">
                 <div data-testid="batch-dich-code">
@@ -597,7 +596,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
                 )
               })}
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">Tick sẵn theo mã.{baseForms ? ` Mẻ nào cũng có: ${baseForms}.` : ''}</p>
+            {!!baseForms && <p className="text-[11px] text-slate-500 mt-0.5">Mẻ nào cũng có: {baseForms}</p>}
           </div>
         )}
         {!!wh && !!mat && blockers.length > 0 && (

@@ -1,5 +1,9 @@
 import { type ComponentProps, type ReactNode } from 'react'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { InfoTip } from '@/components/shared/InfoTip'
+
+/** Diễn giải DÀI của form vào nút ⓘ cạnh tiêu đề (user 1/12: "diễn giải đưa vào tooltip — dài dòng, chiếm không gian"); câu ngắn (tên mã, một ý) vẫn in dưới tiêu đề. */
+export const FORM_DESC_TIP_FROM = 60
 
 interface FormSheetProps {
   open: boolean
@@ -25,12 +29,13 @@ export function FormSheet({
   open, onClose, title, description, children, footer,
   widthClass = 'sm:max-w-lg', onPointerDownOutside,
 }: FormSheetProps) {
+  const longDesc = typeof description === 'string' && description.length > FORM_DESC_TIP_FROM
   return (
     <Sheet open={open} onOpenChange={v => { if (!v) onClose() }}>
       <SheetContent side="right" className={`w-full ${widthClass} p-0 gap-0 flex flex-col`} onPointerDownOutside={onPointerDownOutside}>
         <div className="border-b border-slate-200 px-4 py-3 shrink-0 pr-10">
-          <SheetTitle className="text-base font-semibold text-slate-800">{title}</SheetTitle>
-          {description && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}
+          <SheetTitle className="text-base font-semibold text-slate-800">{title}{longDesc && <span className="ml-1.5 inline-flex align-middle font-normal" data-testid="form-desc-tip"><InfoTip tip={description} noFocus /></span>}</SheetTitle>
+          {description && !longDesc && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4">

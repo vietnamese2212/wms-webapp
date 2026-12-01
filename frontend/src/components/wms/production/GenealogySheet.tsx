@@ -1,6 +1,7 @@
 // TRUY XUẤT SẢN XUẤT (MES 14/11) — mở từ trang Truy xuất lô. Gia phả lô: tem nguyên liệu ⇄ MẺ chế biến ⇄ bồn ⇄ trang Sổ đóng gói ⇄ tem thành phẩm.
 // Đi tiếp từ một tem thành phẩm tới NPP / xe = truy xuất lô sẵn có (bấm tem ⇒ điền vào bộ lọc Xuôi của trang Truy xuất lô).
 // Bồn chứa nhiều mẻ ⇒ một tem thành phẩm nối nhiều mẻ (đúng thực tế trộn) — thu hồi sẽ rộng hơn, màn hình nói rõ.
+import { TipNote } from '@/components/shared/TipNote'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { AxiosError } from 'axios'
@@ -139,7 +140,7 @@ function BatchCard({ b, highlight, onTraceFg }: { b: GenealogyBatch; highlight?:
             </div>
           ))}
         </div>
-        <p className="text-[10px] text-slate-400">Ghi chú: dòng "Theo lô (gộp)" là nguyên liệu rút không quét tem — kho gộp theo NSX nên truy xuất tới mức lô NSX, không tới từng pallet nhà cung cấp.</p>
+        <TipNote label='Về dòng "Theo lô (gộp)"' tip="Nguyên liệu rút không quét tem — kho gộp theo NSX nên truy xuất tới mức lô NSX, không tới từng pallet nhà cung cấp." />
       </div>
     </div>
   )

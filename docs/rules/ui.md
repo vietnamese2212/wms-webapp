@@ -36,3 +36,10 @@
 
 - **Quét TEM VỊ TRÍ ở mọi chỗ chọn vị trí** (21/08): nút `LocationScanButton` đứng CẠNH ô chọn tay — **chỉ THÊM, không đổi** dropdown/checkbox đang có (user chốt). Cửa tra duy nhất `GET /masterdata/locations/resolve` khớp **TRỌN mã** (đừng dùng `?search=` — quét tem `_5_T1` sẽ nhận `_5_T10`); chuẩn hoá mã quét ở `utils/locationScan.ts` (mirror BE↔FE). Súng PDA: `useWedgeScanner` có **khoá độc quyền** (2 hook cùng bật = 1 phát bắn chạy cả hai việc); `armWedge` CHỈ bật ở trạng thái mà cò súng vốn đang tắt. Màn mới dùng hook vị trí mà thiếu nút quét ⇒ ratchet `location_picker_without_scan` đỏ. In tem vị trí: `locationLabel.tsx` (8 tem/A4, QR mã hoá NGUYÊN VĂN `location_code`), quyền `locations.print_label`.
 - **TRANG CHI TIẾT CÓ BẢNG LÀM VIỆC: 70:30 (user chốt 1/12 — bản thẻ thông số 3 nhóm bị bác: "khu vực cần nhiều không gian nhất là table NVL thì lại bị phần header lấy hết").** Phần đầu trang (mã, thông số, cảnh báo, dải bước, dải số) tối đa 30% vùng làm việc, bảng được ít nhất 70% — đo ở 1280×860, 1366×768, 1920, 390, 360 với bản ghi có phần đầu DÀI NHẤT. Thông số = MỘT hàng ô `Fact` (`components/shared/FactGrid.tsx`: nhãn nhỏ trên · giá trị dưới, vạch ngăn giữa các ô), không thẻ, không tiêu đề nhóm; điện thoại là một dòng tóm tắt, bấm mới mở. Người mở / người duyệt / người sửa / ghi chú nằm trong nút ⓘ (`InfoTip`) cạnh mã, không chiếm chỗ. Dòng nhắc trùng với dải bước thì bỏ. Đã áp: trang chi tiết mẻ MES.
+
+## Diễn giải vào tooltip (1/12 — user: "nhiều diễn giải không cần thiết và dài dòng quá, chiếm không gian")
+
+- Màn làm việc không in đoạn giải thích. Câu giải thích luật / cách dùng vào nút ⓘ: `InfoTip`, `TipNote` (nhãn ngắn + ⓘ), `SettingRow.tip`, `SummaryBand` tile `tip`.
+- `FormSheet`: `description` dài hơn 60 ký tự tự vào ⓘ cạnh tiêu đề; câu ngắn vẫn in dưới tiêu đề.
+- Được in thẳng: lỗi, cảnh báo có điều kiện (đỏ / vàng) và trạng thái trống — viết một câu ngắn.
+- Trang chi tiết: khối phụ dưới bảng chính dùng `CollapseSection defaultOpen={false}`, thanh tiêu đề mang số tóm tắt.

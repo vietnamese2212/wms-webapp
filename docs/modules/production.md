@@ -33,12 +33,20 @@
 - **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
+## TRANG MẺ GỌN LẠI + MỘT NÚT "GẮN BỒN" (1/12 tối — user: "từ phiếu theo dõi trở xuống thể hiện dạng expand, mặc định đóng"; "nút gắn bồn đem ra ngoài, gom chọn bồn trộn trong đó luôn, bỏ action sửa bồn"; "diễn giải đưa vào tooltip")
+
+- **Khối phụ đóng sẵn:** Phiếu theo dõi · Nhật ký cấp nguyên liệu · Ra bồn · Sổ nạp / rút là `CollapseSection defaultOpen={false}` ở mọi cỡ màn; thanh tiêu đề in số tóm tắt ("1/2 đã đóng", "5 dòng"). Bảng Nguyên liệu của mẻ luôn mở.
+- **Nút "Gắn bồn"** (`batch-stage-open` trong ô Bồn của hàng thông số; điện thoại `batch-stage-open-m` cạnh dòng tóm tắt — không nằm trong khối thu gọn). Mở form **Bồn của mẻ** (`StageTanksSheet`): dòng đầu là chặng ĐẦU (bồn trộn — ghi qua `mes_batch_update`, quyền sửa mẻ, tới khi mẻ có dòng sổ bồn), các dòng sau là bồn chặng sau (`mes_batch_set_stage_tanks`). Lưu: chặng đầu trước rồi chặng sau; lỗi ở bước sau thì form báo đỏ, bấm Lưu lại chỉ ghi phần còn lại.
+- **Bỏ action "Sửa / đổi bồn"** → "Sửa mẻ" (ngày · máy · ca · kế hoạch · chu kỳ · số mẻ); form Sửa mẻ không còn ô bồn.
+- **Diễn giải vào ⓘ:** `FormSheet` — mô tả dài hơn 60 ký tự vào nút ⓘ cạnh tiêu đề (cả app); `TipNote` (nhãn ngắn + ⓘ) thay đoạn chữ xám dưới ô nhập; Cài đặt MES dùng `SettingRow.tip`; trang mẻ: "không định mức" / "Đã khoá" là nhãn nhỏ có tooltip.
+- Lưới: `backend/tests/unit/batchDetailLayout.test.ts`.
+
 ## BỒN CÁC CHẶNG SAU CHỌN TRÊN MẺ (1/12 — user: "phải xử lý ở Mẻ … tại bước in tem QR là phải chọn xong bồn rồi. Không cho sửa nếu đã đổ vào bồn"; migration `20261201_mes_stage_tanks`)
 
 | Tình huống | Kết quả |
 |---|---|
 | Mở mẻ | Chỉ chọn bồn chặng ĐẦU (Trộn) — như cũ (`production_batch_tank`, giữ chỗ, ghép mã lô) |
-| Trang mẻ, trước khi in tem | Ô "Bồn chặng sau" → form chọn bồn cho TỪNG chặng sau (Đệm, Asep…); một chặng nhiều bồn; chỉ bồn đúng loại / đúng ô ghim. Quyền: Mở mẻ hoặc QA duyệt phiếu |
+| Trang mẻ, trước khi in tem | Nút "Gắn bồn" → form "Bồn của mẻ": chọn bồn cho TỪNG chặng sau (Đệm, Asep…); một chặng nhiều bồn; chỉ bồn đúng loại / đúng ô ghim. Quyền: Mở mẻ hoặc QA duyệt phiếu |
 | In tem khi còn chặng chưa có bồn | Chặn `MES_STAGE_TANKS` (nút In tem khoá, ghi rõ chặng thiếu). In LẠI tem cũ không xét — mẻ đang chạy dở không kẹt |
 | Một bồn chọn hai lần trong CÙNG mẻ (hai chặng, lặp, trùng bồn chặng đầu) | Chặn `MES_DUPLICATE` |
 | Mẻ KHÁC đang mở cũng chọn bồn đó | Lưu được, chỉ BÁO (không giữ chỗ; sức chứa kiểm lúc chuyển). Cặp mẻ BTP ⇄ mẻ dịch của nhau dùng chung bồn hoà chung thì không báo |
@@ -48,7 +56,7 @@
 
 - Bảng `production_batch_stage_tank (batch_id, node_id, tank_id)`; hàm `mes_batch_stage_nodes` · `mes_batch_stage_missing` · `mes_batch_set_stage_tanks`; cổng `mes_batch_gate.stage_missing`; `mes_batch_labels` + `mes_tank_transfer` kiểm. JS cùng luật: `routeStageNodes` (`backend/src/utils/tankRoute.ts`).
 - API: `POST /wms/production/batches/:id/stage-tanks`; chi tiết mẻ trả `stage_plan` + `stage_locked`; `GET /tanks/:id/targets` trả `planned` + `source.plan_enforced`.
-- FE: `components/wms/production/StageTanksSheet.tsx`; ô "Bồn chặng sau" trong hàng thông số của trang mẻ.
+- FE: `components/wms/production/StageTanksSheet.tsx`; nút "Gắn bồn" trong ô Bồn của hàng thông số.
 - Lưới: gói 65 mục [15] (6 phép) · `backend/tests/unit/stageNodes.test.ts`.
 
 ## SƠ ĐỒ BỒN THEO QUY TRÌNH · ĐƯỜNG NỐI · GỐC TÍCH (1/12 — user: "sắp xếp bồn từ trên xuống theo quy trình, bồn được chọn có đường nối tới lúc hoàn thành thì ngắt; nhìn vào bồn biết trạng thái, biết gốc tích đường đi của BTP realtime")

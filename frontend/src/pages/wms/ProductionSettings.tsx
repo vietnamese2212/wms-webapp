@@ -183,7 +183,7 @@ export default function ProductionSettings() {
                 tip={<>Áp khi một trang Sổ đóng gói khai lượng rút từ bồn của kho chế biến này (lúc bấm Giờ kết thúc, và lúc sửa lượng rút sau đó).
                   Loại kho = loại của mã bán thành phẩm trong bồn. Cảnh báo được ghi vào sổ bồn.</>}>
                 <SettingRow label="Bồn còn lô CHỜ QA"
-                  desc={<>Bồn còn lô bán thành phẩm QA chưa kết luận mà trang sổ vẫn rút: <b>Cảnh báo</b> = cho rót, báo người đóng trang · <b>Chặn</b> = không rút được tới khi QA thả.</>}>
+                  tip={<>Bồn còn lô bán thành phẩm QA chưa kết luận mà trang sổ vẫn rút: <b>Cảnh báo</b> = cho rót, báo người đóng trang · <b>Chặn</b> = không rút được tới khi QA thả.</>}>
                   <SingleSelect value={gate} onChange={setGate} disabled={!canConfigure} triggerClassName="h-8" searchable={false} options={[...GATE_OPTS]} />
                 </SettingRow>
                 {server.types.map(t => {
@@ -199,7 +199,7 @@ export default function ProductionSettings() {
                   )
                 })}
                 <SettingRow label="Bồn có lô QA LOẠI"
-                  desc={<>Luôn <b>chặn</b> rút cho đóng gói và chặn nạp thêm — không có công tắc. Muốn dùng lại lô (kể cả hạ cấp) thì QA phải đổi kết luận ở trang Bồn; không dùng được thì xả bỏ ở trang Bồn.</>} />
+                  tip={<>Luôn <b>chặn</b> rút cho đóng gói và chặn nạp thêm — không có công tắc. Muốn dùng lại lô (kể cả hạ cấp) thì QA phải đổi kết luận ở trang Bồn; không dùng được thì xả bỏ ở trang Bồn.</>} />
               </SettingsGroup>
             )}
 
@@ -207,7 +207,7 @@ export default function ProductionSettings() {
               <SettingsGroup title="Luồng làm việc của mẻ"
                 tip={<>Trưởng ca duyệt → QA duyệt → mở phiếu theo dõi → cấp nguyên liệu → in tem pallet của mẻ → quét tem tại bồn → nạp bồn → QA bồn → đóng phiếu. Tắt = như trước: các bước vẫn dùng được nhưng không chặn nhau.</>}>
                 <SettingRow label="Định mức"
-                  desc={<>{noNorm
+                  tip={<>{noNorm
                     ? <><b>Chỉ danh sách mã</b>: công thức không có số lượng. QA <b>lập mẻ</b> theo phiếu chế biến giấy (lượng mẻ + danh sách mã), không qua hai bước duyệt. Lúc cấp, app chỉ chặn <b>mã ngoài danh sách</b>; đủ / thiếu đối chiếu tay với phiếu. Báo cáo không có số so định mức.</>
                     : <><b>Có số lượng</b> (như hiện nay): trưởng ca mở mẻ, phiếu nguyên liệu có số lượng theo công thức, hai bước duyệt, app tính đủ / thiếu / lệch.</>}
                     {' '}Đổi chế độ chỉ áp cho mẻ lập sau đó — mẻ đang chạy đi hết theo chế độ cũ.
@@ -220,10 +220,10 @@ export default function ProductionSettings() {
                     ))}
                   </div>} />
                 <SettingRow label="Chặn theo từng bước"
-                  desc={<>Bật: phiếu của mẻ chưa đủ hai bước duyệt (mẻ không định mức: QA lập là đã duyệt) hoặc chưa mở phiếu theo dõi thì <b>chưa cấp nguyên liệu</b>; <b>chưa nạp bồn</b> khi còn nguyên liệu cấp thiếu (mẻ không định mức: còn mã chưa cấp lần nào) hoặc chưa quét đủ tem pallet của mẻ tại đúng bồn; phiếu theo dõi đóng sau QA bồn khi đã ghi đủ ô bắt buộc.</>}
+                  tip={<>Bật: phiếu của mẻ chưa đủ hai bước duyệt (mẻ không định mức: QA lập là đã duyệt) hoặc chưa mở phiếu theo dõi thì <b>chưa cấp nguyên liệu</b>; <b>chưa nạp bồn</b> khi còn nguyên liệu cấp thiếu (mẻ không định mức: còn mã chưa cấp lần nào) hoặc chưa quét đủ tem pallet của mẻ tại đúng bồn; phiếu theo dõi đóng sau QA bồn khi đã ghi đủ ô bắt buộc.</>}
                   control={<Switch checked={flow} onCheckedChange={setFlow} disabled={!canConfigure} aria-label="Chặn theo từng bước" />} />
                 <SettingRow label="Chặn huỷ cấp của ca đã chốt"
-                  desc={<>Bật: lần cấp NVL thuộc một ca <b>đã chốt</b> thì không huỷ cấp được nữa — lúc đó NVL thường đã dùng / mất, hoàn về tồn là tồn ảo; chênh lệch xử lý bằng kiểm kê / điều chỉnh tồn. Tắt: vẫn huỷ được, lượng hoàn hiện ở cột <b>Hoàn từ ca trước</b> của ca đang mở.</>}
+                  tip={<>Bật: lần cấp NVL thuộc một ca <b>đã chốt</b> thì không huỷ cấp được nữa — lúc đó NVL thường đã dùng / mất, hoàn về tồn là tồn ảo; chênh lệch xử lý bằng kiểm kê / điều chỉnh tồn. Tắt: vẫn huỷ được, lượng hoàn hiện ở cột <b>Hoàn từ ca trước</b> của ca đang mở.</>}
                   control={<Switch checked={blockRev} onCheckedChange={setBlockRev} disabled={!canConfigure} aria-label="Chặn huỷ cấp của ca đã chốt" />} />
               </SettingsGroup>
             )}
@@ -233,7 +233,7 @@ export default function ProductionSettings() {
                 tip={<>Dùng ở tab Tổng quan của Báo cáo NVL: dải mục tiêu trên biểu đồ, màu của số lệch (trong mức xanh · tới 2 lần mục tiêu vàng · hơn nữa đỏ)
                   và màu của % mẻ đạt. Để trống = mặc định.</>}>
                 <SettingRow label="Lệch NVL cho phép"
-                  desc={targetErr(devT, 50) ? <span className="text-red-600">{targetErr(devT, 50)}</span> : <>Lệch so định mức gốc (theo KG) trong khoảng ± này là đạt. Trống = ±0,5%.</>}
+                  desc={targetErr(devT, 50) ? <span className="text-red-600">{targetErr(devT, 50)}</span> : undefined} tip="Lệch so định mức gốc (theo KG) trong khoảng ± này là đạt. Trống = ±0,5%."
                   control={<>
                     <span className="text-[11px] text-slate-500">±</span>
                     <Input value={devT} onChange={e => setDevT(e.target.value)} disabled={!canConfigure} inputMode="decimal" placeholder="0,5"
@@ -241,7 +241,7 @@ export default function ProductionSettings() {
                     <span className="text-[11px] text-slate-500">%</span>
                   </>} />
                 <SettingRow label="Mẻ đạt định mức"
-                  desc={targetErr(passT, 100) ? <span className="text-red-600">{targetErr(passT, 100)}</span> : <>Tỷ lệ mẻ không có NVL nào lệch ngoài mức cho phép. Trống = 95%.</>}
+                  desc={targetErr(passT, 100) ? <span className="text-red-600">{targetErr(passT, 100)}</span> : undefined} tip="Tỷ lệ mẻ không có NVL nào lệch ngoài mức cho phép. Trống = 95%."
                   control={<>
                     <span className="text-[11px] text-slate-500">≥</span>
                     <Input value={passT} onChange={e => setPassT(e.target.value)} disabled={!canConfigure} inputMode="decimal" placeholder="95"

@@ -33,12 +33,14 @@ function useIsPhone() {
   return p
 }
 
-export function InfoTip({ tip, side = 'bottom', className }: {
+export function InfoTip({ tip, side = 'bottom', className, noFocus }: {
   /** Nội dung. Dạng HÀM khi bên trong có nút bấm — nhận sẵn `close` để tự đóng sau khi bấm
    *  (vd "Sửa diễn giải" ở tab KPI: mở form xong phải đóng tooltip, không thì nó nổi đè lên form). */
   tip: ReactNode | ((close: () => void) => ReactNode)
   side?: 'top' | 'right' | 'bottom' | 'left'
   className?: string
+  /** bỏ khỏi thứ tự Tab: ⓘ cạnh tiêu đề form là phần tử bấm được ĐẦU TIÊN — form mở ra tự đặt tiêu điểm vào đó là tooltip bật lên che form */
+  noFocus?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const phone = useIsPhone()
@@ -95,6 +97,7 @@ export function InfoTip({ tip, side = 'bottom', className }: {
         <button
           type="button"
           aria-label="Giải thích"
+          tabIndex={noFocus ? -1 : undefined}
           onPointerDown={e => { e.preventDefault(); openAtPointerDown.current = open }}
           onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(!openAtPointerDown.current) }}
           className={`shrink-0 cursor-help text-slate-400 hover:text-sky-600 ${className ?? ''}`}

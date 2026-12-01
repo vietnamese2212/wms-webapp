@@ -331,7 +331,7 @@ function ProductionBatchDetail() {
     actions.push({ key: 'consume', icon: ScanIcon, label: 'Quét cấp NVL', disabled: true, onClick: () => {},
       tip: `Chưa cấp được: chưa mở phiếu theo dõi (${g.open_forms ?? 'phiếu chính'}) — bấm "Bắt đầu phiếu" để ghi giờ bắt đầu trước` })
   if (open && !!b.tank_id && P('print_label') && (!strict || nn || !!b.qa_ok_at))
-    actions.push({ key: 'label', icon: Printer, label: labelsOk ? 'In lại tem' : 'In tem pallet', tip: stageMiss.length && !labelsOk ? `Chưa chọn bồn cho chặng: ${stageMiss.join(', ')} — bấm ô "Bồn chặng sau" để chọn rồi mới in tem` : 'In tem pallet của mẻ (QR 1/n … n/n) để dán lên pallet nguyên liệu đã cấp', ...opsOf('label'), disabled: stageMiss.length > 0 && !labelsOk, onClick: () => setLabelOpen(true) })
+    actions.push({ key: 'label', icon: Printer, label: labelsOk ? 'In lại tem' : 'In tem pallet', tip: stageMiss.length && !labelsOk ? `Chưa chọn bồn cho chặng: ${stageMiss.join(', ')} — bấm "Gắn bồn"` : 'In tem pallet của mẻ (QR 1/n … n/n) để dán lên pallet nguyên liệu đã cấp', ...opsOf('label'), disabled: stageMiss.length > 0 && !labelsOk, onClick: () => setLabelOpen(true) })
   if (open && labelsOk && !hasFill && (P('pour') || P('tank_ops')))
     actions.push({ key: 'pour', icon: ArrowDownToLine, label: 'Check trước khi đổ bồn', tip: `Đứng ở bồn ${(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '')}, quét từng tem pallet của ${b.part === 'DICH' ? 'mẻ dịch' : 'mẻ'} — đúng mẻ, đúng bồn mới đổ`, ...opsOf('pour'), onClick: () => setPourOpen(true) })
   // Nạp BTP vào bồn: cổng của mẻ chưa cho nạp (mes_batch_gate.fill_blockers — chỉ có ở luồng chặt) ⇒ nút KHOÁ kèm lý do và KHÔNG chiếm
@@ -351,7 +351,7 @@ function ProductionBatchDetail() {
   }
   // ── QUẢN TRỊ (⋮) ──
   if (canEditBatch && b.status !== 'CANCELLED')
-    actions.push({ key: 'edit', icon: Pencil, label: 'Sửa / đổi bồn', tip: 'Sửa ngày / máy / ca / kế hoạch; đổi chu kỳ · số mẻ · bồn khi chưa nạp bồn (mã lô đổi theo)', admin: true, onClick: () => setEditOpen(true) })
+    actions.push({ key: 'edit', icon: Pencil, label: 'Sửa mẻ', tip: 'Sửa ngày / máy / ca / kế hoạch; đổi chu kỳ · số mẻ khi chưa nạp bồn. Bồn: nút "Gắn bồn"', admin: true, onClick: () => setEditOpen(true) })
   if (nn ? open && !hasFill && (P('edit_requirement') || P('approve_qa')) : open && !b.qa_ok_at && can(perms, 'production', 'edit_requirement'))
     actions.push({ key: 'req', icon: ListChecks, label: nn ? 'Sửa danh sách NVL' : 'Sửa định mức', admin: true, onClick: () => setReqOpen(true),
       tip: nn ? 'Thêm / bỏ mã cho khớp phiếu chế biến giấy (bắt buộc lý do). Mã đã cấp không bỏ được' : 'Sửa định mức của riêng mẻ này: sửa số · thêm · bỏ · đổi mã · đổi công thức (bắt buộc lý do, giữ định mức gốc)' })
@@ -412,6 +412,14 @@ function ProductionBatchDetail() {
             </button>
             <span className="shrink-0" data-testid="batch-people"><InfoTip tip={<BatchPeople b={b} nn={nn} />} /></span>
   </>)
+  const tankMissing = open && !b.stage_locked && stageMiss.length > 0
+  const tankBtn = (testid: string) => (
+    <button type="button" onClick={() => setStageOpen(true)} data-testid={testid}
+      title={tankMissing ? `Chưa chọn bồn: ${stageMiss.join(', ')}` : canEditTank || canStage ? 'Chọn / đổi bồn của mọi chặng' : 'Xem bồn của mọi chặng'}
+      className={`touch-target shrink-0 inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold ${tankMissing ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100' : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'}`}>
+      <Container className="h-3.5 w-3.5" />{canEditTank || canStage ? 'Gắn bồn' : 'Xem bồn'}
+    </button>
+  )
   const tankText = (b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '') || ''
   const temTotal = consumedNoun(live)
   const canReverse = open && !hasFill && can(perms, 'production', 'reverse')
@@ -442,25 +450,22 @@ function ProductionBatchDetail() {
               <ChevronDown className={`mt-0.5 h-3.5 w-3.5 shrink-0 transition-transform ${factsOpen ? '' : '-rotate-90'}`} />
               <span className="min-w-0 break-words"><span className="font-mono font-semibold text-slate-900">{b.material?.material_code}</span> {b.material?.short_name ?? ''} · bồn <span className="font-mono font-semibold text-slate-800">{tankText || '—'}</span>{b.shift ? ` · ${b.shift}` : ''}{stageMiss.length > 0 && open && !b.stage_locked && <span className="font-semibold text-red-600"> · chưa chọn bồn: {stageMiss.join(', ')}</span>}</span>
             </button>
+            {tankBtn('batch-stage-open-m')}
             <span className="inline-flex items-center gap-1.5 shrink-0">{pinInfo}</span>
             </div>
             <dl className={`${factsOpen ? 'mt-1 grid' : 'hidden'} grid-cols-2 gap-x-3 gap-y-1.5 sm:mt-0 sm:flex sm:flex-wrap sm:gap-0 sm:divide-x sm:divide-slate-200 sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50/60 xl:flex-nowrap`} data-testid="batch-facts-grid">
               <Fact label={isDichBatch ? 'Mã dịch' : 'Bán thành phẩm'} className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[2.2_1_0%]"><span className="font-mono font-semibold">{b.material?.material_code}</span> <span className="font-normal text-slate-700">{b.material?.short_name ?? ''}</span></Fact>
-              <Fact label="Công thức" className="sm:px-2.5 sm:py-0.5 sm:flex-[1.3_1_0%]">{b.recipe?.name ?? <span className="font-normal text-slate-400">—</span>}</Fact>
-              <Fact label="Ngày SX" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]">{formatDate(b.prod_date)}</Fact>
+              <Fact label="Công thức" className="sm:px-2.5 sm:py-0.5 sm:flex-[1.3_1_0%]">{b.recipe?.name ?? <span className="font-normal text-slate-400">—</span>}{nn && <span className="ml-1 rounded bg-slate-200 px-1 py-px text-[9px] font-semibold text-slate-600" data-testid="no-norm-note" title="Mẻ không định mức — app chỉ chặn mã ngoài danh sách; đủ / thiếu đối chiếu số đã cấp với phiếu chế biến giấy">không định mức</span>}</Fact>
+              <Fact label="Ngày SX" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]"><span className="whitespace-nowrap">{formatDate(b.prod_date)}</span></Fact>
               <Fact label="Chu kỳ · Mẻ" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]"><span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span></Fact>
               <Fact label="Máy · Ca" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]">{[b.machine_code, b.shift].filter(Boolean).join(' · ') || '—'}</Fact>
-              <Fact label="Bồn" className="sm:px-2.5 sm:py-0.5 sm:flex-[1.2_1_0%]">{canEditTank
-                ? <button type="button" className="font-mono font-semibold text-blue-700 underline decoration-dotted underline-offset-2" title="Đổi bồn (đổi bồn đầu thì mã lô đổi theo)" onClick={() => setEditOpen(true)}>{tankText || 'chọn bồn'}</button>
-                : <span className="font-mono font-semibold">{tankText || '—'}</span>}{(b.tanks?.length ?? 0) > 1 && <span className="font-normal text-slate-500"> · chia đều</span>}</Fact>
-              {stagePlan.length > 0 && (
-                <Fact label="Bồn chặng sau" className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[1.8_1_0%]" testid="batch-stage-tanks">
-                  <button type="button" onClick={() => setStageOpen(true)} data-testid="batch-stage-open" title={canStage ? 'Chọn / sửa bồn của các chặng sau' : b.stage_locked ? 'Mẻ đã đổ vào bồn — chỉ xem' : 'Xem bồn của các chặng sau'}
-                    className={`text-left ${canStage ? 'underline decoration-dotted underline-offset-2' : ''}`}>
-                    {stagePlan.map((x, i) => <span key={x.node_id}>{i > 0 && ' · '}<span className="font-normal text-slate-500">{x.name}</span> {x.tanks.length ? <span className="font-mono font-semibold text-blue-700">{x.tanks.map(t => t.code).join(', ')}</span> : <span className="font-semibold text-red-600">chưa chọn</span>}</span>)}
-                  </button>
-                </Fact>
-              )}
+              <Fact label="Bồn" className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[3_1_0%]" testid="batch-stage-tanks">
+                <span className="flex items-center gap-2">
+                  <span className="min-w-0"><span className="font-mono font-semibold">{tankText || '—'}</span>
+                    {stagePlan.map(x => <span key={x.node_id}> · <span className="whitespace-nowrap"><span className="font-normal text-slate-500">{x.name}</span> {x.tanks.length ? <span className="font-mono font-semibold">{x.tanks[0].code}</span> : <span className="font-semibold text-red-600">chưa chọn</span>}</span>{x.tanks.slice(1).map(t => <span key={t.id} className="font-mono font-semibold whitespace-nowrap">, {t.code}</span>)}</span>)}</span>
+                  <span className="hidden sm:inline-flex ml-auto">{tankBtn('batch-stage-open')}</span>
+                </span>
+              </Fact>
               {b.route_name && <Fact label="Quy trình bồn" className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[1.8_1_0%]" testid="batch-route-name">{b.route_name}</Fact>}
               <Fact label={u !== 'L' ? 'Quy đổi · Hạn lưu' : 'Hạn lưu bồn'} className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[1.4_1_0%]" testid="batch-ratio-line">
                 {u !== 'L' && (ratio != null ? <>1 KG = <b className="tabular-nums">{nfQty(ratio)}</b> L</> : <span className="text-red-600">chưa khai quy đổi</span>)}{u !== 'L' && ' · '}
@@ -473,12 +478,7 @@ function ProductionBatchDetail() {
           </div>
           <div className="xl:hidden empty:hidden" data-testid="batch-dich-row">{dichLine}</div>
           {strict && b.status !== 'CANCELLED' && <FlowStrip steps={steps} />}
-          {strict && open && !hasFill && !g?.can_consume && (!nn && (!g?.lead_ok || !g?.qa_ok)
-            ? null
-            : g?.need_open && <p className="text-[11px] text-amber-700" data-testid="need-open">Chưa mở phiếu theo dõi ({g.open_forms ?? 'phiếu chính'}) — bấm "Bắt đầu phiếu" để ghi giờ bắt đầu rồi mới cấp nguyên liệu.</p>)}
-          {nn && b.status !== 'CANCELLED' && <p className="text-[11px] text-slate-600" data-testid="no-norm-note">Mẻ không định mức — app chỉ chặn mã ngoài danh sách; đủ / thiếu thì đối chiếu số đã cấp với phiếu chế biến giấy.</p>}
-          {open && hasFill && (P('consume') || P('reverse')) && <p className="text-[11px] text-slate-500" data-testid="nvl-locked">Mẻ đã nạp BTP vào bồn — sổ nguyên liệu đã khoá: không cấp thêm, không huỷ dòng cấp.</p>}
-          {open && b.label_ver > 0 && !b.label_at && (
+{open && b.label_ver > 0 && !b.label_at && (
             <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-800 flex items-center gap-1.5 flex-wrap">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" /><span>Mã lô đã đổi — tem pallet in trước đó mất hiệu lực.</span>
               {P('print_label') && <button type="button" className="underline font-semibold" onClick={() => setLabelOpen(true)}>In lại tem</button>}
@@ -520,6 +520,7 @@ function ProductionBatchDetail() {
             <span className="h-3.5 w-1 rounded-full bg-sky-500" />
             {/* điện thoại: tiêu đề + hai nút trên MỘT hàng (27/11 — "xem được càng nhiều thông tin table càng tốt") ⇒ chữ ngắn, không xuống dòng */}
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600 whitespace-nowrap"><span className="sm:hidden">Nguyên liệu</span><span className="hidden sm:inline">Nguyên liệu của mẻ</span></h2>
+            {open && hasFill && (P('consume') || P('reverse')) && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap" data-testid="nvl-locked" title="Mẻ đã nạp BTP vào bồn — sổ nguyên liệu khoá: không cấp thêm, không huỷ dòng cấp">Đã khoá</span>}
             {/* như "Xem pallet" của Xuất kho: mở / thu MỌI dòng đã cấp — nút ở ngay thanh của khối, không nằm trong ⋮ (user 18/11) */}
             <div className="ml-auto flex items-center gap-1.5 shrink-0">
             {consByMat.size > 0 && (
@@ -543,7 +544,7 @@ function ProductionBatchDetail() {
           {/* ĐIỆN THOẠI: bảng thu nhỏ — nhãn cột in một lần, mỗi dòng mã · tên · ĐVT rồi chỉ CON SỐ (user 17/11 "hạn chế văn viết");
               nút Cấp thấy ngay, không phải cuộn ngang. Trạng thái bằng màu số: thiếu cam · đủ ✓ xanh · ngoài mức lệch đỏ. */}
           <div className="sm:hidden">
-            {!board.length && <p className="px-3 py-3 text-xs text-slate-400">{open && nn ? 'Danh sách NVL của mẻ trống — bấm ⋮ → "Sửa danh sách NVL" để thêm mã theo phiếu chế biến.' : open ? <>Mẻ chưa có phiếu nguyên liệu — mã {b.material?.material_code} chưa có công thức. Bấm ⋮ → "Sửa định mức" để thêm, hoặc "Quét cấp NVL" để cấp luôn.</> : 'Mẻ không có nguyên liệu nào.'}</p>}
+            {!board.length && <p className="px-3 py-3 text-xs text-slate-400">{open && nn ? 'Chưa có mã nào — ⋮ → "Sửa danh sách NVL".' : open ? 'Chưa có nguyên liệu — ⋮ → "Sửa định mức".' : 'Mẻ không có nguyên liệu nào.'}</p>}
             {board.length > 0 && <MobileNumHead cols={nn ? NN_MOBILE_COLS : MOBILE_BOARD_COLS} template={nn ? NN_MOBILE_TPL : MOBILE_BOARD_TPL} asideClass={canConsume ? 'w-16' : undefined} />}
             <div className="divide-y divide-slate-100">
               {board.map(r => {
@@ -610,7 +611,7 @@ function ProductionBatchDetail() {
             <TableBody>
               {!board.length && (
                 <TableEmptyRow colSpan={(nn ? NN_BOARD_COLS : BOARD_COLS).length}>
-                  {open && nn ? 'Danh sách NVL của mẻ trống — "Sửa danh sách NVL" để thêm mã theo phiếu chế biến.' : open ? <>Mẻ chưa có phiếu nguyên liệu — mã {b.material?.material_code} chưa có công thức. Bấm "Sửa định mức" để thêm nguyên liệu, hoặc "Quét cấp NVL" để cấp luôn.</> : 'Mẻ không có nguyên liệu nào.'}
+                  {open && nn ? 'Chưa có mã nào — ⋮ → "Sửa danh sách NVL".' : open ? 'Chưa có nguyên liệu — ⋮ → "Sửa định mức".' : 'Mẻ không có nguyên liệu nào.'}
                 </TableEmptyRow>
               )}
               {board.map(r => {
@@ -673,10 +674,7 @@ function ProductionBatchDetail() {
           </div>
 
           {/* PHIẾU THEO DÕI — thay phiếu giấy; danh sách = mẫu đang dùng (Cài đặt MES) + mẫu đã ngưng mà mẻ này đã có phiếu */}
-          <div className="px-3 py-1.5 sm:px-4 sm:py-2 bg-slate-100 border-y border-slate-200 flex items-center gap-1.5 mt-3">
-            <span className="h-3.5 w-1 rounded-full bg-sky-500" />
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Phiếu theo dõi</h2>
-          </div>
+          <CollapseSection className="mt-3" defaultOpen={false} testid="sec-forms" title="Phiếu theo dõi" badge={batchForms.length ? `${batchForms.filter(d => closedForms.has(d.code)).length}/${batchForms.length} đã đóng` : undefined}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3">
             {!processForms.length && <p className="text-[11px] text-slate-400">Chưa có mẫu phiếu — khai ở Cài đặt MES → Mẫu phiếu theo dõi.</p>}
             {batchForms.map(d => {
@@ -734,6 +732,8 @@ function ProductionBatchDetail() {
               </button>
             ))}
           </div>
+          </CollapseSection>
+          <CollapseSection defaultOpen={false} testid="sec-rm-log" title="Nhật ký cấp nguyên liệu" badge={`${live.length} dòng${b.consumption.length > live.length ? ` · ${b.consumption.length - live.length} đã huỷ` : ''}`}>
 
           <div className="px-3 py-1.5 sm:px-4 sm:py-2 bg-slate-100 border-y border-slate-200 flex items-center gap-1.5">
             <span className="h-3.5 w-1 rounded-full bg-sky-500" />
@@ -774,12 +774,9 @@ function ProductionBatchDetail() {
               })}
             </TableBody>
           </ResizableTable>
-
-          <div className="px-3 py-1.5 sm:px-4 sm:py-2 bg-slate-100 border-y border-slate-200 flex items-center gap-1.5 mt-3">
-            <span className="h-3.5 w-1 rounded-full bg-sky-500" />
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Ra bồn</h2>
-            <span className="text-[11px] text-slate-400">{b.lots.length} lần vào bồn{b.route_steps?.length ? ` · đường đi: ${b.route_steps.join(' → ')} → Rót` : ''}</span>
-          </div>
+          </CollapseSection>
+          <CollapseSection defaultOpen={false} testid="sec-lots" title="Ra bồn" badge={`${b.lots.length} lần vào bồn`}>
+            {!!b.route_steps?.length && <p className="px-3 sm:px-4 py-1 text-[11px] text-slate-500">Đường đi: {b.route_steps.join(' → ')} → Rót</p>}
           <ResizableTable storageKey="production_batch_lot_cols_v2" cols={LOT_COLS}>
             <TableBody>
               {!b.lots.length && <TableEmptyRow colSpan={LOT_COLS.length}>Chưa nạp bồn nào.</TableEmptyRow>}
@@ -800,9 +797,9 @@ function ProductionBatchDetail() {
               })}
             </TableBody>
           </ResizableTable>
-
-          <div className="mt-3">
-            <CollapseSection title={`Sổ nạp / rút của mẻ (${b.movements.length})`}>
+          </CollapseSection>
+          <div>
+            <CollapseSection defaultOpen={false} testid="sec-moves" title="Sổ nạp / rút của mẻ" badge={`${b.movements.length} dòng`}>
               <ResizableTable storageKey="production_batch_move_cols_v1" cols={MOVE_COLS}>
                 <TableBody>
                   {!b.movements.length && <TableEmptyRow colSpan={MOVE_COLS.length}>Chưa có thao tác bồn nào.</TableEmptyRow>}
@@ -840,7 +837,7 @@ function ProductionBatchDetail() {
       <BatchLabelSheet open={labelOpen} onClose={() => setLabelOpen(false)} batch={b} />
       <PourSheet open={pourOpen} onClose={() => setPourOpen(false)} warehouseId={b.warehouse_id} batchId={b.id} tankId={b.tank_id ?? ''}
         canScan={P('pour')} canFill={canFill} />
-      {stagePlan.length > 0 && <StageTanksSheet open={stageOpen} onClose={() => setStageOpen(false)} batch={b} canEdit={canStage} />}
+      <StageTanksSheet open={stageOpen} onClose={() => setStageOpen(false)} batch={b} canEdit={canStage} canEditFirst={canEditTank} />
       <BatchFormSheet open={editOpen} onClose={() => setEditOpen(false)} batch={b} />
       <BatchFormSheet open={dichOpen} onClose={() => setDichOpen(false)} dichFor={b} onSaved={nid => navigate(`/wms/production/${nid}`)} />
       <BatchFormSheet open={cloneOpen} onClose={() => setCloneOpen(false)} template={b}

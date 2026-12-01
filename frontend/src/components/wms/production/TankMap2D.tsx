@@ -640,7 +640,6 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
               <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-sky-500" />Đang đổ vào bồn</span>
               <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-green-500" />Máy đóng gói đang rút</span>
             </div>
-            <p className="mt-0.5 text-slate-400">Lăn chuột / chụm hai ngón: thu phóng · kéo: di chuyển · phóng to để xem chi tiết từng mẻ</p>
           </div>
         )}
 
@@ -648,7 +647,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
         {arrange && (
           <div className="absolute left-1/2 top-12 sm:top-2 z-30 w-[min(560px,calc(100%-1rem))] -translate-x-1/2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 shadow" data-map-ui data-testid="arrange-bar">
             <p className="font-semibold">Sắp xếp sơ đồ — kéo bồn tới đúng chỗ ngoài xưởng (bắt lưới 20 điểm).</p>
-            <p className="text-[11px] text-amber-800">Lưu xong mọi người thấy cùng bản vẽ. "Xếp tự động" trả mọi bồn về lưới tự xếp vừa khung.</p>
+            <p className="text-[11px] text-amber-800">Lưu xong mọi người thấy cùng bản vẽ.</p>
             {err && <p className="mt-1 rounded bg-red-50 px-2 py-1 text-red-700 border border-red-200">{err}</p>}
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <button type="button" onClick={() => setDraft(new Map(tanks.map(t => [t.id, null])))} disabled={save.isPending}

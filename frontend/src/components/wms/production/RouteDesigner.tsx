@@ -6,6 +6,7 @@
 // LỖI ĐÃ SỬA (30/11): "kéo dây thấy nét đứt mà không gắn được" — cờ "đã kéo" nằm trong state nên lúc nhả chuột nhanh vẫn đọc bản cũ (chưa kéo)
 // ⇒ coi là một cú chạm. Nay trạng thái kéo dây giữ bằng ref, "đã kéo" tính từ khoảng cách điểm bấm → điểm nhả, ô đích nhận trong biên 16 px.
 // Kiểm sơ đồ + tính nhánh là việc của backend (utils/tankRoute) — màu nhánh ở đây chỉ là XEM TRƯỚC; ô sai do backend trả về tô đỏ qua `bad`.
+import { TipNote } from '@/components/shared/TipNote'
 import { useMemo, useRef, useState } from 'react'
 import { Plus, Trash2, Flag, ShieldCheck, Pin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -319,7 +320,7 @@ export function RouteDesigner({ graph, onChange, types, tanks, bad, readOnly = f
           <div><Label className="text-xs">Máy trên đường chuyển</Label>
             <Input value={selEdge.machine ?? ''} maxLength={20} placeholder="vd UHT — để trống nếu chuyển thẳng" className="h-9 sm:h-8 text-xs mt-0.5" aria-label="Máy trên đường chuyển"
               onChange={e => onChange({ ...graph, edges: graph.edges.map(x => (x === selEdge ? { ...x, machine: e.target.value.toUpperCase() || null } : x)) })} />
-            <p className="text-[11px] text-slate-500 mt-0.5">Có máy ⇒ lúc chuyển chặng người làm phải khai máy đã dùng (vd UHT-01), ghi vào sổ bồn để truy xuất.</p></div>
+            <TipNote className="mt-0.5" label="Có máy ⇒ phải khai máy lúc chuyển" tip="Lúc chuyển chặng người làm phải khai máy đã dùng (vd UHT-01); máy ghi vào sổ bồn để truy xuất." /></div>
           <div className="flex justify-end"><Button type="button" variant="outline" size="sm" className="h-9 sm:h-7 text-xs text-red-600" onClick={() => removeEdge(`${selEdge.from}>${selEdge.to}`)}><Trash2 className="h-3.5 w-3.5 mr-1" />Xoá mũi tên</Button></div>
         </div>
       )}

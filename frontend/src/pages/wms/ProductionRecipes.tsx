@@ -4,6 +4,7 @@
 // thành PHIẾU của mẻ. Cấu hình: vài chục – vài trăm công thức ⇒ một danh sách không phân trang. Bảng theo chuẩn bảng của app.
 // 27/11 — kho chạy KHÔNG ĐỊNH MỨC (Cài đặt MES): công thức "chỉ danh sách mã" (tắt "Có số lượng": không cỡ mẻ, không số lượng).
 // Kho có định mức không lập mẻ được bằng công thức chỉ mã (server chặn — điền số lượng ở đây trước).
+import { TipNote } from '@/components/shared/TipNote'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
 import { Plus, Copy, FileUp, ChevronRight, ChevronsUpDown } from 'lucide-react'
@@ -296,8 +297,8 @@ function RecipeSheet({ open, onClose, recipeId, presetMat, canManage, all }: { o
         </div>
         <div>
           <Label className="text-xs">{withQty ? 'Nguyên liệu cho một mẻ cỡ chuẩn' : 'Danh sách mã nguyên liệu'} <span className="text-red-500">*</span></Label>
-          <p className="text-[11px] text-slate-500">{withQty ? 'Cột "± %" là mức lệch cho phép: cấp ngoài mức này thì dòng tô đỏ trên phiếu của mẻ (vẫn cho cấp). Để trống = không kiểm.'
-            : 'Mẻ lập từ công thức này mang sẵn danh sách mã; QA đối chiếu với phiếu chế biến rồi bỏ / thêm cho khớp. Cấp mã ngoài danh sách bị chặn.'}</p>
+          <TipNote label={withQty ? 'Cột "± %" = mức lệch cho phép' : 'Công thức chỉ gồm danh sách mã'} tip={withQty ? 'Cấp ngoài mức lệch thì dòng tô đỏ trên phiếu của mẻ (vẫn cho cấp). Để trống = không kiểm.'
+            : 'Mẻ lập từ công thức này mang sẵn danh sách mã; QA đối chiếu với phiếu chế biến rồi bỏ / thêm cho khớp. Cấp mã ngoài danh sách bị chặn.'} />
           <div className="mt-1"><MatLinesEditor lines={lines} onChange={setLines} excludeId={mat || undefined} disabled={!canManage} withTol codesOnly={!withQty} /></div>
         </div>
         <div>

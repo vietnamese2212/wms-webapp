@@ -14,7 +14,7 @@
 // Phép toán thu phóng: utils/panZoom.ts · xếp bồn: utils/tankMapLayout.ts (có test). Realtime: dữ liệu là danh sách bồn (prod-tanks).
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import type { AxiosError } from 'axios'
-import { Plus, Minus, Maximize2, Map as MapIcon, Expand, Shrink, AlertTriangle, Info, RotateCcw, Save, X, Play } from 'lucide-react'
+import { Plus, Minus, Maximize2, Map as MapIcon, Expand, Shrink, AlertTriangle, Info, RotateCcw, Save, X, Play, LayoutGrid } from 'lucide-react'
 import type { TankRow } from '@/api/productionHooks'
 import { useSaveTankLayout } from '@/api/productionHooks'
 import { SingleSelect } from '@/components/shared/SingleSelect'
@@ -65,7 +65,7 @@ const GEO: Record<Lod, { tx: number; ty: number; tw: number; laneBot: number }> 
 }
 const OUT_Y = 338
 
-function TankGlyph({ t, lod, w, selected }: { t: TankRow; lod: Lod; w: number; selected: boolean }) {
+function TankGlyph({ t, lod, w, selected, pctPx }: { t: TankRow; lod: Lod; w: number; selected: boolean; pctPx?: number }) {
   const cap = Number(t.capacity) || 1
   const pct = Math.round(Number(t.content) * 100 / cap)
   let acc = 0
@@ -79,7 +79,7 @@ function TankGlyph({ t, lod, w, selected }: { t: TankRow; lod: Lod; w: number; s
   const clip = `tm-clip-${t.id}`, hatch = `tm-hatch-${t.id}`
   const bad = isAlarm(t)
   const k = w / 100
-  const pctFont = (lod === 1 ? 40 : lod === 2 ? 22 : 17) / k
+  const pctFont = (pctPx ?? (lod === 1 ? 40 : lod === 2 ? 22 : 17)) / k
   const labFont = 11 / k
   return (
     <svg viewBox={`0 0 100 ${VB_H}`} width={w} height={w * VB_H / 100} className="block overflow-visible" aria-hidden>
@@ -261,6 +261,73 @@ const TankNode = memo(function TankNode({ t, n, lod, selected, dim, flash, filte
   )
 })
 
+// ── ĐIỆN THOẠI: THẺ BỒN GỌN (1/12 — user: "cải tiến UI UX này, bao gồm cả việc phải scroll khi dùng trên mobile") ──────────────────────────
+// Bản vẽ 2D trên màn 390 px buộc phải chọn: vừa màn thì chữ còn 18% (không đọc được), đọc được thì phải rê cả hai chiều và nút thu phóng đè
+// lên bồn. Điện thoại vì vậy xem cùng dữ liệu ở dạng LƯỚI THẺ hai cột, xếp theo hàng loại bồn (Trộn → Đệm → Asep) như bản vẽ: chỉ cuộn dọc,
+// chữ cỡ thường, nút việc chính ngay trên thẻ. Đường chuyển bồn in thành chữ "TRON3 → BD63" (đến từ đâu) và "→ ASEP1" (đã chuyển tới đâu).
+// Vẫn mở được bản vẽ 2D bằng nút ở đầu dải lọc.
+interface TileProps {
+  t: TankRow; selected: boolean; dim: boolean; flash: boolean; filter: string; quick: TankQuick[]; outs: string[]
+  onSelect: (t: TankRow) => void; onOpenBatch: (id: string) => void
+}
+const HIT = "relative after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
+const TankTile = memo(function TankTile({ t, selected, dim, flash, filter, quick, outs, onSelect, onOpenBatch }: TileProps) {
+  const bs = boardBatchesOf(t)
+  const incoming = bs.filter(b => !b.inTank)
+  const runs = t.runs ?? []
+  const bad = isAlarm(t)
+  const toneKey = t.expired && t.qa_state !== 'EMPTY' ? 'REJECTED' : t.qa_state
+  const tone = TANK_TONE[toneKey]
+  const label = !t.is_active ? 'Ngừng dùng' : t.expired && t.qa_state !== 'EMPTY' && t.qa_state !== 'REJECTED' ? 'Quá hạn lưu' : tone.label
+  const mat = t.lots[0]?.batch?.material ?? null
+  const inMat = !mat ? t.incoming[0] ?? null : null
+  const trails = [...new Set(t.lots.filter(l => (l.path ?? []).some(p => p.kind === 'TRANSFER_IN')).map(l => pathText(l.path, t.id)))].filter(x => x.includes('→'))
+  const lotNos = t.lots.map(l => l.batch?.batch_no).filter((n): n is number => n != null)
+  return (
+    <div data-tile={t.id} data-testid={`tile-${t.code}`} data-alarm={bad ? '1' : undefined}
+      className={`min-w-0 rounded-lg border p-1.5 transition-opacity ${dim ? 'opacity-30' : ''} ${bad ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-white'} ${selected ? 'ring-2 ring-sky-400' : ''} ${flash ? 'ring-4 ring-amber-400 animate-pulse' : ''}`}>
+      <button type="button" onClick={() => onSelect(t)} className="flex w-full min-w-0 items-start gap-1.5 text-left" aria-label={`Bồn ${t.code} — ${label}`}>
+        <span className="relative shrink-0">
+          <TankGlyph t={t} lod={2} w={34} selected={selected} pctPx={11} />
+          {bad && <span className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-red-600 text-[11px] font-black text-white">!</span>}
+        </span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block font-mono text-[13px] font-bold text-slate-800 [overflow-wrap:anywhere]">{t.code}</span>
+          <span className={`block text-[11px] font-semibold ${t.is_active ? tone.text : 'text-slate-400'}`}>{label}</span>
+          <span className="block text-[11px] font-semibold tabular-nums text-slate-900">{nf(Number(t.content))}<span className="font-normal text-slate-400">/{nf(Number(t.capacity) || 0)} {t.unit}</span></span>
+          <span className="block font-mono text-[10px] text-slate-500 [overflow-wrap:anywhere]">{mat ? mat.material_code : inMat ? `đặt ${inMat.material_code ?? ''}` : '—'}{lotNos.length ? <span className="font-sans font-semibold text-slate-700"> · Mẻ {lotNos.join(', ')}</span> : null}</span>
+          {trails.map(tr => <span key={tr} className="block font-mono text-[10px] font-semibold text-sky-700 [overflow-wrap:anywhere]">{tr}</span>)}
+          {outs.length > 0 && <span className="block font-mono text-[10px] font-semibold text-sky-700 [overflow-wrap:anywhere]">→ {outs.join(', ')}</span>}
+        </span>
+      </button>
+      {(incoming.length > 0 || runs.length > 0 || quick.length > 0) && (
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          {incoming.map(b => {
+            const k = stageKey(b.stage, b.step)
+            return (
+              <button key={b.id} type="button" data-batch={b.code} onClick={() => onOpenBatch(b.id)} title={`${b.code} — ${stageLabel(b.stage, b.step)}`}
+                className={`${HIT} inline-flex h-6 min-w-0 items-center gap-1 rounded-md border px-1.5 text-[10px] leading-none ${STAGE_CHIP[stageOf(b.stage)]} ${filter && filter === k ? 'ring-2 ring-sky-500' : ''}`}>
+                <StageSymbol stage={b.stage} step={b.step} className="h-3 w-3 shrink-0" /><b className="whitespace-nowrap">Mẻ {b.no ?? '—'}</b><span className="whitespace-nowrap">{stageShort(b.stage, b.step)}</span>
+              </button>
+            )
+          })}
+          {runs.length > 0 && (
+            <span className="inline-flex h-6 items-center gap-1 rounded-full border border-green-300 bg-green-50 px-1.5 text-[10px] font-semibold text-green-800" data-testid={`run-${t.code}`}>
+              <Play className="h-3 w-3 fill-green-600" />Máy {runs[0].machine_code}{runs.length > 1 ? ` +${runs.length - 1}` : ''}
+            </span>
+          )}
+          {quick.map(qk => (
+            <button key={qk.key} type="button" data-quick={qk.key} onClick={qk.onClick} title={qk.tip ?? qk.label}
+              className={`${HIT} ml-auto inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold ${qk.tone === 'blue' ? 'border-blue-300 bg-blue-50 text-blue-700' : qk.tone === 'violet' ? 'border-violet-300 bg-violet-50 text-violet-800' : 'border-green-300 bg-green-50 text-green-800'}`}>
+              <qk.icon className="h-3.5 w-3.5 shrink-0" />{qk.short}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+})
+
 type Gesture =
   | { kind: 'pan'; id: number; x0: number; y0: number; v0: View; moved: boolean }
   | { kind: 'pinch'; v0: View; m0: Pt; d0: number }
@@ -291,6 +358,17 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   const [dragId, setDragId] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const save = useSaveTankLayout()
+  // điện thoại: mặc định lưới thẻ gọn; bản vẽ 2D mở bằng nút (Sắp xếp / toàn màn hình luôn dùng bản vẽ)
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)')
+    const on = () => setPhone(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  const [phoneMap, setPhoneMap] = useState(false)
+  const tiles = phone && !phoneMap && !arrange && !full
+  const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const el = wrapRef.current
@@ -298,7 +376,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
     const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
     ro.observe(el); setSize({ w: el.clientWidth, h: el.clientHeight })
     return () => ro.disconnect()
-  }, [])
+  }, [tiles])
 
   // khung dùng để TỰ XẾP: chốt theo khung lúc mở (đổi khi đổi kho / xoay ngang–dọc) — kéo dãn cửa sổ không làm bồn nhảy chỗ
   const names = useMemo(() => Object.fromEntries(tanks.map(t => [t.warehouse_id, t.warehouse?.name ?? ''])), [tanks])
@@ -348,6 +426,8 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   const selBatches = useMemo(() => new Set((tanks.find(t => t.id === selectedId)?.lots ?? []).map(l => l.batch_id)), [tanks, selectedId])
 
   const focusTank = useCallback((id: string) => {
+    const tile = listRef.current?.querySelector(`[data-tile="${CSS.escape(id)}"]`)
+    if (tile) { tile.scrollIntoView({ block: 'center', behavior: 'smooth' }); setFlash(id); return }
     const n = layoutRef.current.nodes.get(id), s = sizeRef.current
     if (!n || s.w < 50) return
     setView(centerOn(n.x + NODE_W / 2, n.y + NODE_H / 2, Math.max(viewRef.current.scale, 1), s.w, s.h))
@@ -370,7 +450,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [tiles])
 
   const ptrs = useRef(new Map<number, Pt>())
   const gesture = useRef<Gesture | null>(null)
@@ -494,6 +574,26 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   const vis = { x: -view.ox / view.scale, y: -view.oy / view.scale, w: size.w / view.scale, h: size.h / view.scale }
   const fillOf = (t: TankRow) => (isAlarm(t) ? '#ef4444' : t.qa_state === 'RELEASED' ? STAGE_LIQUID.released.a : t.qa_state === 'HOLD' ? STAGE_LIQUID.filled.a : '#cbd5e1')
 
+  const tileGroups = useMemo(() => {
+    if (!tiles) return []
+    const multi = new Set(tanks.map(t => t.warehouse_id)).size > 1
+    const order = layout.rows.map(r => r.label)
+    const m = new Map<string, { label: string; rank: number; items: typeof all }>()
+    for (const x of all) {
+      const type = x.t.tank_type_name ?? 'Chưa khai loại'
+      const key = (multi ? `${x.t.warehouse?.name ?? ''} · ` : '') + type
+      const rk = order.indexOf(type)
+      if (!m.has(key)) m.set(key, { label: key, rank: rk < 0 ? 999 : rk, items: [] })
+      m.get(key)!.items.push(x)
+    }
+    return [...m.values()].sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, 'vi'))
+  }, [tiles, tanks, all, layout.rows])
+  const outsOf = useMemo(() => {
+    const m = new Map<string, string[]>()
+    for (const l of links) { const c = codeOf.get(l.to); if (c) m.set(l.from, [...(m.get(l.from) ?? []), c]) }
+    return m
+  }, [links, codeOf])
+
   const ctl = 'grid h-9 w-9 sm:h-8 sm:w-8 place-items-center rounded-md border border-slate-300 bg-white/95 text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-40'
   const grid = view.scale >= 0.3
   return (
@@ -535,13 +635,32 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
           <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" /></span>
           <span className="hidden sm:inline">Trực tiếp{updatedAt ? ` · ${formatTimestampTime(new Date(updatedAt).toISOString()).slice(0, 5)}` : ''}</span>
         </span>
-        <div className="w-24 sm:w-36 shrink-0" data-testid="map-goto">
+        {phone && !arrange && !full && (
+          <button type="button" onClick={() => setPhoneMap(v => !v)} data-testid="map-mode" aria-pressed={phoneMap} title={phoneMap ? 'Xem dạng thẻ gọn' : 'Xem bản vẽ 2D (thu phóng, rê)'}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-300 bg-white text-slate-700">{phoneMap ? <LayoutGrid className="h-4 w-4" /> : <MapIcon className="h-4 w-4" />}</button>
+        )}
+        <div className={`w-24 sm:w-36 shrink-0 ${tiles ? 'hidden' : ''}`} data-testid="map-goto">
           <SingleSelect value={gotoId} onChange={v => { setGotoId(v); focusTank(v) }} triggerClassName="h-8 sm:h-7" placeholder="Đến bồn…" searchPlaceholder="Mã bồn…"
             searchable={tanks.length > 8} options={tanks.map(t => ({ value: t.id, label: t.code, sub: t.name ?? undefined }))} />
         </div>
       </div>
 
-      <div ref={wrapRef} tabIndex={0} aria-label="Sơ đồ bồn — lăn chuột hoặc chụm hai ngón để thu phóng, kéo để di chuyển, phím 0 để vừa màn"
+      {tiles && (
+        <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto bg-slate-100 px-2 pb-24 pt-1" data-testid="tank-tiles">
+          {tileGroups.map(gp => (
+            <section key={gp.label} data-row={gp.label}>
+              <h3 className="flex items-center gap-2 py-1"><span className="rounded-full bg-slate-700 px-2 text-[11px] font-bold leading-5 text-white">{gp.label}</span><span className="text-[10px] text-slate-500">{gp.items.length} bồn</span><span className="h-px flex-1 bg-slate-300" /></h3>
+              <div className="grid grid-cols-2 items-start gap-1.5">
+                {gp.items.map(({ t, bs }) => (
+                  <TankTile key={t.id} t={t} selected={selectedId === t.id} filter={active} flash={flash === t.id} outs={outsOf.get(t.id) ?? []}
+                    dim={!!active && !bs.some(b => stageKey(b.stage, b.step) === active)} quick={quicks.get(t.id) ?? []} onSelect={onSelect} onOpenBatch={onOpenBatch} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {!tiles && <div ref={wrapRef} tabIndex={0} aria-label="Sơ đồ bồn — lăn chuột hoặc chụm hai ngón để thu phóng, kéo để di chuyển, phím 0 để vừa màn"
         className={`relative flex-1 min-h-[55vh] lg:min-h-0 overflow-hidden bg-slate-100 outline-none select-none touch-none cursor-grab active:cursor-grabbing`}
         style={grid ? { backgroundImage: 'radial-gradient(circle, #cbd5e1 1.2px, transparent 1.4px)', backgroundSize: `${40 * view.scale}px ${40 * view.scale}px`, backgroundPosition: `${view.ox}px ${view.oy}px` } : undefined}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
@@ -661,7 +780,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   )
 }

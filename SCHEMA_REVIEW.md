@@ -1081,3 +1081,8 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Bỏ ràng buộc `production_batch_warehouse_id_batch_code_key`; thêm `production_batch_period_code_uq`; `production_batch_cycle_no_uq` và `idx_prod_batch_wh_cycle` thêm `prod_period`; thêm `idx_prod_batch_wh_code`.
 - Đổi chữ ký: `mes_next_batch_no` (5 tham số, hai bản cũ bị xoá) · `mes_cycle_report` (thêm `p_period`, bản 2 tham số bị xoá).
 - **Lưu ý khi lên production:** áp sau `20261201b_mes_unfill`, CÙNG lúc với bản code này — code cũ gọi `mes_next_batch_no` 4 tham số sẽ lỗi ở ô "số mẻ kế tiếp" của form Mở mẻ. Thân hàm trong migration là bản staging ngày 1/12 + thay thế; nếu production lệch bản hàm thì sinh lại bằng cách tương tự. Gói QA 65 mục [17] phải xanh.
+
+## 1/12/2026 (d) — MES: chọn bồn chặng sau chặn bồn đã đặt cho mẻ khác mã (`20261201d_mes_stage_tank_reserved.sql`)
+
+- Chỉ thay thân hàm `mes_batch_set_stage_tanks` (thêm phép kiểm `mes_tank_incoming`). Không đổi bảng, không đổi chữ ký.
+- **Lưu ý khi lên production:** áp sau `20261201c`. Thân hàm là bản staging ngày 1/12 + thay thế. Gói QA 65 [15b2] phải xanh.

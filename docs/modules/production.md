@@ -33,6 +33,24 @@
 - **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
+## KỊCH BẢN THỬ TRÊN KHO CBBV + 4 CHỖ SỬA (1/12 tối — user: "chạy test với dữ liệu và tất cả các tình huống… giữ lại kết quả các giai đoạn")
+
+Chạy bằng vai thật (QA chế biến · Giám sát kho NVL · Trưởng ca · Phó phòng QA) trên đúng cấu hình hai mẻ user đang làm (BTP 4112321412 + dịch 4112321412.1, quy trình "3 Bồn Asep", kho không định mức, chặn theo bước). 60 phép "tình huống → kết quả", đối chiếu số bằng cách tính lại (tồn tem = nhập − Σ cấp · mức bồn = Σ sổ bồn).
+
+| Tình huống | Kết quả |
+|---|---|
+| Chọn bồn chặng sau đang ĐẶT làm bồn chặng đầu cho mẻ chưa nạp mang mã khác | **409 `MES_MIX_MATERIAL` ngay lúc chọn** (migration `20261201d_mes_stage_tank_reserved`) — trước đó chọn được, tới lúc chuyển bồn mới bị chặn, khi đó bồn các chặng sau đã khoá ⇒ dịch kẹt. Ô chọn của form Gắn bồn khoá sẵn bồn đó ("đã đặt cho mã …"). Lưới: gói 65 [15b2] · `tests/unit/mesStageTankReserved.test.ts` |
+| Nạp bồn | Ô lượng gõ theo **LÍT** (3.000 KG × 0,97 = 2.910 L). Không có chặn "nạp quá lượng mẻ" — chỉ chặn sức chứa bồn (tính cả phần mẻ khác đã đặt) |
+| Sổ đóng gói rút dịch | Khai lượng rút khi **đóng** trang sổ; trang đang mở không sửa lượng rút. Bồn hoà chung chứa hai mã ⇒ rút chia theo tỷ lệ lượng còn |
+| Mẻ sau QA bồn | Bước của mẻ là "Chờ đóng phiếu" dù dịch đang ở bồn đệm / Asep / hoà chung / đang rót. Trang mẻ nay in **"Đang ở <bồn> <lít>"** ở ô Bồn; danh sách mẻ chưa có cột này |
+| Mẻ đã nạp bồn | Nút "Nạp BTP vào bồn" đổi thành "Nạp thêm vào bồn" trong ⋮ (không còn đứng cạnh nút của bước đang tới) |
+| Trang mẻ dịch | Dải chỉ còn nhãn **MẺ DỊCH** + link "Mẻ BTP <mã lô> →"; **Gắn vào / Gỡ khỏi mẻ BTP nằm trong ⋮** (user: "muốn gỡ liên kết thì dùng action"). Mã lô ở đầu trang không còn bị cắt "…" trên máy tính |
+| Màn Bồn trên điện thoại | Mặc định **lưới thẻ gọn hai cột** theo hàng loại bồn (`TankTile` trong `TankMap2D.tsx`): chỉ cuộn dọc, chữ cỡ thường, nút việc chính trên thẻ, đường chuyển in chữ ("TRON3 → BD63", "→ ASEP1"). Nút bản đồ ở dải lọc mở bản vẽ 2D như cũ. Sắp xếp / toàn màn hình luôn dùng bản vẽ |
+
+**Dữ liệu thử để lại ở CBBV (staging)** — xoá bằng `cycle in ('101','109')` của tháng 12/2026 + tem NVL chu kỳ 99: bồn mới TRON3 · TRON4 · TRON5 · BD66 · ASEP1 · ASEP2 · ASEP3 (kho trước đó KHÔNG có bồn Asep nào nên hai mẻ của user không đi quá bước in tem được); 10 tem NVL (3 mã của mẻ dịch trước đó tồn 0); chu kỳ 101: mẻ 1 đang rót ở bồn hoà chung · mẻ 2 ở Asep 1 / Asep 2 · mẻ 3 ở bồn đệm (dịch chia hai bồn) · mẻ 4 chờ QA bồn · mẻ 5 cấp NVL dở / check đổ bồn 1/2 · mẻ 6 vừa lập, thiếu mẻ dịch; chu kỳ 109: mẻ 1 QA loại · mẻ 2 đã huỷ.
+
+**Chưa xử lý, chờ user:** bồn Asep 1 / Asep 2 lúc TRỐNG vẫn hiện trong ô chọn bồn của Sổ đóng gói (lọc theo LOẠI bồn của chặng cuối; có dịch chưa tới chặng cuối thì ẩn, và hàm rút chặn) · danh sách mẻ chưa có cột "đang ở bồn nào" · tem đã cấp hết quét lại báo "Không tìm thấy tồn của tem" (đúng nhưng chưa nói rõ là tem đã hết).
+
 ## THÁNG SX — CHU KỲ · SỐ MẺ · MÃ LÔ ĐẾM LẠI MỖI THÁNG (1/12 — user: "mỗi tháng sẽ reset về chu kỳ cũ" · "tháng dương lịch ngày SX, nhưng có thể tự gõ, thêm thông tin tháng năm SX để chọn" · "chấp nhận mã lô trùng giữa các tháng, không thêm vào mã lô vì SAP là như thế" · số mẻ dịch GIỮ đếm riêng; migration `20261201c_mes_month_period`)
 
 Mỗi mẻ mang **tháng SX** `production_batch.prod_period` dạng `YYYY-MM`. Chu kỳ, số mẻ và mã lô chỉ duy nhất **trong một tháng SX** của một kho (trước 1/12: duy nhất mãi mãi trong kho ⇒ tháng sau dùng lại chu kỳ thì số mẻ nối tiếp và mã lô bị chặn trùng).

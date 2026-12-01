@@ -92,7 +92,12 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
     const ids = pick[n.id] ?? []
     const pinned = n.pinned ?? []
     const opts = live.filter(t => (!n.type || (t.tank_type ?? null) === n.type) && (!pinned.length || pinned.includes(t.id)))
-      .map(t => ({ value: t.id, label: t.code, sub: `còn chỗ ${nf(Number(t.capacity) - Number(t.content))} ${t.unit}${t.lots.length ? ' · đang chứa' : ' · trống'}` }))
+      .map(t => {
+        // 1/12 (d): bồn đang ĐẶT làm bồn chặng đầu cho mẻ chưa nạp mang mã khác ⇒ khoá sẵn (server chặn cùng luật: mes_batch_set_stage_tanks)
+        const taken = isStart ? undefined : t.incoming.find(x => x.batch_id !== owner?.id && !!x.material_code && x.material_code !== owner?.material?.material_code)
+        return taken ? { value: t.id, label: t.code, sub: `đã đặt cho mã ${taken.material_code}`, disabled: true }
+          : { value: t.id, label: t.code, sub: `còn chỗ ${nf(Number(t.capacity) - Number(t.content))} ${t.unit}${t.lots.length ? ' · đang chứa' : ' · trống'}` }
+      })
     const machines = planMachinesInto(view, n.id)
     const into = view.edges.some(e => e.to === n.id)
     return (

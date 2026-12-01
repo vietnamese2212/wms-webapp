@@ -307,6 +307,18 @@ try {
   check('[15b] chọn sai bị chặn và KHÔNG ghi gì: sai loại bồn · chặng đầu · một bồn hai lần · ô ghim bồn khác · chặng của nhánh Dịch · trùng bồn chặng đầu của mẻ',
     code(st1) === 'MES_ROUTE_MISMATCH' && code(st2) === 'MES_STAGE' && code(st3) === 'MES_DUPLICATE' && code(st4) === 'MES_ROUTE_MISMATCH' && code(st5) === 'MES_STAGE'
     && [st1, st2, st3, st4, st5, st6].every(r => r.s >= 400 && r.s < 500) && none15 === 0, [st1, st2, st3, st4, st5, st6].map(r => `${r.s} ${code(r)}`).join(' | '))
+  // [15b2] 1/12 (d) — bồn đã ĐẶT làm bồn chặng đầu cho một mẻ CHƯA NẠP mang mã khác ⇒ chặn ngay lúc chọn (cùng luật với mở mẻ + chuyển bồn).
+  // Lỗi thật ở kho CBBV: chọn được bồn đệm như vậy, tới lúc chuyển bồn mới bị MIX_MATERIAL — khi đó bồn các chặng sau đã khoá, dịch kẹt ở bồn trộn.
+  // Bồn tạo SAU khi đọc tkAll ⇒ planAll ở dưới không đụng tới nó.
+  const RSV = await TANK('QA65-RSV', 'DEM', 3000)
+  const bRsv = await api('/wms/production/batches', 'POST', NEW({ cycle: 'Q6', material_id: M_OLD, tank_id: RSV.id, planned_qty: 100 }))
+  const stRsv = await STG(B.id, [{ node_id: 'db', tank_ids: [RSV.id] }])
+  const noneRsv = (await restAll('production_batch_stage_tank', `select=tank_id&batch_id=eq.${B.id}`)).length
+  if (bRsv.j?.data?.id) await stop(bRsv.j.data.id)
+  const stRsv2 = await STG(B.id, [{ node_id: 'db', tank_ids: [RSV.id] }])
+  await STG(B.id, [{ node_id: 'db', tank_ids: [] }])
+  check('[15b2] chọn bồn đang đặt cho mẻ CHƯA NẠP mang mã khác ⇒ 409 MES_MIX_MATERIAL, không ghi gì; mẻ kia huỷ rồi thì chọn được',
+    bRsv.s === 201 && stRsv.s === 409 && code(stRsv) === 'MES_MIX_MATERIAL' && noneRsv === 0 && stRsv2.s === 200, `mở ${bRsv.s} ${msg(bRsv)} · chọn ${stRsv.s} ${code(stRsv)} · ghi ${noneRsv} · sau huỷ ${stRsv2.s} ${msg(stRsv2)}`)
   // chọn MỌI bồn hợp lệ cho từng chặng (một chặng nhiều bồn) — các bước chuyển bồn ở mục [8] trở đi vẫn đi được như trước
   const planAll = async (bt, only = {}) => {
     const d = (await api(`/wms/production/batches/${bt.id}`)).j?.data

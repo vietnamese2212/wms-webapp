@@ -87,7 +87,7 @@ export function WarehouseSingleSelect({
                       onClick={() => { if (value === '') close() }}
                       className="h-3.5 w-3.5 accent-blue-600"
                     />
-                    <span className="text-[11px] text-slate-700 flex-1 truncate">{allLabel}</span>
+                    <span className="text-[11px] text-slate-700 flex-1 min-w-0 whitespace-normal break-words">{allLabel}</span>
                   </label>
                 )}
                 {filtered.length === 0 ? (
@@ -101,7 +101,7 @@ export function WarehouseSingleSelect({
                       onClick={() => { if (w.id === value) close() }}
                       className="h-3.5 w-3.5 accent-blue-600"
                     />
-                    <span className="text-[11px] text-slate-700 flex-1 truncate">{w.name}</span>
+                    <span className="text-[11px] text-slate-700 flex-1 min-w-0 whitespace-normal break-words">{w.name}</span>
                     {w.code && <span className="text-[10px] text-slate-400 font-mono shrink-0">{w.code}</span>}
                   </label>
                 ))}

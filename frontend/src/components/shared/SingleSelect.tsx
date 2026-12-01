@@ -77,11 +77,11 @@ export function SingleSelect({
           disabled={disabled}
           onClick={() => setOpen(o => !o)}
           // min-h: điện thoại 44 px (chuẩn chạm, rà 21/09 — ô chọn trong form đo được 28–32 px), desktop 28 px như cũ
-          className={`flex items-center justify-between gap-1.5 border border-slate-200 rounded-md px-2.5 text-xs w-full h-full min-h-11 sm:min-h-[28px]
+          className={`flex items-center justify-between gap-1.5 overflow-hidden border border-slate-200 rounded-md px-2.5 text-xs w-full h-full min-h-11 sm:min-h-[28px]
             bg-white hover:border-slate-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed
             ${!value ? 'text-slate-400' : 'text-slate-700'}`}
         >
-          <span className="truncate" title={selected?.label ?? undefined}>{displayLabel}</span>
+          <span className="min-w-0 text-left whitespace-normal break-words leading-[1.15]" title={selected?.label ?? undefined}>{displayLabel}</span>
           <ChevronDown className={`h-3.5 w-3.5 text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
 
@@ -115,7 +115,7 @@ export function SingleSelect({
                   </p>
                 ) : filtered.map(o => (
                   <label key={o.value}
-                    className={`flex items-center gap-2 px-3 py-1.5 ${o.disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-50 cursor-pointer'}`}>
+                    className={`flex items-start gap-2 px-3 py-1.5 ${o.disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-50 cursor-pointer'}`}>
                     {/* RADIO, không checkbox (08/10): ô vuông đọc thành "chọn nhiều" (Chuyển tới xe… của bàn ghép xe). Bấm lại đúng
                         lựa chọn đang chọn thì radio KHÔNG phát onChange ⇒ đóng menu ở onClick để hành vi như cũ. */}
                     <input
@@ -124,16 +124,14 @@ export function SingleSelect({
                       disabled={o.disabled}
                       onChange={() => { if (!o.disabled) { onChange(o.value); close() } }}
                       onClick={() => { if (!o.disabled && o.value === value) close() }}
-                      className="h-3.5 w-3.5 accent-blue-600 shrink-0"
+                      className="mt-px h-3.5 w-3.5 accent-blue-600 shrink-0"
                     />
                     {o.node ?? (
-                      <>
-                        <span className="text-[11px] text-slate-700 flex-1 min-w-0 truncate" title={o.label}>{o.label}</span>
-                        {/* sub co được và cắt bớt: mã phụ ngắn vẫn hiện đủ, còn chuỗi dài (vd mẫu tem)
-                            KHÔNG được đẩy mất NHÃN CHÍNH khi menu hẹp — lỗi thật 13/08 ở ô chọn định
-                            dạng tem sau khi form cấu hình chuyển sang lưới 3 cột. */}
-                        {o.sub && <span className="text-[10px] text-slate-400 font-mono max-w-[55%] truncate" title={o.sub}>{o.sub}</span>}
-                      </>
+                      // nhãn + dòng phụ: vừa một hàng thì nằm một hàng; không vừa thì dòng phụ XUỐNG DƯỚI nhãn (không bẻ đôi mã, không cắt "…" — 1/12)
+                      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                        <span className="text-[11px] text-slate-700 min-w-0 whitespace-normal break-words">{o.label}</span>
+                        {o.sub && <span className="ml-auto text-[10px] text-slate-400 font-mono min-w-0 whitespace-normal break-words text-right">{o.sub}</span>}
+                      </span>
                     )}
                   </label>
                 ))}

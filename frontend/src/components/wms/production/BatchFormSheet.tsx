@@ -65,7 +65,7 @@ function TankPicker({ label, ids, onChange, opts, disabled, share, placeholder, 
           )
         })}
         {!disabled && (ids.length === 0 || rest.length > 0) && (
-          <div className="w-44"><SingleSelect value="" onChange={v => { if (v) onChange([...ids, v]) }} searchable={rest.length > 8} triggerClassName="h-9 sm:h-8 text-xs"
+          <div className="w-full sm:w-64"><SingleSelect value="" onChange={v => { if (v) onChange([...ids, v]) }} searchable={rest.length > 8} triggerClassName="h-9 sm:h-8 text-xs"
             placeholder={placeholder} options={rest} /></div>
         )}
       </div>

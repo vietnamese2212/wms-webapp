@@ -22,6 +22,7 @@ import { ResizableTable, type RtColDef } from '@/components/shared/ResizableTabl
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { FactGroup, Fact } from '@/components/shared/FactGrid'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { CollapseSection } from '@/components/shared/CollapseSection'
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -98,6 +99,12 @@ function ProductionBatchDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
+  // khối "Thông số mẻ": mở sẵn trên máy tính, thu gọn sẵn trên điện thoại; nhớ lựa chọn theo máy (không có storage thì vẫn chạy)
+  const [factsOpen, setFactsOpen] = useState(() => {
+    try { const v = localStorage.getItem('mes_batch_facts_open'); if (v != null) return v === '1' } catch { /* bỏ qua */ }
+    return typeof window === 'undefined' || window.innerWidth >= 640
+  })
+  const toggleFacts = () => setFactsOpen(v => { try { localStorage.setItem('mes_batch_facts_open', v ? '0' : '1') } catch { /* bỏ qua */ } return !v })
   const q = useProductionBatch(id)
   const b = q.data
   const cancelMut = useCancelBatch()
@@ -358,6 +365,7 @@ function ProductionBatchDetail() {
   }
   // XEM TEM ĐÃ CẤP của CẢ MẺ — nút ở thanh "Nguyên liệu của mẻ", không nằm trong ⋮ (user 18/11: "cho nút mở rộng này ra khỏi ba chấm")
   const anyOpen = [...openMats].some(m => consByMat.has(m))
+  const tankText = (b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '') || ''
   const temTotal = consumedNoun(live)
   const canReverse = open && !hasFill && can(perms, 'production', 'reverse')
 
@@ -417,26 +425,44 @@ function ProductionBatchDetail() {
               )}
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 sm:gap-x-4 text-xs text-slate-600">
-            <span><span className="text-slate-400 text-[10px]">{isDichBatch ? 'Mã dịch:' : 'Bán thành phẩm:'}</span> <span className="font-mono font-semibold">{b.material?.material_code}</span> {b.material?.short_name ?? ''}</span>
-            {b.recipe && <span><span className="text-slate-400 text-[10px]">Công thức:</span> <span className="font-semibold">{b.recipe.name}</span></span>}
-            <span><span className="text-slate-400 text-[10px]">Ngày SX:</span> {formatDate(b.prod_date)}</span>
-            <span><span className="text-slate-400 text-[10px]">Kho:</span> {b.warehouse?.name ?? '—'}</span>
-            <span><span className="text-slate-400 text-[10px]">Chu kỳ · Mẻ:</span> <span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span></span>
-            <span><span className="text-slate-400 text-[10px]">Bồn:</span> {canEditTank
-              ? <button type="button" className="font-mono font-semibold text-blue-700 underline decoration-dotted underline-offset-2" title="Đổi bồn (đổi bồn đầu thì mã lô đổi theo)" onClick={() => setEditOpen(true)}>{(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '') || 'chọn bồn'}</button>
-              : <span className="font-mono font-semibold">{(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '') || '—'}</span>}{(b.tanks?.length ?? 0) > 1 && <span className="text-slate-400 text-[10px]"> · chia đều</span>}</span>
-            {b.route_name && <span data-testid="batch-route-name"><span className="text-slate-400 text-[10px]">Quy trình bồn:</span> <span className="font-semibold">{b.route_name}</span></span>}
-            {(b.machine_code || b.shift) && <span><span className="text-slate-400 text-[10px]">Máy · Ca:</span> {[b.machine_code, b.shift].filter(Boolean).join(' · ')}</span>}
-            {u !== 'L' && <span data-testid="batch-ratio-line"><span className="text-slate-400 text-[10px]">Quy đổi:</span> {ratio != null ? <>1 KG = <b className="tabular-nums">{nfQty(ratio)}</b> L</> : <span className="text-red-600">chưa khai (sửa mẻ để nhập)</span>}</span>}
-            {(b.hold_hours ?? b.material?.tank_hold_hours) && <span><span className="text-slate-400 text-[10px]">Hạn lưu bồn:</span> {b.hold_hours ?? b.material?.tank_hold_hours} giờ</span>}
-            <span className="hidden sm:inline"><span className="text-slate-400 text-[10px]">{nn ? 'QA lập:' : 'Mở:'}</span> {b.opened_by_name ?? '—'} · {formatDateTime(b.created_at)}</span>
-            {b.lead_ok_at && <span className="hidden sm:inline"><span className="text-slate-400 text-[10px]">Trưởng ca duyệt:</span> {b.lead_ok_by_name ?? '—'} · {formatDateTime(b.lead_ok_at)}</span>}
-            {b.qa_ok_at && <span className="hidden sm:inline"><span className="text-slate-400 text-[10px]">QA duyệt:</span> {b.qa_ok_by_name ?? '—'} · {formatDateTime(b.qa_ok_at)}</span>}
-            {b.qa_at && <span className="hidden sm:inline"><span className="text-slate-400 text-[10px]">QA bồn:</span> {b.qa_by_name ?? '—'} · {formatDateTime(b.qa_at)}{b.qa_note ? ` · ${b.qa_note}` : ''}</span>}
-            {b.note && <span className="hidden sm:inline text-slate-500">{b.note}</span>}
-            {b.status === 'CANCELLED' && (b.cancel_reason || b.cancelled_by_name) && (
-              <span className="text-red-700" data-testid="cancel-reason"><span className="text-slate-400 text-[10px]">Huỷ:</span> {b.cancel_reason ?? ''}{b.cancelled_by_name ? ` · ${b.cancelled_by_name}` : ''}{b.cancelled_at ? ` · ${formatDateTime(b.cancelled_at)}` : ''}</span>
+          {/* THÔNG SỐ MẺ (1/12 — user: "các trường thông tin dính vào nhau, rối mắt"): chia nhóm, mỗi ô nhãn trên · giá trị dưới, thẳng cột.
+              Thu gọn được để nhường chỗ cho bảng nguyên liệu; điện thoại thu gọn sẵn. */}
+          <div data-testid="batch-facts">
+            <button type="button" onClick={toggleFacts} aria-expanded={factsOpen} data-testid="batch-facts-toggle"
+              className="touch-target flex w-full items-center gap-1.5 text-left text-xs text-slate-600 hover:text-slate-900">
+              <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${factsOpen ? '' : '-rotate-90'}`} />
+              <span className="font-semibold text-slate-700">Thông số mẻ</span>
+              {!factsOpen && <span className="min-w-0 break-words text-slate-500"><span className="font-mono font-semibold text-slate-800">{b.material?.material_code}</span> {b.material?.short_name ?? ''} · bồn <span className="font-mono">{tankText || '—'}</span>{b.shift ? ` · ${b.shift}` : ''}</span>}
+            </button>
+            {factsOpen && (
+              <div className="mt-1.5 grid grid-cols-1 gap-2 lg:grid-cols-[1.5fr_1.2fr_1.3fr]">
+                <FactGroup title="Mẻ">
+                  <Fact label={isDichBatch ? 'Mã dịch' : 'Bán thành phẩm'} className="col-span-2"><span className="font-mono font-semibold">{b.material?.material_code}</span> <span className="font-normal text-slate-700">{b.material?.short_name ?? ''}</span></Fact>
+                  <Fact label="Công thức">{b.recipe?.name ?? <span className="font-normal text-slate-400">—</span>}</Fact>
+                  <Fact label="Ngày sản xuất">{formatDate(b.prod_date)}</Fact>
+                  <Fact label="Chu kỳ · Mẻ"><span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span></Fact>
+                  <Fact label="Máy · Ca">{[b.machine_code, b.shift].filter(Boolean).join(' · ') || '—'}</Fact>
+                  <Fact label="Kho" className="col-span-2 sm:col-span-3">{b.warehouse?.name ?? '—'}</Fact>
+                </FactGroup>
+                <FactGroup title="Bồn" cols="grid-cols-2">
+                  <Fact label="Bồn">{canEditTank
+                    ? <button type="button" className="font-mono font-semibold text-blue-700 underline decoration-dotted underline-offset-2" title="Đổi bồn (đổi bồn đầu thì mã lô đổi theo)" onClick={() => setEditOpen(true)}>{tankText || 'chọn bồn'}</button>
+                    : <span className="font-mono font-semibold">{tankText || '—'}</span>}{(b.tanks?.length ?? 0) > 1 && <span className="font-normal text-slate-500"> · chia đều</span>}</Fact>
+                  <Fact label="Hạn lưu bồn">{(b.hold_hours ?? b.material?.tank_hold_hours) ? `${b.hold_hours ?? b.material?.tank_hold_hours} giờ` : <span className="font-normal text-slate-500">không giới hạn</span>}</Fact>
+                  {b.route_name && <Fact label="Quy trình bồn" className="col-span-2" testid="batch-route-name">{b.route_name}</Fact>}
+                  {u !== 'L' && <Fact label="Quy đổi" className="col-span-2" testid="batch-ratio-line">{ratio != null ? <>1 KG = <b className="tabular-nums">{nfQty(ratio)}</b> L</> : <span className="text-red-600">chưa khai (sửa mẻ để nhập)</span>}</Fact>}
+                </FactGroup>
+                <FactGroup title="Người làm" cols="grid-cols-2">
+                  <Fact label={nn ? 'QA lập' : 'Mở mẻ'}>{b.opened_by_name ?? '—'}<span className="block font-normal text-slate-500">{formatDateTime(b.created_at)}</span></Fact>
+                  {!nn && <Fact label="Trưởng ca duyệt">{b.lead_ok_at ? <>{b.lead_ok_by_name ?? '—'}<span className="block font-normal text-slate-500">{formatDateTime(b.lead_ok_at)}</span></> : <span className="font-normal text-slate-400">chưa</span>}</Fact>}
+                  {!nn && <Fact label="QA duyệt">{b.qa_ok_at ? <>{b.qa_ok_by_name ?? '—'}<span className="block font-normal text-slate-500">{formatDateTime(b.qa_ok_at)}</span></> : <span className="font-normal text-slate-400">chưa</span>}</Fact>}
+                  <Fact label="QA bồn">{b.qa_at ? <>{b.qa_by_name ?? '—'}<span className="block font-normal text-slate-500">{formatDateTime(b.qa_at)}{b.qa_note ? ` · ${b.qa_note}` : ''}</span></> : <span className="font-normal text-slate-400">chưa</span>}</Fact>
+                  {b.note && <Fact label="Ghi chú" className="col-span-2"><span className="font-normal text-slate-700">{b.note}</span></Fact>}
+                  {b.status === 'CANCELLED' && (b.cancel_reason || b.cancelled_by_name) && (
+                    <Fact label="Huỷ mẻ" className="col-span-2" testid="cancel-reason"><span className="text-red-700">{b.cancel_reason ?? ''}{b.cancelled_by_name ? ` · ${b.cancelled_by_name}` : ''}{b.cancelled_at ? ` · ${formatDateTime(b.cancelled_at)}` : ''}</span></Fact>
+                  )}
+                </FactGroup>
+              </div>
             )}
           </div>
           {strict && b.status !== 'CANCELLED' && <FlowStrip steps={steps} />}

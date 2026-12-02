@@ -3,7 +3,7 @@
 // trên thiết bị thật trước khi tích hợp vào luồng Xuất hàng.
 // Engine: MẶC ĐỊNH zxing-wasm (bắt được nhiều mã 1D nhất trong 1 khung — xem ghi chú EN_CHOICE
 // trong start()); BarcodeDetector native chỉ còn là lựa chọn để so sánh.
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Copy, Flashlight, FlashlightOff, Pause, Play, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { unlockAudio, playBeep } from '@/utils/audio'
@@ -12,6 +12,13 @@ import { registerHit, MIN_HITS_1D, type ScanEntry } from '@/utils/scanDedupe'
 // Tập mã đọc được khai MỘT CHỖ ở scanEngine (QR + 1D) — trang này có engine riêng để tinh chỉnh
 // độ phân giải/tryHarder, nhưng ĐỪNG khai lại danh sách format kẻo lệch với luồng thật.
 import { NATIVE_FORMATS, ZXING_FORMATS, ZXING_MIN_LINE_COUNT } from '@/utils/scanEngine'
+import { useMobileTabs } from '@/hooks/useMobileSurface'
+
+// 2/12: tab thử "Camera xe nâng" (camera gắn trên xe tự bắt tem pallet + nhãn vị trí) — nạp riêng, chỉ khi mở tab
+const ForkliftCamTest = lazy(() => import('@/components/wms/ForkliftCamTest'))
+// key khớp PAGE_TABS['/wms/multi-scan'] (config/mobileSurface.ts)
+const PAGE_TAB_DEFS = [{ key: 'batch', label: 'Quét loạt' }, { key: 'forklift', label: 'Camera xe nâng' }] as const
+type PageTab = typeof PAGE_TAB_DEFS[number]['key']
 
 // ── BarcodeDetector chưa có trong lib.dom của TS — khai báo tối thiểu ──────────
 interface DetectedBarcode {
@@ -104,7 +111,7 @@ function sessionSpeed(s: SavedSession): string {
   return `${(valid.length / secs).toFixed(1)} mã/s`
 }
 
-export default function MultiScanTest() {
+function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   const videoRef   = useRef<HTMLVideoElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const wrapRef    = useRef<HTMLDivElement>(null)
@@ -516,6 +523,7 @@ export default function MultiScanTest() {
         {/* Toolbar */}
         <div className="border-b bg-white px-3 py-2 shrink-0 sm:rounded-t-xl flex items-center gap-2 flex-wrap">
           <h1 className="text-sm font-semibold text-slate-800">Quét loạt QR (thử nghiệm)</h1>
+          {tabs}
           <span className="hidden sm:inline text-[10px] text-slate-400">không ghi dữ liệu — chỉ để test tốc độ trên thiết bị thật</span>
           <div className="ml-auto flex items-center gap-1.5">
             {running ? (
@@ -769,4 +777,20 @@ export default function MultiScanTest() {
       </div>
     </div>
   )
+}
+
+export default function MultiScanTest() {
+  const [tab, setTab] = useState<PageTab>('batch')
+  const pageTabs = useMobileTabs('/wms/multi-scan', PAGE_TAB_DEFS, tab, setTab)
+  // đổi tab = tháo tab cũ ⇒ camera của tab cũ tự tắt (cleanup của từng tab)
+  const tabs = (
+    <div className="flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5" role="tablist">
+      {pageTabs.map(t => (
+        <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} data-testid={`scan-tab-${t.key}`} onClick={() => setTab(t.key)}
+          className={`rounded px-2 py-1 text-xs transition-colors ${tab === t.key ? 'bg-white text-sky-700 font-medium shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{t.label}</button>
+      ))}
+    </div>
+  )
+  if (tab === 'forklift') return <Suspense fallback={<div className="p-6 text-xs text-slate-400">Đang tải…</div>}><ForkliftCamTest tabs={tabs} /></Suspense>
+  return <BatchScanTab tabs={tabs} />
 }

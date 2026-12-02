@@ -35,6 +35,7 @@ export const PAGE_TABS: Record<string, MobileTabDef[]> = {
   '/wms/alerts': [{ key: 'personal', label: 'Cá nhân' }, { key: 'general', label: 'Thông báo chung' }, { key: 'thresholds', label: 'Cài đặt ngưỡng' }],
   '/wms/fill': [{ key: 'demand', label: 'Đề xuất' }, { key: 'tasks', label: 'Lệnh fill' }, { key: 'report', label: 'Kết quả' }],
   '/wms/packing': [{ key: 'board', label: 'Đóng gói' }, { key: 'log', label: 'Sổ pallet' }],
+  '/wms/multi-scan': [{ key: 'batch', label: 'Quét loạt' }, { key: 'forklift', label: 'Camera xe nâng' }],
   '/wms/pallet-ops': [{ key: 'merge', label: 'Dồn (gom nhóm)' }, { key: 'split', label: 'Tách số lượng' }, { key: 'history', label: 'Lịch sử' }],
   '/wms/pallet-labels': [{ key: 'generate', label: 'Sinh tem mới' }, { key: 'history', label: 'Lịch sử in' }, { key: 'reprint', label: 'In lại từ tồn kho' }, { key: 'audit', label: 'Truy cứu' }],
   '/wms/move-location': [{ key: 'scan', label: 'Chuyển vị trí' }, { key: 'history', label: 'Lịch sử' }],

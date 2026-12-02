@@ -116,3 +116,13 @@ Vẽ đa giác 4 góc lên `<canvas>` phủ trên video: **xanh**=mã mới nh�
 - [ ] Độ phân giải xử lý mặc định GỐC; nút chọn res + `tryHarder`; ống kính 0.5×/zoom/torch nếu máy hỗ trợ
 - [ ] Nhớ setup (localStorage) + phiên: Dừng=lưu+xóa, Tạm dừng=giữ
 - [ ] Biết trước giới hạn quang học (khoảng cách ~20–60cm tem 2cm, iOS không native, che khuất) — đừng hứa quá
+
+---
+
+# Camera gắn xe nâng (thử nghiệm 2/12/2026)
+
+Tab **"Camera xe nâng"** của trang Quét loạt (`/wms/multi-scan`, chỉ superadmin). Chưa nối luồng thật, không ghi dữ liệu.
+- UI: `frontend/src/components/wms/ForkliftCamTest.tsx` — nguồn hình là camera của máy hoặc MỘT CLIP quay sẵn (mốc thời gian = thời gian clip, chạy lại ra cùng kết quả). Dùng chung `createScanEngine('QR')` + `drawBoxes`.
+- Luật suy đoán (hàm thuần, test `backend/tests/unit/forkliftCam.test.ts`): `frontend/src/utils/forkliftCam.ts` — thấy pallet rồi mất dấu = đã lấy · đang chở mà thấy lại = đã đặt · nhãn vị trí cách lúc đặt ≤ `locWindowMs` = vị trí của pallet. Mã đúng định dạng tem = pallet, mã khác = nhãn vị trí.
+- Số đo trên clip mẫu của user (camera trên giá nâng, khung 608 px ngang): tem pallet cạnh ~52–62 px đọc được lúc tiến tới và lúc lùi ra; trong lúc chở camera áp sát hàng nên không thấy tem; nhãn vị trí trên trụ kệ quá nhỏ, KHÔNG đọc được ⇒ muốn chạy thật phải in nhãn vị trí to hơn.
+- Giới hạn đã biết: xe lướt qua một pallet rồi đi tiếp cũng thành "đã lấy" (một camera không biết càng nâng hay hạ).

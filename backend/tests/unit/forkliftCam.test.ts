@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   camStep, camFlush, camChooseLoc, newCamState, camKindOf, CAM_DEFAULTS, UNKNOWN_PALLET, type CamState,
-  frameSharpness, blurLoadStep, newBlurState, lumaOf, BLUR_DEFAULTS,
+  frameSharpness, blurLoadStep, newBlurState, boxLuma, BLUR_DEFAULTS,
 } from '../../../frontend/src/utils/forkliftCam'
 
 const T = (n: number) => `201126_510000093_81_G_${n}_B`
@@ -140,7 +140,11 @@ describe('forkliftCam — đoán càng có hàng từ độ nét ảnh', () => {
     expect(frameSharpness(img((x, y) => ((x + y) % 2 ? 200 : 60)), W, H)).toBeGreaterThan(1000)
     expect(frameSharpness(img(x => (x < 10 || x >= 30 ? 0 : 120)), W, H)).toBe(0)
   })
-  it('độ sáng từ RGBA', () => { expect([...lumaOf([255, 255, 255, 255, 0, 0, 0, 255])]).toEqual([255, 0]) })
+  it('độ sáng từ RGBA, thu nhỏ bằng trung bình ô (lọc thông thấp — ô bàn cờ 1 px thu 2×2 thành xám phẳng)', () => {
+    expect([...boxLuma([255, 255, 255, 255, 0, 0, 0, 255], 2, 1)]).toEqual([255, 0])
+    const chk = new Uint8Array(8 * 8 * 4); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const v = (x + y) % 2 ? 255 : 0; chk.set([v, v, v, 255], (y * 8 + x) * 4) }
+    const g = boxLuma(chk, 8, 8, 2); expect(g.length).toBe(16); expect(frameSharpness(g, 4, 4)).toBe(0); expect(frameSharpness(boxLuma(chk, 8, 8), 8, 8)).toBeGreaterThan(1000)
+  })
   it('trung vị 2 s dưới ngưỡng ⇒ có hàng; phải vượt ngưỡng × 1,1 mới về trống; một khung lẻ không lật trạng thái', () => {
     const b = newBlurState(), th = BLUR_DEFAULTS.threshold
     const feed = (from: number, to: number, v: number) => { let r = false; for (let t = from; t <= to; t += 200) r = blurLoadStep(b, v, t); return r }

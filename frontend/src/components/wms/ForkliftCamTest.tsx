@@ -10,7 +10,7 @@ import { createScanEngine, drawBoxes, type Box, type ScanEngine } from '@/utils/
 import ForkliftCamSim from '@/components/wms/ForkliftCamSim'
 import {
   camStep, camFlush, camChooseLoc, camKindOf, newCamState, CAM_DEFAULTS, CAM_EVENT_LABEL, UNKNOWN_PALLET, type CamConfig, type CamEvent, type CamState,
-  blurLoadStep, frameSharpness, lumaOf, newBlurState, BLUR_DEFAULTS, BLUR_FRAME_HEIGHT, type BlurState,
+  blurLoadStep, frameSharpness, boxLuma, newBlurState, BLUR_DEFAULTS, BLUR_FRAME_HEIGHT, BLUR_BOX, type BlurState,
 } from '@/utils/forkliftCam'
 
 const edge = (p: { x: number; y: number }[]) => (p.length < 2 ? 0 : Math.round(Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y)))
@@ -62,14 +62,16 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
   /** Độ nét khung hiện tại (thu về cao BLUR_FRAME_HEIGHT px, giữ tỉ lệ) ⇒ đoán càng có hàng. */
   function sampleLoad(video: HTMLVideoElement, now: number): boolean {
     const vw = video.videoWidth, vh = video.videoHeight
-    if (!vw || !vh) return blurRef.current.loaded
-    const h = BLUR_FRAME_HEIGHT, w = Math.max(8, Math.round(h * vw / vh))
+    const prev = blurRef.current.samples.at(-1)
+    if (!vw || !vh || (prev && now >= prev.at && now - prev.at < 150)) return blurRef.current.loaded   // ~6 lần / giây là đủ cho trung vị 2 s
+    const h = BLUR_FRAME_HEIGHT, w = Math.max(8, Math.round(h * vw / vh)), W = w * BLUR_BOX, H = h * BLUR_BOX
     const c = blurCanvasRef.current ?? (blurCanvasRef.current = document.createElement('canvas'))
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h }
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H }
     const ctx = c.getContext('2d', { willReadFrequently: true })
     if (!ctx) return blurRef.current.loaded
-    ctx.drawImage(video, 0, 0, w, h)
-    const v = frameSharpness(lumaOf(ctx.getImageData(0, 0, w, h).data), w, h)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(video, 0, 0, W, H)
+    const v = frameSharpness(boxLuma(ctx.getImageData(0, 0, W, H).data, W, H, BLUR_BOX), w, h)
     const loaded = blurLoadStep(blurRef.current, v, now, { ...BLUR_DEFAULTS, threshold: thresholdRef.current })
     const log = loadLogRef.current, last = log.at(-1)
     if (!last || now - last.at >= 500) { log.push({ at: now, median: Math.round(blurRef.current.median ?? 0), loaded }); if (log.length > 3000) log.shift() }

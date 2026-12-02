@@ -202,18 +202,32 @@ export const CAM_EVENT_LABEL: Record<CamEventType, string> = {
 
 // ── Đoán "càng có hàng" từ ảnh (phương án B, chỉ có camera) ────────────────────────────────────────────────────────────────
 // Camera trên giá càng: khi chở, pallet áp sát ống kính nên cả khung là mặt thùng mờ, không còn kệ / trần ở xa ⇒ độ nét tụt hẳn.
-// Đo trên clip mẫu của user (khung thu về cao 136 px): lúc chở trung vị 2 s ≤ ~400, lúc càng trống ≥ ~460 (kể cả lúc áp sát để xúc).
+// Đo trên clip mẫu của user (khung thu về cao 136 px bằng trung bình ô 4×4): lúc chở trung vị 2 s ≤ ~750, lúc càng trống ≥ ~790 (kể cả lúc áp sát để xúc).
 // Khoảng cách hẹp ⇒ mỗi camera / mỗi kho nên hiệu chỉnh lại (màn thử có nút đo lúc trống / lúc có hàng).
 export interface BlurCfg { /** trung vị độ nét dưới ngưỡng này ⇒ có hàng */ threshold: number; windowMs: number; /** phải vượt ngưỡng × hệ số này mới về "trống" (chống nhấp nháy) */ exitRatio: number }
-export const BLUR_DEFAULTS: BlurCfg = { threshold: 440, windowMs: 2000, exitRatio: 1.1 }
+export const BLUR_DEFAULTS: BlurCfg = { threshold: 740, windowMs: 2000, exitRatio: 1.1 }
 export const BLUR_FRAME_HEIGHT = 136
 export interface BlurState { samples: { at: number; v: number }[]; loaded: boolean; median: number | null }
 export const newBlurState = (): BlurState => ({ samples: [], loaded: false, median: null })
 
-/** Độ sáng (0–255) từ ảnh RGBA của canvas. */
-export function lumaOf(rgba: ArrayLike<number>): Uint8Array {
-  const n = rgba.length >> 2, out = new Uint8Array(n)
-  for (let i = 0; i < n; i++) out[i] = (rgba[4 * i] * 77 + rgba[4 * i + 1] * 150 + rgba[4 * i + 2] * 29) >> 8
+/** Hệ số thu nhỏ: vẽ khung ra canvas cao BLUR_FRAME_HEIGHT × BLUR_BOX rồi lấy trung bình từng ô BLUR_BOX × BLUR_BOX.
+ *  Đo 2/12 trên Preview: để trình duyệt thu thẳng về 136 px (drawImage không lọc khi thu nhỏ mạnh) thì vân thùng thành nhiễu răng cưa —
+ *  lúc chở có giây độ nét 4.206 trong khi lúc càng trống ~2.400 ⇒ không tách được. Lấy trung bình ô = lọc thông thấp như ffmpeg. */
+export const BLUR_BOX = 4
+
+/** Độ sáng (0–255) từ ảnh RGBA w×h, lấy trung bình từng ô k×k ⇒ ảnh xám (w/k)×(h/k). k = 1: không thu nhỏ. */
+export function boxLuma(rgba: ArrayLike<number>, w: number, h: number, k = 1): Uint8Array {
+  const ow = Math.floor(w / k), oh = Math.floor(h / k), out = new Uint8Array(ow * oh), n = k * k
+  for (let oy = 0; oy < oh; oy++) {
+    for (let ox = 0; ox < ow; ox++) {
+      let sum = 0
+      for (let dy = 0; dy < k; dy++) {
+        let i = ((oy * k + dy) * w + ox * k) * 4
+        for (let dx = 0; dx < k; dx++, i += 4) sum += rgba[i] * 77 + rgba[i + 1] * 150 + rgba[i + 2] * 29
+      }
+      out[oy * ow + ox] = Math.round(sum / n / 256)
+    }
+  }
   return out
 }
 

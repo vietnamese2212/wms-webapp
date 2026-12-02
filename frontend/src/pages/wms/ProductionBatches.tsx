@@ -42,7 +42,7 @@ const COLS: RtColDef[] = [
   { id: 'day', label: 'Ngày SX', w: 120 },
   { id: 'cyc', label: 'Chu kỳ · Mẻ', w: 100, head: <span className="inline-flex items-center gap-1">Chu kỳ · Mẻ<InfoTip tip={<StageLegend />} /></span> },
   { id: 'tank', label: 'Bồn', w: 64 }, { id: 'mat', label: 'Bán thành phẩm', w: 200 },
-  { id: 'stage', label: 'Tình trạng', w: 150 },   // mẻ đang làm ghi bước đang tới — "Check trước khi đổ bồn" là chữ dài nhất
+  { id: 'stage', label: 'Tình trạng', w: 172 },   // mẻ đang làm ghi bước đang tới — "Check trước khi đổ bồn trộn" là chữ dài nhất
   { id: 'rm', label: 'NVL đã rút', w: 88, align: 'right' }, { id: 'filled', label: 'Đã nạp bồn', w: 96, align: 'right' },
   { id: 'intank', label: 'Còn trong bồn', w: 100, align: 'right' }, { id: 'plan', label: 'Kế hoạch', w: 86, align: 'right' },
   { id: 'wh', label: 'Kho chế biến', w: 150 }, { id: 'machine', label: 'Máy · Ca', w: 100 }, { id: 'by', label: 'Người mở', w: 130 },
@@ -145,7 +145,7 @@ export default function ProductionBatches() {
           ...(totalPages > 1 ? [{ label: 'Trang', value: `${page}/${totalPages}` }] : []),
         ]} />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-          <ResizableTable storageKey="production_batches_cols_v6" cols={COLS}>
+          <ResizableTable storageKey="production_batches_cols_v7" cols={COLS}>
             <TableBody>
               {q.isError && <TableEmptyRow colSpan={COLS.length}><span className="text-red-600">{apiMsg(q.error)}</span></TableEmptyRow>}
               {!q.isError && q.isLoading && !rows.length && <TableEmptyRow colSpan={COLS.length}>Đang tải…</TableEmptyRow>}

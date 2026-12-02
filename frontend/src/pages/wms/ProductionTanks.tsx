@@ -98,7 +98,7 @@ export default function ProductionTanks() {
         <button type="button" className="touch-target inline-flex items-center justify-center px-1.5 py-1 rounded text-slate-500 hover:bg-slate-100" title="Thao tác bồn" aria-label={`Thao tác bồn ${t.code}`}><MoreVertical className="h-3.5 w-3.5" /></button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="text-xs">
-        {(canPour || canOps) && t.is_active && <DropdownMenuItem onSelect={() => setPourTank(t)}><ScanIcon className="h-3.5 w-3.5 mr-2" />Check trước khi đổ bồn (quét tem của mẻ)</DropdownMenuItem>}
+        {(canPour || canOps) && t.is_active && <DropdownMenuItem onSelect={() => setPourTank(t)}><ScanIcon className="h-3.5 w-3.5 mr-2" />Check trước khi đổ bồn trộn (quét tem của mẻ)</DropdownMenuItem>}
         {ops.actsFor(t).map(a => (
           <DropdownMenuItem key={a.key + a.label} disabled={a.disabled} className={a.danger ? 'text-red-600' : a.group === 'back' ? 'text-amber-800' : undefined} onSelect={a.onClick}><a.icon className="h-3.5 w-3.5 mr-2" />{a.label}</DropdownMenuItem>
         ))}
@@ -106,12 +106,12 @@ export default function ProductionTanks() {
       </DropdownMenuContent>
     </DropdownMenu>
   )
-  // việc chính NGAY TRÊN BỒN của sơ đồ (vận hành để ngoài): mẻ đã duyệt đang làm cho bồn ⇒ Check trước khi đổ bồn (không chờ cấp đủ
+  // việc chính NGAY TRÊN BỒN của sơ đồ (vận hành để ngoài): mẻ đã duyệt đang làm cho bồn ⇒ Check trước khi đổ bồn trộn (không chờ cấp đủ
   // NVL — một số NVL đổ thẳng tại bồn); bồn còn lô chưa kết luận ⇒ QA bồn
   const quickFor = (t: TankRow): TankQuick[] => {
     const out: TankQuick[] = []
     if ((canPour || canOps) && t.is_active && t.incoming.some(x => x.stage === 'working'))
-      out.push({ key: 'pour', label: 'Check trước khi đổ bồn', short: 'Check', tone: 'blue', icon: ScanIcon, onClick: () => setPourTank(t) })
+      out.push({ key: 'pour', label: 'Check trước khi đổ bồn trộn', short: 'Check', tone: 'blue', icon: ScanIcon, onClick: () => setPourTank(t) })
     if (canQa && t.lots.length > 0 && t.qa_state !== 'RELEASED')
       out.push({ key: 'qa', label: 'QA bồn: đạt / không đạt', tip: 'QA đạt / không đạt cho mọi mẻ trong bồn', short: 'QA bồn', tone: 'green', icon: ShieldCheck, onClick: () => ops.open(t, 'QA') })
     // 29/11 QUY TRÌNH BỒN: dịch đã QA đạt mà chưa tới chặng cuối ⇒ việc tới lượt là chuyển sang chặng kế
@@ -126,7 +126,7 @@ export default function ProductionTanks() {
     if (!pour && !qa) return null
     return (
       <div className="flex gap-1.5">
-        {pour && <button type="button" onClick={() => setPourTank(t)} className="touch-target flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"><ScanIcon className="h-3.5 w-3.5" />Check trước khi đổ bồn</button>}
+        {pour && <button type="button" onClick={() => setPourTank(t)} className="touch-target flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"><ScanIcon className="h-3.5 w-3.5" />Check trước khi đổ bồn trộn</button>}
         {qa && <button type="button" onClick={() => ops.open(t, 'QA')} className="touch-target flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"><ShieldCheck className="h-3.5 w-3.5" />QA</button>}
       </div>
     )
@@ -222,7 +222,7 @@ export default function ProductionTanks() {
               {/* 2/12 (user: "mở detail thì hiện các lựa chọn tiếp theo, hoặc lựa chọn ngược trở lại — hiện tất cả đang dấu trong ⋮"): ba hàng nút có chữ */}
               {(() => {
                 const acts: TankAct[] = [
-                  ...((canPour || canOps) && sel.is_active && sel.incoming.length > 0 ? [{ key: 'pour', group: 'next' as const, label: 'Check trước khi đổ bồn', icon: ScanIcon, primary: !sel.lots.length, onClick: () => setPourTank(sel) }] : []),
+                  ...((canPour || canOps) && sel.is_active && sel.incoming.length > 0 ? [{ key: 'pour', group: 'next' as const, label: 'Check trước khi đổ bồn trộn', icon: ScanIcon, primary: !sel.lots.length, onClick: () => setPourTank(sel) }] : []),
                   ...ops.actsFor(sel),
                   ...(canManage ? [{ key: 'edit', group: 'more' as const, label: 'Sửa bồn', icon: Pencil, onClick: () => setForm({ open: true, tank: sel }) }] : []),
                 ]

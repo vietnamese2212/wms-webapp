@@ -14,7 +14,7 @@ export const BATCH_STAGE: Record<BatchStage, { label: string; tone: BadgeTone; r
   new:       { label: 'Mới mở',       tone: 'slate',  row: 'pending',    dot: 'bg-slate-400',  tip: 'Chưa cấp nguyên liệu' },
   wait_lead: { label: 'Chờ duyệt',    tone: 'slate',  row: 'pending',    dot: 'bg-slate-400',  tip: 'Chờ trưởng ca duyệt phiếu (duyệt 1)' },
   wait_qa:   { label: 'Chờ QA duyệt', tone: 'purple', row: 'review',     dot: 'bg-purple-500', tip: 'Trưởng ca đã duyệt (duyệt 1) — chờ QA duyệt phiếu (duyệt 2)' },
-  working:   { label: 'Đang làm',     tone: 'amber',  row: 'inProgress', dot: 'bg-amber-500',  tip: 'Đang làm: mở phiếu → cấp nguyên liệu → in tem pallet → check trước khi đổ bồn → nạp BTP vào bồn (cột Tình trạng ghi bước đang tới)' },
+  working:   { label: 'Đang làm',     tone: 'amber',  row: 'inProgress', dot: 'bg-amber-500',  tip: 'Đang làm: mở phiếu → cấp nguyên liệu → in tem pallet → check trước khi đổ bồn trộn → nạp BTP vào bồn (cột Tình trạng ghi bước đang tới)' },
   filled:    { label: 'Chờ QA bồn',   tone: 'blue',   row: 'full',       dot: 'bg-blue-500',   tip: 'Đã nạp BTP vào bồn (xong phần sản xuất) — chờ QA kết luận ở bồn' },
   closing:   { label: 'Chờ đóng phiếu', tone: 'pink', row: 'scanDone',   dot: 'bg-pink-500',   tip: 'QA bồn đạt — chờ đóng phiếu theo dõi (ghi đủ ô bắt buộc, QA đóng phiếu) để xong mẻ' },
   released:  { label: 'QA đạt',       tone: 'green',  row: 'assigned',   dot: 'bg-green-500',  tip: 'QA bồn đạt, phiếu đã đóng — dịch còn trong bồn: chuyển sang chặng kế / rót tiếp' },
@@ -32,12 +32,12 @@ export const stageOf = (s: string | null | undefined): BatchStage => (s && s in 
 export type BatchStep = 'lead' | 'qa' | 'log' | 'rm' | 'label' | 'pour' | 'fill' | 'tankqa' | 'close'
 export const BATCH_STEP_LABEL: Record<BatchStep, string> = {
   lead: 'Trưởng ca duyệt', qa: 'QA duyệt', log: 'Mở phiếu', rm: 'Cấp nguyên liệu', label: 'In tem pallet',
-  pour: 'Check trước khi đổ bồn', fill: 'Nạp BTP vào bồn', tankqa: 'QA bồn', close: 'Đóng phiếu',
+  pour: 'Check trước khi đổ bồn trộn', fill: 'Nạp BTP vào bồn', tankqa: 'QA bồn', close: 'Đóng phiếu',
 }
 const stepOf = (s: string | null | undefined): BatchStep | null => (s && s in BATCH_STEP_LABEL ? (s as BatchStep) : null)
 /** tên NGẮN của bước — ô nhỏ trên sơ đồ bồn (18/11 f); chữ đầy đủ ở title */
 export const BATCH_STEP_SHORT: Record<BatchStep, string> = {
-  lead: 'Chờ duyệt', qa: 'Chờ QA duyệt', log: 'Mở phiếu', rm: 'Cấp NVL', label: 'In tem', pour: 'Check đổ bồn', fill: 'Nạp bồn', tankqa: 'QA bồn', close: 'Đóng phiếu',
+  lead: 'Chờ duyệt', qa: 'Chờ QA duyệt', log: 'Mở phiếu', rm: 'Cấp NVL', label: 'In tem', pour: 'Check bồn trộn', fill: 'Nạp bồn', tankqa: 'QA bồn', close: 'Đóng phiếu',
 }
 /** nhãn ngắn của tình trạng (mẻ đang làm: bước ngắn) */
 export function stageShort(stage: string | null | undefined, step?: string | null): string {
@@ -71,7 +71,7 @@ export const STAGE_LIQUID: Record<'filled' | 'released' | 'rejected', { a: strin
 /** tình trạng của một lô trong bồn (mẻ đã nạp) — theo QA bồn */
 export const lotStage = (qa: string | null | undefined): 'filled' | 'released' | 'rejected' =>
   qa === 'RELEASED' ? 'released' : qa === 'REJECTED' ? 'rejected' : 'filled'
-/** Chữ của tình trạng: mẻ đang làm ghi BƯỚC đang tới ("Check trước khi đổ bồn"), còn lại như cũ ("Chờ duyệt" · "Chờ QA bồn"…) */
+/** Chữ của tình trạng: mẻ đang làm ghi BƯỚC đang tới ("Check trước khi đổ bồn trộn"), còn lại như cũ ("Chờ duyệt" · "Chờ QA bồn"…) */
 export function stageLabel(stage: string | null | undefined, step?: string | null): string {
   const k = stageOf(stage), st = stepOf(step)
   return k === 'working' && st ? BATCH_STEP_LABEL[st] : BATCH_STAGE[k].label
@@ -93,7 +93,7 @@ export function StageBadge({ stage, step, title }: { stage: string | null | unde
 }
 // KÝ HIỆU TÌNH TRẠNG (18/11 — user: "cho các ký tự Symbol sau Chu kỳ - mẻ (trong cái ô) kết hợp với chuyển màu sắc … Symbol bạn tự
 // chọn"): một biểu tượng cho mỗi tình trạng / bước, cùng biểu tượng với NÚT của bước đó ở trang mẻ (Quét cấp NVL · Phiếu theo dõi ·
-// In tem · Check trước khi đổ bồn · Nạp BTP vào bồn) để nhìn ký hiệu là biết việc nào; màu theo màu tình trạng. Điện thoại thấy ngay
+// In tem · Check trước khi đổ bồn trộn · Nạp BTP vào bồn) để nhìn ký hiệu là biết việc nào; màu theo màu tình trạng. Điện thoại thấy ngay
 // ở cột thứ hai, không phải vuốt sang cột Tình trạng.
 type SymbolIcon = LucideIcon
 const STAGE_SYMBOL: Record<BatchStage, { icon: SymbolIcon; cls: string }> = {

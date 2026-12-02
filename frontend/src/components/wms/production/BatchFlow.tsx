@@ -225,7 +225,7 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
     <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800">Cần quyền quét tem đổ bồn (Sản xuất · đổ bồn) để kiểm mẻ ở bồn này.</p>
   ) : null
   return (
-    <FormSheet open={open} onClose={onClose} title="Check trước khi đổ bồn" description="Chỉ quét: bắn súng hoặc bấm Camera vào từng tem pallet của mẻ — đúng mẻ, đúng bồn mới đổ."
+    <FormSheet open={open} onClose={onClose} title="Check trước khi đổ bồn trộn" description="Chỉ quét: bắn súng hoặc bấm Camera vào từng tem pallet của mẻ — đúng mẻ, đúng bồn mới đổ."
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>
         {view && canFill && <Button size="sm" className="h-8" disabled={blockers.length > 0 || !qtyN || qtyN <= 0 || fill.isPending} onClick={() => void doFill()}>{fill.isPending ? 'Đang nạp…' : 'Nạp BTP vào bồn'}</Button>}

@@ -472,7 +472,7 @@ export interface PourView {
     tanks?: { id: string; code: string; capacity: number; unit: string }[]; part?: BatchPart }
   scans: PourScan[]; gate: BatchGate | null; filled: number
 }
-/** "Check trước khi đổ bồn" mở từ trang mẻ: tình trạng quét tem của mẻ đó (18/11 — chỉ quét, không khai chu kỳ / số mẻ) — gọi tay, không cache */
+/** "Check trước khi đổ bồn trộn" mở từ trang mẻ: tình trạng quét tem của mẻ đó (18/11 — chỉ quét, không khai chu kỳ / số mẻ) — gọi tay, không cache */
 export async function fetchPourStatus(batchId: string): Promise<PourView> {
   return (await apiClient.get('/wms/production/pour-status', { params: { batch_id: batchId } })).data.data as PourView
 }

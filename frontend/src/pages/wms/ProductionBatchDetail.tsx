@@ -367,7 +367,7 @@ function ProductionBatchDetail() {
   if (open && !!b.tank_id && P('print_label') && (!strict || nn || !!b.qa_ok_at))
     actions.push({ key: 'label', icon: Printer, label: labelsOk ? 'In lại tem' : 'In tem pallet', tip: stageMiss.length && !labelsOk ? `Chưa chọn bồn cho chặng: ${stageMiss.join(', ')} — bấm "Gắn bồn"` : 'In tem pallet của mẻ (QR 1/n … n/n) để dán lên pallet nguyên liệu đã cấp', ...(hasFill ? { admin: true } : opsOf('label')), disabled: stageMiss.length > 0 && !labelsOk, onClick: () => setLabelOpen(true) })
   if (open && labelsOk && !hasFill && (P('pour') || P('tank_ops')))
-    actions.push({ key: 'pour', icon: ArrowDownToLine, label: 'Check trước khi đổ bồn', tip: `Đứng ở bồn ${(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '')}, quét từng tem pallet của ${b.part === 'DICH' ? 'mẻ dịch' : 'mẻ'} — đúng mẻ, đúng bồn mới đổ`, ...opsOf('pour'), onClick: () => setPourOpen(true) })
+    actions.push({ key: 'pour', icon: ArrowDownToLine, label: 'Check trước khi đổ bồn trộn', tip: `Đứng ở bồn ${(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '')}, quét từng tem pallet của ${b.part === 'DICH' ? 'mẻ dịch' : 'mẻ'} — đúng mẻ, đúng bồn mới đổ`, ...opsOf('pour'), onClick: () => setPourOpen(true) })
   // Nạp BTP vào bồn: cổng của mẻ chưa cho nạp (mes_batch_gate.fill_blockers — chỉ có ở luồng chặt) ⇒ nút KHOÁ kèm lý do và KHÔNG chiếm
   // chỗ ngoài ⋮ (điện thoại xem lý do ở dòng menu; máy tính rê chuột) — tới bước thì ra ngoài như bước khác
   const fillBlock = g?.fill_blockers ?? []

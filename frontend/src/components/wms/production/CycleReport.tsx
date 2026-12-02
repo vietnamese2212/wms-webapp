@@ -62,7 +62,7 @@ const PEOPLE_TIP: Record<string, string> = {
   batches: 'Số mẻ người này có làm ít nhất một việc', open: 'Số mẻ đã mở', lead: 'Trưởng ca duyệt phiếu (duyệt 1)', qaok: 'QA duyệt phiếu (duyệt 2)',
   rm: 'Số lần cấp NVL còn hiệu lực', rm_batches: 'Số mẻ đã cấp NVL', rm_bad: 'Lần cấp không theo thứ tự luân chuyển của kho (FEFO / FIFO) — có lý do vượt',
   rm_exp: 'Lần cấp NVL hết hạn có QA duyệt', rm_rev: 'Lần cấp sau đó phải huỷ (cấp nhầm)', log: 'Số mốc / ô đã ghi trên phiếu theo dõi',
-  logok: 'Phiếu theo dõi đã xác nhận (QA)', label: 'Bộ tem pallet đã in', pour: 'Số tem quét khi Check trước khi đổ bồn', fill: 'Lần nạp BTP vào bồn',
+  logok: 'Phiếu theo dõi đã xác nhận (QA)', label: 'Bộ tem pallet đã in', pour: 'Số tem quét khi Check trước khi đổ bồn trộn', fill: 'Lần nạp BTP vào bồn',
   tankqa: 'Mẻ đã kết luận QA ở bồn', span: 'Việc đầu tiên → việc cuối cùng trong chu kỳ',
 }
 

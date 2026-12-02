@@ -30,7 +30,7 @@ export const MES_GUIDE: Guide = {
             '- **3. Mở phiếu theo dõi**: bấm **Bắt đầu phiếu** — app ghi giờ bắt đầu của mẻ. Đủ hai duyệt và đã mở phiếu mới được cấp nguyên liệu. Phiếu ghi tiếp suốt quá trình (bấm từng ô, ô giờ tự lấy giờ hiện tại).',
             '- **4. Cấp nguyên liệu**: công nhân trộn quét tem từng bao / pallet nguyên liệu.',
             '- **5. In tem pallet của mẻ**: mỗi pallet nguyên liệu đã cấp dán một tem.',
-            '- **6. Check trước khi đổ bồn**: đứng ở bồn quét từng tem — đúng mẻ, đúng bồn mới đổ.',
+            '- **6. Check trước khi đổ bồn trộn**: đứng ở bồn quét từng tem — đúng mẻ, đúng bồn mới đổ.',
             '- **7. Nạp BTP vào bồn**.',
             '- **8. QA ở bồn**: QA kết luận Đạt / Không đạt cho cả bồn.',
             '- **9. Đóng phiếu**: sau QA bồn, QA kiểm phiếu đã ghi đủ ô bắt buộc rồi bấm **Đóng phiếu** — mẻ xong.',
@@ -252,15 +252,15 @@ export const MES_GUIDE: Guide = {
           images: [d('47-tem-da-in', 'Bộ tem đang hiệu lực'), dSize('48-mau-tem', 'Mẫu tem khi in', 795, 562)],
         },
         {
-          title: 'B11. Check trước khi đổ bồn (điện thoại / súng PDA)',
+          title: 'B11. Check trước khi đổ bồn trộn (điện thoại / súng PDA)',
           who: ['Công nhân đổ bồn'],
           text: [
-            'Mang pallet tới **đúng bồn của mẻ** (vd BD66). Trên trang mẻ bấm **Check trước khi đổ bồn** — hoặc ở trang Bồn bấm **Check** trên thẻ bồn.',
+            'Mang pallet tới **đúng bồn của mẻ** (vd BD66). Trên trang mẻ bấm **Check trước khi đổ bồn trộn** — hoặc ở trang Bồn bấm **Check** trên thẻ bồn.',
             '- **Chỉ quét**, không gõ: bắn súng vào từng tem pallet, hoặc bấm **Camera**.',
             '- Tem đúng mẻ, đúng bồn: ô tem chuyển xanh ✓. Tem của mẻ khác / bồn khác / tem cũ: báo đỏ, nói đúng bồn phải đổ.',
             '- Quét đủ n/n tem thì hiện ô **Lượng nạp** và mở khoá nút **Nạp BTP vào bồn**.',
           ],
-          images: [m('50-m-nut-check-bon', 'Nút Check trước khi đổ bồn'), m('52-m-quet-tem-1', 'Đã quét 1/3 tem'), m('53-m-quet-du', 'Đủ 3/3 tem: nạp vào bồn')],
+          images: [m('50-m-nut-check-bon', 'Nút Check trước khi đổ bồn trộn'), m('52-m-quet-tem-1', 'Đã quét 1/3 tem'), m('53-m-quet-du', 'Đủ 3/3 tem: nạp vào bồn')],
         },
         {
           title: 'B12. Nạp BTP vào bồn',

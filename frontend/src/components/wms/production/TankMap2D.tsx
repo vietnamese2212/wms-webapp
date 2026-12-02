@@ -42,7 +42,7 @@ export function boardBatchesOf(t: TankRow): BoardBatch[] {
       stage: lotStage(l.batch?.qa_status), step: null, inTank: true })),
   ]
 }
-/** việc chính ngay trên bồn (vận hành để ngoài): Check trước khi đổ bồn · QA bồn */
+/** việc chính ngay trên bồn (vận hành để ngoài): Check trước khi đổ bồn trộn · QA bồn */
 export interface TankQuick { key: string; label: string; short: string; tip?: string; tone: 'blue' | 'green' | 'violet'; icon: ComponentType<{ className?: string }>; onClick: () => void }
 
 /** nút lọc theo thứ tự công việc (chỉ hiện nút có mẻ) */

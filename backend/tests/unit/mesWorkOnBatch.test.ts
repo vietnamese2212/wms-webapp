@@ -45,10 +45,12 @@ describe('MES — làm mọi việc trên mẻ, quay lại một bước', () =>
     expect(r).toContain("router.post('/production/tanks/:id/draw',          P('tank_ops'),   validate({ body: production.zTankDraw })")
     expect(r).toContain("router.post('/production/tanks/:id/transfer-undo', P('tank_ops'),   validate({ body: production.zTankTransferUndo })")
   })
-  it('trang mẻ và màn Bồn dùng CHUNG bộ thao tác bồn (useTankOps); trang mẻ có bảng "Dịch của mẻ" + form Quay lại', () => {
+  it('trang mẻ và màn Bồn dùng CHUNG bộ thao tác bồn (useTankOps); trang mẻ: bước bồn nằm trên DẢI BƯỚC + nút đầu trang, KHÔNG có khối riêng (user bác 2/12)', () => {
     const page = read('frontend/src/pages/wms/ProductionBatchDetail.tsx'), tanks = read('frontend/src/pages/wms/ProductionTanks.tsx')
     expect(page).toContain('useTankOps(tanksQ.data ?? [])'); expect(tanks).toContain('useTankOps(tanks, { fill: true })')
-    expect(page).toContain('<BatchLiquid '); expect(page).toContain('<BatchBackSheet ')
+    expect(page).not.toContain('<BatchLiquid'); expect(page).toContain('<BatchBackSheet ')
+    expect(page).toContain("key: `stage-${i}`"); expect(page).toContain("key: 'draw', label: 'Rót'")
+    expect(page).toContain('key: `tank-${a.key}-${r.tank.id}`')
     expect(page).toContain("key: 'back'")
     // màn Bồn: khung chi tiết bày sẵn ba nhóm nút (kế tiếp · quay lại · khác), không giấu trong ⋮
     expect(tanks).toContain('data-testid="tank-acts"')

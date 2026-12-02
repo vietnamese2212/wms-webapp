@@ -36,15 +36,16 @@ export interface FlowStep { key: string; label: string; state: FlowState; detail
  *  Bước đang tới KHÔNG phải việc của mình (thiếu quyền) ⇒ nền nhạt + đồng hồ cát + "chờ": người xem biết đang đợi người khác,
  *  không đi tìm nút. Dải chỉ để XEM — mọi thao tác nằm ở nút đầu trang, nút chỉ hiện cho người có quyền. */
 export function FlowStrip({ steps }: { steps: FlowStep[] }) {
+  const long = steps.length > 9
   return (
-    <ol className="flex items-center gap-1 min-w-0 overflow-hidden" aria-label="Các bước của mẻ">
+    <ol className="flex flex-wrap items-center gap-1 min-w-0" aria-label="Các bước của mẻ">
       {steps.map((s, i) => {
         const now = s.state === 'now'
         const wait = now && s.mine === false
         return (
           <li key={s.key} data-step={s.key} data-state={s.state} data-mine={s.mine === undefined ? undefined : s.mine ? '1' : '0'}
             title={`${i + 1}. ${s.label}${s.detail ? ` — ${s.detail}` : ''}${wait ? ' — đang chờ người phụ trách bước này (không phải việc của bạn)' : ''}`}
-            className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] leading-none whitespace-nowrap ${now ? 'min-w-0 shrink' : 'shrink-0'} ${
+            className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] leading-none whitespace-nowrap ${now ? 'min-w-0 max-w-full' : 'shrink-0'} ${
               s.state === 'done' ? 'border-green-200 bg-green-50 text-green-700' : s.state === 'bad' ? 'border-red-200 bg-red-50 text-red-700'
               : wait ? 'border-blue-300 bg-blue-50 text-blue-700 font-semibold'
               : now ? 'border-blue-500 bg-blue-600 text-white font-semibold' : 'border-slate-200 bg-white text-slate-400'}`}>
@@ -52,7 +53,7 @@ export function FlowStrip({ steps }: { steps: FlowStep[] }) {
               {s.state === 'done' ? <Check className="h-3 w-3" /> : s.state === 'bad' ? <AlertTriangle className="h-3 w-3" /> : wait ? <Hourglass className="h-3 w-3" /> : i + 1}
             </span>
             {/* đang chờ người khác: chữ "Chờ" đứng ĐẦU ("Chờ in tem pallet") — điện thoại cắt đuôi nhãn, chữ quan trọng không được nằm cuối */}
-            <span className={`truncate ${now ? '' : 'hidden lg:inline'}`}>{wait ? `Chờ ${lowerFirst(s.label)}` : s.label}{s.detail && (now || s.state === 'bad') ? ` · ${s.detail}` : ''}</span>
+            <span className={`truncate ${now ? '' : long && s.state === 'done' ? 'hidden 2xl:inline' : 'hidden lg:inline'}`}>{wait ? `Chờ ${lowerFirst(s.label)}` : s.label}{s.detail && (now || s.state === 'bad') ? ` · ${s.detail}` : ''}</span>
           </li>
         )
       })}

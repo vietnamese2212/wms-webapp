@@ -28,7 +28,7 @@ import { FormSheet } from '@/components/shared/FormSheet'
 import { Label } from '@/components/ui/label'
 import { StageTanksSheet } from '@/components/wms/production/StageTanksSheet'
 import { useTankOps } from '@/components/wms/production/TankOps'
-import { BatchLiquid, BatchBackSheet, type LiquidRow, type BackItem } from '@/components/wms/production/BatchLiquid'
+import { BatchBackSheet, type LiquidRow, type BackItem } from '@/components/wms/production/BatchLiquid'
 import { InfoTip } from '@/components/shared/InfoTip'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { CollapseSection } from '@/components/shared/CollapseSection'
@@ -298,6 +298,24 @@ function ProductionBatchDetail() {
     label: P('print_label'), pour: P('pour') || P('tank_ops'), fill: P('tank_ops'), tankqa: P('qa_release'), close: P('qa_release'),
   }
   const steps: FlowStep[] = stepDefs.map((s, i) => ({ key: s.key, label: s.label, detail: s.detail, mine: mineOf[s.key], state: s.bad ? 'bad' : i === cur ? 'now' : s.done ? 'done' : 'todo' }))
+  // 2/12 (user: "phiếu nào vào phiếu đó — theo các bước công đoạn của quy trình bồn của mã BTP đó, bổ sung thêm các bồn phía sau là xong"):
+  // dải bước của mẻ nối thêm CÁC CHẶNG SAU của quy trình (Đệm → Asep → hoà chung) rồi Rót. Chặng dịch đã tới = xong (kèm lít đang nằm đó);
+  // chặng kế tiếp phải chuyển tới = đang tới (sau khi QA bồn đạt). Dịch ra khỏi bồn hết ⇒ mọi chặng + Rót xong.
+  const routeSteps = b.route_steps ?? []
+  const liveLots = b.lots.filter(l => l.status === 'ACTIVE' && Number(l.qty_remaining) > 0)
+  const lotPos = liveLots.map(l => routeSteps.indexOf(l.step ?? '')).filter(i => i >= 0)
+  const minPos = lotPos.length ? Math.min(...lotPos) : -1
+  const filledAny = b.movements.some(m => m.kind === 'FILL')
+  const liquidGone = filledAny && liveLots.length === 0
+  const canMoveOn = ['closing', 'released', 'done'].includes(g?.stage ?? '')
+  if (routeSteps.length > 1 || (routeSteps.length === 1 && filledAny)) {
+    for (let i = 1; i < routeSteps.length; i++) {
+      const here = liveLots.filter(l => l.step === routeSteps[i]).reduce((s2, l) => s2 + Number(l.qty_remaining), 0)
+      steps.push({ key: `stage-${i}`, label: routeSteps[i], mine: P('tank_ops'), detail: here > 0 ? `${nfQty(here)} L` : undefined,
+        state: liquidGone || (minPos >= 0 && i <= minPos) ? 'done' : canMoveOn && minPos >= 0 && i === minPos + 1 ? 'now' : 'todo' })
+    }
+    steps.push({ key: 'draw', label: 'Rót', mine: P('tank_ops'), state: liquidGone ? 'done' : canMoveOn && minPos >= 0 && minPos === routeSteps.length - 1 ? 'now' : 'todo' })
+  }
   // luồng chặt: chỉ BƯỚC ĐANG TỚI là nút chính (bước trước xong mới tới bước sau); không chặt: như trước (Cấp NVL + Nạp bồn)
   const prim = (k: string) => (strict ? curKey === k : k === 'rm' || k === 'fill')
   // mẻ đã nạp BTP vào bồn ⇒ sổ nguyên liệu KHOÁ (user 18/11 "ok" khoá cấp / huỷ sau khi nạp — BE: mes_open_batch_wh, 409 MES_BATCH_FILLED)
@@ -321,6 +339,11 @@ function ProductionBatchDetail() {
   const stagePlan = b.stage_plan ?? []
   const stageMiss = g?.stage_missing ?? stagePlan.filter(x => !x.tanks.length).map(x => x.name)
   const canStage = open && !b.stage_locked && (P('open_batch') || P('approve_qa'))
+  // 2/12: bồn đang giữ dịch của mẻ (xếp theo chặng) + việc làm được trên từng bồn — cùng bộ luật với màn Bồn (useTankOps)
+  const liquidRows: LiquidRow[] = (tanksQ.data ?? []).flatMap(t => {
+    const mine = t.lots.filter(l => l.batch_id === b.id)
+    return mine.length ? [{ tank: t, mine: mine.reduce((s2, l) => s2 + Number(l.qty_remaining), 0), step: mine[0].step ?? null, acts: tankOps.actsFor(t) }] : []
+  }).sort((x, y) => (x.tank.stage_rank ?? 99) - (y.tank.stage_rank ?? 99) || x.tank.code.localeCompare(y.tank.code))
   const actions: ActionItem[] = []
   if (open && !nn && !b.lead_ok_at && P('approve_lead'))
     actions.push({ key: 'ok-lead', icon: ShieldCheck, label: 'Duyệt phiếu', tip: 'Trưởng ca duyệt phiếu nguyên liệu của mẻ (duyệt 1)', ...opsOf('lead'), onClick: () => void doApprove('lead', true), disabled: busy })
@@ -342,7 +365,7 @@ function ProductionBatchDetail() {
     actions.push({ key: 'consume', icon: ScanIcon, label: 'Quét cấp NVL', disabled: true, onClick: () => {},
       tip: `Chưa cấp được: chưa mở phiếu theo dõi (${g.open_forms ?? 'phiếu chính'}) — bấm "Bắt đầu phiếu" để ghi giờ bắt đầu trước` })
   if (open && !!b.tank_id && P('print_label') && (!strict || nn || !!b.qa_ok_at))
-    actions.push({ key: 'label', icon: Printer, label: labelsOk ? 'In lại tem' : 'In tem pallet', tip: stageMiss.length && !labelsOk ? `Chưa chọn bồn cho chặng: ${stageMiss.join(', ')} — bấm "Gắn bồn"` : 'In tem pallet của mẻ (QR 1/n … n/n) để dán lên pallet nguyên liệu đã cấp', ...opsOf('label'), disabled: stageMiss.length > 0 && !labelsOk, onClick: () => setLabelOpen(true) })
+    actions.push({ key: 'label', icon: Printer, label: labelsOk ? 'In lại tem' : 'In tem pallet', tip: stageMiss.length && !labelsOk ? `Chưa chọn bồn cho chặng: ${stageMiss.join(', ')} — bấm "Gắn bồn"` : 'In tem pallet của mẻ (QR 1/n … n/n) để dán lên pallet nguyên liệu đã cấp', ...(hasFill ? { admin: true } : opsOf('label')), disabled: stageMiss.length > 0 && !labelsOk, onClick: () => setLabelOpen(true) })
   if (open && labelsOk && !hasFill && (P('pour') || P('tank_ops')))
     actions.push({ key: 'pour', icon: ArrowDownToLine, label: 'Check trước khi đổ bồn', tip: `Đứng ở bồn ${(b.tanks?.length ? b.tanks.map(t => t.code).join(', ') : b.tank?.code ?? '')}, quét từng tem pallet của ${b.part === 'DICH' ? 'mẻ dịch' : 'mẻ'} — đúng mẻ, đúng bồn mới đổ`, ...opsOf('pour'), onClick: () => setPourOpen(true) })
   // Nạp BTP vào bồn: cổng của mẻ chưa cho nạp (mes_batch_gate.fill_blockers — chỉ có ở luồng chặt) ⇒ nút KHOÁ kèm lý do và KHÔNG chiếm
@@ -352,10 +375,22 @@ function ProductionBatchDetail() {
     // 1/12: mẻ ĐÃ nạp bồn (dịch có thể đã sang chặng sau) ⇒ nạp thêm là việc hiếm — vào ⋮, không đứng cạnh nút của bước đang tới
     actions.push({ key: 'fill', icon: Container, label: hasFill ? 'Nạp thêm vào bồn' : 'Nạp BTP vào bồn', tip: fillBlock.length ? `Chưa nạp được: ${fillBlock.join(' · ')}` : hasFill ? 'Nạp thêm bán thành phẩm của mẻ vào bồn chặng đầu' : 'Nạp bán thành phẩm của mẻ vào bồn đã chọn',
       ...(hasFill ? { admin: true } : fillBlock.length ? {} : opsOf('fill')), disabled: fillBlock.length > 0, onClick: () => setFillOpen(true) })
-  // QA kết luận ở Bồn — nút chỉ cho người có quyền QA bồn (qa_release); người khác thấy bước "QA bồn · chờ" trên dải
-  if (strict && curKey === 'tankqa' && canSeeTanks && P('qa_release'))
-    actions.push({ key: 'tankqa', icon: ShieldCheck, label: 'QA bồn', tip: 'QA kết luận đạt / không đạt cho bồn đang giữ dịch của mẻ (áp cho mọi mẻ đang trong bồn)', ops: true, primary: true,
-      onClick: () => { const t = (tanksQ.data ?? []).find(x => x.qa_state !== 'RELEASED' && x.lots.some(l => l.batch_id === b.id)); if (t) tankOps.open(t, 'QA'); else navigate('/wms/production/tanks') } })
+  // CÁC BƯỚC Ở BỒN (2/12) — QA bồn · chuyển sang chặng kế · xác nhận rót: nút đầu trang như mọi bước khác, theo thứ tự dải bước; việc tới
+  // lượt là nút nền xanh. Dịch nằm ở nhiều bồn thì mỗi bồn một nút, kèm mã bồn. Xả bỏ · điều chỉnh mức · sổ bồn vào ⋮; các bước gỡ ở "Quay lại".
+  const manyTanks = liquidRows.length > 1
+  // người xem đang có nút "Đóng phiếu" tới lượt (QA) ⇒ nút đó giữ vai nút chính (một nút nền xanh; điện thoại chỉ một nút ngoài ⋮)
+  const closeMine = !!closeForm && P('qa_release')
+  for (const r of liquidRows) {
+    const at = manyTanks ? ` ${r.tank.code}` : ''
+    const nextStage = r.step ? routeSteps[routeSteps.indexOf(r.step) + 1] : undefined
+    for (const a of r.acts) {
+      if (a.group === 'back') continue
+      const main = a.group === 'next' && !a.danger && !!a.primary
+      const label = a.key === 'move' && a.group === 'next' && nextStage ? `Chuyển sang ${nextStage}${manyTanks || !main ? ` (từ ${r.tank.code})` : ''}` : `${a.label}${at || (main ? '' : ` ${r.tank.code}`)}`
+      actions.push({ key: `tank-${a.key}-${r.tank.id}`, icon: a.icon as ActionItem['icon'], label, tip: a.tip ? `Bồn ${r.tank.code}: ${a.tip}` : `Bồn ${r.tank.code}`, onClick: a.onClick, disabled: a.disabled,
+        ...(main ? { ops: true, primary: !closeMine, variant: closeMine ? undefined : 'default' as const } : { admin: true, danger: a.danger }) })
+    }
+  }
   // ĐÓNG PHIẾU — bước cuối (26/11): sau QA bồn, QA mở phiếu chưa đóng (ưu tiên phiếu còn ô bắt buộc) rồi bấm "Đóng phiếu" trong phiếu
   if (closeForm && P('qa_release')) {
     const short = processForms.find(d => d.code === closeForm)?.short ?? closeForm
@@ -455,11 +490,6 @@ function ProductionBatchDetail() {
   ) : null
   const temTotal = consumedNoun(live)
   const canReverse = open && !hasFill && can(perms, 'production', 'reverse')
-  // ── 2/12 DỊCH CỦA MẺ: mỗi dòng một bồn đang giữ dịch của mẻ (xếp theo chặng) ──
-  const liquidRows: LiquidRow[] = (tanksQ.data ?? []).flatMap(t => {
-    const mine = t.lots.filter(l => l.batch_id === b.id)
-    return mine.length ? [{ tank: t, mine: mine.reduce((s, l) => s + Number(l.qty_remaining), 0), step: mine[0].step ?? null, acts: tankOps.actsFor(t) }] : []
-  }).sort((x, y) => (x.tank.stage_rank ?? 99) - (y.tank.stage_rank ?? 99) || x.tank.code.localeCompare(y.tank.code))
   // ── 2/12 QUAY LẠI BƯỚC TRƯỚC (user: "việc tìm thao tác gỡ đang hơi khó"): mọi bước gỡ được, bước làm SAU CÙNG ở trên ──
   const backItems: BackItem[] = []
   if (P('qa_release')) for (const d of batchForms) if (closedForms.has(d.code))
@@ -490,7 +520,7 @@ function ProductionBatchDetail() {
               <StageBadge stage={g?.stage} step={g?.step} title={stageOf(g?.stage) === 'rejected' && b.qa_note ? `QA loại: ${b.qa_note}` : undefined} />
               <span className="hidden sm:inline-flex items-center gap-2 shrink-0">{pinInfo}</span>
             </div>
-            <div className="hidden xl:block min-w-0 mr-auto empty:hidden">{dichLine}</div>
+            <div className="hidden 2xl:block min-w-0 mr-auto empty:hidden">{dichLine}</div>
             <ActionCluster mobileInline mobilePrimaryOnly items={actions} />
           </div>
           {/* THÔNG SỐ MẺ (1/12, làm lại theo user: "table NVL cần nhiều không gian nhất — tiêu chuẩn 70:30; người làm, người sửa đưa vào nút info"):
@@ -529,7 +559,7 @@ function ProductionBatchDetail() {
               <p className="mt-1 text-[11px] text-red-700" data-testid="cancel-reason"><span className="text-slate-500">Huỷ mẻ:</span> {b.cancel_reason ?? ''}{b.cancelled_by_name ? ` · ${b.cancelled_by_name}` : ''}{b.cancelled_at ? ` · ${formatDateTime(b.cancelled_at)}` : ''}</p>
             )}
           </div>
-          <div className="xl:hidden empty:hidden" data-testid="batch-dich-row">{dichLine}</div>
+          <div className="2xl:hidden empty:hidden" data-testid="batch-dich-row">{dichLine}</div>
           {strict && b.status !== 'CANCELLED' && <FlowStrip steps={steps} />}
 {open && b.label_ver > 0 && !b.label_at && (
             <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-800 flex items-center gap-1.5 flex-wrap">
@@ -569,8 +599,6 @@ function ProductionBatchDetail() {
           { label: 'Đã đóng gói (L)', value: nfQty(drawn), tip: 'Phần của mẻ đã rút khỏi bồn cho các trang Sổ đóng gói (bồn nhiều mẻ ⇒ chia theo tỷ lệ)' },
         ]} mobilePairs />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-          {hasFill && <BatchLiquid rows={liquidRows} steps={b.route_steps ?? []} loading={tanksQ.isLoading} done={inTank <= 0}
-            onOpenTanks={canSeeTanks ? () => navigate('/wms/production/tanks') : undefined} />}
           <div className={`px-3 sm:px-4 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 py-1`}>
             <span className="h-3.5 w-1 rounded-full bg-sky-500" />
             {/* điện thoại: tiêu đề + hai nút trên MỘT hàng (27/11 — "xem được càng nhiều thông tin table càng tốt") ⇒ chữ ngắn, không xuống dòng */}

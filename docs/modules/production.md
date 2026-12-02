@@ -37,7 +37,7 @@
 
 User: "Thao tác trên mẻ có thể làm được mọi việc — QA, nạp bồn trộn, chuyển bồn đệm, Asep, xác nhận rót, xả, rót xong" · "Khi xác nhận rót xong hoặc xả thì bồn trống — coi như xong" · "Thao tác ở Bồn cũng làm được … mở detail thì hiện các lựa chọn tiếp theo, hoặc lựa chọn ngược trở lại (hiện tất cả đang dấu trong ⋮)" · "việc tìm thao tác gỡ đang hơi khó". Bốn điểm user chốt: rót xong mà bồn còn dư ⇒ phần dư ghi xả bỏ sau một lần xác nhận · xả bỏ KHÔNG gỡ được · ai làm được bước nào thì gỡ được bước đó (kèm lý do) · rót trên trang mẻ: CẢ HAI — người có quyền Sổ đóng gói mở trang sổ, người có quyền thao tác bồn xác nhận rót thẳng.
 
-**Một bộ thao tác cho hai màn** — `useTankOps` (`components/wms/production/TankOps.tsx`): `actsFor(bồn)` trả ba nhóm việc theo quyền + tình trạng bồn; `node` là các form. Trang mẻ (bảng "Dịch của mẻ" — `BatchLiquid.tsx`) và màn Bồn (⋮ của bồn + khung chi tiết) đều gọi hàm này, không màn nào tự dựng luật.
+**Một bộ thao tác cho hai màn** — `useTankOps` (`components/wms/production/TankOps.tsx`): `actsFor(bồn)` trả ba nhóm việc theo quyền + tình trạng bồn; `node` là các form. Trang mẻ (dải bước + nút đầu trang) và màn Bồn (⋮ của bồn + khung chi tiết) đều gọi hàm này, không màn nào tự dựng luật.
 
 | Nhóm | Nút | Hiện khi | Quyền |
 |---|---|---|---|
@@ -64,7 +64,11 @@ User: "Thao tác trên mẻ có thể làm được mọi việc — QA, nạp b
 | Huỷ chuyển — bồn nguồn nay chứa mã khác / hết chỗ | 409 `MES_MIX_MATERIAL` / `MES_OVER_CAPACITY` |
 | Xả bỏ bấm nhầm | Không có lối gỡ (user chốt) — Điều chỉnh mức kèm lý do |
 
-**Trang mẻ.** Mẻ đã nạp có khối "Dịch của mẻ" ngay trên bảng nguyên liệu: dải chặng (đã qua ✓ · đang giữ dịch kèm lít · chưa tới · Rót) + mỗi dòng một bồn đang giữ dịch của mẻ, ba cột nút. Nút "QA bồn" ở đầu trang mở form QA ngay tại chỗ (trước: đẩy sang màn Bồn). Nút **"Quay lại"** (ngoài ⋮ trên máy tính) mở form liệt kê mọi bước gỡ được, bước làm sau cùng ở trên: mở lại phiếu · gỡ QA bồn · huỷ chuyển · huỷ nạp bồn · bỏ duyệt QA · bỏ duyệt · huỷ dòng cấp; bước chưa gỡ được in lý do ("gỡ … trước") thay cho nút.
+**Trang mẻ — bước bồn nằm trên DẢI BƯỚC + NÚT ĐẦU TRANG (2/12 chiều, user bác bản đầu).** Bản đầu dựng một khối "Dịch của mẻ" riêng dưới dải số (bảng bồn + ba cột nút); user: "dịch của mẻ là cái gì? Phiếu nào thì vào phiếu đó — theo các bước công đoạn của quy trình bồn của mã BTP đó thôi, bổ sung thêm các bồn phía sau nữa là xong, sao lại tách thành mảng bên dưới rối rắm". Nay KHÔNG có khối riêng:
+- **Dải bước** của mẻ nối thêm các chặng sau của quy trình (của đúng phiếu: Base hoặc Dịch) rồi **Rót**: … QA bồn · Đóng phiếu · Đệm · Asep · Asep hoà chung · Rót. Chặng dịch đã tới = ✓ (đang giữ dịch thì kèm số lít); chặng phải chuyển tới = đang tới (sau khi QA bồn đạt); dịch ra khỏi bồn hết ⇒ mọi chặng + Rót ✓. Dải cho xuống dòng; dải trên 9 bước thì bước đã xong chỉ còn dấu ✓ ở màn dưới 1536 px.
+- **Nút đầu trang**: việc TỚI LƯỢT ở bồn đang giữ dịch của mẻ — "QA bồn", "Chuyển sang <tên chặng kế>", "Xác nhận rót" — đứng ngoài như mọi bước khác (dịch ở nhiều bồn thì kèm mã bồn). Việc chưa tới lượt, Xả bỏ, Điều chỉnh mức, Sổ bồn và In lại tem (mẻ đã nạp) nằm trong ⋮. Người xem đang có nút "Đóng phiếu" tới lượt thì nút đó giữ vai nút chính (một nút nền xanh; điện thoại chỉ một nút ngoài ⋮).
+- **Nút "Quay lại"** (ngoài ⋮ trên máy tính) mở form liệt kê mọi bước gỡ được, bước làm sau cùng ở trên: mở lại phiếu · gỡ QA bồn · huỷ chuyển · huỷ nạp bồn · bỏ duyệt QA · bỏ duyệt · huỷ dòng cấp; bước chưa gỡ được in lý do ("gỡ … trước") thay cho nút.
+- Dải "Mẻ dịch / Mẻ BTP" đứng một hàng riêng dưới 1536 px (trước: 1280) — hàng đầu trang nhường chỗ cho nút.
 
 **Màn Bồn.** Khung chi tiết của bồn bày ba hàng nút có chữ: Việc kế tiếp · Quay lại · Khác (trước: giấu trong ⋮).
 

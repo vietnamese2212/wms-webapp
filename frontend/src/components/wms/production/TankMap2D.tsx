@@ -446,7 +446,11 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   const shownLinks = focusNow.links, futureLinks = focusNow.future
   // bồn ĐÃ BẤM (không tính rê chuột — rê mà làm mờ thì nháy cả màn): các bồn không giữ dịch của nhóm mẻ mờ đi ⇒ thấy ngay nhóm mẻ đang nằm ở đâu
   const holders = useMemo(() => (pathTank ? focusTanks(tanks, links, pathTank).holders : new Set<string>()), [tanks, links, pathTank])
-  const pick = (t: TankRow) => { setPathTank(t.id); onSelect(t) }
+  // 2/12 (user: "1 click để sáng bồn, 2 click (nháy) thì mới ra detail"): bấm lần đầu chỉ làm sáng bồn + vẽ đường đi; bấm LẦN NỮA vào chính bồn
+  // đó (nháy đúp = hai lần bấm liền) mới mở chi tiết. Dùng ref để hai lần bấm liền nhau không phụ thuộc lượt vẽ lại.
+  const pathRef = useRef<string | null>(null)
+  useEffect(() => { pathRef.current = pathTank }, [pathTank])
+  const pick = (t: TankRow) => { if (pathRef.current === t.id) { onSelect(t); return } pathRef.current = t.id; setPathTank(t.id) }
   useEffect(() => { if (pathTank && !tanks.some(t => t.id === pathTank)) setPathTank(null) }, [tanks, pathTank])
 
   const focusTank = useCallback((id: string) => {
@@ -797,8 +801,9 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.released.a }} />QA đạt</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.rejected.a }} />QA loại / quá hạn lưu</span>
               {showPlan && <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm border border-slate-400" style={{ background: 'repeating-linear-gradient(45deg,#94a3b8 0 1.5px,#f1f5f9 1.5px 3px)' }} />Mẻ sắp vào (kế hoạch)</span>}
-              <span className="inline-flex items-center gap-1"><span className="w-5 border-t-2 border-dashed border-slate-400" />Đường mẻ đã đi (quá khứ) — bấm vào bồn</span>
+              <span className="inline-flex items-center gap-1"><span className="w-5 border-t-2 border-dashed border-slate-400" />Đường mẻ đã đi (quá khứ)</span>
               <span className="inline-flex items-center gap-1"><span className="w-5 border-t-2 border-dotted border-amber-500" />Sắp đi (kế hoạch)</span>
+              <span className="text-slate-500">Bấm bồn: xem đường đi · bấm lần nữa: mở chi tiết</span>
               {pathTank && <button type="button" data-map-ui data-testid="map-path-clear" onClick={() => setPathTank(null)} className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">Ẩn đường đi {codeOf.get(pathTank) ?? ''} <X className="h-3 w-3" /></button>}
               <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-green-500" />Máy đóng gói đang rút</span>
             </div>

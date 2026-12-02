@@ -11,7 +11,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { AxiosError } from 'axios'
-import { Plus, ArrowDownToLine, ArrowLeftRight, Gauge, Trash2, History, Pencil, Layers, MoreVertical, ShieldCheck, LayoutGrid, Table2, FileBarChart, ExternalLink, Move } from 'lucide-react'
+import { Plus, ArrowLeftRight, Pencil, Layers, MoreVertical, ShieldCheck, LayoutGrid, Table2, FileBarChart, ExternalLink, Move } from 'lucide-react'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -24,11 +24,12 @@ import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/share
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
-import { TankFormSheet, TankOpSheet, TankMovesSheet, nfQty, type TankOp } from '@/components/wms/production/TankSheets'
+import { TankFormSheet, nfQty } from '@/components/wms/production/TankSheets'
+import { useTankOps, TankActButtons, type TankAct } from '@/components/wms/production/TankOps'
 import { TankMimic } from '@/components/wms/production/TankMimic'
 import { TankMap2D, boardBatchesOf, type TankQuick } from '@/components/wms/production/TankMap2D'
 import { StageBadge, StageSymbol } from '@/components/wms/production/BatchStage'
-import { PourSheet, TankQaSheet } from '@/components/wms/production/BatchFlow'
+import { PourSheet } from '@/components/wms/production/BatchFlow'
 import { useCanSeePath } from '@/hooks/useCanSeePath'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useAuthStore } from '@/stores/authStore'
@@ -60,15 +61,14 @@ export default function ProductionTanks() {
   const q = useProductionTanks(f.warehouseId || undefined, f.showInactive)
   const tanks = q.data ?? []
   const [form, setForm] = useState<{ open: boolean; tank: TankRow | null }>({ open: false, tank: null })
-  const [op, setOp] = useState<{ tank: TankRow | null; op: TankOp } | null>(null)
-  const [moves, setMoves] = useState<TankRow | null>(null)
-  const [qaTank, setQaTank] = useState<TankRow | null>(null)
+  // 2/12: nạp · chuyển · QA · xác nhận rót · xả · gỡ QA · huỷ chuyển · sổ bồn — MỘT bộ luật + form dùng chung với trang mẻ
+  const ops = useTankOps(tanks, { fill: true })
   const [pourTank, setPourTank] = useState<TankRow | null>(null)
   const [selId, setSelId] = useState<string | null>(null)
   const [arrange, setArrange] = useState(false)
   const sel = selId ? tanks.find(t => t.id === selId) ?? null : null   // lấy lại từ danh sách sống ⇒ khung chi tiết cũng realtime
   // mở một thao tác (form chồng lên) ⇒ đóng khung chi tiết, tránh hai hộp thoại cùng mở
-  useEffect(() => { if (op || qaTank || pourTank || moves || form.open) setSelId(null) }, [op, qaTank, pourTank, moves, form.open])
+  useEffect(() => { if (ops.busy || pourTank || form.open) setSelId(null) }, [ops.busy, pourTank, form.open])
   const mapView = f.view !== 'table'
   useEffect(() => { if (!mapView) setArrange(false) }, [mapView])
   const reportPath = '/wms/production/usage-report'
@@ -98,13 +98,10 @@ export default function ProductionTanks() {
         <button type="button" className="touch-target inline-flex items-center justify-center px-1.5 py-1 rounded text-slate-500 hover:bg-slate-100" title="Thao tác bồn" aria-label={`Thao tác bồn ${t.code}`}><MoreVertical className="h-3.5 w-3.5" /></button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="text-xs">
-        {canQa && <DropdownMenuItem disabled={!t.lots.length} onSelect={() => setQaTank(t)}><ShieldCheck className="h-3.5 w-3.5 mr-2" />QA đạt / không đạt</DropdownMenuItem>}
         {(canPour || canOps) && t.is_active && <DropdownMenuItem onSelect={() => setPourTank(t)}><ScanIcon className="h-3.5 w-3.5 mr-2" />Check trước khi đổ bồn (quét tem của mẻ)</DropdownMenuItem>}
-        {canOps && t.is_active && <DropdownMenuItem onSelect={() => setOp({ tank: t, op: 'FILL' })}><ArrowDownToLine className="h-3.5 w-3.5 mr-2" />Nạp từ mẻ</DropdownMenuItem>}
-        {canOps && <DropdownMenuItem disabled={!Number(t.content)} onSelect={() => setOp({ tank: t, op: 'TRANSFER' })}><ArrowLeftRight className="h-3.5 w-3.5 mr-2" />{t.steps?.length && !t.can_draw ? 'Chuyển sang chặng kế' : 'Chuyển sang bồn khác'}</DropdownMenuItem>}
-        {canOps && <DropdownMenuItem disabled={!t.lots.length} onSelect={() => setOp({ tank: t, op: 'ADJUST' })}><Gauge className="h-3.5 w-3.5 mr-2" />Điều chỉnh mức (khớp đồng hồ)</DropdownMenuItem>}
-        {canOps && <DropdownMenuItem disabled={!Number(t.content)} className="text-red-600" onSelect={() => setOp({ tank: t, op: 'DISCARD' })}><Trash2 className="h-3.5 w-3.5 mr-2" />Xả bỏ</DropdownMenuItem>}
-        <DropdownMenuItem onSelect={() => setMoves(t)}><History className="h-3.5 w-3.5 mr-2" />Sổ bồn</DropdownMenuItem>
+        {ops.actsFor(t).map(a => (
+          <DropdownMenuItem key={a.key + a.label} disabled={a.disabled} className={a.danger ? 'text-red-600' : a.group === 'back' ? 'text-amber-800' : undefined} onSelect={a.onClick}><a.icon className="h-3.5 w-3.5 mr-2" />{a.label}</DropdownMenuItem>
+        ))}
         {canManage && <DropdownMenuItem onSelect={() => setForm({ open: true, tank: t })}><Pencil className="h-3.5 w-3.5 mr-2" />Sửa bồn</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -116,10 +113,10 @@ export default function ProductionTanks() {
     if ((canPour || canOps) && t.is_active && t.incoming.some(x => x.stage === 'working'))
       out.push({ key: 'pour', label: 'Check trước khi đổ bồn', short: 'Check', tone: 'blue', icon: ScanIcon, onClick: () => setPourTank(t) })
     if (canQa && t.lots.length > 0 && t.qa_state !== 'RELEASED')
-      out.push({ key: 'qa', label: 'QA bồn: đạt / không đạt', tip: 'QA đạt / không đạt cho mọi mẻ trong bồn', short: 'QA bồn', tone: 'green', icon: ShieldCheck, onClick: () => setQaTank(t) })
+      out.push({ key: 'qa', label: 'QA bồn: đạt / không đạt', tip: 'QA đạt / không đạt cho mọi mẻ trong bồn', short: 'QA bồn', tone: 'green', icon: ShieldCheck, onClick: () => ops.open(t, 'QA') })
     // 29/11 QUY TRÌNH BỒN: dịch đã QA đạt mà chưa tới chặng cuối ⇒ việc tới lượt là chuyển sang chặng kế
     if (canOps && Number(t.content) > 0 && !!t.steps?.length && !t.can_draw && t.qa_state === 'RELEASED')
-      out.push({ key: 'move', label: 'Chuyển sang chặng kế', short: 'Chuyển', tone: 'violet', icon: ArrowLeftRight, onClick: () => setOp({ tank: t, op: 'TRANSFER' }) })
+      out.push({ key: 'move', label: 'Chuyển sang chặng kế', short: 'Chuyển', tone: 'violet', icon: ArrowLeftRight, onClick: () => ops.open(t, 'TRANSFER') })
     return out
   }
   // việc chính trên thẻ bồn: bồn có mẻ sắp vào ⇒ Đổ bồn; bồn còn lô chưa kết luận ⇒ QA
@@ -130,7 +127,7 @@ export default function ProductionTanks() {
     return (
       <div className="flex gap-1.5">
         {pour && <button type="button" onClick={() => setPourTank(t)} className="touch-target flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"><ScanIcon className="h-3.5 w-3.5" />Check trước khi đổ bồn</button>}
-        {qa && <button type="button" onClick={() => setQaTank(t)} className="touch-target flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"><ShieldCheck className="h-3.5 w-3.5" />QA</button>}
+        {qa && <button type="button" onClick={() => ops.open(t, 'QA')} className="touch-target flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"><ShieldCheck className="h-3.5 w-3.5" />QA</button>}
       </div>
     )
   }
@@ -209,9 +206,7 @@ export default function ProductionTanks() {
       </div>
       <TankFormSheet open={form.open} onClose={() => setForm({ open: false, tank: null })} tank={form.tank} defaultWarehouseId={f.warehouseId} />
       {/* bồn lấy lại từ danh sách đang sống (realtime) — người khác vừa rút / nạp thì form tính chỗ trống theo số mới */}
-      <TankOpSheet open={!!op} onClose={() => setOp(null)} tank={op?.tank ? tanks.find(t => t.id === op.tank!.id) ?? op.tank : null} op={op?.op ?? 'FILL'} />
-      <TankMovesSheet open={!!moves} onClose={() => setMoves(null)} tank={moves} />
-      <TankQaSheet open={!!qaTank} onClose={() => setQaTank(null)} tank={qaTank ? tanks.find(t => t.id === qaTank.id) ?? qaTank : null} />
+      {ops.node}
       {/* mở ở thẻ bồn = đang đứng ở bồn này; mẻ lấy từ tem quét đầu tiên (tem của mẻ bồn khác ⇒ báo SAI BỒN) */}
       {pourTank && <PourSheet open onClose={() => setPourTank(null)} warehouseId={pourTank.warehouse_id} tankId={pourTank.id} canScan={canPour} canFill={canOps} />}
       {/* KHUNG CHI TIẾT của bồn đang chọn trên sơ đồ: thẻ bồn đầy đủ + thao tác + các mẻ (tình trạng · bước) + lối sang Báo cáo NVL của chu kỳ */}
@@ -223,7 +218,24 @@ export default function ProductionTanks() {
               <SheetDescription className="text-xs">{sel.warehouse?.name ?? ''}</SheetDescription>
             </SheetHeader>
             <div className="flex-1 min-h-0 overflow-auto p-3 space-y-3">
-              <TankMimic tank={sel} onOpenBatch={id => navigate(`/wms/production/${id}`)} menu={menuFor(sel)} footer={footFor(sel)} />
+              <TankMimic tank={sel} onOpenBatch={id => navigate(`/wms/production/${id}`)} menu={menuFor(sel)} footer={null} />
+              {/* 2/12 (user: "mở detail thì hiện các lựa chọn tiếp theo, hoặc lựa chọn ngược trở lại — hiện tất cả đang dấu trong ⋮"): ba hàng nút có chữ */}
+              {(() => {
+                const acts: TankAct[] = [
+                  ...((canPour || canOps) && sel.is_active && sel.incoming.length > 0 ? [{ key: 'pour', group: 'next' as const, label: 'Check trước khi đổ bồn', icon: ScanIcon, primary: !sel.lots.length, onClick: () => setPourTank(sel) }] : []),
+                  ...ops.actsFor(sel),
+                  ...(canManage ? [{ key: 'edit', group: 'more' as const, label: 'Sửa bồn', icon: Pencil, onClick: () => setForm({ open: true, tank: sel }) }] : []),
+                ]
+                const G: [TankAct['group'], string][] = [['next', 'Việc kế tiếp'], ['back', 'Quay lại'], ['more', 'Khác']]
+                return (
+                  <div className="space-y-2" data-testid="tank-acts">
+                    {G.map(([g, title]) => {
+                      const a = acts.filter(x => x.group === g)
+                      return a.length ? <div key={g} data-group={g}><p className="mb-1 text-[11px] font-semibold text-slate-600">{title}</p><TankActButtons acts={a} /></div> : null
+                    })}
+                  </div>
+                )
+              })()}
               {(() => {
                 const bs = boardBatchesOf(sel)
                 const cycles = [...new Set(bs.map(b => b.cycle).filter((c): c is string => !!c))]

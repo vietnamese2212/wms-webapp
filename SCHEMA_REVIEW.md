@@ -1096,3 +1096,9 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 
 - Chỉ thay thân hàm `mes_batch_page` (đổi khoá xếp). Không đổi bảng, không đổi chữ ký.
 - **Lưu ý khi lên production:** áp sau `20261201e`; áp trước hay sau bản code đều được (bản code cũ chỉ thấy thứ tự dòng khác).
+
+## 2/12/2026 (a) — MES: làm mọi việc trên mẻ, quay lại một bước (`20261202a_mes_work_on_batch.sql`)
+
+- `tank_fill_void` thêm cột `kind` (FILL / TRANSFER, mặc định FILL) + `from_tank_id` — sổ huỷ nay giữ cả lần huỷ chuyển bồn.
+- Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
+- **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.

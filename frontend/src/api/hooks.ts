@@ -8643,8 +8643,8 @@ export function useClosePackingRun() {
   const qc = useQueryClient()
   return useMutation({
     // tank_qty (MES 14/11): lượng bán thành phẩm đã rút từ bồn của trang — BE đóng trang + rút bồn trong MỘT giao dịch
-    mutationFn: ({ id, end_at, tank_qty }: { id: string; end_at?: string | null; tank_qty?: number | null }) =>
-      apiClient.post(`/wms/packing-runs/${id}/close`, { end_at, tank_qty }).then(r => r.data.data as PackingRun & { tank_warnings?: string[] }),
+    mutationFn: ({ id, end_at, tank_qty, finish }: { id: string; end_at?: string | null; tank_qty?: number | null; finish?: boolean }) =>
+      apiClient.post(`/wms/packing-runs/${id}/close`, { end_at, tank_qty, finish }).then(r => r.data.data as PackingRun & { tank_warnings?: string[] }),
     // đóng trang có khai lượng rút ⇒ bồn + mẻ đổi trong cùng giao dịch — cùng bộ khoá với Sửa lượng rút (không trông vào realtime)
     onSettled: () => {
       invalidatePacking(qc)

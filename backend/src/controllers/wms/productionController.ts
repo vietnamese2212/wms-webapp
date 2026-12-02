@@ -23,6 +23,7 @@ import { invalidatePutawayConfig } from '../../services/putawayContext'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { rotationConfigOf } from './outboundController'
 import { qaHoldIds } from '../../services/qaStatus'
+import { qaGateOfTank } from '../../services/productionGate'
 import { fetchAllRowsParallel } from '../../utils/pagination'
 import { computePctDate, type MaterialShelfInfo } from '../../utils/shelfLife'
 import {
@@ -94,7 +95,7 @@ async function loadBatch(id: string): Promise<BatchRow | null> {
 }
 /** Phần cổng của mẻ (mes_batch_gate) mà việc ĐÓNG phiếu đọc. Tình trạng đã qua QA bồn: chờ đóng phiếu · QA đạt · QA loại. */
 type CloseGate = { flow_gate: boolean; stage: string | null; missing: { form: string; label: string }[] }
-const CLOSABLE_STAGES = new Set(['closing', 'released', 'rejected'])
+const CLOSABLE_STAGES = new Set(['closing', 'released', 'done', 'rejected'])
 function closeGateOf(j: unknown): CloseGate {
   const o = (j && typeof j === 'object' && !Array.isArray(j) ? j : {}) as Record<string, unknown>
   const miss = Array.isArray(o.missing) ? o.missing : []
@@ -303,7 +304,7 @@ export async function getBatch(req: Request, res: Response) {
       stagePlan = stageNodes.map(n => ({ node_id: n.id, name: n.name, type: n.type, pinned: n.tank_ids, tanks: rows.filter(r => r.node_id === n.id).flatMap(r => (r.tank ? [r.tank] : [])) }))
     }
     const { route_graph: _graph, ...head } = b
-    const { data: voids, error: vErr } = await db.from('tank_fill_void').select('id, qty, filled_at, filled_by_name, reason, voided_by_name, created_at, tank:production_tank!tank_fill_void_tank_id_fkey(code)')
+    const { data: voids, error: vErr } = await db.from('tank_fill_void').select('id, kind, qty, filled_at, filled_by_name, reason, voided_by_name, created_at, tank:production_tank!tank_fill_void_tank_id_fkey(code), from_tank:production_tank!tank_fill_void_from_tank_id_fkey(code)')
       .eq('batch_id', b.id).order('created_at', { ascending: false }).limit(50)
     if (vErr) throw vErr
     const routeView = graph ? { nodes: graph.nodes.map(n => ({ id: n.id, kind: n.kind, name: n.name, type: n.type ?? null, branch: n.branch ?? null, pinned: n.tank_ids ?? [] })), edges: graph.edges.map(e => ({ from: e.from, to: e.to, machine: e.machine ?? null })) } : null
@@ -1654,6 +1655,39 @@ export async function discardTank(req: Request, res: Response) {
     if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
     if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
     const { data, error } = await db.rpc('mes_tank_take', { p: { tank_id: t.id, qty: round3(body.qty), kind: 'DISCARD', reason: body.reason, ...actor(req) } })
+    if (error) return mesFail(res, error)
+    return ok(res, data)
+  } catch (e) { return failAny(res, e) }
+}
+
+// POST /wms/production/tanks/:id/transfer-undo { reason } — HUỶ LẦN CHUYỂN CUỐI vào bồn này (2/12 "quay lại một bước"): dịch về lại bồn nguồn.
+// Chỉ khi sau lần chuyển chưa có thao tác bồn nào khác; chặng đích đã QA thì gỡ QA trước. Luật ở hàm DB mes_tank_transfer_undo.
+export const zTankTransferUndo = z.object({ reason: zText(3, 500) })
+export async function undoTransferTank(req: Request, res: Response) {
+  try {
+    const t = await loadTank(req.params.id)
+    if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
+    if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const { data, error } = await db.rpc('mes_tank_transfer_undo', { p: { tank_id: t.id, reason: (req.body as z.infer<typeof zTankTransferUndo>).reason, ...actor(req) } })
+    if (error) return mesFail(res, error)
+    return ok(res, data)
+  } catch (e) { return failAny(res, e) }
+}
+
+// POST /wms/production/tanks/:id/draw { qty, finish?, machine_code?, reason? } — XÁC NHẬN RÓT ở mẻ / bồn (2/12, user: "người có quyền mẻ cũng
+// xác nhận rót được"): khai lượng đã rót mà không cần trang Sổ đóng gói; finish = RÓT XONG ⇒ phần còn lại ghi xả bỏ, bồn về trống.
+// CÙNG luật với cửa Sổ đóng gói (mes_close_run): cả hai rút qua mes_tank_take kind DRAW — chặng cuối, lô QA loại chặn, công tắc QA của kho.
+export const zTankDraw = z.object({ qty: z.number().min(0).max(10_000_000), finish: z.boolean().optional(),
+  machine_code: zText(0, 20).optional(), reason: zText(0, 400).optional() })
+export async function drawTank(req: Request, res: Response) {
+  try {
+    const body = req.body as z.infer<typeof zTankDraw>
+    const t = await loadTank(req.params.id)
+    if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
+    if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    if (!(body.qty > 0) && !body.finish) return fail(res, 422, 'MES_QTY', 'Nhập lượng đã rót (lớn hơn 0), hoặc chọn Rót xong')
+    const { data, error } = await db.rpc('mes_tank_draw', { p: { tank_id: t.id, qty: round3(body.qty), finish: body.finish === true,
+      machine_code: body.machine_code ?? null, reason: body.reason ?? null, qa_gate: await qaGateOfTank(t.id), ...actor(req) } })
     if (error) return mesFail(res, error)
     return ok(res, data)
   } catch (e) { return failAny(res, e) }

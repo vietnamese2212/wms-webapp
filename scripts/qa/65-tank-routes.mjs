@@ -414,13 +414,20 @@ try {
   const q1 = await api(`/wms/production/tanks/${TR1.id}/qa`, 'POST', { qa_status: 'RELEASED' })
   const lotsQ = await restAll('tank_lot', `select=tank_id,qa_status&batch_id=eq.${B.id}&status=eq.ACTIVE`)
   check('[8b] QA theo TỪNG BỒN: đạt ở bồn 1, bồn 2 của cùng mẻ vẫn chờ', q1.s === 200 && lotAt(lotsQ, TR1.id)?.qa_status === 'RELEASED' && lotAt(lotsQ, TR2.id)?.qa_status === 'HOLD', JSON.stringify(lotsQ.map(l => l.qa_status)))
+  // [18a] 2/12 QUAY LẠI MỘT BƯỚC — gỡ kết luận QA bồn (về "Chờ QA") bắt buộc lý do; gỡ xong kết luận lại được
+  const uq0 = await api(`/wms/production/tanks/${TR1.id}/qa`, 'POST', { qa_status: 'HOLD' })
+  const uq1 = await api(`/wms/production/tanks/${TR1.id}/qa`, 'POST', { qa_status: 'HOLD', note: 'QA-SUITE bấm nhầm bồn' })
+  const lotsU = await restAll('tank_lot', `select=tank_id,qa_status&batch_id=eq.${B.id}&status=eq.ACTIVE`)
+  const uq2 = await api(`/wms/production/tanks/${TR1.id}/qa`, 'POST', { qa_status: 'RELEASED' })
+  check('[18a] gỡ QA bồn: thiếu lý do ⇒ 422 MES_REASON, không đổi gì; có lý do ⇒ bồn về "Chờ QA"; kết luận lại được', uq0.s === 422 && code(uq0) === 'MES_REASON' && uq1.s === 200
+    && lotAt(lotsU, TR1.id)?.qa_status === 'HOLD' && uq2.s === 200, `${uq0.s} ${code(uq0)} / ${uq1.s} ${msg(uq1)} / ${lotAt(lotsU, TR1.id)?.qa_status} / ${uq2.s}`)
   const m1 = await move(TR2, DE1, 300.001)
   check('[8c] bồn chưa QA đạt vẫn bị giữ dù bồn kia của mẻ đã đạt', m1.s === 409 && code(m1) === 'MES_QA_STEP', `${m1.s} ${code(m1)}`)
   const m2 = await move(TR1, AS1, 300)
   check('[8d] bỏ chặng (Trộn → Asep) ⇒ chặn', m2.s === 409 && code(m2) === 'MES_OFF_ROUTE', `${m2.s} ${msg(m2)}`)
   const tg = await api(`/wms/production/tanks/${TR1.id}/targets`)
   const tgOn = (tg.j?.data?.targets ?? []).filter(t => t.on_route).map(t => t.code).sort()
-  check('[8e] form Chuyển bồn: chỉ bồn Đệm là "đúng chặng kế"', tg.s === 200 && tgOn.join() === 'QA65-DE1,QA65-DE2,QA65-TX' && (tg.j?.data?.source?.steps ?? []).join() === 'Trộn Base', `${tgOn.join()} · ${JSON.stringify(tg.j?.data?.source?.steps)}`)
+  check('[8e] form Chuyển bồn: chỉ bồn Đệm là "đúng chặng kế"', tg.s === 200 && tgOn.join() === 'QA65-DE1,QA65-DE2,QA65-RSV,QA65-TX' && (tg.j?.data?.source?.steps ?? []).join() === 'Trộn Base', `${tgOn.join()} · ${JSON.stringify(tg.j?.data?.source?.steps)}`)
   const m3 = await move(TR1, DE1, 300)
   await api(`/wms/production/tanks/${TR2.id}/qa`, 'POST', { qa_status: 'RELEASED' })
   const m4 = await move(TR2, DE1, 300.001)
@@ -436,6 +443,19 @@ try {
   const m6 = await move(DE1, AS1, 600.001, { machine_code: 'uht-01' })
   const mvU = await restAll('tank_movement', `select=kind,machine_code,off_route&batch_id=eq.${B.id}&tank_id=eq.${AS1.id}`)
   check('[8i] khai máy ⇒ chuyển được, sổ bồn ghi máy', m6.s === 200 && mvU[0]?.machine_code === 'UHT-01' && mvU[0]?.off_route === false, `${m6.s} ${msg(m6)} ${JSON.stringify(mvU[0])}`)
+  // [18b] 2/12 HUỶ LẦN CHUYỂN CUỐI: dịch về lại bồn trước, dòng chuyển rời sổ bồn sang sổ huỷ; làm lại được như lần đầu
+  const ut0 = await api(`/wms/production/tanks/${AS1.id}/transfer-undo`, 'POST', { reason: '' })
+  const ut1 = await api(`/wms/production/tanks/${AS1.id}/transfer-undo`, 'POST', { reason: 'QA-SUITE chuyển nhầm bồn' })
+  const deU = await restAll('tank_lot', `select=qty_remaining,node_id,qa_status&tank_id=eq.${DE1.id}&status=eq.ACTIVE`)
+  const asU = await restAll('tank_lot', `select=id&tank_id=eq.${AS1.id}`)
+  const mvA = await restAll('tank_movement', `select=id&batch_id=eq.${B.id}&or=(tank_id.eq.${AS1.id},ref_tank_id.eq.${AS1.id})`)
+  const vdU = await restAll('tank_fill_void', `select=qty,kind,tank_id,from_tank_id&batch_id=eq.${B.id}&kind=eq.TRANSFER`)
+  check('[18b] huỷ chuyển Đệm → Asep 1: thiếu lý do ⇒ từ chối; có lý do ⇒ bồn đệm nhận lại đủ (chặng + QA của lô cũ), Asep 1 không còn lô, sổ bồn hết dòng chuyển, sổ huỷ giữ 1 dòng',
+    ut0.s >= 400 && ut0.s < 500 && ut1.s === 200 && deU.length === 1 && num(deU[0].qty_remaining) === 600.001 && deU[0].node_id === 'db' && deU[0].qa_status === 'RELEASED'
+    && asU.length === 0 && mvA.length === 0 && vdU.length === 1 && num(vdU[0].qty) === 600.001 && vdU[0].tank_id === AS1.id && vdU[0].from_tank_id === DE1.id,
+    `${ut0.s} / ${ut1.s} ${msg(ut1)} · đệm ${JSON.stringify(deU)} · asep ${asU.length} · sổ ${mvA.length} · huỷ ${JSON.stringify(vdU)}`)
+  const m6b = await move(DE1, AS1, 600.001, { machine_code: 'UHT-01' })
+  check('[18b2] huỷ chuyển xong chuyển lại được như lần đầu', m6b.s === 200, `${m6b.s} ${msg(m6b)}`)
   await api(`/wms/production/tanks/${TR3.id}/qa`, 'POST', { qa_status: 'RELEASED' })
   const m7 = await move(TR3, DE1, 200)
   check('[8j] dịch đổ nhầm bồn đệm của Base đang trống ⇒ được (đúng loại chặng kế); đổ sang Asep 1 (ghim cho Base) ⇒ chặn', m7.s === 200, `${m7.s} ${msg(m7)}`)
@@ -462,9 +482,14 @@ try {
   let nf = ''
   try { await restRpc('mes_tank_take', { p: { tank_id: AS1.id, qty: 10, kind: 'DRAW' } }) } catch (e) { nf = String(e.message) }
   check('[10b] hàm rút chặn bồn chưa ở chặng cuối (Asep 1 → còn phải qua bồn hoà chung)', /MESERR:NOT_FINAL/.test(nf), nf.slice(0, 140))
+  // [18c] cửa "Xác nhận rót" ở mẻ / bồn dùng CÙNG luật với Sổ đóng gói: bồn chưa ở chặng cuối ⇒ chặn
+  const dr0 = await api(`/wms/production/tanks/${AS1.id}/draw`, 'POST', { qty: 10 })
+  check('[18c] xác nhận rót ở bồn chưa tới chặng cuối ⇒ 409 MES_NOT_FINAL (cùng luật với Sổ đóng gói)', dr0.s === 409 && code(dr0) === 'MES_NOT_FINAL', `${dr0.s} ${code(dr0)}`)
 
   // ── [9] HOÀ CHUNG ──
   const h1 = await move(AS1, ASM, 600.001)
+  const ut2 = await api(`/wms/production/tanks/${AS1.id}/transfer-undo`, 'POST', { reason: 'QA-SUITE sau khi đã chuyển tiếp' })
+  check('[18b3] dịch đã chuyển tiếp sang chặng sau ⇒ không huỷ lần chuyển trước được (409 MES_NOT_LAST) — chỉ gỡ bước cuối', ut2.s === 409 && code(ut2) === 'MES_NOT_LAST', `${ut2.s} ${code(ut2)}`)
   const take1 = await restRpc('mes_tank_take', { p: { tank_id: ASM.id, qty: 10, kind: 'DRAW' } })
   check('[9a] bồn hoà chung mới có Base mà rút ⇒ CẢNH BÁO, vẫn rút (user chọn 29/11)', h1.s === 200 && (take1?.warnings ?? []).some(w => /mới có Base, chưa có Dịch/.test(w)) && num(take1?.content) === 590.001,
     `${h1.s} ${msg(h1)} ${JSON.stringify(take1?.warnings)}`)
@@ -487,6 +512,24 @@ try {
   let rj = ''
   try { await restRpc('mes_tank_take', { p: { tank_id: ASM.id, qty: 1, kind: 'DRAW' } }) } catch (e) { rj = String(e.message) }
   check('[9f] QA loại ở bồn hoà chung ⇒ không rút cho máy rót', qa2.s === 200 && /MESERR:QA_REJECTED/.test(rj), `${qa2.s} ${rj.slice(0, 100)}`)
+
+  // ── [18] XÁC NHẬN RÓT · RÓT XONG · tình trạng "Xong" (2/12) ──
+  const dw0 = await api(`/wms/production/tanks/${X1.id}/draw`, 'POST', { qty: 0 })
+  const dw1 = await api(`/wms/production/tanks/${X1.id}/draw`, 'POST', { qty: 20, machine_code: 'rot-01' })
+  const x1a = await restAll('tank_lot', `select=qty_remaining&tank_id=eq.${X1.id}&status=eq.ACTIVE`)
+  const x1m = await restAll('tank_movement', `select=qty,packing_run_id,machine_code&tank_id=eq.${X1.id}&kind=eq.DRAW`)
+  check('[18d] xác nhận rót ở bồn (không cần trang Sổ đóng gói): lượng 0 mà không "Rót xong" ⇒ 422; rót 20 ⇒ bồn còn 80, sổ bồn ghi dòng rút kèm máy',
+    dw0.s === 422 && dw1.s === 200 && num(x1a[0]?.qty_remaining) === 80 && x1m.length === 1 && num(x1m[0].qty) === -20 && x1m[0].packing_run_id == null && x1m[0].machine_code === 'ROT-01',
+    `${dw0.s} ${code(dw0)} / ${dw1.s} ${msg(dw1)} · còn ${x1a[0]?.qty_remaining} · ${JSON.stringify(x1m)}`)
+  const dw2 = await api(`/wms/production/tanks/${DE2.id}/draw`, 'POST', { qty: 0, finish: true, reason: 'QA-SUITE' })
+  const de2a = await restAll('tank_lot', `select=id&tank_id=eq.${DE2.id}&status=eq.ACTIVE`)
+  const de2m = await restAll('tank_movement', `select=qty,reason&tank_id=eq.${DE2.id}&kind=eq.DISCARD`)
+  check('[18e] Rót xong: phần còn lại trong bồn ghi xả bỏ (kèm chữ "Rót xong"), bồn về trống', dw2.s === 200 && de2a.length === 0 && de2m.length === 1 && num(de2m[0].qty) === -100 && /^Rót xong/.test(de2m[0].reason ?? ''),
+    `${dw2.s} ${msg(dw2)} · lô ${de2a.length} · ${JSON.stringify(de2m)}`)
+  const stg = (empty) => restRpc('mes_batch_stage', { p_status: 'OPEN', p_qa: 'RELEASED', p_lead: null, p_qa_ok: null, p_filled: true, p_consumed: true, p_gate: true, p_log_pending: false, p_no_norm: false, p_empty: empty })
+  const stgP = await restRpc('mes_batch_stage', { p_status: 'OPEN', p_qa: 'RELEASED', p_lead: null, p_qa_ok: null, p_filled: true, p_consumed: true, p_gate: true, p_log_pending: true, p_no_norm: false, p_empty: true })
+  const [stD, stR] = [await stg(true), await stg(false)]
+  check('[18f] tình trạng mẻ: QA đạt + phiếu đóng + dịch ở mọi bồn về 0 ⇒ "done"; còn dịch ⇒ "released"; phiếu chưa đóng ⇒ vẫn "closing"', stD === 'done' && stR === 'released' && stgP === 'closing', `${stD} / ${stR} / ${stgP}`)
 
   // ── [11] TRUY XUẤT ──
   const gen = await api(`/wms/production/genealogy?kind=BATCH&value=${encodeURIComponent('ZQ50001QA65-TR3-D')}`)

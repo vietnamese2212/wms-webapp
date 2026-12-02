@@ -139,7 +139,8 @@ export default function ProductionBatches() {
           { label: 'Đang làm', value: nf(sum?.working), tip: BATCH_STAGE.working.tip },
           { label: 'Chờ QA bồn', value: nf(sum?.filled), tip: BATCH_STAGE.filled.tip },
           ...(Number(sum?.closing ?? 0) > 0 ? [{ label: 'Chờ đóng phiếu', value: nf(sum?.closing), accent: true, tip: BATCH_STAGE.closing.tip }] : []),
-          { label: 'QA đạt', value: nf(sum?.released) },
+          { label: 'QA đạt', value: nf(sum?.released), tip: BATCH_STAGE.released.tip },
+          ...(Number(sum?.done ?? 0) > 0 ? [{ label: 'Xong', value: nf(sum?.done), tip: BATCH_STAGE.done.tip }] : []),
           { label: 'QA loại', value: nf(sum?.rejected), danger: Number(sum?.rejected ?? 0) > 0, tip: BATCH_STAGE.rejected.tip },
           ...(totalPages > 1 ? [{ label: 'Trang', value: `${page}/${totalPages}` }] : []),
         ]} />

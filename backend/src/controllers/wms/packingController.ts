@@ -691,7 +691,7 @@ export async function openRun(req: Request, res: Response) {
 // body: { end_at? } — mặc định giờ bấm. CAS trên status: 2 người cùng bấm → 1 ăn.
 export async function closeRun(req: Request, res: Response) {
   const { id } = req.params
-  const { end_at, tank_qty } = req.body as Record<string, unknown>
+  const { end_at, tank_qty, finish } = req.body as Record<string, unknown>
   const { data: run } = await supabase.from('packing_runs').select('*').eq('id', id).maybeSingle()
   if (!run) return fail(res, 'Không tìm thấy trang sổ', 404)
   if (whOutOfScope(req, run.warehouse_id)) return fail(res, 'Kho ngoài phạm vi được gán', 403)
@@ -719,6 +719,7 @@ export async function closeRun(req: Request, res: Response) {
       run_id: id, end_at: endIso, qty_total: a?.qty_sum ?? 0, pallet_count: a?.pallet_count ?? 0,
       closed_by: req.user?.sub ?? null, closed_by_name: req.user?.name ?? null, tank_qty: tankQty,
       qa_gate: tankQty ? await qaGateOfTank(String(run.tank_id)) : 'WARN',
+      finish: finish === true,   // 2/12 RÓT XONG: phần còn lại trong bồn ghi xả bỏ (mes_tank_finish — cùng hàm với cửa ở mẻ / bồn)
       actor_id: resolveActorId(req), actor_name: resolveActorName(req),
     } })
     if (rErr) {

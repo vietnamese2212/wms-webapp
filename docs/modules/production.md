@@ -33,6 +33,45 @@
 - **Form Mã hàng**: Mã hàng · Mô tả · Tên rút gọn đứng đầu (trước các khối cờ). Khối bán thành phẩm dùng lưới nhãn-trái như cả form: 1 KG = ? L * (hiện khi ô Base Unit của form không phải L) → Quy trình bồn * → Mã dịch → "Mã yêu cầu mẻ dịch" (diễn giải vào ⓘ).
 - **Khai mã dịch NGAY lúc tạo mã BTP** (user: "khi tạo k tạo thẳng đc hả"): `DichCodesBox` có chế độ nháp (`drafts` / `onDrafts`) — bấm Lưu thì tạo mã BTP rồi tạo lần lượt các mã dịch nháp qua cửa Sản xuất (mã đầu là mặc định). Mã dịch nào hỏng: mã BTP vẫn lưu, báo rõ mã nào chưa tạo được.
 
+## LÀM MỌI VIỆC TRÊN MẺ · QUAY LẠI MỘT BƯỚC · MẺ "XONG" (2/12 — user chốt; migration `20261202a_mes_work_on_batch`)
+
+User: "Thao tác trên mẻ có thể làm được mọi việc — QA, nạp bồn trộn, chuyển bồn đệm, Asep, xác nhận rót, xả, rót xong" · "Khi xác nhận rót xong hoặc xả thì bồn trống — coi như xong" · "Thao tác ở Bồn cũng làm được … mở detail thì hiện các lựa chọn tiếp theo, hoặc lựa chọn ngược trở lại (hiện tất cả đang dấu trong ⋮)" · "việc tìm thao tác gỡ đang hơi khó". Bốn điểm user chốt: rót xong mà bồn còn dư ⇒ phần dư ghi xả bỏ sau một lần xác nhận · xả bỏ KHÔNG gỡ được · ai làm được bước nào thì gỡ được bước đó (kèm lý do) · rót trên trang mẻ: CẢ HAI — người có quyền Sổ đóng gói mở trang sổ, người có quyền thao tác bồn xác nhận rót thẳng.
+
+**Một bộ thao tác cho hai màn** — `useTankOps` (`components/wms/production/TankOps.tsx`): `actsFor(bồn)` trả ba nhóm việc theo quyền + tình trạng bồn; `node` là các form. Trang mẻ (bảng "Dịch của mẻ" — `BatchLiquid.tsx`) và màn Bồn (⋮ của bồn + khung chi tiết) đều gọi hàm này, không màn nào tự dựng luật.
+
+| Nhóm | Nút | Hiện khi | Quyền |
+|---|---|---|---|
+| Kế tiếp | QA bồn | bồn có lô, chưa "đạt" | `qa_release` |
+| Kế tiếp | Chuyển sang chặng kế | bồn còn dịch, chưa ở chặng cuối | `tank_ops` |
+| Kế tiếp | Xác nhận rót | bồn ở chặng cuối (hoặc mẻ không quy trình), KHÔNG có trang sổ đang mở | `tank_ops` |
+| Kế tiếp | Đang rót — trang sổ máy X | bồn có trang Sổ đóng gói đang mở (không vào được Sổ đóng gói thì nút khoá, chỉ để biết vì sao) | xem được Sổ đóng gói |
+| Kế tiếp | Xả bỏ | bồn còn dịch | `tank_ops` |
+| Quay lại | Gỡ QA bồn | bồn đã có kết luận (đạt / không đạt) | `qa_release` |
+| Quay lại | Huỷ chuyển X → Y | dịch trong bồn tới bằng một lần chuyển | `tank_ops` |
+| Khác | Điều chỉnh mức · Sổ bồn · Sổ đóng gói · (màn Bồn) Nạp từ mẻ · Sửa bồn | — | như cũ |
+
+| Tình huống | Kết quả |
+|---|---|
+| Xác nhận rót 0 mà không chọn "Rót xong" | 422 `MES_QTY` |
+| Xác nhận rót ở bồn chưa tới chặng cuối / bồn có lô QA loại / kho đặt chặn lô chưa QA | Chặn như cửa Sổ đóng gói — hai cửa rút qua CÙNG `mes_tank_take` kind `DRAW` (`MES_NOT_FINAL` · `MES_QA_REJECTED` · `MES_QA_BLOCK`) |
+| Xác nhận rót khi bồn đang có trang Sổ đóng gói mở | 409 `MES_RUN_OPEN` — lượng rót khai lúc đóng trang sổ đó (không rút hai cửa một lúc) |
+| "Rót xong" (ở mẻ / bồn, hoặc ô tick lúc đóng trang sổ) mà bồn còn dư | Phần dư ghi `DISCARD` lý do "Rót xong — phần còn lại trong bồn", bồn về trống (`mes_tank_finish` — một hàm cho cả hai cửa) |
+| Dịch của mẻ ở mọi bồn về 0, QA bồn đạt, phiếu đã đóng | Tình trạng `done` "Xong" (`mes_batch_stage` thêm tham số `p_empty`; phiếu chưa đóng vẫn là "Chờ đóng phiếu") |
+| Gỡ QA bồn không ghi lý do | 422 `MES_REASON`; có lý do ⇒ lô về "Chờ QA", mẻ về "Chờ QA bồn" |
+| Huỷ chuyển — sau lần chuyển chưa có thao tác nào | Dịch về đúng lô cũ ở bồn nguồn (giữ lúc nạp · hạn lưu · chặng · QA); lô ở bồn đích do lần chuyển tạo ra bị xoá; hai dòng chuyển rời sổ bồn sang `tank_fill_void` (`kind = 'TRANSFER'`, kèm bồn nguồn) |
+| Huỷ chuyển — dịch đã chuyển tiếp / rót / xả / điều chỉnh | 409 `MES_NOT_LAST` (chỉ gỡ bước cuối) |
+| Huỷ chuyển — chặng đích cần QA và QA đã kết luận ở đó | 409 `MES_QA_DONE` — gỡ QA bồn trước |
+| Huỷ chuyển — bồn nguồn nay chứa mã khác / hết chỗ | 409 `MES_MIX_MATERIAL` / `MES_OVER_CAPACITY` |
+| Xả bỏ bấm nhầm | Không có lối gỡ (user chốt) — Điều chỉnh mức kèm lý do |
+
+**Trang mẻ.** Mẻ đã nạp có khối "Dịch của mẻ" ngay trên bảng nguyên liệu: dải chặng (đã qua ✓ · đang giữ dịch kèm lít · chưa tới · Rót) + mỗi dòng một bồn đang giữ dịch của mẻ, ba cột nút. Nút "QA bồn" ở đầu trang mở form QA ngay tại chỗ (trước: đẩy sang màn Bồn). Nút **"Quay lại"** (ngoài ⋮ trên máy tính) mở form liệt kê mọi bước gỡ được, bước làm sau cùng ở trên: mở lại phiếu · gỡ QA bồn · huỷ chuyển · huỷ nạp bồn · bỏ duyệt QA · bỏ duyệt · huỷ dòng cấp; bước chưa gỡ được in lý do ("gỡ … trước") thay cho nút.
+
+**Màn Bồn.** Khung chi tiết của bồn bày ba hàng nút có chữ: Việc kế tiếp · Quay lại · Khác (trước: giấu trong ⋮).
+
+**Sổ đóng gói.** Form Giờ kết thúc của trang gắn bồn có ô "Rót xong" (`finish` ⇒ `mes_close_run` gọi `mes_tank_finish`).
+
+Lưới: `backend/tests/unit/mesWorkOnBatch.test.ts` (8 ca) · gói 65 [18a–18f] (gỡ QA · huỷ chuyển + chuyển lại · không huỷ được khi đã chuyển tiếp · rót chưa tới chặng cuối · xác nhận rót · rót xong · tình trạng done). Nghiệm thu tại máy bằng vai Phó phòng QA + QA chế biến (16 phép, 1280 + 390). Chưa có phép DB cho `MES_RUN_OPEN` và `MES_QA_DONE` (test đơn vị khoá chữ trong hàm).
+
 ## KỊCH BẢN THỬ TRÊN KHO CBBV + 4 CHỖ SỬA (1/12 tối — user: "chạy test với dữ liệu và tất cả các tình huống… giữ lại kết quả các giai đoạn")
 
 Chạy bằng vai thật (QA chế biến · Giám sát kho NVL · Trưởng ca · Phó phòng QA) trên đúng cấu hình hai mẻ user đang làm (BTP 4112321412 + dịch 4112321412.1, quy trình "3 Bồn Asep", kho không định mức, chặn theo bước). 60 phép "tình huống → kết quả", đối chiếu số bằng cách tính lại (tồn tem = nhập − Σ cấp · mức bồn = Σ sổ bồn).

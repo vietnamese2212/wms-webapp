@@ -1331,6 +1331,8 @@ function CloseRunSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =
   const [time, setTime] = useState(nowHHMM())
   const [tankQty, setTankQty] = useState('')
   const tankQtyN = tankQty.trim() ? parseVnNumber(tankQty) : null
+  // 2/12 RÓT XONG: phần còn lại trong bồn ghi xả bỏ ⇒ bồn về trống (cùng luật với "Rót xong" ở trang mẻ / màn Bồn)
+  const [finish, setFinish] = useState(false)
 
   function save() {
     const endIso = hhmmToIso(date, time)
@@ -1341,7 +1343,7 @@ function CloseRunSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =
     }
     if (run.tank_id && !tankQty.trim()) { onError(`Nhập lượng đã rút từ bồn ${run.tank?.code ?? ''} — không rút thì nhập 0`); return }
     if (run.tank_id && (tankQtyN == null || tankQtyN < 0)) { onError('Lượng rút từ bồn phải là số không âm'); return }
-    closeMut.mutate({ id: run.id, end_at: endIso, tank_qty: run.tank_id ? tankQtyN : null }, {
+    closeMut.mutate({ id: run.id, end_at: endIso, tank_qty: run.tank_id ? tankQtyN : null, finish: !!run.tank_id && finish }, {
       onSuccess: (r) => {
         // cảnh báo lúc rút (lô chưa QA thả · quá hạn lưu bồn) — đã ghi vào sổ bồn, báo lại cho người đóng trang
         if (r.tank_warnings?.length) toast({ title: 'Đã đóng trang — lưu ý về bồn', description: r.tank_warnings.join(' · ') })
@@ -1383,6 +1385,10 @@ function CloseRunSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =
           <div>
             <p className="text-xs font-medium text-slate-700 mb-1">Lượng bán thành phẩm đã rút từ bồn{run.tank ? ` ${run.tank.code} (${run.tank.unit})` : ''} <span className="text-red-500">*</span></p>
             <Input value={tankQty} onChange={e => setTankQty(e.target.value)} inputMode="decimal" placeholder="VD 4.500" className="h-9 text-sm tabular-nums" />
+            <label htmlFor="run-finish" className="mt-1.5 flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" data-testid="run-finish">
+              <input id="run-finish" type="checkbox" checked={finish} onChange={e => setFinish(e.target.checked)} className="h-4 w-4 accent-green-600" />
+              <span><span className="font-semibold">Rót xong</span> — phần còn lại trong bồn ghi xả bỏ, bồn về trống</span>
+            </label>
             <p className="text-[10px] text-slate-400 mt-0.5">Bồn chứa nhiều mẻ thì lượng rút chia cho các mẻ theo tỷ lệ còn lại; không rút thì nhập 0 (khi đó truy xuất lô của trang không nối được về mẻ)</p>
           </div>
         )}

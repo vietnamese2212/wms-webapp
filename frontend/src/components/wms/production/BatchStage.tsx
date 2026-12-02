@@ -3,13 +3,13 @@
 // một luật cho dòng · ô tổng · lọc · trang mẻ; ở đây CHỈ vẽ: nhãn + màu nhãn · màu chữ của dòng / mã lô · chấm tab "Đang làm".
 // Thứ tự = thứ tự công việc: chờ duyệt → chờ QA duyệt → đang làm → chờ QA bồn (đã nạp — xong phần sản xuất) → chờ đóng phiếu → QA đạt / QA loại.
 // 26/11 (user chốt): phiếu theo dõi MỞ trước khi cấp NVL (giờ bắt đầu), ĐÓNG sau QA bồn ⇒ QA bồn đạt mà phiếu chưa đóng = "Chờ đóng phiếu".
-import { ShieldX, ShieldCheck, ShieldQuestion, UserCheck, FileText, FileCheck, Printer, ArrowDownToLine, Container, FlaskConical, Ban, CircleDashed, type LucideIcon } from 'lucide-react'
+import { CheckCircle2, ShieldX, ShieldCheck, ShieldQuestion, UserCheck, FileText, FileCheck, Printer, ArrowDownToLine, Container, FlaskConical, Ban, CircleDashed, type LucideIcon } from 'lucide-react'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { StatusBadge, type BadgeTone } from '@/components/shared/StatusBadge'
 import { rowText, statusText, type RowStatusKey } from '@/lib/rowStatus'
 
-export type BatchStage = 'new' | 'wait_lead' | 'wait_qa' | 'working' | 'filled' | 'closing' | 'released' | 'rejected' | 'cancelled'
-export const BATCH_STAGES: BatchStage[] = ['new', 'wait_lead', 'wait_qa', 'working', 'filled', 'closing', 'released', 'rejected', 'cancelled']
+export type BatchStage = 'new' | 'wait_lead' | 'wait_qa' | 'working' | 'filled' | 'closing' | 'released' | 'done' | 'rejected' | 'cancelled'
+export const BATCH_STAGES: BatchStage[] = ['new', 'wait_lead', 'wait_qa', 'working', 'filled', 'closing', 'released', 'done', 'rejected', 'cancelled']
 export const BATCH_STAGE: Record<BatchStage, { label: string; tone: BadgeTone; row: RowStatusKey; dot: string; tip: string }> = {
   new:       { label: 'Mới mở',       tone: 'slate',  row: 'pending',    dot: 'bg-slate-400',  tip: 'Chưa cấp nguyên liệu' },
   wait_lead: { label: 'Chờ duyệt',    tone: 'slate',  row: 'pending',    dot: 'bg-slate-400',  tip: 'Chờ trưởng ca duyệt phiếu (duyệt 1)' },
@@ -17,7 +17,9 @@ export const BATCH_STAGE: Record<BatchStage, { label: string; tone: BadgeTone; r
   working:   { label: 'Đang làm',     tone: 'amber',  row: 'inProgress', dot: 'bg-amber-500',  tip: 'Đang làm: mở phiếu → cấp nguyên liệu → in tem pallet → check trước khi đổ bồn → nạp BTP vào bồn (cột Tình trạng ghi bước đang tới)' },
   filled:    { label: 'Chờ QA bồn',   tone: 'blue',   row: 'full',       dot: 'bg-blue-500',   tip: 'Đã nạp BTP vào bồn (xong phần sản xuất) — chờ QA kết luận ở bồn' },
   closing:   { label: 'Chờ đóng phiếu', tone: 'pink', row: 'scanDone',   dot: 'bg-pink-500',   tip: 'QA bồn đạt — chờ đóng phiếu theo dõi (ghi đủ ô bắt buộc, QA đóng phiếu) để xong mẻ' },
-  released:  { label: 'QA đạt',       tone: 'green',  row: 'assigned',   dot: 'bg-green-500',  tip: 'Đã nạp bồn, QA bồn đạt, phiếu đã đóng — mẻ xong' },
+  released:  { label: 'QA đạt',       tone: 'green',  row: 'assigned',   dot: 'bg-green-500',  tip: 'QA bồn đạt, phiếu đã đóng — dịch còn trong bồn: chuyển sang chặng kế / rót tiếp' },
+  // 2/12 (user: "khi xác nhận rót xong hoặc xả thì bồn trống — coi như xong"): dịch của mẻ ở mọi bồn đã về 0
+  done:      { label: 'Xong',         tone: 'sky',    row: 'completed',  dot: 'bg-sky-500',    tip: 'Dịch của mẻ đã ra khỏi bồn hết (rót xong / xả bỏ), phiếu đã đóng — mẻ xong' },
   rejected:  { label: 'QA loại',      tone: 'red',    row: 'paused',     dot: 'bg-red-500',    tip: 'QA bồn không đạt — bồn chặn đóng gói tới khi xả bỏ' },
   cancelled: { label: 'Đã huỷ',       tone: 'slate',  row: 'cancelled',  dot: 'bg-slate-300',  tip: 'Mẻ đã huỷ' },
 }
@@ -56,6 +58,7 @@ export const STAGE_CHIP: Record<BatchStage, string> = {
   filled:    'border-blue-300 bg-blue-50 text-blue-800',
   closing:   'border-pink-300 bg-pink-50 text-pink-800',
   released:  'border-green-300 bg-green-50 text-green-800',
+  done:      'border-sky-300 bg-sky-50 text-sky-800',
   rejected:  'border-red-300 bg-red-50 text-red-800',
   cancelled: 'border-slate-200 bg-slate-50 text-slate-400',
 }
@@ -101,6 +104,7 @@ const STAGE_SYMBOL: Record<BatchStage, { icon: SymbolIcon; cls: string }> = {
   filled:    { icon: FlaskConical,   cls: 'text-blue-600' },
   closing:   { icon: FileCheck,      cls: 'text-pink-600' },
   released:  { icon: ShieldCheck,    cls: 'text-green-600' },
+  done:      { icon: CheckCircle2, cls: 'text-sky-600' },
   rejected:  { icon: ShieldX,        cls: 'text-red-600' },
   cancelled: { icon: Ban,            cls: 'text-slate-400' },
 }
@@ -125,7 +129,7 @@ export function StageLegend() {
   const items: { stage: BatchStage; step?: BatchStep }[] = [
     { stage: 'wait_lead' }, { stage: 'wait_qa' },
     { stage: 'working', step: 'log' }, { stage: 'working', step: 'rm' }, { stage: 'working', step: 'label' }, { stage: 'working', step: 'pour' }, { stage: 'working', step: 'fill' },
-    { stage: 'filled' }, { stage: 'closing' }, { stage: 'released' }, { stage: 'rejected' }, { stage: 'cancelled' }, { stage: 'new' },
+    { stage: 'filled' }, { stage: 'closing' }, { stage: 'released' }, { stage: 'done' }, { stage: 'rejected' }, { stage: 'cancelled' }, { stage: 'new' },
   ]
   return (
     <div className="space-y-1 text-xs" data-testid="stage-legend">

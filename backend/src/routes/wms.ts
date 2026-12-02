@@ -496,6 +496,8 @@ router.post('/production/tanks/:id/fill',          P('tank_ops'),   validate({ b
 router.post('/production/tanks/:id/adjust',        P('tank_ops'),   validate({ body: production.zTankAdjust }), production.adjustTank)
 router.post('/production/tanks/:id/transfer',      P('tank_ops'),   validate({ body: production.zTankTransfer }), production.transferTank)
 router.post('/production/tanks/:id/discard',       P('tank_ops'),   validate({ body: production.zTankDiscard }), production.discardTank)
+router.post('/production/tanks/:id/draw',          P('tank_ops'),   validate({ body: production.zTankDraw }), production.drawTank)
+router.post('/production/tanks/:id/transfer-undo', P('tank_ops'),   validate({ body: production.zTankTransferUndo }), production.undoTransferTank)
 // 29/11 LOẠI BỒN · QUY TRÌNH BỒN · mã BTP ⇄ quy trình + mã dịch (ghi = quyền Cài đặt MES)
 router.get('/production/tanks/:id/targets',        P('view'),       production.tankTargets)
 router.get('/production/tank-types',               P('view'),       prodRoute.listTankTypes)

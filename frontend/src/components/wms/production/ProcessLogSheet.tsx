@@ -238,7 +238,7 @@ export function ProcessLogSheet({ open, onClose, batch, def, canWrite, canConfir
   const g = batch.gate
   const missHere = (g?.missing ?? []).filter(m => m.form === form)
   const closeWhy = !g?.flow_gate ? ''
-    : !['closing', 'released', 'rejected'].includes(g?.stage ?? '') ? 'Đóng phiếu sau khi QA kết luận ở bồn — trong lúc làm vẫn ghi phiếu bình thường'
+    : !['closing', 'released', 'done', 'rejected'].includes(g?.stage ?? '') ? 'Đóng phiếu sau khi QA kết luận ở bồn — trong lúc làm vẫn ghi phiếu bình thường'
     : missHere.length ? `Còn ${missHere.length} ô bắt buộc chưa ghi: ${missHere.slice(0, 5).map(m => m.label).join(', ')}` : ''
 
   // giá trị đã ghi mà cấu trúc hiện tại không còn ô — vẫn nằm trong phiếu, hiện để QA thấy

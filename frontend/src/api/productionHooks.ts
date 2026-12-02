@@ -87,7 +87,7 @@ export interface BatchRow {
   parent_code?: string | null; liters_per_kg?: number | null
 }
 /** ô tổng của danh sách mẻ: số mẻ theo từng tình trạng (trong bộ lọc ngày / kho / tìm) + total theo cả lọc tình trạng */
-export interface BatchSummary { total: number; new: number; wait_lead: number; wait_qa: number; working: number; filled: number; closing?: number; released: number; rejected: number; cancelled: number }
+export interface BatchSummary { total: number; new: number; wait_lead: number; wait_qa: number; working: number; filled: number; closing?: number; released: number; done?: number; rejected: number; cancelled: number }
 export interface BatchListParams { warehouse_id?: string; stage?: string; date_from?: string; date_to?: string; search?: string; page?: number; pageSize?: number }
 
 export interface ConsumptionRow {
@@ -181,7 +181,7 @@ export interface BatchDetail {
   /** sơ đồ quy trình của mẻ (ô + mũi tên) — form "Bồn của mẻ" gắn bồn ngay trên sơ đồ */
   route_view?: import('@/utils/batchTankPlan').PlanView | null
   /** các lần HUỶ NẠP BỒN của mẻ (dòng nạp đã gỡ khỏi sổ bồn) */
-  fill_voids?: { id: string; qty: number; filled_at: string; filled_by_name: string | null; reason: string; voided_by_name: string | null; created_at: string; tank: { code: string } | null }[]
+  fill_voids?: { id: string; kind?: 'FILL' | 'TRANSFER'; from_tank?: { code: string } | null; qty: number; filled_at: string; filled_by_name: string | null; reason: string; voided_by_name: string | null; created_at: string; tank: { code: string } | null }[]
   /** 25/11 — huỷ mẻ: lý do · lúc · người (mẻ hỏng đã cấp NVL) */
   cancel_reason?: string | null; cancelled_at?: string | null; cancelled_by_name?: string | null
   cycle: string | null; prod_period?: string | null; board: BoardRow[]; process_logs: ProcessLog[]
@@ -910,6 +910,12 @@ export function useSetStageTanks() {
 }
 export const useLinkDichParent = () => useProdMutation(({ id, parent_batch_id }: { id: string; parent_batch_id: string | null }) =>
   post<{ id: string; parent_batch_id: string | null; parent_code: string | null }>(`/wms/production/batches/${id}/dich-parent`, { parent_batch_id }))
+/** XÁC NHẬN RÓT ở mẻ / bồn (2/12): qty = lượng đã rót; finish = Rót xong ⇒ phần còn lại ghi xả bỏ, bồn về trống */
+export const useTankDraw = () => useProdMutation(({ tankId, ...b }: { tankId: string; qty: number; finish?: boolean; machine_code?: string; reason?: string }) =>
+  post<{ drawn: number; warnings: string[]; content: number }>(`/wms/production/tanks/${tankId}/draw`, b))
+/** HUỶ LẦN CHUYỂN CUỐI vào một bồn — dịch về lại bồn trước (bắt buộc lý do) */
+export const useTankTransferUndo = () => useProdMutation(({ tankId, reason }: { tankId: string; reason: string }) =>
+  post<{ from_code: string; to_code: string; qty: number; batch_codes: string }>(`/wms/production/tanks/${tankId}/transfer-undo`, { reason }))
 export const useTankDiscard = () => useProdMutation(({ tankId, qty, reason }: { tankId: string; qty: number; reason: string }) => post(`/wms/production/tanks/${tankId}/discard`, { qty, reason }))
 
 export const BATCH_STATUS_VI: Record<BatchStatus, string> = { OPEN: 'Đang mở', CANCELLED: 'Đã huỷ' }

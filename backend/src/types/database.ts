@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-01T15:06:03.961Z · 136 bảng/view · 314 hàm · 0 enum
+// Sinh lúc 2026-12-02T04:08:05.040Z · 136 bảng/view · 317 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -6654,6 +6654,8 @@ export type Database = {
           voided_by_name: string | null
           created_at: string
           updated_at: string
+          kind: string
+          from_tank_id: string | null
         }
         Insert: {
           id: string
@@ -6667,6 +6669,8 @@ export type Database = {
           voided_by_name?: string | null
           created_at?: string
           updated_at?: string
+          kind?: string
+          from_tank_id?: string | null
         }
         Update: {
           id?: string
@@ -6680,6 +6684,8 @@ export type Database = {
           voided_by_name?: string | null
           created_at?: string
           updated_at?: string
+          kind?: string
+          from_tank_id?: string | null
         }
         Relationships: []
       }
@@ -8043,7 +8049,7 @@ export type Database = {
         Returns: Json
       }
       mes_batch_stage: {
-        Args: { p_status: string | null; p_qa: string | null; p_lead: string | null; p_qa_ok: string | null; p_filled: boolean | null; p_consumed: boolean | null; p_gate: boolean | null; p_log_pending: boolean | null; p_no_norm?: boolean | null }
+        Args: { p_status: string | null; p_qa: string | null; p_lead: string | null; p_qa_ok: string | null; p_filled: boolean | null; p_consumed: boolean | null; p_gate: boolean | null; p_log_pending: boolean | null; p_no_norm?: boolean | null; p_empty?: boolean | null }
         Returns: string
       }
       mes_batch_stage_missing: {
@@ -8290,7 +8296,15 @@ export type Database = {
         Args: { p: Json | null }
         Returns: Json
       }
+      mes_tank_draw: {
+        Args: { p: Json | null }
+        Returns: Json
+      }
       mes_tank_fill: {
+        Args: { p: Json | null }
+        Returns: Json
+      }
+      mes_tank_finish: {
         Args: { p: Json | null }
         Returns: Json
       }
@@ -8319,6 +8333,10 @@ export type Database = {
         Returns: Json
       }
       mes_tank_transfer: {
+        Args: { p: Json | null }
+        Returns: Json
+      }
+      mes_tank_transfer_undo: {
         Args: { p: Json | null }
         Returns: Json
       }
@@ -8611,7 +8629,7 @@ export type Database = {
         Returns: boolean
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {

@@ -1,6 +1,6 @@
 // CAMERA XE NÂNG (thử nghiệm 2/12): luật suy đoán lấy / đặt pallet + gán vị trí — hàm thuần ở frontend/src/utils/forkliftCam.ts
 import { describe, it, expect } from 'vitest'
-import { camStep, newCamState, camKindOf, CAM_DEFAULTS, type CamState } from '../../../frontend/src/utils/forkliftCam'
+import { camStep, camFlush, newCamState, camKindOf, CAM_DEFAULTS, type CamState } from '../../../frontend/src/utils/forkliftCam'
 
 const P = '201126_510000093_81_G_31_B', Q = '201126_510000093_81_G_32_B', LOC = 'A-30-01'
 /** phát một chuỗi khung: [giây, các mã thấy] — khung trống cũng phải nạp (mất dấu tính theo thời gian) */
@@ -26,6 +26,13 @@ describe('forkliftCam — suy đoán từ camera gắn xe nâng', () => {
     const b = newCamState()
     play(b, [...span(0, 1, [LOC]), ...span(1.5, 3, [P]), ...span(3.5, 40, []), ...span(40.5, 42, [P]), ...span(42.5, 70, [])])
     expect(types(b)).toEqual(['PICK:' + P, 'DROP:' + P, 'NO_LOC:' + P]); expect(b.placements[0].loc).toBeNull()
+  })
+  it('dừng quay khi pallet vừa đặt còn đang chờ nhãn vị trí ⇒ chốt là "không thấy nhãn vị trí", lượt đặt không mất', () => {
+    const s = newCamState()
+    play(s, [...span(2, 2.5, [P]), ...span(3, 29.5, []), ...span(30, 37.5, [P]), ...span(38, 49, [])])
+    expect(s.placements).toEqual([])
+    expect(camFlush(s, 49000).map(e => e.type)).toEqual(['NO_LOC'])
+    expect(s.placements).toEqual([{ pallet: P, loc: null, at: 30000, pickedAt: 2500 }]); expect(camFlush(s, 50000)).toEqual([])
   })
   it('vừa đặt xong, xe lùi ra làm mất dấu pallet ⇒ KHÔNG tính là lấy lại', () => {
     const s = newCamState()

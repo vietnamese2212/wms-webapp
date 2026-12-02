@@ -6,7 +6,7 @@ import { Copy, Film, Play, Trash2, Volume2, VolumeX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { unlockAudio, playBeep } from '@/utils/audio'
 import { createScanEngine, drawBoxes, type Box, type ScanEngine } from '@/utils/scanEngine'
-import { camStep, camKindOf, newCamState, CAM_DEFAULTS, CAM_EVENT_LABEL, type CamConfig, type CamEvent, type CamState } from '@/utils/forkliftCam'
+import { camStep, camFlush, camKindOf, newCamState, CAM_DEFAULTS, CAM_EVENT_LABEL, type CamConfig, type CamEvent, type CamState } from '@/utils/forkliftCam'
 
 const edge = (p: { x: number; y: number }[]) => (p.length < 2 ? 0 : Math.round(Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y)))
 const EVENT_TONE: Record<CamEvent['type'], string> = {
@@ -79,6 +79,10 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
     } catch { setError(kind === 'cam' ? 'Không mở được camera. Kiểm tra quyền truy cập camera.' : 'Không phát được clip này.') }
   }
   function stop(clear: boolean) {
+    if (!stoppedRef.current && srcRef.current) {   // đang quay mà dừng: chốt lượt đặt còn chờ nhãn vị trí
+      const v = videoRef.current
+      react(camFlush(stateRef.current, srcRef.current === 'clip' && v ? Math.round(v.currentTime * 1000) : Date.now()))
+    }
     stoppedRef.current = true
     streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null
     const video = videoRef.current

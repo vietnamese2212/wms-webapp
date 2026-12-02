@@ -75,6 +75,15 @@ export function camStep(s: CamState, hits: CamHit[], now: number, cfg: CamConfig
   return out
 }
 
+/** DỪNG quay / hết clip: pallet đã đặt mà đang chờ nhãn vị trí thì chốt luôn là "không thấy nhãn vị trí" (không để lượt đặt biến mất). */
+export function camFlush(s: CamState, now: number): CamEvent[] {
+  if (!s.waitLoc) return []
+  const e: CamEvent = { at: now, type: 'NO_LOC', kind: 'pallet', code: s.waitLoc.pallet }
+  s.placements.push({ pallet: s.waitLoc.pallet, loc: null, at: s.waitLoc.at, pickedAt: s.waitLoc.pickedAt })
+  s.events.push(e); s.waitLoc = null
+  return [e]
+}
+
 export const CAM_EVENT_LABEL: Record<CamEventType, string> = {
   SEE: 'Thấy', LOST: 'Mất dấu', PICK: 'Lấy pallet (suy đoán)', DROP: 'Đặt pallet xuống', PLACED: 'Ghi nhận vị trí', NO_LOC: 'Đặt xong nhưng không thấy nhãn vị trí',
 }

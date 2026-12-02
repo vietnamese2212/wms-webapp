@@ -14,7 +14,7 @@
 // Phép toán thu phóng: utils/panZoom.ts · xếp bồn: utils/tankMapLayout.ts (có test). Realtime: dữ liệu là danh sách bồn (prod-tanks).
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import type { AxiosError } from 'axios'
-import { Plus, Minus, Maximize2, Map as MapIcon, Expand, Shrink, AlertTriangle, Info, RotateCcw, Save, X, Play, LayoutGrid } from 'lucide-react'
+import { Plus, Minus, Maximize2, Map as MapIcon, Expand, Shrink, AlertTriangle, Info, RotateCcw, Save, X, Play, LayoutGrid, CalendarClock } from 'lucide-react'
 import type { TankRow } from '@/api/productionHooks'
 import { useSaveTankLayout } from '@/api/productionHooks'
 import { SingleSelect } from '@/components/shared/SingleSelect'
@@ -416,7 +416,13 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   }, [fitKey, lv.key, lv.W, lv.H, tanks.length])
 
   const lod = lodOf(view.scale)
-  const all = useMemo(() => tanks.map(t => ({ t, bs: boardBatchesOf(t) })), [tanks])
+  // 2/12 (user: "Bồn là thứ nhìn REALTIME … kế hoạch là kế hoạch, thực tế tới giai đoạn nào mới khớp giai đoạn đó. Có thể thêm nút để bấm vào thì
+  // biết những gì sắp cho vào"): bản vẽ mặc định CHỈ vẽ thứ đang có thật trong bồn — không vẽ mẻ sắp vào (ô mẻ trên bồn, vùng gạch chéo giữ chỗ),
+  // dải lọc chỉ đếm mẻ đang trong bồn. Nút "Sắp vào" bật lớp kế hoạch lên. Nút việc trên bồn (Check trước khi đổ bồn trộn…) không thuộc lớp này.
+  const [showPlan, setShowPlan] = useState(false)
+  const drawn = useMemo(() => (showPlan ? tanks : tanks.map(t => ({ ...t, incoming: [], reserved: 0 }))), [tanks, showPlan])
+  const planCount = useMemo(() => tanks.reduce((s, t) => s + t.incoming.length, 0), [tanks])
+  const all = useMemo(() => drawn.map(t => ({ t, bs: boardBatchesOf(t) })), [drawn])
   const counts = useMemo(() => {
     const m = new Map<string, number>()
     for (const { bs } of all) for (const b of bs) { const k = stageKey(b.stage, b.step); m.set(k, (m.get(k) ?? 0) + 1) }
@@ -626,7 +632,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
               )
             })}
           </>}
-          {!totalBatches && <span className="text-[11px] text-slate-400">Chưa có mẻ nào đang tới bồn.</span>}
+          {!totalBatches && <span className="text-[11px] text-slate-400">{showPlan ? 'Chưa có mẻ nào đang tới bồn.' : 'Các bồn đang trống.'}</span>}
         </div>
         {/* cảnh báo bất thường (ISA-101: luôn ở chỗ cố định, không che bản vẽ) + trực tiếp */}
         {alarms.length > 0 && (
@@ -641,6 +647,13 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
           <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" /></span>
           <span className="hidden sm:inline">Trực tiếp{updatedAt ? ` · ${formatTimestampTime(new Date(updatedAt).toISOString()).slice(0, 5)}` : ''}</span>
         </span>
+        {planCount > 0 && (
+          <button type="button" onClick={() => setShowPlan(v => !v)} data-testid="map-plan" aria-pressed={showPlan}
+            title={showPlan ? 'Đang hiện cả mẻ SẮP VÀO bồn (kế hoạch) — bấm để chỉ xem thực tế trong bồn' : `Sơ đồ đang chỉ vẽ thực tế trong bồn — bấm để xem thêm ${planCount} mẻ sắp vào (kế hoạch)`}
+            className={`inline-flex h-8 sm:h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold ${showPlan ? 'border-amber-400 bg-amber-100 text-amber-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>
+            <CalendarClock className="h-3.5 w-3.5" />Sắp vào <b className="tabular-nums">{planCount}</b>
+          </button>
+        )}
         {phone && !arrange && !full && (
           <button type="button" onClick={() => setPhoneMap(v => !v)} data-testid="map-mode" aria-pressed={phoneMap} title={phoneMap ? 'Xem dạng thẻ (chữ to, nút việc trên thẻ)' : 'Xem bản vẽ 2D'}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-300 bg-white text-slate-700">{phoneMap ? <LayoutGrid className="h-4 w-4" /> : <MapIcon className="h-4 w-4" />}</button>
@@ -762,7 +775,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.filled.a }} />Chờ QA bồn</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.released.a }} />QA đạt</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.rejected.a }} />QA loại / quá hạn lưu</span>
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm border border-slate-400" style={{ background: 'repeating-linear-gradient(45deg,#94a3b8 0 1.5px,#f1f5f9 1.5px 3px)' }} />Mẻ sắp vào</span>
+              {showPlan && <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm border border-slate-400" style={{ background: 'repeating-linear-gradient(45deg,#94a3b8 0 1.5px,#f1f5f9 1.5px 3px)' }} />Mẻ sắp vào (kế hoạch)</span>}
               <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-sky-500" />Dịch đã chuyển qua</span>
               <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-green-500" />Máy đóng gói đang rút</span>
             </div>

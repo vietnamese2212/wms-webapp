@@ -1617,14 +1617,26 @@ export async function tankTargets(req: Request, res: Response) {
     const { data, error } = await db.rpc('mes_tank_targets', { p_tank: t.id })
     if (error) return mesFail(res, error)
     // 1/12: mẻ đã khai bồn các chặng sau ⇒ form Chuyển chỉ đưa ra bồn ĐÃ CHỌN trên mẻ (hàm mes_tank_transfer chặn lại lần nữa)
-    const { data: srcLots, error: slErr } = await db.from('tank_lot').select('batch_id').eq('tank_id', t.id).eq('status', 'ACTIVE').gt('qty_remaining', 0).limit(200)
+    // 2/12: "đã chọn" tính theo CHẶNG KẾ của từng lô (trước: gộp bồn của MỌI chặng sau ⇒ bồn hoà chung cũng thành "đã chọn" khi dịch còn ở
+    // bồn đệm, form có hai bồn để chọn và không tự điền được — user: "cái này được khai trước đó rồi, tại sao vẫn hỏi"). Cùng luật với mes_tank_transfer.
+    const { data: srcLots, error: slErr } = await db.from('tank_lot').select('batch_id, node_id, batch:production_batch!tank_lot_batch_id_fkey(route_graph)')
+      .eq('tank_id', t.id).eq('status', 'ACTIVE').gt('qty_remaining', 0).limit(200)
     if (slErr) return fail(res, slErr)
-    const bids = [...new Set((srcLots ?? []).map(l => l.batch_id))]
+    const lots = (srcLots ?? []) as unknown as { batch_id: string; node_id: string | null; batch: { route_graph: unknown } | null }[]
+    const bids = [...new Set(lots.map(l => l.batch_id))]
     const plan = new Map<string, Set<string>>()
     if (bids.length) {
-      const { data: st, error: stErr } = await db.from('production_batch_stage_tank').select('batch_id, tank_id').in('batch_id', bids.slice(0, 200)).limit(2000)
+      const { data: st, error: stErr } = await db.from('production_batch_stage_tank').select('batch_id, tank_id, node_id').in('batch_id', bids.slice(0, 200)).limit(2000)
       if (stErr) return fail(res, stErr)
-      for (const r of st ?? []) { const a = plan.get(r.batch_id); if (a) a.add(r.tank_id); else plan.set(r.batch_id, new Set([r.tank_id])) }
+      const rows = st ?? []
+      for (const l of lots) {
+        if (!rows.some(r => r.batch_id === l.batch_id)) continue   // mẻ chưa khai bồn chặng sau: không ràng
+        const g = parseRouteGraph(l.batch?.route_graph)
+        const next = new Set((g?.edges ?? []).filter(e => e.from === l.node_id).map(e => e.to))
+        const ok = new Set(rows.filter(r => r.batch_id === l.batch_id && next.has(r.node_id)).map(r => r.tank_id))
+        const a = plan.get(l.batch_id)
+        if (a) { for (const id of [...a]) if (!ok.has(id)) a.delete(id) } else plan.set(l.batch_id, ok)
+      }
     }
     const out = data as { source: Record<string, unknown>; targets: { id: string }[] }
     return ok(res, { source: { ...out.source, plan_enforced: plan.size > 0 },

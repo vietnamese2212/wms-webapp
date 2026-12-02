@@ -45,6 +45,15 @@ describe('MES — làm mọi việc trên mẻ, quay lại một bước', () =>
     expect(f).toContain("if (open && soleTarget && !toTank) setToTank(soleTarget)")
     expect(f).toContain("(op === 'ADJUST' || op === 'TRANSFER') && tank ? vnNumberInput(tank.content)")
   })
+  it('sơ đồ bồn mặc định chỉ vẽ THỰC TẾ trong bồn; mẻ sắp vào (kế hoạch) bật bằng nút "Sắp vào"', () => {
+    const m = read('frontend/src/components/wms/production/TankMap2D.tsx')
+    expect(m).toContain('const [showPlan, setShowPlan] = useState(false)')
+    expect(m).toContain("tanks.map(t => ({ ...t, incoming: [], reserved: 0 }))")
+    expect(m).toContain('data-testid="map-plan"')
+  })
+  it('form Chuyển bồn: bồn "đã chọn" tính theo CHẶNG KẾ của lô, không gộp bồn của mọi chặng sau', () => {
+    expect(read('backend/src/controllers/wms/productionController.ts')).toContain('next.has(r.node_id)')
+  })
   it('route mới: quyền thao tác bồn + kiểm thân', () => {
     const r = read('backend/src/routes/wms.ts')
     expect(r).toContain("router.post('/production/tanks/:id/draw',          P('tank_ops'),   validate({ body: production.zTankDraw })")

@@ -40,6 +40,11 @@ describe('MES — làm mọi việc trên mẻ, quay lại một bước', () =>
     expect(read('frontend/src/components/wms/production/BatchStage.tsx')).toContain("done:      { label: 'Xong'")
     for (const f of ['mes_batch_gate', 'mes_batch_page', 'mes_cycle_report']) expect(fn(f)).toContain("tl.status = 'ACTIVE' AND tl.qty_remaining > 0)")
   })
+  it('form Chuyển bồn điền sẵn bồn đã khai trên mẻ (khi chỉ còn một bồn hợp lệ) và lượng cả bồn — không bắt chọn lại', () => {
+    const f = read('frontend/src/components/wms/production/TankSheets.tsx')
+    expect(f).toContain("if (open && soleTarget && !toTank) setToTank(soleTarget)")
+    expect(f).toContain("(op === 'ADJUST' || op === 'TRANSFER') && tank ? vnNumberInput(tank.content)")
+  })
   it('route mới: quyền thao tác bồn + kiểm thân', () => {
     const r = read('backend/src/routes/wms.ts')
     expect(r).toContain("router.post('/production/tanks/:id/draw',          P('tank_ops'),   validate({ body: production.zTankDraw })")

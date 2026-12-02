@@ -763,7 +763,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.released.a }} />QA đạt</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.rejected.a }} />QA loại / quá hạn lưu</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm border border-slate-400" style={{ background: 'repeating-linear-gradient(45deg,#94a3b8 0 1.5px,#f1f5f9 1.5px 3px)' }} />Mẻ sắp vào</span>
-              <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-sky-500" />Đang đổ vào bồn</span>
+              <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-sky-500" />Dịch đã chuyển qua</span>
               <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-green-500" />Máy đóng gói đang rút</span>
             </div>
           </div>

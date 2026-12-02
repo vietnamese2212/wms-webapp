@@ -110,7 +110,7 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
   const canOff = can(perms, 'production', 'off_route')
   const fill = useTankFill(); const transfer = useTankTransfer(); const adjust = useTankAdjust(); const discard = useTankDiscard()
-  useEffect(() => { if (open) { setBatchId(presetBatchId ?? ''); setToTank(''); setMachine(''); setOffRoute(false); setQty(op === 'ADJUST' && tank ? vnNumberInput(tank.content) : ''); setReason(''); setErr('') } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setBatchId(presetBatchId ?? ''); setToTank(''); setMachine(''); setOffRoute(false); setQty((op === 'ADJUST' || op === 'TRANSFER') && tank ? vnNumberInput(tank.content) : ''); setReason(''); setErr('') } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   // mẻ nạp được: mẻ chưa huỷ, chưa bị QA loại, CÙNG kho, cùng đơn vị, cùng mã với hàng đang trong bồn (đúng luật BE — khỏi chọn rồi mới bị từ chối)
   const tankMat = tank?.lots[0]?.batch?.material?.material_code ?? null
   const batches = useProductionBatches({ warehouse_id: tank?.warehouse_id, page: 1, pageSize: 200 }, open && op === 'FILL' && !!tank?.warehouse_id)
@@ -131,6 +131,10 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
   const planOn = !!tq.data?.source.plan_enforced
   const okTarget = (t: { on_route: boolean; planned?: boolean }) => t.on_route && (!planOn || !!t.planned)
   const targets = routed && !offRoute ? allTargets.filter(okTarget) : allTargets
+  // 2/12 (user: "cái này được khai trước đó rồi, tại sao vẫn hỏi và điền lại"): bồn chặng kế đã chọn trên mẻ ⇒ chỉ còn MỘT bồn hợp lệ thì điền sẵn;
+  // lượng điền sẵn cả bồn (chuyển một phần thì sửa số). Người dùng chỉ còn bấm Xác nhận (và khai máy nếu đường chuyển có máy).
+  const soleTarget = op === 'TRANSFER' && !offRoute && targets.length === 1 ? targets[0].id : ''
+  useEffect(() => { if (open && soleTarget && !toTank) setToTank(soleTarget) }, [open, soleTarget]) // eslint-disable-line react-hooks/exhaustive-deps
   const qtyN = parseNum(qty)
   const needReason = op === 'ADJUST' || op === 'DISCARD'
   const room = tank ? tank.capacity - tank.content : 0

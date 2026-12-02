@@ -117,7 +117,18 @@ export function camStep(s: CamState, hits: CamHit[], now: number, loaded: boolea
   s.load = { on: loaded, pending: null }
   if (loaded) {
     emit({ at, type: 'LOAD', kind: 'pallet', code: '' })
-    if (s.drop) finishDrop(s, cfg, emit)
+    if (s.drop) {
+      // càng có hàng lại khi lượt hạ còn đang gom nhãn: không thấy tem pallet nào khác ⇒ chưa hề hạ (ảnh chợt nét giữa lúc chở, hoặc hạ xuống
+      // rồi nhấc lên ngay) ⇒ huỷ lượt hạ, không báo "không thấy nhãn" oan. Đo trên clip mẫu: giây 10–12 lúc chở ảnh nét như lúc càng trống.
+      const p = camBest(s.recent, 'pallet', at - cfg.pickLookbackMs, at, cfg.similar, 1000)
+      const cands = p.best ? [p.best] : p.choices, carried = s.drop.carry.pallets
+      if (!cands.length || !carried.length || cands.some(c => carried.includes(c))) {
+        s.carrying = s.drop.carry; s.drop = null
+        emit({ at, type: 'READJUST', kind: 'pallet', code: s.carrying.pallets.join(' | ') || UNKNOWN_PALLET })
+        return out
+      }
+      finishDrop(s, cfg, emit)
+    }
     pick(s, at, cfg, emit)
   } else {
     emit({ at, type: 'UNLOAD', kind: 'pallet', code: '' })

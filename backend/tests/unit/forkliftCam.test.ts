@@ -103,6 +103,17 @@ describe('forkliftCam — các ca còn lại của bảng', () => {
     play(s, [[0, 2, [P], false], [2.5, 10, [], true], [10.5, 12, [P, 'L2'], false], [12.5, 15.5, [Q], false], [16, 25, [], true], [25.5, 27, [Q, 'L3'], false], [27.5, 35, [], false]])
     expect(live(s)).toEqual([P + '>L2', Q + '>L3'])
   })
+  it('đặt P rồi xúc ngay Q khi lượt đặt P còn đang gom nhãn ⇒ chốt P, lấy Q (không huỷ lượt P)', () => {
+    const s = newCamState()
+    play(s, [[0, 2, [P], false], [2.5, 10, [], true], [10.5, 11.5, [P, 'L2'], false], [12, 13, [Q], false], [13.5, 25, [], true], [25.5, 27, [Q, 'L3'], false], [27.5, 35, [], false]])
+    expect(live(s)).toEqual([P + '>L2', Q + '>L3'])
+  })
+  it('clip mẫu trên Preview: ảnh chợt nét 2 s giữa lúc chở (càng báo trống rồi có hàng lại, không thấy tem nào) ⇒ không báo "không thấy nhãn" oan, vẫn một lượt', () => {
+    const s = newCamState()
+    play(s, [[0, 2.5, [P], false], [3, 10.5, [], true], [11, 12.5, [], false], [13, 30.5, [], true], [31, 37.5, [P], false], [38, 49, [], false]])
+    expect(ev(s)).toEqual(['PICK:' + P, 'READJUST:' + P, 'NO_LOC:' + P])
+    expect(s.placements).toEqual([{ pallet: P, loc: null, at: 31000, pickedAt: 3000, fromLoc: null, confirmed: true }])
+  })
   it('lấy mà không đặt ⇒ chưa có lượt nào (quyết định 7: "đã lấy" chỉ tính khi sau đó có đặt)', () => {
     const s = newCamState()
     play(s, [[0, 2, [P], false], [2.5, 20, [], true]])

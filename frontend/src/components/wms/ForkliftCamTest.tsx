@@ -6,6 +6,7 @@ import { Copy, Film, Play, Trash2, Volume2, VolumeX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { unlockAudio, playBeep } from '@/utils/audio'
 import { createScanEngine, drawBoxes, type Box, type ScanEngine } from '@/utils/scanEngine'
+import ForkliftCamSim from '@/components/wms/ForkliftCamSim'
 import { camStep, camFlush, camKindOf, newCamState, CAM_DEFAULTS, CAM_EVENT_LABEL, type CamConfig, type CamEvent, type CamState } from '@/utils/forkliftCam'
 
 const edge = (p: { x: number; y: number }[]) => (p.length < 2 ? 0 : Math.round(Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y)))
@@ -157,6 +158,7 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
             </div>
 
             <div className="flex-1 min-w-0 space-y-3">
+              <ForkliftCamSim placements={s.placements} />
               <div>
                 <div className="flex items-center gap-2 mb-1.5">
                   <p className="text-xs font-semibold text-slate-700">Lượt đặt pallet suy ra ({s.placements.length})</p>

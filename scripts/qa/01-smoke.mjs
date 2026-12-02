@@ -71,4 +71,13 @@ if (gdo?.id) {
   check('Đơn đã biến mất sau xóa', gone.s === 404 || gone.j?.success === false, `http=${gone.s}`)
 }
 
+// 2/12 — MÔ PHỎNG camera xe nâng (luồng nhập): cửa CHỈ ĐỌC, trả 'app sẽ làm gì' cho cặp pallet / vị trí camera thấy
+{
+  const sim = await api('/wms/forklift-cam/simulate-inbound', 'POST', { items: [{ pallet_code: '010126_QASIMKHONGCO_1_A_1_B', location_code: 'QA-KHONG-CO-VI-TRI-NAY' }, { pallet_code: null, location_code: null }] })
+  const it = sim.j?.data?.items ?? []
+  check('Mô phỏng camera: nhãn vị trí lạ ⇒ LOC_UNKNOWN, không đọc được nhãn ⇒ NO_LOC', sim.s === 200 && it[0]?.code === 'LOC_UNKNOWN' && it[1]?.code === 'NO_LOC', `http=${sim.s} codes=${it.map(x => x.code).join(',')}`)
+  const bad = await api('/wms/forklift-cam/simulate-inbound', 'POST', { items: [] })
+  check('Mô phỏng camera: thân rỗng ⇒ 400', bad.s === 400, `http=${bad.s}`)
+}
+
 finish('SMOKE')

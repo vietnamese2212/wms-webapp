@@ -18,6 +18,7 @@ import * as autoFill from '../controllers/wms/autoFillController'
 import * as alerts from '../controllers/wms/alertController'
 import * as cycleCount from '../controllers/wms/cycleCountController'
 import * as forklift from '../controllers/wms/forkliftController'
+import * as forkliftCam from '../controllers/wms/forkliftCamController'
 import * as packing from '../controllers/wms/packingController'
 import * as production from '../controllers/wms/productionController'
 import * as prodRoute from '../controllers/wms/productionRouteController'
@@ -195,6 +196,9 @@ router.post('/inbound-plan/bulk-for-order', requirePerm('tms_plan', 'upload_inbo
 router.patch('/inbound-plan/:id',        requireAnyPerm(['inbound_plan', 'edit'], ['tms_plan', 'upload_inbound'], ['tms_plan', 'edit']), inboundPlan.updatePlanLine)
 router.patch('/inbound-plan/:id/cancel', requireAnyPerm(['tms_plan', 'upload_inbound'], ['tms_plan', 'edit']), inboundPlan.cancelPlanLine)
 router.delete('/inbound-plan/:id',       requireAnyPerm(['tms_plan', 'upload_inbound'], ['tms_plan', 'edit']), inboundPlan.deletePlanLine)
+
+// Mô phỏng camera xe nâng — luồng nhập (2/12): CHỈ ĐỌC, trả 'app sẽ làm gì'. POST vì thân là danh sách cặp pallet / vị trí.
+router.post('/forklift-cam/simulate-inbound',           requirePerm('inbound', 'view'), validate({ body: forkliftCam.zCamSimulate }), forkliftCam.simulateInbound)
 
 // Inbound orders (phiếu nhập kho)
 router.get('/inbound-orders',                           inbound.listOrders)

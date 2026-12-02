@@ -54,6 +54,11 @@ describe('MES — làm mọi việc trên mẻ, quay lại một bước', () =>
   it('form Chuyển bồn: bồn "đã chọn" tính theo CHẶNG KẾ của lô, không gộp bồn của mọi chặng sau', () => {
     expect(read('backend/src/controllers/wms/productionController.ts')).toContain('next.has(r.node_id)')
   })
+  it('sơ đồ bồn: đường ống chỉ vẽ khi bấm / rê vào một bồn, và chỉ của các mẻ đang có dịch trong bồn đó', () => {
+    const m = read('frontend/src/components/wms/production/TankMap2D.tsx')
+    expect(m).toContain('selBatches.size ? links.map(l => ({ ...l, batches: l.batches.filter(x => selBatches.has(x.id)) })).filter(l => l.batches.length > 0) : []')
+    expect(m).not.toMatch(/\{links\.map\(l => \{/)   // không còn chỗ nào vẽ mọi đường
+  })
   it('route mới: quyền thao tác bồn + kiểm thân', () => {
     const r = read('backend/src/routes/wms.ts')
     expect(r).toContain("router.post('/production/tanks/:id/draw',          P('tank_ops'),   validate({ body: production.zTankDraw })")

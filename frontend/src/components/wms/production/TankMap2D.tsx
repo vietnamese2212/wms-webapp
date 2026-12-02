@@ -435,7 +435,16 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   // ĐƯỜNG NỐI GIỮA CÁC BỒN (1/12): mỗi lần chuyển bồn của mẻ CÒN dịch trong bồn; mẻ rút hết ⇒ lô hết ⇒ đường tự mất (dữ liệu realtime của danh sách bồn)
   const links = useMemo(() => tankLinks(tanks), [tanks])
   const codeOf = useMemo(() => new Map(tanks.map(t => [t.id, t.code])), [tanks])
-  const selBatches = useMemo(() => new Set((tanks.find(t => t.id === selectedId)?.lots ?? []).map(l => l.batch_id)), [tanks, selectedId])
+  // 2/12 (user: "đường ống đã đi, chỉ khi click vào bồn hoặc mẻ thì mới show đường đi của mẻ đang có trong bồn … bồn Asep đang chứa mẻ khác không
+  // liên quan thì cũng không kẻ đường"): mặc định KHÔNG vẽ đường nào. Bấm một bồn (hoặc rê chuột lên nó) ⇒ chỉ vẽ đường đi của CÁC MẺ ĐANG CÓ DỊCH
+  // TRONG BỒN ĐÓ; nhãn trên ống chỉ ghi các mẻ đó. Bồn đã bấm giữ đường đi tới khi bấm bồn khác hoặc bấm "Ẩn đường đi" (khung chi tiết đóng lại vẫn còn).
+  const [pathTank, setPathTank] = useState<string | null>(null)
+  const [hoverTank, setHoverTank] = useState<string | null>(null)
+  const focusTank2 = hoverTank ?? pathTank ?? selectedId ?? null
+  const selBatches = useMemo(() => new Set((tanks.find(t => t.id === focusTank2)?.lots ?? []).map(l => l.batch_id)), [tanks, focusTank2])
+  const shownLinks = useMemo(() => (selBatches.size ? links.map(l => ({ ...l, batches: l.batches.filter(x => selBatches.has(x.id)) })).filter(l => l.batches.length > 0) : []), [links, selBatches])
+  const pick = (t: TankRow) => { setPathTank(t.id); onSelect(t) }
+  useEffect(() => { if (pathTank && !tanks.some(t => t.id === pathTank)) setPathTank(null) }, [tanks, pathTank])
 
   const focusTank = useCallback((id: string) => {
     const tile = listRef.current?.querySelector(`[data-tile="${CSS.escape(id)}"]`)
@@ -672,7 +681,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
               <div className="grid grid-cols-2 items-start gap-1.5">
                 {gp.items.map(({ t, bs }) => (
                   <TankTile key={t.id} t={t} selected={selectedId === t.id} filter={active} flash={flash === t.id} outs={outsOf.get(t.id) ?? []}
-                    dim={!!active && !bs.some(b => stageKey(b.stage, b.step) === active)} quick={quicks.get(t.id) ?? []} onSelect={onSelect} onOpenBatch={onOpenBatch} />
+                    dim={!!active && !bs.some(b => stageKey(b.stage, b.step) === active)} quick={quicks.get(t.id) ?? []} onSelect={pick} onOpenBatch={onOpenBatch} />
                 ))}
               </div>
             </section>
@@ -683,6 +692,8 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
         className={`relative flex-1 min-h-[55vh] lg:min-h-0 overflow-hidden bg-slate-100 outline-none select-none touch-none cursor-grab active:cursor-grabbing`}
         style={grid ? { backgroundImage: 'radial-gradient(circle, #cbd5e1 1.2px, transparent 1.4px)', backgroundSize: `${40 * view.scale}px ${40 * view.scale}px`, backgroundPosition: `${view.ox}px ${view.oy}px` } : undefined}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+        onMouseOver={e => { const id = (e.target as Element).closest?.('[data-node]')?.getAttribute('data-node') ?? null; setHoverTank(h => (h === id ? h : id)) }}
+        onMouseLeave={() => setHoverTank(null)}
         onClickCapture={onClickCapture} onKeyDown={onKeyDown} onContextMenu={e => e.preventDefault()} data-testid="map-viewport" data-scale={view.scale.toFixed(3)} data-lod={lod}>
         {/* BẢN VẼ */}
         <div className="absolute left-0 top-0 origin-top-left" style={{ width: layout.width, height: layout.height, transform: `translate(${view.ox}px, ${view.oy}px) scale(${view.scale})` }}>
@@ -704,10 +715,10 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
           <svg className="absolute left-0 top-0 pointer-events-none overflow-visible" width={layout.width} height={layout.height} aria-hidden data-testid="map-links">
             {/* đầu mũi tên (1/12 — user: "symbol này thô quá"): trước là tam giác đặc rộng GẤP 5 nét ống; nay tam giác nhỏ góc bo, rộng 2,6 lần nét, đặt NỐI TIẾP đầu ống (đế che đầu tròn của ống, mũi nhô ra ~1,7 lần nét — linkPath chừa LINK_TIP cho mũi) */}
             <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="1.6" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto-start-reverse"><path d="M1,1.2 L8.6,5 L1,8.8 z" fill="#0284c7" stroke="#0284c7" strokeWidth="1.4" strokeLinejoin="round" /></marker></defs>
-            {links.map(l => {
+            {shownLinks.map(l => {
               const a = layout.nodes.get(l.from), b = layout.nodes.get(l.to)
               if (!a || !b) return null
-              const p = linkPath(a, b), on = !selBatches.size || l.batches.some(x => selBatches.has(x.id))
+              const p = linkPath(a, b), on = true
               return (
                 <g key={l.key} opacity={on ? 1 : 0.2} data-link={`${codeOf.get(l.from)}>${codeOf.get(l.to)}`}>
                   <path d={p.d} fill="none" stroke="#0284c7" strokeWidth={lod === 1 ? 12 : 8} strokeLinecap="round" markerEnd="url(#tm-arrow)" />
@@ -722,14 +733,14 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
             return (
               <TankNode key={t.id} t={t} n={n} lod={lod} selected={selectedId === t.id} filter={active} arrange={arrange} dragging={dragId === t.id}
                 dim={!!active && !bs.some(b => stageKey(b.stage, b.step) === active)} flash={flash === t.id}
-                quick={quicks.get(t.id) ?? []} onSelect={onSelect} onOpenBatch={onOpenBatch} />
+                quick={quicks.get(t.id) ?? []} onSelect={pick} onOpenBatch={onOpenBatch} />
             )
           })}
           {/* nhãn trên đường nối: mẻ nào đang đi đường này (bấm mở mẻ) — đứng TRÊN các thẻ bồn */}
-          {links.map(l => {
+          {shownLinks.map(l => {
             const a = layout.nodes.get(l.from), b = layout.nodes.get(l.to)
             if (!a || !b) return null
-            const p = linkPath(a, b), on = !selBatches.size || l.batches.some(x => selBatches.has(x.id)), first = l.batches[0]
+            const p = linkPath(a, b), on = true, first = l.batches[0]
             return (
               <button key={l.key} type="button" data-map-ui data-testid="map-link-label" data-link={`${codeOf.get(l.from)}>${codeOf.get(l.to)}`}
                 onClick={e => { e.stopPropagation(); if (!arrange && first) onOpenBatch(first.id) }}
@@ -776,7 +787,8 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.released.a }} />QA đạt</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.rejected.a }} />QA loại / quá hạn lưu</span>
               {showPlan && <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm border border-slate-400" style={{ background: 'repeating-linear-gradient(45deg,#94a3b8 0 1.5px,#f1f5f9 1.5px 3px)' }} />Mẻ sắp vào (kế hoạch)</span>}
-              <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-sky-500" />Dịch đã chuyển qua</span>
+              <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-sky-500" />Đường đi của mẻ — bấm vào bồn</span>
+              {pathTank && <button type="button" data-map-ui data-testid="map-path-clear" onClick={() => setPathTank(null)} className="inline-flex items-center gap-1 rounded border border-sky-300 bg-sky-50 px-1.5 py-0.5 font-semibold text-sky-800 hover:bg-sky-100">Ẩn đường đi {codeOf.get(pathTank) ?? ''} <X className="h-3 w-3" /></button>}
               <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-green-500" />Máy đóng gói đang rút</span>
             </div>
           </div>

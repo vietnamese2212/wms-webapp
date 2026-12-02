@@ -47,6 +47,11 @@ describe('inboundCamVerdict — camera thấy "pallet X đặt ở Y", app sẽ 
     // pallet ĐÃ nằm ở ô đó thì ô đầy không phải vi phạm của nó
     expect(inboundCamVerdict(F({ locs: [L({ used: 10 })], stock: [at('A-30')] })).flags).toEqual([])
   })
+  it('khối mô phỏng theo dõi CHUỖI KHOÁ lượt đặt, không theo dõi mảng (camStep ghi thêm vào cùng một mảng ⇒ effect theo mảng không bao giờ chạy lại)', () => {
+    const c = readFileSync(join(__dirname, '../../../frontend/src/components/wms/ForkliftCamSim.tsx'), 'utf8')
+    expect(c).not.toMatch(/\}, \[placements\]\)/)
+    expect(c).toMatch(/\}, \[readySig\]\)/)
+  })
   it('cửa mô phỏng CHỈ ĐỌC: controller không có lệnh ghi nào, route có quyền + validate', () => {
     const c = readFileSync(join(__dirname, '../../src/controllers/wms/forkliftCamController.ts'), 'utf8')
     expect(c).not.toMatch(/\.(insert|update|upsert|delete|rpc)\(/)

@@ -26,16 +26,23 @@ export default function ForkliftCamSim({ placements }: { placements: CamPlacemen
   const [pallet, setPallet] = useState(''), [loc, setLoc] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   const asked = useRef(new Set<string>())
+  // lượt đã gộp (nhấc lại tại chỗ) bỏ đi; lượt còn chờ lái xe chọn nhãn thì chờ chọn xong mới hỏi
+  const ready = placements.filter(p => !p.voided && !(p.locChoices?.length && !p.loc)).map(p => ({ p, key: `cam|${p.pallet ?? ''}|${p.loc ?? ''}|${p.at}` }))
+  const liveKeys = new Set(ready.map(x => x.key))
+  const shown = rows.filter(r => r.src === 'tay' || liveKeys.has(r.key))
+  const readyRef = useRef(ready); readyRef.current = ready
+  // mảng `placements` được camStep ghi THÊM tại chỗ (cùng một mảng) ⇒ theo dõi chuỗi khoá, không theo dõi mảng (bản 425ebece theo dõi mảng nên lượt camera không bao giờ được hỏi)
+  const readySig = ready.map(x => x.key).join('\n')
 
   // lượt đặt camera vừa suy ra ⇒ tự hỏi máy chủ (mỗi lượt một lần)
   useEffect(() => {
-    const fresh = placements.map(p => ({ p, key: `cam|${p.pallet}|${p.loc ?? ''}|${p.at}` })).filter(x => !asked.current.has(x.key))
+    const fresh = readyRef.current.filter(x => !asked.current.has(x.key))
     if (!fresh.length) return
     fresh.forEach(x => asked.current.add(x.key))
     simulate(fresh.map(x => ({ pallet_code: x.p.pallet, location_code: x.p.loc })))
       .then(vs => { setError(null); setRows(r => [...vs.map((v, i) => ({ key: fresh[i].key, src: 'cam' as const, v })).reverse(), ...r]) })
       .catch(e => { fresh.forEach(x => asked.current.delete(x.key)); setError(errText(e)) })
-  }, [placements])
+  }, [readySig])
 
   async function tryManual() {
     if (busy || (!pallet.trim() && !loc.trim())) return
@@ -63,9 +70,9 @@ export default function ForkliftCamSim({ placements }: { placements: CamPlacemen
         </Button>
       </div>
       {error && <p className="mt-1.5 rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700" role="alert">{error}</p>}
-      {rows.length === 0 ? <p className="mt-1.5 text-[10px] text-slate-400">Lượt đặt pallet camera suy ra sẽ tự hiện ở đây; hoặc gõ một cặp tem + vị trí để thử.</p> : (
+      {shown.length === 0 ? <p className="mt-1.5 text-[10px] text-slate-400">Lượt đặt pallet camera suy ra sẽ tự hiện ở đây; hoặc gõ một cặp tem + vị trí để thử.</p> : (
         <div className="mt-1.5 space-y-1.5" data-testid="fork-sim-rows">
-          {rows.map(({ key, src, v }) => {
+          {shown.map(({ key, src, v }) => {
             const t = TONE[v.tone]
             return (
               <div key={key} className={`rounded-lg border px-2.5 py-1.5 ${t.box}`} data-code={v.code}>

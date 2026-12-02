@@ -1334,7 +1334,7 @@ export async function stock(req: Request, res: Response) {
 
 type LotView = { id: string; tank_id: string; batch_id: string; qty_in: number; qty_remaining: number; filled_at: string; expires_at: string | null;
   node_id: string | null; qa_status: string; material: { material_code: string; short_name: string | null } | null
-  batch: { batch_code: string; batch_no: number | null; cycle: string | null; shift: string | null; qa_status: string; part: string; route_name: string | null; route_graph: unknown
+  batch: { batch_code: string; batch_no: number | null; cycle: string | null; shift: string | null; qa_status: string; part: string; parent_batch_id: string | null; route_name: string | null; route_graph: unknown
     material: { material_code: string; short_name: string | null } | null } | null }
 
 // GET /wms/production/tanks?warehouse_id= — bồn của kho + lô đang chứa (mỗi kho vài chục bồn — không phân trang)
@@ -1358,7 +1358,7 @@ export async function listTanks(req: Request, res: Response) {
       (async () => {
         for (let i = 0; i < ids.length; i += 300) {
           const { data, error: le } = await db.from('tank_lot')
-            .select('id, tank_id, batch_id, qty_in, qty_remaining, filled_at, expires_at, node_id, qa_status, material:Material!tank_lot_material_id_fkey(material_code, short_name), batch:production_batch!tank_lot_batch_id_fkey(batch_code, batch_no, cycle, shift, qa_status, part, route_name, route_graph, material:Material!production_batch_material_id_fkey(material_code, short_name))')
+            .select('id, tank_id, batch_id, qty_in, qty_remaining, filled_at, expires_at, node_id, qa_status, material:Material!tank_lot_material_id_fkey(material_code, short_name), batch:production_batch!tank_lot_batch_id_fkey(batch_code, batch_no, cycle, shift, qa_status, part, parent_batch_id, route_name, route_graph, material:Material!production_batch_material_id_fkey(material_code, short_name))')
             .in('tank_id', ids.slice(i, i + 300)).eq('status', 'ACTIVE').order('filled_at').limit(1000)
           if (le) throw le
           lots.push(...((data ?? []) as unknown as LotView[]))

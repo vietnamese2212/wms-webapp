@@ -225,7 +225,7 @@ export interface StockMaterial extends MatUnits { material_id: string; material_
 export interface StockLot { production_date: string | null; batch_lot: string | null; expiry_date: string | null; available: number; available_no_tem?: number; tem_pallets?: number; pallets: number }
 export interface TankLotView {
   id: string; tank_id: string; batch_id: string; qty_in: number; qty_remaining: number; filled_at: string; expires_at: string | null
-  batch: { batch_code: string; batch_no?: number | null; cycle?: string | null; shift?: string | null; qa_status: BatchQa; part?: BatchPart; route_name?: string | null; material: { material_code: string; short_name: string | null } | null } | null
+  batch: { batch_code: string; batch_no?: number | null; cycle?: string | null; shift?: string | null; qa_status: BatchQa; part?: BatchPart; parent_batch_id?: string | null; route_name?: string | null; material: { material_code: string; short_name: string | null } | null } | null
   /** 29/11 QUY TRÌNH BỒN: tên chặng lô đang đứng · mẻ của lô có quy trình không · đã ở chặng cuối (máy rót rút được) */
   step?: string | null; routed?: boolean; final?: boolean; qa_status?: BatchQa
   /** 1/12: ĐƯỜNG ĐI của mẻ qua các bồn (Nạp + Chuyển tới, theo thời gian) — sơ đồ vẽ đường nối, thẻ bồn in gốc tích */

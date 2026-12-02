@@ -2,7 +2,7 @@
 // (mẻ rút hết thì đường mất) · gốc tích đường đi của mẻ in thành chữ.
 import { describe, it, expect } from 'vitest'
 import { routeTypeRanks, batchTankPaths, type RouteGraph, type TankMove } from '../../src/utils/tankRoute'
-import { layoutTanks, tankLinks, linkPath, pathText, NODE_W, NODE_H, ROW_HEAD, GAP_X, LINK_BAND, LINK_IN_DX, LINK_TIP, type LayoutTank } from '../../../frontend/src/utils/tankMapLayout'
+import { layoutTanks, tankLinks, focusTankLinks, focusTanks, linkPath, pathText, NODE_W, NODE_H, ROW_HEAD, GAP_X, LINK_BAND, LINK_IN_DX, LINK_TIP, type LayoutTank } from '../../../frontend/src/utils/tankMapLayout'
 
 const N = (id: string, type: string | null, kind: 'tank' | 'fill' = 'tank') => ({ id, kind, name: id, type, branch: null, tank_ids: [], qa: false, x: 0, y: 0 })
 const G = (nodes: ReturnType<typeof N>[], edges: [string, string][]): RouteGraph => ({ nodes, edges: edges.map(([from, to]) => ({ from, to, machine: null })) })
@@ -43,6 +43,35 @@ describe('batchTankPaths + pathText — gốc tích đường đi của mẻ', (
     expect(live.map(l => l.key).sort()).toEqual(['d1>a1', 't1>d1', 't2>d1'])
     expect(live.find(l => l.key === 'd1>a1')!.batches[0].code).toBe('B1')
     expect(tankLinks([{ id: 'a1', lots: [] }, { id: 't1', lots: [lot('B2')] }])).toEqual([])
+  })
+  // 2/12: bấm một bồn ⇒ cả quy trình của NHÓM mẻ (BTP + dịch đi cùng); đoạn chạm bồn đang chứa mẻ khác thì bỏ
+  describe('focusTankLinks — đường đi khi bấm một bồn', () => {
+    const step = (from: string | null, to: string) => ({ tank_id: to, from_tank_id: from, kind: from ? 'TRANSFER_IN' : 'FILL', at: '2026-12-02T0' + to.length + ':00:00Z', machine: null })
+    const base = { batch_id: 'M2', qty_remaining: 100, batch: { batch_code: 'M2', batch_no: 2, parent_batch_id: null }, path: [step(null, 'tr3'), step('tr3', 'bd63'), step('bd63', 'as1')] }
+    const dich = { batch_id: 'M2D', qty_remaining: 50, batch: { batch_code: 'M2-D', batch_no: 2, parent_batch_id: 'M2' }, path: [step(null, 'tr4'), step('tr4', 'bd66'), step('bd66', 'as2')] }
+    const other = { batch_id: 'M3', qty_remaining: 80, batch: { batch_code: 'M3', batch_no: 3, parent_batch_id: null }, path: [step(null, 'tr3')] }
+    const keys = (tanks: { id: string; lots: typeof base[] }[], f: string | null) => focusTankLinks(tanks, tankLinks(tanks), f).map(l => l.key).sort()
+    const empty = ['tr3', 'tr4', 'bd63', 'bd66'].map(id => ({ id, lots: [] as typeof base[] }))
+    it('không bấm bồn nào / bấm bồn trống ⇒ không có đường', () => {
+      const tanks = [...empty, { id: 'as1', lots: [base] }, { id: 'as2', lots: [dich] }]
+      expect(keys(tanks, null)).toEqual([]); expect(keys(tanks, 'tr3')).toEqual([])
+    })
+    it('bấm bồn của mẻ DỊCH cũng ra cả đường của mẻ BTP đi cùng (và ngược lại)', () => {
+      const tanks = [...empty, { id: 'as1', lots: [base] }, { id: 'as2', lots: [dich] }]
+      const all = ['bd63>as1', 'bd66>as2', 'tr3>bd63', 'tr4>bd66']
+      expect(keys(tanks, 'as2')).toEqual(all); expect(keys(tanks, 'as1')).toEqual(all)
+    })
+    it('bồn trộn đã chứa mẻ KHÁC ⇒ đường cũ vẫn còn (là quá khứ) nhưng bồn đó KHÔNG nằm trong các bồn đang giữ dịch của nhóm; mẻ khác không kéo đường của nhóm ra', () => {
+      const tanks = [{ id: 'tr3', lots: [other] }, ...empty.slice(1), { id: 'as1', lots: [base] }, { id: 'as2', lots: [dich] }]
+      expect(keys(tanks, 'as2')).toEqual(['bd63>as1', 'bd66>as2', 'tr3>bd63', 'tr4>bd66'])
+      expect(keys(tanks, 'tr3')).toEqual([])
+      expect([...focusTanks(tanks, tankLinks(tanks), 'as2').holders].sort()).toEqual(['as1', 'as2'])   // nhóm mẻ lúc này nằm ở hai bồn Asep
+    })
+    it('dịch của nhóm đã rút hết ở một bồn ⇒ bồn đó không còn là bồn đang giữ dịch của nhóm', () => {
+      const gone = { ...base, qty_remaining: 0 }
+      const tanks = [...empty, { id: 'as1', lots: [gone, other] }, { id: 'as2', lots: [dich] }]
+      expect([...focusTanks(tanks, tankLinks(tanks), 'as2').holders]).toEqual(['as2'])
+    })
   })
 })
 

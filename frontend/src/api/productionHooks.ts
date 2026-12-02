@@ -230,6 +230,8 @@ export interface TankLotView {
   step?: string | null; routed?: boolean; final?: boolean; qa_status?: BatchQa
   /** 1/12: ĐƯỜNG ĐI của mẻ qua các bồn (Nạp + Chuyển tới, theo thời gian) — sơ đồ vẽ đường nối, thẻ bồn in gốc tích */
   path?: TankPathStep[]
+  /** 2/12: ĐƯỜNG SẮP ĐI (kế hoạch) — từ bồn này tới các bồn đã chọn trên mẻ cho những chặng sau */
+  ahead?: { from: string; to: string }[]
 }
 export interface TankPathStep { tank_id: string; code: string | null; from_tank_id: string | null; from_code: string | null; at: string; kind: 'FILL' | 'TRANSFER_IN'; qty: number; machine: string | null; off_route: boolean }
 /** Mẻ đang mở ĐÃ ĐẶT bồn này mà chưa nạp đủ — phần "sắp vào" */

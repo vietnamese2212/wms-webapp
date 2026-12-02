@@ -1,7 +1,7 @@
 // 1/12 — SƠ ĐỒ BỒN THEO QUY TRÌNH: bồn xếp hàng từ trên xuống theo chặng · đường nối giữa các bồn theo các lần chuyển của mẻ còn dịch
 // (mẻ rút hết thì đường mất) · gốc tích đường đi của mẻ in thành chữ.
 import { describe, it, expect } from 'vitest'
-import { routeTypeRanks, batchTankPaths, type RouteGraph, type TankMove } from '../../src/utils/tankRoute'
+import { routeTypeRanks, batchTankPaths, routeAhead, type RouteGraph, type TankMove } from '../../src/utils/tankRoute'
 import { layoutTanks, tankLinks, focusTankLinks, focusTanks, linkPath, pathText, NODE_W, NODE_H, ROW_HEAD, GAP_X, LINK_BAND, LINK_IN_DX, LINK_TIP, type LayoutTank } from '../../../frontend/src/utils/tankMapLayout'
 
 const N = (id: string, type: string | null, kind: 'tank' | 'fill' = 'tank') => ({ id, kind, name: id, type, branch: null, tank_ids: [], qa: false, x: 0, y: 0 })
@@ -67,11 +67,35 @@ describe('batchTankPaths + pathText — gốc tích đường đi của mẻ', (
       expect(keys(tanks, 'tr3')).toEqual([])
       expect([...focusTanks(tanks, tankLinks(tanks), 'as2').holders].sort()).toEqual(['as1', 'as2'])   // nhóm mẻ lúc này nằm ở hai bồn Asep
     })
+    it('ĐƯỜNG SẮP ĐI: từ bồn đang giữ dịch tới bồn đã chọn cho chặng sau, chỉ của nhóm mẻ; đoạn đã đi rồi không lặp lại', () => {
+      const atBd = { ...base, path: [step(null, 'tr3'), step('tr3', 'bd63')], ahead: [{ from: 'bd63', to: 'as1' }, { from: 'as1', to: 'as3' }] }
+      const oth = { ...other, ahead: [{ from: 'tr4', to: 'bd66' }] }
+      const tanks = [{ id: 'tr3', lots: [] }, { id: 'tr4', lots: [oth] }, { id: 'bd63', lots: [atBd] }, { id: 'as1', lots: [] }, { id: 'as3', lots: [] }]
+      const f = focusTanks(tanks, tankLinks(tanks), 'bd63')
+      expect(f.links.map(l => l.key)).toEqual(['tr3>bd63']); expect(f.future.map(l => l.key)).toEqual(['bd63>as1', 'as1>as3'])
+      expect(focusTanks(tanks, tankLinks(tanks), 'tr4').future.map(l => l.key)).toEqual(['tr4>bd66'])
+      const dup = { ...atBd, ahead: [{ from: 'tr3', to: 'bd63' }] }
+      expect(focusTanks([{ id: 'bd63', lots: [dup] }], tankLinks([{ id: 'bd63', lots: [dup] }]), 'bd63').future).toEqual([])
+    })
     it('dịch của nhóm đã rút hết ở một bồn ⇒ bồn đó không còn là bồn đang giữ dịch của nhóm', () => {
       const gone = { ...base, qty_remaining: 0 }
       const tanks = [...empty, { id: 'as1', lots: [gone, other] }, { id: 'as2', lots: [dich] }]
       expect([...focusTanks(tanks, tankLinks(tanks), 'as2').holders]).toEqual(['as2'])
     })
+  })
+})
+
+describe('routeAhead — đường sắp đi theo quy trình + bồn đã chọn trên mẻ', () => {
+  const g = { nodes: [], edges: [{ from: 'tron', to: 'dem' }, { from: 'dem', to: 'asep' }, { from: 'asep', to: 'hoa' }, { from: 'hoa', to: 'rot' }] } as unknown as RouteGraph
+  const pick: Record<string, string[]> = { dem: ['BD1'], asep: ['AS1', 'AS2'], hoa: ['AS3'] }
+  const of = (n: string) => pick[n] ?? []
+  const keys = (node: string | null, tank: string) => routeAhead(g, node, tank, of).map(x => x.from + '>' + x.to)
+  it('đi hết các chặng sau, nhiều bồn / chặng thì mỗi cặp một đoạn; chặng Rót không có bồn ⇒ dừng', () => {
+    expect(keys('dem', 'BD1')).toEqual(['BD1>AS1', 'BD1>AS2', 'AS1>AS3', 'AS2>AS3'])
+    expect(keys('hoa', 'AS3')).toEqual([])
+  })
+  it('chặng kế chưa chọn bồn / mẻ không có quy trình ⇒ không có đường', () => {
+    expect(routeAhead(g, 'tron', 'T1', () => [])).toEqual([]); expect(routeAhead(null, 'tron', 'T1', of)).toEqual([]); expect(keys(null, 'T1')).toEqual([])
   })
 })
 

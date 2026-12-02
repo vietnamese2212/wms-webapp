@@ -442,7 +442,8 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   const [pathTank, setPathTank] = useState<string | null>(null)
   const [hoverTank, setHoverTank] = useState<string | null>(null)
   const focusTank2 = hoverTank ?? pathTank ?? selectedId ?? null
-  const shownLinks = useMemo(() => focusTanks(tanks, links, focusTank2).links, [tanks, links, focusTank2])
+  const focusNow = useMemo(() => focusTanks(tanks, links, focusTank2), [tanks, links, focusTank2])
+  const shownLinks = focusNow.links, futureLinks = focusNow.future
   // bồn ĐÃ BẤM (không tính rê chuột — rê mà làm mờ thì nháy cả màn): các bồn không giữ dịch của nhóm mẻ mờ đi ⇒ thấy ngay nhóm mẻ đang nằm ở đâu
   const holders = useMemo(() => (pathTank ? focusTanks(tanks, links, pathTank).holders : new Set<string>()), [tanks, links, pathTank])
   const pick = (t: TankRow) => { setPathTank(t.id); onSelect(t) }
@@ -716,7 +717,14 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
           ))}
           <svg className="absolute left-0 top-0 pointer-events-none overflow-visible" width={layout.width} height={layout.height} aria-hidden data-testid="map-links">
             {/* đầu mũi tên (1/12 — user: "symbol này thô quá"): trước là tam giác đặc rộng GẤP 5 nét ống; nay tam giác nhỏ góc bo, rộng 2,6 lần nét, đặt NỐI TIẾP đầu ống (đế che đầu tròn của ống, mũi nhô ra ~1,7 lần nét — linkPath chừa LINK_TIP cho mũi) */}
-            <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="1.6" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto-start-reverse"><path d="M1,1.2 L8.6,5 L1,8.8 z" fill="#94a3b8" stroke="#94a3b8" strokeWidth="1.4" strokeLinejoin="round" /></marker></defs>
+            <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="1.6" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto-start-reverse"><path d="M1,1.2 L8.6,5 L1,8.8 z" fill="#94a3b8" stroke="#94a3b8" strokeWidth="1.4" strokeLinejoin="round" /></marker>
+              <marker id="tm-arrow-next" viewBox="0 0 10 10" refX="1.6" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto-start-reverse"><path d="M1,1.2 L8.6,5 L1,8.8 z" fill="#f59e0b" stroke="#f59e0b" strokeWidth="1.4" strokeLinejoin="round" /></marker></defs>
+            {/* SẮP ĐI (kế hoạch): nét chấm mảnh màu hổ phách — khác hẳn đường đã đi */}
+            {futureLinks.map(l => {
+              const a = layout.nodes.get(l.from), b = layout.nodes.get(l.to)
+              if (!a || !b) return null
+              return <path key={'f' + l.key} data-future={`${codeOf.get(l.from)}>${codeOf.get(l.to)}`} d={linkPath(a, b).d} fill="none" stroke="#f59e0b" strokeWidth={lod === 1 ? 6 : 3.5} strokeDasharray={lod === 1 ? '2 14' : '1 9'} strokeLinecap="round" markerEnd="url(#tm-arrow-next)" />
+            })}
             {shownLinks.map(l => {
               const a = layout.nodes.get(l.from), b = layout.nodes.get(l.to)
               if (!a || !b) return null
@@ -790,6 +798,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
               <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.rejected.a }} />QA loại / quá hạn lưu</span>
               {showPlan && <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm border border-slate-400" style={{ background: 'repeating-linear-gradient(45deg,#94a3b8 0 1.5px,#f1f5f9 1.5px 3px)' }} />Mẻ sắp vào (kế hoạch)</span>}
               <span className="inline-flex items-center gap-1"><span className="w-5 border-t-2 border-dashed border-slate-400" />Đường mẻ đã đi (quá khứ) — bấm vào bồn</span>
+              <span className="inline-flex items-center gap-1"><span className="w-5 border-t-2 border-dotted border-amber-500" />Sắp đi (kế hoạch)</span>
               {pathTank && <button type="button" data-map-ui data-testid="map-path-clear" onClick={() => setPathTank(null)} className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">Ẩn đường đi {codeOf.get(pathTank) ?? ''} <X className="h-3 w-3" /></button>}
               <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-green-500" />Máy đóng gói đang rút</span>
             </div>

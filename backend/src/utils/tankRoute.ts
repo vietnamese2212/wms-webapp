@@ -205,3 +205,22 @@ export function routeStageNodes(g: RouteGraph | null, part: string): RouteNode[]
   return g.nodes.filter(n => n.kind === 'tank' && (n.branch === part || n.branch === 'MIX') && hasIn.has(n.id))
     .sort((a, b) => (depth.get(a.id) ?? 0) - (depth.get(b.id) ?? 0) || a.name.localeCompare(b.name, 'vi'))
 }
+
+/** ĐƯỜNG SẮP ĐI của một lô (2/12 — user: "click vào Đệm sẽ ra đường quá khứ tới Trộn và đường tương lai ở các Asep"): từ chặng lô đang đứng,
+ *  đi theo các cạnh của quy trình tới hết; mỗi chặng lấy các bồn ĐÃ CHỌN trên mẻ cho chặng đó (chặng chưa chọn bồn / chặng Rót ⇒ dừng nhánh).
+ *  Trả các đoạn bồn → bồn. Là KẾ HOẠCH, không phải thực tế. */
+export function routeAhead(g: RouteGraph | null, nodeId: string | null, tankId: string, tanksOf: (nodeId: string) => string[]): { from: string; to: string }[] {
+  if (!g || !nodeId) return []
+  const out: { from: string; to: string }[] = [], seen = new Set<string>(), done = new Set<string>()
+  const walk = (node: string, froms: string[]) => {
+    for (const e of g.edges) {
+      if (e.from !== node) continue
+      const tos = tanksOf(e.to)
+      for (const a of froms) for (const b of tos) { const k = a + '>' + b; if (a !== b && !seen.has(k)) { seen.add(k); out.push({ from: a, to: b }) } }
+      const mark = e.to + '|' + froms.join(',')
+      if (tos.length && !done.has(mark)) { done.add(mark); walk(e.to, tos) }
+    }
+  }
+  walk(nodeId, [tankId])
+  return out
+}

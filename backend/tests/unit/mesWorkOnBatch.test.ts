@@ -56,7 +56,7 @@ describe('MES — làm mọi việc trên mẻ, quay lại một bước', () =>
   })
   it('sơ đồ bồn: đường ống chỉ vẽ khi bấm / rê vào một bồn, và chỉ của các mẻ đang có dịch trong bồn đó', () => {
     const m = read('frontend/src/components/wms/production/TankMap2D.tsx')
-    expect(m).toContain('focusTanks(tanks, links, focusTank2).links')
+    expect(m).toContain('focusTanks(tanks, links, focusTank2)'); expect(m).toContain('data-future')
     expect(m).toContain('data-past'); expect(m).not.toContain('className="tm-flow" d={p.d} fill="none" stroke="#e0f2fe"')   // đường đi là quá khứ: nét đứt, không dòng chảy
     expect(m).not.toMatch(/\{links\.map\(l => \{/)   // không còn chỗ nào vẽ mọi đường
   })

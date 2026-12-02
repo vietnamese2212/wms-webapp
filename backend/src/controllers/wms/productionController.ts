@@ -17,7 +17,7 @@ import { normalizeBatchCode } from '../../utils/batchCode'
 import { normalizeCycle, CYCLE_RE, parseBatchLabel, batchLabelQr } from '../../utils/batchLabel'
 import { processBlocksError } from '../../utils/processBlocks'
 import { btpUseError } from '../../utils/semiFinished'
-import { parseRouteGraph, routeIsFinal, routeNodeName, routeTypeRanks, batchTankPaths, routeStageNodes, type RouteGraph, type TankMove } from '../../utils/tankRoute'
+import { parseRouteGraph, routeIsFinal, routeNodeName, routeTypeRanks, batchTankPaths, routeStageNodes, routeAhead, type RouteGraph, type TankMove } from '../../utils/tankRoute'
 import { PRODUCTION_QA_GATES } from '../../utils/putaway'
 import { invalidatePutawayConfig } from '../../services/putawayContext'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
@@ -1417,6 +1417,13 @@ export async function listTanks(req: Request, res: Response) {
       for (const x of data ?? []) tankCode.set(x.id, x.code)
     }
     const paths = batchTankPaths(moves, id => (id ? tankCode.get(id) ?? null : null))
+    // 2/12 ĐƯỜNG SẮP ĐI: bồn đã chọn trên mẻ cho các chặng sau (kế hoạch) — sơ đồ chỉ vẽ khi bấm một bồn, nét khác hẳn đường đã đi
+    const stageTanks = new Map<string, string[]>()   // batch|node → bồn
+    for (let i = 0; i < liveBatches.length; i += 300) {
+      const { data, error: se2 } = await db.from('production_batch_stage_tank').select('batch_id, node_id, tank_id').in('batch_id', liveBatches.slice(i, i + 300)).limit(3000)
+      if (se2) throw se2
+      for (const r of data ?? []) { const k = r.batch_id + '|' + r.node_id; const a = stageTanks.get(k); if (a) a.push(r.tank_id); else stageTanks.set(k, [r.tank_id]) }
+    }
     const now = Date.now()
     // 29/11 QUY TRÌNH BỒN: mỗi lô kèm CHẶNG đang đứng (tên ô của sơ đồ mẻ giữ lúc mở) + có phải chặng cuối không; mã hiển thị = mã HIỆU LỰC
     // của lô trong bồn (bồn hoà chung: lô Dịch mang mã BTP); QA đọc theo lô TRONG BỒN. Sơ đồ đầy đủ không trả về (nặng, không cần).
@@ -1426,7 +1433,8 @@ export async function listTanks(req: Request, res: Response) {
       const g = graphOf(l)
       const { route_graph: _g, ...batch } = l.batch ?? ({} as NonNullable<LotView['batch']>)
       return { ...l, batch: l.batch ? { ...batch, qa_status: l.qa_status, material: l.material ?? l.batch.material } : null,
-        step: routeNodeName(g, l.node_id), routed: !!g, final: g ? routeIsFinal(g, l.node_id) : true, path: paths.get(l.batch_id) ?? [] }
+        step: routeNodeName(g, l.node_id), routed: !!g, final: g ? routeIsFinal(g, l.node_id) : true, path: paths.get(l.batch_id) ?? [],
+        ahead: Number(l.qty_remaining) > 0 ? routeAhead(g, l.node_id, l.tank_id, n => stageTanks.get(l.batch_id + '|' + n) ?? []) : [] }
     }
     const out = (tanks ?? []).map(t => {
       const ls = lots.filter(l => l.tank_id === t.id).map(lotOut)

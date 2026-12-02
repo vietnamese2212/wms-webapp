@@ -150,7 +150,7 @@ export const lodOf = (scale: number): Lod => (scale >= LOD3_AT ? 3 : scale >= LO
 
 /** ĐƯỜNG NỐI giữa hai bồn (1/12): một lần chuyển bồn của mẻ CÒN DỊCH trong bồn. Gom theo cặp bồn; mẻ rút hết ⇒ lô không còn ⇒ đường tự mất. */
 export interface PathStepLike { tank_id: string; from_tank_id: string | null; kind: string; at: string; machine: string | null }
-export interface LotLike { batch_id: string; qty_remaining?: number; batch?: { batch_code?: string | null; batch_no?: number | null; parent_batch_id?: string | null } | null; path?: PathStepLike[] }
+export interface LotLike { batch_id: string; qty_remaining?: number; batch?: { batch_code?: string | null; batch_no?: number | null; parent_batch_id?: string | null } | null; path?: PathStepLike[]; ahead?: { from: string; to: string }[] }
 export interface TankLink { key: string; from: string; to: string; batches: { id: string; code: string; no: number | null }[]; machine: string | null; at: string }
 export function tankLinks(tanks: { id: string; lots: LotLike[] }[]): TankLink[] {
   const out = new Map<string, TankLink>()
@@ -175,17 +175,31 @@ export function tankLinks(tanks: { id: string; lots: LotLike[] }[]): TankLink[] 
  *  (2) chỉ giữ mẻ thuộc nhóm trên từng đoạn ống; (3) đường đi là QUÁ KHỨ (user: "muốn cho biết nó đi từ bồn nào thì đường vẽ phải thể hiện nó là
  *  quá khứ") ⇒ sơ đồ vẽ nét đứt xám, không có dòng chảy; cái ĐANG CÓ THẬT là `holders` — các bồn lúc này giữ dịch của nhóm (bồn khác mờ đi,
  *  kể cả bồn nguồn nay đã chứa mẻ khác). */
-export interface TankFocus { links: TankLink[]; /** bồn LÚC NÀY đang giữ dịch của nhóm mẻ */ holders: Set<string> }
+export interface TankFocus { links: TankLink[]; /** bồn LÚC NÀY đang giữ dịch của nhóm mẻ */ holders: Set<string>
+  /** ĐƯỜNG SẮP ĐI (kế hoạch) của nhóm mẻ: từ các bồn đang giữ dịch tới bồn đã chọn cho những chặng sau; đoạn nào dịch ĐÃ đi rồi thì không lặp lại */
+  future: TankLink[] }
 export function focusTanks(tanks: { id: string; lots: LotLike[] }[], links: TankLink[], focusId: string | null): TankFocus {
   const focus = focusId ? tanks.find(t => t.id === focusId) : undefined
-  if (!focus?.lots.length) return { links: [], holders: new Set() }
+  if (!focus?.lots.length) return { links: [], holders: new Set(), future: [] }
   const rootOf = (l: LotLike) => l.batch?.parent_batch_id || l.batch_id
   const roots = new Set(focus.lots.map(rootOf))
   const family = new Set<string>()
   for (const t of tanks) for (const l of t.lots) if (roots.has(rootOf(l))) family.add(l.batch_id)
   const holders = new Set<string>()
   for (const t of tanks) if (t.lots.some(l => family.has(l.batch_id) && (l.qty_remaining == null || Number(l.qty_remaining) > 0))) holders.add(t.id)
-  return { holders, links: links.map(l => ({ ...l, batches: l.batches.filter(b => family.has(b.id)) })).filter(l => l.batches.length > 0) }
+  const past = links.map(l => ({ ...l, batches: l.batches.filter(b => family.has(b.id)) })).filter(l => l.batches.length > 0)
+  const pastKeys = new Set(past.map(l => l.key)), fut = new Map<string, TankLink>()
+  for (const t of tanks) for (const l of t.lots) {
+    if (!family.has(l.batch_id)) continue
+    for (const a of l.ahead ?? []) {
+      const key = a.from + '>' + a.to
+      if (pastKeys.has(key)) continue
+      const k = fut.get(key) ?? { key, from: a.from, to: a.to, batches: [], machine: null, at: '' }
+      if (!k.batches.some(b => b.id === l.batch_id)) k.batches.push({ id: l.batch_id, code: l.batch?.batch_code ?? '', no: l.batch?.batch_no ?? null })
+      fut.set(key, k)
+    }
+  }
+  return { holders, links: past, future: [...fut.values()] }
 }
 export const focusTankLinks = (tanks: { id: string; lots: LotLike[] }[], links: TankLink[], focusId: string | null): TankLink[] => focusTanks(tanks, links, focusId).links
 /** đường cong nối đáy bồn nguồn tới đỉnh bồn đích (bồn đích nằm hàng dưới).

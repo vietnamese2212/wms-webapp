@@ -1981,7 +1981,7 @@ RULES.unshift(
   },
   {
     key: 'responsive_hidden_table_col',
-    label: 'cột bảng dùng `hidden sm/md/lg/xl:table-cell` — cấm giấu cột trên mobile (table-format mục 4, Hiến pháp UI v2); phải giữ đủ cột và cuộn ngang',
+    label: 'cột bảng dùng `hidden sm/md/lg/xl:table-cell` — cấm giấu cột trên mobile (skill ui-ux-standard §3.3); phải giữ đủ cột và cuộn ngang',
     count: (s) => countMatches(['frontend/src'], ['.tsx'],
       (line) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)
         && /\bhidden\s+(sm|md|lg|xl):table-cell\b/.test(line), s),

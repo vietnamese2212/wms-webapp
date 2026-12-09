@@ -27,7 +27,7 @@ Mỗi module 1 đoạn, liệt kê các mục bề mặt + trạng thái ✅/⏳
 
 ## Bước 3 — Review từng mục
 Với mỗi nhóm gọi skill tương ứng + verify sống:
-- List/table/detail → [[table-format]]
+- UI/UX (list/table/detail/form/mobile) → [[ui-ux-standard]]
 - Nút/route write → [[add-permission]]
 - INSERT/UPDATE/mutation số liệu → [[mutation-realtime]]
 - Quét QR → [[qr-scan-flow]]

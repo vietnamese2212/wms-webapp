@@ -3,6 +3,7 @@ import { shiftShort, shiftRank, shiftOptions, shiftPrintBg } from '@/config/shif
 import { useQueryClient } from '@tanstack/react-query'
 import { Plus, Wand2, Send, Trash2, CalendarDays, Save, Layers, X, Loader2, Image as ImageIcon, Share2, Rows3, AlignJustify, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -452,7 +453,7 @@ function SheetPanel({ sheetId, warehouses, perms, onBack }: { sheetId: string; w
     catch (e) { setErr(String((e as { message?: string })?.message ?? e)); refetch() }
   }
   async function onDelete() {
-    if (!confirm('Xóa phiếu phân công này?')) return
+    if (await confirmDialog({ title: 'Xóa phiếu phân công này?', danger: true }) === null) return
     try { await del.mutateAsync(sheet!.id); onBack() } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
   }
   // Phát hành (nếu chưa) rồi mở lịch — không cho xem lịch khi chưa phát hành
@@ -807,7 +808,7 @@ function LayoutTab({ canCreate }: { canCreate: boolean }) {
   useEffect(() => { setForm(null) }, [wh])   // đổi kho → đóng form
 
   async function removeLayout(id: string, name: string) {
-    if (!confirm(`Xóa layout "${name}"?`)) return
+    if (await confirmDialog({ title: `Xóa layout "${name}"?`, danger: true }) === null) return
     setErr(null)
     try { await del.mutateAsync(id); setForm(null) } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
   }

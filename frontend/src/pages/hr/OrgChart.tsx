@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Network, AlertTriangle, Plus, Users, ChevronUp, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
+import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { WarehouseSingleSelect } from '@/components/shared/WarehouseSingleSelect'
 import {
@@ -43,6 +44,7 @@ export default function OrgChart() {
   // (1.539 người = 1.230KB; ~5.400 người là vượt trần 4,5MB của Vercel).
   const { data: emps = [] } = useEmployeeRecords({ view: 'lite' })
   const setParent = useSetJobTitleParent()
+  const [ask, confirmNode] = useConfirmDialog()
   const [err, setErr] = useState<string | null>(null)
 
   const placed = useMemo(() => jobTitles.filter(j => j.in_chart), [jobTitles])
@@ -98,7 +100,7 @@ export default function OrgChart() {
     } catch (e) { showErr(e) }
   }
   async function detach(jt: JobTitle) {
-    if (!confirm(`Bỏ "${jt.name}" khỏi sơ đồ? (chức danh vẫn còn)`)) return
+    if (await ask({ title: `Bỏ "${jt.name}" khỏi sơ đồ?`, body: 'Chức danh vẫn còn trong danh mục, chỉ gỡ khỏi sơ đồ tổ chức.', danger: true }) === null) return
     setErr(null)
     try {
       for (const c of childrenOf.get(jt.id) ?? []) await setParent.mutateAsync({ id: c.id, parent_id: jt.parent_id ?? null })
@@ -229,6 +231,7 @@ export default function OrgChart() {
           </DialogContent>
         </Dialog>
       )}
+      {confirmNode}
     </div>
   )
 }

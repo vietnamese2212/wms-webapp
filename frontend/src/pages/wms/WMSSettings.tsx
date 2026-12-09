@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import type { AxiosError } from 'axios'
 import { Plus, Pencil, Trash2, Warehouse, Tag, Settings2, MapPin, X, Clock, ShieldCheck, GripVertical, SlidersHorizontal, Ruler, Cog, ChevronUp, ChevronDown, Thermometer, Undo2 } from 'lucide-react'
-import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { useConfirmDialog, confirmDialog } from '@/components/shared/ConfirmDialog'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 import { ResizableTable } from '@/components/shared/ResizableTable'
 import { formatDateTime } from '@/utils/formatters'
@@ -942,8 +942,8 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa kho' : 'Thêm kho'}
       // Form kho có nhiều nhóm cấu hình → panel 80% màn hình + dàn cột, đỡ cuộn dài (user chốt 21/08)
       widthClass="sm:max-w-[80vw]" footer={<>
-          <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
-          <Button size="sm" onClick={handleSubmit} disabled={isPending || !code.trim() || !name.trim()}>
+          <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={onClose}>Hủy</Button>
+          <Button size="sm" className="h-11 sm:h-9" onClick={handleSubmit} disabled={isPending || !code.trim() || !name.trim()}>
             {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
           </Button>
         </>}>
@@ -954,16 +954,16 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
           <SettingsGroup title="Thông tin kho">
             <div className="py-2 grid gap-x-3 gap-y-2 sm:grid-cols-2 xl:grid-cols-3 items-start">
           <div className="space-y-1">
-            <Label className="text-xs">Mã kho *</Label>
-            <Input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="BV, BB, HN…" disabled={isEdit} className="h-8 text-sm" />
+            <Label className="text-xs">Mã kho <span className="text-red-500">*</span></Label>
+            <Input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="BV, BB, HN…" disabled={isEdit} className="text-xs" />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Tên kho *</Label>
-            <Input value={name} onChange={e => setName(e.target.value)} placeholder="Kho Ba Vì, Kho Bàu Bàng…" className="h-8 text-sm" />
+            <Label className="text-xs">Tên kho <span className="text-red-500">*</span></Label>
+            <Input value={name} onChange={e => setName(e.target.value)} placeholder="Kho Ba Vì, Kho Bàu Bàng…" className="text-xs" />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Địa chỉ</Label>
-            <Input value={address} onChange={e => setAddress(e.target.value)} className="h-8 text-sm" />
+            <Input value={address} onChange={e => setAddress(e.target.value)} className="text-xs" />
           </div>
           {/* GHIM KHO trên bản đồ (02/10, điều vận trên bản đồ): điểm xuất phát mọi phép đo km — lưu bằng nút riêng trong ô
               (cửa PATCH /warehouses/:id/location), không đi chung nút Lưu. Kho mới: tạo xong mở lại để chấm. */}
@@ -991,34 +991,30 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
             </div>
           )}
           <div className="space-y-1">
-            <Label className="text-xs">Chức năng kho *</Label>
-            <Select value={warehouseType} onValueChange={v => setWarehouseType(v as 'CENTRAL' | 'NPP')}>
-              <SelectTrigger className="h-8 text-sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="CENTRAL">Kho tổng</SelectItem>
-                <SelectItem value="NPP">Kho NPP</SelectItem>
-              </SelectContent>
-            </Select>
+            <Label className="text-xs">Chức năng kho <span className="text-red-500">*</span></Label>
+            <SingleSelect
+              value={warehouseType}
+              onChange={v => setWarehouseType(v as 'CENTRAL' | 'NPP')}
+              searchable={false}
+              options={[
+                { value: 'CENTRAL', label: 'Kho tổng' },
+                { value: 'NPP', label: 'Kho NPP' },
+              ]}
+            />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Chế độ quản tồn *</Label>
-            <Select value={invMode} onValueChange={v => setInvMode(v as InvMode)}>
-              <SelectTrigger className="h-8 text-sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(INV_MODE_META) as InvMode[]).map(m => (
-                  <SelectItem key={m} value={m}>{INV_MODE_META[m].label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label className="text-xs">Chế độ quản tồn <span className="text-red-500">*</span></Label>
+            <SingleSelect
+              value={invMode}
+              onChange={v => setInvMode(v as InvMode)}
+              searchable={false}
+              options={(Object.keys(INV_MODE_META) as InvMode[]).map(m => ({ value: m, label: INV_MODE_META[m].label }))}
+            />
             <p className="text-[10px] text-slate-400">{INV_MODE_META[invMode].desc}</p>
           </div>
           <div className="space-y-1">
             <span className="flex items-center gap-1">
-              <Label className="text-xs">Camera quét loại mã *</Label>
+              <Label className="text-xs">Camera quét loại mã <span className="text-red-500">*</span></Label>
               <InfoTip tip={<>Tick những loại mã camera ở kho này được phép đọc. Mã vạch 1D (EAN/Code128…) <b>không có mã sửa lỗi</b> như QR nên vạch mờ có thể đọc ra số không có thật — kho chỉ dùng tem QR thì bỏ tick <b>Mã vạch</b>, không giải thì không thể đọc sai, lại đỡ pin. Kho có hàng NCC dán mã vạch trên thùng thì tick cả hai. Bỏ tick hết = camera không đọc được gì nên không lưu được.</>} />
             </span>
             {/* Checkbox dropdown: 2 loại mã tick ĐỘC LẬP (đúng bản chất "camera đọc những gì"),
@@ -1033,7 +1029,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
               <InfoTip tip={<>Kho phụ (tổ sản xuất tại site): nhận hàng qua chuyển kho từ parent hoặc tự tạo phiếu nhập như kho thường; xuất chỉ được xuất trả parent hoặc xuất tiêu hao. Chuyển nội bộ không cần biển số/booking ĐVVT.</>} />
             </span>
             <SingleSelect options={parentOpts} value={parentId} onChange={setParentId}
-              placeholder="— Kho thường (không trực thuộc) —" searchPlaceholder="Tìm kho…" triggerClassName="h-8 w-full text-sm" />
+              placeholder="— Kho thường (không trực thuộc) —" searchPlaceholder="Tìm kho…" triggerClassName="w-full" />
           </div>
           <div className="space-y-1">
             <span className="flex items-center gap-1">
@@ -1049,7 +1045,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
               <Label className="text-xs">Mã NMSX (kho tổng)</Label>
               <InfoTip tip={<>Đoạn thứ 6 của QR pallet + tiền tố mã vị trí. Để trống nếu kho không có NMSX (vị trí sẽ dùng mã kho). Không trùng giữa các kho.</>} />
             </span>
-            <Input value={nmsxCode} onChange={e => setNmsxCode(e.target.value.toUpperCase())} placeholder="vd: B, D…" maxLength={8} className="h-8 text-sm" />
+            <Input value={nmsxCode} onChange={e => setNmsxCode(e.target.value.toUpperCase())} placeholder="vd: B, D…" maxLength={8} className="text-xs" />
           </div>
           {/* Map SAP → kho: để CHẶN upload VL06O của kho khác (user chốt 26/07). File VL06O mang mã SAP
               Plant/Storage Location, không phải mã kho app → phải khai ở đây mới siết được theo kho. */}
@@ -1061,7 +1057,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-[10px] text-slate-500">Plant SAP</Label>
-                <Input value={sapPlant} onChange={e => setSapPlant(e.target.value.toUpperCase())} placeholder="vd: 1102" maxLength={12} className="h-8 text-sm" />
+                <Input value={sapPlant} onChange={e => setSapPlant(e.target.value.toUpperCase())} placeholder="vd: 1102" maxLength={12} className="text-xs" />
               </div>
               <div className="space-y-1">
                 <Label className="text-[10px] text-slate-500">Storage Location</Label>
@@ -1095,12 +1091,17 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
             <SettingRow label="Ship-to có vẻ là kho WMS mà chưa trỏ kho"
               desc="Tên khách trùng tên một kho đang hoạt động nhưng chưa được trỏ kho nhận. Khách ngoài không bao giờ bị nhắc."
               tip={<>Không: im lặng, chuyến hoàn thành như bán ra ngoài (tài xế tự xác nhận). <b>Nhắc</b>: chip vàng trên chuyến + danh sách, không chặn. <b>Chặn</b>: không cho Hoàn thành tới khi trỏ kho (khai ở ô "Ship-to nhận" phía trên hoặc Khách hàng → Kho nhận). Chuyến đã hoàn thành trước khi trỏ kho thì dùng nút "Đẩy lại cho kho nhận" trên chuyến.</>}
-              control={<select value={unlinkedPolicy} onChange={e => setUnlinkedPolicy(e.target.value as 'NONE' | 'WARN' | 'BLOCK')}
-                className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs">
-                <option value="NONE">Không</option>
-                <option value="WARN">Nhắc</option>
-                <option value="BLOCK">Chặn hoàn thành</option>
-              </select>} />
+              control={<SingleSelect
+                value={unlinkedPolicy}
+                onChange={v => setUnlinkedPolicy(v as 'NONE' | 'WARN' | 'BLOCK')}
+                searchable={false}
+                triggerClassName="w-40"
+                options={[
+                  { value: 'NONE', label: 'Không' },
+                  { value: 'WARN', label: 'Nhắc' },
+                  { value: 'BLOCK', label: 'Chặn hoàn thành' },
+                ]}
+              />} />
           </SettingsGroup>
           <SettingsGroup area="XUẤT" title="Quét tem thùng">
             <SettingRow label="Quét tới THÙNG khi xuất"
@@ -1416,7 +1417,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
   const { mutate: update, isPending: updating  } = useUpdateWarehouseType()
   const isPending = adding || updating || savingCfg
 
-  function handleSubmit() {
+  async function handleSubmit() {
     setErr('')
     const name = value.trim()
     if (!name) { setErr('Tên loại kho là bắt buộc'); return }
@@ -1435,9 +1436,11 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
     }
     if (isEdit) {
       // Đổi TÊN = cascade toàn DB (Material/Vị trí/Khu vực/quyền NV/khung giờ/đơn hàng…) — xác nhận trước
-      if (name !== type.value && !confirm(
-        `Đổi tên loại kho "${type.value}" → "${name}"?\n\nMọi dữ liệu đang dùng tên cũ (mã hàng, vị trí, khu vực, quyền nhân viên, khung giờ TMS, đơn hàng, phiếu nhập…) sẽ được cập nhật đồng bộ theo tên mới, ở TẤT CẢ các kho.`
-      )) return
+      if (name !== type.value && await confirmDialog({
+        title: `Đổi tên loại kho "${type.value}" → "${name}"?`,
+        body: 'Mọi dữ liệu đang dùng tên cũ (mã hàng, vị trí, khu vực, quyền nhân viên, khung giờ TMS, đơn hàng, phiếu nhập…) sẽ được cập nhật đồng bộ theo tên mới, ở TẤT CẢ các kho.',
+        danger: true,
+      }) === null) return
       update({ id: type.id, value: name, meta }, {
         onSuccess: data => {
           if (data?.renamed) {
@@ -1892,8 +1895,8 @@ function UnitTab({ canManage }: { canManage: boolean }) {
   const [editing, setEditing] = useState<UnitRow | null>(null)
   const [showDlg, setShowDlg] = useState(false)
 
-  function handleDelete(u: UnitRow) {
-    if (!confirm(`Xóa đơn vị tính "${u.value}"?`)) return
+  async function handleDelete(u: UnitRow) {
+    if (await confirmDialog({ title: `Xóa đơn vị tính "${u.value}"?`, danger: true }) === null) return
     del(u.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được ĐVT', description: apiMsg(e) }) })
   }
 
@@ -2041,8 +2044,8 @@ function StorageConditionTab({ canManage }: { canManage: boolean }) {
     if (lo != null && hi != null) return `${lo} … ${hi} °C`
     return `${lo ?? hi} °C`
   }
-  function handleDelete(r: StorageConditionRow) {
-    if (!confirm(`Xoá điều kiện bảo quản "${conditionLabel(r)}"?`)) return
+  async function handleDelete(r: StorageConditionRow) {
+    if (await confirmDialog({ title: `Xóa điều kiện bảo quản "${conditionLabel(r)}"?`, danger: true }) === null) return
     del(r.id, { onError: e => toast({ variant: 'destructive', title: 'Không xoá được', description: apiMsg(e) }) })
   }
 
@@ -2316,8 +2319,12 @@ export default function WMSSettings() {
 
   // Xoá loại kho = xoá khỏi DANH MỤC ⇒ mọi kho mất loại này (BE chặn 409 nếu còn dữ liệu dùng,
   // và tự dọn setting riêng của mọi kho).
-  function removeType(t: { id: string; value: string }) {
-    if (!confirm(`Xoá loại kho "${t.value}"?\n\nLoại kho là danh mục dùng chung — xoá là MỌI KHO đều mất loại này, kèm setting riêng từng kho. Còn mã hàng / vị trí / chuyến nào đang dùng thì app sẽ chặn.`)) return
+  async function removeType(t: { id: string; value: string }) {
+    if (await confirmDialog({
+      title: `Xóa loại kho "${t.value}"?`,
+      body: 'Loại kho là danh mục dùng chung — xóa là MỌI KHO đều mất loại này, kèm setting riêng từng kho. Còn mã hàng / vị trí / chuyến nào đang dùng thì app sẽ chặn.',
+      danger: true,
+    }) === null) return
     deleteType(t.id, {
       onSuccess: () => setDetailType(prev => prev?.id === t.id ? null : prev),
       onError: e => toast({ variant: 'destructive', title: 'Không xoá được loại kho', description: apiMsg(e) }),
@@ -2470,13 +2477,13 @@ export default function WMSSettings() {
     })
   }
 
-  function handleDeleteWh(wh: WhRow) {
-    if (!confirm(`Xóa kho "${wh.name}"?\nChỉ xóa được kho chưa có vị trí nào.`)) return
+  async function handleDeleteWh(wh: WhRow) {
+    if (await confirmDialog({ title: `Xóa kho "${wh.name}"?`, body: 'Chỉ xóa được kho chưa có vị trí nào.', danger: true }) === null) return
     deleteWh(wh.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được kho', description: apiMsg(e) }) })
   }
 
-  function handleDeleteZone(z: WarehouseZone) {
-    if (!confirm(`Xóa khu vực "${z.code} – ${z.name}"?`)) return
+  async function handleDeleteZone(z: WarehouseZone) {
+    if (await confirmDialog({ title: `Xóa khu vực "${z.code} – ${z.name}"?`, danger: true }) === null) return
     deleteZone(z.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được khu vực', description: apiMsg(e) }) })
   }
 
@@ -2490,11 +2497,11 @@ export default function WMSSettings() {
       ) : (
       <Tabs value={tab} onValueChange={setTab} className="flex flex-col flex-1 min-h-0">
         {/* Phần trên gọn 1 hàng (tiêu đề + tab) — bảng chiếm toàn bộ phần còn lại */}
-        <div className="border-b bg-white px-3 py-2 shrink-0 flex items-center gap-2 flex-wrap sm:rounded-t-xl">
-          <span className="text-sm font-semibold text-slate-700 shrink-0 flex items-center gap-1.5">
+        <div className="border-b bg-white px-3 py-1.5 sm:py-2 shrink-0 flex items-center gap-2 flex-wrap sm:rounded-t-xl">
+          <span className="hidden sm:flex text-sm font-semibold text-slate-700 shrink-0 items-center gap-1.5">
             <Settings2 className="h-4 w-4 text-slate-500" /> Cài đặt WMS
           </span>
-          <TabsList className="h-8 max-w-full overflow-x-auto">
+          <TabsList className="sm:h-8 max-w-full overflow-x-auto">
             {tabs.map(t => (
               <TabsTrigger key={t.key} value={t.key} className="gap-1.5 text-xs"><t.icon className="h-3.5 w-3.5" /> {t.label}</TabsTrigger>
             ))}
@@ -2504,11 +2511,11 @@ export default function WMSSettings() {
         {/* ── Tab: Kho ── */}
         <TabsContent value="warehouses" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
-            <SearchInput value={whSearch} onChange={setWhSearch} placeholder="Tìm mã, tên, địa chỉ kho…" className="flex-1 min-w-[160px]" />
+            <SearchInput noScan value={whSearch} onChange={setWhSearch} placeholder="Tìm mã, tên, địa chỉ kho…" className="flex-1 min-w-[140px]" />
             <FilterBar defs={whFilterDefs} />
             <FilterSheetButton defs={whFilterDefs} className="sm:hidden" />
             {canManageWarehouse && (
-              <ActionCluster className="shrink-0" items={[{
+              <ActionCluster mobileInline className="shrink-0" items={[{
                 key: 'add', icon: Plus, label: 'Thêm kho', tip: 'Thêm kho mới',
                 primary: true, variant: 'default',
                 onClick: () => { setEditingWh(null); setShowWhDlg(true) },
@@ -2979,8 +2986,8 @@ function MachineTab({ canManage, warehouses }: { canManage: boolean; warehouses:
     ? machines.filter(m => m.code.toLowerCase().includes(term) || (m.note ?? '').toLowerCase().includes(term))
     : machines
 
-  function handleDelete(m: WarehouseMachine) {
-    if (!confirm(`Xóa máy "${m.code}" (${whName.get(m.warehouse_id) ?? ''})?`)) return
+  async function handleDelete(m: WarehouseMachine) {
+    if (await confirmDialog({ title: `Xóa máy "${m.code}" (${whName.get(m.warehouse_id) ?? ''})?`, danger: true }) === null) return
     deleteM(m.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được máy', description: apiMsg(e) }) })
   }
 

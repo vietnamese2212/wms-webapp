@@ -5,7 +5,7 @@ description: BẮT BUỘC áp dụng khi tạo/sửa BẤT KỲ list page, table
 
 # Manhattan List Page & Table (WMS Standard)
 
-> Đây là chuẩn **bắt buộc** mọi list page. Module mẫu tham chiếu: `frontend/src/pages/wms/Inbound.tsx` + `InboundDetail.tsx`. Skill này gộp các mục CLAUDE.md: "UI Style — Manhattan", "Table Standards", "Filter Standards", "Layout", "Design System".
+> Đây là chuẩn **bắt buộc** mọi list page và trang chi tiết. Module mẫu tham chiếu: `frontend/src/pages/wms/Inbound.tsx` (list) + `frontend/src/pages/wms/ProductionBatchDetail.tsx` (detail 70:30). Skill này gộp các mục CLAUDE.md + Hiến pháp UI v2 (`docs/rules/ui.md`).
 
 ## 0. App shell & màu (Design System)
 - **Accent điều hướng = sky** (`sky-400/500`); CTA trong nội dung vẫn `blue-600`. OK `green-500` · cảnh báo `amber-500` · lỗi `red-500`.
@@ -85,11 +85,11 @@ Desktop (lg+, `useIsDesktop()`): **click 1 dòng = chọn** → hiện pane ph�
 - **Cột đầu sticky-left**: header `sticky left-0 z-20 bg-slate-50`; cell `sticky left-0 z-10` + **nền đặc** (theo trạng thái chọn/nhóm, vd `bg-blue-50`/`bg-white`) — giữ context khi scroll ngang trên phone.
 - **Scroll ngang**: container `flex-1 min-h-0 overflow-auto` → thanh cuộn ngang ở đáy màn hình.
 
-## 8. Typography (2 cỡ)
+## 8. Typography (2 cỡ — Hiến pháp UI v2 09/12)
 | Vị trí | Class |
 |---|---|
-| Header cột | `text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap` · nền `bg-slate-50` |
-| Cell dữ liệu | `px-2 py-1 text-[10px] whitespace-nowrap` |
+| Header cột | `text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap` · nền `bg-slate-50` |
+| Cell dữ liệu | `px-2 py-1 text-[11px] whitespace-nowrap` (chế độ thoáng: `text-xs`) |
 | Mã / ID | thêm `font-mono font-semibold` |
 | Số lượng | thêm `font-semibold tabular-nums` |
 | Đơn vị phụ (thùng, pl…) | thêm `text-slate-400` |
@@ -153,13 +153,13 @@ const displayItems = [...filtered].sort((a, b) => {
 Mọi filter state (search, date, dropdown…) lưu `useWmsFilterStore` (`frontend/src/stores/wmsFilterStore.ts`) — KHÔNG `useState` thuần (mất khi navigate). Thêm interface + setter, key theo module (`inbound`, `outbound`, `inventory`…). Density `localStorage['<module>_density']`; cột `'<module>_col_widths'`.
 - **Nhớ filter theo TỪNG USER — tự động, KHÔNG cần code thêm:** `scopedPersist.ts` (import side-effect ở `main.tsx`) gắn key persist theo `user.id` (`wms-filters-v10:<uid>` + `wms-saved-views:<uid>`); đổi user → reset default rồi nạp filter riêng của user đó. ⇒ Field mới chỉ cần khai trong slice của `wmsFilterStore` là **tự được nhớ riêng từng user**. Đừng tự gắn `localStorage`/`useState` cho filter (sẽ dùng chung giữa các user). Mỗi field thêm phải có default trong `initialFilters()` (để reset khi đổi user) — vd `inbound` dùng `INBOUND_DEFAULT`.
 
-## 15. Trang Detail nghiệp vụ
-- Đóng khung card như list. Header **kế thừa màu** `statusText(<module>Key(r))` trên mã/tiêu đề.
-- Mỗi khối = **section-band**: bar `bg-slate-100 border-b` + accent `bg-sky-500` + tiêu đề IN HOA + Action menu riêng.
-- Dùng chung `<SummaryBand>` với list. Mỗi bảng con áp lại skill này.
-- **Làm nhiều bản ghi một lúc** (chuyến xuất, mẻ chế biến): 🔖 cạnh mã ở trang chi tiết + ở dòng của list, dải tab "Đang làm:" dưới header — dùng `PinnedTabsBar` / `PinnedTab` (`components/shared/PinnedTabs.tsx`) + một store zustand persist sessionStorage riêng cho loại bản ghi (mẫu `activeVehiclesStore` · `activeBatchesStore`). Đừng tự vẽ dải "Đang làm" kiểu mới.
-- **Lưới số trên điện thoại** (`MobileNumHead` / `MobileNumRow`): số của một dòng luôn CÙNG một hàng — nút trong ô số không mang sàn chạm 44 px (component tự gỡ `.touch-target`); chú thích phụ của số ("gốc …") đứng cùng hàng, cột cần rộng hơn thì truyền `template` cho cả đầu lẫn dòng.
-- Layout 20/80: header `maxHeight:'22vh'` overflow-y-auto; vùng bảng `flex-1 min-h-0 overflow-auto pb-20 lg:pb-4`.
+## 15. Trang Detail nghiệp vụ (Chuẩn 70:30 — Hiến pháp UI v2)
+- Đóng khung card như list (KHÔNG `overflow-hidden`). Header **kế thừa màu** `statusText(<module>Key(r))` trên mã/tiêu đề.
+- **Tỷ lệ 70:30:** Phần đầu trang (mã, `FactGrid` 1 hàng thông số, cảnh báo, dải bước, `SummaryBand`) tối đa **30%** chiều cao vùng làm việc; bảng làm việc chính chiếm tối thiểu **70%** (`flex-1 min-h-0 overflow-auto pb-20 lg:pb-4`). Trên điện thoại dùng `SummaryBand mobilePairs`, `ActionCluster mobilePrimaryOnly`, và 1 dòng tóm tắt thông số bấm mở.
+- Mỗi khối phụ dưới bảng chính dùng **`CollapseSection defaultOpen={false}`** với số tóm tắt trên thanh tiêu đề; khối cốt lõi dùng **section-band** (`bg-slate-100 border-b` + accent `bg-sky-500` + tiêu đề IN HOA).
+- **Làm nhiều bản ghi một lúc** (chuyến xuất, phiếu nhập, mẻ chế biến): 🔖 cạnh mã + dải tab "Đang làm:" dùng chung `PinnedTabsBar` / `PinnedTab` (`components/shared/PinnedTabs.tsx`). Không tự vẽ dải "Đang làm" riêng.
+- **Lưới số trên điện thoại** (`MobileNumHead` / `MobileNumRow`): số của một dòng luôn CÙNG một hàng.
+- Mẫu chuẩn: `ProductionBatchDetail.tsx` và `InboundDetail.tsx`.
 
 ## 16. Detail Sheet (right slide-in) — CHỈ cho masterdata xem nhanh
 (Detail nghiệp vụ dùng trang carded ở mục 15, KHÔNG dùng Sheet này.) Click row → Sheet trượt phải; click lại → đóng. `<SheetContent side="right" className="w-80 sm:w-96 p-0 flex flex-col">`. Helper `DRow` (label `w-28 shrink-0 text-slate-400` + value). Cell action phải `onClick={e => e.stopPropagation()}`.
@@ -218,7 +218,7 @@ Màn 24" và màn 1280 phải thấy cùng các hàng, cùng thứ tự; chỉ b
 ## 21. Form CẤU HÌNH = khuôn AppSheet (user chốt 24/08 — áp MỌI form setting/config)
 Dùng `SettingsGroup` + `SettingRow` (`components/shared/SettingRow.tsx`), KHÔNG tự chế khung:
 - **SettingsGroup** = band tiêu đề (vạch accent sky + IN HOA đậm `text-sky-900`) + các row ngăn `divide-y`.
-- **SettingRow** = tên **ĐẬM** + **diễn giải xám NHÌN THẤY NGAY** dưới tên (đừng giấu hết vào ⓘ — ⓘ chỉ cho chi tiết dài); control GỌN (Switch/chip/ô số) đứng **bên phải CÙNG HÀNG** qua prop `control`; control RỘNG (select/input dài) đứng dưới diễn giải qua `children`. Chip phụ (vd "Bắt buộc") phải nằm CÙNG HÀNG với setting của nó, không rớt xuống dòng riêng.
+- **SettingRow** = tên **ĐẬM** + tối đa **1 dòng diễn giải xám ngắn (≤ 60 ký tự)** nói hệ quả (chi tiết dài hơn đưa vào `SettingRow.tip` ⓘ, không lặp cùng ý ở cả hai chỗ); control GỌN (Switch/chip/ô số) đứng **bên phải CÙNG HÀNG** qua prop `control`; control RỘNG (`SingleSelect`/input dài, cao đồng bộ `h-11 sm:h-9`) đứng dưới diễn giải qua `children`. Chip phụ (vd "Bắt buộc") phải nằm CÙNG HÀNG với setting của nó, không rớt xuống dòng riêng.
 - **Boolean = `Switch`** (ui/switch), không dùng checkbox thô trong form cấu hình; `htmlFor` để tên bấm được.
 - Nhóm xếp **lưới nhiều cột cân đối** (`xl:grid-cols-2` chẵn nhóm) — KHÔNG để cột mồ côi/lỗ trống lớn.
 Mẫu: `StrategyFields.tsx` + form Kho `WMSSettings.tsx` (24/08).

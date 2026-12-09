@@ -7,6 +7,7 @@ import { BottomNav } from './BottomNav'
 import { PageFallback } from '@/components/shared/PageFallback'
 import { PageErrorBoundary } from '@/components/shared/PageErrorBoundary'
 import { Toaster } from '@/components/ui/toaster'
+import { GlobalConfirmHost } from '@/components/shared/ConfirmDialog'
 import { apiClient } from '@/api/client'
 import { inboundPagedQueryOptions, inboundListParamsOf } from '@/api/hooks'
 import { connectRealtimeEvents, setSessionRevokedHandler } from '@/api/realtimeEvents'
@@ -123,6 +124,7 @@ export function Shell() {
       <BottomNav />
       <OfflineQueuePanel />
       <AppUpdateBanner />
+      <GlobalConfirmHost />
       <Toaster />
     </div>
   )

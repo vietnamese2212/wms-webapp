@@ -5,6 +5,7 @@ import { downloadTemplate as downloadXlsxTemplate } from '@/utils/excelTemplate'
 import { qtyFromEntryBase, qtyEntryDecimal, qtyEntryText, qtyLabel, unitCodeOf, unitLabel, type MatUnits } from '@/utils/qtyUnits'
 import { Plus, Upload, Pencil, Truck, Trash2, Download, RotateCcw, Star, Eye, PlusCircle, CalendarDays, CalendarCheck, ShieldX, FileSpreadsheet, X, CheckCircle2, Boxes, ChevronDown, Loader2, Play } from 'lucide-react'
 import { ScanIcon } from '@/components/shared/ScanIcon'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import type { AxiosError } from 'axios'
 import { Button } from '@/components/ui/button'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
@@ -2406,7 +2407,7 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
 
   // Xóa 1 dòng NSX (phiếu chưa lưu số) — dòng thừa so với hàng về thực tế
   async function handleCancelLine(impId: string, label: string) {
-    if (!confirm(`Xóa dòng nhận ${label}?`)) return
+    if (await confirmDialog({ title: `Xóa dòng nhận ${label}?`, danger: true }) === null) return
     setActionErr(''); setRowBusy(impId)
     try { await cancelInbound(impId); refreshPanel() }
     catch (e) { setActionErr(errMsgOf(e)) } finally { setRowBusy(null) }
@@ -2587,7 +2588,7 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
       disabled: hasActiveImports, busy: cancelling,
       onClick: async () => {
         if (!order) return
-        if (!confirm('Hủy nhận hàng? Trạng thái sẽ về Đang vận chuyển.')) return
+        if (await confirmDialog({ title: 'Hủy nhận hàng?', body: 'Trạng thái sẽ về Đang vận chuyển.', danger: true }) === null) return
         setConfirmErr('')
         try {
           await cancelReceipt(order.id)
@@ -4312,7 +4313,7 @@ export default function TMSBookings() {
                 {bookingTabs.map((t, i) => (
                   <button key={t.key}
                     onClick={() => setActiveTab(t.key)}
-                    className={`px-3 py-1 transition-colors ${i > 0 ? 'border-l border-slate-200 ' : ''}${activeTab === t.key ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                    className={`h-9 sm:h-7 px-3 transition-colors ${i > 0 ? 'border-l border-slate-200 ' : ''}${activeTab === t.key ? 'bg-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
                   >{t.label}</button>
                 ))}
               </div>
@@ -4883,9 +4884,9 @@ export default function TMSBookings() {
         canEdit={canEdit && !(detailOrder ? isDerivedOrder(detailOrder) : false)}
         canDelete={canDelete && !(detailOrder ? isDerivedOrder(detailOrder) && !detailOrder.plan_dropped : false)}
         onEditOrder={() => { setEditOrder(detailOrder); setDetailOrder(null) }}
-        onDeleteOrder={() => {
+        onDeleteOrder={async () => {
           if (!detailOrder) return
-          if (!confirm(`Xóa đơn ${detailOrder.order_code}?`)) return
+          if (await confirmDialog({ title: `Xóa đơn ${detailOrder.order_code}?`, danger: true }) === null) return
           const id = detailOrder.id
           setDetailOrder(null)
           deleteOrder.mutate(id)

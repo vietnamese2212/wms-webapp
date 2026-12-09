@@ -33,6 +33,8 @@ import { useActiveInboundStore }  from '@/stores/activeInboundStore'
 import { statusText } from '@/lib/rowStatus'
 import { inboundKey, inboundGroupKey } from './Inbound'
 import { SummaryBand } from '@/components/shared/SummaryBand'
+import { StatusBadge } from '@/components/shared/StatusBadge'
+import { PinnedTabsBar, PinnedTab } from '@/components/shared/PinnedTabs'
 import { inboundOrderStatusLabel, formatDate, formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
 import { unlockAudio }             from '@/utils/audio'
 import { useWedgeScanner }         from '@/hooks/useWedgeScanner'
@@ -101,19 +103,10 @@ function LocPickerPill({ trigger, triggerClass, options, onPick, onSearch }: {
   )
 }
 
-// ─── Status badge ─────────────────────────────────────────────
-
-const statusVariant: Record<InboundOrderStatus, string> = {
-  OPEN:      'bg-amber-100 text-amber-800',
-  COMPLETED: 'bg-green-100 text-green-800',
-}
+// ─── Status badge (Hiến pháp UI v2: dùng chung StatusBadge, COMPLETED = blue) ────
 function InboundStatusBadge({ status }: { status: string }) {
-  const cls = statusVariant[status as InboundOrderStatus] ?? 'bg-slate-100 text-slate-600'
-  return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>
-      {inboundOrderStatusLabel[status] ?? status}
-    </span>
-  )
+  const tone = status === 'COMPLETED' ? 'blue' : status === 'OPEN' ? 'amber' : 'slate'
+  return <StatusBadge tone={tone}>{inboundOrderStatusLabel[status] ?? status}</StatusBadge>
 }
 
 // ─── Pinned inbound btn — tự validate phiếu tồn tại, ẩn và unpin nếu đã bị xóa ──
@@ -138,22 +131,13 @@ function PinnedInboundBtn({ o, isCurrent, onUnpin, onNavigate }: {
     : o.import_code
 
   return (
-    <button
+    <PinnedTab
+      label={barLabel}
+      dot={o.status === 'OPEN' ? 'bg-amber-500' : o.status === 'COMPLETED' ? 'bg-blue-500' : 'bg-slate-400'}
+      current={isCurrent}
       onClick={() => !isCurrent && onNavigate(o.id)}
-      className={[
-        'flex items-center gap-1 px-2 py-0.5 rounded text-[10px] border transition-colors',
-        isCurrent
-          ? 'bg-amber-100 text-amber-800 border-amber-300 font-semibold cursor-default'
-          : 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50 cursor-pointer',
-      ].join(' ')}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-        o.status === 'OPEN'        ? 'bg-amber-500'
-        : o.status === 'COMPLETED' ? 'bg-blue-500'
-        : 'bg-slate-400'
-      }`} />
-      {barLabel}
-    </button>
+      onClose={() => onUnpin(o.id)}
+    />
   )
 }
 
@@ -693,24 +677,21 @@ export default function InboundDetail() {
       )}
 
       <div className="flex flex-col h-full sm:p-3">
-       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm overflow-hidden">
+       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
 
-        {/* ── "Đang làm" quick-switch bar ── */}
+        {/* ── "Đang làm" quick-switch bar (dùng chung PinnedTabsBar như Xuất kho & Mẻ MES) ── */}
         {pinnedOrders.length > 0 && (
-          <div className="shrink-0 border-b bg-amber-50/60 px-2 py-1">
-            <div className="flex flex-wrap gap-1 items-center">
-              <span className="text-[9px] text-amber-600 font-medium shrink-0">Đang làm:</span>
-              {pinnedOrders.map(o => (
-                <PinnedInboundBtn
-                  key={o.id}
-                  o={o}
-                  isCurrent={o.id === id}
-                  onUnpin={unpin}
-                  onNavigate={oid => navigate(`/wms/inbound/${oid}`)}
-                />
-              ))}
-            </div>
-          </div>
+          <PinnedTabsBar>
+            {pinnedOrders.map(o => (
+              <PinnedInboundBtn
+                key={o.id}
+                o={o}
+                isCurrent={o.id === id}
+                onUnpin={unpin}
+                onNavigate={oid => navigate(`/wms/inbound/${oid}`)}
+              />
+            ))}
+          </PinnedTabsBar>
         )}
 
         {/* ── Tab bar (nhảy qua lại giữa các phiếu CÙNG CHUYẾN) ── */}
@@ -976,7 +957,7 @@ export default function InboundDetail() {
         )}
 
         {/* Dải tile tổng hợp (đồng bộ với list) */}
-        <SummaryBand tiles={[
+        <SummaryBand mobilePairs tiles={[
           { label: 'Pallet',    value: entries.length },
           { label: 'Thực nhập', value: qtyLabel(totalScanned, order.material) },
           { label: 'SL kế hoạch',  value: order.planned_cartons != null ? qtyLabel(order.planned_cartons, order.material) : '—' },

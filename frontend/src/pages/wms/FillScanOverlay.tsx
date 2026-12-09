@@ -114,7 +114,7 @@ export function FillScanOverlay({ warehouseId, orderId, open, onClose, canAssign
       .finally(() => { busyRef.current = false })
   }
 
-  function confirm() {
+  function handleConfirm() {
     if (!prev || saving) return
     setSaving(true); setErr('')
     apiClient.post('/wms/fill/scan', {
@@ -151,7 +151,7 @@ export function FillScanOverlay({ warehouseId, orderId, open, onClose, canAssign
     if (prev) {
       // PDA: đang chờ xác nhận mà BẮN LẠI đúng tem đó = Xác nhận hạ (không cần chạm màn hình).
       // Chỉ áp cho SÚNG — camera đứng yên vẫn nhìn tem, không được tự lưu. Tem khác → bỏ qua.
-      if (src === 'wedge' && normalizeQR(raw) === prev.entry.pallet_code) { playBeep(); confirm() }
+      if (src === 'wedge' && normalizeQR(raw) === prev.entry.pallet_code) { playBeep(); handleConfirm() }
       return
     }
     playBeep()
@@ -258,7 +258,7 @@ export function FillScanOverlay({ warehouseId, orderId, open, onClose, canAssign
               <Button size="sm" variant="outline" className="h-9 text-[11px] shrink-0" onClick={skip} disabled={saving}>
                 Bỏ qua
               </Button>
-              <Button size="sm" className="h-9 text-[11px] shrink-0" onClick={confirm} disabled={saving || !destSel}>
+              <Button size="sm" className="h-9 text-[11px] shrink-0" onClick={handleConfirm} disabled={saving || !destSel}>
                 {saving ? 'Đang hạ…' : 'Xác nhận hạ'}
               </Button>
             </div>

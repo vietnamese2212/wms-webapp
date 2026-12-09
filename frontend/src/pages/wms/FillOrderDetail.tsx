@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowDownToLine, UserPlus, MapPin, X, Bot, Lock, Eye, EyeOff } from 'lucide-react'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
+import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { backTarget } from '@/lib/returnTo'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -72,6 +73,7 @@ export default function FillOrderDetail() {
   const cancelOrder = useCancelFillOrder()
   const assignOrder = useAssignFillOrder()
   const closeOrder  = useCloseFillOrder()
+  const [ask, confirmNode] = useConfirmDialog()
   const { widths: colW, startResize, totalWidth } = useColumnResize('fill_line_col_widths', LINE_COLS.map(c => c.w))
 
   const [sel, setSel] = useState<Set<string>>(new Set())
@@ -185,9 +187,11 @@ export default function FillOrderDetail() {
   async function doCloseOrder() {
     if (!order) return
     const left = lines.filter(l => l.status === 'PENDING').length
-    if (!window.confirm(left
-      ? `Chốt lệnh ${order.order_code}? ${left} dòng chưa thực hiện sẽ bị hủy kèm lý do "Chốt ngày".`
-      : `Chốt lệnh ${order.order_code}?`)) return
+    if (await ask({
+      title: `Chốt lệnh ${order.order_code}?`,
+      body: left ? `${left} dòng chưa thực hiện sẽ bị hủy kèm lý do "Chốt ngày".` : 'Lệnh sẽ đóng sổ và không hoàn tác được.',
+      danger: true,
+    }) === null) return
     setErr('')
     try { await closeOrder.mutateAsync({ id: order.id }) }
     catch (e: unknown) {
@@ -277,7 +281,7 @@ export default function FillOrderDetail() {
           </div>
         </div>
 
-        <SummaryBand tiles={[
+        <SummaryBand mobilePairs tiles={[
           { label: 'Dòng còn làm / tổng', value: `${nf(nPending)} / ${nf(lines.length)}` },
           { label: 'Pallet đã hạ / cần', value: `${nf(tot.plDone)} / ${nf(tot.plReq)}`, accent: tot.plDone < tot.plReq },
           { label: `CẦN — ${QTY_CONVERTED_LABEL}`, value: nf(tot.req), tip: QTY_CONVERTED_TIP },
@@ -578,6 +582,7 @@ export default function FillOrderDetail() {
           canAssign={canAssign} pdaMode={!!pdaScan} initialScan={pdaScan ?? undefined}
           onClose={() => { setScanOpen(false); setPdaScan(null) }} />
       )}
+      {confirmNode}
     </div>
   )
 }

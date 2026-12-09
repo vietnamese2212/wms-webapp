@@ -98,15 +98,16 @@ Mỗi dòng là một luật đã từng gây lỗi thật. Chi tiết và số 
 
 ## Giao diện
 
-Chuẩn chi tiết: skill `table-format` (list, bảng, trang chi tiết), skill `qr-scan-flow` (quét), `docs/rules/ui.md`.
+Chuẩn chi tiết: skill `table-format` (list, bảng, trang chi tiết), skill `qr-scan-flow` (quét), `docs/rules/ui.md` (Hiến pháp UI v2). Thư mục `ui-ux/` ở gốc repo chỉ dùng để đối chiếu nguyên tắc chất lượng (`N1–N12`, tương phản, không giật bố cục, chế độ soi `V`); về mật độ dữ liệu và luồng kho vận thì luật WMS thắng.
 
-- Màn mới phải giống các màn sẵn có: so với một màn chuẩn cùng loại (`Inbound.tsx`, `InboundDetail.tsx`) trước khi báo xong.
-- Dùng component chung: `FormSheet` cho form thêm/sửa · `ActionCluster` cho nút thanh công cụ · `FloatingActionBar` cho thao tác khi chọn nhiều dòng · `ResizableTable`, `ListFooter`, `SummaryBand`, `StatusBadge`, `TableEmptyRow`, `InfoTip`, `ScanIcon`, `SingleSelect`, `useConfirmDialog`.
+- **Một ngôn ngữ thiết kế duy nhất (Hiến pháp UI v2):** đúng 1 họ font `Inter` toàn app (kể cả Dashboard / Giám sát vận hành) · chỉ chạy **Light Mode** (không bật nút Dark Mode dang dở) · 1 màu CTA chính `bg-primary` (`blue-600`) · trạng thái `COMPLETED` luôn `blue` ở `StatusBadge` (`green` = đang hoạt động / đạt).
+- Màn mới phải giống các màn sẵn có: so với màn chuẩn cùng loại (`Inbound.tsx` cho list, `ProductionBatchDetail.tsx` cho detail 70:30) trước khi báo xong.
+- Dùng component chung: `FormSheet` (3 bậc rộng `sm`/`md`/`lg`, control form đồng cao `h-11 sm:h-9`, nhãn trên ô, dấu `*` đỏ, không dùng `<select>` gốc hay Radix `<Select>` thô trong form) · `ActionCluster` (`ops`/`admin` + `mobileInline` cho list, `mobilePrimaryOnly` cho detail) · `FloatingActionBar` · `ResizableTable` (Header `10px`, Cell `11px`, thoáng `12px`) · `ListFooter`, `SummaryBand` (`mobilePairs` ở detail), `StatusBadge`, `TableEmptyRow`, `InfoTip`, `ScanIcon`, `SingleSelect`, `FactGrid`, `CollapseSection`, `PinnedTabsBar`, `useConfirmDialog` (cấm `window.confirm/alert`).
 - Bộ lọc của list lưu trong `useWmsFilterStore`. Slice mới có Kho hoặc Loại kho thì thêm vào `sweepGlobalScope`.
-- Điện thoại (đến 360 px): không tràn ngang, không phần tử nào đè phần tử khác, nút chính thấy ngay khi mở màn. Máy tính từ 1280 trở lên: cùng một bố cục ở mọi cỡ màn.
+- Điện thoại (đến 360 px): không tràn ngang, không phần tử nào đè phần tử khác, nút chính thấy ngay khi mở màn, menu `☰` tự đóng khi chọn trang, tắt `autoFocus` ở hộp chọn trên cảm ứng, `BottomNav` có `safe-area-inset-bottom`. Máy tính từ 1280 trở lên: cùng một bố cục ở mọi cỡ màn.
 - Lỗi API hiện băng đỏ ngay trong màn. Nút gọi API bị khoá trong lúc chờ.
 - Ô kế thừa giá trị từ cấp cha phải in giá trị đang hiệu lực. Nhãn đơn vị tính lấy từ danh mục qua `unitLabel()`.
-- Trang có tab mới thì khai vào `PAGE_TABS` và gọi `useMobileTabs`.
+- Trang có tab mới thì khai vào `PAGE_TABS` và gọi `useMobileTabs`; mọi thanh tab dùng 1 kiểu thống nhất cuộn ngang 1 hàng trên mobile (không rớt 2 hàng).
 
 ## Phân quyền
 

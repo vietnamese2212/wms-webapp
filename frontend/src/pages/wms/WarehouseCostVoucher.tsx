@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
+import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { formatTimestampDate } from '@/utils/formatters'
 import { useCostVoucher, useSaveCostVoucher, useLockCostPeriod, type CostItem } from '@/api/hooks'
 import { useAuthStore } from '@/stores/authStore'
@@ -55,6 +56,7 @@ export default function WarehouseCostVoucher() {
   const { data, isLoading, isError, error } = useCostVoucher(warehouseKey, period)
   const save = useSaveCostVoucher()
   const lock = useLockCostPeriod()
+  const [ask, confirmNode] = useConfirmDialog()
 
   const [rows, setRows] = useState<Row[]>([])
   const [err, setErr] = useState<string | null>(null)
@@ -164,7 +166,7 @@ export default function WarehouseCostVoucher() {
       tip: locked ? 'Mở lại kỳ để sửa tiếp' : 'Chốt kỳ — sau đó mọi đường ghi của kho này trong kỳ đều bị chặn',
       busy: lock.isPending,
       onClick: async () => {
-        if (dirty && !confirm('Phiếu đang có thay đổi CHƯA LƯU — chốt kỳ bây giờ sẽ mất phần chưa lưu. Tiếp tục?')) return
+        if (dirty && await ask({ title: 'Chốt kỳ khi còn thay đổi chưa lưu?', body: 'Phiếu đang có thay đổi CHƯA LƯU — chốt kỳ bây giờ sẽ mất phần chưa lưu.', danger: true }) === null) return
         setErr(null); setMsg(null)
         try { await lock.mutateAsync({ period, warehouse_id: data.warehouse_id, locked: !locked }); setMsg(locked ? 'Đã mở lại kỳ.' : 'Đã chốt kỳ.') }
         catch (e) { setErr(apiErr(e)) }
@@ -189,7 +191,7 @@ export default function WarehouseCostVoucher() {
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
         <div className="border-b bg-white px-3 py-1.5 sm:py-2 shrink-0 sm:rounded-t-xl">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <button type="button" onClick={() => { if (!dirty || confirm('Phiếu có thay đổi chưa lưu — rời trang?')) nav('/wms/warehouse-costs') }}
+            <button type="button" onClick={async () => { if (!dirty || await ask({ title: 'Rời phiếu chi phí?', body: 'Phiếu có thay đổi chưa lưu — rời trang sẽ mất phần vừa nhập.', danger: true }) !== null) nav('/wms/warehouse-costs') }}
               className="px-1.5 py-1 rounded text-slate-500 hover:bg-slate-100" title="Về danh sách phiếu">
               <ArrowLeft className="h-4 w-4" />
             </button>
@@ -349,6 +351,7 @@ export default function WarehouseCostVoucher() {
           )}
         </div>
       </div>
+      {confirmNode}
     </div>
   )
 }

@@ -1137,6 +1137,9 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
               lại để BE tự tìm trong phạm vi (trùng mã ở 2 kho thì nó báo mơ hồ, không đoán). */}
           <LocationScanButton
             purpose="lookup"   // chỉ trỏ tới ô để lọc tồn — ô đầy mới càng phải xem được
+            variant="pill"
+            label="Quét vị trí"
+            className="h-9 sm:h-7 px-2.5 sm:px-2 text-xs sm:text-[11px]"
             warehouseId={f.warehouseIds.length === 1 ? f.warehouseIds[0] : null}
             onPicked={loc => setInventory({
               filterLocations: f.filterLocations.includes(loc.location_code)

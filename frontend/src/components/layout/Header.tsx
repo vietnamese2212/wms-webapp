@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react'
 import { useLocation, Link } from 'react-router-dom'
-import { Sun, Moon, Menu, ChevronRight } from 'lucide-react'
+import { Menu, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { NotificationBell } from './NotificationBell'
@@ -11,7 +12,6 @@ import {
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger,
 } from '@/components/ui/sheet'
-import { useUIStore } from '@/stores/uiStore'
 import { useAuthStore } from '@/stores/authStore'
 import { MobileNav } from './MobileNav'
 import { GlobalScopePicker } from './GlobalScopePicker'
@@ -44,8 +44,12 @@ function Breadcrumb() {
 }
 
 export function Header() {
-  const { theme, toggleTheme } = useUIStore()
+  const { pathname } = useLocation()
+  const [navOpen, setNavOpen] = useState(false)
   const { user, logout } = useAuthStore()
+
+  // Tự đóng drawer điều hướng mobile mỗi khi chuyển trang (09/12: bản cũ uncontrolled bị kẹt mở đè lên trang mới)
+  useEffect(() => { setNavOpen(false) }, [pathname])
 
   const initials = user?.name
     .split(' ')
@@ -57,14 +61,14 @@ export function Header() {
   return (
     <div className="sticky top-0 z-40">
     <header className="flex h-12 lg:h-16 items-center border-b border-white/10 bg-slate-900 text-slate-200 px-3 lg:px-4 gap-2 lg:gap-4">
-      {/* Mobile menu */}
-      <Sheet>
+      {/* Mobile menu — controlled để tự đóng khi chuyển route; nút ✕ sáng rõ trên nền slate-900 */}
+      <Sheet open={navOpen} onOpenChange={setNavOpen}>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" className="lg:hidden text-slate-300 hover:bg-white/10 hover:text-white">
+          <Button variant="ghost" size="icon" aria-label="Mở menu điều hướng" className="lg:hidden text-slate-300 hover:bg-white/10 hover:text-white">
             <Menu className="h-5 w-5" />
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" className="p-0 w-72">
+        <SheetContent side="left" className="p-0 w-72 border-r-slate-800 [&>button]:text-slate-300 [&>button:hover]:bg-white/10 [&>button:hover]:text-white">
           <SheetHeader className="sr-only">
             <SheetTitle>Menu điều hướng</SheetTitle>
           </SheetHeader>
@@ -100,11 +104,6 @@ export function Header() {
         {/* Chuông = trung tâm thông báo thật (06/08): tab Cá nhân / Chung / Cài đặt chuông */}
         <NotificationBell />
         <DataArchiveTick />
-
-        {/* Theme toggle */}
-        <Button variant="ghost" size="icon" onClick={toggleTheme} className="text-slate-300 hover:bg-white/10 hover:text-white">
-          {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-        </Button>
 
         {/* User menu */}
         <DropdownMenu>

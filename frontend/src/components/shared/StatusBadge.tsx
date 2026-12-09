@@ -36,7 +36,7 @@ export function StatusBadge({ tone, children, className, title }: {
 }) {
   return (
     <span title={title}
-      className={`inline-block text-[9px] px-1.5 py-0.5 rounded-full font-semibold whitespace-nowrap ${TONE[tone]} ${className ?? ''}`}>
+      className={`inline-block text-[10px] px-1.5 py-0.5 rounded-full font-semibold whitespace-nowrap ${TONE[tone]} ${className ?? ''}`}>
       {children}
     </span>
   )

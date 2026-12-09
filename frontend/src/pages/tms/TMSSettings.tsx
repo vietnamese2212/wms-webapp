@@ -3,6 +3,7 @@ import type { AxiosError } from 'axios'
 import { Plus, Pencil, Trash2, Truck, Clock, Building2, Settings2, Warehouse, X, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
 import { formatDate, formatDateTime, normalizeLicensePlate, normalizePhone } from '@/utils/formatters'
 import { Button }   from '@/components/ui/button'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input }    from '@/components/ui/input'
 import { Label }    from '@/components/ui/label'
 import { Switch }   from '@/components/ui/switch'
@@ -741,7 +742,7 @@ export default function TMSSettings() {
       <Tabs value={tab} onValueChange={setTab} className="flex flex-col flex-1 min-h-0">
         {/* Phần trên gọn 1 hàng (tiêu đề + tab) — bảng chiếm toàn bộ phần còn lại */}
         <div className="border-b bg-white px-3 py-2 shrink-0 flex items-center gap-2 flex-wrap sm:rounded-t-xl">
-          <span className="text-sm font-semibold text-slate-700 shrink-0 flex items-center gap-1.5">
+          <span className="hidden sm:flex text-sm font-semibold text-slate-700 shrink-0 items-center gap-1.5">
             <Settings2 className="h-4 w-4 text-slate-500" /> Cài đặt TMS
           </span>
           <TabsList className="h-8 max-w-full overflow-x-auto">
@@ -752,11 +753,11 @@ export default function TMSSettings() {
         {/* ── Tab: Loại xe ── */}
         <TabsContent value="vehicle-types" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
-            <SearchInput value={vtSearch} onChange={setVtSearch} placeholder="Tìm mã, tên loại xe…" className="flex-1 min-w-[160px]" />
+            <SearchInput noScan value={vtSearch} onChange={setVtSearch} placeholder="Tìm mã, tên loại xe…" className="flex-1 min-w-[160px]" />
             <FilterBar defs={vtFilterDefs} />
             <FilterSheetButton defs={vtFilterDefs} className="sm:hidden" />
             {vtCreate && (
-              <ActionCluster className="shrink-0" items={[{
+              <ActionCluster mobileInline className="shrink-0" items={[{
                 key: 'add-vt', icon: Plus, label: 'Thêm loại xe', tip: 'Thêm loại xe mới',
                 primary: true, variant: 'default',
                 onClick: () => { setEditingVT(null); setShowVTDlg(true) },
@@ -846,7 +847,7 @@ export default function TMSSettings() {
                                 )}
                                 {vtDelete && (
                                   <button className="text-slate-400 hover:text-red-500 transition-colors p-1"
-                                    onClick={e => { e.stopPropagation(); if (confirm(`Xóa loại xe "${vt.name}"?`)) deleteVT(vt.id, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được loại xe', description: apiMsg(e2) }) }) }}>
+                                    onClick={async e => { e.stopPropagation(); if (await confirmDialog({ title: `Xóa loại xe "${vt.name}"?`, danger: true }) !== null) deleteVT(vt.id, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được loại xe', description: apiMsg(e2) }) }) }}>
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 )}
@@ -892,11 +893,11 @@ export default function TMSSettings() {
         <TabsContent value="slot-templates" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
             <WarehouseSingleSelect warehouses={warehouses as { id: string; code?: string; name: string }[]} value={warehouseId} onChange={setWarehouseId} placeholder="Chọn kho…" triggerClassName="h-8 w-44 shrink-0" />
-            <SearchInput value={stSearch} onChange={setStSearch} placeholder="Tìm loại xe, loại hàng…" className="flex-1 min-w-[140px]" />
+            <SearchInput noScan value={stSearch} onChange={setStSearch} placeholder="Tìm loại xe, loại hàng…" className="flex-1 min-w-[140px]" />
             <FilterBar defs={stFilterDefs} />
             <FilterSheetButton defs={stFilterDefs} className="sm:hidden" />
             {slotCreate && warehouseId && (
-              <ActionCluster className="shrink-0" items={[{
+              <ActionCluster mobileInline className="shrink-0" items={[{
                 key: 'add-slot', icon: Plus, label: 'Thêm khung giờ', tip: 'Thêm khung giờ mới cho kho đang chọn',
                 primary: true, variant: 'default',
                 onClick: () => { setBatchPreset(null); setShowBatchDlg(true) },
@@ -952,7 +953,7 @@ export default function TMSSettings() {
                                         key: 'delete-cluster', icon: Trash2, label: 'Xóa cả cụm',
                                         tip: 'Xóa toàn bộ khung giờ của nhóm này (ngày tương lai chưa booking mất khung giờ)',
                                         danger: true, className: 'border-red-200 text-red-600 hover:bg-red-50', disabled: deletingCluster,
-                                        onClick: () => { if (confirm(`Xóa cả cụm khung giờ "${g.vtName} · ${g.cargo === 'ALL' ? 'Tất cả loại kho' : g.cargo}"?\nCác ngày tương lai chưa có xe booking sẽ không còn khung giờ này.`)) deleteCluster({ warehouse_id: warehouseId, vehicle_type_id: g.vtId, cargo_type: g.cargo }, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được cụm khung giờ', description: apiMsg(e2) }) }) },
+                                        onClick: async () => { if (await confirmDialog({ title: `Xóa cả cụm khung giờ "${g.vtName} · ${g.cargo === 'ALL' ? 'Tất cả loại kho' : g.cargo}"?`, body: 'Các ngày tương lai chưa có xe booking sẽ không còn khung giờ này.', danger: true }) !== null) deleteCluster({ warehouse_id: warehouseId, vehicle_type_id: g.vtId, cargo_type: g.cargo }, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được cụm khung giờ', description: apiMsg(e2) }) }) },
                                       } satisfies ActionItem] : []),
                                     ]} />
                                   </div>
@@ -981,7 +982,7 @@ export default function TMSSettings() {
                                         </button>}
                                         {slotDelete && <button className="text-slate-400 hover:text-red-500 p-1"
                                           disabled={deletingST}
-                                          onClick={e => { e.stopPropagation(); if (confirm('Xóa khung giờ này?')) deleteST(st.id, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được khung giờ', description: apiMsg(e2) }) }) }}>
+                                          onClick={async e => { e.stopPropagation(); if (await confirmDialog({ title: 'Xóa khung giờ này?', danger: true }) !== null) deleteST(st.id, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được khung giờ', description: apiMsg(e2) }) }) }}>
                                           <Trash2 className="h-3.5 w-3.5" />
                                         </button>}
                                       </div>
@@ -1024,11 +1025,11 @@ export default function TMSSettings() {
         {/* ── Tab: ĐVVT / NCC ── */}
         <TabsContent value="companies" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
-            <SearchInput value={coSearch} onChange={setCoSearch} placeholder="Tìm mã, tên, người LH, SĐT…" className="flex-1 min-w-[160px]" />
+            <SearchInput noScan value={coSearch} onChange={setCoSearch} placeholder="Tìm mã, tên, người LH, SĐT…" className="flex-1 min-w-[160px]" />
             <FilterBar defs={coFilterDefs} />
             <FilterSheetButton defs={coFilterDefs} className="sm:hidden" />
             {coCreate && (
-              <ActionCluster className="shrink-0" items={[{
+              <ActionCluster mobileInline className="shrink-0" items={[{
                 key: 'add-co', icon: Plus, label: 'Thêm ĐVVT', tip: 'Thêm đơn vị vận tải / nhà cung cấp mới',
                 primary: true, variant: 'default',
                 onClick: () => { setEditingCo(null); setShowCoDlg(true) },
@@ -1091,7 +1092,7 @@ export default function TMSSettings() {
                                 {coDelete && !userNccId && (
                                   <button className="text-slate-400 hover:text-red-500 transition-colors p-1"
                                     disabled={deletingCo}
-                                    onClick={e => { e.stopPropagation(); if (confirm(`Xóa ĐVVT "${co.name}"?\nTất cả xe và tài khoản lái xe liên kết sẽ bị xóa vĩnh viễn.`)) deleteCo(co.id, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được ĐVVT', description: apiMsg(e2) }) }) }}>
+                                    onClick={async e => { e.stopPropagation(); if (await confirmDialog({ title: `Xóa ĐVVT "${co.name}"?`, body: 'Tất cả xe và tài khoản lái xe liên kết sẽ bị xóa vĩnh viễn.', danger: true }) !== null) deleteCo(co.id, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được ĐVVT', description: apiMsg(e2) }) }) }}>
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 )}
@@ -1133,11 +1134,11 @@ export default function TMSSettings() {
         {/* ── Tab: Xe ── */}
         <TabsContent value="vehicles" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
-            <SearchInput value={vSearch} onChange={setVSearch} placeholder="Tìm biển số, loại xe, ĐVVT…" className="flex-1 min-w-[160px]" />
+            <SearchInput noScan value={vSearch} onChange={setVSearch} placeholder="Tìm biển số, loại xe, ĐVVT…" className="flex-1 min-w-[160px]" />
             <FilterBar defs={vFilterDefs} />
             <FilterSheetButton defs={vFilterDefs} className="sm:hidden" />
             {vCreate && (
-              <ActionCluster className="shrink-0" items={[{
+              <ActionCluster mobileInline className="shrink-0" items={[{
                 key: 'add-v', icon: Plus, label: 'Thêm xe', tip: 'Thêm xe mới cho ĐVVT / NCC',
                 primary: true, variant: 'default',
                 onClick: () => { setEditingV(null); setShowVDlg(true) },
@@ -1195,7 +1196,7 @@ export default function TMSSettings() {
                                 </button>}
                                 {vDelete && <button className="text-slate-400 hover:text-red-500 transition-colors p-1"
                                   disabled={deletingV}
-                                  onClick={e => { e.stopPropagation(); if (confirm(`Xóa xe "${v.license_plate}"?\nTài khoản lái xe liên kết (nếu có) sẽ bị xóa vĩnh viễn.`)) deleteV(v.id, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được xe', description: apiMsg(e2) }) }) }}>
+                                  onClick={async e => { e.stopPropagation(); if (await confirmDialog({ title: `Xóa xe "${v.license_plate}"?`, body: 'Tài khoản lái xe liên kết (nếu có) sẽ bị xóa vĩnh viễn.', danger: true }) !== null) deleteV(v.id, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được xe', description: apiMsg(e2) }) }) }}>
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>}
                               </div>

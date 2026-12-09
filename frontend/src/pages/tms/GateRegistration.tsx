@@ -17,7 +17,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { usePopoverAnchor } from '@/components/shared/usePopoverAnchor'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SingleSelect } from '@/components/shared/SingleSelect'
+import { Label } from '@/components/ui/label'
 import { toast } from '@/components/ui/use-toast'
 import {
   X, Plus, Pencil, Trash2, PhoneCall,
@@ -233,7 +234,7 @@ function ComboField({
         <div className="relative flex-1">
           {freetextMode ? (
             <Input
-              className="text-xs h-8"
+              className="text-xs"
               placeholder={placeholder ?? 'Tìm hoặc nhập...'}
               value={open ? search : closedText}
               onChange={e => { setSearch(e.target.value); if (!open) setOpen(true) }}
@@ -245,7 +246,7 @@ function ComboField({
           ) : open ? (
             <Input
               autoFocus
-              className="text-xs h-8"
+              className="text-xs"
               placeholder={`Tìm ${placeholder ?? ''}...`}
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -254,7 +255,7 @@ function ComboField({
           ) : (
             <button
               type="button"
-              className="w-full h-8 px-3 text-left text-xs border rounded-md bg-white flex items-center justify-between hover:bg-slate-50"
+              className="w-full h-11 sm:h-9 px-3 text-left text-xs border border-input rounded-md bg-white flex items-center justify-between hover:bg-slate-50"
               onClick={() => setOpen(true)}
             >
               <span className={value ? '' : 'text-slate-400'}>{value ? displayValue : (placeholder ?? 'Chọn...')}</span>
@@ -1479,9 +1480,10 @@ export default function GateRegistration() {
           if ((e.target as Element).closest('[data-combofield-portal]')) e.preventDefault()
         }}
         footer={<>
-          <Button variant="outline" size="sm" onClick={closeModal}>Hủy</Button>
+          <Button variant="outline" size="sm" onClick={closeModal} className="h-11 sm:h-9 px-4 text-xs">Hủy</Button>
           <Button
             size="sm"
+            className="h-11 sm:h-9 px-4 text-xs"
             disabled={
               createMut.isPending || updateMut.isPending ||
               !form.date || !form.warehouse_id || !form.direction ||
@@ -1503,13 +1505,13 @@ export default function GateRegistration() {
             )}
 
             {/* Row 1: Ngày + Kho */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs text-slate-500">Ngày <span className="text-red-500">*</span></label>
-                <Input type="date" value={form.date} min={TODAY_VN()} onChange={e => fCriteria('date', e.target.value)} className="text-xs h-8" />
+                <Label className="text-xs">Ngày <span className="text-red-500">*</span></Label>
+                <Input type="date" value={form.date} min={TODAY_VN()} onChange={e => fCriteria('date', e.target.value)} className="text-xs" />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-slate-500">Kho <span className="text-red-500">*</span></label>
+                <Label className="text-xs">Kho <span className="text-red-500">*</span></Label>
                 <WarehouseSingleSelect
                   warehouses={(allowedWhIds
                     ? warehouses.filter((w: { id: string }) => allowedWhIds.has(w.id))
@@ -1523,50 +1525,51 @@ export default function GateRegistration() {
                     return complete ? next : { ...next, ...PHASE2_DEFAULT }
                   })}
                   placeholder="Chọn kho"
-                  triggerClassName="h-8"
+                  triggerClassName="w-full"
                 />
               </div>
             </div>
 
             {/* Row 2: Hướng + Loại kho */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs text-slate-500">Hướng <span className="text-red-500">*</span></label>
-                <Select value={form.direction || '__none__'} onValueChange={v => fCriteria('direction', v === '__none__' ? '' : v)}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Chọn hướng" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Chưa xác định</SelectItem>
-                    <SelectItem value="OUTBOUND">Xuất (OUTBOUND)</SelectItem>
-                    <SelectItem value="INBOUND">Nhập (INBOUND)</SelectItem>
-                    {!editReg && <SelectItem value="BOTH">Nhập + Xuất (kết hợp)</SelectItem>}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs">Hướng <span className="text-red-500">*</span></Label>
+                <SingleSelect
+                  options={[
+                    { value: '', label: 'Chưa xác định' },
+                    { value: 'OUTBOUND', label: 'Xuất (OUTBOUND)' },
+                    { value: 'INBOUND', label: 'Nhập (INBOUND)' },
+                    ...(!editReg ? [{ value: 'BOTH', label: 'Nhập + Xuất (kết hợp)' }] : []),
+                  ]}
+                  value={form.direction}
+                  onChange={v => fCriteria('direction', v)}
+                  placeholder="Chọn hướng"
+                  searchable={false}
+                  triggerClassName="w-full"
+                />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-slate-500">Loại kho <span className="text-red-500">*</span></label>
-                <Select value={form.warehouse_type || '__none__'} onValueChange={v => {
-                  const newVal = v === '__none__' ? '' : v
-                  setForm(prev => {
-                    const next = { ...prev, warehouse_type: newVal, vehicle_type: '' }
-                    if (editReg) return next
-                    const complete = !!(next.date && next.warehouse_id && next.direction &&
-                                        next.warehouse_type && next.vehicle_type && (next.company_id || next.company_name_raw))
-                    return complete ? next : { ...next, ...PHASE2_DEFAULT }
-                  })
-                }}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Chọn loại kho" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">— Không chọn —</SelectItem>
-                    {whTypes.map((t: { id: string; value: string }) => (
-                      <SelectItem key={t.id} value={t.value}>{t.value}</SelectItem>
-                    ))}
-                    <SelectItem value="Khác">Khác</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs">Loại kho <span className="text-red-500">*</span></Label>
+                <SingleSelect
+                  options={[
+                    { value: '', label: '— Không chọn —' },
+                    ...whTypes.map((t: { id: string; value: string }) => ({ value: t.value, label: t.value })),
+                    { value: 'Khác', label: 'Khác' },
+                  ]}
+                  value={form.warehouse_type}
+                  onChange={newVal => {
+                    setForm(prev => {
+                      const next = { ...prev, warehouse_type: newVal, vehicle_type: '' }
+                      if (editReg) return next
+                      const complete = !!(next.date && next.warehouse_id && next.direction &&
+                                          next.warehouse_type && next.vehicle_type && (next.company_id || next.company_name_raw))
+                      return complete ? next : { ...next, ...PHASE2_DEFAULT }
+                    })
+                  }}
+                  placeholder="Chọn loại kho"
+                  searchable={false}
+                  triggerClassName="w-full"
+                />
               </div>
             </div>
 
@@ -1574,13 +1577,13 @@ export default function GateRegistration() {
               <div className="flex items-center gap-2 -mb-1">
                 <ArrowLeft className="h-3.5 w-3.5 text-blue-600" />
                 <span className="text-xs font-semibold text-blue-700">Chân NHẬP</span>
-                <span className="text-[10px] text-slate-400">(loại xe / ĐVVT / nội dung riêng)</span>
+                <span className="text-[11px] text-slate-400">(loại xe / ĐVVT / nội dung riêng)</span>
               </div>
             )}
             {/* Row 3: Loại xe + ĐVVT */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs text-slate-500">Loại xe <span className="text-red-500">*</span></label>
+                <Label className="text-xs">Loại xe <span className="text-red-500">*</span></Label>
                 <ComboField
                   value={form.vehicle_type}
                   displayValue={vtOptions.find(v => v.value === form.vehicle_type)?.label ?? form.vehicle_type}
@@ -1591,7 +1594,7 @@ export default function GateRegistration() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-slate-500">ĐVVT / NCC <span className="text-red-500">*</span></label>
+                <Label className="text-xs">ĐVVT / NCC <span className="text-red-500">*</span></Label>
                 <ComboField
                   value={form.company_id}
                   displayValue={companies.find(c => c.id === form.company_id)?.name ?? form.company_name_raw}
@@ -1618,9 +1621,9 @@ export default function GateRegistration() {
             {(phase1Complete || !!editReg) && (
               <>
                 {/* Row 4: Biển số + Nội dung */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs text-slate-500">Biển số xe <span className="text-red-500">*</span></label>
+                    <Label className="text-xs">Biển số xe <span className="text-red-500">*</span></Label>
                     <ComboField
                       value={form.vehicle_id}
                       displayValue={vehicles.find(v => v.id === form.vehicle_id)?.license_plate ?? form.license_plate}
@@ -1636,32 +1639,32 @@ export default function GateRegistration() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs text-slate-500">Nội dung vào ra{isCombined ? ' (nhập)' : ''} <span className="text-red-500">*</span></label>
-                    <Input className="text-xs h-8" value={form.content} onChange={e => f('content', e.target.value)} placeholder="Vào lấy hàng, giao hàng..." />
+                    <Label className="text-xs">Nội dung vào ra{isCombined ? ' (nhập)' : ''} <span className="text-red-500">*</span></Label>
+                    <Input className="text-xs" value={form.content} onChange={e => f('content', e.target.value)} placeholder="Vào lấy hàng, giao hàng..." />
                   </div>
                 </div>
 
                 {/* Row 5: Lái xe + SĐT */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs text-slate-500">Họ và tên lái xe <span className="text-red-500">*</span></label>
-                    <Input className="text-xs h-8" value={form.driver_name} onChange={e => f('driver_name', e.target.value)} placeholder="Nguyễn Văn A" />
+                    <Label className="text-xs">Họ và tên lái xe <span className="text-red-500">*</span></Label>
+                    <Input className="text-xs" value={form.driver_name} onChange={e => f('driver_name', e.target.value)} placeholder="Nguyễn Văn A" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs text-slate-500">Số điện thoại <span className="text-red-500">*</span></label>
-                    <Input type="tel" inputMode="numeric" className="text-xs h-8" value={form.phone} onChange={e => f('phone', normalizePhone(e.target.value))} placeholder="09xxxxxxxx" />
+                    <Label className="text-xs">Số điện thoại <span className="text-red-500">*</span></Label>
+                    <Input type="tel" inputMode="numeric" className="text-xs" value={form.phone} onChange={e => f('phone', normalizePhone(e.target.value))} placeholder="09xxxxxxxx" />
                   </div>
                 </div>
 
                 {/* Row 6: Niêm phong + Ghi chú */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs text-slate-500">Số niêm phong</label>
-                    <Input className="text-xs h-8 font-mono" value={form.seal_number} onChange={e => f('seal_number', e.target.value)} placeholder="SP123456" />
+                    <Label className="text-xs">Số niêm phong</Label>
+                    <Input className="text-xs font-mono" value={form.seal_number} onChange={e => f('seal_number', e.target.value)} placeholder="SP123456" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs text-slate-500">Ghi chú</label>
-                    <Input className="text-xs h-8" value={form.notes} onChange={e => f('notes', e.target.value)} placeholder="Ghi chú thêm..." />
+                    <Label className="text-xs">Ghi chú</Label>
+                    <Input className="text-xs" value={form.notes} onChange={e => f('notes', e.target.value)} placeholder="Ghi chú thêm..." />
                   </div>
                 </div>
 
@@ -1727,9 +1730,9 @@ export default function GateRegistration() {
                       <span className="text-xs font-semibold text-orange-700">Chân XUẤT</span>
                       <span className="text-[10px] text-slate-400">(cùng xe/kho, khác loại xe/ĐVVT được)</span>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-xs text-slate-500">Loại xe <span className="text-red-500">*</span></label>
+                        <Label className="text-xs">Loại xe <span className="text-red-500">*</span></Label>
                         <ComboField
                           value={outLeg.vehicle_type}
                           displayValue={vtOptions.find(v => v.value === outLeg.vehicle_type)?.label ?? outLeg.vehicle_type}
@@ -1740,7 +1743,7 @@ export default function GateRegistration() {
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs text-slate-500">ĐVVT / NCC <span className="text-red-500">*</span></label>
+                        <Label className="text-xs">ĐVVT / NCC <span className="text-red-500">*</span></Label>
                         <ComboField
                           value={outLeg.company_id}
                           displayValue={companies.find(c => c.id === outLeg.company_id)?.name ?? outLeg.company_name_raw}
@@ -1755,8 +1758,8 @@ export default function GateRegistration() {
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-slate-500">Nội dung vào ra (xuất) <span className="text-red-500">*</span></label>
-                      <Input className="text-xs h-8" value={outLeg.content} onChange={e => setOutLeg(prev => ({ ...prev, content: e.target.value }))} placeholder="Giao hàng, xuất bán..." />
+                      <Label className="text-xs">Nội dung vào ra (xuất) <span className="text-red-500">*</span></Label>
+                      <Input className="text-xs" value={outLeg.content} onChange={e => setOutLeg(prev => ({ ...prev, content: e.target.value }))} placeholder="Giao hàng, xuất bán..." />
                     </div>
                     {/* Booking dự kiến cho chân xuất */}
                     <div className="border rounded-lg p-2.5 space-y-1.5 bg-white">

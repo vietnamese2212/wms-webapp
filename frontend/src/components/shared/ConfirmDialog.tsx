@@ -12,7 +12,7 @@
 //   const reason = await ask({ title: '…', input: { label: 'Lý do' } })   // null = huỷ, chuỗi = đã bấm OK
 //   await ask({ title: 'Không xác nhận được', body: '…', cancelLabel: null })  // chỉ thông báo
 //   … và render {confirmNode} một lần trong component.
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -63,9 +63,9 @@ export function useConfirmDialog() {
             </label>
           )}
           <DialogFooter className="gap-2">
-            {opts.cancelLabel !== null && <Button variant="outline" size="sm" className="h-8" onClick={() => close(null)}>{opts.cancelLabel ?? 'Huỷ'}</Button>}
+            {opts.cancelLabel !== null && <Button variant="outline" size="sm" className="h-10 sm:h-8" onClick={() => close(null)}>{opts.cancelLabel ?? 'Hủy'}</Button>}
             <Button size="sm" disabled={blocked} onClick={() => close(opts.input ? text.trim() : '')}
-              className={`h-8 ${opts.danger ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
+              className={`h-10 sm:h-8 ${opts.danger ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-primary hover:bg-primary/90 text-white'}`}>
               {opts.confirmLabel ?? (opts.cancelLabel === null ? 'Đã hiểu' : 'Đồng ý')}
             </Button>
           </DialogFooter>
@@ -74,4 +74,24 @@ export function useConfirmDialog() {
     </Dialog>
   )
   return [ask, node] as const
+}
+
+// ── Imperative global confirm (mounted một lần trong Shell.tsx) ────────────────
+// Giúp mọi sub-component / tab cài đặt gọi `await confirmDialog({ title, body, danger })`
+// mà không phải nối prop hoặc lặp `{confirmNode}` ở 15 chỗ khác nhau.
+type GlobalAskFn = (o: ConfirmOptions) => Promise<string | null>
+let globalAsk: GlobalAskFn | null = null
+
+export function confirmDialog(opts: ConfirmOptions): Promise<string | null> {
+  if (!globalAsk) return Promise.resolve(null)
+  return globalAsk(opts)
+}
+
+export function GlobalConfirmHost() {
+  const [ask, node] = useConfirmDialog()
+  useEffect(() => {
+    globalAsk = ask
+    return () => { if (globalAsk === ask) globalAsk = null }
+  }, [ask])
+  return node
 }

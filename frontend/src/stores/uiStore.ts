@@ -12,15 +12,11 @@ interface UIState {
   setSidebarCollapsed: (collapsed: boolean) => void
 }
 
-function applyTheme(theme: Theme) {
+function applyTheme(_theme: Theme) {
+  // Hiến pháp UI v2 (09/12/2026): toàn app chạy Light Mode duy nhất (tránh chế độ tối dang dở làm chữ trắng trên nền trắng).
   const root = document.documentElement
-  root.classList.remove('light', 'dark')
-  if (theme === 'system') {
-    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-    root.classList.add(isDark ? 'dark' : 'light')
-  } else {
-    root.classList.add(theme)
-  }
+  root.classList.remove('dark')
+  root.classList.add('light')
 }
 
 export const useUIStore = create<UIState>()(
@@ -45,13 +41,7 @@ export const useUIStore = create<UIState>()(
   )
 )
 
-// Initialize theme on app load
+// Initialize theme on app load — luôn ép Light Mode để máy từng bật dark trước đây không bị kẹt nền lỗi
 export function initTheme() {
-  const stored = localStorage.getItem('wms-ui')
-  if (stored) {
-    try {
-      const { state } = JSON.parse(stored)
-      if (state?.theme) applyTheme(state.theme)
-    } catch {}
-  }
+  applyTheme('light')
 }

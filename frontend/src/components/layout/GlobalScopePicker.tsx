@@ -29,6 +29,8 @@ export function GlobalScopePicker({ variant = 'inline' }: { variant?: 'inline' |
   const [open, setOpen] = useState(false)
   const [term, setTerm] = useState('')
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+  const isPhone = typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches
+  const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   const btnRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   // Ghim mục đang tích lên đầu — chốt thứ tự lúc MỞ panel để tick/bỏ tick không nhảy hàng
@@ -149,7 +151,7 @@ export function GlobalScopePicker({ variant = 'inline' }: { variant?: 'inline' |
           type="button"
           onClick={toggleOpen}
           title="Bối cảnh Kho / Loại kho — áp cho bộ lọc & form toàn app"
-          className={`lg:hidden w-full flex items-center gap-1.5 h-8 px-3 text-xs font-medium border-t border-white/10 bg-slate-800 transition-colors ${
+          className={`lg:hidden w-full flex items-center gap-1.5 h-9 px-3 text-xs font-medium border-t border-white/10 bg-slate-800 transition-colors ${
             active ? 'text-sky-200' : 'text-slate-200'
           }`}
         >
@@ -163,96 +165,104 @@ export function GlobalScopePicker({ variant = 'inline' }: { variant?: 'inline' |
       )}
 
       {open && pos && createPortal(
-        <div
-          ref={panelRef}
-          style={{ position: 'fixed', top: pos.top, left: pos.left, width: 288 }}
-          className="z-[150] rounded-lg border border-slate-200 bg-white shadow-xl text-slate-700"
-        >
-          <div className="flex items-center justify-between px-3 pt-2.5 pb-1.5">
-            <span className="text-xs font-semibold text-slate-800">Bối cảnh làm việc</span>
-            <button type="button" onClick={() => setOpen(false)} className="p-1 rounded hover:bg-slate-100 text-slate-400">
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <div className="px-3 pb-2">
-            <input
-              autoFocus
-              value={term}
-              onChange={e => setTerm(e.target.value)}
-              placeholder="Tìm kho (tên / mã) hoặc loại kho…"
-              className="w-full h-7 px-2 text-xs border border-slate-200 rounded-md outline-none focus:border-sky-400"
-            />
-          </div>
-
-          <div className="px-3">
-            <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400 mb-1">Kho</div>
-            <div className="max-h-52 overflow-auto -mx-1">
-              {/* Kho đang tích ghim đầu danh sách (mở panel là thấy ngay bối cảnh hiện tại) */}
-              {pinnedWh && <WhCheckRow w={pinnedWh} on={pinnedWh.id === warehouseId} onClick={() => apply(pinnedWh.id === warehouseId ? '' : pinnedWh.id, whType)} />}
-              {/* Phạm vi một kho: không có "Tất cả" để chọn (bối cảnh luôn là kho đó — xem effect ở trên) */}
-              {warehouses.length !== 1 && (
-                <button
-                  type="button"
-                  onClick={() => apply('', whType)}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs hover:bg-slate-50 ${warehouseId === '' ? 'font-semibold text-sky-700' : ''}`}
-                >
-                  <ScopeCheckbox on={warehouseId === ''} />
-                  <span className="flex-1 text-left">Tất cả kho</span>
-                </button>
-              )}
-              {filteredWhs.map(w => (
-                <WhCheckRow key={w.id} w={w} on={w.id === warehouseId} onClick={() => apply(w.id === warehouseId ? '' : w.id, whType)} />
-              ))}
-              {!pinnedWh && filteredWhs.length === 0 && (
-                <div className="px-2 py-2 text-xs text-slate-400">Không có kho khớp</div>
-              )}
-            </div>
-          </div>
-
-          <div className="px-3 pt-2 pb-2.5 border-t border-slate-100 mt-1.5">
-            <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400 mb-1">Loại kho</div>
-            <div className="max-h-40 overflow-auto -mx-1">
-              {/* Loại đang tích ghim đầu (orderedWts đã sort theo snapshot lúc mở) */}
-              {orderedWts.filter(t => t.value === openSelRef.current.wt).map(t => (
-                <button
-                  key={t.value}
-                  type="button"
-                  onClick={() => apply(warehouseId, whType === t.value ? '' : t.value)}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs hover:bg-slate-50 ${whType === t.value ? 'font-semibold text-sky-700' : ''}`}
-                >
-                  <ScopeCheckbox on={whType === t.value} />
-                  <span className="flex-1 text-left truncate">{t.value}</span>
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => apply(warehouseId, '')}
-                className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs hover:bg-slate-50 ${whType === '' ? 'font-semibold text-sky-700' : ''}`}
-              >
-                <ScopeCheckbox on={whType === ''} />
-                <span className="flex-1 text-left">Tất cả loại</span>
+        <>
+          {isPhone && <div className="fixed inset-0 z-[149] bg-slate-900/40" onClick={() => setOpen(false)} />}
+          <div
+            ref={panelRef}
+            style={isPhone ? undefined : { position: 'fixed', top: pos.top, left: pos.left, width: 288 }}
+            className={isPhone
+              ? 'fixed inset-x-0 bottom-0 z-[150] rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl text-slate-700 max-h-[80dvh] flex flex-col safe-area-inset-bottom'
+              : 'z-[150] rounded-lg border border-slate-200 bg-white shadow-xl text-slate-700'}
+          >
+            {isPhone && <div className="shrink-0 pt-2 pb-1 flex justify-center"><span className="h-1 w-10 rounded-full bg-slate-300" /></div>}
+            <div className="flex items-center justify-between px-3 pt-2 pb-1.5 shrink-0">
+              <span className="text-sm sm:text-xs font-semibold text-slate-800">Bối cảnh làm việc</span>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Đóng" className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-md hover:bg-slate-100 text-slate-500">
+                <X className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               </button>
-              {orderedWts.filter(t => t.value !== openSelRef.current.wt).map(t => (
-                <button
-                  key={t.value}
-                  type="button"
-                  onClick={() => apply(warehouseId, whType === t.value ? '' : t.value)}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs hover:bg-slate-50 ${whType === t.value ? 'font-semibold text-sky-700' : ''}`}
-                >
-                  <ScopeCheckbox on={whType === t.value} />
-                  <span className="flex-1 text-left truncate">{t.value}</span>
-                </button>
-              ))}
-              {term.trim() && orderedWts.length === 0 && (
-                <div className="px-2 py-2 text-xs text-slate-400">Không có loại kho khớp</div>
-              )}
             </div>
-            <div className="mt-2 text-[10px] text-slate-400 leading-snug">
-              Áp cho bộ lọc &amp; giá trị mặc định trong form của toàn app. Vẫn chỉnh lẻ được ở từng trang.
+
+            <div className="px-3 pb-2 shrink-0">
+              <input
+                autoFocus={!isCoarse}
+                value={term}
+                onChange={e => setTerm(e.target.value)}
+                placeholder="Tìm kho (tên / mã) hoặc loại kho…"
+                className="w-full h-10 sm:h-8 px-2.5 text-sm sm:text-xs border border-slate-200 rounded-md outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className={isPhone ? 'flex-1 min-h-0 overflow-y-auto' : ''}>
+              <div className="px-3">
+                <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400 mb-1">Kho</div>
+                <div className={isPhone ? '-mx-1' : 'max-h-52 overflow-auto -mx-1'}>
+                  {/* Kho đang tích ghim đầu danh sách (mở panel là thấy ngay bối cảnh hiện tại) */}
+                  {pinnedWh && <WhCheckRow w={pinnedWh} on={pinnedWh.id === warehouseId} onClick={() => apply(pinnedWh.id === warehouseId ? '' : pinnedWh.id, whType)} />}
+                  {/* Phạm vi một kho: không có "Tất cả" để chọn (bối cảnh luôn là kho đó — xem effect ở trên) */}
+                  {warehouses.length !== 1 && (
+                    <button
+                      type="button"
+                      onClick={() => apply('', whType)}
+                      className={`w-full flex items-center gap-2.5 px-2 py-2.5 sm:py-1.5 min-h-11 sm:min-h-0 rounded text-sm sm:text-xs hover:bg-slate-50 ${warehouseId === '' ? 'font-semibold text-primary' : ''}`}
+                    >
+                      <ScopeCheckbox on={warehouseId === ''} />
+                      <span className="flex-1 text-left">Tất cả kho</span>
+                    </button>
+                  )}
+                  {filteredWhs.map(w => (
+                    <WhCheckRow key={w.id} w={w} on={w.id === warehouseId} onClick={() => apply(w.id === warehouseId ? '' : w.id, whType)} />
+                  ))}
+                  {!pinnedWh && filteredWhs.length === 0 && (
+                    <div className="px-2 py-2 text-xs text-slate-400">Không có kho khớp</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-3 pt-2 pb-3 border-t border-slate-100 mt-1.5">
+                <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400 mb-1">Loại kho</div>
+                <div className={isPhone ? '-mx-1' : 'max-h-40 overflow-auto -mx-1'}>
+                  {/* Loại đang tích ghim đầu (orderedWts đã sort theo snapshot lúc mở) */}
+                  {orderedWts.filter(t => t.value === openSelRef.current.wt).map(t => (
+                    <button
+                      key={t.value}
+                      type="button"
+                      onClick={() => apply(warehouseId, whType === t.value ? '' : t.value)}
+                      className={`w-full flex items-center gap-2.5 px-2 py-2.5 sm:py-1.5 min-h-11 sm:min-h-0 rounded text-sm sm:text-xs hover:bg-slate-50 ${whType === t.value ? 'font-semibold text-primary' : ''}`}
+                    >
+                      <ScopeCheckbox on={whType === t.value} />
+                      <span className="flex-1 text-left truncate">{t.value}</span>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => apply(warehouseId, '')}
+                    className={`w-full flex items-center gap-2.5 px-2 py-2.5 sm:py-1.5 min-h-11 sm:min-h-0 rounded text-sm sm:text-xs hover:bg-slate-50 ${whType === '' ? 'font-semibold text-primary' : ''}`}
+                  >
+                    <ScopeCheckbox on={whType === ''} />
+                    <span className="flex-1 text-left">Tất cả loại</span>
+                  </button>
+                  {orderedWts.filter(t => t.value !== openSelRef.current.wt).map(t => (
+                    <button
+                      key={t.value}
+                      type="button"
+                      onClick={() => apply(warehouseId, whType === t.value ? '' : t.value)}
+                      className={`w-full flex items-center gap-2.5 px-2 py-2.5 sm:py-1.5 min-h-11 sm:min-h-0 rounded text-sm sm:text-xs hover:bg-slate-50 ${whType === t.value ? 'font-semibold text-primary' : ''}`}
+                    >
+                      <ScopeCheckbox on={whType === t.value} />
+                      <span className="flex-1 text-left truncate">{t.value}</span>
+                    </button>
+                  ))}
+                  {term.trim() && orderedWts.length === 0 && (
+                    <div className="px-2 py-2 text-xs text-slate-400">Không có loại kho khớp</div>
+                  )}
+                </div>
+                <div className="mt-2 text-[11px] sm:text-[10px] text-slate-400 leading-snug">
+                  Áp cho bộ lọc &amp; giá trị mặc định trong form của toàn app. Vẫn chỉnh lẻ được ở từng trang.
+                </div>
+              </div>
             </div>
           </div>
-        </div>,
+        </>,
         document.body,
       )}
     </>
@@ -277,11 +287,11 @@ function WhCheckRow({ w, on, onClick }: { w: WhRow; on: boolean; onClick: () => 
     <button
       type="button"
       onClick={onClick}
-      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs hover:bg-slate-50 ${on ? 'font-semibold text-sky-700' : ''}`}
+      className={`w-full flex items-center gap-2.5 px-2 py-2.5 sm:py-1.5 min-h-11 sm:min-h-0 rounded text-sm sm:text-xs hover:bg-slate-50 ${on ? 'font-semibold text-primary' : ''}`}
     >
       <ScopeCheckbox on={on} />
       <span className="truncate flex-1 text-left">{w.name}</span>
-      {w.code && <span className="font-mono text-[10px] text-slate-400 shrink-0">{w.code}</span>}
+      {w.code && <span className="font-mono text-[11px] sm:text-[10px] text-slate-400 shrink-0">{w.code}</span>}
     </button>
   )
 }

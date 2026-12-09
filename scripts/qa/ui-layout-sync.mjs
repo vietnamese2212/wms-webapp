@@ -14,10 +14,11 @@
  * Thoát mã 1 khi có trang lệch.
  */
 import { spawnSync } from 'child_process'
-import { mkdirSync, writeFileSync } from 'fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { createRequire } from 'module'
+import { fileURLToPath } from 'url'
 
 const ROOT = new URL('../../', import.meta.url)
 const BASE = process.env.QA_BASE_URL || 'https://wms-webapp-git-dev-mal-0a42.vercel.app'
@@ -27,11 +28,10 @@ let chromium
 try { ({ chromium } = req('playwright')) } catch { console.error('Thiếu playwright — đặt PLAYWRIGHT_DIR tới thư mục có node_modules/playwright'); process.exit(2) }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-const PAGES = ['/', '/wms/directed', '/wms/control-tower', '/wms/warehouse-costs', '/wms/alerts', '/wms/outbound', '/wms/outbound/date-rules', '/wms/loosepicking',
-  '/wms/fill', '/wms/inbound', '/wms/packing', '/wms/pallet-ops', '/wms/pallet-labels', '/wms/move-location', '/wms/stocktake', '/wms/slotting', '/wms/forklift',
-  '/wms/multi-scan', '/tms/bookings', '/tms/dispatch', '/tms/freight', '/tms/gate', '/wms/weigh-tickets', '/hr/assignments', '/hr/attendance', '/wms/inventory',
-  '/wms/outbound/scan-log', '/wms/trace', '/tms/reports', '/external/do-sap', '/masterdata/materials', '/masterdata/customers', '/wms/locations', '/hr/org',
-  '/wms/settings', '/tms/settings', '/masterdata/users', '/masterdata/integration-keys'].filter(p => !process.argv[2] || p.includes(process.argv[2]))
+// Đọc thẳng từ navigation.ts (giống ui-mobile-sweep.mjs) để không bỏ sót trang mới (MES, Hàng trả về, Hướng dẫn…)
+const nav = readFileSync(fileURLToPath(new URL('frontend/src/config/navigation.ts', ROOT)), 'utf8')
+const PAGES = [...new Set([...nav.matchAll(/\bto:\s*'([^']+)'/g)].map(m => m[1]))]
+  .filter(p => !process.argv[2] || p.includes(process.argv[2]))
 // 23/10 (C81 lặp — Điều vận 1280 + menu mở: hàng đầu dài hơn khung 23 px, nút "Trung chuyển" bị cắt, bấm vào CẢ TRANG trượt ngang; máy tính
 // bảng 768: ghi chú chân bảng đẩy trang +200 px): bản cũ chỉ đo tràn của `document` ở 1280 — app cuộn trong <main> nên không bao giờ thấy.
 // Nay đo <main> tràn ngang ở MỌI cỡ máy tính (laptop 1280 / 1366, 1536, 24" 1920, 27" 2560) + máy tính bảng 768 + điện thoại 390.

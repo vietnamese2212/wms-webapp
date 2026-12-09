@@ -690,13 +690,13 @@ export default function Dispatch() {
             {/* Kho + Ngày CHUNG một hàng trên điện thoại (bản cũ Kho chiếm trọn một hàng riêng) */}
             {/* min-w: không có thì flex-1 co ô Kho về ~20 px khi hàng còn chỗ cho ô ngày (đo 390 px, 25/09) */}
             {/* ≥ 1280: hàng 1 không xuống dòng ⇒ ô Kho là phần DUY NHẤT được co (tới 140 px) khi màn hẹp + sidebar mở */}
-            <div className="flex-1 min-w-[150px] sm:flex-none sm:w-48 xl:shrink-[4] xl:min-w-[112px]"><WarehouseSingleSelect warehouses={whs} value={f.warehouseId} onChange={v => setF({ warehouseId: v, planId: '' })} /></div>
-            <Input type="date" value={day} onChange={e => setF({ planDate: e.target.value, planId: '' })} className="h-9 sm:h-7 w-[128px] text-xs shrink-0" title="Ngày giao (ngày xe chạy)" />
+            <div className="flex-1 min-w-[140px] sm:flex-none sm:w-48 xl:shrink-[4] xl:min-w-[112px]"><WarehouseSingleSelect warehouses={whs} value={f.warehouseId} onChange={v => setF({ warehouseId: v, planId: '' })} triggerClassName="sm:h-7" /></div>
+            <Input type="date" value={day} onChange={e => setF({ planDate: e.target.value, planId: '' })} className="h-11 sm:h-7 w-[144px] sm:w-[132px] px-2 text-xs shrink-0" title="Ngày giao (ngày xe chạy)" />
             {/* MẢNG (03/10 tối): hai kế hoạch riêng cùng kho × ngày — switch nhỏ, nhớ theo người; ở Xem đơn còn có tab Trung chuyển | Bán hàng */}
             <div className="inline-flex shrink-0 rounded-md border border-slate-200 p-0.5" title="Mảng điều vận — mỗi mảng một kế hoạch riêng cùng kho × ngày. Khách tick 'Trung chuyển' ở Khách hàng thì đơn vào Trung chuyển, còn lại Bán hàng; lấy đơn sang mảng mình ở tab Xem đơn.">
               {(['SALES', 'TRANSFER'] as const).map(s => (
                 <button key={s} type="button" onClick={() => setF({ segment: s, planId: '' })} aria-pressed={seg === s}
-                  className={`rounded px-2 xl:px-1.5 h-8 sm:h-6 text-[11px] font-medium ${seg === s ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{SEGMENT_VI[s]}</button>
+                  className={`rounded px-2.5 xl:px-1.5 h-9 sm:h-6 text-xs sm:text-[11px] font-medium transition-colors ${seg === s ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{SEGMENT_VI[s]}</button>
               ))}
             </div>
           </div>
@@ -718,7 +718,7 @@ export default function Dispatch() {
                         { k: 'edit', label: entering ? 'Đang mở…' : 'Sửa', icon: entering ? Loader2 : Pencil, spin: entering, on: editing || entering, disabled: !editing && (editApi.isPending || !!discardingId), go: toEdit },
                       ] as const).map(o => (
                         <button key={o.k} type="button" aria-pressed={o.on} disabled={o.disabled} onClick={o.on ? undefined : o.go}
-                          className={`inline-flex items-center gap-1 rounded px-2 h-8 sm:h-6 text-[11px] font-medium disabled:cursor-not-allowed ${o.on ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100 disabled:opacity-40'}`}>
+                          className={`inline-flex items-center gap-1 rounded px-2 h-8 sm:h-6 text-[11px] font-medium disabled:cursor-not-allowed ${o.on ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100 disabled:opacity-40'}`}>
                           <o.icon className={`h-3.5 w-3.5 ${o.spin ? 'animate-spin' : ''}`} />{o.label}
                         </button>
                       ))}
@@ -823,10 +823,10 @@ export default function Dispatch() {
 
         <div className={plan || tab === 'plans' || tab === 'history' ? 'flex-1 min-h-0' : 'flex-1 min-h-0 overflow-auto pb-20 lg:pb-4'}>
           {!f.warehouseId ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-20 text-slate-400">
+            <div className="flex flex-col items-center justify-center gap-2 py-20 px-4 text-center text-slate-400">
               <Waypoints className="h-10 w-10 opacity-30" />
               <p className="text-sm font-medium text-slate-500">Chọn <b>kho xuất</b> và <b>ngày giao</b> để xem / lập kế hoạch ghép chuyến</p>
-              <p className="text-xs">Pool = OD ZSD02 của kho (theo Plant SAP) có ngày giao đó và chưa nằm trong Kế hoạch xuất.</p>
+              <p className="text-xs max-w-md">Pool = OD ZSD02 của kho (theo Plant SAP) có ngày giao đó và chưa nằm trong Kế hoạch xuất.</p>
             </div>
           ) : tab === 'history' ? (
             // tab LỊCH SỬ (20/10): sổ vết điều vận của kho — kế hoạch + mọi Số xe (kể cả xe đã bỏ / xoá), lọc + tìm, phân trang server
@@ -840,7 +840,7 @@ export default function Dispatch() {
           ) : plans.isLoading || planQ.isLoading ? (
             <div className="p-6 text-center text-xs text-slate-400">Đang tải…</div>
           ) : !plan ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-20 text-slate-400">
+            <div className="flex flex-col items-center justify-center gap-2 py-20 px-4 text-center text-slate-400">
               <Waypoints className="h-10 w-10 opacity-30" />
               <p className="text-sm font-medium text-slate-500">Chưa có kế hoạch <b>{SEGMENT_VI[seg]}</b> cho kho này ngày {formatDate(day)}{otherPlan ? ` — mảng ${SEGMENT_VI[otherSeg]} đã có nháp` : ''}</p>
               {canPlan ? <>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { downloadTemplate } from '@/utils/excelTemplate'
-import { Tag, Plus, Upload, Pencil, Trash2, X, Check, PlusCircle, QrCode, Rows3, AlignJustify, Boxes } from 'lucide-react'
+import { Tag, Plus, Upload, Pencil, Trash2, X, PlusCircle, QrCode, Rows3, AlignJustify, Boxes } from 'lucide-react'
 import { FloatingActionBar, FLOATING_BTN, FLOATING_BTN_DANGER } from '@/components/shared/FloatingActionBar'
 import { RowCheck } from '@/components/shared/RowCheck'
 import { toast } from '@/components/ui/use-toast'
@@ -21,7 +21,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -50,7 +50,7 @@ type WhRow = { id: string; code: string; name: string }
 
 function CatBadge({ cat, metaMap }: { cat: string | null; metaMap?: WhTypeMetaMap }) {
   if (!cat) return <span className="text-slate-300">—</span>
-  return <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium ${whTypeBadgeCls(cat, metaMap)}`}>{cat}</span>
+  return <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${whTypeBadgeCls(cat, metaMap)}`}>{cat}</span>
 }
 
 // Khối lượng (kg) thường là float dẫn xuất nhiều chữ số thập phân (vd 0.001658333) → tràn cột hẹp.
@@ -1135,123 +1135,120 @@ export default function Materials() {
         open={dialogMode !== null}
         onClose={() => setDialogMode(null)}
         title={dialogMode === 'add' ? 'Thêm mã hàng' : `Sửa: ${editing?.material_code}`}
-        widthClass="sm:max-w-lg"
+        size="sm"
         footer={
           <>
-            <Button variant="outline" size="sm" onClick={() => setDialogMode(null)} className="text-xs h-7">Hủy</Button>
-            <Button size="sm" onClick={handleSave} disabled={saving} className="text-xs h-7">
+            <Button variant="outline" size="sm" onClick={() => setDialogMode(null)} className="h-11 sm:h-9 px-4 text-xs">Hủy</Button>
+            <Button size="sm" onClick={handleSave} disabled={saving} className="h-11 sm:h-9 px-4 text-xs">
               {saving ? 'Đang lưu…' : 'Lưu'}
             </Button>
           </>
         }
       >
-          <div className="grid gap-3">
-            {/* 30/11: Mã + Mô tả + Tên rút gọn đứng ĐẦU form (trước đây nằm dưới các khối cờ — người mới phải cuộn qua khối bán thành phẩm mới thấy ô Mã hàng) */}
-            {/* Mã hàng */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Mã hàng *</Label>
-              <Input
-                className="col-span-2 h-7 text-xs font-mono"
-                value={form.material_code}
-                onChange={e => setField('material_code', e.target.value)}
-                disabled={dialogMode === 'edit'}
-                placeholder="Vd: 220000270"
-              />
+          <div className="space-y-3.5">
+            {/* 30/11: Mã + Mô tả + Tên rút gọn đứng ĐẦU form */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Mã hàng <span className="text-red-500">*</span></Label>
+                <Input
+                  className="text-xs font-mono"
+                  value={form.material_code}
+                  onChange={e => setField('material_code', e.target.value)}
+                  disabled={dialogMode === 'edit'}
+                  placeholder="Vd: 220000270"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Tên rút gọn</Label>
+                <Input
+                  className="text-xs"
+                  value={form.custom_short_name}
+                  onChange={e => setField('custom_short_name', e.target.value)}
+                  placeholder="Để trống = tự tạo từ mô tả"
+                />
+                <p className="text-[11px] text-slate-400 truncate">→ {shortNamePreview}</p>
+              </div>
             </div>
 
-            {/* Mô tả */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Mô tả *</Label>
+            <div className="space-y-1">
+              <Label className="text-xs">Mô tả <span className="text-red-500">*</span></Label>
               <Input
-                className="col-span-2 h-7 text-xs"
+                className="text-xs"
                 value={form.material_description}
                 onChange={e => setField('material_description', e.target.value)}
                 placeholder="Tên đầy đủ của hàng hóa"
               />
             </div>
 
-            {/* Tên rút gọn */}
-            <div className="grid grid-cols-3 items-start gap-2">
-              <Label className="text-xs pt-1.5">Tên rút gọn</Label>
-              <div className="col-span-2">
-                <Input
-                  className="h-7 text-xs"
-                  value={form.custom_short_name}
-                  onChange={e => setField('custom_short_name', e.target.value)}
-                  placeholder="Để trống = tự tạo từ mô tả"
-                />
-                <p className="text-[10px] text-slate-400 mt-0.5 truncate">→ {shortNamePreview}</p>
-              </div>
+            {/* Nhóm cờ phân loại đặc thù — Switch đồng bộ (thay 3 hộp checkbox màu sắc) */}
+            <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 bg-slate-50/60">
+              <label className="flex items-start justify-between gap-3 cursor-pointer px-3 py-2.5">
+                <span className="min-w-0">
+                  <span className="block text-xs font-medium text-slate-800">Mã phi hàng hóa (chiết khấu / dịch vụ)</span>
+                  <span className="block text-[11px] text-slate-500 leading-snug">Chỉ cần khai Mã + Tên. Loại khỏi Xuất / Nhập / Tồn và mọi thao tác kho (vd 910000060).</span>
+                </span>
+                <Switch checked={nonStock} onCheckedChange={setNonStock} className="mt-0.5 shrink-0" />
+              </label>
+
+              {!nonStock && !semiFinished && (
+                <label className="flex items-start justify-between gap-3 cursor-pointer px-3 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block text-xs font-medium text-slate-800">Mã là PALLET mang hàng (Loscam…)</span>
+                    <span className="block text-[11px] text-slate-500 leading-snug">Chính là pallet chứa hàng bên trên — không cộng vào đếm Pallet của chuyến xuất (vẫn tính ở Tổng).</span>
+                  </span>
+                  <Switch checked={palletCarrier} onCheckedChange={setPalletCarrier} className="mt-0.5 shrink-0" />
+                </label>
+              )}
+
+              {!nonStock && palletCarrier && (
+                <div className="flex items-center gap-2.5 px-3 py-2 bg-white">
+                  <Label className="text-xs text-slate-700 shrink-0">Màu pallet trên sơ đồ xếp xe</Label>
+                  <input type="color" value={palletColor || '#1d4ed8'}
+                    onChange={e => setPalletColor(e.target.value)}
+                    className="h-8 w-10 rounded border border-slate-300 cursor-pointer bg-white p-0.5" />
+                  {palletColor ? (
+                    <button type="button" className="text-[11px] text-slate-500 hover:text-slate-700 underline"
+                      onClick={() => setPalletColor('')}>Dùng màu mặc định</button>
+                  ) : (
+                    <span className="text-[11px] text-slate-400">mặc định — xanh Loscam</span>
+                  )}
+                </div>
+              )}
+
+              {!nonStock && !palletCarrier && (
+                <label className="flex items-start justify-between gap-3 cursor-pointer px-3 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block text-xs font-medium text-slate-800">Mã là BÁN THÀNH PHẨM (dịch trộn, vào bồn)</span>
+                    <span className="block text-[11px] text-slate-500 leading-snug">Chỉ mã này mới mở mẻ và khai định mức được. Base Unit phải là KG hoặc L.</span>
+                  </span>
+                  <Switch
+                    checked={semiFinished}
+                    onCheckedChange={checked => {
+                      setSemiFinished(checked)
+                      if (checked && !['KG', 'L'].includes(form.base_unit.trim().toUpperCase())) setField('base_unit', 'KG')
+                    }}
+                    className="mt-0.5 shrink-0"
+                  />
+                </label>
+              )}
             </div>
 
-            {/* Cờ MÃ PHI HÀNG HÓA — ngay dưới Mã + Tên: tích thì chỉ cần Mã + Tên, loại khỏi mọi tác vụ kho */}
-            <label className="flex items-start gap-2 cursor-pointer rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2">
-              <input type="checkbox" checked={nonStock} onChange={e => setNonStock(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-amber-600 shrink-0" />
-              <span className="min-w-0">
-                <span className="block text-xs font-medium text-amber-800">Mã phi hàng hóa (chiết khấu / dịch vụ)</span>
-                <span className="block text-[11px] text-amber-700 leading-snug">Chỉ cần khai Mã + Tên. Mã này bị LOẠI khỏi Xuất / Nhập / Tồn và mọi thao tác kho (vd 910000060 chiết khấu).</span>
-              </span>
-            </label>
-
-            {/* Cờ PALLET MANG HÀNG (Loscam…) — user 22/07: dòng pallet trong đơn CHÍNH LÀ pallet chứa hàng
-                bên trên → không cộng vào đếm Pallet của chuyến (tránh double); vẫn tính ở Tổng (k QR). */}
-            {!nonStock && !semiFinished && (
-            <label className="flex items-start gap-2 cursor-pointer rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2">
-              <input type="checkbox" checked={palletCarrier} onChange={e => setPalletCarrier(e.target.checked)} className="h-4 w-4 mt-0.5 rounded accent-sky-600 shrink-0" />
-              <span className="min-w-0">
-                <span className="block text-xs font-medium text-slate-700">Mã là PALLET mang hàng (Loscam…)</span>
-                <span className="block text-[11px] text-slate-500 leading-snug">Chính là pallet chứa hàng bên trên — KHÔNG cộng vào đếm Pallet của chuyến xuất (tránh double); vẫn tính ở Tổng (k QR).</span>
-              </span>
-            </label>
-            )}
-            {/* Màu vẽ pallet trên sơ đồ xếp xe — mỗi DẠNG pallet 1 màu (user 26/08). Chỉ hiện khi
-                đã tick "là PALLET": mã thường không có màu để khỏi ai thắc mắc ô này làm gì. */}
-            {!nonStock && palletCarrier && (
-              <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 -mt-1">
-                <Label className="text-xs text-slate-700 shrink-0">Màu pallet trên sơ đồ xếp xe</Label>
-                <input type="color" value={palletColor || '#1d4ed8'}
-                  onChange={e => setPalletColor(e.target.value)}
-                  className="h-7 w-10 rounded border border-slate-300 cursor-pointer bg-white p-0.5" />
-                {palletColor ? (
-                  <button type="button" className="text-[10px] text-slate-400 hover:text-slate-600 underline"
-                    onClick={() => setPalletColor('')}>Dùng màu mặc định</button>
-                ) : (
-                  <span className="text-[10px] text-slate-400">mặc định — xanh Loscam</span>
-                )}
-              </div>
-            )}
-
-            {/* Cờ BÁN THÀNH PHẨM (C117, user chốt 16/11) — dịch trộn từ nhiều NVL theo định mức, vào bồn chờ chiết rót.
-                Ô "Mã bán thành phẩm" của Sản xuất (Mở mẻ · Định mức · Hạn lưu bồn) CHỈ liệt kê mã đã tích ô này. */}
-            {!nonStock && !palletCarrier && (
-            <label className="flex items-start gap-2 cursor-pointer rounded-md border border-violet-200 bg-violet-50 px-2.5 py-2">
-              <input type="checkbox" checked={semiFinished} onChange={e => { setSemiFinished(e.target.checked); if (e.target.checked && !['KG', 'L'].includes(form.base_unit.trim().toUpperCase())) setField('base_unit', 'KG') }} className="h-4 w-4 mt-0.5 rounded accent-violet-600 shrink-0" />
-              <span className="min-w-0">
-                <span className="block text-xs font-medium text-violet-800">Mã là BÁN THÀNH PHẨM (dịch trộn, vào bồn)</span>
-                <span className="block text-[11px] text-violet-700 leading-snug">Chỉ mã này mới mở mẻ và khai định mức được. Base Unit phải là KG hoặc L.</span>
-              </span>
-            </label>
-            )}
-            {/* 29/11 QUY TRÌNH BỒN của mã bán thành phẩm — bật cờ là khai luôn (người không có quyền Cài đặt MES: xem, không sửa) */}
+            {/* 29/11 QUY TRÌNH BỒN của mã bán thành phẩm */}
             {semiFinished && !nonStock && !palletCarrier && (
-              <div className="rounded-md border border-violet-200 px-2.5 py-2 grid gap-2.5" data-testid="material-btp-routes">
+              <div className="rounded-lg border border-violet-200 bg-violet-50/40 px-3 py-2.5 space-y-2.5" data-testid="material-btp-routes">
                 {editing?.dich_parent_id && <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="material-dich-of">Đây là <b>mã dịch</b> — mã con của <b className="font-mono">{dichParentOf(editing.dich_parent_id) ?? 'một mã bán thành phẩm'}</b>. Mẻ dịch đi theo nhánh Dịch trong quy trình bồn của mã đó.</p>}
                 {form.base_unit.trim().toUpperCase() !== 'L' && (
-                  <div className="grid grid-cols-3 items-start gap-2">
-                    <Label className="text-xs pt-1.5">1 KG = ? L *</Label>
-                    <div className="col-span-2">
-                      <Input className="h-7 text-xs w-28" inputMode="decimal" value={litersPerKg} disabled={!canDich} onChange={e => setLitersPerKg(e.target.value)} placeholder="vd 0,97" aria-label="Quy đổi 1 KG ra lít" data-testid="material-liters-per-kg" />
-                      <p className="text-[10px] text-slate-500 mt-0.5">Bồn tính lít — mở mẻ quy đổi theo số này, sửa được trên từng mẻ. Base Unit là L thì không cần khai.</p>
-                    </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">1 KG = ? L <span className="text-red-500">*</span></Label>
+                    <Input className="text-xs w-32" inputMode="decimal" value={litersPerKg} disabled={!canDich} onChange={e => setLitersPerKg(e.target.value)} placeholder="vd 0,97" aria-label="Quy đổi 1 KG ra lít" data-testid="material-liters-per-kg" />
+                    <p className="text-[11px] text-slate-500">Bồn tính lít — mở mẻ quy đổi theo số này, sửa được trên từng mẻ. Base Unit là L thì không cần khai.</p>
                   </div>
                 )}
                 {!editing?.dich_parent_id && <>
-                  <div className="grid grid-cols-3 items-start gap-2">
-                    <Label className="text-xs pt-1.5">Quy trình bồn *</Label>
-                    <div className="col-span-2">
-                      <BtpRoutePicker routes={btpRouteList} disabled={!canMesConfig} picked={btpPicked} onPicked={setBtpPicked} def={btpDef} onDef={setBtpDef} />
-                      {!canMesConfig && <p className="text-[10px] text-amber-700 mt-0.5">Cần quyền Cài đặt MES để gán — nhờ người có quyền (Cài đặt MES → Quy trình theo mã).</p>}
-                    </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Quy trình bồn <span className="text-red-500">*</span></Label>
+                    <BtpRoutePicker routes={btpRouteList} disabled={!canMesConfig} picked={btpPicked} onPicked={setBtpPicked} def={btpDef} onDef={setBtpDef} />
+                    {!canMesConfig && <p className="text-[11px] text-amber-700">Cần quyền Cài đặt MES để gán — nhờ người có quyền (Cài đặt MES → Quy trình theo mã).</p>}
                   </div>
                   {(dialogMode === 'edit' && editing) || canDich
                     ? <>
@@ -1259,7 +1256,7 @@ export default function Materials() {
                           ? <DichCodesBox parent={editing} canEdit={canDich} />
                           : <DichCodesBox parent={null} canEdit={canDich} drafts={dichDrafts} onDrafts={setDichDrafts} baseUnit={form.base_unit} parentCode={form.material_code} />}
                         {(dialogMode === 'edit' && editing ? (btpRows.find(r => r.material_id === editing.id)?.dich_codes.length ?? 0) > 0 || dichRequired : dichDrafts.length > 0) && <label className={`flex items-center gap-2 ${canDich ? 'cursor-pointer' : 'opacity-70'}`} data-testid="material-dich-required">
-                          <input type="checkbox" checked={dichRequired} disabled={!canDich} onChange={e => setDichRequired(e.target.checked)} className="h-4 w-4 rounded accent-amber-600 shrink-0" />
+                          <Switch checked={dichRequired} disabled={!canDich} onCheckedChange={setDichRequired} />
                           <span className="text-xs font-medium text-slate-800">Mở mẻ mã này bắt buộc có mẻ dịch</span>
                           <InfoTip tip={"Dùng cho mã luôn sản xuất CÙNG dịch (vd SP thạch = mẻ base + mẻ dịch thạch). Bật ô này thì: form Mở mẻ tự bật sẵn phần \"Mở kèm mẻ dịch\", và mẻ BTP chưa có mẻ dịch thì chưa nạp bồn được. Mẻ nào thật sự không cần dịch, QA tắt trên mẻ đó. Đây KHÔNG phải phiếu theo dõi \"Dịch thạch\" — phiếu theo dõi chọn ở form Mở mẻ, mẫu phiếu khai ở Cài đặt MES."} />
                         </label>}
@@ -1270,46 +1267,138 @@ export default function Materials() {
               </div>
             )}
 
-            {/* Các field vận hành kho — ẨN khi mã phi hàng hóa (chỉ cần Mã + Tên) */}
+            {/* Các field vận hành kho — ẨN khi mã phi hàng hóa */}
             {!nonStock && (<>
-            {/* Loại hàng — từ WMS Settings (SingleSelect chuẩn: có ô tìm) */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Loại hàng{semiFinished ? '' : ' *'}</Label>
-              <div className="col-span-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Loại hàng{!semiFinished && <> <span className="text-red-500">*</span></>}</Label>
                 <SingleSelect
                   options={categories.map(c => ({ value: c, label: c }))}
                   value={form.category}
                   onChange={v => setField('category', v)}
                   placeholder="Chọn loại hàng"
                   searchPlaceholder="Tìm loại hàng…"
-                  triggerClassName="h-7 w-full text-xs"
+                  triggerClassName="w-full"
                 />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Loại SP</Label>
+                <Input className="text-xs" value={form.product_type} onChange={e => setField('product_type', e.target.value)} placeholder="Vd: UHT, SCA, POSM" />
               </div>
             </div>
 
-            {/* Loại SP (product_type) */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Loại SP</Label>
-              <Input className="col-span-2 h-7 text-xs" value={form.product_type} onChange={e => setField('product_type', e.target.value)} placeholder="Vd: UHT, SCA, POSM (tùy chọn)" />
+            {/* Base Unit + Entry Unit */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Base Unit <span className="text-red-500">*</span></Label>
+                <SingleSelect
+                  options={withCurrent(btpForm ? baseUnitOpts.filter(o => ['KG', 'L'].includes(String(o.value).toUpperCase())) : baseUnitOpts, form.base_unit)}
+                  value={form.base_unit}
+                  onChange={v => setField('base_unit', v)}
+                  placeholder={btpForm ? 'KG hoặc L' : 'Chọn Base Unit (HOP/KG/EA…)'}
+                  searchPlaceholder="Tìm đơn vị…"
+                  triggerClassName="w-full"
+                />
+              </div>
+              {!btpForm && (
+                <div className="space-y-1">
+                  <Label className="text-xs">Entry Unit</Label>
+                  <SingleSelect
+                    options={[{ value: '', label: '— Không có (theo Base) —' }, ...withCurrent(entryUnitOpts, form.entry_unit)]}
+                    value={form.entry_unit}
+                    onChange={v => setField('entry_unit', v)}
+                    placeholder="— Không có —"
+                    searchPlaceholder="Tìm đơn vị…"
+                    triggerClassName="w-full"
+                  />
+                </div>
+              )}
             </div>
 
             {!btpForm && (<>
-            {/* Số / pallet mặc định — tính theo đơn vị quy cách nếu có (thùng / bao), không thì theo đơn vị gốc (27/11) */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">{palletUnitCap}/pallet{semiFinished ? '' : ' *'}</Label>
-              <Input type="number" min={1} className="col-span-2 h-7 text-xs" value={form.cartons_per_pallet} onChange={e => setField('cartons_per_pallet', e.target.value)} placeholder="Mặc định cho mọi kho" />
+            {form.entry_unit.trim() && (
+              <div className="space-y-1">
+                <Label className="text-xs">1 {form.entry_unit.trim()} = ? {form.base_unit.trim() || 'Base'} <span className="text-red-500">*</span></Label>
+                <Input type="number" min={1} className="text-xs" value={form.units_per_carton} onChange={e => setField('units_per_carton', e.target.value)} placeholder="Số Base trong 1 Entry" />
+                {Number(form.units_per_carton) > 0 && form.base_unit.trim() && (
+                  <p className="text-[11px] text-slate-500" data-testid="entry-unit-note">
+                    1 <b className="font-mono">{form.entry_unit.trim()}</b> = <b className="tabular-nums">{form.units_per_carton}</b> <b className="font-mono">{form.base_unit.trim()}</b>
+                    {formPackHint && <> — chỉ gợi ý; số lượng, số / pallet vẫn theo <b className="font-mono">{form.base_unit.trim()}</b></>}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">{palletUnitCap}/pallet{!semiFinished && <> <span className="text-red-500">*</span></>}</Label>
+                <Input type="number" min={1} className="text-xs" value={form.cartons_per_pallet} onChange={e => setField('cartons_per_pallet', e.target.value)} placeholder="Mặc định mọi kho" />
+                {palletUnitHint && (
+                  <p className={`text-[11px] ${palletUnitHint.bad ? 'text-red-600' : 'text-amber-700'}`} data-testid="pallet-unit-hint">{palletUnitHint.text}</p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">HSD (ngày){needsShelfLife(form.category, whTypeMeta) && <> <span className="text-red-500">*</span></>}</Label>
+                <Input type="number" min={0} className="text-xs" value={form.shelf_life_days} onChange={e => setField('shelf_life_days', e.target.value)} placeholder="Số ngày hạn sử dụng" />
+              </div>
             </div>
-            {palletUnitHint && (
-              <div className="grid grid-cols-3 items-center gap-2">
-                <div />
-                <p className={`col-span-2 text-[11px] ${palletUnitHint.bad ? 'text-red-600' : 'text-amber-700'}`} data-testid="pallet-unit-hint">{palletUnitHint.text}</p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Pallet/EA{needsPalletPerEa(form.category, whTypeMeta) && <> <span className="text-red-500">*</span></>}</Label>
+                <Input inputMode="decimal" className="text-xs" value={form.pallet_per_ea} onChange={e => setField('pallet_per_ea', sanitizeDecimalInput(e.target.value, decSep))} placeholder={`1 EA = ? pallet (vd ${decHint})`} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Khối lượng (KG)</Label>
+                <Input inputMode="decimal" className="text-xs" value={form.weight_kg} onChange={e => setField('weight_kg', sanitizeDecimalInput(e.target.value, decSep))} placeholder="kg/thùng" />
+              </div>
+            </div>
+
+            {/* Kích thước thùng carton (mm) — phục vụ sơ đồ xếp xe 3D */}
+            <div className="space-y-1">
+              <Label className="text-xs">Thùng D×R×C (mm)</Label>
+              <div className="flex items-center gap-1.5">
+                <Input inputMode="decimal" className="text-xs" value={form.carton_length_mm} onChange={e => setField('carton_length_mm', sanitizeDecimalInput(e.target.value, decSep))} placeholder="Dài" />
+                <span className="text-slate-400 text-xs">×</span>
+                <Input inputMode="decimal" className="text-xs" value={form.carton_width_mm} onChange={e => setField('carton_width_mm', sanitizeDecimalInput(e.target.value, decSep))} placeholder="Rộng" />
+                <span className="text-slate-400 text-xs">×</span>
+                <Input inputMode="decimal" className="text-xs" value={form.carton_height_mm} onChange={e => setField('carton_height_mm', sanitizeDecimalInput(e.target.value, decSep))} placeholder="Cao" />
+              </div>
+            </div>
+
+            {/* Luật xếp chồng (xếp xe 3D) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Số lớp xếp tối đa</Label>
+                <Input type="number" min={1} className="text-xs" value={form.max_stack_layers} onChange={e => setField('max_stack_layers', e.target.value)} placeholder="∞" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Chồng khi xếp xá</Label>
+                <Input type="number" min={1} className="text-xs" value={form.loose_stack_layers}
+                  onChange={e => setField('loose_stack_layers', e.target.value)}
+                  placeholder={`Mặc định: ${form.max_stack_layers || '∞'}`} />
+              </div>
+            </div>
+            <label className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 cursor-pointer select-none">
+              <span className="text-xs text-slate-700">Xếp trên hàng khác (hàng nhẹ)</span>
+              <Switch checked={stackOnTop} onCheckedChange={setStackOnTop} />
+            </label>
+
+            {/* Mã tắt (mã lô) — chỉ ĐV2 tem `;` */}
+            {isV2Format && (
+              <div className="space-y-1">
+                <Label className="text-xs">Mã tắt (mã lô)</Label>
+                <Input maxLength={2} className="text-xs uppercase w-28" value={form.batch_prefix}
+                  onChange={e => setField('batch_prefix', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                  placeholder="TA" />
+                <p className="text-[11px] text-slate-400">2 ký tự đầu mã lô khi sinh tem (;) — khớp mã lô kế toán, vd <b>TA</b> → TA260705A018.</p>
               </div>
             )}
 
             {/* Ngoại lệ theo kho */}
-            <div className="grid grid-cols-3 items-start gap-2">
-              <Label className="text-xs pt-1.5">Ngoại lệ kho</Label>
-              <div className="col-span-2 space-y-1.5">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Ngoại lệ theo kho</Label>
+              <div className="space-y-1.5">
                 {overrides.map((ov, i) => (
                   <div key={i} className="flex gap-1.5 items-center">
                     <WarehouseSingleSelect
@@ -1321,225 +1410,91 @@ export default function Materials() {
                       placeholder="Kho"
                       triggerClassName="flex-1 min-w-0"
                     />
-                    <Input type="number" min={1} className="w-16 h-7 text-xs" value={ov.cartons_per_pallet} onChange={e => setOverrideField(i, 'cartons_per_pallet', e.target.value)} placeholder="Số T" />
-                    <button onClick={() => removeOverride(i)} className="text-slate-400 hover:text-red-500 shrink-0">
-                      <X className="h-3.5 w-3.5" />
+                    <Input type="number" min={1} className="w-20 text-xs" value={ov.cartons_per_pallet} onChange={e => setOverrideField(i, 'cartons_per_pallet', e.target.value)} placeholder="Số T" />
+                    <button type="button" onClick={() => removeOverride(i)} className="h-9 w-9 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 shrink-0">
+                      <X className="h-4 w-4" />
                     </button>
                   </div>
                 ))}
                 {overrides.length < warehouses.length && (
-                  <button onClick={addOverride} className="flex items-center gap-1 text-[10px] text-blue-500 hover:text-blue-700">
-                    <PlusCircle className="h-3 w-3" />Thêm ngoại lệ kho
+                  <button type="button" onClick={addOverride} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 py-0.5">
+                    <PlusCircle className="h-3.5 w-3.5" />Thêm ngoại lệ kho
                   </button>
                 )}
                 {overrides.length === 0 && (
-                  <p className="text-[10px] text-slate-400">Áp dụng số mặc định cho mọi kho</p>
+                  <p className="text-[11px] text-slate-400">Áp dụng số mặc định cho mọi kho</p>
                 )}
               </div>
             </div>
 
-            </>)}
-            {/* Base Unit — đơn vị GỐC lưu trữ/tính toán (bắt buộc). Danh mục: Cài đặt WMS → Đơn vị tính. */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Base Unit *</Label>
-              <div className="col-span-2">
-                <SingleSelect
-                  options={withCurrent(btpForm ? baseUnitOpts.filter(o => ['KG', 'L'].includes(String(o.value).toUpperCase())) : baseUnitOpts, form.base_unit)}
-                  value={form.base_unit}
-                  onChange={v => setField('base_unit', v)}
-                  placeholder={btpForm ? 'KG hoặc L' : 'Chọn Base Unit (HOP/BT/KG/EA…)'}
-                  searchPlaceholder="Tìm đơn vị…"
-                  triggerClassName="h-7 w-full text-xs"
-                />
-              </div>
-            </div>
-
-            {!btpForm && (<>
-            {/* Entry Unit — đơn vị nhập/thùng (tùy chọn). Phải KHÁC Base Unit. */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Entry Unit</Label>
-              <div className="col-span-2">
-                <SingleSelect
-                  options={[{ value: '', label: '— Không có (mã lẻ theo Base) —' }, ...withCurrent(entryUnitOpts, form.entry_unit)]}
-                  value={form.entry_unit}
-                  onChange={v => setField('entry_unit', v)}
-                  placeholder="— Không có —"
-                  searchPlaceholder="Tìm đơn vị…"
-                  triggerClassName="h-7 w-full text-xs"
-                />
-              </div>
-            </div>
-
-            {/* EA/thùng — hệ số 1 Entry = N Base (chỉ cần khi có Entry Unit) */}
-            {form.entry_unit.trim() && (
-              <div className="grid grid-cols-3 items-center gap-2">
-                <Label className="text-xs">1 {form.entry_unit.trim()} = ? {form.base_unit.trim() || 'Base'} *</Label>
-                <Input type="number" min={1} className="col-span-2 h-7 text-xs" value={form.units_per_carton} onChange={e => setField('units_per_carton', e.target.value)} placeholder="Số Base trong 1 Entry" />
-              </div>
-            )}
-
-            {/* Dòng quy đổi — 1 Entry Unit = EA/thùng × Base Unit */}
-            {form.entry_unit.trim() && Number(form.units_per_carton) > 0 && form.base_unit.trim() && (
-              <div className="grid grid-cols-3 items-center gap-2">
-                <div />
-                <p className="col-span-2 text-[11px] text-slate-500" data-testid="entry-unit-note">
-                  1 <b className="font-mono">{form.entry_unit.trim()}</b> = <b className="tabular-nums">{form.units_per_carton}</b> <b className="font-mono">{form.base_unit.trim()}</b>
-                  {/* 27/11: đơn vị gốc là đơn vị đo ⇒ chỉ là gợi ý (user: "key 1000 kg giữ 1000 kg, chỉ gợi ý 50 bao") */}
-                  {formPackHint && <> — chỉ gợi ý; số lượng, số / pallet vẫn theo <b className="font-mono">{form.base_unit.trim()}</b></>}
-                </p>
-              </div>
-            )}
-
-            {/* Pallet/EA — quy đổi tồn EA → pallet (bắt buộc theo cờ Loại kho) */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Pallet/EA{needsPalletPerEa(form.category, whTypeMeta) && ' *'}</Label>
-              <Input inputMode="decimal" className="col-span-2 h-7 text-xs" value={form.pallet_per_ea} onChange={e => setField('pallet_per_ea', sanitizeDecimalInput(e.target.value, decSep))} placeholder={`1 EA = ? pallet (vd ${decHint})`} />
-            </div>
-
-            {/* KG */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">KG</Label>
-              <Input inputMode="decimal" className="col-span-2 h-7 text-xs" value={form.weight_kg} onChange={e => setField('weight_kg', sanitizeDecimalInput(e.target.value, decSep))} placeholder="Khối lượng (kg/thùng)" />
-            </div>
-
-            {/* Kích thước thùng carton (mm) — phục vụ sơ đồ xếp xe 3D */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Thùng D×R×C (mm)</Label>
-              <div className="col-span-2 flex items-center gap-1.5">
-                <Input inputMode="decimal" className="h-7 text-xs" value={form.carton_length_mm} onChange={e => setField('carton_length_mm', sanitizeDecimalInput(e.target.value, decSep))} placeholder="Dài" />
-                <span className="text-slate-400 text-xs">×</span>
-                <Input inputMode="decimal" className="h-7 text-xs" value={form.carton_width_mm} onChange={e => setField('carton_width_mm', sanitizeDecimalInput(e.target.value, decSep))} placeholder="Rộng" />
-                <span className="text-slate-400 text-xs">×</span>
-                <Input inputMode="decimal" className="h-7 text-xs" value={form.carton_height_mm} onChange={e => setField('carton_height_mm', sanitizeDecimalInput(e.target.value, decSep))} placeholder="Cao" />
-              </div>
-            </div>
-
-            {/* Luật xếp chồng (xếp xe 3D): số lớp tối đa + hàng nhẹ được lên nóc hàng khác */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Số lớp xếp tối đa</Label>
-              <div className="col-span-2 flex items-center gap-3">
-                <Input type="number" min={1} className="h-7 text-xs w-24" value={form.max_stack_layers} onChange={e => setField('max_stack_layers', e.target.value)} placeholder="∞" />
-                <label className="flex items-center gap-1.5 text-xs cursor-pointer select-none">
-                  <input type="checkbox" checked={stackOnTop} onChange={e => setStackOnTop(e.target.checked)} className="h-3.5 w-3.5 rounded accent-blue-600" />
-                  Xếp trên hàng khác (hàng nhẹ)
-                </label>
-              </div>
-            </div>
-            {/* Xe XÁ chồng được cao hơn trên pallet (sữa 110ml: pallet 14 lớp, xá 28) — trống = như số lớp tối đa */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Chồng khi xếp xá</Label>
-              <Input type="number" min={1} className="col-span-2 h-7 text-xs w-24" value={form.loose_stack_layers}
-                onChange={e => setField('loose_stack_layers', e.target.value)}
-                placeholder={`Theo số lớp tối đa: ${form.max_stack_layers || '∞'}`} />
-            </div>
-
-            {/* HSD */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">
-                HSD (ngày){needsShelfLife(form.category, whTypeMeta) && ' *'}
-              </Label>
-              <Input type="number" min={0} className="col-span-2 h-7 text-xs" value={form.shelf_life_days} onChange={e => setField('shelf_life_days', e.target.value)} placeholder="Số ngày hạn sử dụng" />
-            </div>
-
-            {/* Mã tắt (mã lô) — chỉ ĐV2 tem `;`: 2 ký tự đầu mã lô để sinh tem (vd TA → TA260705A018) */}
-            {isV2Format && (
-              <div className="grid grid-cols-3 items-center gap-2">
-                <Label className="text-xs">Mã tắt (mã lô)</Label>
-                <div className="col-span-2">
-                  <Input maxLength={2} className="h-7 text-xs uppercase w-24" value={form.batch_prefix}
-                    onChange={e => setField('batch_prefix', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                    placeholder="TA" />
-                  <p className="text-[10px] text-slate-400 mt-0.5">2 ký tự đầu mã lô khi sinh tem (;) — khớp mã lô kế toán, vd <b>TA</b> → TA260705A018.</p>
-                </div>
-              </div>
-            )}
-
             {/* HSD ngoại lệ theo NCC */}
-            <div className="grid grid-cols-3 items-start gap-2">
-              <Label className="text-xs pt-1.5">HSD theo NCC</Label>
-              <div className="col-span-2 space-y-1.5">
+            <div className="space-y-1.5">
+              <Label className="text-xs">HSD theo NCC</Label>
+              <div className="space-y-1.5">
                 {supplierOverrides.map((ov, i) => (
                   <div key={i} className="flex gap-1.5 items-center">
-                    <Select value={ov.transport_company_id || '__none__'} onValueChange={v => setSupplierOverrideField(i, 'transport_company_id', v === '__none__' ? '' : v)}>
-                      <SelectTrigger className="h-7 text-xs flex-1 min-w-0">
-                        <SelectValue placeholder="NCC" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__" className="text-xs text-slate-400">— Chọn NCC —</SelectItem>
-                        {/* Cho phép TRÙNG NCC: 1 NCC khai nhiều shelflife (vd 100 & 200 ngày) */}
-                        {nccList.map(c => (
-                          <SelectItem key={c.id} value={c.id} className="text-xs">{c.code} – {c.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Input type="number" min={1} className="w-20 h-7 text-xs" value={ov.shelf_life_days} onChange={e => setSupplierOverrideField(i, 'shelf_life_days', e.target.value)} placeholder="Ngày" />
-                    <button onClick={() => removeSupplierOverride(i)} className="text-slate-400 hover:text-red-500 shrink-0">
-                      <X className="h-3.5 w-3.5" />
+                    <SingleSelect
+                      options={[{ value: '', label: '— Chọn NCC —' }, ...nccList.map(c => ({ value: c.id, label: `${c.code} – ${c.name}` }))]}
+                      value={ov.transport_company_id}
+                      onChange={v => setSupplierOverrideField(i, 'transport_company_id', v)}
+                      placeholder="Chọn NCC"
+                      searchPlaceholder="Tìm NCC…"
+                      triggerClassName="flex-1 min-w-0"
+                    />
+                    <Input type="number" min={1} className="w-20 text-xs" value={ov.shelf_life_days} onChange={e => setSupplierOverrideField(i, 'shelf_life_days', e.target.value)} placeholder="Ngày" />
+                    <button type="button" onClick={() => removeSupplierOverride(i)} className="h-9 w-9 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 shrink-0">
+                      <X className="h-4 w-4" />
                     </button>
                   </div>
                 ))}
                 {nccList.length > 0 && (
-                  <button onClick={addSupplierOverride} className="flex items-center gap-1 text-[10px] text-blue-500 hover:text-blue-700">
-                    <PlusCircle className="h-3 w-3" />Thêm Ngoại lệ NCC
+                  <button type="button" onClick={addSupplierOverride} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 py-0.5">
+                    <PlusCircle className="h-3.5 w-3.5" />Thêm ngoại lệ NCC
                   </button>
                 )}
                 {nccList.length === 0 && (
-                  <p className="text-[10px] text-slate-400">Chưa có NCC nào trong TMS Settings</p>
+                  <p className="text-[11px] text-slate-400">Chưa có NCC nào trong TMS Settings</p>
                 )}
                 {supplierOverrides.length === 0 && nccList.length > 0 && (
-                  <p className="text-[10px] text-slate-400">Áp dụng HSD mặc định cho mọi NCC</p>
+                  <p className="text-[11px] text-slate-400">Áp dụng HSD mặc định cho mọi NCC</p>
                 )}
               </div>
             </div>
             </>)}
             </>)}
 
-            {/* Mã cũ */}
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Mã cũ</Label>
-              <Input className="col-span-2 h-7 text-xs font-mono" value={form.old_code} onChange={e => setField('old_code', e.target.value)} placeholder="Mã trước đây (nếu có)" />
-            </div>
-
-            {/* Ghi chú */}
-            <div className="grid grid-cols-3 items-start gap-2">
-              <Label className="text-xs pt-1.5">Ghi chú</Label>
-              <Input className="col-span-2 h-7 text-xs" value={form.notes} onChange={e => setField('notes', e.target.value)} placeholder="Ghi chú thêm (tùy chọn)" />
-            </div>
-
-            {/* Quản tồn — chọn cách theo dõi tồn (SingleSelect cho rõ); ẩn với mã phi hàng hóa */}
-            {!nonStock && !btpForm && (
-            <div className="grid grid-cols-3 items-center gap-2">
-              <Label className="text-xs">Quản tồn</Label>
-              <div className="col-span-2">
-                <SingleSelect
-                  options={[
-                    { value: 'qr',  label: 'Quản theo QR từng pallet' },
-                    { value: 'qty', label: 'Không quản QR (theo số lượng)' },
-                  ]}
-                  value={noQr ? 'qty' : 'qr'}
-                  onChange={v => setNoQr(v === 'qty')}
-                  searchable={false}
-                  triggerClassName="h-7 w-full text-xs"
-                />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Mã cũ</Label>
+                <Input className="text-xs font-mono" value={form.old_code} onChange={e => setField('old_code', e.target.value)} placeholder="Mã trước đây (nếu có)" />
               </div>
+              {!nonStock && !btpForm && (
+                <div className="space-y-1">
+                  <Label className="text-xs">Quản tồn</Label>
+                  <SingleSelect
+                    options={[
+                      { value: 'qr',  label: 'Quản theo QR từng pallet' },
+                      { value: 'qty', label: 'Không quản QR (theo số lượng)' },
+                    ]}
+                    value={noQr ? 'qty' : 'qr'}
+                    onChange={v => setNoQr(v === 'qty')}
+                    searchable={false}
+                    triggerClassName="w-full"
+                  />
+                </div>
+              )}
             </div>
-            )}
 
-            {/* Trạng thái (edit only) */}
+            <div className="space-y-1">
+              <Label className="text-xs">Ghi chú</Label>
+              <Input className="text-xs" value={form.notes} onChange={e => setField('notes', e.target.value)} placeholder="Ghi chú thêm (tùy chọn)" />
+            </div>
+
             {dialogMode === 'edit' && (
-              <div className="grid grid-cols-3 items-center gap-2">
-                <Label className="text-xs">Trạng thái</Label>
-                <label className="col-span-2 flex items-center gap-2 text-xs cursor-pointer">
-                  <div
-                    onClick={() => setEditActive(v => !v)}
-                    className={`w-3.5 h-3.5 border rounded flex items-center justify-center cursor-pointer transition-colors
-                      ${editActive ? 'bg-blue-600 border-blue-600' : 'border-slate-300 bg-white hover:border-blue-400'}`}
-                  >
-                    {editActive && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />}
-                  </div>
-                  <span>{editActive ? 'Đang dùng' : 'Ẩn'}</span>
-                </label>
-              </div>
+              <label className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 cursor-pointer">
+                <span className="text-xs font-medium text-slate-700">Trạng thái: {editActive ? 'Đang dùng' : 'Ẩn'}</span>
+                <Switch checked={editActive} onCheckedChange={setEditActive} />
+              </label>
             )}
 
             {formError && (
@@ -1624,18 +1579,23 @@ export default function Materials() {
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Hàng nhẹ (xếp trên hàng khác)</Label>
-                <select value={bulkPack.onTop} onChange={e => setBulkPack(p => ({ ...p, onTop: e.target.value }))}
-                  className="w-full h-8 text-xs border border-input rounded-md px-2 bg-white">
-                  <option value="">Giữ nguyên</option>
-                  <option value="1">Bật — được xếp lên nóc</option>
-                  <option value="0">Tắt</option>
-                </select>
+                <SingleSelect
+                  options={[
+                    { value: '', label: 'Giữ nguyên' },
+                    { value: '1', label: 'Bật — được xếp lên nóc' },
+                    { value: '0', label: 'Tắt' },
+                  ]}
+                  value={bulkPack.onTop}
+                  onChange={v => setBulkPack(p => ({ ...p, onTop: v }))}
+                  searchable={false}
+                  triggerClassName="w-full"
+                />
               </div>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setBulkPackOpen(false)} disabled={bulkPackSaving} className="text-xs h-7">Hủy</Button>
-            <Button size="sm" onClick={handleBulkPack} disabled={bulkPackSaving || !bulkPackHasChange} className="text-xs h-7">
+            <Button variant="outline" size="sm" onClick={() => setBulkPackOpen(false)} disabled={bulkPackSaving} className="h-11 sm:h-9 px-4 text-xs">Hủy</Button>
+            <Button size="sm" onClick={handleBulkPack} disabled={bulkPackSaving || !bulkPackHasChange} className="h-11 sm:h-9 px-4 text-xs">
               {bulkPackSaving ? 'Đang lưu…' : `Áp cho ${selected.size} mã`}
             </Button>
           </DialogFooter>

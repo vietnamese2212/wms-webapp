@@ -1979,6 +1979,13 @@ RULES.unshift(
     label: "code gọi .from('X') mà kiểu DB sinh ra không có bảng X — gõ sai tên bảng hoặc quên `npm run db:types` sau migration",
     count: countUnknownTablesInCode,
   },
+  {
+    key: 'responsive_hidden_table_col',
+    label: 'cột bảng dùng `hidden sm/md/lg/xl:table-cell` — cấm giấu cột trên mobile (table-format mục 4, Hiến pháp UI v2); phải giữ đủ cột và cuộn ngang',
+    count: (s) => countMatches(['frontend/src'], ['.tsx'],
+      (line) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)
+        && /\bhidden\s+(sm|md|lg|xl):table-cell\b/.test(line), s),
+  },
 )
 
 let baseline = {}

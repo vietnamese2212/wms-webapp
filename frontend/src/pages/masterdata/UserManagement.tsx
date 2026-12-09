@@ -1547,7 +1547,7 @@ export default function UserManagement() {
                         <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Đối tượng</TableHead>
                         <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Trước</TableHead>
                         <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Sau</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500 hidden lg:table-cell">IP</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap">IP</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1563,7 +1563,7 @@ export default function UserManagement() {
                           </TableCell>
                           <TableCell className="px-2 py-1.5 max-w-[260px] truncate text-slate-500" title={JSON.stringify(r.before ?? {}, null, 1)}>{compactJson(r.before) || '—'}</TableCell>
                           <TableCell className="px-2 py-1.5 max-w-[260px] truncate text-slate-800" title={JSON.stringify(r.after ?? {}, null, 1)}>{compactJson(r.after) || '—'}</TableCell>
-                          <TableCell className="px-2 py-1.5 whitespace-nowrap font-mono text-slate-400 hidden lg:table-cell">{r.ip ?? '—'}</TableCell>
+                          <TableCell className="px-2 py-1.5 whitespace-nowrap font-mono text-slate-400">{r.ip ?? '—'}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

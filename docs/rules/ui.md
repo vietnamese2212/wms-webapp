@@ -41,5 +41,21 @@
 
 - Màn làm việc không in đoạn giải thích. Câu giải thích luật / cách dùng vào nút ⓘ: `InfoTip`, `TipNote` (nhãn ngắn + ⓘ), `SettingRow.tip`, `SummaryBand` tile `tip`.
 - `FormSheet`: `description` dài hơn 60 ký tự tự vào ⓘ cạnh tiêu đề; câu ngắn vẫn in dưới tiêu đề.
+- Form cấu hình (`SettingRow`): giữ tối đa 1 dòng ngắn (≤ 60 ký tự) nói rõ hệ quả ngay dưới tên; chi tiết dài hơn mới đưa vào `SettingRow.tip` ⓘ (không lặp cùng một ý ở cả dòng chữ lẫn ⓘ).
 - Được in thẳng: lỗi, cảnh báo có điều kiện (đỏ / vàng) và trạng thái trống — viết một câu ngắn.
 - Trang chi tiết: khối phụ dưới bảng chính dùng `CollapseSection defaultOpen={false}`, thanh tiêu đề mang số tóm tắt.
+
+## Hiến pháp UI v2 — Hợp đồng nguyên tố & đồng bộ toàn app (09/12/2026)
+
+> Chốt sau đợt kiểm toán toàn app (PC + Mobile 360/390 px + 95 FormSheet / 68 Dialog). Mọi màn và component mới/sửa đều bám bảng này làm nguồn sự thật duy nhất. Thư mục `ui-ux/` ở gốc repo chỉ dùng để đối chiếu nguyên tắc chất lượng (`N1–N12`, tương phản, không nhảy bố cục, chế độ soi `V`); khi xung đột về mật độ dữ liệu hoặc luồng vận hành kho thì luật WMS ở đây thắng.
+
+| Nguyên tố | Chuẩn duy nhất toàn app |
+|---|---|
+| **Chế độ màu & Font** | **Light Mode duy nhất** (ẩn nút Dark Mode trên Header, `initTheme()` ép `light`). **1 họ chữ `Inter`** toàn app (kể cả `.kpi-console` ở Dashboard & Giám sát vận hành; không nạp `Montserrat`). |
+| **Bảng vai màu** | Shell tối `bg-slate-900` + accent điều hướng `sky-400/500` · Dải chỉ số `SummaryBand` `bg-sky-800` · Nút CTA chính duy nhất `bg-primary` (`blue-600`, kể cả thanh chọn chế độ đầu form và `--k-brand` ở Dashboard) · Card nội dung phẳng `bg-white rounded-xl border border-slate-200`. |
+| **Bảng trạng thái (`StatusBadge`)** | Bắt buộc dùng `<StatusBadge>`, cấm tự chế pill `rounded-full bg-*-100`. **`COMPLETED` = `blue` (xanh dương)** toàn app; `green` = đang hoạt động / OK / đạt QA; `amber` = đang chạy / dở; `red` = chặn / lỗi / huỷ; `slate` = chờ / nháp. |
+| **Bảng dữ liệu (`ResizableTable`)** | Header `text-[10px]`, Cell `text-[11px]` (mật độ thoáng `text-xs`), `whitespace-nowrap`, không ẩn cột trên mobile. Chữ ngoài bảng tối thiểu `12px`. |
+| **Control trong Form (`FormSheet`)** | Mọi ô nhập (`Input`), chọn (`SingleSelect`, `WarehouseSingleSelect`, `WarehouseMultiSelect`), số lượng (`QtyInput`), nút quét cạnh ô chọn và nút chân form đều dùng **1 chiều cao đồng bộ `h-11 sm:h-9`** (44 px mobile / 36 px desktop) để không bao giờ lệch hàng. Nhãn đặt TRÊN ô (`text-xs font-medium text-slate-800`), dấu bắt buộc `*` màu đỏ (`text-red-500`). Cấm `<select>` gốc và hạn chế Radix `<Select>` thô trong form. Nút chân form thống nhất `"Hủy"` (bên trái) / nút chính (bên phải). |
+| **Khung Form (`FormSheet`)** | Chỉ 3 bậc rộng chuẩn: `size="sm"` (`sm:max-w-lg`) · `size="md"` (`sm:max-w-2xl`) · `size="lg"` (`sm:max-w-4xl`). Nút `✕` đóng sheet ≥ `40×40 px` trên mobile (`32×32 px` PC), rõ tương phản trên cả nền sáng lẫn nền tối. |
+| **Tab & Điều hướng Mobile** | Mọi thanh tab dùng 1 khuôn thống nhất: 1 hàng cuộn ngang có mép mờ trên mobile (không rớt 2 hàng), cao ≥ `36 px` trên mobile. Drawer `MobileNav` tự đóng khi chuyển route. `BottomNav` có `padding-bottom: env(safe-area-inset-bottom)`. `GlobalScopePicker` mobile mở dạng tấm trượt đáy và tắt `autoFocus` trên cảm ứng (`pointer: coarse`). |
+| **Trang chi tiết (Detail)** | Bố cục 70:30 (mẫu: `ProductionBatchDetail.tsx` & `InboundDetail.tsx`): `FactGrid` (1 dòng tóm tắt trên mobile) · `SummaryBand mobilePairs` · `ActionCluster ops/admin + mobilePrimaryOnly` · `PinnedTabsBar` · `CollapseSection`. |

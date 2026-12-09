@@ -21,14 +21,14 @@ export function PagerNav({ page, totalPages, onPage }: {
       <button
         disabled={page <= 1}
         onClick={() => onPage(page - 1)}
-        className="px-3 py-1 text-xs rounded border disabled:opacity-40 hover:bg-slate-50">
+        className="h-10 sm:h-7 px-3.5 sm:px-3 text-xs rounded border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-50">
         ← Trước
       </button>
       <span className="text-xs text-slate-500 tabular-nums">{page} / {totalPages}</span>
       <button
         disabled={page >= totalPages}
         onClick={() => onPage(page + 1)}
-        className="px-3 py-1 text-xs rounded border disabled:opacity-40 hover:bg-slate-50">
+        className="h-10 sm:h-7 px-3.5 sm:px-3 text-xs rounded border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-50">
         Sau →
       </button>
     </div>
@@ -82,7 +82,7 @@ export function ListFooter({ page, pageSize, total, unit, onPageSize, right, chi
           <select
             value={pageSize}
             onChange={e => onPageSize(Number(e.target.value))}
-            className="h-5 rounded border border-slate-200 bg-white px-1 text-[11px] text-slate-600 tabular-nums cursor-pointer">
+            className="h-8 sm:h-6 rounded border border-slate-200 bg-white px-1.5 text-xs sm:text-[11px] text-slate-700 tabular-nums cursor-pointer">
             {(options ?? PAGE_SIZE_OPTIONS).map(n => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>}

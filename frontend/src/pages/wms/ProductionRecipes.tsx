@@ -93,7 +93,7 @@ export default function ProductionRecipes() {
           <div className="flex items-center gap-1.5">
             <span className="hidden sm:inline text-sm font-semibold text-slate-700 shrink-0">Định mức</span>
             <div className="flex-1 min-w-0"><SearchInput value={search} onChange={setSearch} placeholder="Tìm mã / tên bán thành phẩm / công thức" /></div>
-            <ActionCluster className="w-auto shrink-0" items={actions} />
+            <ActionCluster mobileInline className="w-auto shrink-0" items={actions} />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1" data-testid="recipe-filter">
             {FILTERS.map(f => (

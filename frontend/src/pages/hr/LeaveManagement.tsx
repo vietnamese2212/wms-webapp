@@ -8,6 +8,7 @@ import { Plus, Check, X, Trash2, CalendarOff, AlertTriangle, Download, Rows3, Al
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { Badge } from '@/components/ui/badge'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
@@ -153,7 +154,7 @@ export function LeaveSection() {
     }
   }
   async function onDelete(l: LeaveRow) {
-    if (!confirm(`Xóa đơn nghỉ của ${l.employee?.name ?? ''}?`)) return
+    if (await confirmDialog({ title: `Xóa đơn nghỉ của ${l.employee?.name ?? ''}?`, danger: true }) === null) return
     setErr(null)
     try { await del.mutateAsync(l.id) } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
   }

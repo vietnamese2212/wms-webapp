@@ -81,7 +81,7 @@ export function outboundGroupKey(g: GDO): string | null {
 // Màu chữ 1 dòng hàng (item) theo TRẠNG THÁI (khớp màu badge item) — dùng chung list + detail material
 export function itemStatusText(status: string): string {
   switch (status) {
-    case 'COMPLETED':   return 'text-green-600'
+    case 'COMPLETED':   return 'text-blue-600'
     case 'IN_PROGRESS': return 'text-amber-600'
     case 'PAUSED':
     case 'CANCELLED':   return 'text-red-500'

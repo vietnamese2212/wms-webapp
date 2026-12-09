@@ -800,7 +800,7 @@ export default function LoosePickingDetail() {
       </div>
 
       {/* Dải tile tổng hợp (đồng bộ Xuất) — LUÔN hiện ngay trên bảng */}
-      <div className="shrink-0"><SummaryBand tiles={bandTiles} /></div>
+      <div className="shrink-0"><SummaryBand mobilePairs tiles={bandTiles} /></div>
 
       {/* ── Quick-switch bar ── */}
       {vehicles.length > 0 && (
@@ -818,7 +818,7 @@ export default function LoosePickingDetail() {
             >
               <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                 v.status === 'IN_PROGRESS' ? 'bg-amber-500'
-                : v.status === 'COMPLETED'  ? 'bg-green-500'
+                : v.status === 'COMPLETED'  ? 'bg-blue-500'
                 : v.status === 'PAUSED'     ? 'bg-red-500'
                 : 'bg-slate-300'
               }`} />

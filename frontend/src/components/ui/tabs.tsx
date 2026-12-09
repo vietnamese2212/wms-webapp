@@ -68,7 +68,7 @@ const TabsList = React.forwardRef<
         // phần tràn ở ĐẦU nằm NGOÀI vùng cuộn — scrollLeft đã là 0 mà 2 tab đầu vẫn ở x âm ⇒ trên
         // điện thoại 390 KHÔNG CÁCH NÀO bấm được tab "Kho" và "Loại kho" (đo thật 21/08).
         // Tablist là inline-flex (co theo nội dung) nên khi không tràn, đổi justify không thay đổi gì.
-        'inline-flex h-10 items-center justify-start rounded-md bg-muted p-1 text-muted-foreground',
+        'inline-flex min-h-10 sm:min-h-9 items-center justify-start rounded-md bg-muted p-1 text-muted-foreground',
         className
       )}
       {...props}
@@ -84,7 +84,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
+      'inline-flex min-h-9 sm:min-h-7 items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-xs sm:text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
       className
     )}
     {...props}

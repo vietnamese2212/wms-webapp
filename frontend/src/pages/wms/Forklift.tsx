@@ -6,6 +6,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
@@ -895,8 +896,8 @@ function DetailTab({ canDelete, whOpts, active }: { canDelete: boolean; whOpts: 
     { key: 'fk', label: 'Xe nâng', type: 'single', options: vehicles.map(v => ({ value: v.id, label: v.code, sub: v.name ?? undefined })), value: f.vehicleId, onChange: v => setF({ vehicleId: v }), pinned: true },
   ]
 
-  function handleDelete(r: ForkliftReportRow) {
-    if (!confirm(`Xóa bản ghi ${r.code} ngày ${formatDate(r.log_date)}? (ghi nhầm xe/ngày)`)) return
+  async function handleDelete(r: ForkliftReportRow) {
+    if (await confirmDialog({ title: `Xóa bản ghi ${r.code} ngày ${formatDate(r.log_date)}?`, body: 'Chỉ xóa khi ghi nhầm xe hoặc ngày.', danger: true }) === null) return
     del.mutate(r.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được', description: errMsg(e) }) })
   }
 
@@ -1056,8 +1057,8 @@ function VehicleSection({ whOpts, warehouseId }: { whOpts: { value: string; labe
   const [editing, setEditing] = useState<ForkliftVehicle | null>(null)
   const [showForm, setShowForm] = useState(false)
 
-  function handleDelete(v: ForkliftVehicle) {
-    if (!confirm(`Xóa xe nâng "${v.code}"? (xe đã có check list sẽ bị chặn — dùng Ngừng dùng)`)) return
+  async function handleDelete(v: ForkliftVehicle) {
+    if (await confirmDialog({ title: `Xóa xe nâng "${v.code}"?`, body: 'Xe đã có check list sẽ bị chặn — hãy dùng Ngừng dùng.', danger: true }) === null) return
     del.mutate(v.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được', description: errMsg(e) }) })
   }
 
@@ -1068,7 +1069,7 @@ function VehicleSection({ whOpts, warehouseId }: { whOpts: { value: string; labe
             nhưng ở thanh tiêu đề khối thì nó ép tiêu đề còn ~60 px và bẻ thành 5 dòng (đo 360 px
             12/09). Ở đây cụm chỉ cần rộng đúng bằng nút. */}
         <span className="text-[10px] font-semibold uppercase text-slate-600 flex-1 min-w-0">Danh mục xe nâng ({vehicles.length})</span>
-        <ActionCluster className="w-auto shrink-0" items={[{
+        <ActionCluster mobileInline className="w-auto shrink-0" items={[{
           key: 'add', icon: Plus, label: 'Thêm xe', tip: 'Khai báo xe nâng mới',
           primary: true, variant: 'default', onClick: () => { setEditing(null); setShowForm(true) },
         } satisfies ActionItem]} />
@@ -1189,8 +1190,8 @@ function ItemSection({ whOpts, warehouseId }: { whOpts: { value: string; label: 
   const [editing, setEditing] = useState<ForkliftItem | null>(null)
   const [showForm, setShowForm] = useState(false)
 
-  function handleDelete(it: ForkliftItem) {
-    if (!confirm(`Xóa hạng mục "${it.label}"? (lịch sử đã check vẫn giữ nguyên nội dung)`)) return
+  async function handleDelete(it: ForkliftItem) {
+    if (await confirmDialog({ title: `Xóa hạng mục "${it.label}"?`, body: 'Lịch sử đã check vẫn giữ nguyên nội dung.', danger: true }) === null) return
     del.mutate(it.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được', description: errMsg(e) }) })
   }
 

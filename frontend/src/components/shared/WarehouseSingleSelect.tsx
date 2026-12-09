@@ -39,21 +39,22 @@ export function WarehouseSingleSelect({
   const displayLabel = value === ''
     ? (allLabel ?? placeholder)
     : (selectedWh?.name ?? placeholder)
+  const hasExplicitH = /\b(?:sm:)?h-\d/.test(triggerClassName)
+  const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
 
   function close() { setOpen(false); setSearch('') }
 
   return (
-    <div className={triggerClassName}>
-      <div className="relative">
+    <div className={`${triggerClassName} max-sm:!h-auto`}>
+      <div className="relative h-full">
         <button
           ref={triggerRef}
           type="button"
           disabled={disabled}
           onClick={() => setOpen(o => !o)}
-          className={`flex items-center justify-between gap-1.5 border border-slate-200 rounded-md px-2.5 text-xs w-full h-full
+          className={`flex items-center justify-between gap-1.5 border border-slate-200 rounded-md px-2.5 text-xs w-full h-full min-h-11 ${hasExplicitH ? 'sm:min-h-0' : 'sm:min-h-9'}
             bg-white hover:border-slate-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed
             ${!value ? 'text-slate-400' : 'text-slate-700'}`}
-          style={{ minHeight: '28px' }}
         >
           <span className="truncate">{displayLabel}</span>
           <ChevronDown className={`h-3.5 w-3.5 text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -72,13 +73,13 @@ export function WarehouseSingleSelect({
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   placeholder="Tìm tên hoặc mã kho…"
-                  className="w-full text-xs border border-slate-200 rounded px-2 py-1 outline-none focus:border-blue-400"
-                  autoFocus
+                  className="w-full text-sm sm:text-xs border border-slate-200 rounded px-2 py-1.5 sm:py-1 outline-none focus:border-primary"
+                  autoFocus={!isCoarse}
                 />
               </div>
               <div className="max-h-48 overflow-y-auto">
                 {allLabel !== undefined && (
-                  <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 cursor-pointer">
+                  <label className="flex items-center gap-2 px-3 py-2.5 sm:py-1.5 min-h-10 sm:min-h-0 hover:bg-slate-50 cursor-pointer">
                     {/* radio như SingleSelect (08/10) — ô vuông đọc thành "chọn nhiều"; bấm lại lựa chọn đang chọn vẫn đóng menu */}
                     <input
                       type="radio"
@@ -87,13 +88,13 @@ export function WarehouseSingleSelect({
                       onClick={() => { if (value === '') close() }}
                       className="h-3.5 w-3.5 accent-blue-600"
                     />
-                    <span className="text-[11px] text-slate-700 flex-1 min-w-0 whitespace-normal break-words">{allLabel}</span>
+                    <span className="text-xs sm:text-[11px] text-slate-700 flex-1 min-w-0 whitespace-normal break-words">{allLabel}</span>
                   </label>
                 )}
                 {filtered.length === 0 ? (
                   <p className="text-[11px] text-slate-400 text-center py-3">Không tìm thấy</p>
                 ) : filtered.map(w => (
-                  <label key={w.id} className="flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 cursor-pointer">
+                  <label key={w.id} className="flex items-center gap-2 px-3 py-2.5 sm:py-1.5 min-h-10 sm:min-h-0 hover:bg-slate-50 cursor-pointer">
                     <input
                       type="radio"
                       checked={w.id === value}
@@ -101,7 +102,7 @@ export function WarehouseSingleSelect({
                       onClick={() => { if (w.id === value) close() }}
                       className="h-3.5 w-3.5 accent-blue-600"
                     />
-                    <span className="text-[11px] text-slate-700 flex-1 min-w-0 whitespace-normal break-words">{w.name}</span>
+                    <span className="text-xs sm:text-[11px] text-slate-700 flex-1 min-w-0 whitespace-normal break-words">{w.name}</span>
                     {w.code && <span className="text-[10px] text-slate-400 font-mono shrink-0">{w.code}</span>}
                   </label>
                 ))}

@@ -107,6 +107,8 @@ export function MultiSelectFilter({
   }
 
   const triggerLabel = active ? `${label} (${selected.length})` : label
+  const isFormFull = width?.includes('w-full')
+  const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
 
   return (
     <>
@@ -114,14 +116,14 @@ export function MultiSelectFilter({
         ref={triggerRef}
         type="button"
         onClick={() => { if (!open && selectedFirst) openSelectedRef.current = new Set(selected); setOpen(v => !v) }}
-        className={`h-7 px-2 text-xs border rounded flex items-center gap-1 whitespace-nowrap transition-colors ${width ?? ''}
+        className={`${isFormFull ? 'min-h-11 sm:min-h-9 px-2.5 rounded-md justify-between' : 'h-7 px-2 rounded'} text-xs border flex items-center gap-1 whitespace-nowrap transition-colors ${width ?? ''}
           ${active
-            ? 'border-blue-400 bg-blue-50 text-blue-700 font-medium'
-            : 'border-slate-200 text-slate-600 bg-white hover:bg-slate-50'
+            ? (isFormFull ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-300' : 'border-blue-400 bg-blue-50 text-blue-700 font-medium')
+            : 'border-slate-200 text-slate-400 bg-white hover:border-slate-300'
           }`}
       >
-        {triggerLabel}
-        <ChevronDown className="h-3 w-3 ml-0.5 opacity-70 shrink-0" />
+        <span className="truncate">{triggerLabel}</span>
+        <ChevronDown className="h-3.5 w-3.5 text-slate-400 ml-0.5 shrink-0" />
       </button>
 
       {open && pos && createPortal(
@@ -139,8 +141,8 @@ export function MultiSelectFilter({
           {searchable && (
             <div className="p-1.5 border-b shrink-0">
               <input
-                autoFocus
-                className="w-full text-xs border border-slate-200 rounded px-2 py-1 outline-none focus:border-blue-400"
+                autoFocus={!isCoarse}
+                className="w-full text-sm sm:text-xs border border-slate-200 rounded px-2 py-1.5 sm:py-1 outline-none focus:border-primary"
                 placeholder="Tìm…"
                 value={search}
                 onChange={e => setSearch(e.target.value)}

@@ -65,19 +65,21 @@ export function SingleSelect({
   const displayLabel = selected?.label ?? (value ? selectedLabel ?? value : placeholder)
 
   function close() { setOpen(false); setSearch(''); onSearchChange?.('') }
+  const hasExplicitH = /\b(?:sm:)?h-\d/.test(triggerClassName)
 
   return (
     // max-sm:!h-auto: nơi gọi hay đặt h-7/h-8/h-9 cố định cho khung, mà nút trên điện thoại cao 44 px ⇒ nút thò ra ngoài khung,
     // đè lên ô bên dưới trong form (rà 29/10). Điện thoại để khung cao theo nút; máy tính giữ chiều cao nơi gọi đặt.
     <div className={`${triggerClassName} max-sm:!h-auto`}>
-      <div className="relative">
+      <div className="relative h-full">
         <button
           ref={triggerRef}
           type="button"
           disabled={disabled}
           onClick={() => setOpen(o => !o)}
-          // min-h: điện thoại 44 px (chuẩn chạm, rà 21/09 — ô chọn trong form đo được 28–32 px), desktop 28 px như cũ
-          className={`flex items-center justify-between gap-1.5 overflow-hidden border border-slate-200 rounded-md px-2.5 text-xs w-full h-full min-h-11 sm:min-h-[28px]
+          // Hiến pháp UI v2: điện thoại 44 px (min-h-11), desktop 36 px (sm:min-h-9) khớp đồng đều với Input trong form;
+          // nơi gọi trên toolbar đặt h-7/h-8 tường minh thì tôn trọng chiều cao đó trên desktop.
+          className={`flex items-center justify-between gap-1.5 overflow-hidden border border-slate-200 rounded-md px-2.5 text-xs w-full h-full min-h-11 ${hasExplicitH ? 'sm:min-h-0' : 'sm:min-h-9'}
             bg-white hover:border-slate-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed
             ${!value ? 'text-slate-400' : 'text-slate-700'}`}
         >
@@ -101,8 +103,8 @@ export function SingleSelect({
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                     placeholder={searchPlaceholder}
-                    className="w-full text-xs border border-slate-200 rounded px-2 py-1 outline-none focus:border-blue-400"
-                    autoFocus
+                    className="w-full text-sm sm:text-xs border border-slate-200 rounded px-2 py-1.5 sm:py-1 outline-none focus:border-primary"
+                    autoFocus={typeof window !== 'undefined' && !window.matchMedia('(pointer: coarse)').matches}
                   />
                 </div>
               )}
@@ -115,7 +117,7 @@ export function SingleSelect({
                   </p>
                 ) : filtered.map(o => (
                   <label key={o.value}
-                    className={`flex items-start gap-2 px-3 py-1.5 ${o.disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-50 cursor-pointer'}`}>
+                    className={`flex items-start gap-2 px-3 py-2.5 sm:py-1.5 min-h-10 sm:min-h-0 ${o.disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-50 cursor-pointer'}`}>
                     {/* RADIO, không checkbox (08/10): ô vuông đọc thành "chọn nhiều" (Chuyển tới xe… của bàn ghép xe). Bấm lại đúng
                         lựa chọn đang chọn thì radio KHÔNG phát onChange ⇒ đóng menu ở onClick để hành vi như cũ. */}
                     <input

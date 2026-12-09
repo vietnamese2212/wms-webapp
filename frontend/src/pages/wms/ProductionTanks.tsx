@@ -143,7 +143,7 @@ export default function ProductionTanks() {
             <label htmlFor="tank-inactive" className="flex items-center gap-1.5 text-[11px] text-slate-600 shrink-0 cursor-pointer">
               <Switch id="tank-inactive" checked={f.showInactive} onCheckedChange={v => setF({ showInactive: v })} />Bồn ngừng dùng
             </label>
-            <ActionCluster className="w-auto shrink-0 ml-auto" items={actions} />
+            <ActionCluster mobileInline className="w-auto shrink-0 ml-auto" items={actions} />
           </div>
         </div>
         {/* điện thoại: dải số dạng "NHÃN số" nối nhau (gọn ~2 dòng) — chỗ cho sơ đồ bồn (user 18/11: "tiết kiệm vị trí") */}

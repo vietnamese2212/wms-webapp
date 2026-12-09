@@ -910,8 +910,8 @@ export default function Locations() {
         widthClass="sm:max-w-lg"
         footer={
           <>
-            <Button variant="outline" size="sm" onClick={closeDialog}>Hủy</Button>
-            <Button size="sm" onClick={handleSave} disabled={isSaving}>
+            <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={closeDialog}>Hủy</Button>
+            <Button size="sm" className="h-11 sm:h-9" onClick={handleSave} disabled={isSaving}>
               {isSaving ? 'Đang lưu…' : 'Lưu'}
             </Button>
           </>
@@ -938,7 +938,7 @@ export default function Locations() {
                   value={form.warehouse_id}
                   onChange={v => { setField('warehouse_id', v); setField('sub_code', '') }}
                   placeholder="Chọn kho"
-                  triggerClassName="h-8 mt-1"
+                  triggerClassName="mt-1"
                 />
               </div>
             )}
@@ -947,25 +947,24 @@ export default function Locations() {
             {(dialogMode === 'add' || canRename) && (
               <div>
                 <Label className="text-xs">Khu vực kho <span className="text-red-500">*</span></Label>
-                <Select value={form.sub_code || '__none__'}
-                  onValueChange={v => {
-                    if (v === '__none__') { setField('sub_code', ''); setField('sub_name', '') }
+                <SingleSelect
+                  value={form.sub_code}
+                  onChange={v => {
+                    if (!v) { setField('sub_code', ''); setField('sub_name', '') }
                     else {
                       const z = filteredZones.find(z => z.code === v)
                       setField('sub_code', v)
                       setField('sub_name', z?.name ?? '')
                     }
-                  }}>
-                  <SelectTrigger className="h-8 text-sm mt-1">
-                    <SelectValue placeholder="Chọn khu vực" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Chọn khu vực</SelectItem>
-                    {filteredZones.map(z => (
-                      <SelectItem key={z.code} value={z.code}>{z.code} — {z.name}{z.categories?.length ? ` (${z.categories.join(', ')})` : ''}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  }}
+                  placeholder="Chọn khu vực"
+                  searchPlaceholder="Tìm khu vực…"
+                  triggerClassName="mt-1"
+                  options={[
+                    { value: '', label: 'Chọn khu vực' },
+                    ...filteredZones.map(z => ({ value: z.code, label: `${z.code} — ${z.name}${z.categories?.length ? ` (${z.categories.join(', ')})` : ''}` })),
+                  ]}
+                />
                 {form.sub_code && (
                   <p className="text-[10px] text-slate-500 mt-0.5">
                     Loại kho (theo khu): <span className="font-medium">{filteredZones.find(z => z.code === form.sub_code)?.categories?.join(', ') ?? '—'}</span>
@@ -990,7 +989,7 @@ export default function Locations() {
             {dialogMode === 'edit' && (
               <div>
                 <Label className="text-xs">Tên khu vực <span className="text-slate-400">(tuỳ chọn)</span></Label>
-                <Input className="h-8 text-sm mt-1" placeholder="VD: Nguyên liệu 1"
+                <Input className="text-xs mt-1" placeholder="VD: Nguyên liệu 1"
                   value={form.sub_name} onChange={e => setField('sub_name', e.target.value)} />
                 <p className="text-[10px] text-slate-400 mt-0.5">Tên hiển thị — không thay đổi mã vị trí</p>
               </div>
@@ -1001,12 +1000,12 @@ export default function Locations() {
               <div className="flex gap-2">
                 <div className="flex-1">
                   <Label className="text-xs">Vị trí <span className="text-red-500">*</span></Label>
-                  <Input className="h-8 text-sm mt-1" placeholder="VD: 01"
+                  <Input className="text-xs mt-1" placeholder="VD: 01"
                     value={form.row} onChange={e => setField('row', e.target.value)} />
                 </div>
                 <div className="flex-1">
                   <Label className="text-xs">Tầng <span className="text-slate-400">(tuỳ chọn)</span></Label>
-                  <Input className="h-8 text-sm mt-1" placeholder="VD: T1"
+                  <Input className="text-xs mt-1" placeholder="VD: T1"
                     value={form.shelf} onChange={e => setField('shelf', e.target.value)} />
                 </div>
               </div>
@@ -1026,7 +1025,7 @@ export default function Locations() {
             {/* ── Sức chứa tối đa ── */}
             <div>
               <Label className="text-xs">Sức chứa Pallet tối đa</Label>
-              <Input className="h-8 text-sm mt-1" type="number" min="0" placeholder="VD: 4"
+              <Input className="text-xs mt-1" type="number" min="0" placeholder="VD: 4"
                 value={form.max_pallets} onChange={e => setField('max_pallets', e.target.value)} />
             </div>
 
@@ -1043,7 +1042,7 @@ export default function Locations() {
                   Cài đặt WMS → form Kho → quy tắc <b>“Số mã tối đa trong một vị trí”</b>.
                 </>} />
               </Label>
-              <Input className="h-8 text-sm mt-1" type="number" min="1" max="1000"
+              <Input className="text-xs mt-1" type="number" min="1" max="1000"
                 placeholder="Để trống = không giới hạn"
                 value={form.max_materials} onChange={e => setField('max_materials', e.target.value)} />
             </div>

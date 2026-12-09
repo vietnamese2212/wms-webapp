@@ -1262,7 +1262,7 @@ function TripBadge({ materialized, gdoStatus, gdoDate, exportDate }: { materiali
       title="KH chưa sinh chuyến, hoặc chuyến đã bị xóa bên Xuất kho — lọc nhanh: Lệch với Xuất → Không còn chuyến">Không có chuyến</span>
   }
   const st = (gdoStatus ?? '').toUpperCase()
-  const cls = st === 'COMPLETED' ? 'bg-green-100 text-green-700'
+  const cls = st === 'COMPLETED' ? 'bg-blue-100 text-blue-700'
     : st === 'IN_PROGRESS' ? 'bg-amber-100 text-amber-700'
     : st === 'PAUSED' ? 'bg-red-100 text-red-700'
     : 'bg-sky-100 text-sky-700'

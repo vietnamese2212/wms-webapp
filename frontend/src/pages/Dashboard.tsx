@@ -170,41 +170,40 @@ export default function Dashboard() {
   )
 
   return (
-    <div className="kpi-console flex flex-col h-full bg-slate-100 dark:bg-slate-900">
+    <div className="kpi-console flex flex-col h-full bg-slate-100">
       {/* Header console */}
-      <div className="border-b border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-3 py-2 shrink-0">
+      <div className="border-b border-slate-200 bg-slate-100 px-3 py-2 shrink-0">
         <div className="flex items-center gap-2 flex-wrap xl:flex-nowrap">
-          <span className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 shrink-0">
+          <span className="hidden sm:flex text-base font-semibold text-slate-900 items-center gap-1.5 shrink-0">
             <LayoutDashboard className="h-4 w-4 text-[var(--k-data)]" /> Tổng quan hệ thống
           </span>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 sm:border-l sm:border-slate-200 sm:dark:border-slate-700 sm:pl-2">{today}</span>
+          <span className="text-[11px] text-slate-500 sm:border-l sm:border-slate-200 sm:pl-2">{today}</span>
           {/* số liệu tổng công ty nhớ 30 phút (11/10) — nói tuổi số liệu như Giám sát vận hành, không để người xem tưởng là sống */}
-          {stats?.computed_at && <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">· Số liệu lúc {formatTimestampTime(stats.computed_at)}</span>}
+          {stats?.computed_at && <span className="text-[11px] text-slate-500 whitespace-nowrap"><span className="hidden sm:inline">· </span>Số liệu lúc {formatTimestampTime(stats.computed_at)}</span>}
           <span className="flex-1" />
-          <WarehouseSingleSelect
-            warehouses={scopedWhs as { id: string; code?: string; name: string }[]}
-            value={effWhId}
-            onChange={id => setDashboard({ warehouseId: id })}
-            allLabel="Tất cả kho"
-            triggerClassName="w-40 sm:w-48 h-8"
-          />
+          {/* Mobile đã có thanh bối cảnh Kho/Loại kho toàn cục ngay phía trên — tránh lặp 2 ô "Tất cả kho" chồng nhau */}
+          <div className="hidden lg:block">
+            <WarehouseSingleSelect
+              warehouses={scopedWhs as { id: string; code?: string; name: string }[]}
+              value={effWhId}
+              onChange={id => setDashboard({ warehouseId: id })}
+              allLabel="Tất cả kho"
+              triggerClassName="w-48 h-8"
+            />
+          </div>
           <div className="hidden sm:flex items-center gap-1.5 shrink-0">
             <div className="flex h-2 w-2 rounded-full bg-green-500 animate-pulse" />
-            <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">Dữ liệu thời gian thực</span>
+            <span className="text-xs text-slate-500 whitespace-nowrap">Dữ liệu thời gian thực</span>
           </div>
         </div>
-        {/* Chọn CHỦ ĐỀ — cùng một lần lấy số liệu, chỉ đổi phần đang xem.
-            ĐIỆN THOẠI: 7 tab cần ~428 px mà chỗ chỉ có 336 px, dải liền mạch ép nhãn XUỐNG DÒNG
-            ("Tổng/quan", "Năng/suất" — đo 12/09). Cắt cho cuộn ngang thì lại giấu mất tab. ⇒ mobile
-            tách thành CHIP rời tự xuống hàng, mọi tab thấy đủ và nhãn giữ một dòng; desktop giữ
-            nguyên dải liền. */}
-        <div className="mt-1.5 flex flex-wrap gap-1 text-xs font-semibold sm:w-fit sm:flex-nowrap sm:gap-0 sm:rounded-[10px] sm:border sm:border-slate-200 sm:dark:border-slate-700 sm:overflow-hidden">
+        {/* Chọn CHỦ ĐỀ — Hiến pháp UI v2: 1 hàng cuộn ngang trên mobile (không rớt 2 hàng lẻ 4+3), cao 36 px vừa ngón tay */}
+        <div className="mt-1.5 flex overflow-x-auto no-scrollbar gap-1 text-xs font-semibold sm:w-fit sm:gap-0 sm:rounded-lg sm:border sm:border-slate-200 sm:overflow-hidden">
           {tabs.map(({ key, label }) => (
             <button key={key} type="button" onClick={() => setTab(key)}
-              className={`whitespace-nowrap rounded-md border border-slate-200 dark:border-slate-700 px-3 py-1.5 transition-colors sm:rounded-none sm:border-0 sm:border-l sm:first:border-l-0 ${
+              className={`h-9 sm:h-8 shrink-0 whitespace-nowrap rounded-md border border-slate-200 px-3 transition-colors sm:rounded-none sm:border-0 sm:border-l sm:first:border-l-0 ${
                 tab === key
-                  ? 'bg-[var(--k-brand)] text-white'
-                  : 'bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                  ? 'bg-[var(--k-brand)] text-white border-[var(--k-brand)]'
+                  : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
               {label}
             </button>
           ))}
@@ -213,7 +212,7 @@ export default function Dashboard() {
 
       <div className="flex-1 min-h-0 overflow-auto p-3 sm:p-4 pb-20 lg:pb-4 space-y-3 sm:space-y-4">
         {isError && !isReport && (
-          <div className="rounded-[14px] border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-sm text-red-600 dark:text-red-400">
+          <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-sm text-red-600">
             Không tải được số liệu dashboard — thử tải lại trang.
           </div>
         )}

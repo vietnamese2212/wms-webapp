@@ -5,6 +5,7 @@
 // chuyển bằng tính năng đổi vị trí sẵn có → tiến độ tự bám vị trí thực tế (realtime InventoryEntry).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import type { AxiosError } from 'axios'
 import { Boxes, Plus, Trash2, RefreshCw, AlertTriangle } from 'lucide-react'
 import { ScanIcon } from '@/components/shared/ScanIcon'
@@ -62,7 +63,7 @@ const BAND_CHIP: Record<string, string> = {
 
 const PLAN_STATUS_BADGE: Record<string, string> = {
   ACTIVE:    'bg-sky-100 text-sky-700',
-  COMPLETED: 'bg-green-100 text-green-700',
+  COMPLETED: 'bg-blue-100 text-blue-700',
   CANCELLED: 'bg-slate-100 text-slate-500',
 }
 const PLAN_STATUS_LABEL: Record<string, string> = {
@@ -676,8 +677,12 @@ function PlansTab({ warehouseId, canPlan, canDelete, onOpen }: {
   const [scanPlan, setScanPlan] = useState<SlottingPlanRow | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
 
-  function handleDelete(p: SlottingPlanRow) {
-    if (!confirm(`Xóa kế hoạch "${p.name}" (${p.n_lines} dòng)?\nChỉ xóa bản kế hoạch — pallet đã chuyển KHÔNG bị hoàn tác.`)) return
+  async function handleDelete(p: SlottingPlanRow) {
+    if (await confirmDialog({
+      title: `Xóa kế hoạch "${p.name}" (${p.n_lines} dòng)?`,
+      body: 'Chỉ xóa bản kế hoạch — pallet đã chuyển KHÔNG bị hoàn tác.',
+      danger: true,
+    }) === null) return
     deletePlan(p.id, { onError: e => setDelErr(apiMsg(e)) })
   }
 

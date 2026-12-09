@@ -1486,7 +1486,7 @@ function PinnedVehicleBtn({ v, isCurrent, onUnpin, onNavigate }: {
   return (
     <PinnedTab label={v.group_code} current={isCurrent} onClick={() => onNavigate(v.id)} onClose={() => onUnpin(v.id)}
       dot={v.status === 'IN_PROGRESS' ? 'bg-amber-500'
-        : v.status === 'COMPLETED'  ? 'bg-green-500'
+        : v.status === 'COMPLETED'  ? 'bg-blue-500'
         : v.status === 'PAUSED'     ? 'bg-red-500'
         : 'bg-slate-300'} />
   )
@@ -2366,7 +2366,7 @@ export default function OutboundDetail() {
       )}
 
       <div className="flex flex-col h-full sm:p-3">
-       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm overflow-hidden">
+       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
 
         {/* ── Header: KHÔNG scroll nội bộ (user 19/07) — nội dung nén gọn, cao theo thực tế ── */}
         <div className="border-b bg-white px-3 py-2 shrink-0 space-y-1">
@@ -2463,7 +2463,7 @@ export default function OutboundDetail() {
         )}
 
         {/* Dải tile tổng hợp — LUÔN hiện (cả mobile) ngay trên bảng; tự compact trên màn nhỏ */}
-        <div className="shrink-0"><SummaryBand tiles={bandTiles} /></div>
+        <div className="shrink-0"><SummaryBand mobilePairs tiles={bandTiles} /></div>
 
         {/* ── Items table: ~80% ── */}
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">

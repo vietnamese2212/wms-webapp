@@ -9,9 +9,11 @@ interface SearchInputProps {
   onChange: (value: string) => void
   placeholder?: string
   className?: string
+  /** Ẩn nút quét camera ở màn cấu hình / danh mục không dùng tem QR */
+  noScan?: boolean
 }
 
-export function SearchInput({ value, onChange, placeholder = 'Tìm…', className }: SearchInputProps) {
+export function SearchInput({ value, onChange, placeholder = 'Tìm…', className, noScan = false }: SearchInputProps) {
   const [scanOpen, setScanOpen] = useState(false)
 
   function handleScan(result: string) {
@@ -41,17 +43,19 @@ export function SearchInput({ value, onChange, placeholder = 'Tìm…', classNam
             </button>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => setScanOpen(true)}
-          className="shrink-0 h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center rounded-md border border-slate-200 text-slate-400 hover:text-blue-500 hover:border-blue-300 transition-colors"
-          title="Quét mã QR / mã vạch"
-        >
-          <ScanIcon className="h-4 w-4" />
-        </button>
+        {!noScan && (
+          <button
+            type="button"
+            onClick={() => setScanOpen(true)}
+            className="shrink-0 h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center rounded-md border border-slate-200 text-slate-400 hover:text-blue-500 hover:border-blue-300 transition-colors"
+            title="Quét mã QR / mã vạch"
+          >
+            <ScanIcon className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
-      <QRScanDialog open={scanOpen} onClose={() => setScanOpen(false)} onScan={handleScan} />
+      {!noScan && <QRScanDialog open={scanOpen} onClose={() => setScanOpen(false)} onScan={handleScan} />}
     </>
   )
 }

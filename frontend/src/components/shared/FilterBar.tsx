@@ -411,7 +411,7 @@ function SingleList({ def, onClose, fullWidth = false }: { def: Extract<FilterDe
   return (
     <div className={`bg-white border rounded-md flex flex-col ${shell}`}>
       <div className="p-1.5 border-b shrink-0">
-        <input autoFocus className={`w-full border border-slate-200 rounded px-2 outline-none focus:border-blue-400 ${fullWidth ? 'h-9 text-sm' : 'py-1 text-xs'}`}
+        <input autoFocus={!fullWidth && typeof window !== 'undefined' && !window.matchMedia('(pointer: coarse)').matches} className={`w-full border border-slate-200 rounded px-2 outline-none focus:border-blue-400 ${fullWidth ? 'h-10 text-sm' : 'py-1 text-xs'}`}
           placeholder="Tìm…" value={search} onChange={e => setSearch(e.target.value)} />
       </div>
       <div className="overflow-y-auto flex-1">
@@ -476,7 +476,7 @@ function MultiList({ def, onClose, fullWidth = false }: { def: Extract<FilterDef
     <div className={`bg-white border rounded-md flex flex-col ${shell}`}>
       {searchable && (
         <div className="p-1.5 border-b shrink-0">
-          <input autoFocus className={`w-full border border-slate-200 rounded px-2 outline-none focus:border-blue-400 ${fullWidth ? 'h-9 text-sm' : 'py-1 text-xs'}`}
+          <input autoFocus={!fullWidth && typeof window !== 'undefined' && !window.matchMedia('(pointer: coarse)').matches} className={`w-full border border-slate-200 rounded px-2 outline-none focus:border-blue-400 ${fullWidth ? 'h-10 text-sm' : 'py-1 text-xs'}`}
             placeholder="Tìm…" value={search} onChange={e => setSearch(e.target.value)} />
         </div>
       )}
@@ -500,7 +500,7 @@ function MultiList({ def, onClose, fullWidth = false }: { def: Extract<FilterDef
       </div>
       {def.selected.length > 0 && (
         <div className="border-t shrink-0">
-          <button type="button" className="w-full px-3 py-1.5 text-[10px] text-red-500 hover:bg-red-50 text-left"
+          <button type="button" className={`w-full px-3 text-red-500 hover:bg-red-50 text-left ${fullWidth ? 'py-2.5 text-xs font-medium' : 'py-1.5 text-[10px]'}`}
             onClick={() => { def.onChange([]); onClose() }}>Xóa lọc</button>
         </div>
       )}

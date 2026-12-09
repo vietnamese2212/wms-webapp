@@ -824,7 +824,7 @@ export default function LoosePickingItemDetail() {
               >
                 <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                   v.status === 'IN_PROGRESS' ? 'bg-amber-500'
-                  : v.status === 'COMPLETED'  ? 'bg-green-500'
+                  : v.status === 'COMPLETED'  ? 'bg-blue-500'
                   : v.status === 'PAUSED'     ? 'bg-red-500'
                   : 'bg-slate-300'
                 }`} />

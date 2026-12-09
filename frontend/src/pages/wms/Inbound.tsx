@@ -835,15 +835,15 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
               {(['FACTORY', 'NCC', 'MULTI'] as const).map(t => (
                 <button key={t} type="button"
                   onClick={() => { setSourceType(t); setGateRegId(''); setMaterialId(''); setLocationId(''); setNccId(''); setNccRows([emptyNccRow()]); setNccErr('') }}
-                  className={['flex-1 py-1.5 text-xs font-medium transition-colors',
-                    sourceType === t ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'].join(' ')}>
-                  {t === 'FACTORY' ? 'Nhập SX' : t === 'NCC' ? 'Nhập NCC' : 'Nhập nhiều mã'}
+                  className={['flex-1 py-2 sm:py-1.5 px-1 text-[11px] sm:text-xs font-medium whitespace-nowrap transition-colors',
+                    sourceType === t ? 'bg-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'].join(' ')}>
+                  {t === 'FACTORY' ? 'Nhập SX' : t === 'NCC' ? 'Nhập NCC' : 'Nhiều mã'}
                 </button>
               ))}
               {/* 27/10: lối vào Nhập hàng trả về đặt cạnh 2 loại phiếu — user tìm ở đây, không thấy nút icon trên toolbar */}
               {onPickReturn && (
                 <button type="button" onClick={onPickReturn}
-                  className="flex-1 py-1.5 text-xs font-medium transition-colors bg-white text-slate-600 hover:bg-slate-50">
+                  className="flex-1 py-2 sm:py-1.5 px-1 text-[11px] sm:text-xs font-medium whitespace-nowrap transition-colors bg-white text-slate-600 hover:bg-slate-50">
                   Hàng trả về
                 </button>
               )}
@@ -863,10 +863,10 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
                     value={warehouseId}
                     onChange={v => { setWarehouseId(v); setSubType(''); setLocationId(''); setMaterialId('') }}
                     placeholder="Chọn kho"
-                    triggerClassName="h-8 mt-0.5"
+                    triggerClassName="mt-0.5"
                   />
                 ) : (
-                  <div className="flex h-8 items-center rounded-md border bg-white px-2 text-xs text-slate-700 mt-0.5">
+                  <div className="flex h-11 sm:h-9 items-center rounded-md border bg-white px-2.5 text-xs text-slate-700 mt-0.5">
                     {(warehouses as { id: string; name: string }[]).find(w => w.id === warehouseId)?.name ?? (warehouseId || '—')}
                   </div>
                 )}
@@ -881,13 +881,13 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
                   placeholder="Chọn loại kho"
                   searchable={false}
                   disabled={!warehouseId}
-                  triggerClassName="h-8 mt-0.5"
+                  triggerClassName="mt-0.5"
                 />
               </div>
 
               {/* Chọn Mã hàng TRƯỚC → từ đó gợi ý vị trí phù hợp (full-width: search + tên dài) */}
               <div className="col-span-2">
-                <Label className="text-xs">Material <span className="text-red-500">*</span></Label>
+                <Label className="text-xs">Mã hàng <span className="text-red-500">*</span></Label>
                 <SingleSelect
                   value={materialId}
                   onChange={v => {
@@ -900,7 +900,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
                   onSearchChange={setMatTerm}
                   selectedLabel={selectedMat ? `${selectedMat.material_code} ${selectedMat.short_name ?? ''}` : undefined}
                   searchPlaceholder={`Tìm hàng ${subType || ''}…`}
-                  triggerClassName="h-8 mt-0.5"
+                  triggerClassName="mt-0.5"
                   placeholder={!subType ? 'Chọn loại kho trước' : 'Chọn mã hàng'}
                   options={(materials as any[]).map(m => ({
                     value: m.id,
@@ -932,7 +932,6 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
                       onChange={setLocationId}
                       disabled={!subType || !materialId}
                       searchPlaceholder="Tìm vị trí…"
-                      triggerClassName="h-8"
                       serverSearch
                       onSearchChange={setLocTerm}
                       selectedLabel={locationId
@@ -954,7 +953,6 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
                     nccId={nccId || null}
                     disabled={!subType || !materialId}
                     onPicked={loc => setLocationId(loc.id)}
-                    className="h-8 w-8 sm:h-8 sm:w-8"
                   />
                 </div>
                 {/* Chọn xong thì thấy NGAY ô đó đang chứa gì (user 17/08) — mã đang nhập được
@@ -971,26 +969,26 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
                   onChange={setShiftId}
                   placeholder="Chọn ca"
                   searchable={false}
-                  triggerClassName="h-8 mt-0.5"
+                  triggerClassName="mt-0.5"
                 />
               </div>
 
               <div>
                 <Label className="text-xs">Ngày nhập <span className="text-red-500">*</span></Label>
-                <Input type="date" value={importDate} min={TODAY()} className="h-8 text-xs mt-0.5" onChange={e => setImportDate(e.target.value)} />
+                <Input type="date" value={importDate} min={TODAY()} className="text-xs mt-0.5" onChange={e => setImportDate(e.target.value)} />
               </div>
 
               <div>
                 <Label className="text-xs">Người nhập</Label>
-                <div className="flex h-8 items-center rounded-md border bg-white px-2 text-xs text-slate-600 gap-1.5 mt-0.5">
-                  <User className="h-3 w-3 text-slate-400 shrink-0" />
+                <div className="flex h-11 sm:h-9 items-center rounded-md border bg-white px-2.5 text-xs text-slate-600 gap-1.5 mt-0.5">
+                  <User className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                   <span className="truncate">{user?.name ?? '—'}</span>
                 </div>
               </div>
 
               <div>
                 <Label className="text-xs">Ghi chú</Label>
-                <Input placeholder="Tuỳ chọn" value={notes} onChange={e => setNotes(e.target.value)} className="h-8 text-xs mt-0.5" />
+                <Input placeholder="Tuỳ chọn" value={notes} onChange={e => setNotes(e.target.value)} className="text-xs mt-0.5" />
               </div>
 
               {/* NCC tùy chọn — chỉ khi cần khai HSD ngoại lệ theo NCC cho hàng SX */}

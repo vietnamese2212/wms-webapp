@@ -10,6 +10,7 @@ import { backTarget } from '@/lib/returnTo'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SummaryBand, type BandTile } from '@/components/shared/SummaryBand'
+import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { SearchInput } from '@/components/shared/SearchInput'
 import { useSlottingPlan, useUpdateSlottingPlan, useDeleteSlottingPlan, type SlottingPlanLineRow } from '@/api/hooks'
 import { useAuthStore } from '@/stores/authStore'
@@ -35,7 +36,7 @@ const LINE_LABEL: Record<string, string> = {
   PENDING: 'Chưa chuyển', PARTIAL: 'Đang chuyển', DONE: 'Xong', GONE: 'Hết tồn',
 }
 const PLAN_BADGE: Record<string, string> = {
-  ACTIVE: 'bg-sky-100 text-sky-700', COMPLETED: 'bg-green-100 text-green-700', CANCELLED: 'bg-slate-100 text-slate-500',
+  ACTIVE: 'bg-sky-100 text-sky-700', COMPLETED: 'bg-blue-100 text-blue-700', CANCELLED: 'bg-slate-100 text-slate-500',
 }
 const PLAN_LABEL: Record<string, string> = { ACTIVE: 'Đang thực hiện', COMPLETED: 'Hoàn thành', CANCELLED: 'Đã hủy' }
 const LEVEL_LABEL: Record<string, string> = { EASY: 'Easy', NORMAL: 'Normal', HARD: 'Hard' }
@@ -62,6 +63,7 @@ export default function SlottingPlanDetail() {
   const { data: plan, isLoading, error } = useSlottingPlan(id)
   const { mutate: updatePlan, isPending: updating } = useUpdateSlottingPlan()
   const { mutate: deletePlan, isPending: deleting } = useDeleteSlottingPlan()
+  const [ask, confirmNode] = useConfirmDialog()
   const [actErr, setActErr] = useState('')
   const [search, setSearch] = useState('')
   const [lineFilter, setLineFilter] = useState<LineFilter>('')
@@ -121,15 +123,19 @@ export default function SlottingPlanDetail() {
     return map
   }, [lines])
 
-  function setStatus(status: 'COMPLETED' | 'CANCELLED' | 'ACTIVE', confirmMsg: string) {
+  async function setStatus(status: 'COMPLETED' | 'CANCELLED' | 'ACTIVE', confirmMsg: string) {
     if (!plan) return
-    if (!confirm(confirmMsg)) return
+    if (await ask({ title: confirmMsg, danger: status === 'CANCELLED' }) === null) return
     setActErr('')
     updatePlan({ id: plan.id, status }, { onError: e => setActErr(apiMsg(e)) })
   }
-  function handleDelete() {
+  async function handleDelete() {
     if (!plan) return
-    if (!confirm(`Xóa kế hoạch "${plan.name}" (${plan.n_lines} dòng)?\nChỉ xóa bản kế hoạch — pallet đã chuyển KHÔNG bị hoàn tác.`)) return
+    if (await ask({
+      title: `Xóa kế hoạch "${plan.name}" (${plan.n_lines} dòng)?`,
+      body: 'Chỉ xóa bản kế hoạch — pallet đã chuyển KHÔNG bị hoàn tác.',
+      danger: true,
+    }) === null) return
     deletePlan(plan.id, {
       onSuccess: () => navigate('/wms/slotting'),
       onError: e => setActErr(apiMsg(e)),
@@ -230,7 +236,7 @@ export default function SlottingPlanDetail() {
           {actErr && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1.5">{actErr}</p>}
         </div>
 
-        <SummaryBand tiles={tiles} />
+        <SummaryBand mobilePairs tiles={tiles} />
 
         {/* Kết quả kỳ vọng nếu thực hiện đủ — thu gọn mặc định, mở bảng khi cần soi */}
         {impact && impact.moved > 0 && (
@@ -354,6 +360,7 @@ export default function SlottingPlanDetail() {
           1–{lines.length} / {plan.lines.length} dòng · 1 dòng = 1 lệnh gom (Mã + Date); pallet chuyển bằng nút "Chuyển vị trí" ở Tồn kho — tiến độ tự nhảy khi pallet về đúng vị trí đích
         </div>
       </div>
+      {confirmNode}
     </div>
   )
 }

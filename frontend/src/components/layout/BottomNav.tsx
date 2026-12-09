@@ -30,7 +30,7 @@ export function BottomNav() {
   const mine = inbox.data?.counts?.mine ?? 0
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 lg:hidden safe-area-inset-bottom">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 flex min-h-16 items-center justify-around border-t bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85 lg:hidden safe-area-inset-bottom">
       {tabs.map((tab) => {
         const Icon = tab.icon
         return (
@@ -41,7 +41,7 @@ export function BottomNav() {
             onClick={clearReturnTo}
             className={({ isActive }) =>
               cn(
-                'flex flex-col items-center gap-0.5 px-3 py-2 rounded-lg transition-colors min-w-[52px]',
+                'flex flex-col items-center gap-0.5 px-1.5 sm:px-3 py-2 rounded-lg transition-colors min-w-[52px]',
                 isActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
               )
             }

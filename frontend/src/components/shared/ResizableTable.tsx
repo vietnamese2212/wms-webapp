@@ -36,7 +36,7 @@ export function ResizableTable({ storageKey, cols, children }: {
           {cols.map((c, i) => (
             <TableHead
               key={c.id}
-              className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${
+              className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${
                 c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center px-1' : ''
               } ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.stickyRight ? 'sticky right-0 z-20 bg-slate-50' : ''}`}
             >

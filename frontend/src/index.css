@@ -121,23 +121,21 @@ input[type='password']::-ms-clear { display: none; }
   .text-balance {
     text-wrap: balance;
   }
+
+  /* Vùng an toàn đáy cho iPhone PWA (Home Indicator) — BottomNav đang dùng class này */
+  .safe-area-inset-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
 }
 
-/* MODULE DASHBOARD + GIÁM SÁT VẬN HÀNH — phong cách "trung tâm điều hành" (11/2026, mẫu Du lieu mau/ui kpi). Chỉ áp trong .kpi-console:
-   các màn khác của app vẫn giữ Inter + bộ màu sky. Đổi màu khối nổi bật ở --k-brand. Bộ màu đã qua
-   validate_palette (skill dataviz): vàng tương phản thấp nên trạng thái LUÔN đi kèm nhãn chữ. */
+/* MODULE DASHBOARD + GIÁM SÁT VẬN HÀNH — đồng bộ Hiến pháp UI v2 (09/12): dùng chung Inter + xanh primary #2563eb + bo góc 12px
+   để đồng nhất với toàn app, vẫn giữ bố cục biểu đồ & HeroPanel của trung tâm điều hành. */
 .kpi-console {
-  --k-brand: #1f4e9e; --k-data: #1f4e9e;
+  --k-brand: #2563eb; --k-data: #2563eb;
   --k-surface: #ffffff; --k-surface-2: #f6f8fb;
-  --k-ink: #16213a; --k-muted: #66728c; --k-line: #e2e6ee;
+  --k-ink: #16213a; --k-muted: #66728c; --k-line: #e2e8f0;
   --k-ok: #17946a; --k-warn: #e39a25; --k-bad: #dc4448; --k-none: #c3cbd9;
-  font-family: 'Montserrat', 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', system-ui, sans-serif;
   color: var(--k-ink);
 }
-.dark .kpi-console {
-  --k-data: #5e8fe6;
-  --k-surface: #162034; --k-surface-2: #1c2840;
-  --k-ink: #e8edf7; --k-muted: #97a3bc; --k-line: #26324b;
-  --k-ok: #2aae7d; --k-warn: #dd9b2c; --k-bad: #e85a5f; --k-none: #4a5874;
-}
-.k-card { background: var(--k-surface); border: 1px solid var(--k-line); border-radius: 14px; min-width: 0; }
+.k-card { background: var(--k-surface); border: 1px solid var(--k-line); border-radius: 12px; min-width: 0; }

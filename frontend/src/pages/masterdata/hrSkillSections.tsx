@@ -3,6 +3,7 @@ import { Plus, Trash2, Pencil, Check, X, Save, Award } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
+import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import {
   useSkills, useCreateSkill, useUpdateSkill, useDeleteSkill,
   useEmployeeSkills, useSetEmployeeSkills, type SkillRow,
@@ -33,6 +34,7 @@ export function JobTitleSkillSection({ jobTitleId }: { jobTitleId: string }) {
   const createSkill = useCreateSkill()
   const updateSkill = useUpdateSkill()
   const deleteSkill = useDeleteSkill()
+  const [ask, confirmNode] = useConfirmDialog()
   const [err, setErr] = useState<string | null>(null)
 
   const [name, setName]   = useState('')
@@ -54,7 +56,7 @@ export function JobTitleSkillSection({ jobTitleId }: { jobTitleId: string }) {
     catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
   }
   async function remove(s: SkillRow) {
-    if (!confirm(`Xóa vị trí "${s.name}"?`)) return
+    if (await ask({ title: `Xóa vị trí "${s.name}"?`, danger: true }) === null) return
     setErr(null)
     try { await deleteSkill.mutateAsync(s.id) } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
   }
@@ -114,6 +116,7 @@ export function JobTitleSkillSection({ jobTitleId }: { jobTitleId: string }) {
           </div>
         </div>
       )}
+      {confirmNode}
     </div>
   )
 }

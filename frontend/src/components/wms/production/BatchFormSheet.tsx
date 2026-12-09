@@ -36,7 +36,7 @@ import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const todayVN = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const nf3 = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 3 })
-const IN = 'h-9 sm:h-8 text-xs mt-0.5'
+const IN = 'h-11 sm:h-9 text-xs mt-0.5'
 const numOf = (s: string) => (s.trim() ? parseVnNumber(s) : null)
 
 function F({ label, req, className, children }: { label: string; req?: boolean; className?: string; children: ReactNode }) {
@@ -392,16 +392,16 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
       title={editing ? `Sửa ${kindLabel} ${batch?.batch_code}` : dichFor ? `Mở mẻ dịch cho mẻ ${dichFor.batch_code}` : noNorm ? 'Lập mẻ chế biến (không định mức)' : 'Mở mẻ chế biến'}
       description={noNorm && !editing ? 'Theo phiếu chế biến giấy: lượng mẻ + danh sách mã nguyên liệu (không số lượng). QA lập mẻ là đã duyệt.' : 'Mã lô tự ghép: chữ nhà máy + chu kỳ + số mẻ + mã bồn đầu (mẻ dịch thêm "-D").'}
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
-        <Button size="sm" className="h-8" disabled={!canSave} onClick={() => void save()}>{saving ? 'Đang lưu…' : editing ? 'Lưu' : dichOn ? 'Mở 2 mẻ' : noNorm ? 'Lập mẻ' : 'Mở mẻ'}</Button>
+        <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={onClose}>Hủy</Button>
+        <Button size="sm" className="h-11 sm:h-9" disabled={!canSave} onClick={() => void save()}>{saving ? 'Đang lưu…' : editing ? 'Lưu' : dichOn ? 'Mở 2 mẻ' : noNorm ? 'Lập mẻ' : 'Mở mẻ'}</Button>
       </>}>
       <div className="space-y-3">
         {!editing && !dichFor && (
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="tablist" aria-label="Loại mẻ" data-testid="batch-kind">
+          <div className="flex sm:inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="tablist" aria-label="Loại mẻ" data-testid="batch-kind">
             {(['BASE', 'DICH'] as const).map(k => (
               <button key={k} type="button" role="tab" aria-selected={kind === k} data-kind={k}
                 onClick={() => { if (kind === k) return; setKind(k); setMat(''); setMatTerm(''); setTankIds([]); setDTankIds([]); setParentId(''); setRouteId(''); setNoTouched(false) }}
-                className={`touch-target rounded-md px-4 py-1.5 text-xs font-semibold ${kind === k ? (k === 'DICH' ? 'bg-amber-500 text-white shadow-sm' : 'bg-sky-700 text-white shadow-sm') : 'text-slate-600 hover:bg-white'}`}>
+                className={`touch-target flex-1 sm:flex-none rounded-md px-4 py-1.5 text-xs font-semibold ${kind === k ? (k === 'DICH' ? 'bg-amber-500 text-white shadow-sm' : 'bg-primary text-white shadow-sm') : 'text-slate-600 hover:bg-white'}`}>
                 {k === 'BASE' ? 'Mẻ BTP' : 'Mẻ dịch'}
               </button>
             ))}

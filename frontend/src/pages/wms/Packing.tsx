@@ -1656,7 +1656,7 @@ function RunsTab({ canExport, openCount, canOpenRun, onOpenRun, whName, whOpts, 
             placeholder="Tìm mã SP / chu kỳ / người mở…" className="flex-1 min-w-[120px]" />
           <span className="sm:hidden"><FilterSheetButton defs={filterDefs} /></span>
           <ActionCluster mobileInline items={[
-            ...(canOpenRun ? [{ key: 'open', icon: Plus, label: 'Mở trang sổ', tip: 'Mở trang sổ mới (Kho · Ca · Mã · Máy) — mở xong mới quét được tem', onClick: onOpenRun, primary: true, className: 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600' } satisfies ActionItem] : []),
+            ...(canOpenRun ? [{ key: 'open', icon: Plus, label: 'Mở trang sổ', tip: 'Mở trang sổ mới (Kho · Ca · Mã · Máy) — mở xong mới quét được tem', onClick: onOpenRun, primary: true, variant: 'default' } satisfies ActionItem] : []),
             ...(canExport ? [{ key: 'export', icon: Download, label: 'Xuất Excel', tip: 'Xuất danh sách trang sổ theo bộ lọc', onClick: exportExcel, disabled: !rows.length, busy: exporting, mobileHidden: true } satisfies ActionItem] : []),
           ]} />
         </div>

@@ -156,7 +156,7 @@ export function LocationScanButton({
   ) : (
     <button
       type="button" disabled={disabled} onClick={openScan} title={label}
-      className={`h-9 sm:h-7 w-9 sm:w-7 shrink-0 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-sky-50 hover:border-sky-400 hover:text-sky-700 disabled:opacity-40 ${className ?? ''}`}
+      className={`h-11 w-11 sm:h-9 sm:w-9 shrink-0 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-sky-50 hover:border-sky-400 hover:text-sky-700 disabled:opacity-40 ${className ?? ''}`}
     >
       <ScanIcon className="h-4 w-4" />
     </button>

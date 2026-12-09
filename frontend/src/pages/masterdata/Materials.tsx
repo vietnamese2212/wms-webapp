@@ -24,7 +24,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { DetailSheet } from '@/components/shared/DetailSheet'
 import { formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
 import { getDecimalSep, sanitizeDecimalInput, parseDecimalInput, formatDecimalForInput } from '@/utils/decimalSep'
 import {
@@ -936,23 +936,38 @@ export default function Materials() {
       </FloatingActionBar>
 
       {/* ── Detail Sheet ───────────────────────────────────────────────── */}
-      <Sheet open={!!detailMat} onOpenChange={open => !open && setDetailMat(null)}>
-        <SheetContent side="right" className="w-80 sm:w-96 p-0 flex flex-col">
-          {detailMat && (
-            <>
-              <SheetHeader className="px-4 py-3 border-b bg-slate-50 shrink-0">
-                <div className="flex items-start justify-between gap-2 pr-6">
-                  <div>
-                    <SheetTitle className="text-sm font-mono">{detailMat.material_code}</SheetTitle>
-                    <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{detailMat.material_description}</p>
-                  </div>
-                  <span className={`text-[9px] px-1.5 py-0.5 rounded-full shrink-0 ${detailMat.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
-                    {detailMat.is_active ? 'Đang dùng' : 'Ẩn'}
-                  </span>
-                </div>
-              </SheetHeader>
-
-              <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+      <DetailSheet
+        open={!!detailMat}
+        onClose={() => setDetailMat(null)}
+        size="sm"
+        bodyClassName="px-4 py-3 space-y-4"
+        title={detailMat ? <span className="font-mono">{detailMat.material_code}</span> : undefined}
+        description={detailMat ? <span className="line-clamp-2">{detailMat.material_description}</span> : undefined}
+        headerRight={detailMat ? (
+          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${detailMat.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
+            {detailMat.is_active ? 'Đang dùng' : 'Ẩn'}
+          </span>
+        ) : undefined}
+        footer={detailMat && (canEdit || canDel) ? (
+          <ActionCluster items={[
+            ...(canEdit ? [{
+              key: 'edit', icon: Pencil, label: 'Sửa', tip: 'Sửa thông tin mã hàng',
+              primary: true,
+              onClick: () => { openEdit(detailMat); setDetailMat(null) },
+            } satisfies ActionItem] : []),
+            ...(canDel ? [{
+              key: 'delete', icon: Trash2, label: detailMat.is_active ? 'Ẩn' : 'Xóa',
+              tip: detailMat.is_active
+                ? 'Ẩn mã hàng (đánh dấu ẩn, không xóa khỏi hệ thống)'
+                : 'Xóa mã hàng đã ẩn',
+              danger: true, className: 'border-red-200 text-red-600 hover:bg-red-50',
+              onClick: () => { setDeleteTarget(detailMat); setDetailMat(null) },
+            } satisfies ActionItem] : []),
+          ]} />
+        ) : undefined}
+      >
+        {detailMat && (
+          <>
                 {/* Tên */}
                 {detailMat.short_name && (
                   <div>
@@ -1103,32 +1118,9 @@ export default function Materials() {
                     />
                   </div>
                 </div>
-              </div>
-
-              {/* Action buttons — cụm action chuẩn ActionCluster */}
-              {(canEdit || canDel) && (
-                <div className="shrink-0 border-t px-4 py-3">
-                  <ActionCluster items={[
-                    ...(canEdit ? [{
-                      key: 'edit', icon: Pencil, label: 'Sửa', tip: 'Sửa thông tin mã hàng',
-                      primary: true,
-                      onClick: () => { openEdit(detailMat); setDetailMat(null) },
-                    } satisfies ActionItem] : []),
-                    ...(canDel ? [{
-                      key: 'delete', icon: Trash2, label: detailMat.is_active ? 'Ẩn' : 'Xóa',
-                      tip: detailMat.is_active
-                        ? 'Ẩn mã hàng (đánh dấu ẩn, không xóa khỏi hệ thống)'
-                        : 'Xóa mã hàng đã ẩn',
-                      danger: true, className: 'border-red-200 text-red-600 hover:bg-red-50',
-                      onClick: () => { setDeleteTarget(detailMat); setDetailMat(null) },
-                    } satisfies ActionItem] : []),
-                  ]} />
-                </div>
-              )}
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+          </>
+        )}
+      </DetailSheet>
 
       {/* ── Add / Edit Dialog ──────────────────────────────────────────── */}
       <FormSheet

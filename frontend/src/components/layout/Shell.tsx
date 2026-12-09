@@ -111,8 +111,8 @@ export function Shell() {
         {/* "‹ Về Việc cần làm" — điểm neo cho trang giao việc, hiện ở mọi trang đích (14/09) */}
         <ReturnBar />
         <main className="flex-1 overflow-y-auto pb-16 lg:pb-0 bg-slate-100">
-          {/* Page transition: fade + trượt nhẹ mỗi lần đổi route (key theo pathname) */}
-          <div key={location.pathname} className="h-full animate-in fade-in slide-in-from-bottom-1 duration-300 ease-out">
+          {/* Page transition: fade nhanh 150ms, không slide-transform tránh tạo stacking context làm giật sticky/fixed */}
+          <div key={location.pathname} className="h-full animate-in fade-in duration-150 ease-out">
             <PageErrorBoundary resetKey={location.pathname}>
               <Suspense fallback={<PageFallback />}>
                 <Outlet />

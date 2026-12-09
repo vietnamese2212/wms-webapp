@@ -1,10 +1,10 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Plus, PackagePlus, X, ChevronDown, ChevronRight, User, MapPin, Pencil, Bookmark, Rows3, AlignJustify, ArrowRight, AlertTriangle, Undo2, Upload, Layers } from 'lucide-react'
 import { UploadExcelDialog } from '@/components/shared/UploadExcelDialog'
 import { downloadTemplate } from '@/utils/excelTemplate'
-import { InboundReturnSheet } from '@/components/wms/InboundReturnSheet'
+import { useInboundReturnForm, type ReturnCreatedResult } from '@/components/wms/InboundReturnSheet'
 import { toast } from '@/components/ui/use-toast'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import type { AxiosError } from 'axios'
@@ -209,7 +209,13 @@ const NccRowItem = React.memo(function NccRowItem({
   )
 })
 
-export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { open: boolean; onClose: () => void; editGroup?: InboundOrder[] | null; onPickReturn?: () => void }) {
+export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FACTORY', onReturnCreated }: {
+  open: boolean
+  onClose: () => void
+  editGroup?: InboundOrder[] | null
+  initialMode?: 'FACTORY' | 'NCC' | 'MULTI' | 'RETURN'
+  onReturnCreated?: (r: ReturnCreatedResult) => void
+}) {
   const navigate  = useNavigate()
   const user      = useAuthStore((s) => s.user)
   const canPickWarehouse = user?.warehouse_scope === 'NATIONAL' || !user?.warehouse_id
@@ -220,9 +226,8 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
   const gWt = useGlobalScopeStore(s => s.whType)
   const gWhOk = gWh && (!dialogAllowedWhIds || dialogAllowedWhIds.has(gWh)) ? gWh : ''
 
-  // MULTI = "Nhập nhiều mã" (26/11): một chứng từ nhiều mã nhiều NCC — dùng CHUNG bảng dòng hàng của tab NCC,
-  // thay ô "Xe đang vào cổng" bằng "Vị trí mặc định", NCC tuỳ chọn (để trống = đọc trên tem). Mỗi mã một phiếu SX, chung nhóm.
-  const [sourceType,   setSourceType]   = useState<'FACTORY' | 'NCC' | 'MULTI'>('FACTORY')
+  // MULTI = "Nhập nhiều mã" (26/11); RETURN = "Hàng trả về" (gộp chung 1 FormSheet, không đóng/mở sheet kép khi đổi tab).
+  const [sourceType,   setSourceType]   = useState<'FACTORY' | 'NCC' | 'MULTI' | 'RETURN'>('FACTORY')
   // Sửa nhóm "Nhập nhiều mã": NCC / vị trí lúc mở — đổi thì áp cho MỌI phiếu chưa quét của nhóm (user chốt 26/11)
   const origGroupLoc = useRef('')
   const origGroupNcc = useRef('')
@@ -281,7 +286,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
           mat_units:       matUnitsOf(o.material),
         })))
       } else {
-        setSourceType('FACTORY')
+        setSourceType(initialMode)
         setWarehouseId(gWhOk || (user?.warehouse_id ?? user?.warehouse_ids?.[0] ?? ''))
         setSubType(gWt); setMaterialId('')
         setLocationId(''); setShiftId('')
@@ -802,26 +807,35 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
   }
 
   const apiError      = (error as AxiosError<{ error: { message: string } }>)?.response?.data?.error?.message
+  const returnForm = useInboundReturnForm({
+    active: open && !editGroup?.length && sourceType === 'RETURN',
+    onCreated: r => { onReturnCreated?.(r) },
+  })
+
   const nccValidCount = nccRows.filter(r => r.material_id).length
 
   return (
     <FormSheet
       open={open} onClose={onClose}
       title={editGroup?.length ? (sourceType === 'MULTI' ? 'Sửa nhóm phiếu' : 'Sửa nhóm phiếu NCC') : 'Tạo phiếu nhập kho'}
-      widthClass={sourceType === 'FACTORY' ? 'sm:max-w-lg' : 'sm:max-w-4xl'}
+      size={sourceType === 'FACTORY' ? 'md' : 'lg'}
       footer={<>
-        <Button variant="outline" onClick={onClose}>Huỷ</Button>
-        {sourceType === 'FACTORY' ? (
-          <Button onClick={handleFactorySubmit}
+        <Button variant="outline" size="sm" className="h-11 sm:h-9 px-4 text-xs" onClick={onClose} disabled={returnForm.isPending}>Hủy</Button>
+        {sourceType === 'RETURN' ? (
+          <Button size="sm" className="h-11 sm:h-9 px-4 text-xs" onClick={() => void returnForm.save()} disabled={!returnForm.canSave || returnForm.isPending}>
+            {returnForm.isPending ? 'Đang lập…' : `Lập phiếu nhập trả${returnForm.totalRows ? ` (${returnForm.totalRows} dòng)` : ''}`}
+          </Button>
+        ) : sourceType === 'FACTORY' ? (
+          <Button size="sm" className="h-11 sm:h-9 px-4 text-xs" onClick={handleFactorySubmit}
             disabled={!warehouseId || !subType || !materialId || (!factoryNoQr && !locationId) || isPending}>
             {isPending ? 'Đang tạo...' : 'Tạo phiếu'}
           </Button>
         ) : editGroup?.length ? (
-          <Button onClick={handleNccSubmit} disabled={nccSaving || nccDuplicateCodes.size > 0}>
+          <Button size="sm" className="h-11 sm:h-9 px-4 text-xs" onClick={handleNccSubmit} disabled={nccSaving || nccDuplicateCodes.size > 0}>
             {nccSaving ? 'Đang lưu…' : 'Lưu nhóm'}
           </Button>
         ) : (
-          <Button onClick={handleNccSubmit} disabled={nccSaving || nccValidCount === 0 || nccDuplicateCodes.size > 0}>
+          <Button size="sm" className="h-11 sm:h-9 px-4 text-xs" onClick={handleNccSubmit} disabled={nccSaving || nccValidCount === 0 || nccDuplicateCodes.size > 0}>
             {nccSaving ? 'Đang tạo...' : nccValidCount > 0 ? `Tạo ${nccValidCount} phiếu nhập` : 'Tạo phiếu'}
           </Button>
         )}
@@ -829,26 +843,27 @@ export function CreateOrderDialog({ open, onClose, editGroup, onPickReturn }: { 
     >
 
         <div className="space-y-3">
-          {/* Tab toggle */}
+          {/* Tab toggle — cả 4 loại phiếu trong CÙNG 1 FormSheet, không đóng/mở sheet kép */}
           {!editGroup?.length && (
             <div className="flex rounded-lg border overflow-hidden">
-              {(['FACTORY', 'NCC', 'MULTI'] as const).map(t => (
+              {(['FACTORY', 'NCC', 'MULTI', ...(onReturnCreated ? (['RETURN'] as const) : [])] as const).map(t => (
                 <button key={t} type="button"
-                  onClick={() => { setSourceType(t); setGateRegId(''); setMaterialId(''); setLocationId(''); setNccId(''); setNccRows([emptyNccRow()]); setNccErr('') }}
+                  onClick={() => {
+                    setSourceType(t)
+                    if (t !== 'RETURN') {
+                      setGateRegId(''); setMaterialId(''); setLocationId(''); setNccId(''); setNccRows([emptyNccRow()]); setNccErr('')
+                    }
+                  }}
                   className={['flex-1 py-2 sm:py-1.5 px-1 text-[11px] sm:text-xs font-medium whitespace-nowrap transition-colors',
                     sourceType === t ? 'bg-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'].join(' ')}>
-                  {t === 'FACTORY' ? 'Nhập SX' : t === 'NCC' ? 'Nhập NCC' : 'Nhiều mã'}
+                  {t === 'FACTORY' ? 'Nhập SX' : t === 'NCC' ? 'Nhập NCC' : t === 'MULTI' ? 'Nhiều mã' : 'Hàng trả về'}
                 </button>
               ))}
-              {/* 27/10: lối vào Nhập hàng trả về đặt cạnh 2 loại phiếu — user tìm ở đây, không thấy nút icon trên toolbar */}
-              {onPickReturn && (
-                <button type="button" onClick={onPickReturn}
-                  className="flex-1 py-2 sm:py-1.5 px-1 text-[11px] sm:text-xs font-medium whitespace-nowrap transition-colors bg-white text-slate-600 hover:bg-slate-50">
-                  Hàng trả về
-                </button>
-              )}
             </div>
           )}
+
+          {/* ─── RETURN (Hàng trả về) ─── */}
+          {sourceType === 'RETURN' && returnForm.body}
 
           {/* ─── FACTORY ─── */}
           {sourceType === 'FACTORY' && (<>
@@ -1556,8 +1571,7 @@ export default function Inbound() {
   const perms     = user?.module_permissions as ModulePermissions | null ?? null
   const { inbound: f, setInbound } = useWmsFilterStore()
   const { pin, unpin, isPinned } = useActiveInboundStore()
-  const [showNew,      setShowNew]      = useState(false)
-  const [showReturn,   setShowReturn]   = useState(false)
+  const [createMode,   setCreateMode]   = useState<null | 'FACTORY' | 'RETURN'>(null)
   const [locOpen,      setLocOpen]      = useState(false)
   const [dense,        setDense]        = useState(() => localStorage.getItem('inbound_density') !== 'comfortable')
   const [editNccGroup, setEditNccGroup] = useState<InboundOrder[] | null>(null)
@@ -1803,11 +1817,11 @@ export default function Inbound() {
           <ActionCluster className="shrink-0" mobileInline items={[
             ...(can(perms, 'inbound', 'create') ? [{
               key: 'create', icon: Plus, label: 'Tạo phiếu', tip: 'Tạo phiếu nhập kho mới', primary: true,
-              onClick: () => setShowNew(true),
+              onClick: () => setCreateMode('FACTORY'),
             } satisfies ActionItem, {
-              // 26/10: nhập HÀNG TRẢ VỀ — chọn chuyến xuất gốc (app điền hàng đã xuất) hoặc lập tay
+              // 26/10: nhập HÀNG TRẢ VỀ — mở thẳng tab Hàng trả về trong cùng CreateOrderDialog
               key: 'return', icon: Undo2, label: 'Nhập trả về', tip: 'Nhập hàng trả về: chọn chuyến xuất gốc để điền sẵn hàng đã xuất, hoặc lập tay',
-              onClick: () => setShowReturn(true),
+              onClick: () => setCreateMode('RETURN'),
             } satisfies ActionItem] : []),
           ]} />
           </div>
@@ -1919,7 +1933,7 @@ export default function Inbound() {
             title="Chưa có phiếu nhập"
             description={hasClientFilters ? 'Không có kết quả phù hợp với bộ lọc' : hasDate ? 'Không có phiếu nhập trong khoảng thời gian đã chọn' : 'Tạo phiếu nhập kho để bắt đầu quét hàng vào kho.'}
             action={!hasClientFilters && can(perms, 'inbound', 'create') ? (
-              <Button onClick={() => setShowNew(true)}>
+              <Button onClick={() => setCreateMode('FACTORY')}>
                 <Plus className="h-4 w-4 mr-2" /> Tạo phiếu nhập
               </Button>
             ) : undefined}
@@ -2028,15 +2042,18 @@ export default function Inbound() {
       )}
      </div>
 
-      <CreateOrderDialog open={showNew || !!editNccGroup} onClose={() => { setShowNew(false); setEditNccGroup(null) }} editGroup={editNccGroup}
-        onPickReturn={() => { setShowNew(false); setShowReturn(true) }} />
-      <InboundReturnSheet open={showReturn} onClose={() => setShowReturn(false)}
-        onCreated={r => {
-          setShowReturn(false)
+      <CreateOrderDialog
+        open={createMode !== null || !!editNccGroup}
+        initialMode={createMode ?? 'FACTORY'}
+        onClose={() => { setCreateMode(null); setEditNccGroup(null) }}
+        editGroup={editNccGroup}
+        onReturnCreated={r => {
+          setCreateMode(null)
           // một mã ⇒ mở thẳng phiếu nhập để quét; nhiều mã ⇒ ở lại danh sách (các phiếu "RT" vừa lập hiện đầu ngày hôm nay)
           if (r.imports.length === 1) navigate(`/wms/inbound/${r.imports[0].id}`)
           else toast({ title: `Đã lập phiếu trả ${r.return_code}`, description: `${r.imports.length} phiếu nhập: ${r.imports.map(i => i.import_code).join(', ')}` })
-        }} />
+        }}
+      />
 
       {/* Quét QR ngay trên trang danh sách (không rời sang chi tiết) */}
       {scanOrderId && (
@@ -2059,7 +2076,7 @@ export function inboundKey(order: InboundOrder): RowStatusKey {
 
 type StatusInfo = { label: string; variant: 'success' | 'info' | 'warning' | 'slate' }
 export const INBOUND_BADGE: Record<RowStatusKey, StatusInfo> = {
-  completed:  { label: 'Hoàn thành', variant: 'success' },
+  completed:  { label: 'Hoàn thành', variant: 'info' },
   full:       { label: 'Đầy vị trí', variant: 'info' },
   inProgress: { label: 'Đang nhập',  variant: 'warning' },
   pending:    { label: 'Chưa nhập',  variant: 'slate' },

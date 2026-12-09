@@ -336,7 +336,7 @@ function CreateSheetDialog({ warehouses, defaultWh, onClose, onCreated }: {
       open
       onClose={onClose}
       title="Tạo phiếu phân công"
-      widthClass="sm:max-w-lg"
+      size="sm"
       footer={<>
         <Button size="sm" variant="outline" className="h-8" onClick={onClose}>Hủy</Button>
         <Button size="sm" className="h-8" onClick={submit} disabled={!wh || !layoutId || dup || saving}>{saving ? 'Đang tạo…' : 'Tạo phiếu'}</Button>
@@ -921,7 +921,7 @@ function LayoutFormDialog({ warehouseId, warehouseName, layoutId, onClose, onSav
     <FormSheet
       open onClose={onClose}
       title={isEdit ? 'Sửa layout' : 'Tạo layout mới'}
-      widthClass="sm:max-w-3xl"
+      size="lg"
       footer={<>
         {isEdit && onDelete && <Button variant="outline" className="h-8 text-red-600" onClick={onDelete}><Trash2 className="h-3.5 w-3.5 mr-1" />Xóa</Button>}
         <Button variant="outline" className="h-8" onClick={onClose}>Hủy</Button>

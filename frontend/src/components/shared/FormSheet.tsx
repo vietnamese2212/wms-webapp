@@ -9,6 +9,7 @@ const SIZE_CLASS = {
   sm: 'sm:max-w-lg',
   md: 'sm:max-w-2xl',
   lg: 'sm:max-w-4xl',
+  xl: 'sm:max-w-6xl',
 } as const
 
 interface FormSheetProps {
@@ -19,7 +20,7 @@ interface FormSheetProps {
   children: ReactNode
   /** Nút thao tác dưới đáy (Hủy / Lưu…). Dính đáy, luôn thấy được trên cả PC & mobile. */
   footer?: ReactNode
-  /** 3 bậc rộng chuẩn Hiến pháp UI v2: sm (lg) · md (2xl) · lg (4xl). Ưu tiên dùng thay widthClass rời rạc. */
+  /** 4 bậc rộng chuẩn Hiến pháp UI v2: sm (lg) · md (2xl) · lg (4xl) · xl (6xl). Ưu tiên dùng thay widthClass rời rạc. */
   size?: keyof typeof SIZE_CLASS
   /** Bề rộng panel trên desktop (tương thích ngược). Mặc định max-w-lg. */
   widthClass?: string

@@ -5,7 +5,7 @@
 // thêm khối Số lượng (pallet · tấn của KẾ HOẠCH + số SAP) · Vận chuyển SAP · Kho / chứng từ; ngày tạo SO đỏ khi SAU ngày đi hàng.
 // Thông tin SAP đang tải thì NÓI RA — bản cũ ẩn dòng trống nên lúc chờ trông như "không có".
 import { useState, type ReactNode } from 'react'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { DetailSheet } from '@/components/shared/DetailSheet'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { SapLineDetailSheet } from '@/pages/external/SapLineDetailSheet'
 import { useDispatchPlanOd, type DispatchReviewInfo, type DoSapRow } from '@/api/hooks'
@@ -48,15 +48,17 @@ export function DispatchOdDetailSheet({ planId, sum, info, onClose }: { planId: 
   const k = info?.khvc ?? null
   return (
     <>
-      <Sheet open={!!sum} onOpenChange={o => { if (!o) onClose() }}>
-        <SheetContent side="right" className="w-full sm:max-w-xl p-0 flex flex-col">
-          <SheetHeader className="px-4 py-3 border-b shrink-0">
-            <SheetTitle className="text-sm flex items-center gap-2 flex-wrap">
-              <span className="font-mono">OD {sum?.od}</span>
-              {sum && <StatusBadge tone={sum.tone}>{sum.where}</StatusBadge>}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3">
+      <DetailSheet
+        open={!!sum}
+        onClose={onClose}
+        size="md"
+        title={
+          <span className="flex items-center gap-2 flex-wrap">
+            <span className="font-mono">OD {sum?.od}</span>
+            {sum && <StatusBadge tone={sum.tone}>{sum.where}</StatusBadge>}
+          </span>
+        }
+      >
             {!info && <p className="mb-2 text-[11px] text-slate-400">Đang tải thông tin SAP của đơn…</p>}
             <Title>Đơn</Title>
             <DRow label="SO / PO SAP" value={info?.so.join(', ')} />
@@ -129,9 +131,7 @@ export function DispatchOdDetailSheet({ planId, sum, info, onClose }: { planId: 
               </div>
             )}
             {gone > 0 && <p className="mt-1 text-[11px] text-slate-400">{gone} dòng SAP đã bỏ (không tính).</p>}
-          </div>
-        </SheetContent>
-      </Sheet>
+      </DetailSheet>
       <SapLineDetailSheet row={line} kind="od" onClose={() => setLine(null)} />
     </>
   )

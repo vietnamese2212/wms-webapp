@@ -246,7 +246,7 @@ function RecipeSheet({ open, onClose, recipeId, presetMat, canManage, all }: { o
   }
   const u = unitCode(selMat?.base_unit ?? loaded?.material?.base_unit)
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-3xl"
+    <FormSheet open={open} onClose={onClose} size="lg"
       title={creating ? (loadedFor ? 'Công thức mới (chép)' : 'Thêm công thức') : `Công thức ${loaded?.material?.material_code ?? ''} — ${loaded?.name ?? ''}`}
       description={withQty ? 'Số lượng từng nguyên liệu cho MỘT mẻ cỡ chuẩn. Mẻ có lượng kế hoạch khác cỡ chuẩn thì app nhân theo tỷ lệ. Một mã có thể có nhiều công thức.'
         : 'Chỉ danh sách mã nguyên liệu, không số lượng — dùng cho kho chạy không định mức (QA lập mẻ theo phiếu chế biến giấy).'}

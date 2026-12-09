@@ -539,7 +539,7 @@ function KpiTargetSheet({ open, onClose, warehouseId, warehouses, canGlobal, foc
   const paramsTip = 'Pallet nhập kho quá N ngày mà mã không xuất quá N ngày = hàng CHẬM luân chuyển; ngưỡng dài hơn = KHÔNG luân chuyển. Tham số chung cho mọi kho, nuôi 2 KPI Hàng chậm / Hàng không luân chuyển.'
 
   return (
-    <FormSheet open={open} onClose={onClose} title="Mục tiêu KPI" widthClass="sm:max-w-2xl"
+    <FormSheet open={open} onClose={onClose} title="Mục tiêu KPI" size="md"
       description="Ngưỡng đèn xanh / vàng cho từng KPI. Mục tiêu dùng chung áp mọi kho; kho nào cần khác thì đặt riêng."
       footer={editing ? (<>
         <Button variant="outline" onClick={cancelEdit} disabled={save.isPending}>Huỷ</Button>
@@ -692,7 +692,7 @@ function KpiMeaningSheet({ open, onClose, canEdit, focusId }: {
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title="Diễn giải KPI" widthClass="sm:max-w-2xl"
+    <FormSheet open={open} onClose={onClose} title="Diễn giải KPI" size="md"
       description="Câu ý nghĩa hiện trong nút ⓘ trên từng ô KPI. Sửa cho hợp cách gọi của đơn vị mình."
       footer={editing ? (<>
         <Button variant="outline" onClick={() => { load(); setEditing(false); setErr(null) }} disabled={save.isPending}>Huỷ</Button>

@@ -169,7 +169,7 @@ function QAPanel({ ids, qaStatuses, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0">
+    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
       <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
         <p className="text-xs font-semibold text-slate-700">Cập nhật QA Status</p>
         <div className="flex items-center gap-2">
@@ -261,7 +261,7 @@ function NccPanel({ ids, material, onClose }: {
   ]
 
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0">
+    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
       <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
         <p className="text-xs font-semibold text-slate-700">Sửa NCC hàng loạt</p>
         <div className="flex items-center gap-2">
@@ -516,7 +516,7 @@ function MaterialPanel({ ids, category, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0">
+    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
       <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
         <p className="text-xs font-semibold text-slate-700">Chuyển mã hàng</p>
         <div className="flex items-center gap-2">
@@ -630,7 +630,7 @@ function ProductionDatePanel({ ids, onClose }: { ids: string[]; onClose: () => v
   }
 
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0">
+    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
       <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
         <p className="text-xs font-semibold text-slate-700">Sửa ngày sản xuất</p>
         <div className="flex items-center gap-2">
@@ -1684,7 +1684,7 @@ function DetailPanel({ entry: e, onClose, warehouseMap, onQuickAction, onSplit }
   const seq     = e.pallet_sequence_no != null ? String(e.pallet_sequence_no) : tem.seq
 
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0">
+    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
       {/* Header */}
       <div className="flex items-start justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
         {/* Mã pallet V2 dài (có đệm space) → hiện ĐẦY ĐỦ + GIỮ nguyên space (pre-wrap), tự xuống dòng thay vì cắt */}

@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { FormSheet } from '@/components/shared/FormSheet'
+import { DetailSheet } from '@/components/shared/DetailSheet'
 import { usePopoverAnchor } from '@/components/shared/usePopoverAnchor'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { Label } from '@/components/ui/label'
@@ -1319,32 +1320,37 @@ export default function GateRegistration() {
       </div>
      </div>
 
-      {/* Detail dialog — overlay, không ảnh hưởng layout bảng */}
-      <Dialog open={!!selected} onOpenChange={open => { if (!open) setSelected(null) }}>
-        <DialogContent className="max-w-sm p-0 overflow-hidden">
-          <DialogTitle className="sr-only">Chi tiết đăng ký cổng</DialogTitle>
-          {selected && (
-            <div className="p-4 space-y-2 text-xs max-h-[80vh] overflow-y-auto">
-              {/* Header */}
-              <div className="flex items-center gap-2 flex-wrap pr-8">
-                <span className="font-mono font-semibold text-slate-700">#{selected.registration_number}</span>
-                {selected.priority && <Star className="h-3 w-3 text-amber-500 fill-amber-500" />}
-                <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${STATUS_BADGE[selected.status]}`}>
-                  {STATUS_LABEL[selected.status]}
-                </span>
-                <ActionCluster className="ml-auto" items={[
-                  ...(can(perms, 'gate_registration', 'edit') ? [{
-                    key: 'edit', icon: Pencil, label: 'Sửa', tip: 'Sửa thông tin lượt đăng ký',
-                    onClick: () => { setSelected(null); openEdit(selected) },
-                  } satisfies ActionItem] : []),
-                  ...(can(perms, 'gate_registration', 'delete') ? [{
-                    key: 'delete', icon: Trash2, label: 'Xóa', tip: 'Xóa lượt đăng ký (không hoàn tác được)',
-                    danger: true, className: 'border-red-200 text-red-600 hover:bg-red-50',
-                    onClick: () => setDeleteTarget(selected),
-                  } satisfies ActionItem] : []),
-                ]} />
-              </div>
-
+      {/* Detail Sheet trượt phải đồng bộ toàn app */}
+      <DetailSheet
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        size="sm"
+        bodyClassName="p-4 space-y-2 text-xs"
+        title={selected ? (
+          <span className="flex items-center gap-2 flex-wrap">
+            <span className="font-mono">#{selected.registration_number}</span>
+            {selected.priority && <Star className="h-3.5 w-3.5 text-amber-500 fill-amber-500" />}
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${STATUS_BADGE[selected.status]}`}>
+              {STATUS_LABEL[selected.status]}
+            </span>
+          </span>
+        ) : undefined}
+        headerRight={selected ? (
+          <ActionCluster items={[
+            ...(can(perms, 'gate_registration', 'edit') ? [{
+              key: 'edit', icon: Pencil, label: 'Sửa', tip: 'Sửa thông tin lượt đăng ký',
+              onClick: () => { setSelected(null); openEdit(selected) },
+            } satisfies ActionItem] : []),
+            ...(can(perms, 'gate_registration', 'delete') ? [{
+              key: 'delete', icon: Trash2, label: 'Xóa', tip: 'Xóa lượt đăng ký (không hoàn tác được)',
+              danger: true, className: 'border-red-200 text-red-600 hover:bg-red-50',
+              onClick: () => setDeleteTarget(selected),
+            } satisfies ActionItem] : []),
+          ]} />
+        ) : undefined}
+      >
+        {selected && (
+          <>
               {/* Cụm action tiến trình theo trạng thái (Gọi xe / Vào / Ra + hoàn tác) */}
               <div className="flex flex-wrap">
                 <ActionCluster items={paneGateActionItems(selected)} />
@@ -1466,16 +1472,15 @@ export default function GateRegistration() {
                 <div><span className="text-slate-400">Người sửa:</span> <span>{selected.updated_by ?? '—'}</span></div>
                 <div><span className="text-slate-400">Sửa lúc:</span> <span>{formatDateTime(selected.updated_at)}</span></div>
               </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+          </>
+        )}
+      </DetailSheet>
 
       {/* ── Create / Edit Modal */}
       <FormSheet
         open={modalOpen} onClose={closeModal}
         title={editReg ? `Sửa đăng ký #${editReg.registration_number}` : 'Thêm đăng ký xe'}
-        widthClass="sm:max-w-3xl"
+        size="md"
         onPointerDownOutside={e => {
           if ((e.target as Element).closest('[data-combofield-portal]')) e.preventDefault()
         }}

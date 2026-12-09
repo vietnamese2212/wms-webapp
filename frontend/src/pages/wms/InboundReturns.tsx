@@ -225,7 +225,7 @@ function RecallSheet({ open, onClose, onFilter }: { open: boolean; onClose: () =
   }
   const qtyBy = new Map((b.data?.by_material ?? []).map(m => [m.material_id, m]))
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-3xl"
+    <FormSheet open={open} onClose={onClose} size="md"
       title="Đợt thu hồi"
       description="Đợt duyệt ngoài app; người có quyền tạo MÃ ĐỢT ở đây. Phiếu trả chọn lý do bắt đợt (vd Thu hồi) phải chọn một đợt đang mở."
       footer={<Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>}>

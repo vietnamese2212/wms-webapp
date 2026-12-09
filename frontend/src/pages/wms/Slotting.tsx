@@ -439,7 +439,7 @@ function PlanCreateSheet({ open, onClose, warehouseId, categories, days, level, 
   const nPallets = (lines ?? []).filter(l => checked.has(lineKey(l))).reduce((s, l) => s + l.n_pallets, 0)
 
   return (
-    <FormSheet open={open} onClose={onClose} title={`Tạo kế hoạch sắp xếp — ${LEVEL_LABEL[level]} · ${principle}`} widthClass="sm:max-w-3xl" footer={<>
+    <FormSheet open={open} onClose={onClose} title={`Tạo kế hoạch sắp xếp — ${LEVEL_LABEL[level]} · ${principle}`} size="lg" footer={<>
       <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
       <Button size="sm" onClick={handleSave} disabled={creating || nSel === 0}>
         {creating ? 'Đang lưu…' : `Lưu kế hoạch (${nSel} dòng · ${nPallets} pallet)`}

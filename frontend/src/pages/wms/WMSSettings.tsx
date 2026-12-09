@@ -941,7 +941,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa kho' : 'Thêm kho'}
       // Form kho có nhiều nhóm cấu hình → panel 80% màn hình + dàn cột, đỡ cuộn dài (user chốt 21/08)
-      widthClass="sm:max-w-[80vw]" footer={<>
+      size="xl" footer={<>
           <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={onClose}>Hủy</Button>
           <Button size="sm" className="h-11 sm:h-9" onClick={handleSubmit} disabled={isPending || !code.trim() || !name.trim()}>
             {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
@@ -1275,7 +1275,7 @@ function ZoneDialog({ zone, warehouseId, warehouses, warehouseTypes, open, onClo
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa khu vực' : 'Thêm khu vực kho'} widthClass="sm:max-w-lg" footer={<>
+    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa khu vực' : 'Thêm khu vực kho'} size="sm" footer={<>
           <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
           <Button size="sm" onClick={handleSubmit} disabled={isPending || !name.trim() || (!isEdit && !selectedWhId)}>
             {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
@@ -1498,7 +1498,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
       description={isEdit
         ? <>Bên trái áp cho <b>mọi kho</b> · bên phải chỉ áp cho <b>{whName}</b></>
         : <>Tạo xong <b>mọi kho đều có</b> loại này — setting bên phải khai riêng cho {whName}</>}
-      widthClass="sm:max-w-[80vw]" footer={<>
+      size="xl" footer={<>
           <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
           <Button size="sm" onClick={handleSubmit} disabled={isPending || !value.trim()}>
             {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
@@ -1639,7 +1639,7 @@ function MetaDialog({ kind, row, open, onClose }: {
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? `Sửa ${noun}` : `Thêm ${noun}`} widthClass="sm:max-w-lg" footer={<>
+    <FormSheet open={open} onClose={onClose} title={isEdit ? `Sửa ${noun}` : `Thêm ${noun}`} size="sm" footer={<>
           <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
           <Button size="sm" onClick={handleSubmit} disabled={isPending || !code.trim() || !name.trim()}>
             {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
@@ -1843,7 +1843,7 @@ function UnitDialog({ unit, open, onClose }: { unit: UnitRow | null; open: boole
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa đơn vị tính' : 'Thêm đơn vị tính'} widthClass="sm:max-w-lg" footer={<>
+    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa đơn vị tính' : 'Thêm đơn vị tính'} size="sm" footer={<>
           <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
           <Button size="sm" onClick={handleSubmit} disabled={isPending || !value.trim() || blocked} data-testid="unit-save">
             {isPending ? 'Đang lưu…' : moving > 0 ? `Lưu và chuyển ${moving} mã` : isEdit ? 'Lưu' : 'Tạo'}
@@ -1997,7 +1997,7 @@ function StorageConditionDialog({ row, open, onClose }: { row: StorageConditionR
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa điều kiện bảo quản' : 'Thêm điều kiện bảo quản'} widthClass="sm:max-w-lg" footer={<>
+    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa điều kiện bảo quản' : 'Thêm điều kiện bảo quản'} size="sm" footer={<>
       <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
       <Button size="sm" onClick={handleSubmit} disabled={isPending || !value.trim()}>{isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}</Button>
     </>}>
@@ -2135,7 +2135,7 @@ function ReturnReasonDialog({ row, open, onClose }: { row: ReturnReasonRow | nul
       { onSuccess: onClose, onError: (e: unknown) => setErr(apiMsg(e)) })
   }
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa lý do trả hàng' : 'Thêm lý do trả hàng'} widthClass="sm:max-w-lg" footer={<>
+    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa lý do trả hàng' : 'Thêm lý do trả hàng'} size="sm" footer={<>
       <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
       <Button size="sm" onClick={handleSubmit} disabled={save.isPending || !value.trim() || !label.trim()}>{save.isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}</Button>
     </>}>
@@ -3102,7 +3102,7 @@ function MachineDialog({ machine, warehouseId, warehouses, open, onClose }: {
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa máy' : 'Thêm máy'} widthClass="sm:max-w-lg" footer={<>
+    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa máy' : 'Thêm máy'} size="sm" footer={<>
         <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending || !code.trim() || (!isEdit && !selectedWhId)}>
           {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}

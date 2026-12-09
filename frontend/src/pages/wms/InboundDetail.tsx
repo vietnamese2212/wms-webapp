@@ -552,7 +552,7 @@ export default function InboundDetail() {
           open={editState !== null}
           onClose={() => setEditState(null)}
           title={<span className="text-sm">Sửa pallet <span className="font-mono">{editState.entry.pallet_code}</span></span>}
-          widthClass="sm:max-w-lg"
+          size="sm"
           footer={
             <>
               <Button variant="outline" size="sm" onClick={() => setEditState(null)}>Hủy</Button>

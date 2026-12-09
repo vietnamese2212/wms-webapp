@@ -19,7 +19,8 @@ description: NGUỒN SỰ THẬT DUY NHẤT về chuẩn UI/UX toàn app WMS (Hi
 | **Bảng vai màu** | Shell tối `bg-slate-900` + accent điều hướng `sky-400/500` · Canvas vùng nội dung `bg-slate-100` · Card phẳng `bg-white rounded-xl border border-slate-200` · Dải chỉ số `SummaryBand` `bg-sky-800` · **1 màu CTA chính duy nhất** `bg-primary` (`blue-600`, kể cả thanh chọn chế độ đầu form và `--k-brand`). |
 | **Trạng thái (`StatusBadge`)** | Bắt buộc dùng `<StatusBadge>` (`components/shared/StatusBadge.tsx`), cấm tự chế pill `bg-*-100 text-*-700`. Tone ngữ nghĩa cố định: **`blue` = Hoàn thành (`COMPLETED`)** · `green` = Hoạt động / OK / Đạt QA · `amber` = Đang chạy / Dở / Cảnh báo · `red` = Chặn / Lỗi / Tạm dừng / Huỷ · `slate` = Chờ / Nháp / Trung tính · `purple` = Phân loại đặc thù. |
 | **Cỡ chữ chuẩn** | Trong bảng: Header `text-[10px]` · Cell `text-[11px]` (mật độ thoáng `text-xs`). Ngoài bảng: tối thiểu **`12px`** (`text-xs`). Badge: `text-[10px]`. |
-| **Nguyên tắc chất lượng** | (1) **Kiểm component có sẵn trước khi dựng mới** (`components/shared/` và `components/ui/`) để không đẻ bản thứ hai. (2) **Tương phản rõ** trên cả nền sáng và nền tối (nút `✕`, chữ phụ, viền ô nhập). (3) **Không giật bố cục** (`placeholderData: keepPreviousData`, không đổi hàng control theo cỡ màn PC). (4) **Không chữ giải thích thừa** trên màn làm việc — câu giải thích đưa vào `InfoTip` ⓘ. (5) **Lỗi API hiện băng đỏ inline** trong màn; nút gọi API phải `disabled={saving}` khi đang gửi. |
+| **Chuyển động & Nhịp tương tác (Motion)** | **Mọi chuyển động dùng 1 nhịp duy nhất (`ease-out`):** Chuyển trang `fade-in duration-150` (không nảy dọc `slide-in-from-bottom` tạo stacking context) · Mở Sheet/Dialog `duration-200`, đóng `duration-150` (không dùng `duration-500` nặng nề) · Backdrop thống nhất **`bg-slate-900/45`** (không `backdrop-blur-sm` gây tụt FPS trên mobile/PDA) · Nút bấm có `active:scale-[0.98] duration-150` · Hỗ trợ `@media (prefers-reduced-motion: reduce)`. |
+| **Nguyên tắc chất lượng** | (1) **Kiểm component có sẵn trước khi dựng mới** (`components/shared/` và `components/ui/`) để không đẻ bản thứ hai. (2) **Tương phản rõ** trên cả nền sáng và nền tối (nút `✕`, chữ phụ, viền ô nhập). (3) **Không giật bố cục** (`placeholderData: keepPreviousData`, không đổi hàng control theo cỡ màn PC, chuyển tab trong cùng 1 form KHÔNG đóng sheet cũ rồi mở sheet mới). (4) **Không chữ giải thích thừa** trên màn làm việc — câu giải thích đưa vào `InfoTip` ⓘ. (5) **Lỗi API hiện băng đỏ inline** trong màn; nút gọi API phải `disabled={saving}` khi đang gửi. |
 
 ---
 
@@ -96,14 +97,20 @@ description: NGUỒN SỰ THẬT DUY NHẤT về chuẩn UI/UX toàn app WMS (Hi
   - `PinnedTabsBar` / `PinnedTab` (`components/shared/PinnedTabs.tsx`): cho luồng làm nhiều bản ghi song song (không tự vẽ dải "Đang làm").
   - `CollapseSection defaultOpen={false}`: cho khối phụ dưới bảng chính (tiêu đề có số tóm tắt); bảng dòng hàng chính **luôn mở**, tuyệt đối không gập từng row theo chiều dọc.
   - Sửa dữ liệu ở header detail = **nút mở `FormSheet`**, không nhét select/input inline vào header.
-- **Masterdata xem nhanh (chỉ danh mục):** dùng right slide-in `<Sheet>` (`w-80 sm:w-96`) + `DRow`; cell nút thao tác nhớ `e.stopPropagation()`.
+- **Panel xem chi tiết trượt phải = `<DetailSheet>` (`components/shared/DetailSheet.tsx`):** bắt buộc dùng thay cho `<SheetContent>` thô hay `<Dialog>` cho mọi detail xem nhanh (danh mục, lượt xe, dòng SAP, bồn, hồ sơ truy xuất, việc cần làm). Chỉ đúng **3 bậc rộng khớp `FormSheet`**: `size="sm"` (`512px`) · `size="md"` (`672px`, có bảng mini) · `size="lg"` (`896px`, nhiều bảng như Truy xuất lô). Cùng header cố định, nút `✕` `40×40/32×32`, và nhịp trượt `200ms/150ms`. Ratchet `raw_detail_sheet` (baseline 0).
 
 ---
 
 ## 5. Form, Hộp thoại & Cài đặt
 
 ### 5.1 Khung Form (`FormSheet`) & Control đồng bộ
-- **3 bậc rộng duy nhất:** `size="sm"` (`sm:max-w-lg`) · `size="md"` (`sm:max-w-2xl`) · `size="lg"` (`sm:max-w-4xl`). Nút `✕` đóng ≥ `40×40 px` mobile / `32×32 px` PC (`sheet.tsx`, `dialog.tsx`).
+- **4 bậc rộng duy nhất (`size` prop — cấm truyền `widthClass=` tự chế, ratchet `formsheet_custom_width` baseline 0):**
+  - `size="sm"` (`sm:max-w-lg`, **512px**): form ngắn 1–2 cột.
+  - `size="md"` (`sm:max-w-2xl`, **672px**): form trung bình 2 cột / bảng nhỏ.
+  - `size="lg"` (`sm:max-w-4xl`, **896px**): form có bảng nhiều dòng/cột (Nhập NCC/Nhiều mã/Trả về, Định mức, Slotting).
+  - `size="xl"` (`sm:max-w-6xl`, **1152px**): chỉ cho form lưới cài đặt rộng / bảng quy tắc (Kho, Loại kho, Khung giờ, DO SAP, Quy định date).
+- **Chuyển tab / chế độ bên trong 1 form:** tất cả tab trong thanh chọn đầu form phải nằm **cùng 1 `FormSheet`** (mẫu `CreateOrderDialog` gồm cả `Nhập SX · Nhập NCC · Nhiều mã · Hàng trả về`) — **CẤM đóng sheet hiện tại rồi mở sheet khác** khi bấm tab (gây nhấp nháy kép và mất thanh tab quay lại). Nếu đổi bậc rộng giữa 2 tab (`md` ↔ `lg`), `SheetContent` tự co giãn mượt `transition-[transform,max-width] duration-200 ease-out`.
+- Nút `✕` đóng ≥ `40×40 px` mobile / `32×32 px` PC (`sheet.tsx`, `dialog.tsx`).
 - **Chiều cao control thống nhất:** mọi `Input`, `SingleSelect`, `WarehouseSingleSelect`, `WarehouseMultiSelect`, `MultiSelectFilter` (`width="w-full"`), `QtyInput`, `LocationScanButton` và nút chân form đều dùng **`h-11 sm:h-9`** (44px mobile / 36px PC) — **không tự gán `h-7`/`h-8` lệch hàng** trong form.
 - **Nhãn & Bắt buộc:** nhãn đặt **TRÊN ô** (`<Label className="text-xs">`), dấu bắt buộc `*` màu đỏ (`<span className="text-red-500">*</span>`). Nút chân form thống nhất `"Hủy"` (outline) + nút chính (`bg-primary`).
 - **Thanh chọn chế độ đầu form** (2–4 lựa chọn, khuôn `Inbound.tsx`): `flex rounded-lg border overflow-hidden` + nút `flex-1` (`bg-primary text-white` khi chọn), nhãn ngắn để 1 dòng trên 360px.

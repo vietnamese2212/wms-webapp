@@ -70,7 +70,7 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
     setLines(ls => ls.some(l => l.material_id === r.material_id) ? ls : [...ls, toMatLine(r, r.standard, { standard: r.standard })])
 
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-3xl" title={`${nn ? 'Sửa danh sách NVL' : 'Sửa định mức'} — mẻ ${batch.batch_code}`}
+    <FormSheet open={open} onClose={onClose} size="lg" title={`${nn ? 'Sửa danh sách NVL' : 'Sửa định mức'} — mẻ ${batch.batch_code}`}
       description={nn ? 'Mẻ không định mức: chỉ mã, không số lượng — đối chiếu với phiếu chế biến giấy. Cấp mã ngoài danh sách bị chặn; mã đã cấp không bỏ được.'
         : `Chỉ áp cho mẻ này, không đổi công thức. Định mức gốc theo công thức${batch.recipe ? ` "${batch.recipe.name}"` : ''} luôn được giữ để đối chiếu.`}
       footer={<>

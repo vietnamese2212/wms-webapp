@@ -128,6 +128,15 @@ input[type='password']::-ms-clear { display: none; }
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* MODULE DASHBOARD + GIÁM SÁT VẬN HÀNH — đồng bộ Hiến pháp UI v2 (09/12): dùng chung Inter + xanh primary #2563eb + bo góc 12px
    để đồng nhất với toàn app, vẫn giữ bố cục biểu đồ & HeroPanel của trung tâm điều hành. */
 .kpi-console {

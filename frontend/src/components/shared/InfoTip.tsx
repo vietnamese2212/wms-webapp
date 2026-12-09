@@ -68,8 +68,8 @@ export function InfoTip({ tip, side = 'bottom', className, noFocus }: {
         </button>
         {open && createPortal(
           <div className="fixed inset-0 z-[210] pointer-events-auto" onPointerDown={e => e.stopPropagation()}>
-            <div className="absolute inset-0 bg-slate-900/40" onClick={() => setOpen(false)} />
-            <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-white shadow-2xl max-h-[70vh] flex flex-col">
+            <div className="absolute inset-0 bg-slate-900/45 animate-in fade-in duration-150" onClick={() => setOpen(false)} />
+            <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-white shadow-2xl max-h-[70vh] flex flex-col animate-in slide-in-from-bottom-4 duration-200 ease-out safe-area-inset-bottom">
               <div className="shrink-0 pt-2 pb-1 flex justify-center"><span className="h-1 w-10 rounded-full bg-slate-300" /></div>
               <div className="flex-1 min-h-0 overflow-auto px-4 pb-2 text-[13px] leading-relaxed text-slate-700
                 [&_button]:min-h-11 [&_button]:text-[13px] [&_a]:min-h-11">

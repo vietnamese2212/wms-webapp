@@ -41,7 +41,8 @@ import { useMobileTabs } from '@/hooks/useMobileSurface'
 import type { AxiosError } from 'axios'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { DetailSheet } from '@/components/shared/DetailSheet'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TripFlow } from '@/components/tms/TripFlow'
@@ -882,8 +883,7 @@ export default function Dispatch() {
         </div>
       </div>
 
-      <Sheet open={!!openTrip} onOpenChange={o => !o && setOpenTripId(null)}>
-        <SheetContent side="right" className="w-full sm:max-w-lg p-0 flex flex-col">
+      <DetailSheet open={!!openTrip} onClose={() => setOpenTripId(null)} size="sm" rawLayout>
           {openTrip && plan && (
             <TripPane trip={openTrip} plan={plan} editable={editing && canPlan && EDITABLE.includes(tripStatus(openTrip))} canConfirm={canConfirm} needsTender={needsTender(openTrip)} condBy={condBy}
               onReopen={canConfirm && tripStatus(openTrip) === 'CONFIRMED' && plan.status !== 'DISCARDED' ? () => void reopenTrip(openTrip) : undefined}
@@ -906,8 +906,7 @@ export default function Dispatch() {
               onRemove={() => delTrip.mutateAsync(openTrip.id).then(() => setOpenTripId(null)).catch(e => err(e, 'Không bỏ được xe'))}
               busy={patchTrip.isPending || moveOd.isPending || settle.isPending || respond.isPending || delTrip.isPending} />
           )}
-        </SheetContent>
-      </Sheet>
+      </DetailSheet>
       {plan && <DispatchMoveDateDialog plan={plan} target={moveDate} onClose={() => setMoveDate(null)} onMoveOds={moveOdsDate} onOutboundError={(id, e) => void retryOutbound(id, e)} />}
       {confirmNode}
     </div>

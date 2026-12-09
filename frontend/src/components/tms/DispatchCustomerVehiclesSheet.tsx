@@ -43,7 +43,7 @@ export function DispatchCustomerVehiclesSheet({ planId, rowId, canEdit, onClose 
   }
 
   return (
-    <FormSheet open={!!rowId} onClose={onClose} widthClass="sm:max-w-md"
+    <FormSheet open={!!rowId} onClose={onClose} size="sm"
       title={data ? `Dòng xe được vào — ${data.ship_to_name ?? data.ship_to_code ?? data.od_number}` : 'Dòng xe được vào'}
       description={data ? `Ngoại lệ chỉ cho ${where} · ${data.ods.length} đơn: ${data.ods.join(', ')}` : undefined}
       footer={<>

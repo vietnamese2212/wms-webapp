@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { AxiosError } from 'axios'
 import { Plus, ArrowLeftRight, Pencil, Layers, MoreVertical, ShieldCheck, LayoutGrid, Table2, FileBarChart, ExternalLink, Move } from 'lucide-react'
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
+import { DetailSheet } from '@/components/shared/DetailSheet'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
@@ -210,14 +210,16 @@ export default function ProductionTanks() {
       {/* mở ở thẻ bồn = đang đứng ở bồn này; mẻ lấy từ tem quét đầu tiên (tem của mẻ bồn khác ⇒ báo SAI BỒN) */}
       {pourTank && <PourSheet open onClose={() => setPourTank(null)} warehouseId={pourTank.warehouse_id} tankId={pourTank.id} canScan={canPour} canFill={canOps} />}
       {/* KHUNG CHI TIẾT của bồn đang chọn trên sơ đồ: thẻ bồn đầy đủ + thao tác + các mẻ (tình trạng · bước) + lối sang Báo cáo NVL của chu kỳ */}
-      <Sheet open={!!sel} onOpenChange={o => { if (!o) setSelId(null) }}>
-        <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col" data-testid="tank-detail">
-          {sel && <>
-            <SheetHeader className="px-4 py-3 border-b bg-slate-50 shrink-0 text-left">
-              <SheetTitle className="text-sm">Bồn <span className="font-mono">{sel.code}</span>{sel.name ? <span className="font-normal text-slate-500"> · {sel.name}</span> : null}</SheetTitle>
-              <SheetDescription className="text-xs">{sel.warehouse?.name ?? ''}</SheetDescription>
-            </SheetHeader>
-            <div className="flex-1 min-h-0 overflow-auto p-3 space-y-3">
+      <DetailSheet
+        open={!!sel}
+        onClose={() => setSelId(null)}
+        size="sm"
+        data-testid="tank-detail"
+        bodyClassName="p-3 space-y-3"
+        title={sel ? <>Bồn <span className="font-mono">{sel.code}</span>{sel.name ? <span className="font-normal text-slate-500"> · {sel.name}</span> : null}</> : undefined}
+        description={sel?.warehouse?.name ?? undefined}
+      >
+        {sel && <>
               <TankMimic tank={sel} onOpenBatch={id => navigate(`/wms/production/${id}`)} menu={menuFor(sel)} footer={null} />
               {/* 2/12 (user: "mở detail thì hiện các lựa chọn tiếp theo, hoặc lựa chọn ngược trở lại — hiện tất cả đang dấu trong ⋮"): ba hàng nút có chữ */}
               {(() => {
@@ -264,10 +266,8 @@ export default function ProductionTanks() {
                   ))}
                 </>
               })()}
-            </div>
-          </>}
-        </SheetContent>
-      </Sheet>
+        </>}
+      </DetailSheet>
     </div>
   )
 }

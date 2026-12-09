@@ -488,7 +488,7 @@ function StartDialog({ open, gdo, onClose, onWaiveGate, onWaiveWeigh }: {
       open={open}
       onClose={() => onClose()}
       title="Bắt đầu xuất kho"
-      widthClass="sm:max-w-lg"
+      size="sm"
       footer={<>
         <Button variant="outline" size="sm" onClick={onClose} disabled={isPending}>Hủy</Button>
         <Button size="sm" onClick={() => handleSubmit()} disabled={isPending}>
@@ -729,7 +729,7 @@ function EditTransportDialog({ open, gdo, onClose }: { open: boolean; gdo: GDO; 
       open={open}
       onClose={() => onClose()}
       title="Sửa thông tin xe"
-      widthClass="sm:max-w-lg"
+      size="sm"
       footer={<>
         <Button variant="outline" size="sm" onClick={onClose} disabled={isPending || dockPending}>Hủy</Button>
         <Button size="sm" onClick={() => void handleSubmit()} disabled={isPending || dockPending}>

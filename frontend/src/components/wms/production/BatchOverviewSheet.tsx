@@ -29,7 +29,7 @@ export function BatchOverviewSheet({ open, onClose, b, rows }: { open: boolean; 
     [`${nn ? 'Lượng mẻ' : 'Kế hoạch'} (${u})`, b.planned_qty != null ? <span className="font-semibold tabular-nums">{nfQty(b.planned_qty)}</span> : '—'],
   ]
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-2xl" title={`Toàn cảnh mẻ ${b.batch_code}`}
+    <FormSheet open={open} onClose={onClose} size="md" title={`Toàn cảnh mẻ ${b.batch_code}`}
       description="Toàn cảnh mẻ — đối chiếu với phiếu chế biến giấy"
       footer={<Button variant="outline" size="sm" className="h-9 sm:h-8" onClick={onClose}>Đóng</Button>}>
       <div className="space-y-3" data-testid="batch-overview">

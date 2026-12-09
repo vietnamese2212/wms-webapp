@@ -6,6 +6,8 @@
   "mirror_helper_without_test": 0,
   "db_types_unknown_table": 8,
   "responsive_hidden_table_col": 0,
+  "formsheet_custom_width": 0,
+  "raw_detail_sheet": 0,
   "secret_literal_in_repo": 0,
   "settings_area_interleaved": 0,
   "background_error_500_hardcoded": 0,

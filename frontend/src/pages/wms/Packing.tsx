@@ -1727,7 +1727,7 @@ function RunDetailSheet({ id, h, onDone }: { id: string; h: RunTableHandlers; on
     </div>
   )
   return (
-    <FormSheet open onClose={onDone} widthClass="sm:max-w-[80vw]"
+    <FormSheet open onClose={onDone} size="xl"
       title={run ? <>Trang sổ — <span className="font-mono">{runCodes(run).join(' + ')}</span> · Máy {run.machine_code}
         <span className={`ml-2 align-middle text-[10px] font-normal px-2 py-0.5 rounded-full ${STATUS_BADGE[run.status]}`}>{RUN_STATUS_LABEL[run.status]}</span></> : 'Trang sổ'}
       footer={

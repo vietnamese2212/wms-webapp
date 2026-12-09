@@ -907,7 +907,7 @@ export default function Locations() {
         open={dialogMode !== null}
         onClose={() => closeDialog()}
         title={dialogMode === 'add' ? 'Thêm vị trí' : 'Sửa vị trí'}
-        widthClass="sm:max-w-lg"
+        size="sm"
         footer={
           <>
             <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={closeDialog}>Hủy</Button>

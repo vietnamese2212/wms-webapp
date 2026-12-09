@@ -305,7 +305,7 @@ export function ProcessLogSheet({ open, onClose, batch, def, canWrite, canConfir
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-2xl" title={`${def.short} — mẻ ${batch.batch_code}`}
+    <FormSheet open={open} onClose={onClose} size="md" title={`${def.short} — mẻ ${batch.batch_code}`}
       description={`${def.title}. ${batch.material?.material_code ?? ''} ${batch.material?.short_name ?? ''}${batch.cycle ? ` · chu kỳ ${batch.cycle}` : ''}${batch.shift ? ` · ${batch.shift}` : ''} · ${formatDate(batch.prod_date)}`}
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>

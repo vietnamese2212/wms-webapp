@@ -919,7 +919,7 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
     <FormSheet
       open={open} onClose={onClose}
       title={isEdit ? 'Sửa đơn hàng' : 'Thêm đơn hàng'}
-      widthClass={form.direction === 'INBOUND' ? 'sm:max-w-4xl' : 'sm:max-w-lg'}
+      size={form.direction === 'INBOUND' ? 'lg' : 'md'}
       footer={createdCode ? (
         <Button onClick={onClose}>OK</Button>
       ) : (<>

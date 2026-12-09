@@ -4,7 +4,7 @@
 // (26 cột không có cột riêng: doanh số, còn lại chưa xuất, số hoá đơn, người duyệt…). Ô trống thì giấu dòng,
 // không in 70 dấu "—".
 import type { ReactNode } from 'react'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { DetailSheet } from '@/components/shared/DetailSheet'
 import { StatusBadge as ToneBadge, type BadgeTone } from '@/components/shared/StatusBadge'
 import { formatDate, formatTimestampDate } from '@/utils/formatters'
 import type { DoSapRow, SoLineRow } from '@/api/hooks'
@@ -69,21 +69,17 @@ export function SapLineDetailSheet({ row, kind, onClose }: { row: SapLine | null
   const shipToName = pick('ship_to_name'), regionName = raw.region != null ? String(raw.region) : null
 
   return (
-    <Sheet open={!!row} onOpenChange={open => !open && onClose()}>
-      <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col">
-        {row && (
-          <>
-            <SheetHeader className="px-4 py-3 border-b bg-slate-50 shrink-0">
-              <div className="flex items-start justify-between gap-2 pr-6">
-                <div className="min-w-0">
-                  <SheetTitle className="text-sm font-mono break-all">{title}</SheetTitle>
-                  <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{String(pick('material_code') ?? '')} {String(pick('material_name') ?? '')}</p>
-                </div>
-                <span className="text-[9px] px-1.5 py-0.5 rounded-full font-semibold shrink-0 bg-sky-100 text-sky-700">{SOURCE_VI[src] ?? (src || '—')}</span>
-              </div>
-            </SheetHeader>
-
-            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+    <DetailSheet
+      open={!!row}
+      onClose={onClose}
+      size="sm"
+      bodyClassName="px-4 py-3 space-y-4"
+      title={<span className="font-mono break-all">{title}</span>}
+      description={row ? <span className="line-clamp-2">{String(pick('material_code') ?? '')} {String(pick('material_name') ?? '')}</span> : undefined}
+      headerRight={row ? <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-sky-100 text-sky-700">{SOURCE_VI[src] ?? (src || '—')}</span> : undefined}
+    >
+      {row && (
+        <>
               {/* 20/10: bản chép nguyên dòng SAP chỉ giữ theo cờ retention_days.sap_raw — quá hạn còn {_v:0, created_by} */}
               {raw._v === 0 && (
                 <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-800">
@@ -194,10 +190,8 @@ export function SapLineDetailSheet({ row, kind, onClose }: { row: SapLine | null
                 S('Nạp bởi', 'uploaded_by'),
                 D('Cập nhật', 'updated_at'),
               ]} />
-            </div>
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
+        </>
+      )}
+    </DetailSheet>
   )
 }

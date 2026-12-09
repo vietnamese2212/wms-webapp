@@ -16,7 +16,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Boxes, ExternalLink } from 'lucide-react'
 import { PalletLedgerDialog } from '@/components/wms/PalletLedgerDialog'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { DetailSheet } from '@/components/shared/DetailSheet'
 import { Button } from '@/components/ui/button'
 import { dateRuleLabel } from '@/components/wms/SetDateRuleSheet'
 import { computeDaysLeft, computePctDate } from '@/utils/shelfLife'
@@ -124,24 +124,38 @@ export function TaskDetailSheet({ row, tab, trip, bands, canOpenTrip, looseLink,
   const moveKey = pallets.length === 1 ? (pallets[0].code ?? null) : (row.from_code ?? null)
 
   return (
-    <Sheet open onOpenChange={v => { if (!v) onClose() }}>
-      {/* 34rem chứ không 30: bảng pallet có tem dài ~26 ký tự + NSX + %Date + SL, ở 30rem thì cột SL
-          chạm mép. Điện thoại vẫn full bề ngang. */}
-      <SheetContent side="right" className="w-full sm:w-[34rem] p-0 flex flex-col gap-0">
-        <SheetHeader className="px-4 pt-4 pb-3 border-b space-y-1 text-left">
-          <SheetTitle className="text-sm font-semibold text-slate-800">
-            {/* Mã ĐỊNH DANH không được cắt cụt trên điện thoại (hiến pháp UI 24/08) */}
-            <span className="font-mono break-all">{where ?? 'chưa có trên bản vẽ'}</span>
-            <span className="text-slate-400"> → </span>
-            <span className="break-all">{dest ?? '—'}</span>
-          </SheetTitle>
-          <p className="text-[11px] text-slate-500">
-            {nf(row.n_pallets)} pallet · {row.material_codes?.filter(Boolean).join(', ') || '—'}
-            {row.kind === 'LOOSE_FEED' && <span className="text-purple-600"> · đưa về vị trí nhặt lẻ</span>}
-          </p>
-        </SheetHeader>
-
-        <div className="flex-1 min-h-0 overflow-auto p-4 space-y-4">
+    <>
+    <DetailSheet
+      open
+      onClose={onClose}
+      size="md"
+      bodyClassName="p-4 space-y-4"
+      title={
+        <>
+          {/* Mã ĐỊNH DANH không được cắt cụt trên điện thoại (hiến pháp UI) */}
+          <span className="font-mono break-all">{where ?? 'chưa có trên bản vẽ'}</span>
+          <span className="text-slate-400"> → </span>
+          <span className="break-all">{dest ?? '—'}</span>
+        </>
+      }
+      description={
+        <>
+          {nf(row.n_pallets)} pallet · {row.material_codes?.filter(Boolean).join(', ') || '—'}
+          {row.kind === 'LOOSE_FEED' && <span className="text-purple-600"> · đưa về vị trí nhặt lẻ</span>}
+        </>
+      }
+      footer={actions.length > 0 ? (
+        <div className="flex w-full gap-2">
+          {actions.map(a => (
+            <Button key={a.key} variant={a.primary ? 'default' : 'outline'} disabled={busy}
+              className={`h-11 sm:h-9 text-xs sm:text-sm ${a.primary ? 'flex-1' : 'px-3'}`}
+              onClick={() => { a.onClick(); onClose() }}>
+              <a.icon className="h-4 w-4 mr-1" /> {a.label}
+            </Button>
+          ))}
+        </div>
+      ) : undefined}
+    >
           <Section title="Chuyến">
             <Row label="Số xe">
               <span className="font-mono font-semibold">{tripName(row)}</span>
@@ -311,21 +325,8 @@ export function TaskDetailSheet({ row, tab, trip, bands, canOpenTrip, looseLink,
               {row.material_name && <p className="text-[11px] text-slate-500 pt-1">{row.material_name}</p>}
             </Section>
           )}
-        </div>
-
-        {actions.length > 0 && (
-          <div className="shrink-0 border-t px-4 py-3 flex gap-2">
-            {actions.map(a => (
-              <Button key={a.key} variant={a.primary ? 'default' : 'outline'} disabled={busy}
-                className={`h-11 text-sm ${a.primary ? 'flex-1' : 'px-3'}`}
-                onClick={() => { a.onClick(); onClose() }}>
-                <a.icon className="h-4 w-4 mr-1" /> {a.label}
-              </Button>
-            ))}
-          </div>
-        )}
-      </SheetContent>
-      {ledger && <PalletLedgerDialog palletCode={ledger} onClose={() => setLedger(null)} />}
-    </Sheet>
+    </DetailSheet>
+    {ledger && <PalletLedgerDialog palletCode={ledger} onClose={() => setLedger(null)} />}
+    </>
   )
 }

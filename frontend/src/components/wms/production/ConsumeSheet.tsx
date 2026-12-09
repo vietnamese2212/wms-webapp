@@ -234,7 +234,7 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
   ) : null
 
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-xl"
+    <FormSheet open={open} onClose={onClose} size="md"
       title={focus ? `Cấp ${focus.material_code} cho mẻ ${batch.batch_code}` : `Cấp nguyên liệu cho mẻ ${batch.batch_code}`}
       description={`Chỉ cấp hàng đang ở kho chế biến ${batch.warehouse?.name ?? ''}, không bị QA giữ; hàng hết hạn cần QA duyệt. Hàng có tem QR phải quét tem.${batch.no_norm ? ' Mẻ không định mức: chỉ mã trong danh sách của mẻ; nhập lượng theo phiếu chế biến.' : ''}`}
       footer={<>

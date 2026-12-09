@@ -76,7 +76,7 @@ function VehicleTypeDialog({ vt, open, onClose }: { vt: TmsVehicleType | null; o
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa loại xe' : 'Thêm loại xe'} widthClass="sm:max-w-lg"
+    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa loại xe' : 'Thêm loại xe'} size="sm"
       footer={<>
         <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending || !code || !name}>
@@ -199,7 +199,7 @@ function SlotBatchDialog({ open, onClose, preset, warehouseId, warehouseName, ve
     <FormSheet
       open={open} onClose={onClose}
       title={preset ? 'Sửa cả cụm khung giờ' : 'Thêm khung giờ'}
-      widthClass="sm:max-w-[85vw]"
+      size="xl"
       footer={<>
         <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending}>
@@ -313,7 +313,7 @@ function SlotRowEditDialog({ st, open, onClose, cargoOptions }: {
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={<>Sửa khung giờ · {DOW_LABEL[st.day_of_week] ?? st.day_of_week}</>} widthClass="sm:max-w-lg"
+    <FormSheet open={open} onClose={onClose} title={<>Sửa khung giờ · {DOW_LABEL[st.day_of_week] ?? st.day_of_week}</>} size="sm"
       footer={<>
         <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending}>
@@ -381,7 +381,7 @@ function TransportCompanyDialog({ co, open, onClose }: { co: TransportCompany | 
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa ĐVVT/NCC' : 'Thêm ĐVVT/NCC'} widthClass="sm:max-w-lg"
+    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa ĐVVT/NCC' : 'Thêm ĐVVT/NCC'} size="sm"
       footer={<>
         <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending || !code || !name}>
@@ -477,7 +477,7 @@ function VehicleDialog({ v, open, onClose, companies, vehicleTypes, lockedNccId 
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa xe' : 'Thêm xe'} widthClass="sm:max-w-lg"
+    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa xe' : 'Thêm xe'} size="sm"
       footer={<>
         <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending || !nccId || !plate || !vtId}>

@@ -136,7 +136,7 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
   )
   const byPart = (part: 'BASE' | 'DICH') => (selfPart === part ? batch : other)
   return (
-    <FormSheet open={open} onClose={onClose} widthClass={twoCols ? 'sm:max-w-2xl' : 'sm:max-w-md'} title={`Bồn của mẻ ${batch.batch_code}`}
+    <FormSheet open={open} onClose={onClose} size={twoCols ? 'md' : 'sm'} title={`Bồn của mẻ ${batch.batch_code}`}
       description="Gắn bồn ngay trên quy trình, đọc từ trên xuống. Chọn đủ bồn trước khi in tem; lúc chuyển bồn chỉ chuyển được tới bồn đã chọn ở đây. Bồn đầu tiên của chặng đầu nuôi mã lô: đổi bồn đó thì mã lô đổi, tem đã in phải in lại. Một chặng chọn được nhiều bồn; bồn chặng sau không giữ chỗ. Mẻ đã đổ vào bồn thì chỉ xem."
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>{canWrite ? 'Huỷ' : 'Đóng'}</Button>

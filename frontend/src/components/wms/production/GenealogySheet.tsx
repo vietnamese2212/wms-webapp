@@ -33,7 +33,7 @@ export function GenealogySheet({ open, onClose, onTraceFg }: { open: boolean; on
   const batches = q.data?.batches ?? []
   const go = (raw: string) => setValue(normalizeQR(raw))
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-4xl" title="Truy xuất sản xuất"
+    <FormSheet open={open} onClose={onClose} size="lg" title="Truy xuất sản xuất"
       description="Tem nguyên liệu ⇄ mẻ chế biến ⇄ bồn ⇄ trang Sổ đóng gói ⇄ tem thành phẩm. Bấm một tem thành phẩm để truy tiếp tới khách / xe."
       footer={<Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>}>
       <div className="space-y-3 text-xs">

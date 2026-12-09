@@ -1062,7 +1062,7 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
   return (
     <FormSheet
       open onClose={onClose}
-      widthClass="sm:w-[96vw] sm:max-w-[1280px]"
+      size="xl"
       title={multi ? <>Sửa {dos.length} DO</> : <>Sửa DO: <span className="font-mono">{dos[0]}</span></>}
       description={isLoading
         ? 'Đang tải các mã của DO…'
@@ -1880,7 +1880,7 @@ function KhvcGroupEditor({ groupCodes, canEdit, canCreate, canDelete, onClose }:
   return (
     <FormSheet
       open onClose={onClose}
-      widthClass="sm:w-[96vw] sm:max-w-[1280px]"
+      size="xl"
       title={multi ? <>Sửa {groups.length} Số xe</> : <>Sửa Số xe: <span className="font-mono">{groups[0]}</span></>}
       description={isLoading
         ? 'Đang tải các DO của xe…'

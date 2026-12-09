@@ -26,13 +26,15 @@ import { qtyLabel, type MatUnits } from '@/utils/qtyUnits'
 import { formatDate } from '@/utils/formatters'
 
 type ManualRow = { key: string; material: MaterialLite; od: string; qty: number }
-const TH = 'px-2 py-1 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap bg-slate-50'
-const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
+const TH = 'px-2 py-1 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap bg-slate-50'
+const TD = 'px-2 py-1 text-[11px] whitespace-nowrap'
 
-export function InboundReturnSheet({ open, onClose, onCreated }: {
-  open: boolean
-  onClose: () => void
-  onCreated: (r: { return_code: string; imports: { id: string; import_code: string }[] }) => void
+export type ReturnCreatedResult = { return_code: string; imports: { id: string; import_code: string }[] }
+
+/** State + nội dung form "Nhập hàng trả về" — nhúng trực tiếp làm tab thứ 4 trong CreateOrderDialog (0 đóng/mở sheet kép). */
+export function useInboundReturnForm({ active, onCreated }: {
+  active: boolean
+  onCreated: (r: ReturnCreatedResult) => void
 }) {
   const { data: warehouses = [] } = useScopedWarehouses(true)
   const gWh = useGlobalScopeStore(s => s.warehouseId)
@@ -56,19 +58,19 @@ export function InboundReturnSheet({ open, onClose, onCreated }: {
   const needRecall = reasons.find(r => r.value === reasonCode)?.meta?.requires_recall === true
 
   useEffect(() => {
-    if (!open) return
+    if (!active) return
     const ids = new Set((warehouses as { id: string }[]).map(w => w.id))
     setWarehouseId(gWh && ids.has(gWh) ? gWh : (warehouses.length === 1 ? (warehouses[0] as { id: string }).id : ''))
     setMode('TRIP'); setTerm(''); setGdoId(null); setQty({}); setShipToName(''); setManualRows([]); setMatTerm('')
     setReasonCode(''); setReason(''); setRecallId(''); setQaHold(false); setErr('')
-  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tripsQ = useReturnTrips(open && mode === 'TRIP' && !gdoId ? warehouseId : '', debTerm.trim())
-  const tripQ = useReturnTrip(open && mode === 'TRIP' ? gdoId : null)
+  const tripsQ = useReturnTrips(active && mode === 'TRIP' && !gdoId ? warehouseId : '', debTerm.trim())
+  const tripQ = useReturnTrip(active && mode === 'TRIP' ? gdoId : null)
   const lines = tripQ.data?.lines ?? []
   const keyOf = (l: ReturnTripLine) => `${l.od_number}||${l.material_id}`
   const roomOf = (l: ReturnTripLine) => Math.max(0, l.shipped_base - l.returned_base)
-  const { data: matHits = [] } = useMaterials({ search: debMat || undefined, limit: 50 }, open && mode === 'MANUAL' && debMat.trim().length > 0)
+  const { data: matHits = [] } = useMaterials({ search: debMat || undefined, limit: 50 }, active && mode === 'MANUAL' && debMat.trim().length > 0)
   const create = useCreateReturn()
 
   const payloadLines = useMemo(() => mode === 'TRIP'
@@ -97,29 +99,21 @@ export function InboundReturnSheet({ open, onClose, onCreated }: {
   const fillAll = () => setQty(Object.fromEntries(lines.map(l => [keyOf(l), roomOf(l)])))
   const totalRows = payloadLines.length
 
-  return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-3xl"
-      title="Nhập hàng trả về"
-      footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose} disabled={create.isPending}>Huỷ</Button>
-        <Button size="sm" className="h-8" onClick={() => void save()} disabled={!canSave || create.isPending}>
-          {create.isPending ? 'Đang lập…' : `Lập phiếu nhập trả${totalRows ? ` (${totalRows} dòng)` : ''}`}
-        </Button>
-      </>}>
-      <div className="space-y-3 text-xs">
-        {/* Cách lập — thanh chọn 2 nửa, cùng khuôn "Nhập SX | Nhập NCC" của form Tạo phiếu nhập */}
-        <div className="flex rounded-lg border overflow-hidden">
-          {([['TRIP', 'Theo chuyến xuất gốc'], ['MANUAL', 'Lập tay']] as const).map(([k, label]) => (
-            <button key={k} type="button" onClick={() => { setMode(k); setErr('') }}
-              className={['flex-1 py-1.5 text-xs font-medium transition-colors',
-                mode === k ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'].join(' ')}>{label}</button>
-          ))}
-        </div>
-        <div>
-          <Label className="text-xs">Kho nhận hàng trả <span className="text-red-500">*</span></Label>
-          <WarehouseSingleSelect warehouses={warehouses as { id: string; code?: string; name: string }[]} value={warehouseId}
-            onChange={v => { setWarehouseId(v); setGdoId(null); setQty({}) }} triggerClassName="h-8 mt-0.5" />
-        </div>
+  const body = (
+    <div className="space-y-3 text-xs">
+      {/* Cách lập — thanh chọn phụ (theo chuyến xuất gốc / lập tay) */}
+      <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 gap-0.5">
+        {([['TRIP', 'Theo chuyến xuất gốc'], ['MANUAL', 'Lập tay']] as const).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => { setMode(k); setErr('') }}
+            className={['flex-1 py-1.5 rounded-md text-xs font-medium transition-colors',
+              mode === k ? 'bg-white text-primary shadow-sm' : 'text-slate-600 hover:text-slate-800'].join(' ')}>{label}</button>
+        ))}
+      </div>
+      <div>
+        <Label className="text-xs">Kho nhận hàng trả <span className="text-red-500">*</span></Label>
+        <WarehouseSingleSelect warehouses={warehouses as { id: string; code?: string; name: string }[]} value={warehouseId}
+          onChange={v => { setWarehouseId(v); setGdoId(null); setQty({}) }} triggerClassName="mt-0.5" />
+      </div>
 
         {mode === 'TRIP' && !gdoId && (
           <div className="space-y-1.5">
@@ -199,12 +193,12 @@ export function InboundReturnSheet({ open, onClose, onCreated }: {
           <div className="space-y-2">
             <div>
               <Label className="text-xs">Khách trả hàng <span className="text-red-500">*</span></Label>
-              <Input value={shipToName} onChange={e => setShipToName(e.target.value)} maxLength={200} placeholder="Tên / mã khách" className="h-8 mt-0.5 text-xs" />
+              <Input value={shipToName} onChange={e => setShipToName(e.target.value)} maxLength={200} placeholder="Tên / mã khách" className="mt-0.5 text-xs" />
             </div>
             <div>
               <Label className="text-xs">Thêm mã hàng</Label>
               <SingleSelect value="" serverSearch onSearchChange={setMatTerm} selectedLabel={undefined} searchPlaceholder="Gõ mã / tên hàng…" placeholder="Chọn mã hàng trả về"
-                triggerClassName="h-8 mt-0.5"
+                triggerClassName="mt-0.5"
                 onChange={v => {
                   const m = (matHits as MaterialLite[]).find(x => x.id === v)
                   if (m && !manualRows.some(r => r.material.id === m.id)) setManualRows(rs => [...rs, { key: `${m.id}-${Date.now()}`, material: m, od: '', qty: 0 }])
@@ -235,20 +229,20 @@ export function InboundReturnSheet({ open, onClose, onCreated }: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
             <Label className="text-xs">Lý do trả <span className="text-red-500">*</span></Label>
-            <SingleSelect value={reasonCode} onChange={setReasonCode} placeholder="Chọn lý do" triggerClassName="h-8 mt-0.5"
+            <SingleSelect value={reasonCode} onChange={setReasonCode} placeholder="Chọn lý do" triggerClassName="mt-0.5"
               options={reasons.map(r => ({ value: r.value, label: r.meta?.label?.trim() || r.value }))} />
           </div>
           <div>
             <Label className="text-xs">Mã đợt thu hồi {needRecall ? <span className="text-red-500">*</span> : <span className="text-slate-400">(nếu có)</span>}</Label>
-            <SingleSelect value={recallId} onChange={setRecallId} placeholder={recalls.length ? 'Chọn mã đợt' : 'Chưa có đợt nào đang mở'} triggerClassName="h-8 mt-0.5"
+            <SingleSelect value={recallId} onChange={setRecallId} placeholder={recalls.length ? 'Chọn mã đợt' : 'Chưa có đợt nào đang mở'} triggerClassName="mt-0.5"
               options={[...(needRecall ? [] : [{ value: '', label: '— Không thuộc đợt nào —' }]), ...recalls.map(r => ({ value: r.id, label: `${r.code}${r.name ? ` · ${r.name}` : ''}` }))]} />
-            {needRecall && !recalls.length && <div className="text-[10px] text-amber-700 mt-0.5">Lý do này bắt chọn đợt — nhờ người có quyền tạo mã đợt ở trang Hàng trả về.</div>}
+            {needRecall && !recalls.length && <div className="text-[11px] text-amber-700 mt-0.5">Lý do này bắt chọn đợt — nhờ người có quyền tạo mã đợt ở trang Hàng trả về.</div>}
           </div>
         </div>
         <div>
           <Label className="text-xs">Ghi chú</Label>
           <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500}
-            placeholder="Tuỳ chọn — vd hàng móp góc, khách hẹn giao lại" className="h-8 text-xs mt-0.5" />
+            placeholder="Tuỳ chọn — vd hàng móp góc, khách hẹn giao lại" className="text-xs mt-0.5" />
         </div>
 
         <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 cursor-pointer">
@@ -261,6 +255,27 @@ export function InboundReturnSheet({ open, onClose, onCreated }: {
 
         {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 whitespace-pre-wrap">{err}</div>}
       </div>
+  )
+
+  return { body, save, canSave, isPending: create.isPending, totalRows }
+}
+
+export function InboundReturnSheet({ open, onClose, onCreated }: {
+  open: boolean
+  onClose: () => void
+  onCreated: (r: ReturnCreatedResult) => void
+}) {
+  const { body, save, canSave, isPending, totalRows } = useInboundReturnForm({ active: open, onCreated })
+  return (
+    <FormSheet open={open} onClose={onClose} size="lg"
+      title="Nhập hàng trả về"
+      footer={<>
+        <Button variant="outline" size="sm" className="h-11 sm:h-9 px-4 text-xs" onClick={onClose} disabled={isPending}>Hủy</Button>
+        <Button size="sm" className="h-11 sm:h-9 px-4 text-xs" onClick={() => void save()} disabled={!canSave || isPending}>
+          {isPending ? 'Đang lập…' : `Lập phiếu nhập trả${totalRows ? ` (${totalRows} dòng)` : ''}`}
+        </Button>
+      </>}>
+      {body}
     </FormSheet>
   )
 }

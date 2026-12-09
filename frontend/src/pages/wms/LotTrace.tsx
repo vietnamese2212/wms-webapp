@@ -14,7 +14,7 @@ import { PackageSearch, Download, ImagePlus, Sparkles, X, Plus, Eye, Factory } f
 import { GenealogySheet } from '@/components/wms/production/GenealogySheet'
 import type { AxiosError } from 'axios'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { DetailSheet } from '@/components/shared/DetailSheet'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { Button } from '@/components/ui/button'
 import { SummaryBand } from '@/components/shared/SummaryBand'
@@ -567,7 +567,7 @@ function InvestigateForm({ open, onClose }: { open: boolean; onClose: () => void
       open={open} onClose={onClose}
       title="Truy xuất theo thùng"
       description="Nhập thông số in phun trên thùng → chọn đúng sổ đóng gói → xem hành trình rồi lưu hồ sơ"
-      widthClass="sm:max-w-4xl"
+      size="lg"
       footer={<>
         <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
         <Button size="sm" className="bg-blue-600 hover:bg-blue-700" disabled={!canSave} onClick={onSave}>
@@ -879,14 +879,13 @@ function RecordSheet({ id, onClose }: { id: string | null; onClose: () => void }
   const r = q.data
   const trace = (r?.trace ?? null) as InvestigateTrace | null
   return (
-    <Sheet open={!!id} onOpenChange={o => { if (!o) onClose() }}>
-      <SheetContent side="right" className="w-full sm:w-[860px] sm:max-w-[860px] p-0 flex flex-col">
-        <SheetHeader className="px-4 py-3 border-b shrink-0">
-          <SheetTitle className="text-sm">
-            Hồ sơ truy xuất {r ? `· máy ${r.machine_code ?? '—'} · chu kỳ ${r.cycle ?? '—'} · ${ts(r.carton_at)}` : ''}
-          </SheetTitle>
-        </SheetHeader>
-        <div className="flex-1 min-h-0 overflow-auto">
+    <DetailSheet
+      open={!!id}
+      onClose={onClose}
+      size="lg"
+      bodyClassName="p-0"
+      title={`Hồ sơ truy xuất ${r ? `· máy ${r.machine_code ?? '—'} · chu kỳ ${r.cycle ?? '—'} · ${ts(r.carton_at)}` : ''}`}
+    >
           {q.isLoading ? (
             <div className="p-4 space-y-2">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-6 w-full" />)}</div>
           ) : q.isError ? (
@@ -931,9 +930,7 @@ function RecordSheet({ id, onClose }: { id: string | null; onClose: () => void }
               <div className="overflow-x-auto"><StockTable rows={trace?.stock ?? []} /></div>
             </div>
           ) : null}
-        </div>
-      </SheetContent>
-    </Sheet>
+    </DetailSheet>
   )
 }
 

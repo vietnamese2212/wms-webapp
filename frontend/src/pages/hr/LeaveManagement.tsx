@@ -340,7 +340,7 @@ export function CreateLeaveDialog({ wh, dept, onClose, fixedEmployeeId }: { wh: 
   }
 
   return (
-    <FormSheet open onClose={onClose} title="Gửi đơn nghỉ phép" widthClass="sm:max-w-lg" footer={
+    <FormSheet open onClose={onClose} title="Gửi đơn nghỉ phép" size="sm" footer={
       <>
         <Button variant="outline" onClick={onClose} className="h-8">Hủy</Button>
         <Button onClick={submit} disabled={create.isPending || selfDup} className="h-8">{create.isPending ? 'Đang gửi…' : 'Gửi đơn'}</Button>

@@ -166,13 +166,13 @@ export function GlobalScopePicker({ variant = 'inline' }: { variant?: 'inline' |
 
       {open && pos && createPortal(
         <>
-          {isPhone && <div className="fixed inset-0 z-[149] bg-slate-900/40" onClick={() => setOpen(false)} />}
+          {isPhone && <div className="fixed inset-0 z-[149] bg-slate-900/45 animate-in fade-in duration-150" onClick={() => setOpen(false)} />}
           <div
             ref={panelRef}
             style={isPhone ? undefined : { position: 'fixed', top: pos.top, left: pos.left, width: 288 }}
             className={isPhone
-              ? 'fixed inset-x-0 bottom-0 z-[150] rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl text-slate-700 max-h-[80dvh] flex flex-col safe-area-inset-bottom'
-              : 'z-[150] rounded-lg border border-slate-200 bg-white shadow-xl text-slate-700'}
+              ? 'fixed inset-x-0 bottom-0 z-[150] rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl text-slate-700 max-h-[80dvh] flex flex-col safe-area-inset-bottom animate-in slide-in-from-bottom-4 duration-200 ease-out'
+              : 'z-[150] rounded-lg border border-slate-200 bg-white shadow-xl text-slate-700 animate-in fade-in zoom-in-95 duration-150 ease-out'}
           >
             {isPhone && <div className="shrink-0 pt-2 pb-1 flex justify-center"><span className="h-1 w-10 rounded-full bg-slate-300" /></div>}
             <div className="flex items-center justify-between px-3 pt-2 pb-1.5 shrink-0">

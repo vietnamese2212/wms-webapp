@@ -237,7 +237,7 @@ export function TankMovesSheet({ open, onClose, tank }: { open: boolean; onClose
   const rows = q.data?.rows ?? []
   const totalPages = Math.max(1, Math.ceil((q.data?.total ?? 0) / (q.data?.pageSize ?? 200)))
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-3xl" title={`Sổ bồn ${tank?.code ?? ''}`}
+    <FormSheet open={open} onClose={onClose} size="lg" title={`Sổ bồn ${tank?.code ?? ''}`}
       description={`Mọi lần nạp · rút cho đóng gói · chuyển · điều chỉnh · xả — mới nhất trước${q.data && q.data.total > rows.length ? ` (${q.data.total} dòng · trang ${page}/${totalPages})` : ''}`}
       footer={<Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>}>
       {q.isError && <ErrBox msg={apiMsg(q.error)} />}

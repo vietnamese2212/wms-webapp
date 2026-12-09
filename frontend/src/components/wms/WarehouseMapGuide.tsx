@@ -45,7 +45,7 @@ function Rows({ rows }: { rows: [ReactNode, ReactNode][] }) {
 
 export function WarehouseMapGuide({ open, onClose, canEdit }: { open: boolean; onClose: () => void; canEdit: boolean }) {
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-xl"
+    <FormSheet open={open} onClose={onClose} size="md"
       title={<span className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-sky-600" />Hướng dẫn Sơ đồ kho</span>}
       description={canEdit
         ? 'Bản vẽ 2D nhìn từ trên xuống. Một ô lưới = một chân pallet. Bạn có quyền vẽ (Sơ đồ kho → Chỉnh sửa) — vẽ trên máy tính, màn rộng.'

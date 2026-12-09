@@ -388,7 +388,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
 
   const kindLabel = isDich ? 'mẻ dịch' : 'mẻ BTP'
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-3xl"
+    <FormSheet open={open} onClose={onClose} size="md"
       title={editing ? `Sửa ${kindLabel} ${batch?.batch_code}` : dichFor ? `Mở mẻ dịch cho mẻ ${dichFor.batch_code}` : noNorm ? 'Lập mẻ chế biến (không định mức)' : 'Mở mẻ chế biến'}
       description={noNorm && !editing ? 'Theo phiếu chế biến giấy: lượng mẻ + danh sách mã nguyên liệu (không số lượng). QA lập mẻ là đã duyệt.' : 'Mã lô tự ghép: chữ nhà máy + chu kỳ + số mẻ + mã bồn đầu (mẻ dịch thêm "-D").'}
       footer={<>

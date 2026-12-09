@@ -424,7 +424,7 @@ export function SetDateRuleSheet(p: {
       onClose={p.onClose}
       // TRỌN BỀ NGANG (user chốt 11/09): bản trước chiếm ~55 % màn mà bảng chỉ 5 cột và bỏ trống
       // gần hết chiều cao — trong khi người khai cần nhìn KHÁCH HÀNG mới quyết được mức.
-      widthClass="sm:max-w-none sm:w-screen"
+      size="xl"
       title={<span className="flex items-center gap-2"><CalendarClock className="h-4 w-4 text-sky-600" />Quy định date lấy hàng</span>}
       description={
         <span className="text-[11px] text-slate-500">

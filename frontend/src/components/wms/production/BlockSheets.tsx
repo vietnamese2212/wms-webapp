@@ -172,7 +172,7 @@ export function CancelBatchSheet({ open, onClose, batchId, batchCode, lines, onD
     } catch (e) { setErr(apiMsg(e)) }
   }
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-2xl" title={`Huỷ mẻ ${batchCode}`}
+    <FormSheet open={open} onClose={onClose} size="md" title={`Huỷ mẻ ${batchCode}`}
       description="Mẻ đã cấp nguyên liệu. Mỗi dòng hoàn về đúng tem / lô đã cấp; phần không dùng lại được (đã đổ vào mẻ, hỏng…) nhập ở cột Chặn."
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>
@@ -232,7 +232,7 @@ export function ShiftAdjustSheet({ open, onClose, reportId, title }: { open: boo
     catch (e) { setErr(apiMsg(e)) }
   }
   return (
-    <FormSheet open={open} onClose={onClose} widthClass="sm:max-w-2xl" title="Điều chỉnh tồn theo số đếm" description={title}
+    <FormSheet open={open} onClose={onClose} size="md" title="Điều chỉnh tồn theo số đếm" description={title}
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>
         <Button size="sm" className="h-8" disabled={adjust.isPending || !plan?.ok || !chosen.length} onClick={() => void go()} data-testid="shift-adjust-confirm">

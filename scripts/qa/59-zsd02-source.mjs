@@ -363,7 +363,14 @@ try {
     const [d4] = await restWrite('OutboundDelivery', 'POST', null, { id: randomUUID(), gdo_id: g4.id, delivery_code: OD4, distributor_name: 'QA59 KHÁCH TEST', ship_to_code: SHIPTO, created_at: ts, updated_at: ts })
     await restWrite('OutboundItem', 'POST', null, { id: randomUUID(), do_id: d4.id, material_id: mat0.id, material_code_raw: mat0.material_code, cartons_ordered: 10 * factor, cartons_scanned: 8 * factor,
       status: 'COMPLETED', od_refs: [{ od_number: OD4, od_item: '10', qty_base: 10 * factor }], created_at: ts, updated_at: ts })
+    const ver4a = await restAll('erp_od_versions', `select=id&od_number=eq.${OD4}`)
     await restWrite('khvc_lines', 'POST', null, { id: randomUUID(), group_code: GC_K, do_no: OD4, export_date: todayVN, warehouse_code: FIX.WH_QR.code, source: 'EXCEL', sync_status: 'ACTIVE', updated_at: ts })
+    const ver4b = await restAll('erp_od_versions', `select=id&od_number=eq.${OD4}`)
+    const flag4 = await restAll('erp_outbound_orders', `select=in_khvc&od_number=eq.${OD4}`)
+    // SAP-04 (10/12): cờ in_khvc do trigger app tự lật, không phải SAP sửa dòng ⇒ KHÔNG được sinh phiên bản mới
+    check('7d0. Dòng ZSD02 vào Kế hoạch xuất (cờ in_khvc lật) KHÔNG ghi thêm phiên bản vào lịch sử DO',
+      flag4.length > 0 && flag4.every(r => r.in_khvc === true) && ver4b.length === ver4a.length,
+      `in_khvc=${flag4.map(r => r.in_khvc).join(',')} versions ${ver4a.length}→${ver4b.length}`)
   }
   const up7d = await upload('/external/do-sap/upload-zsd02', xlsxOf([row4('QA59OD4B', 8), row4('QA59OD4C', 2)]), 'qa59-7d.xlsx', { kind: 'PARTIAL' })
   const od4 = (await restAll('erp_outbound_orders', `select=sync_status&od_number=eq.${OD4}`))[0]

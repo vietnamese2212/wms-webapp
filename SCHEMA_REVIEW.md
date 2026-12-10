@@ -1103,6 +1103,16 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 10/12/2026 — Vị trí kho chỉ liệt kê ô chứa (`20261210f_locations_page_storage_only.sql`)
+- `locations_page` và `locations_summary` thêm điều kiện `l.kind = 'STORAGE'`. Phần còn lại giữ nguyên.
+- Lý do: Cửa xuất / Cửa nhập / Điểm đầu dãy (staging 12 điểm) lẫn vào màn Vị trí kho, cộng vào sức chứa và bị gắn cờ theo bộ lọc.
+- **Production:** áp bất cứ lúc nào, không phụ thuộc code. Không đổi dữ liệu. Hành vi đổi: cửa / điểm đầu dãy chỉ còn thấy ở tab Sơ đồ kho.
+
+## 10/12/2026 — Lịch sử phiên bản ZSD02 bỏ qua cờ `in_khvc` (`20261210e_erp_od_version_skip_in_khvc.sql`)
+- Viết lại `erp_od_version_capture_stmt`: phép so bỏ thêm cột `in_khvc` (cờ app tự giữ khi lập / huỷ Kế hoạch xuất). `old_row` vẫn chép đủ cột.
+- Lý do: mỗi lần lập / huỷ Kế hoạch xuất ghi một phiên bản không đổi gì (staging 778 / 1.042 cặp). Các bản giả đã có KHÔNG xoá; dataArchive dọn theo hạn giữ.
+- **Production:** áp bất cứ lúc nào, không phụ thuộc code. Không đổi dữ liệu.
+
 ## 10/12/2026 — MES: "Rót xong" giữ luật chặng cuối (`20261210d_mes_tank_finish_gates.sql`)
 - Viết lại `mes_tank_finish`: bồn còn lô chưa ở chặng cuối ⇒ `MESERR:NOT_FINAL`; còn trang Sổ đóng gói mở trên bồn ⇒ `MESERR:RUN_OPEN`. Phần còn lại giữ nguyên.
 - Lý do: "Rót xong" lượng 0 bỏ qua cổng của lượt rút ⇒ xả trắng bồn đệm; máy đóng trang trước xả luôn phần máy kia đang rót.

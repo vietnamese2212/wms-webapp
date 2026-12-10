@@ -2355,7 +2355,9 @@ async function tripGuards(req: Request, full: FullPlan, subset: FullTrip[], own:
   // OD đổi tình trạng ở SAP SAU khi lập nháp (25/09 — pool lũy tiến): một chuyến trỏ tới OD không còn (SAP thay / bỏ) hoặc OD bị
   // SAP sửa mà chưa cập nhật ⇒ chặn. 03/10 tối: "SAP đã post" / "SAP đã gắn xe" chỉ là cờ THAM CHIẾU (người đã quyết ở tab Điều khi
   // không đánh dấu Ngoài app) — không chặn ở đây; FE hỏi lại một lần trước khi gửi.
-  const bad = (await odFlags(subOds, [], snapsOf(subset.flatMap(t => t.ods)), slocsOf(await loadWarehouse(full.warehouse_id)))).filter(f => f.kind !== 'IN_PLAN' && f.kind !== 'SHIPPED' && f.kind !== 'SAP_ASSIGNED')
+  // Số xe của CHÍNH các xe đang chốt là "của mình" (rà Gemini SAP-03, 10/12): truyền [] thì OD của xe đã chốt đang Lưu lại bị gắn IN_PLAN
+  // (dòng Kế hoạch xuất của chính nó) rồi `continue` ⇒ không bao giờ xét CHANGED / KIN_SHIPPED — SAP sửa số lượng vẫn lọt qua cổng.
+  const bad = (await odFlags(subOds, uniq(subset.map(t => t.group_code)), snapsOf(subset.flatMap(t => t.ods)), slocsOf(await loadWarehouse(full.warehouse_id)))).filter(f => f.kind !== 'IN_PLAN' && f.kind !== 'SHIPPED' && f.kind !== 'SAP_ASSIGNED')
   if (bad.length) {
     const odOf = new Map(subset.flatMap(t => t.ods.map(o => [o.od_number, t.group_code] as const)))
     return { err: [`${bad.length} OD đổi tình trạng ở SAP từ lúc lập nháp — ${bad.slice(0, 5).map(f => `${f.od_number} (${odOf.get(f.od_number) ?? '?'}): ${f.info}`).join('; ')}${bad.length > 5 ? '…' : ''}. Trên bàn ghép xe: "Cập nhật theo SAP" (OD bị sửa) · "Thay bằng OD mới" (OD bị thay) · gỡ OD đã điều / đã xuất · tab Xem đơn: "Xác nhận đơn bổ sung" (họ hàng đã đi) — rồi xác nhận lại.`, 409, 'OD_CHANGED_IN_SAP'] }

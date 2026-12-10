@@ -601,4 +601,19 @@ if (process.env.QA_TIER === 'full') {
     whHits.length === 0, whHits.length ? whHits.slice(0, 8).join(' · ') : 'sạch')
 }
 
+// ST-15 (rà Gemini 10/12): màn Vị trí kho (locations_page / locations_summary) chỉ gồm ô chứa — Cửa xuất / Cửa nhập / Điểm đầu dãy
+// (Location kind ≠ STORAGE) quản lý ở Sơ đồ kho, không lẫn vào danh sách, ô tổng sức chứa hay gắn cờ theo bộ lọc.
+{
+  const odd = await restAll('Location', 'select=id,warehouse_id,kind&kind=neq.STORAGE')
+  const whs = [...new Set(odd.map(l => l.warehouse_id))]
+  const oddIds = new Set(odd.map(l => l.id))
+  const leaked = []
+  for (const wh of whs) {
+    const p = await restRpc('locations_page', { p_offset: 0, p_limit: 100000, p_wh_ids: [wh], p_incl_inactive: true })
+    for (const id of p?.ids ?? []) if (oddIds.has(id)) leaked.push(id)
+  }
+  check('Danh sách Vị trí kho chỉ gồm ô chứa (không lẫn Cửa / Điểm đầu dãy)', leaked.length === 0,
+    leaked.length ? `${leaked.length} vị trí kind ≠ STORAGE lọt vào locations_page` : `soi ${odd.length} cửa / điểm ở ${whs.length} kho`)
+}
+
 finish('INVARIANT', { retryOnFail: true })

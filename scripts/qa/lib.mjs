@@ -501,7 +501,16 @@ export async function storagePutSigned(bucket, path, token, buf) {
   })
   return { s: r.status, t: await r.text() }
 }
+// Hỏi qua API liệt kê (POST, không qua bộ đệm CDN). GET /object/<path> bị Cloudflare giữ bản đệm từ lượt tải của backend
+// ⇒ file đã xoá vẫn trả 200 khi máy chạy kiểm cùng điểm biên với backend (backend chạy tại máy, 10/12).
 export async function storageExists(bucket, path) {
-  const r = await fetch(`${ENV.SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, { headers: { apikey: ENV.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${ENV.SUPABASE_SERVICE_ROLE_KEY}` } })
-  return r.status === 200
+  if (!bucket || !path) return false
+  const i = path.lastIndexOf('/')
+  const r = await fetch(`${ENV.SUPABASE_URL}/storage/v1/object/list/${bucket}`, {
+    method: 'POST',
+    headers: { apikey: ENV.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${ENV.SUPABASE_SERVICE_ROLE_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefix: path.slice(0, i), search: path.slice(i + 1), limit: 10 }),
+  })
+  const j = await r.json().catch(() => [])
+  return Array.isArray(j) && j.some(o => o?.name === path.slice(i + 1))
 }

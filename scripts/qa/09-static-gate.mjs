@@ -509,6 +509,18 @@ const RULES = [
       (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && (/function scopeWhIds\(/.test(line) || /warehouse_scope === 'NATIONAL' \? null/.test(line)), s),
   },
   {
+    key: 'limit_1000_silent_cap',
+    label: '`.limit(1000)` trong backend — đúng bằng trần PostgREST ⇒ tập lớn hơn bị cắt ngầm, code tưởng đã đủ (rà Gemini ST-19: thu khung sơ đồ kho bỏ sót vị trí tràn khung). Cần đủ tập thì fetchAllRowsParallel / RPC; chỉ cần mẫu thì đặt trần nhỏ có chủ đích',
+    count: (s) => countMatches(['backend/src'], ['.ts'],
+      (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /\.limit\(1000\)/.test(line), s),
+  },
+  {
+    key: 'odflags_without_own_trips',
+    label: 'gọi odFlags(…, [] , …) — bỏ trống Số xe của mình ⇒ OD của chính xe bị coi là "đã ở Kế hoạch xuất" và bỏ qua cờ SAP sửa (rà Gemini SAP-03)',
+    count: (s) => countMatches(['backend/src/controllers/tms'], ['.ts'],
+      (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /odFlags\([^,()]+,\s*\[\]/.test(line), s),
+  },
+  {
     key: 'settings_area_interleaved',
     label: 'form cấu hình có nhóm cùng KHU VỰC (XUẤT/NHẬP) không đứng liền nhau hoặc NHẬP đứng trước XUẤT — nhóm mới nối vào cuối làm rối khu vực',
     count: countSettingsAreaInterleaved,

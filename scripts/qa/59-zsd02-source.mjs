@@ -363,7 +363,7 @@ try {
     const [d4] = await restWrite('OutboundDelivery', 'POST', null, { id: randomUUID(), gdo_id: g4.id, delivery_code: OD4, distributor_name: 'QA59 KHÁCH TEST', ship_to_code: SHIPTO, created_at: ts, updated_at: ts })
     await restWrite('OutboundItem', 'POST', null, { id: randomUUID(), do_id: d4.id, material_id: mat0.id, material_code_raw: mat0.material_code, cartons_ordered: 10 * factor, cartons_scanned: 8 * factor,
       status: 'COMPLETED', od_refs: [{ od_number: OD4, od_item: '10', qty_base: 10 * factor }], created_at: ts, updated_at: ts })
-    await restWrite('khvc_lines', 'POST', null, { id: randomUUID(), group_code: GC_K, do_no: OD4, gdo_id: g4.id, export_date: todayVN, warehouse_code: FIX.WH_QR.code, source: 'EXCEL', sync_status: 'ACTIVE', updated_at: ts })
+    await restWrite('khvc_lines', 'POST', null, { id: randomUUID(), group_code: GC_K, do_no: OD4, export_date: todayVN, warehouse_code: FIX.WH_QR.code, source: 'EXCEL', sync_status: 'ACTIVE', updated_at: ts })
   }
   const up7d = await upload('/external/do-sap/upload-zsd02', xlsxOf([row4('QA59OD4B', 8), row4('QA59OD4C', 2)]), 'qa59-7d.xlsx', { kind: 'PARTIAL' })
   const od4 = (await restAll('erp_outbound_orders', `select=sync_status&od_number=eq.${OD4}`))[0]
@@ -455,7 +455,7 @@ try {
     const [d6] = await restWrite('OutboundDelivery', 'POST', null, { id: randomUUID(), gdo_id: g6.id, delivery_code: OD6, distributor_name: 'QA59 KHÁCH TEST', ship_to_code: SHIPTO, created_at: ts, updated_at: ts })
     const [i6] = await restWrite('OutboundItem', 'POST', null, { id: randomUUID(), do_id: d6.id, material_id: mat0.id, material_code_raw: mat0.material_code, cartons_ordered: 10 * factor, cartons_scanned: 8 * factor,
       status: 'IN_PROGRESS', od_refs: [{ od_number: OD6, od_item: '10', qty_base: 10 * factor }], created_at: ts, updated_at: ts })
-    await restWrite('khvc_lines', 'POST', null, { id: randomUUID(), group_code: GC_R, do_no: OD6, npp: 'QA59 KHÁCH TEST', gdo_id: g6.id, export_date: todayVN, warehouse_code: WH61_CODE, source: 'EXCEL', sync_status: 'ACTIVE', updated_at: ts })
+    await restWrite('khvc_lines', 'POST', null, { id: randomUUID(), group_code: GC_R, do_no: OD6, npp: 'QA59 KHÁCH TEST', export_date: todayVN, warehouse_code: WH61_CODE, source: 'EXCEL', sync_status: 'ACTIVE', updated_at: ts })
     const up7i = await upload('/external/do-sap/upload-zsd02', xlsxOf([row6('QA59OD6B', 8), row6('QA59OD6C', 2)]), 'qa59-7i.xlsx', { kind: 'PARTIAL' })
     const lin6 = await restAll('od_lineage', `select=new_od,kind&old_od=eq.${OD6}&order=new_od`)
     const ren = (ods) => api('/tms/dispatch/khvc/renumber', 'POST', { warehouse_id: QA61WH, od_number: OD6, group_code: GC_R, new_ods: ods })

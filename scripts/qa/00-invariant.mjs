@@ -534,13 +534,14 @@ if (process.env.QA_TIER === 'full') {
 // ── 03/10 tối — RÀO "MỘT ĐƠN MỘT NGÀY XUẤT" (user: "double 2 lần cho kế hoạch đi hàng các ngày khác nhau ⇒ hậu quả nghiêm trọng").
 // Trigger DB chặn ba cửa ghi khvc_lines; bất biến này là lớp đo lại (kể cả cửa thứ tư: chuyến Xuất kho tạo tay không có khvc).
 {
-  const kl = await restAll('khvc_lines', 'select=do_no,export_date,group_code,sync_status,gdo_id')
+  // 10/12: chuyến của dòng Kế hoạch xuất tra theo SỐ XE (group_code, UNIQUE) — khvc_lines.gdo_id không cửa nào ghi (rà Gemini SAP-01)
+  const kl = await restAll('khvc_lines', 'select=do_no,export_date,group_code,sync_status')
   const act = kl.filter(k => k.sync_status !== 'OBSOLETE' && k.do_no && k.export_date)
-  const gids = [...new Set(act.map(k => k.gdo_id).filter(Boolean))]
+  const gcs = [...new Set(act.map(k => k.group_code).filter(Boolean))]
   const cancelled = new Set()
-  for (const c of chunk(gids)) for (const g of await restAll('GroupDeliveryOrder', `select=id,status&id=in.(${c.join(',')})&status=eq.CANCELLED`)) cancelled.add(g.id)
+  for (const c of chunk(gcs)) for (const g of await restAll('GroupDeliveryOrder', `select=group_code,status&group_code=in.(${c.map(x => '"' + x + '"').join(',')})&status=eq.CANCELLED`)) cancelled.add(g.group_code)
   const byDo = new Map()
-  for (const k of act) { if (k.gdo_id && cancelled.has(k.gdo_id)) continue; const s = byDo.get(k.do_no) ?? new Set(); s.add(k.export_date); byDo.set(k.do_no, s) }
+  for (const k of act) { if (k.group_code && cancelled.has(k.group_code)) continue; const s = byDo.get(k.do_no) ?? new Set(); s.add(k.export_date); byDo.set(k.do_no, s) }
   const dup = [...byDo].filter(([, s]) => s.size > 1)
   check('Không DO nào nằm ở HAI ngày xuất còn hiệu lực trong Kế hoạch xuất (rào trg_khvc_one_export_day)', dup.length === 0,
     dup.length ? `${dup.length} DO, vd ${dup[0][0]}: ${[...dup[0][1]].join(' | ')}` : `soi ${byDo.size} DO`)

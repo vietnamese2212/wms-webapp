@@ -23,8 +23,26 @@ export async function fetchAllByIdChunks(
   if (!ids.length) return []
   const chunks: string[][] = []
   for (let i = 0; i < ids.length; i += chunkSize) chunks.push(ids.slice(i, i + chunkSize))
-  const results = await Promise.all(chunks.map(c => fetchAllRowsParallel(() => makeQuery(c))))
+  const results = await mapLimit(chunks, ID_CHUNK_CONCURRENCY, c => fetchAllRowsParallel(() => makeQuery(c)))
   return results.flat()
+}
+
+/**
+ * Số lô chạy CÙNG LÚC của `fetchAllByIdChunks` (10/12). Bản cũ bắn MỌI lô một lượt: 6.000 id = 20 request
+ * đồng thời trong khi PostgREST chỉ có ~10 khe nội bộ cho CẢ APP ⇒ một người mở màn lớn là người khác xếp hàng
+ * (dưới tải còn chạm statement_timeout 8s). Giới hạn 4: tập ≤ 1.200 id (phổ biến) vẫn chạy một lượt như cũ.
+ */
+export const ID_CHUNK_CONCURRENCY = 4
+
+/** Chạy `fn` trên từng phần tử, tối đa `limit` cái cùng lúc; kết quả giữ đúng thứ tự đầu vào. */
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) { const i = next++; out[i] = await fn(items[i], i) }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker))
+  return out
 }
 
 /**

@@ -76,10 +76,11 @@ export function requireAnyPerm(...checks: [string, string][]) {
  * Lý do: hàng trăm cửa đọc viết `scope.length > 0 ? lọc : không lọc` ⇒ danh sách trống bị hiểu là TOÀN QUỐC (gỡ hết kho của một
  * người là người đó thấy cả nước). Vá ở MỘT chỗ, tầng xác thực: danh sách trống ⇒ một id không khớp kho nào ⇒ mọi cửa lọc ra rỗng
  * và mọi cửa ghi `includes(wh)` trả 403. Superadmin / NATIONAL không đổi.
+ * Tài khoản ĐVVT (`ncc_id`) cũng không đổi: dữ liệu của họ cắt theo CÔNG TY, phần lớn không được giao kho nào.
  */
 export const NO_WAREHOUSE_ID = '00000000-0000-0000-0000-000000000000'
 export function failClosedScope(u: JwtPayload): JwtPayload {
-  if (u.is_superadmin === true || u.warehouse_scope === 'NATIONAL') return u
+  if (u.is_superadmin === true || u.warehouse_scope === 'NATIONAL' || u.ncc_id) return u
   if (Array.isArray(u.warehouse_ids) && u.warehouse_ids.length > 0) return u
   return { ...u, warehouse_ids: [NO_WAREHOUSE_ID] }
 }

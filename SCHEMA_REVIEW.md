@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 10/12/2026 — Xoá ĐVVT/NCC trong một giao dịch (`20261210c_transport_company_delete_atomic.sql`)
+- Hàm mới `transport_company_delete(p_id uuid) → text` (OK | NOT_FOUND): xoá tài khoản tài xế + xe + công ty trong một giao dịch; còn khoá ngoại ⇒ 23503, hoàn lại cả hàm. Chỉ `service_role` được gọi.
+- Lý do: bản cũ xoá ba bước qua PostgREST, danh sách đếm tham chiếu thiếu bảng Cước / Điều vận ⇒ mất đội xe khi bước cuối vấp khoá ngoại.
+- **Production:** áp trước khi deploy code (code mới gọi hàm này). Không đổi dữ liệu.
+
 ## 10/12/2026 — "DO đã xuất trong app" nối Kế hoạch xuất với chuyến theo Số xe (`20261210b_khvc_shipped_by_group_code.sql`)
 - Viết lại 4 hàm: `ods_shipped_in_app`, `zsd02_cover_gone`, `zsd02_coverage`, trigger `khvc_one_export_day`. Chỉ đổi điều kiện nối `g.id = k.gdo_id` → `g.group_code = k.group_code` (`GroupDeliveryOrder.group_code` UNIQUE).
 - Lý do: không cửa nào trong app ghi `khvc_lines.gdo_id` (staging 0/168 dòng) ⇒ cả 4 hàm luôn thấy "chưa xuất" ⇒ nạp ZSD02 xoá mềm / phủ cả DO đã xuất xong; rào "một DO một ngày xuất" không bỏ qua chuyến đã huỷ. Staging sau khi áp: `ods_shipped_in_app` trả 61 DO, khớp số DO thuộc chuyến hoàn thành.

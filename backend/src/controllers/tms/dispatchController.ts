@@ -23,6 +23,7 @@ import { db } from '../../lib/supabase'
 import { haversineKm, geoProviderStatus, GeoNotConfigured } from '../../services/geo'
 import { distancesFor, unmeasured, measurePairs, whKey, custKey } from '../../services/geoDistance'
 import { ok, fail, raisedUserError, recordServerError, type PgLikeError } from '../../utils/response'
+import { tmsScopeWhIds } from '../../utils/tmsScope'
 import { categoryAllowed } from '../../utils/categoryScope'
 import { fetchAllByIdChunks, fetchAllRowsParallel, isQueryTimeout } from '../../utils/pagination'
 import { utcMs, vnDayOf } from '../../utils/dates'
@@ -96,9 +97,7 @@ const failAny = (res: Response, e: unknown) => {
 }
 
 // ── Phạm vi kho ────────────────────────────────────────────────────────────────────────────────────────
-function scopeWhIds(req: Request): string[] | null {
-  return req.user?.is_superadmin === true || req.user?.warehouse_scope === 'NATIONAL' ? null : (req.user?.warehouse_ids ?? [])
-}
+const scopeWhIds = (req: Request) => tmsScopeWhIds(req)
 function whAllowed(req: Request, whId: string): boolean {
   const s = scopeWhIds(req)
   return s === null || s.includes(whId)

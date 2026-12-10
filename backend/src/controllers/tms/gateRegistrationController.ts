@@ -7,6 +7,7 @@ import { fetchUpTo, LIST_TOO_LARGE_MSG, rowCapForBytes, fetchAllByIdChunks, isQu
 import { parseListParam } from '../../utils/httpQuery'
 import { normalizePlate } from '../../utils/plate'
 import { maskServerMessage } from '../../utils/response'
+import { tmsScopeWhIds, tmsWhAllowed } from '../../utils/tmsScope'
 import { logOutboundEvents } from '../../services/outboundEvents'
 
 // 5xx đi qua maskServerMessage như 7 controller có `fail` riêng khác: che message 500 (không lộ tên bảng/cột),
@@ -16,9 +17,7 @@ function apiErr(res: Response, code: string, message: string, status = 400) {
 }
 
 // Phạm vi kho của user: null = NATIONAL (toàn bộ); mảng = chỉ các kho được gán
-function scopeWhIds(req: Request): string[] | null {
-  return req.user?.warehouse_scope === 'NATIONAL' ? null : (req.user?.warehouse_ids ?? [])
-}
+const scopeWhIds = (req: Request) => tmsScopeWhIds(req)
 // Gác theo id: bản ghi phải thuộc kho trong phạm vi user (NATIONAL bỏ qua). Trả false + đã gửi 403 nếu chặn.
 async function guardGateScope(req: Request, res: Response, id: string): Promise<boolean> {
   // Nạp bản ghi cho MỌI vai (kể cả admin) để id không tồn tại 404 ngay tại cửa — trước đây admin
@@ -225,6 +224,8 @@ export async function suggestBooking(req: Request, res: Response) {
   if (!date || !license_plate || !warehouse_id) {
     return res.json({ success: true, data: [] })
   }
+  // Phạm vi kho như cửa ghi (rà Gemini TMS-04): gợi ý đọc lượt cổng + đặt lịch của kho đó
+  if (!tmsWhAllowed(req, warehouse_id, { carrierAllWarehouses: true })) return res.json({ success: true, data: [] })
 
   // 1. Đếm gate_reg cùng filter để xác định vị trí (sort theo registered_at)
   let gateQ = supabase

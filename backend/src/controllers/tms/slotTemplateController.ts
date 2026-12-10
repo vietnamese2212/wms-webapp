@@ -2,13 +2,12 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
+import { tmsScopeWhIds } from '../../utils/tmsScope'
 import { scopeCategoriesOf, splitCategories } from '../../utils/categoryScope'
 import { fetchAllRowsParallel } from '../../utils/pagination'
 
 // Scope Kho: NATIONAL → null (toàn quyền); ASSIGNED → danh sách kho được gán.
-function scopeWhIds(req: Request): string[] | null {
-  return req.user?.warehouse_scope === 'NATIONAL' ? null : (req.user?.warehouse_ids ?? [])
-}
+const scopeWhIds = (req: Request) => tmsScopeWhIds(req)
 // Gác write theo kho — false = đã gửi 403.
 function guardWh(req: Request, res: Response, whId: string | null | undefined): boolean {
   const scope = scopeWhIds(req)

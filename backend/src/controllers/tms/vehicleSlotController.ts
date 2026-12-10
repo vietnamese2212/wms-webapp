@@ -96,6 +96,22 @@ async function relinkGatesByPlate(plate: string, orderId: string) {
   }
 }
 
+const VSLOT_OCCUPYING = new Set(['BOOKED', 'ARRIVED', 'DONE'])
+/** Đổi trạng thái from → to làm dòng xe BẮT ĐẦU chiếm một chỗ của khung (cùng tập RPC book_vehicle_slot đếm). */
+export function vslotStartsOccupying(from: string | null | undefined, to: string | null | undefined): boolean {
+  return !VSLOT_OCCUPYING.has(String(from ?? '')) && VSLOT_OCCUPYING.has(String(to ?? ''))
+}
+type SlotKey = { warehouse_id?: string | null; date?: string | null }
+/** Khung giờ phải cùng kho, cùng ngày với lệnh (đúng tập picker SlotPicker liệt kê). Trả câu báo lỗi hoặc null. */
+export function slotOrderMismatch(slot: SlotKey | null, order: SlotKey | null): string | null {
+  if (!slot || !order) return null
+  if (slot.warehouse_id && order.warehouse_id && slot.warehouse_id !== order.warehouse_id)
+    return 'Khung giờ thuộc kho khác với kho của lệnh — chỉ đặt được khung giờ của chính kho đó.'
+  const sd = String(slot.date ?? '').slice(0, 10), od = String(order.date ?? '').slice(0, 10)
+  if (sd && od && sd !== od) return `Khung giờ ngày ${sd} khác ngày của lệnh (${od}) — đổi ngày lệnh trước rồi đặt lịch.`
+  return null
+}
+
 // POST /api/tms/orders/:orderId/vehicle-slots  — thêm xe cho đơn (split delivery)
 export async function addVehicleSlot(req: Request, res: Response) {
   try {
@@ -167,7 +183,7 @@ export async function updateVehicleSlot(req: Request, res: Response) {
       if (newSlotId) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data: newSlot } = await supabase.from('DeliverySlot')
-          .select('date, time_from, cargo_type').eq('id', newSlotId).single()
+          .select('date, time_from, cargo_type, warehouse_id').eq('id', newSlotId).single()
         if (!newSlot) return fail(res, 'Slot không tồn tại', 404)
         // ── GÁC CỬA ĐẶT LỊCH (user chốt 03/08 "làm khóa cứng") ──
         // 1 xe chở lẫn nhiều loại nhưng chỉ đậu MỘT cửa, cửa đó KHAI ở Kế hoạch xuất
@@ -176,7 +192,11 @@ export async function updateVehicleSlot(req: Request, res: Response) {
         // (dữ liệu nạp trước khi có cột này) → không gác, giữ hành vi cũ.
         {
           const { data: ord } = await supabase.from('TmsOrder')
-            .select('booking_category, plan_dropped, order_code').eq('id', existing.order_id as string).maybeSingle()
+            .select('booking_category, plan_dropped, order_code, warehouse_id, date').eq('id', existing.order_id as string).maybeSingle()
+          // KHUNG GIỜ PHẢI CÙNG KHO + CÙNG NGÀY với lệnh (rà Gemini TMS-03): picker chỉ liệt kê khung của
+          // order.warehouse_id + order.date, nhưng API nhận slot_id bất kỳ ⇒ xe kho A chiếm chỗ kho B.
+          const mismatch = slotOrderMismatch(newSlot as SlotKey, ord as SlotKey | null)
+          if (mismatch) return fail(res, 422, 'SLOT_ORDER_MISMATCH', mismatch)
           // ── LỆNH ĐÃ NGỪNG HIỆU LỰC thì KHÔNG được chiếm chỗ (probe 04/08 P1) ──
           // Kế hoạch bỏ Số xe ⇒ lệnh plan_dropped + hệ thống TỰ NHẢ khung giờ cho xe khác. Nhưng
           // không có gì cấm đặt LẠI: nút đồng hồ vẫn hiện trên lưới (canBookSlot không soi cờ này)
@@ -211,6 +231,10 @@ export async function updateVehicleSlot(req: Request, res: Response) {
       booking_category?: string | null; plan_dropped?: boolean | null; warehouse_id?: string | null; date?: string | null
     }
     const consolidationIds = Array.isArray(consolidation_order_ids) ? consolidation_order_ids as string[] : []
+    // Xe chạy chung = MỘT xe vật lý, chỉ tính một chỗ nhờ CÙNG BIỂN SỐ. Không biển thì mỗi dòng phụ
+    // ghi thẳng BOOKED tính thêm một chỗ ngoài RPC ⇒ vượt sức chứa, recount nổ CHECK (rà Gemini TMS-02a).
+    if (consolidationIds.length > 0 && !newPlate)
+      return fail(res, 422, 'CONSOLIDATION_NEEDS_PLATE', 'Gom xe chạy chung cần biển số xe — nhập biển số trước khi gom.')
     if (consolidationIds.length > 0) {
       const { data: po } = await supabase.from('TmsOrder')
         .select('direction, warehouse_type, booking_category, warehouse_id, date').eq('id', existing.order_id).single()
@@ -254,8 +278,11 @@ export async function updateVehicleSlot(req: Request, res: Response) {
         + ' — xe chạy chung chỉ đậu MỘT cửa. Sửa "Loại kho booking" ở tab Kế hoạch xuất nếu khai nhầm.')
     }
 
-    // Kế toán NGUYÊN TỬ qua RPC khi đổi slot HOẶC đổi biển số
-    if (isChangingSlot || isChangingPlate) {
+    // Kế toán NGUYÊN TỬ qua RPC khi đổi slot, đổi biển số, HOẶC chỉ đổi trạng thái mà dòng bắt đầu CHIẾM CHỖ
+    // (PENDING → BOOKED trên khung đã gán): ghi thẳng bỏ qua phép đếm sức chứa (rà Gemini TMS-02b).
+    const statusTakesSeat = !!newSlotId && status !== undefined && vslotStartsOccupying(existing.status as string, status)
+    const statusFreesSeat = !!newSlotId && status !== undefined && vslotStartsOccupying(status, existing.status as string)
+    if (isChangingSlot || isChangingPlate || statusTakesSeat) {
       const finalStatus = status !== undefined
         ? status
         : isChangingSlot
@@ -320,7 +347,7 @@ export async function updateVehicleSlot(req: Request, res: Response) {
     if (driver_phone         !== undefined) updates.driver_phone         = driver_phone || null
     if (gate_registration_id !== undefined) updates.gate_registration_id = gate_registration_id || null
     // status chỉ set qua plain update khi RPC KHÔNG được gọi (không đổi slot/biển)
-    if (status !== undefined && !(isChangingSlot || isChangingPlate)) updates.status = status
+    if (status !== undefined && !(isChangingSlot || isChangingPlate || statusTakesSeat)) updates.status = status
 
     // Consolidation: tạo group mới (lần đầu) hoặc thêm đơn vào group hiện có (BOOKED).
     // MỌI phép KIỂM của nhánh này đã chạy TRƯỚC RPC (xem khối "GÁC GOM ĐƠN CHẠY CHUNG" ở trên) —
@@ -347,6 +374,8 @@ export async function updateVehicleSlot(req: Request, res: Response) {
       .select('*, slot:DeliverySlot!slot_id(id, date, time_from, time_to, direction, cargo_type, max_vehicles, booked_count)')
       .single()
     if (error) return fail(res, error)
+    // Dòng thôi chiếm chỗ qua ghi thẳng ⇒ đếm lại khung để booked_count không giữ chỗ ma
+    if (statusFreesSeat && !(isChangingSlot || isChangingPlate)) await supabase.rpc('recount_slot', { p_slot_id: newSlotId as string })
 
     // Áp cùng slot+plate cho xe chính của các đơn chạy chung (cùng biển → recount không tăng số chỗ)
     if (newGroupId && orderIds.length > 0) {

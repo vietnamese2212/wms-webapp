@@ -1,6 +1,6 @@
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
-import { supabase } from '../../lib/supabase'
+import { supabase, db } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { fetchAllRowsParallel } from '../../utils/pagination'
 import { parseListParam } from '../../utils/httpQuery'
@@ -162,12 +162,18 @@ export async function deleteTransportCompany(req: Request, res: Response) {
     if (curErr) return fail(res, curErr)
     if (!cur) return fail(res, 'Không tìm thấy ĐVVT/NCC — có thể đã bị xoá trước đó', 404)
 
-    const [orders, planLines, entries, imports, staff] = await Promise.all([
+    const [orders, planLines, entries, imports, staff, tariffs, surcharges, allocs, shares, trips] = await Promise.all([
       supabase.from('TmsOrder').select('id', { count: 'exact', head: true }).eq('ncc_id', id),
       supabase.from('inbound_plan_lines').select('id', { count: 'exact', head: true }).eq('ncc_id', id),
       supabase.from('InventoryEntry').select('id', { count: 'exact', head: true }).eq('ncc_id', id),
       supabase.from('ProductionImport').select('id', { count: 'exact', head: true }).eq('ncc_id', id),
       supabase.from('Employee').select('id', { count: 'exact', head: true }).eq('ncc_id', id).eq('is_driver', false),
+      // 10/12 (rà Gemini TMS-05): các bảng Cước / Điều vận thêm sau 06/09 — thiếu chúng thì bước xoá cuối vấp khoá ngoại
+      db.from('freight_tariff').select('id', { count: 'exact', head: true }).eq('transport_company_id', id),
+      db.from('freight_surcharge').select('id', { count: 'exact', head: true }).eq('transport_company_id', id),
+      db.from('carrier_allocation').select('id', { count: 'exact', head: true }).eq('transport_company_id', id),
+      db.from('carrier_share_target').select('id', { count: 'exact', head: true }).eq('transport_company_id', id),
+      db.from('dispatch_trip').select('id', { count: 'exact', head: true }).eq('transport_company_id', id),
     ])
     const used: string[] = []
     if (orders.count) used.push(`${orders.count} lệnh vận chuyển`)
@@ -175,38 +181,21 @@ export async function deleteTransportCompany(req: Request, res: Response) {
     if (entries.count) used.push(`${entries.count} pallet tồn kho`)
     if (imports.count) used.push(`${imports.count} phiếu nhập`)
     if (staff.count) used.push(`${staff.count} nhân sự`)
+    if (tariffs.count) used.push(`${tariffs.count} dòng bảng cước`)
+    if (surcharges.count) used.push(`${surcharges.count} phụ phí`)
+    if (allocs.count) used.push(`${allocs.count} dòng phân tuyến`)
+    if (shares.count) used.push(`${shares.count} dòng tỷ trọng`)
+    if (trips.count) used.push(`${trips.count} chuyến điều vận`)
     if (used.length) {
       return fail(res, `Không thể xóa: ĐVVT/NCC này đang được dùng bởi ${used.join(', ')}. `
         + 'Hãy gỡ liên kết trước, hoặc đặt Tạm dừng để ẩn khỏi danh sách chọn.', 409)
     }
 
-    // Lấy tất cả xe của ĐVVT — phân trang (đội xe >1000 → xóa sót driver)
-    const vehicles = await fetchAllRowsParallel(() =>
-      supabase.from('Vehicle').select('license_plate').eq('ncc_id', id).order('id'))
-
-    if (vehicles?.length) {
-      const plates = (vehicles as { license_plate: string }[]).map(v => v.license_plate)
-      // Hard-delete tất cả driver employee của các xe này — chunk 300 tránh URL dài
-      for (let i = 0; i < plates.length; i += 300) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await supabase.from('Employee')
-          .delete()
-          .in('employee_code', plates.slice(i, i + 300))
-          .eq('ncc_id', id)
-          .eq('is_driver', true)
-      }
-      // Hard-delete tất cả xe của ĐVVT
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await supabase.from('Vehicle').delete().eq('ncc_id', id)
-    }
-
-    // Hard-delete ĐVVT (Postgres sẽ trả lỗi FK nếu còn record tham chiếu)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: gone, error } = await supabase.from('TransportCompany').delete().eq('id', id).select('id')
+    // Xoá tài xế + xe + công ty trong MỘT giao dịch (RPC transport_company_delete): còn khoá ngoại nào sót khỏi
+    // danh sách đếm ở trên thì cả hàm hoàn lại — đội xe và tài khoản tài xế không mất (rà Gemini TMS-05).
+    const { data: rpcRes, error } = await db.rpc('transport_company_delete', { p_id: id })
     if (error) return fail(res, error)
-    // DELETE trên id không tồn tại là "thành công rỗng" — không kiểm thì app báo đã xoá một ĐVVT
-    // chưa từng có, còn ĐVVT thật thì vẫn nằm nguyên trong danh sách.
-    if (!gone?.length) return fail(res, 'Không tìm thấy ĐVVT/NCC — có thể đã bị xoá trước đó', 404)
+    if (rpcRes === 'NOT_FOUND') return fail(res, 'Không tìm thấy ĐVVT/NCC — có thể đã bị xoá trước đó', 404)
     return ok(res, { deleted: true })
   } catch (e) { return fail(res, String(e)) }
 }

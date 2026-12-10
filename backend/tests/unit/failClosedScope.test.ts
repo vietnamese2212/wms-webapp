@@ -21,5 +21,6 @@ describe('failClosedScope', () => {
     expect(failClosedScope(u({ warehouse_ids: ['a'] })).warehouse_ids).toEqual(['a'])
     expect(failClosedScope(u({ warehouse_scope: 'NATIONAL' })).warehouse_ids).toEqual([])
     expect(failClosedScope(u({ is_superadmin: true })).warehouse_ids).toEqual([])
+    expect(failClosedScope(u({ ncc_id: 'dvvt1' })).warehouse_ids).toEqual([])   // ĐVVT cắt theo công ty
   })
 })

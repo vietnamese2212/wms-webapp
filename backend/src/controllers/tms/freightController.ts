@@ -13,6 +13,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { db } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
+import { tmsScopeWhIds } from '../../utils/tmsScope'
 import { isQueryTimeout, QUERY_TIMEOUT_MSG, fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 import { isPreflight, buildPreflight, type PreflightExtra } from '../../utils/uploadPreflight'
 import { parseSheetByHeader, readWorkbookSafe, expandMergedCells, BAD_EXCEL_MSG, normHeader, type FieldDef } from '../../utils/excelHeader'
@@ -38,9 +39,7 @@ const todayVN = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/H
 const CHUNK = 500
 
 // ── Phạm vi kho ────────────────────────────────────────────────────────────────────────────────────────
-function scopeWhIds(req: Request): string[] | null {
-  return req.user?.warehouse_scope === 'NATIONAL' ? null : (req.user?.warehouse_ids ?? [])
-}
+const scopeWhIds = (req: Request) => tmsScopeWhIds(req)
 function whAllowed(req: Request, whId: string): boolean {
   const s = scopeWhIds(req)
   return s === null || s.includes(whId)

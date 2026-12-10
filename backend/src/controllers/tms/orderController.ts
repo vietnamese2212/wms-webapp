@@ -2,6 +2,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
+import { tmsScopeWhIds } from '../../utils/tmsScope'
 import { vnDayOf } from '../../utils/dates'
 import { effectiveNoQr } from '../../lib/inventoryMode'
 import { khvcSourceHint } from '../../services/khvcOwner'
@@ -84,11 +85,8 @@ const ORDER_SELECT = `
 
 // ── Scope-write: user ASSIGNED chỉ thao tác lệnh thuộc kho mình (nguồn HOẶC đích).
 // NATIONAL → null (toàn quyền). ĐVVT (ncc_id) → null vì scope theo CÔNG TY, không theo kho (mirror listOrders).
-function scopeWhIds(req: Request): string[] | null {
-  if (req.user?.warehouse_scope === 'NATIONAL') return null
-  if (req.user?.ncc_id) return null
-  return req.user?.warehouse_ids ?? []
-}
+// ĐVVT cắt theo công ty (orderAllowed), không theo kho
+const scopeWhIds = (req: Request) => tmsScopeWhIds(req, { carrierAllWarehouses: true })
 function whInScope(scope: string[], ...whs: (string | null | undefined)[]): boolean {
   return (whs.filter(Boolean) as string[]).some(w => scope.includes(w))
 }

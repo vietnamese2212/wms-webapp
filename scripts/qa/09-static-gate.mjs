@@ -503,6 +503,12 @@ const RULES = [
       (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /\.ilike\('\w*_code',\s*`\$\{\w+\}%`\)/.test(line) && !/fetchAllRowsParallel|fetchUpTo|\.limit\(|\.maybeSingle\(/.test(line), s),
   },
   {
+    key: 'tms_scope_copy',
+    label: 'controller TMS tự viết lại phạm vi kho (`function scopeWhIds` / `req.user?.warehouse_scope === \'NATIONAL\' ? null`) — dùng tmsScopeWhIds / tmsWhAllowed (utils/tmsScope)',
+    count: (s) => countMatches(['backend/src/controllers/tms'], ['.ts'],
+      (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && (/function scopeWhIds\(/.test(line) || /warehouse_scope === 'NATIONAL' \? null/.test(line)), s),
+  },
+  {
     key: 'settings_area_interleaved',
     label: 'form cấu hình có nhóm cùng KHU VỰC (XUẤT/NHẬP) không đứng liền nhau hoặc NHẬP đứng trước XUẤT — nhóm mới nối vào cuối làm rối khu vực',
     count: countSettingsAreaInterleaved,

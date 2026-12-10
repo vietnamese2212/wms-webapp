@@ -177,6 +177,18 @@ export async function listVehicles(req: Request, res: Response) {
   } catch (e) { return fail(res, String(e)) }
 }
 
+/**
+ * Tài khoản ĐVVT (userNccId) chỉ sửa xe của chính mình VÀ không được đổi ncc_id sang ĐVVT khác —
+ * đổi ncc_id còn kéo theo tài khoản tài xế (Employee.ncc_id) ⇒ tài xế nhận quyền của công ty kia.
+ * Nhân viên nội bộ (userNccId = null) không bị giới hạn.
+ */
+export function carrierVehicleEditError(userNccId: string | null, currentNccId: string | null, bodyNccId: string | undefined): string | null {
+  if (!userNccId) return null
+  if (currentNccId && currentNccId !== userNccId) return 'Bạn không có quyền chỉnh sửa xe này'
+  if (bodyNccId !== undefined && bodyNccId !== userNccId) return 'Bạn không được chuyển xe sang ĐVVT khác'
+  return null
+}
+
 export async function createVehicle(req: Request, res: Response) {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -225,9 +237,9 @@ export async function updateVehicle(req: Request, res: Response) {
     const currentPlate = (current as { license_plate: string; ncc_id: string } | null)?.license_plate ?? null
     const currentNccId = (current as { license_plate: string; ncc_id: string } | null)?.ncc_id ?? null
 
-    // ĐVVT user: chỉ được sửa xe của mình
-    if (userNccId && currentNccId && currentNccId !== userNccId)
-      return fail(res, 'Bạn không có quyền chỉnh sửa xe này', 403)
+    // ĐVVT user: chỉ được sửa xe của mình, và không được chuyển xe sang ĐVVT khác (rà Gemini TMS-01)
+    const carrierErr = carrierVehicleEditError(userNccId, currentNccId, ncc_id)
+    if (carrierErr) return fail(res, carrierErr, 403)
 
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
     const dimErr = applyBoxDims(req.body as Record<string, unknown>, updates)

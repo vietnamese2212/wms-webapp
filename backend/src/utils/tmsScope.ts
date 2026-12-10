@@ -1,0 +1,22 @@
+import type { Request } from 'express'
+
+/**
+ * PHẠM VI KHO của người gọi cho các cửa TMS — MỘT luật cho mọi controller (10/12, rà Gemini TMS-04).
+ * Trước đây 6 bản `scopeWhIds` chép rải rác, ba luật khác nhau (bản quên superadmin, bản miễn ĐVVT).
+ *
+ * - `null` = không giới hạn kho: superadmin, hoặc `warehouse_scope = 'NATIONAL'`.
+ * - Tài khoản ĐVVT (`ncc_id`) chỉ được miễn khi cửa đó cắt theo CÔNG TY thay cho kho (`carrierAllWarehouses`).
+ * - Còn lại: danh sách kho được giao (`warehouse_ids`; rỗng = không kho nào).
+ */
+export function tmsScopeWhIds(req: Request, opts: { carrierAllWarehouses?: boolean } = {}): string[] | null {
+  const u = req.user
+  if (u?.is_superadmin === true || u?.warehouse_scope === 'NATIONAL') return null
+  if (opts.carrierAllWarehouses && u?.ncc_id) return null
+  return u?.warehouse_ids ?? []
+}
+
+/** Kho `whId` có nằm trong phạm vi không (null = không giới hạn). */
+export function tmsWhAllowed(req: Request, whId: string | null | undefined, opts: { carrierAllWarehouses?: boolean } = {}): boolean {
+  const s = tmsScopeWhIds(req, opts)
+  return s === null || (!!whId && s.includes(whId))
+}

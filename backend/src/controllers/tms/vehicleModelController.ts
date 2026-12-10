@@ -16,6 +16,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { db } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
+import { tmsScopeWhIds } from '../../utils/tmsScope'
 import { z, zText, zId, zBool } from '../../middlewares/validate'
 import { applyWarehouseOverrides, loadWarehouseOverrides, multiVehicleOf, detourPctOf } from '../../services/vehicleModelScope'
 import type { Database } from '../../types/database'
@@ -99,9 +100,7 @@ async function parentExists(id: string): Promise<boolean> {
   return !!data
 }
 /** Phạm vi kho của người gọi (như điều vận): superadmin / NATIONAL = mọi kho; còn lại chỉ kho được gán. */
-function scopeWhIds(req: Request): string[] | null {
-  return req.user?.is_superadmin === true || req.user?.warehouse_scope === 'NATIONAL' ? null : (req.user?.warehouse_ids ?? [])
-}
+const scopeWhIds = (req: Request) => tmsScopeWhIds(req)
 
 // GET /tms/vehicle-models?parent_type_id=&unassigned=1&is_active=true&warehouse_id=
 // Danh mục nhỏ (≤ ~60 dòng) — một lời gọi, kèm cha (code, name) để bảng in thẳng; không phân trang.

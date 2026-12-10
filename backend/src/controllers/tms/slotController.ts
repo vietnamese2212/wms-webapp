@@ -2,6 +2,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
+import { tmsWhAllowed } from '../../utils/tmsScope'
 import { fetchAllRowsParallel } from '../../utils/pagination'
 
 interface SlotTemplateRow {
@@ -14,6 +15,8 @@ export async function listSlots(req: Request, res: Response) {
   try {
     const { date, warehouse_id, direction } = req.query as Record<string, string>
     if (!date || !warehouse_id) return fail(res, 'date và warehouse_id là bắt buộc', 400)
+    // Đường đọc cắt phạm vi kho như đường ghi (rà Gemini TMS-04). ĐVVT đặt lịch ở kho của lệnh — cắt theo công ty ở cửa ghi.
+    if (!tmsWhAllowed(req, warehouse_id, { carrierAllWarehouses: true })) return fail(res, 'Ngoài phạm vi kho được giao', 403)
     // Danh sách đóng — giá trị này được ghép vào biểu thức lọc bên dưới, không nhận chuỗi tự do
     if (direction && direction !== 'INBOUND' && direction !== 'OUTBOUND')
       return fail(res, 'Chiều không hợp lệ (INBOUND | OUTBOUND)', 400)

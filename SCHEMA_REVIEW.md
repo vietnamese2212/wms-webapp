@@ -1102,3 +1102,9 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - `tank_fill_void` thêm cột `kind` (FILL / TRANSFER, mặc định FILL) + `from_tank_id` — sổ huỷ nay giữ cả lần huỷ chuyển bồn.
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
+
+## 10/12/2026 — Kiểm kê: tách dòng "chỉ chuyển vị trí" khỏi lượt kiểm (`20261210_stocktake_log_is_count.sql`)
+- Thêm `StocktakeLog.is_count boolean NOT NULL DEFAULT true`. `services/palletMoveLog` ghi `is_count = mark_stocktake`.
+- `cycle_count_info` (Luân phiên ABC) và `stocktake_log_page` (Lịch sử kiểm) chỉ đọc dòng `is_count`. Lý do: một cú "✓ Xong" / chuyển vị trí hàng loạt / quét Fill đã đặt lại "vừa kiểm" cho mã hàng.
+- Dữ liệu cũ: UPDATE dòng không đếm số + có ô đích + có ghi chú chuyển ⇒ `is_count = false` (trừ "Kiểm kê qua chuyển vị trí (quét QR)"). Staging: 127 dòng chuyển, 9 dòng kiểm.
+- **Production:** áp trước khi deploy code (code mới ghi cột `is_count`). UPDATE chạy một lượt trên toàn bảng StocktakeLog — đo số dòng trước, nếu lớn thì chạy ngoài giờ cao điểm.

@@ -26,6 +26,8 @@ import { z, zText, zDay } from '../../middlewares/validate'
 import { putawayEnforces } from '../../utils/putaway'
 import type { MaterialShelfInfo } from '../../utils/shelfLife'
 import { resolveActorId, actorUuid } from '../../utils/actor'
+import { hasPerm } from '../../middlewares/auth'
+import { maxSeqFor } from '../../utils/codeSeq'
 import { utcMs } from '../../utils/dates'
 import { returnHead, returnHoldQaId, logReturnScan, tripPalletShipped, tripPalletReturned, tripMaterialRoom, foreignPalletMsg, createReturnChild, failChild } from './inboundReturnController'
 
@@ -726,12 +728,7 @@ export async function createOrder(req: Request, res: Response) {
     // 12 lần (5 từng cạn khi ~10 người cùng tạo phiếu 1 kho — đo QA 10/07: 13/120 lỗi 409 oan).
     let order: unknown = null
     for (let attempt = 0; attempt < 12; attempt++) {
-      const { data: existingCodes } = await supabase.from('ProductionImport')
-        .select('import_code').ilike('import_code', `${importPrefix}%`)
-      const maxSeq = (existingCodes ?? []).reduce((max: number, r: { import_code: string }) => {
-        const n = parseInt(r.import_code.slice(importPrefix.length), 10)
-        return isNaN(n) ? max : Math.max(max, n)
-      }, 0)
+      const maxSeq = await maxSeqFor('ProductionImport', 'import_code', importPrefix)
 
       const import_code = generateImportCode(whCode, ddmmyy, maxSeq + 1)
 
@@ -924,12 +921,7 @@ async function createReceiptHeader(req: Request, id: string, whId: string, whCod
   const [y, mo, d] = vnDate().split('-')
   const prefix = `${whCode}_PN_${d}${mo}${y.slice(2)}_`
   for (let attempt = 0; attempt < GROUP_SEQ_RETRIES; attempt++) {
-    const { data: ex, error: exErr } = await supabase.from('inbound_receipts').select('receipt_code').ilike('receipt_code', `${prefix}%`)
-    if (exErr) throw exErr
-    const max = ((ex ?? []) as { receipt_code: string }[]).reduce((m, r) => {
-      const n = parseInt(r.receipt_code.slice(prefix.length), 10)
-      return isNaN(n) ? m : Math.max(m, n)
-    }, 0)
+    const max = await maxSeqFor('inbound_receipts', 'receipt_code', prefix)
     const code = `${prefix}${String(max + 1).padStart(3, '0')}`
     const now = new Date().toISOString()
     const { error } = await supabase.from('inbound_receipts').insert({
@@ -958,12 +950,7 @@ async function insertGroup(req: Request, h: GroupHead, lines: GroupLine[], prep:
   }
   const dropHead = async () => { if (isNew) await supabase.from('inbound_receipts').delete().eq('id', group) }
   for (let attempt = 0; attempt < GROUP_SEQ_RETRIES; attempt++) {
-    const { data: existingCodes } = await supabase.from('ProductionImport')
-      .select('import_code').ilike('import_code', `${importPrefix}%`)
-    const maxSeq = (existingCodes ?? []).reduce((max: number, r: { import_code: string }) => {
-      const n = parseInt(r.import_code.slice(importPrefix.length), 10)
-      return isNaN(n) ? max : Math.max(max, n)
-    }, 0)
+    const maxSeq = await maxSeqFor('ProductionImport', 'import_code', importPrefix)
     const now = new Date().toISOString()
     const rows = lines.map((l, i) => ({
       id:              randomUUID(),
@@ -2552,11 +2539,11 @@ export async function updateEntry(req: Request, res: Response) {
     if (!isNoQrShared && entry.import_order_id !== order_id)
       return fail(res, 400, 'ENTRY_NOT_IN_ORDER', 'Pallet không thuộc phiếu nhập này')
 
-    const hasForceEdit = req.user?.module_permissions?.['inbound']?.includes('force_edit_pallet') ?? false
+    const hasForceEdit = hasPerm(req, 'inbound', 'force_edit_pallet')
     const permTarget = isNoQrShared
       ? [{ created_by: (order as any).imported_by ?? (order as any).created_by ?? null, import_date: (order as any).import_date as string | null, created_at: (order as any).created_at as string }]
       : [entry]
-    const perm = await checkDeletePermission(employee_id, permTarget, hasForceEdit)
+    const perm = await checkDeletePermission(actorUuid(req), permTarget, hasForceEdit)
     if (!perm.allowed) return fail(res, 403, 'FORBIDDEN', perm.reason!)
 
     const nowTs = new Date().toISOString()
@@ -2630,17 +2617,16 @@ export async function updateEntry(req: Request, res: Response) {
 
 // ─── Permission helper ───────────────────────────────────────
 
-async function checkDeletePermission(
-  employee_id: string | undefined,
+// Chủ thể kiểm quyền là NGƯỜI ĐĂNG NHẬP (token), KHÔNG phải `employee_id` trong thân request (10/12, rà Gemini IN-01):
+// bản cũ đọc body và "thiếu / không tìm thấy nhân viên ⇒ cho qua" ⇒ ai có delete_pallet bỏ trống employee_id là xoá được
+// pallet của người khác, quá cửa sổ ngày. Quyền force_* đọc qua hasPerm (superadmin qua hết, cùng luật requirePerm).
+export async function checkDeletePermission(
+  employee_id: string | null,
   entries: { created_by: string | null; import_date: string | null; created_at: string }[],
   forceAllowed = false
 ): Promise<{ allowed: boolean; reason?: string }> {
-  if (!employee_id) return { allowed: true } // no auth yet → allow
-  const { data: emp } = await supabase
-    .from('Employee').select('id, warehouse_id').eq('id', employee_id).maybeSingle()
-  if (!emp) return { allowed: true }
-
   if (forceAllowed) return { allowed: true } // bypass creator/window check
+  if (!employee_id) return { allowed: false, reason: 'Không xác định được người thao tác — đăng nhập lại rồi thử lại' }
 
   // Phải là NGƯỜI NHẬP + trong cửa sổ cho phép — số ngày = cờ `inbound_edit_window_days`
   // (mặc định 2; Cài đặt WMS › Hệ thống). Quá hạn = chứng từ đã chốt, cần quyền force_*.
@@ -2702,12 +2688,12 @@ export async function removeEntry(req: Request, res: Response) {
     if (!isNoQrShared && entry.import_order_id !== order_id)
       return fail(res, 400, 'ENTRY_NOT_IN_ORDER', 'Pallet không thuộc phiếu nhập này')
 
-    const hasForceDelete = req.user?.module_permissions?.['inbound']?.includes('force_delete_pallet') ?? false
+    const hasForceDelete = hasPerm(req, 'inbound', 'force_delete_pallet')
     // POSM: quyền/giới hạn 2 ngày tính theo phiếu (người nhập phiếu), không theo người tạo entry chung
     const permTarget = isNoQrShared
       ? [{ created_by: (order as any).imported_by ?? (order as any).created_by ?? null, import_date: (order as any).import_date as string | null, created_at: (order as any).created_at as string }]
       : [entry]
-    const perm = await checkDeletePermission(employee_id, permTarget, hasForceDelete)
+    const perm = await checkDeletePermission(actorUuid(req), permTarget, hasForceDelete)
     if (!perm.allowed) return fail(res, 403, 'FORBIDDEN', perm.reason!)
 
     const nowTs = new Date().toISOString()
@@ -2795,8 +2781,8 @@ export async function removeEntries(req: Request, res: Response) {
     const wrongOrder = entries.find(e => e.import_order_id !== order_id)
     if (wrongOrder) return fail(res, 400, 'ENTRY_NOT_IN_ORDER', 'Một số pallet không thuộc phiếu nhập này')
 
-    const hasForceDelete = req.user?.module_permissions?.['inbound']?.includes('force_delete_pallet') ?? false
-    const perm = await checkDeletePermission(employee_id, entries, hasForceDelete)
+    const hasForceDelete = hasPerm(req, 'inbound', 'force_delete_pallet')
+    const perm = await checkDeletePermission(actorUuid(req), entries, hasForceDelete)
     if (!perm.allowed) return fail(res, 403, 'FORBIDDEN', perm.reason!)
 
     const inv = checkInventoryUnchanged(entries)

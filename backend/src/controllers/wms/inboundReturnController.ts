@@ -13,6 +13,7 @@ import { db } from '../../lib/supabase'
 import { z, zText } from '../../middlewares/validate'
 import { ok, fail, failAny } from '../../utils/response'
 import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
+import { maxSeqFor } from '../../utils/codeSeq'
 import { safeFilterValue } from '../../utils/search'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { qtyIntegerError, qtyLabel, type MatUnits } from '../../utils/qtyUnits'
@@ -35,15 +36,9 @@ const scopeOf = (req: Request): string[] | null => (req.user?.warehouse_scope ==
 const inScope = (req: Request, wh: string | null | undefined) => { const s = scopeOf(req); return s === null || (!!wh && s.includes(wh)) }
 const SCOPE_MSG = 'Ngoài phạm vi kho được giao — không thể thao tác nhập trả của kho này'
 const jitter = (n: number) => new Promise(r => setTimeout(r, 15 + Math.floor(Math.random() * (40 + n * 25))))
-/** Mã số kế tiếp theo tiền tố (`${prefix}NN`) — đua nhau thì người sau dính unique ⇒ caller thử lại. */
-const maxSeq = (codes: (string | null)[], prefix: string) => codes.reduce((max: number, c) => {
-  const n = parseInt(String(c ?? '').slice(prefix.length), 10)
-  return isNaN(n) ? max : Math.max(max, n)
-}, 0)
-const nextReturnSeq = async (prefix: string) =>
-  maxSeq(((await db.from('inbound_return').select('return_code').ilike('return_code', `${prefix}%`)).data ?? []).map(r => r.return_code), prefix)
-const nextImportSeq = async (prefix: string) =>
-  maxSeq(((await db.from('ProductionImport').select('import_code').ilike('import_code', `${prefix}%`)).data ?? []).map(r => r.import_code), prefix)
+/** Mã số kế tiếp theo tiền tố (`${prefix}NN`) — đua nhau thì người sau dính unique ⇒ caller thử lại. Đọc qua utils/codeSeq (phân trang, không cắt 1.000). */
+const nextReturnSeq = (prefix: string) => maxSeqFor('inbound_return', 'return_code', prefix)
+const nextImportSeq = (prefix: string) => maxSeqFor('ProductionImport', 'import_code', prefix)
 
 type Mat = { id: string; material_code: string; short_name: string | null; base_unit: string | null; entry_unit: string | null; units_per_carton: number | null; category: string | null; no_qr_tracking: boolean | null }
 export type TripLine = {

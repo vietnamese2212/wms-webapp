@@ -107,6 +107,7 @@ export async function logPalletMoves(p: {
         units_per_carton: m.units_per_carton ?? e?.material?.units_per_carton ?? null,
         app_qty: Number(m.app_qty ?? e?.cartons_remaining ?? 0),
         physical_qty: null,     // không đếm số lượng — đây là vết ĐỔI CHỖ, không phải lượt đếm
+        is_count: p.mark_stocktake === true,   // 10/12: chỉ lượt QUÉT TEM mới là lượt kiểm (cycle_count_info / Lịch sử kiểm lọc cột này)
         diff: null,
         is_flagged: false,
         note: p.note,

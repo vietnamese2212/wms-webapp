@@ -537,32 +537,27 @@ export async function undoOp(req: Request, res: Response) {
       const bad = found.find(k => k.origin !== 'SPLIT' || k.parent_pallet_code || Number(k.cartons_remaining) !== Number(k.cartons_imported) || Number(k.cartons_reserved || 0) > 0)
       if (found.length !== childCodes.length) { await release(); return fail(res, 'Không hoàn tác được: pallet con đã bị xuất/xóa.') }
       if (bad) { await release(); return fail(res, `Không hoàn tác được: pallet con "${bad.pallet_code}" đã thay đổi (xuất/giữ chỗ/dồn).`) }
-      const total = found.reduce((s, k) => s + Number(k.cartons_remaining), 0)
-      const { error: delErr } = await supabase.from('InventoryEntry').delete().in('id', found.map(k => k.id))
-      if (delErr) { await release(); return fail(res, delErr.message, 500) }
+      // 10/12 (rà Gemini ST-06): bản cũ XOÁ con trước rồi mới tìm gốc ⇒ gốc mất / lệch kho là tồn của con biến mất mà vẫn báo
+      // "đã hoàn tác"; cộng trả bằng CAS tự tính status đè mất LOOSE_PICKING / QUARANTINE của gốc.
+      // Nay: tìm gốc TRƯỚC (không thấy ⇒ không xoá gì) · cộng trả đúng tổng các dòng THỰC SỰ bị xoá · cộng qua RPC khoá dòng
+      // outbound_adjust_entry (status qua inventory_entry_status — cùng luật mọi cửa ghi tồn).
       const srcRows = await fetchInWh([srcCode], 'cartons_imported, cartons_remaining')
       const src = srcRows[0]
-      if (src) {
-        // Cộng trả tồn gốc NGUYÊN TỬ (CAS + jitter) — pallet gốc có thể đang bị adjust/scan/split
-        // đồng thời; ghi mù từ số đọc cũ sẽ nuốt cập nhật của thao tác kia (undone_at chỉ chặn
-        // double-undo cùng op, KHÔNG chặn đua với thao tác ngoài).
-        let restored = false
-        for (let attempt = 0; attempt < 15; attempt++) {
-          const { data: cur } = await supabase.from('InventoryEntry')
-            .select('cartons_remaining, cartons_imported').eq('id', src.id).maybeSingle()
-          if (!cur) break
-          const curRem = Number(cur.cartons_remaining)
-          const newRemaining = curRem + total
-          const status = newRemaining >= Number(cur.cartons_imported) ? 'IN_STOCK' : 'PARTIAL'
-          const { data: upd } = await supabase.from('InventoryEntry')
-            .update({ cartons_remaining: newRemaining, status, update_date: vnDate(), updated_at: now })
-            .eq('id', src.id).eq('cartons_remaining', curRem).select('id')
-          if (upd?.length) { restored = true; break }
-          await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
-        }
-        if (!restored)
-          return fail(res, `Pallet gốc "${srcCode}" đang bận (nhiều người thao tác) — pallet con đã xóa nhưng CHƯA cộng trả ${total} thùng về gốc, dùng Điều chỉnh tồn để bù`, 409)
+      if (!src) { await release(); return fail(res, `Không hoàn tác được: không thấy pallet gốc "${srcCode}" trong kho của thao tác.`) }
+      const { data: deleted, error: delErr } = await supabase.from('InventoryEntry').delete()
+        .in('id', found.map(k => k.id)).eq('origin', 'SPLIT').is('parent_pallet_code', null).eq('cartons_reserved', 0)
+        .select('id, cartons_remaining')
+      if (delErr) { await release(); return fail(res, delErr.message, 500) }
+      const total = ((deleted ?? []) as { cartons_remaining: number | string }[]).reduce((t, k) => t + Number(k.cartons_remaining), 0)
+      if (total > 0) {
+        const { data: adj, error: adjErr } = await supabase.rpc('outbound_adjust_entry', {
+          p_entry_id: src.id, p_delta_remaining: total, p_delta_reserved: 0, p_now: now,
+        })
+        if (adjErr || !(adj as { ok?: boolean } | null)?.ok)
+          return fail(res, `Pallet con đã xoá nhưng CHƯA cộng trả ${total} về gốc "${srcCode}" — dùng Điều chỉnh tồn để bù (${adjErr?.message ?? 'không thấy gốc'})`, 409)
       }
+      if ((deleted ?? []).length !== found.length)
+        return ok(res, { undone: true, type: op.type, partial: true, message: `Chỉ hoàn tác được ${(deleted ?? []).length}/${found.length} pallet con — số còn lại vừa có người thao tác.` })
     } else {
       await release()
       return fail(res, 'Loại thao tác không hỗ trợ hoàn tác')

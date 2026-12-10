@@ -493,6 +493,15 @@ const RULES = [
   // Baseline 8 (đều trong outboundController): 4 điểm CHUYẾN = quickExportGDO · quickExportExistingGDO · startGDO ·
   // uncompleteGDO, + 4 điểm dòng hàng/DO đi kèm (item/DO status theo chuyến). Mẫu bắt rộng có chủ đích: thêm bất kỳ
   // chỗ nào là phải giải thích trước khi nâng baseline.
+  // 10/12 (rà Gemini IN-05): cấp số phiếu bằng cách đọc TRẦN mọi mã cùng tiền tố rồi tự lấy max ⇒ PostgREST cắt 1.000 dòng
+  // ⇒ kho > 1.000 phiếu / ngày trùng mã mãi, kẹt 409 (staging đã 555 phiếu / ngày). Có 6 bản chép tay. Đọc max số qua
+  // utils/codeSeq (maxSeqFor) hoặc fetchAllRowsParallel trên cùng dòng. Baseline 0.
+  {
+    key: 'seq_code_read_unpaged',
+    label: 'đọc mọi mã cùng tiền tố `.ilike(\'…_code\', `${prefix}%`)` không phân trang để cấp số kế tiếp — dùng maxSeqFor (utils/codeSeq)',
+    count: (s) => countMatches(['backend/src'], ['.ts'],
+      (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /\.ilike\('\w*_code',\s*`\$\{\w+\}%`\)/.test(line) && !/fetchAllRowsParallel|fetchUpTo|\.limit\(|\.maybeSingle\(/.test(line), s),
+  },
   {
     key: 'settings_area_interleaved',
     label: 'form cấu hình có nhóm cùng KHU VỰC (XUẤT/NHẬP) không đứng liền nhau hoặc NHẬP đứng trước XUẤT — nhóm mới nối vào cuối làm rối khu vực',

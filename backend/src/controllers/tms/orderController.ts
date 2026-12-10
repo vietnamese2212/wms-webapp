@@ -14,6 +14,7 @@ import { parseListParam } from '../../utils/httpQuery'
 import { heldSlotsByOrderId, slotHeldBlockingDate } from '../../utils/bookingGuards'
 import { getReceiptRatingCfg } from '../../utils/settings'
 import { carrierMayTouch, type CarrierOrderRow } from '../../utils/carrierScope'
+import { maxSeqFor } from '../../utils/codeSeq'
 
 // Ngày hôm nay theo giờ VN (YYYY-MM-DD) — chặn nghiệp vụ ngày quá khứ. So sánh chuỗi ISO date là an toàn.
 const todayVN = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -1381,12 +1382,7 @@ export async function confirmTransferReceipt(req: Request, res: Response) {
     let created = 0
     let lastErr: string | null = null
     for (let attempt = 0; attempt < 8; attempt++) {
-      const { data: existingCodes } = await supabase.from('ProductionImport')
-        .select('import_code').ilike('import_code', `${importPrefix}%`)
-      const maxSeq = (existingCodes ?? []).reduce((max: number, r: { import_code: string }) => {
-        const n = parseInt(r.import_code.slice(importPrefix.length), 10)
-        return isNaN(n) ? max : Math.max(max, n)
-      }, 0)
+      const maxSeq = await maxSeqFor('ProductionImport', 'import_code', importPrefix)
 
       const toInsert = importLines.map((m, idx) => ({
         id: randomUUID(),
@@ -1488,12 +1484,7 @@ export async function createOneInbound(req: Request, res: Response) {
     const ddmmyy = `${vd}${vm}${vy.slice(2)}`
     const whCode = (tmsOrder.warehouse as unknown as { code: string })?.code ?? 'XX'
     const prefix = `${whCode}_N_${ddmmyy}_`
-    const { data: existingCodes } = await supabase.from('ProductionImport')
-      .select('import_code').ilike('import_code', `${prefix}%`)
-    const maxSeq = (existingCodes ?? []).reduce((max: number, r: { import_code: string }) => {
-      const n = parseInt(r.import_code.slice(prefix.length), 10)
-      return isNaN(n) ? max : Math.max(max, n)
-    }, 0)
+    const maxSeq = await maxSeqFor('ProductionImport', 'import_code', prefix)
     // Hàng NPP chuyển về đã gắn lý do trả cho chuyến ⇒ phiếu thêm KẾ THỪA lý do / ghi chú / đợt (C107)
     const { data: tagged } = await supabase.from('ProductionImport').select('return_reason_code, return_note, recall_id')
       .eq('from_gdo_id', tmsOrder.transfer_gdo_id).neq('status', 'CANCELLED').not('return_reason_code', 'is', null).limit(1).maybeSingle()

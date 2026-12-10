@@ -57,6 +57,7 @@ import {
   type AutoApplied, type PolicyCtx,
 } from '../../services/dateRulePolicy'
 import { applyMasterToOpenOrders, APPLY_MASTER_CAP } from '../../services/dateRuleApply'
+import { scanReleaseDelta } from '../../utils/scanRelease'
 import { destInfoOfShipto, destInfoForShiptos, asUnlinkedPolicy, linkCustomersByWarehouseCode, type DestInfo } from '../../services/transferDest'
 
 const now = () => new Date().toISOString()
@@ -464,7 +465,7 @@ async function moveLeftoverPallet(
 // Trả tồn cho MỌI scan entry của tập ITEM trước khi XÓA item — FK OutboundScanEntry ON DELETE CASCADE
 // xóa mất scan entry, nếu không nhả TRƯỚC thì cartons_reserved/remaining KẸT vĩnh viễn (bug nhặt lẻ
 // pre-start khi xóa/ghi đè chuyến PENDING). 3 công thức KHỚP deleteScanEntry: loose chưa xác nhận → nhả
-// reserved; loose đã xác nhận → hoàn remaining + nhả reserved; thường → hoàn remaining.
+// reserved; loose đã xác nhận → chỉ hoàn remaining (reserved đã nhả lúc xác nhận); thường → hoàn remaining. Công thức: utils/scanRelease.
 async function releaseScansForItems(itemIds: string[]): Promise<void> {
   if (!itemIds.length) return
   const scans = await fetchAllByIdChunks(itemIds, chunk => supabase.from('OutboundScanEntry')
@@ -475,10 +476,8 @@ async function releaseScansForItems(itemIds: string[]): Promise<void> {
     }[]
   for (const s of (scans ?? [])) {
     if (!s.inventory_entry_id) continue
-    const sc = Number(s.cartons_scanned)
-    if (s.is_loose_picking && !s.loose_confirmed)     await adjustInventoryAtomic(s.inventory_entry_id, 0, -sc)
-    else if (s.is_loose_picking && s.loose_confirmed) await adjustInventoryAtomic(s.inventory_entry_id, sc, -sc)
-    else                                              await adjustInventoryAtomic(s.inventory_entry_id, sc, 0)
+    const d = scanReleaseDelta(s)
+    await adjustInventoryAtomic(s.inventory_entry_id, d.remaining, d.reserved)
   }
 }
 
@@ -1393,9 +1392,9 @@ async function insertGdoNextCode(prefix: string, row: Record<string, unknown>): 
   // Sinh số chuyến tuần tự dưới tranh chấp: đọc max + insert; đụng unique → retry + jitter/backoff.
   // Cạn retry (nhiều người tạo CÙNG kho+ngày cùng lúc) → conflict=true để caller trả 409 RETRYABLE (không 500 che message).
   for (let attempt = 0; attempt < 16; attempt++) {
-    const { data: existing } = await supabase.from('GroupDeliveryOrder')
-      .select('group_code').ilike('group_code', `${prefix}%`)
-    const maxNum = Math.max(0, ...((existing ?? []) as { group_code: string }[]).map(r => parseInt(r.group_code.split('_').at(-1) ?? '') || 0))
+    // Phân trang (10/12): đọc trần bị cắt ở 1.000 chuyến / kho / ngày ⇒ trùng số mãi. Giữ luật đọc số cũ (đoạn sau dấu _ cuối).
+    const existing = await fetchAllRowsParallel(() => supabase.from('GroupDeliveryOrder').select('id, group_code').ilike('group_code', `${prefix}%`).order('id'))
+    const maxNum = (existing as { group_code: string }[]).reduce((m, r) => Math.max(m, parseInt(r.group_code.split('_').at(-1) ?? '') || 0), 0)
     const group_code = `${prefix}${String(maxNum + 1).padStart(2, '0')}`
     const { error } = await supabase.from('GroupDeliveryOrder').insert({ ...row, group_code })
     if (!error) return { group_code }
@@ -7015,17 +7014,9 @@ export async function deleteScanEntry(req: Request, res: Response) {
 
     // Restore inventory an toàn đua (optimistic-lock + retry) — khác nhau cho nhặt lẻ chưa/đã xác nhận vs thường
     if (scan.inventory_entry_id) {
-      const sc = Number(scan.cartons_scanned)
-      if (scan.is_loose_picking && !scan.loose_confirmed) {
-        // Chưa xác nhận: chỉ nhả reserved (remaining chưa từng bị trừ)
-        await adjustInventoryAtomic(scan.inventory_entry_id, 0, -sc)
-      } else if (scan.is_loose_picking && scan.loose_confirmed) {
-        // Đã xác nhận: hoàn remaining + nhả reserved
-        await adjustInventoryAtomic(scan.inventory_entry_id, sc, -sc)
-      } else {
-        // Scan thường: hoàn remaining
-        await adjustInventoryAtomic(scan.inventory_entry_id, sc, 0)
-      }
+      // Công thức chung ở utils/scanRelease (đã xác nhận ⇒ chỉ hoàn remaining; reserved đã nhả lúc xác nhận)
+      const d = scanReleaseDelta(scan)
+      await adjustInventoryAtomic(scan.inventory_entry_id, d.remaining, d.reserved)
     }
 
     await supabase.from('OutboundScanEntry').delete().eq('id', scanId)

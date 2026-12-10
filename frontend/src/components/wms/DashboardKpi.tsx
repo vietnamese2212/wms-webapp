@@ -66,13 +66,43 @@ function GrainRange({ grain, from, to, onChange }: { grain: KpiGrain; from: stri
       <Input type="week" value={toWeekInput(to)} onChange={e => { const m = /^(\d{4})-W(\d{2})$/.exec(e.target.value); if (!m) return; const t = addDays(isoWeekMonday(Number(m[1]), Number(m[2])), 6); onChange(from > t ? addDays(t, -6) : from, t) }} className={cls} />
     </div>
   )
-  if (grain === 'month') return (
-    <div className="flex items-center gap-1 min-w-0 w-full sm:w-auto">
-      <Input type="month" value={from.slice(0, 7)} onChange={e => { if (!/^\d{4}-\d{2}$/.test(e.target.value)) return; const f = `${e.target.value}-01`; onChange(f, to < f ? monthEnd(f) : to) }} className={cls} />
-      <span className="text-slate-400 text-[11px]">→</span>
-      <Input type="month" value={to.slice(0, 7)} onChange={e => { if (!/^\d{4}-\d{2}$/.test(e.target.value)) return; const t = monthEnd(`${e.target.value}-01`); onChange(from > t ? `${e.target.value}-01` : from, t) }} className={cls} />
-    </div>
-  )
+  if (grain === 'month') {
+    const fy = Number(from.slice(0, 4)), fm = Number(from.slice(5, 7))
+    const ty = Number(to.slice(0, 4)), tm = Number(to.slice(5, 7))
+    const curY = new Date().getFullYear()
+    const years = Array.from({ length: 8 }, (_, i) => curY - 5 + i)
+    const setF = (y: number, m: number) => {
+      const f = `${y}-${String(m).padStart(2, '0')}-01`
+      onChange(f, to < f ? monthEnd(f) : to)
+    }
+    const setT = (y: number, m: number) => {
+      const ym = `${y}-${String(m).padStart(2, '0')}`
+      const t = monthEnd(`${ym}-01`)
+      onChange(from > t ? `${ym}-01` : from, t)
+    }
+    const sel = 'h-9 rounded-lg border border-[var(--k-line)] bg-[var(--k-surface)] px-2 text-xs font-medium text-[var(--k-ink)]'
+    return (
+      <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap min-w-0">
+        <div className="flex items-center gap-1">
+          <select aria-label="Từ tháng" value={fm} onChange={e => setF(fy, Number(e.target.value))} className={sel}>
+            {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>Tháng {i + 1}</option>)}
+          </select>
+          <select aria-label="Từ năm" value={fy} onChange={e => setF(Number(e.target.value), fm)} className={sel}>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+        <span className="text-slate-400 text-xs">→</span>
+        <div className="flex items-center gap-1">
+          <select aria-label="Đến tháng" value={tm} onChange={e => setT(ty, Number(e.target.value))} className={sel}>
+            {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>Tháng {i + 1}</option>)}
+          </select>
+          <select aria-label="Đến năm" value={ty} onChange={e => setT(Number(e.target.value), tm)} className={sel}>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="flex items-center gap-1">
       <Input type="number" min={2020} max={2100} value={from.slice(0, 4)} onChange={e => { const y = Number(e.target.value); if (y < 2000 || y > 2100) return; const f = `${y}-01-01`; onChange(f, to < f ? `${y}-12-31` : to) }} className="h-9 rounded-[10px] text-xs w-24 px-2" />

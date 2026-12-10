@@ -141,10 +141,24 @@ input[type='password']::-ms-clear { display: none; }
    để đồng nhất với toàn app, vẫn giữ bố cục biểu đồ & HeroPanel của trung tâm điều hành. */
 .kpi-console {
   --k-brand: #2563eb; --k-data: #2563eb;
-  --k-surface: #ffffff; --k-surface-2: #f6f8fb;
-  --k-ink: #16213a; --k-muted: #66728c; --k-line: #e2e8f0;
-  --k-ok: #17946a; --k-warn: #e39a25; --k-bad: #dc4448; --k-none: #c3cbd9;
+  --k-surface: #ffffff; --k-surface-2: #f8fafc;
+  --k-ink: #0f172a; --k-muted: #64748b; --k-line: #e2e8f0;
+  --k-ok: #10b981; --k-warn: #f59e0b; --k-bad: #ef4444; --k-none: #cbd5e1;
   font-family: 'Inter', system-ui, sans-serif;
   color: var(--k-ink);
 }
-.k-card { background: var(--k-surface); border: 1px solid var(--k-line); border-radius: 12px; min-width: 0; }
+/* Riêng chế độ TV treo tường của Control Tower dùng bảng màu tối chuyên dụng (.tv-console), tách biệt hoàn toàn với Light Mode toàn app */
+.tv-console .kpi-console {
+  --k-brand: #2563eb; --k-data: #38bdf8;
+  --k-surface: #1e293b; --k-surface-2: #0f172a;
+  --k-ink: #f8fafc; --k-muted: #94a3b8; --k-line: rgba(148, 163, 184, 0.22);
+  --k-ok: #34d399; --k-warn: #fbbf24; --k-bad: #f87171; --k-none: #475569;
+  color: var(--k-ink);
+}
+.k-card {
+  background: var(--k-surface);
+  border: 1px solid var(--k-line);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  min-width: 0;
+}

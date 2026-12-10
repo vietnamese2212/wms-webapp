@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { FormSheet } from '@/components/shared/FormSheet'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { SummaryBand } from '@/components/shared/SummaryBand'
+import { PagerNav, ListFooter } from '@/components/shared/ListPager'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { UploadExcelDialog } from '@/components/shared/UploadExcelDialog'
@@ -216,23 +217,35 @@ export default function WarehouseCosts() {
   ]
 
   const totalPages = Math.max(1, Math.ceil((q.data?.total ?? 0) / f.pageSize))
-  const rowsShown = isVoucherView ? (vouchers.data?.rows.length ?? 0) : (book.data?.rows.length ?? 0)
   const periodLabel = from === to ? `kỳ ${from}` : (!f.periodFrom && !f.periodTo ? `tất cả kỳ (${from} → ${to})` : `kỳ ${from} → ${to}`)
+  // Tóm tắt trực quan cơ cấu chi phí theo kho (từ dữ liệu phiếu đang hiển thị, không thêm request)
+  const costByWh = useMemo(() => {
+    const map = new Map<string, { name: string; amount: number; labor: number }>()
+    for (const v of vouchers.data?.rows ?? []) {
+      const key = v.warehouse_id ?? '__shared__'
+      const cur = map.get(key) ?? { name: v.warehouse_name, amount: 0, labor: 0 }
+      cur.amount += Number(v.amount ?? 0)
+      cur.labor += Number(v.labor ?? 0)
+      map.set(key, cur)
+    }
+    return [...map.values()].filter(x => x.amount > 0).sort((a, b) => b.amount - a.amount)
+  }, [vouchers.data])
+  const maxWhCost = Math.max(1, ...costByWh.map(x => x.amount))
 
   return (
     <div className="flex flex-col h-full sm:p-3">
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
         <div className="border-b bg-white px-3 py-1.5 sm:py-2 space-y-1 sm:space-y-1.5 shrink-0 sm:rounded-t-xl">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-sm font-semibold text-slate-900 flex items-center gap-1.5 uppercase tracking-wide shrink-0">
-              <Wallet className="h-4 w-4 text-sky-600" /> Chi phí kho
+            <span className="hidden sm:flex text-sm font-semibold text-slate-800 items-center gap-1.5 shrink-0">
+              <Wallet className="h-4 w-4 text-primary" /> Chi phí kho
             </span>
-            {/* Đổi GÓC NHÌN (không phải bộ lọc dữ liệu) — cùng kiểu tab chủ đề của Dashboard */}
-            <div className="flex rounded-lg border border-slate-200 overflow-hidden text-[11px] font-medium shrink-0">
+            {/* Đổi GÓC NHÌN — đồng bộ bg-primary với toàn app */}
+            <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs font-medium shrink-0">
               {viewTabs.map(({ key: k, label }) => (
                 <button key={k} type="button" onClick={() => setF({ view: k, page: 1 })}
-                  className={`px-2.5 py-1 border-l first:border-l-0 border-slate-200 ${
-                    (k === 'voucher') === isVoucherView ? 'bg-sky-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
+                  className={`h-9 sm:h-7 px-3 border-l first:border-l-0 border-slate-200 transition-colors ${
+                    (k === 'voucher') === isVoucherView ? 'bg-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
                   {label}
                 </button>
               ))}
@@ -265,6 +278,41 @@ export default function WarehouseCosts() {
           Không tải được sổ chi phí{(() => { const m = apiErr(q.error); return m ? ` — ${m}` : '' })()}
         </div>}
 
+        {/* Biểu đồ trực quan cơ cấu chi phí theo kho (Nhân công vs Chi phí khác) */}
+        {isVoucherView && !vouchers.isLoading && costByWh.length > 0 && (
+          <div className="border-b border-slate-200 bg-slate-50/70 px-3 sm:px-4 py-2.5 shrink-0">
+            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+              <span className="text-[11px] font-semibold text-slate-700">Cơ cấu chi phí theo kho</span>
+              <div className="flex items-center gap-3 text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />Nhân công</span>
+                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-blue-600" />Chi phí khác</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-1.5">
+              {costByWh.slice(0, 6).map(w => {
+                const laborPct = w.amount > 0 ? Math.round((w.labor / w.amount) * 100) : 0
+                const totalW = (w.amount / maxWhCost) * 100
+                const laborW = w.amount > 0 ? (w.labor / w.amount) * totalW : 0
+                const otherW = Math.max(0, totalW - laborW)
+                return (
+                  <div key={w.name} className="space-y-0.5" title={`${w.name}: Tổng ${money(w.amount)} đ · Nhân công ${money(w.labor)} đ (${laborPct}%)`}>
+                    <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                      <span className="font-medium text-slate-700 truncate">{w.name}</span>
+                      <span className="shrink-0 tabular-nums font-semibold text-slate-800">
+                        {money(w.amount)} <span className="font-normal text-slate-400">({laborPct}% NC)</span>
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden flex">
+                      {laborW > 0 && <div className="h-full bg-emerald-500" style={{ width: `${laborW}%` }} />}
+                      {otherW > 0 && <div className="h-full bg-blue-600" style={{ width: `${otherW}%` }} />}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
           {isVoucherView
             ? <VoucherTable rows={vouchers.data?.rows ?? []} loading={vouchers.isLoading}
@@ -272,17 +320,16 @@ export default function WarehouseCosts() {
                 onCreate={() => setShowOpen(true)} />
             : <LineTable rows={book.data?.rows ?? []} loading={book.isLoading}
                 onOpen={(wid, period) => nav(voucherPath(wid, period))} />}
+          <PagerNav page={f.page} totalPages={totalPages} onPage={p => setF({ page: p })} />
         </div>
 
-        <div className="border-t px-3 py-1.5 flex items-center gap-2 text-[10px] text-slate-500 shrink-0">
-          <span>{rowsShown ? `${(f.page - 1) * f.pageSize + 1}–${(f.page - 1) * f.pageSize + rowsShown}` : 0} / {(q.data?.total ?? 0).toLocaleString('vi-VN')} {isVoucherView ? 'phiếu' : 'dòng'}</span>
-          <span className="flex-1" />
-          <Button variant="outline" size="sm" className="h-7 text-[11px]" disabled={f.page <= 1}
-            onClick={() => setF({ page: f.page - 1 })}>Trước</Button>
-          <span>trang {f.page}/{totalPages}</span>
-          <Button variant="outline" size="sm" className="h-7 text-[11px]" disabled={f.page >= totalPages}
-            onClick={() => setF({ page: f.page + 1 })}>Sau</Button>
-        </div>
+        <ListFooter
+          page={f.page}
+          pageSize={f.pageSize}
+          total={q.data?.total ?? 0}
+          unit={isVoucherView ? 'phiếu' : 'dòng'}
+          onPageSize={n => setF({ pageSize: n, page: 1 })}
+        />
       </div>
 
       {showOpen && (
@@ -330,7 +377,7 @@ function VoucherTable({ rows, loading, onOpen, canEdit, onCreate }: {
       <thead>
         <tr className="bg-slate-50">
           {['', 'Kỳ', 'Kho', 'Số khoản mục', 'Tổng chi phí (đồng)', 'Trong đó nhân công', 'Trạng thái', 'Cập nhật'].map((h, i) => (
-            <th key={h + i} className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${
+            <th key={h + i} className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${
               i === 0 ? 'sticky left-0 z-20 bg-slate-50 w-10' : i >= 3 && i <= 5 ? 'text-right' : ''}`}>{h}</th>
           ))}
         </tr>
@@ -347,13 +394,13 @@ function VoucherTable({ rows, loading, onOpen, canEdit, onCreate }: {
                 <ChevronRight className="h-3.5 w-3.5" />
               </span>
             </td>
-            <td className="px-2 py-1 text-[10px] whitespace-nowrap font-mono font-semibold text-slate-700">{v.period.slice(0, 7)}</td>
-            <td className={`px-2 py-1 text-[10px] whitespace-nowrap font-medium ${v.warehouse_id ? 'text-slate-700' : 'text-sky-700'}`}>{v.warehouse_name}</td>
-            <td className="px-2 py-1 text-[10px] whitespace-nowrap text-right tabular-nums text-slate-600">{v.lines}</td>
-            <td className="px-2 py-1 text-[10px] whitespace-nowrap text-right tabular-nums font-semibold text-slate-800">{money(v.amount)}</td>
-            <td className="px-2 py-1 text-[10px] whitespace-nowrap text-right tabular-nums text-emerald-700">{money(v.labor)}</td>
-            <td className="px-2 py-1 whitespace-nowrap">
-              <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${v.locked
+            <td className="px-2 py-1.5 text-[11px] whitespace-nowrap font-mono font-semibold text-slate-700">{v.period.slice(0, 7)}</td>
+            <td className={`px-2 py-1.5 text-[11px] whitespace-nowrap font-medium ${v.warehouse_id ? 'text-slate-700' : 'text-primary'}`}>{v.warehouse_name}</td>
+            <td className="px-2 py-1.5 text-[11px] whitespace-nowrap text-right tabular-nums text-slate-600">{v.lines}</td>
+            <td className="px-2 py-1.5 text-[11px] whitespace-nowrap text-right tabular-nums font-semibold text-slate-800">{money(v.amount)}</td>
+            <td className="px-2 py-1.5 text-[11px] whitespace-nowrap text-right tabular-nums text-emerald-700">{money(v.labor)}</td>
+            <td className="px-2 py-1.5 whitespace-nowrap">
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${v.locked
                 ? 'bg-amber-500/15 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
                 {v.locked ? 'Đã chốt' : canEdit ? 'Đang khai' : 'Mở'}
               </span>

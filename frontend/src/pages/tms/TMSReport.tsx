@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { saveWorkbook } from '@/utils/saveExcel'
 import { sanitizeRows } from '@/utils/excelSafe'
-import { Download, Check, X, Rows3, AlignJustify } from 'lucide-react'
+import { Download, Check, X, Rows3, AlignJustify, BarChart2 } from 'lucide-react'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { ListFooter } from '@/components/shared/ListPager'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SummaryBand } from '@/components/shared/SummaryBand'
@@ -20,8 +22,8 @@ import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
 import type { AxiosError } from 'axios'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 
-const TH = 'text-[9px] font-medium text-slate-500 py-1.5 whitespace-nowrap'
-const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
+const TH = 'text-[10px] font-medium text-slate-500 py-1.5 whitespace-nowrap'
+const TD = 'px-2 py-1 text-[11px] whitespace-nowrap'
 
 // Cột kéo giãn được (Manhattan) — id khớp render bên dưới
 const COLS: { id: string; label: string; align?: 'right' }[] = [
@@ -161,7 +163,7 @@ export default function TMSReport() {
       {/* Toolbar */}
       <div className="shrink-0 border-b bg-white px-3 py-1.5 space-y-1 sm:py-2 sm:space-y-1.5 sm:rounded-t-xl">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm font-semibold text-slate-700 shrink-0">Báo cáo nhập hàng</span>
+          <span className="hidden sm:inline text-sm font-semibold text-slate-700 shrink-0">Báo cáo nhập hàng</span>
           <div className="flex-1" />
           <FilterSheetButton defs={filterDefs} className="sm:hidden" />
           {/* Mobile: SavedViews + action GOM 1 hàng (PDA); desktop sm:contents → như cũ */}
@@ -209,6 +211,13 @@ export default function TMSReport() {
 
       {/* Table — cột kéo giãn được (colgroup + table-fixed), scroll ngang ở đáy */}
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
+        {!isLoading && filteredRows.length === 0 ? (
+          <EmptyState
+            icon={BarChart2}
+            title={dateFrom && dateTo ? 'Không có dữ liệu nhập hàng' : 'Chưa chọn khoảng ngày'}
+            description={dateFrom && dateTo ? 'Thử thay đổi khoảng ngày, kho hoặc loại hàng để xem kết quả.' : 'Chọn khoảng ngày trên thanh lọc để xem báo cáo thực tế so với kế hoạch.'}
+          />
+        ) : (
         <Table className="table-fixed [&_td]:overflow-hidden [&_th]:overflow-hidden [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100" style={{ width: totalWidth, minWidth: '100%' }}>
           <colgroup>
             {colW.map((w, i) => <col key={i} style={{ width: w }} />)}
@@ -234,10 +243,6 @@ export default function TMSReport() {
           <TableBody className={dense ? '' : '[&_td]:!py-2.5'}>
             {isLoading ? (
               <TableEmptyRow colSpan={COLS.length}>Đang tải...</TableEmptyRow>
-            ) : filteredRows.length === 0 ? (
-              <TableEmptyRow colSpan={COLS.length}>
-                {dateFrom && dateTo ? 'Không có dữ liệu' : 'Chọn khoảng ngày để xem báo cáo'}
-              </TableEmptyRow>
             ) : filteredRows.map((row, i) => {
               const canEditPo = !!row.plan_line_id && canEditPoPerm
               return (
@@ -307,12 +312,19 @@ export default function TMSReport() {
             })}
           </TableBody>
         </Table>
+        )}
       </div>
 
       {/* Footer đếm bản ghi */}
-      <div className="shrink-0 border-t border-slate-200 bg-slate-50 px-3 py-1 text-[11px] text-slate-500 sm:rounded-b-xl">
-        {filteredRows.length > 0 ? `1–${filteredRows.length} / ${filteredRows.length} dòng` : (dateFrom && dateTo ? '0 dòng' : 'Chọn khoảng ngày để xem báo cáo')}
-      </div>
+      <ListFooter
+        page={1}
+        pageSize={filteredRows.length || 1}
+        total={filteredRows.length}
+        unit="dòng"
+        onPageSize={() => {}}
+        options={[]}
+        right={!dateFrom || !dateTo ? 'Chọn khoảng ngày để xem báo cáo' : undefined}
+      />
      </div>
     </div>
   )

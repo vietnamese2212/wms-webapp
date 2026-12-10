@@ -74,7 +74,7 @@ export default function ProductionUsageReport() {
     <div className="flex flex-wrap gap-1 w-full text-xs font-medium sm:w-auto sm:flex-nowrap sm:gap-0 sm:rounded-lg sm:border sm:border-slate-200 sm:overflow-hidden sm:shrink-0" role="tablist" aria-label="Báo cáo NVL">
       {tabs.map((t, i) => (
         <button key={t.key} type="button" role="tab" aria-selected={f.rtab === t.key} onClick={() => setF({ rtab: t.key })} data-tab={t.key}
-          className={`h-9 sm:h-7 px-3 whitespace-nowrap rounded-md border border-slate-200 sm:rounded-none sm:border-0 ${i > 0 ? 'sm:border-l sm:border-slate-200 ' : ''}${f.rtab === t.key ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
+          className={`h-9 sm:h-7 px-3 whitespace-nowrap rounded-md border border-slate-200 sm:rounded-none sm:border-0 transition-colors ${i > 0 ? 'sm:border-l sm:border-slate-200 ' : ''}${f.rtab === t.key ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
       ))}
     </div>
   )

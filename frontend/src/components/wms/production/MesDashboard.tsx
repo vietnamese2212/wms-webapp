@@ -38,7 +38,7 @@ const pctOf = (total: number, std: number): number | null => (Number(std) > 0 ? 
 const todayVN = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
-const TONE_VAR: Record<StatTone, string> = { ok: 'var(--k-ok)', warn: 'var(--k-warn)', bad: 'var(--k-bad)' }
+const TONE_VAR: Record<StatTone, string> = { ok: 'var(--k-ok)', warn: 'var(--k-warn)', bad: 'var(--k-bad)', info: 'var(--k-accent)' }
 const NO_SHIFT = 'Chưa ghi ca'
 const shiftName = (s: string | null) => s ?? NO_SHIFT
 

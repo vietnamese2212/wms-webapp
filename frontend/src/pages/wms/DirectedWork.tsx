@@ -848,7 +848,7 @@ export default function DirectedWork() {
         <div className="border-b bg-white px-3 py-1.5 sm:py-2 shrink-0 sm:rounded-t-xl space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="hidden sm:flex text-sm font-semibold text-slate-800 items-center gap-1.5 shrink-0">
-              <ListChecks className="h-4 w-4 text-sky-600" /> Việc cần làm
+              <ListChecks className="h-4 w-4 text-primary" /> Việc cần làm
             </h1>
             {/* Tab = 4 VAI. Để nút to trên mobile: người bấm đang đeo găng, đứng giữa kho.
                 ĐIỆN THOẠI (đo 12/09 ở 360 VÀ 390 px): 4 tab cần 351 px mà khung chỉ còn 248 px ⇒ tab
@@ -860,8 +860,8 @@ export default function DirectedWork() {
             <div className="grid grid-cols-4 gap-1 w-full sm:flex sm:w-auto sm:flex-1 sm:items-center sm:min-w-0">
               {tabs.map(x => (
                 <button key={x.key} onClick={() => setF({ tab: x.key })} title={x.hint}
-                  className={`flex items-center justify-center sm:justify-start gap-1 rounded-md px-1 sm:px-2.5 h-9 sm:h-7 text-[11px] font-medium whitespace-nowrap ${
-                    tab === x.key ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                  className={`flex items-center justify-center sm:justify-start gap-1 rounded-md px-1 sm:px-2.5 h-9 sm:h-7 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                    tab === x.key ? 'bg-primary text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
                   <x.icon className="hidden sm:block h-3.5 w-3.5" /> {x.label}
                   {/* ĐẾM SỐ TRÊN TỪNG TAB (17/09, user: "còn việc chưa hoàn thành thì có cảnh báo màu
                       đỏ dạng đếm số nhỉ?"). Đỏ khi tab đó CÒN việc mà mình đang đứng chỗ khác — tab

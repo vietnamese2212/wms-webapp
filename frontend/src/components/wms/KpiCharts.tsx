@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import type { KpiBucket, KpiDefPublic, KpiGrain, KpiValue } from '@/api/hooks'
 import { useEdgeFade } from '@/hooks/useEdgeFade'
 import { fmtNum } from '@/utils/productivity'
-import { kpiGap, squarify } from '@/utils/kpiView'
+import { kpiGap } from '@/utils/kpiView'
 import { bucketLabel, fmtValue, ragOf } from '@/components/wms/KpiLineChart'
 
 export type RagKey = 'G' | 'Y' | 'R' | 'none'
@@ -241,25 +241,27 @@ export function TickGauge({ value, marks, label, sub }: { value: number | null; 
   const polar = (a: number, r: number) => { const rad = (a * Math.PI) / 180; return [CX + r * Math.cos(rad), CY - r * Math.sin(rad)] }
   const angle = (p: number) => START - (p / 100) * SWEEP
   const v = value == null ? 0 : Math.max(0, Math.min(100, value))
+  const warnAt = marks[0] ?? 80
+  const fillCol = value == null ? 'var(--k-none)' : v >= 95 ? 'var(--k-bad)' : v >= warnAt ? 'var(--k-warn)' : 'var(--k-data)'
   return (
-    <svg viewBox="0 0 260 170" className="mx-auto block w-full max-w-[300px]" role="img" aria-label={`${label}${sub ? `, ${sub}` : ''}`}>
+    <svg viewBox="0 0 260 170" className="mx-auto block w-full max-w-[260px]" role="img" aria-label={`${label}${sub ? `, ${sub}` : ''}`}>
       {Array.from({ length: N }).map((_, i) => {
         const p = (i / (N - 1)) * 100
         const [x1, y1] = polar(angle(p), 92), [x2, y2] = polar(angle(p), 116)
         return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={5} strokeLinecap="round"
-          stroke={value != null && p <= v ? 'var(--k-data)' : 'var(--k-line)'} opacity={value != null && p <= v ? 0.45 + 0.55 * (p / Math.max(v, 1)) : 1} />
+          stroke={value != null && p <= v ? fillCol : 'var(--k-line)'} opacity={value != null && p <= v ? 0.45 + 0.55 * (p / Math.max(v, 1)) : 1} />
       })}
       {marks.map(m => {
         const [x1, y1] = polar(angle(m), 86), [x2, y2] = polar(angle(m), 122)
         return <line key={m} x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--k-ink)" strokeWidth={2} strokeLinecap="round" />
       })}
-      <text x={CX} y={CY - 8} textAnchor="middle" className="fill-[var(--k-ink)] text-[32px] font-semibold tabular-nums">{label}</text>
+      <text x={CX} y={CY - 8} textAnchor="middle" className="text-[32px] font-bold tabular-nums" fill={value != null && v >= warnAt ? fillCol : 'var(--k-ink)'}>{label}</text>
       {sub && <text x={CX} y={CY + 14} textAnchor="middle" className="fill-[var(--k-muted)] text-[11px]">{sub}</text>}
     </svg>
   )
 }
 
-// ── Dùng chung cho các tab Tổng quan và Giám sát vận hành (11/2026) ──────────────────────────────
+// ── Dùng chung cho các tab Tổng quan và Giám sát vận hành ───────────────────────────────────────
 /** Vòng % — một giá trị, tâm in số. Trên khối xanh đậm truyền color trắng + track trắng mờ. */
 export function RingMeter({ pct, size = 64, stroke = 8, color = 'var(--k-data)', track = 'var(--k-line)', center, label }: {
   pct: number | null; size?: number; stroke?: number; color?: string; track?: string; center?: ReactNode; label: string
@@ -270,84 +272,160 @@ export function RingMeter({ pct, size = 64, stroke = 8, color = 'var(--k-data)',
     <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={label}>
       <svg viewBox={`0 0 ${size} ${size}`} className="h-full w-full -rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-        {p > 0 && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${(p / 100) * C} ${C}`} />}
+        {p > 0 && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${(p / 100) * C} ${C}`} className="transition-all duration-300" />}
       </svg>
-      <div className="absolute inset-0 flex items-center justify-center font-semibold tabular-nums leading-none" style={{ fontSize: Math.round(size * 0.24) }}>
+      <div className="absolute inset-0 flex items-center justify-center font-bold tabular-nums leading-none" style={{ fontSize: Math.round(size * 0.24) }}>
         {center ?? (pct == null ? '—' : `${Math.round(p)}%`)}
       </div>
     </div>
   )
 }
 
-/** Thanh xếp hạng: bên gọi tự sắp thứ tự. Nhiều dòng thì cuộn trong thẻ, không cắt bớt. */
-export type RankRow = { key: string; label: string; value: number | null; text: string; color?: string; title?: string }
-export function RankBars({ rows, max, empty, note }: { rows: RankRow[]; max?: number; empty: string; note?: ReactNode }) {
+/** Thanh xếp hạng hiện đại: số thứ tự · thanh mượt · số đậm · % tỷ trọng (tuỳ chọn). */
+export type RankRow = { key: string; label: string; value: number | null; text: string; sub?: string; color?: string; title?: string }
+export function RankBars({ rows, max, empty, note, showShare }: {
+  rows: RankRow[]; max?: number; empty: string; note?: ReactNode; showShare?: boolean
+}) {
   if (rows.length === 0) return <p className="px-4 sm:px-5 py-8 text-xs text-[var(--k-muted)]">{empty}</p>
   const top = max ?? Math.max(1e-9, ...rows.map(r => r.value ?? 0))
+  const sum = showShare ? rows.reduce((s, r) => s + Math.max(0, r.value ?? 0), 0) : 0
   return (
     <div className="px-4 sm:px-5 py-3">
-      <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
-        {rows.map(r => (
-          <div key={r.key} title={r.title ?? `${r.label}: ${r.text}`} className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_auto] items-center gap-2 text-xs sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto]">
-            <span className="truncate text-[var(--k-muted)]">{r.label}</span>
-            <span className="relative h-4 rounded-[5px] bg-[var(--k-surface-2)]">
-              {r.value != null && r.value > 0 && <span className="absolute inset-y-0 left-0 min-w-[3px] rounded-[5px]" style={{ width: `${Math.min(100, (r.value / top) * 100)}%`, background: r.color ?? 'var(--k-data)' }} />}
-            </span>
-            <span className="min-w-[3.25rem] text-right font-semibold tabular-nums">{r.text}</span>
-          </div>
-        ))}
+      <div className="max-h-[300px] space-y-2.5 overflow-y-auto pr-1">
+        {rows.map((r, idx) => {
+          const share = showShare && sum > 0 && r.value != null ? (r.value / sum) * 100 : null
+          return (
+            <div key={r.key} title={r.title ?? `${r.label}: ${r.text}`} className="group rounded-lg px-2 py-1 -mx-2 transition-colors hover:bg-[var(--k-surface-2)]">
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--k-surface-2)] text-[10px] font-semibold text-[var(--k-muted)] tabular-nums">{idx + 1}</span>
+                  <span className="truncate font-medium text-[var(--k-ink)]">{r.label}</span>
+                  {r.sub && <span className="hidden sm:inline truncate text-[11px] text-[var(--k-muted)]">{r.sub}</span>}
+                </span>
+                <span className="shrink-0 flex items-baseline gap-1.5 tabular-nums">
+                  <span className="font-semibold text-[var(--k-ink)]">{r.text}</span>
+                  {share != null && (
+                    <span className="text-[11px] font-medium text-[var(--k-muted)] w-11 text-right">
+                      {share >= 10 ? `${Math.round(share)}%` : `${fmtNum(share, 1)}%`}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--k-surface-2)]">
+                {r.value != null && r.value > 0 && (
+                  <div className="h-full min-w-[4px] rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min(100, (r.value / top) * 100)}%`, background: r.color ?? 'var(--k-data)' }} />
+                )}
+              </div>
+            </div>
+          )
+        })}
       </div>
       {note && <p className="mt-2.5 text-[11px] text-[var(--k-muted)]">{note}</p>}
     </div>
   )
 }
 
-/** Treemap một sắc: ô to = nhiều, đậm nhạt theo tỷ trọng. Tên + số in trực tiếp trên ô (bảng màu nhiều sắc của mẫu không qua được
- *  validate_palette); ô quá nhỏ không đủ chỗ in thì đọc qua tooltip. Quá 8 nhóm thì gom phần nhỏ thành "Khác". */
-export function Treemap({ items, unit, height = 280 }: { items: Array<{ key: string; label: string; value: number }>; unit: string; height?: number }) {
-  const W = 150, H = 100
+const SERIES_PALETTE = ['#2563eb', '#0ea5e9', '#6366f1', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#64748b']
+
+/** Biểu đồ cơ cấu tỷ trọng hiện đại (Donut + Thanh phân bổ + Bảng %): thay Treemap 1 màu bị ép 4px khi dữ liệu lệch (vd FG01 96%). */
+export function CategoryBreakdown({ items, unit }: { items: Array<{ key: string; label: string; value: number }>; unit: string }) {
+  const [hoverKey, setHoverKey] = useState<string | null>(null)
   const sorted = items.filter(i => i.value > 0).sort((a, b) => b.value - a.value)
-  const rest = sorted.slice(8)
+  const rest = sorted.slice(6)
   const shown = rest.length > 1
-    ? [...sorted.slice(0, 8), { key: '__other', label: `Khác (${rest.length})`, value: rest.reduce((s, i) => s + i.value, 0) }]
+    ? [...sorted.slice(0, 6), { key: '__other', label: `Khác (${rest.length})`, value: rest.reduce((s, i) => s + i.value, 0) }]
     : sorted
   const total = shown.reduce((s, i) => s + i.value, 0)
-  if (total <= 0) return <p className="px-5 py-8 text-xs text-[var(--k-muted)]">Chưa có tồn trong phạm vi đang xem.</p>
-  const biggest = shown[0].value
+  if (total <= 0) return <p className="px-5 py-8 text-xs text-[var(--k-muted)]">Chưa có dữ liệu trong phạm vi đang xem.</p>
+
+  const R = 48, C = 2 * Math.PI * R
+  let off = 0
+  const active = hoverKey ? shown.find(x => x.key === hoverKey) : null
+  const activeShare = active ? (active.value / total) * 100 : null
+
   return (
-    <div className="p-3 sm:px-4">
-    <div className="relative" style={{ height }}>
-      {squarify(shown, W, H).map(t => {
-        const share = t.value / total
-        const alpha = 0.22 + 0.78 * Math.sqrt(t.value / biggest)
-        return (
-          <div key={t.key} className="absolute p-[1.5px]" style={{ left: `${(t.x / W) * 100}%`, top: `${(t.y / H) * 100}%`, width: `${(t.w / W) * 100}%`, height: `${(t.h / H) * 100}%` }}
-            title={`${t.label}: ${fmtNum(t.value, 0)} ${unit} · ${fmtNum(share * 100, 1)}%`}>
-            <div className="relative h-full overflow-hidden rounded-[6px]">
-              <div className="absolute inset-0 bg-[var(--k-data)]" style={{ opacity: alpha }} />
-              {t.w / W >= 0.12 && t.h / H >= 0.14 && (
-                <div className={`relative flex h-full flex-col items-center justify-center px-1 text-center ${alpha > 0.6 ? 'text-white' : ''}`}>
-                  <div className="max-w-full truncate text-xs font-medium">{t.label}</div>
-                  <div className="text-[15px] font-semibold tabular-nums leading-tight">{fmtNum(t.value, 0)}</div>
-                </div>
-              )}
+    <div className="px-4 sm:px-5 py-3.5 space-y-3">
+      <div className="flex flex-col sm:flex-row items-center gap-4">
+        <div className="relative h-[126px] w-[126px] shrink-0">
+          <svg viewBox="0 0 126 126" className="h-full w-full -rotate-90" role="img" aria-label={`Tổng ${fmtNum(total, 0)} ${unit}`}>
+            <circle cx="63" cy="63" r={R} fill="none" stroke="var(--k-surface-2)" strokeWidth="15" />
+            {shown.map((it, idx) => {
+              const frac = it.value / total
+              const len = Math.max(frac * C, 3)
+              const start = off
+              off += frac * C
+              const col = it.key === '__other' ? '#94a3b8' : SERIES_PALETTE[idx % SERIES_PALETTE.length]
+              return (
+                <circle key={it.key} cx="63" cy="63" r={R} fill="none" stroke={col} strokeWidth={hoverKey === it.key ? 17 : 15}
+                  strokeDasharray={`${Math.max(1.5, len - 1.5)} ${C}`} strokeDashoffset={-start}
+                  opacity={hoverKey && hoverKey !== it.key ? 0.28 : 1}
+                  className="cursor-pointer transition-all duration-150"
+                  onMouseEnter={() => setHoverKey(it.key)} onMouseLeave={() => setHoverKey(null)}>
+                  <title>{`${it.label}: ${fmtNum(it.value, 0)} ${unit} (${fmtNum(frac * 100, 1)}%)`}</title>
+                </circle>
+              )
+            })}
+          </svg>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+            <div className="text-base font-bold leading-none tabular-nums text-[var(--k-ink)]">
+              {active ? fmtNum(active.value, 0) : fmtNum(total, 0)}
+            </div>
+            <div className="mt-1 text-[10px] font-medium leading-tight text-[var(--k-muted)] truncate max-w-[82px]">
+              {active ? `${active.label} · ${fmtNum(activeShare, 1)}%` : unit}
             </div>
           </div>
-        )
-      })}
-    </div>
-    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[var(--k-muted)]">
-      {shown.map(t => <span key={t.key} className="whitespace-nowrap">{t.label} <b className="font-semibold tabular-nums text-[var(--k-ink)]">{fmtNum(t.value, 0)}</b></span>)}
-    </div>
+        </div>
+
+        <div className="flex-1 w-full min-w-0 space-y-1">
+          {shown.map((it, idx) => {
+            const share = (it.value / total) * 100
+            const col = it.key === '__other' ? '#94a3b8' : SERIES_PALETTE[idx % SERIES_PALETTE.length]
+            const isHi = hoverKey === it.key
+            return (
+              <div key={it.key}
+                onMouseEnter={() => setHoverKey(it.key)} onMouseLeave={() => setHoverKey(null)}
+                className={`flex items-center gap-2 rounded-lg px-2 py-1 text-xs transition-colors cursor-default ${isHi ? 'bg-[var(--k-surface-2)]' : ''}`}>
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: col }} />
+                <span className="min-w-0 flex-1 truncate font-medium text-[var(--k-ink)]">{it.label}</span>
+                <span className="font-semibold tabular-nums text-[var(--k-ink)]">{fmtNum(it.value, 0)}</span>
+                <span className="w-12 text-right text-[11px] font-medium tabular-nums rounded-full bg-[var(--k-surface-2)] px-1.5 py-0.5 text-[var(--k-muted)]">
+                  {share >= 10 ? `${fmtNum(share, 1)}%` : `${fmtNum(share, share < 1 ? 2 : 1)}%`}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Thanh phân bổ tổng 100% — nhìn một phát thấy rõ tỷ trọng tương đối */}
+      <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--k-surface-2)]">
+        {shown.map((it, idx) => {
+          const share = (it.value / total) * 100
+          const col = it.key === '__other' ? '#94a3b8' : SERIES_PALETTE[idx % SERIES_PALETTE.length]
+          return (
+            <div key={it.key}
+              onMouseEnter={() => setHoverKey(it.key)} onMouseLeave={() => setHoverKey(null)}
+              title={`${it.label}: ${fmtNum(it.value, 0)} ${unit} (${fmtNum(share, 1)}%)`}
+              style={{ width: `${Math.max(share, 0.8)}%`, background: col, opacity: hoverKey && hoverKey !== it.key ? 0.3 : 1 }}
+              className="h-full rounded-full transition-opacity duration-150" />
+          )
+        })}
+      </div>
     </div>
   )
 }
 
-/** Khối nổi bật nền xanh đậm + các số bên dưới — mẫu "Luồng nhập xuất". */
+/** Treemap (giữ tương thích ngược nếu nơi khác import). */
+export function Treemap({ items, unit }: { items: Array<{ key: string; label: string; value: number }>; unit: string; height?: number }) {
+  return <CategoryBreakdown items={items} unit={unit} />
+}
+
+/** Khối nổi bật nền xanh hiện đại + các số bên dưới — mẫu "Tiến độ xuất / Luồng nhập xuất". */
 export function HeroPanel({ title, hint, top, children }: { title: ReactNode; hint?: ReactNode; top: ReactNode; children?: ReactNode }) {
   return (
     <section className="k-card flex flex-col overflow-hidden">
-      <div className="bg-[var(--k-brand)] px-4 py-3.5 text-white sm:px-5">
+      <div className="bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-700 px-4 py-4 text-white sm:px-5">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-[15px] font-semibold">{title}</h2>
           {hint && <span className="whitespace-nowrap text-[11px] font-medium text-white/75">{hint}</span>}
@@ -362,31 +440,38 @@ export function HeroStat({ label, value, title }: { label: string; value: ReactN
   return (
     <div className="min-w-0" title={title}>
       <div className="text-xs text-[var(--k-muted)]">{label}</div>
-      <div className="text-xl font-semibold tabular-nums leading-tight">{value}</div>
+      <div className="text-xl font-bold tabular-nums leading-tight">{value}</div>
     </div>
   )
 }
 
-/** Hai cột mỗi kỳ trên nền xanh đậm (CÙNG đơn vị, một trục). Nhiều kỳ thì thưa nhãn, số đọc qua tooltip. */
+/** Hai cột mỗi kỳ trên nền xanh đậm (CÙNG đơn vị, một trục) kèm hover tooltip rõ ràng. */
 export function FlowBars({ rows, aLabel, bLabel }: { rows: Array<{ key: string; label: string; a: number; b: number; title: string }>; aLabel: string; bLabel: string }) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const max = Math.max(1e-9, ...rows.flatMap(r => [r.a, r.b]))
   const every = Math.ceil(rows.length / 8)
+  const hovered = hoverIdx != null ? rows[hoverIdx] : null
   return (
     <div className="mt-3">
-      <div className="flex h-[104px] items-end gap-1.5">
-        {rows.map(r => (
-          <div key={r.key} title={r.title} className="flex h-full min-w-0 flex-1 items-end justify-center gap-[3px]">
-            <span className="w-full max-w-[9px] rounded-t-[3px] bg-white" style={{ height: `${(r.a / max) * 100}%`, minHeight: r.a > 0 ? 2 : 0 }} />
-            <span className="w-full max-w-[9px] rounded-t-[3px] bg-white/55" style={{ height: `${(r.b / max) * 100}%`, minHeight: r.b > 0 ? 2 : 0 }} />
+      <div className="flex h-[108px] items-end gap-1.5 border-b border-white/15 pb-1">
+        {rows.map((r, i) => (
+          <div key={r.key} title={r.title}
+            onMouseEnter={() => setHoverIdx(i)} onMouseLeave={() => setHoverIdx(null)}
+            className="flex h-full min-w-0 flex-1 items-end justify-center gap-[3px] rounded-t px-0.5 transition-colors hover:bg-white/10">
+            <span className="w-full max-w-[10px] rounded-t-[3px] bg-white transition-all duration-200" style={{ height: `${(r.a / max) * 100}%`, minHeight: r.a > 0 ? 3 : 0 }} />
+            <span className="w-full max-w-[10px] rounded-t-[3px] bg-sky-300/80 transition-all duration-200" style={{ height: `${(r.b / max) * 100}%`, minHeight: r.b > 0 ? 3 : 0 }} />
           </div>
         ))}
       </div>
       <div className="mt-1 flex gap-1.5 text-[10px] tabular-nums text-white/75">
         {rows.map((r, i) => <span key={r.key} className="min-w-0 flex-1 overflow-visible whitespace-nowrap text-center">{i % every === 0 ? r.label : ''}</span>)}
       </div>
-      <div className="mt-1.5 flex gap-3 text-[11px] text-white/85">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-white" />{aLabel}</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-white/55" />{bLabel}</span>
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-white/90 min-h-[18px]">
+        <div className="flex gap-3">
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-white" />{aLabel}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-sky-300/80" />{bLabel}</span>
+        </div>
+        {hovered && <span className="truncate text-[11px] font-medium text-white">{hovered.title}</span>}
       </div>
     </div>
   )

@@ -59,6 +59,7 @@ import { qtyNum, qtyCode, matUnitCode, unitCode } from '@/utils/unitCode'
 import { formatDate, formatDateTime } from '@/utils/formatters'
 import { reqLineState, devLabel, type ReqLineResult } from '@/utils/reqTolerance'
 import { rotationReasonLabel } from '@/utils/rotation'
+import { batchPlannedLiters } from '@/utils/mesLiters'
 
 const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
 const NUM = `${TD} text-right font-semibold tabular-nums`
@@ -179,7 +180,7 @@ function ProductionBatchDetail() {
   const open = b.status === 'OPEN'
   // 30/11: bồn tính LÍT — lượng kế hoạch theo đơn vị của mã × quy đổi của mẻ
   const ratio = u === 'L' ? 1 : b.liters_per_kg != null ? Number(b.liters_per_kg) : null
-  const plannedL = b.planned_qty != null && ratio != null ? Math.round(Number(b.planned_qty) * ratio * 1000) / 1000 : null
+  const plannedL = batchPlannedLiters(b.planned_qty, b.material?.base_unit, b.liters_per_kg)
   const isDichBatch = b.part === 'DICH'
   // 30/11 c: một mẻ BTP gắn được NHIỀU mẻ dịch
   const dichKids = isDichBatch ? [] : (b.siblings ?? []).filter(s => s.status !== 'CANCELLED')

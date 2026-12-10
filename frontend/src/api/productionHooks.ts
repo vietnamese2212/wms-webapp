@@ -467,7 +467,7 @@ export function useLogStart() {
 export const useTankQa = () => useProdMutation(({ tankId, qa_status, note }: { tankId: string; qa_status: BatchQa; note?: string }) =>
   post<{ batches: number; batch_codes: string }>(`/wms/production/tanks/${tankId}/qa`, { qa_status, note }))
 export interface PourView {
-  batch: { id: string; batch_code: string; cycle: string | null; batch_no: number | null; planned_qty: number | null; label_count: number | null; label_ver: number; label_at: string | null
+  batch: { id: string; batch_code: string; cycle: string | null; batch_no: number | null; planned_qty: number | null; liters_per_kg?: number | null; label_count: number | null; label_ver: number; label_at: string | null
     tank_id: string | null; status: BatchStatus; material: { material_code: string; short_name: string | null; base_unit: string | null } | null
     tank: { id: string; code: string; capacity: number; unit: string } | null
     /** 29/11: mọi bồn phiếu khai — tem quét được ở bất kỳ bồn nào trong số này */

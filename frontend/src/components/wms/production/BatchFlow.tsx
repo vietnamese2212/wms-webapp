@@ -20,6 +20,7 @@ import {
 import { unitCode } from '@/utils/unitCode'
 import { formatDate } from '@/utils/formatters'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
+import { batchPlannedLiters } from '@/utils/mesLiters'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const nf = (n: number | null | undefined) => Number(n ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 })
@@ -172,9 +173,10 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
   const [cam, setCam] = useState(false); const [qty, setQty] = useState('')
   const scan = usePourScan(); const fill = useTankFill()
   const tanks = useProductionTanks(warehouseId, false, open && !!warehouseId).data ?? []
-  /** lượng nạp điền sẵn = phần kế hoạch chưa nạp — chỉ lần đầu biết mẻ, người đã sửa thì không đè */
+  /** lượng nạp điền sẵn = phần kế hoạch chưa nạp, tính LÍT như sổ bồn (rà Gemini MES-01: trước đây KG − LÍT, gửi KG) — chỉ lần đầu biết mẻ */
   const prefillQty = (v: PourView) => {
-    const rest = v.batch.planned_qty != null ? Math.round((Number(v.batch.planned_qty) - v.filled) * 1000) / 1000 : 0
+    const pl = batchPlannedLiters(v.batch.planned_qty, v.batch.material?.base_unit, v.batch.liters_per_kg)
+    const rest = pl != null ? Math.round((pl - v.filled) * 1000) / 1000 : 0
     setQty(rest > 0 ? vnNumberInput(rest) : '')
   }
   useEffect(() => {
@@ -204,7 +206,9 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
   const all = !!view && total > 0 && scanned.size >= total
   const blockers = view?.gate?.fill_blockers ?? []
   const qtyN = parseVnNumber(qty)
-  const u = unitCode(view?.batch.material?.base_unit)
+  // Bồn tính LÍT (30/11) — số nạp là lít, như form nạp ở trang mẻ
+  const u = 'L'
+  const plannedL = view ? batchPlannedLiters(view.batch.planned_qty, view.batch.material?.base_unit, view.batch.liters_per_kg) : null
   const waitingScan = canScan && !loading && !all && (!view || total > 0)
   useWedgeScanner(c => { void onCode(c) }, open && waitingScan && !cam, { exclusive: true })
   async function doFill() {
@@ -274,7 +278,7 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
                   <div>
                     <Label className="text-xs">Lượng nạp ({u}) <span className="text-red-500">*</span></Label>
                     <Input value={qty} onChange={e => setQty(e.target.value)} inputMode="decimal" aria-label="Lượng nạp" className="h-9 sm:h-8 text-sm mt-0.5 w-40" />
-                    <p className="text-[11px] text-slate-500 mt-0.5">Kế hoạch {nf(view.batch.planned_qty)} · đã nạp {nf(view.filled)}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">Kế hoạch {plannedL != null ? `${nf(plannedL)} L` : `${nf(view.batch.planned_qty)} ${unitCode(view.batch.material?.base_unit)} (chưa khai quy đổi ra lít)`} · đã nạp {nf(view.filled)} L</p>
                     {(view.batch.tanks?.length ?? 0) > 1 && <p className="text-[11px] text-sky-800 mt-0.5" data-testid="pour-split">Phiếu khai {view.batch.tanks!.length} bồn — số nhập là TỔNG, chia đều{qtyN ? `: mỗi bồn ${nf(qtyN / view.batch.tanks!.length)} ${u}` : ''}.</p>}
                   </div>
                 )}

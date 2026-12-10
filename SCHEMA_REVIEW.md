@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 10/12/2026 — MES: "Rót xong" giữ luật chặng cuối (`20261210d_mes_tank_finish_gates.sql`)
+- Viết lại `mes_tank_finish`: bồn còn lô chưa ở chặng cuối ⇒ `MESERR:NOT_FINAL`; còn trang Sổ đóng gói mở trên bồn ⇒ `MESERR:RUN_OPEN`. Phần còn lại giữ nguyên.
+- Lý do: "Rót xong" lượng 0 bỏ qua cổng của lượt rút ⇒ xả trắng bồn đệm; máy đóng trang trước xả luôn phần máy kia đang rót.
+- **Production:** áp cùng đợt deploy. Không đổi dữ liệu. Hành vi đổi: "Rót xong" ở bồn chưa tới chặng rót bị từ chối (màn hình vốn chỉ mở nút này ở bồn chặng cuối); muốn bỏ dịch thì dùng "Xả bỏ".
+
 ## 10/12/2026 — Xoá ĐVVT/NCC trong một giao dịch (`20261210c_transport_company_delete_atomic.sql`)
 - Hàm mới `transport_company_delete(p_id uuid) → text` (OK | NOT_FOUND): xoá tài khoản tài xế + xe + công ty trong một giao dịch; còn khoá ngoại ⇒ 23503, hoàn lại cả hàm. Chỉ `service_role` được gọi.
 - Lý do: bản cũ xoá ba bước qua PostgREST, danh sách đếm tham chiếu thiếu bảng Cước / Điều vận ⇒ mất đội xe khi bước cuối vấp khoá ngoại.

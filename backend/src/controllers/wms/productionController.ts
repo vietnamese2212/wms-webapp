@@ -1750,7 +1750,7 @@ export async function batchLabels(req: Request, res: Response) {
 export const zPourStatusQuery = z.object({ batch_id: zText(1, 64) })
 async function pourView(batchId: string) {
   const [{ data: b }, { data: gate }] = await Promise.all([
-    db.from('production_batch').select('id, batch_code, cycle, batch_no, planned_qty, label_count, label_ver, label_at, tank_id, status, part, material:Material!production_batch_material_id_fkey(material_code, short_name, base_unit), tank:production_tank!production_batch_tank_id_fkey(id, code, capacity, unit)')
+    db.from('production_batch').select('id, batch_code, cycle, batch_no, planned_qty, liters_per_kg, label_count, label_ver, label_at, tank_id, status, part, material:Material!production_batch_material_id_fkey(material_code, short_name, base_unit), tank:production_tank!production_batch_tank_id_fkey(id, code, capacity, unit)')
       .eq('id', batchId).maybeSingle(),
     db.rpc('mes_batch_gate', { p_batch_id: batchId }),
   ])

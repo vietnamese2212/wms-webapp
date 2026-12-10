@@ -521,11 +521,16 @@ try {
   check('[18d] xác nhận rót ở bồn (không cần trang Sổ đóng gói): lượng 0 mà không "Rót xong" ⇒ 422; rót 20 ⇒ bồn còn 80, sổ bồn ghi dòng rút kèm máy',
     dw0.s === 422 && dw1.s === 200 && num(x1a[0]?.qty_remaining) === 80 && x1m.length === 1 && num(x1m[0].qty) === -20 && x1m[0].packing_run_id == null && x1m[0].machine_code === 'ROT-01',
     `${dw0.s} ${code(dw0)} / ${dw1.s} ${msg(dw1)} · còn ${x1a[0]?.qty_remaining} · ${JSON.stringify(x1m)}`)
-  const dw2 = await api(`/wms/production/tanks/${DE2.id}/draw`, 'POST', { qty: 0, finish: true, reason: 'QA-SUITE' })
-  const de2a = await restAll('tank_lot', `select=id&tank_id=eq.${DE2.id}&status=eq.ACTIVE`)
-  const de2m = await restAll('tank_movement', `select=qty,reason&tank_id=eq.${DE2.id}&kind=eq.DISCARD`)
-  check('[18e] Rót xong: phần còn lại trong bồn ghi xả bỏ (kèm chữ "Rót xong"), bồn về trống', dw2.s === 200 && de2a.length === 0 && de2m.length === 1 && num(de2m[0].qty) === -100 && /^Rót xong/.test(de2m[0].reason ?? ''),
-    `${dw2.s} ${msg(dw2)} · lô ${de2a.length} · ${JSON.stringify(de2m)}`)
+  // 10/12 (rà Gemini MES-02): "Rót xong" giữ luật chặng cuối như lượt rót — trước đây lượng 0 + Rót xong xả trắng cả bồn ĐỆM.
+  const dw2 = await api(`/wms/production/tanks/${ASM.id}/draw`, 'POST', { qty: 0, finish: true, reason: 'QA-SUITE' })
+  const asmA = await restAll('tank_lot', `select=id&tank_id=eq.${ASM.id}&status=eq.ACTIVE`)
+  const asmM = await restAll('tank_movement', `select=qty,reason&tank_id=eq.${ASM.id}&kind=eq.DISCARD`)
+  check('[18e] Rót xong ở bồn chặng cuối: phần còn lại ghi xả bỏ (kèm chữ "Rót xong"), bồn về trống', dw2.s === 200 && asmA.length === 0 && asmM.some(m => /^Rót xong/.test(m.reason ?? '')),
+    `${dw2.s} ${msg(dw2)} · lô ${asmA.length} · ${JSON.stringify(asmM)}`)
+  const dw3 = await api(`/wms/production/tanks/${DE2.id}/draw`, 'POST', { qty: 0, finish: true, reason: 'QA-SUITE' })
+  const de2a = await restAll('tank_lot', `select=qty_remaining&tank_id=eq.${DE2.id}&status=eq.ACTIVE`)
+  check('[18e2] Rót xong ở bồn ĐỆM (chưa chặng cuối) ⇒ 409 NOT_FINAL, dịch còn nguyên', dw3.s === 409 && /NOT_FINAL/.test(code(dw3) + msg(dw3)) && de2a.reduce((a, l) => a + num(l.qty_remaining), 0) > 0,
+    `${dw3.s} ${code(dw3)} ${msg(dw3)} · còn ${JSON.stringify(de2a)}`)
   const stg = (empty) => restRpc('mes_batch_stage', { p_status: 'OPEN', p_qa: 'RELEASED', p_lead: null, p_qa_ok: null, p_filled: true, p_consumed: true, p_gate: true, p_log_pending: false, p_no_norm: false, p_empty: empty })
   const stgP = await restRpc('mes_batch_stage', { p_status: 'OPEN', p_qa: 'RELEASED', p_lead: null, p_qa_ok: null, p_filled: true, p_consumed: true, p_gate: true, p_log_pending: true, p_no_norm: false, p_empty: true })
   const [stD, stR] = [await stg(true), await stg(false)]

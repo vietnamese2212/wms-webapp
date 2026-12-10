@@ -24,9 +24,9 @@ export function DataArchiveTick() {
       try { localStorage.setItem(KEY, String(Date.now())) } catch { /* như trên */ }
       runRef.current.mutate()
     }
+    // 10/12: chỉ bấm cò khi mở app / F5 (vẫn tối đa 1 lần/giờ), không hẹn giờ lặp trong tab bỏ quên
     const t0 = setTimeout(fire, 30_000)
-    const t = setInterval(fire, EVERY_MS)
-    return () => { clearTimeout(t0); clearInterval(t) }
+    return () => { clearTimeout(t0) }
   }, [allowed])
   return null
 }

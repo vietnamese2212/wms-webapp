@@ -19,6 +19,7 @@
   "entry_decimal_beside_unit_label": 0,
   "empty_row_centered_in_wide_td": 0,
   "print_area_outside_portal": 0,
+  "timed_server_poll": 0,
   "native_browser_dialog": 0,
   "mutate_call_swallows_error": 13,
   "action_item_custom_fill": 0,

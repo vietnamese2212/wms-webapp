@@ -378,15 +378,12 @@ function onChange(msg: ChangeMsg): void {
   })
 }
 
-// Kênh nào ĐANG SỐNG (đã SUBSCRIBED, chưa đứt) — để hỏi định kỳ chỉ làm lưới an toàn khi realtime đứt (28/11, đo hạn mức:
+// Kênh nào ĐANG SỐNG (đã SUBSCRIBED, chưa đứt). 10/12: bỏ hẳn hỏi định kỳ — dữ liệu mới đến qua realtime, F5, hoặc lượt invalidate toàn bộ khi kênh nối lại (28/11, đo hạn mức:
 // chuông hỏi lại cảnh báo mỗi 2 phút ở MỌI tab đang mở, ~25 KB/lần ≈ 750 KB/giờ/tab + 30 lượt gọi Vercel/giờ, trong khi
 // realtime đã báo ngay khi bảng đổi). Nhãn kênh: 'kênh chung' (bảng nghiệp vụ) · 'kênh cá nhân' (user_notifications).
 export type RealtimeChannelLabel = 'kênh chung' | 'kênh cá nhân'
 const liveChannels = new Set<RealtimeChannelLabel>()
 export const isRealtimeLive = (label: RealtimeChannelLabel) => liveChannels.has(label)
-/** `refetchInterval` cho query đã có trong TABLE_QUERY_MAP: kênh sống ⇒ hỏi thưa (lưới cuối), kênh đứt ⇒ hỏi dày như cũ. */
-export const pollUnlessRealtime = (label: RealtimeChannelLabel, whenDownMs: number, whenLiveMs = 15 * 60_000) =>
-  () => (liveChannels.has(label) ? whenLiveMs : whenDownMs)
 
 function onStatus(label: RealtimeChannelLabel) {
   return (status: string, err?: Error) => {

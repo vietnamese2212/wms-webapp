@@ -56,8 +56,8 @@ export function NotificationBell() {
 
   // Chuông luôn mount trong Shell ⇒ đây là chỗ hợp lý nhất để KÍCH HOẠT lượt quét cảnh báo mà
   // không ai phải chờ (21/08 — trước đây GET /wms/alerts tự quét, người mở trang chịu ~1,9s).
-  // Throttle thật nằm ở BE (10'/instance) nên gọi định kỳ 10' là vô hại; ở đây chỉ cần đảm bảo
-  // "có người bấm cò" đều đặn. useRef chặn gọi 2 lần do StrictMode double-mount lúc dev.
+  // 10/12: chỉ quét khi mở app / F5, không hỏi định kỳ — tab bỏ quên cả đêm từng gọi máy chủ 10 phút một lần (~2 giây CPU
+  // mỗi lượt) và góp phần làm Vercel gói Hobby khoá cả nhóm dự án. useRef chặn gọi 2 lần do StrictMode double-mount lúc dev.
   const scan = useScanAlerts()
   const scanRef = useRef(scan)
   scanRef.current = scan
@@ -66,8 +66,7 @@ export function NotificationBell() {
     let armed = true
     const fire = () => { if (armed) scanRef.current.mutate(undefined) }
     fire()
-    const t = setInterval(fire, 10 * 60_000)
-    return () => { armed = false; clearInterval(t) }
+    return () => { armed = false }
   }, [canAlerts])
 
   const unread = feed.data?.unread ?? 0

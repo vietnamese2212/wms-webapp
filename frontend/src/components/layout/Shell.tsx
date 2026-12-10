@@ -41,9 +41,8 @@ export function Shell() {
     let lastMe = Date.now()
     const doRefresh = () => { lastMe = Date.now(); return refreshUser() }
     void refreshUser()
-    // Quyền nhúng trong JWT → tab SPA mở suốt sẽ giữ quyền cũ (kể cả quyền ĐÃ GỠ) vô hạn.
-    // Refresh định kỳ: /me trả token mới → cấp/gỡ quyền có hiệu lực trong ≤5 phút không cần reload.
-    const permSync = setInterval(doRefresh, 5 * 60_000)
+    // Quyền nhúng trong JWT → tab mở suốt giữ quyền cũ. 10/12: bỏ hỏi /me định kỳ 5 phút (tab bỏ quên vẫn gọi máy chủ);
+    // quyền mới có hiệu lực khi F5 hoặc khi quay lại tab sau ≥ 1 phút (onVisible bên dưới).
     // (19/11) ĐỔI MẬT KHẨU ⇒ ĐÁ NGAY: tín hiệu realtime cá nhân ⇒ kiểm lại phiên; token phát trước lần đổi ⇒ /me 401
     // PASSWORD_CHANGED ⇒ về trang đăng nhập. Chờ 2,5 giây + chờ máy đang TỰ đổi lưu xong token mới (tab khác cùng trình duyệt
     // đọc chung localStorage nên cũng dùng token mới).
@@ -95,7 +94,6 @@ export function Shell() {
     const onBackOnline = () => qc.invalidateQueries()
     window.addEventListener('online', onBackOnline)
     return () => {
-      clearInterval(permSync)
       setSessionRevokedHandler(null)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', onBackOnline)

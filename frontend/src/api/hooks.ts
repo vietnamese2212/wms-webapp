@@ -11,7 +11,7 @@ import {
 import { apiClient } from './client'
 import { supabaseClient } from '@/lib/supabase'
 import { toast } from '@/components/ui/use-toast'
-import { suppressTmsOrdersRealtime, pollUnlessRealtime, isRealtimeLive } from './realtimeEvents'
+import { suppressTmsOrdersRealtime, isRealtimeLive } from './realtimeEvents'
 import { applyDispatchDelta, applyDispatchTrip, type DispatchPlanDelta } from '@/utils/dispatchDelta'
 import { useActiveInboundStore } from '@/stores/activeInboundStore'
 import { useActiveVehiclesStore } from '@/stores/activeVehiclesStore'
@@ -1046,7 +1046,6 @@ export function useInboundOrders(params?: { warehouse_id?: string; status?: stri
     // vì request không tham số kéo CẢ BẢNG (vượt trần 10k → 400 khi dữ liệu lớn, đo 27/07)
     enabled: params !== undefined,
     staleTime: 0,
-    refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     queryFn: async () => {
       const { data } = await apiClient.get('/wms/inbound-orders', { params })
@@ -1126,7 +1125,6 @@ export function useInboundOrdersPaged(params: InboundListFilterParams & { page: 
   return useQuery({
     ...inboundPagedQueryOptions(params),
     staleTime: 0,
-    refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,   // lật trang giữ bảng cũ, không nháy trắng
   })
@@ -1138,7 +1136,6 @@ export function useInboundSummary(params: InboundListFilterParams) {
   return useQuery({
     queryKey: ['inbound-summary', qp],
     staleTime: 0,
-    refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
     queryFn: async () => {
@@ -1168,7 +1165,6 @@ export function useInboundOrder(id?: string) {
     queryKey: ['inbound-order', id],
     enabled: !!id,
     staleTime: 0,
-    refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     // 1) list cache (instant navigate from list), 2) localStorage (direct URL / refresh)
     placeholderData: () => {
@@ -3123,7 +3119,6 @@ export function useEmployeeRecords(params?: { department_id?: string; search?: s
   return useQuery({
     queryKey: ['employee-records', params],
     // Bảng Employee bị khóa khỏi realtime anon (bảo mật) → poll 60s để DS nhân viên tự cập nhật
-    refetchInterval: 60_000,
     queryFn: async () => {
       const { data } = await apiClient.get('/masterdata/employees', { params })
       return data.data as EmployeeRecord[]
@@ -3149,7 +3144,6 @@ export type EmployeesPage = {
 export function useEmployeesPaged(params: EmployeesPageParams) {
   return useQuery({
     queryKey: ['employee-records-paged', params],
-    refetchInterval: 60_000,   // Employee khoá khỏi realtime anon → poll như hook mảng
     queryFn: async () => {
       const q: Record<string, string> = {}
       for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q[k] = String(v)
@@ -3279,7 +3273,6 @@ export function useAdminAudit(params: { page: number; page_size: number; action?
   return useQuery({
     queryKey: ['admin-audit', params],
     enabled,
-    refetchInterval: 60_000,
     placeholderData: keepPreviousData,
     queryFn: async () => {
       const q: Record<string, string> = {}
@@ -4714,7 +4707,6 @@ export function useWorkInbox(whId: string | null, enabled = true) {
     queryKey: ['work-inbox', whId ?? ''],
     enabled,
     staleTime: 20_000,
-    refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     queryFn: async () => {
       const { data } = await apiClient.get('/wms/directed/inbox', { params: whId ? { warehouse_id: whId } : {} })
@@ -4729,7 +4721,6 @@ export function useDirectedSupervision(whId: string | null | undefined, days = 7
     queryKey: ['directed-supervision', whId, days],
     enabled: enabled && !!whId,
     staleTime: 30_000,
-    refetchInterval: 60_000,
     queryFn: async () => {
       const { data } = await apiClient.get('/wms/directed/supervision', { params: { warehouse_id: whId, days } })
       return data.data as DirectedSupervision
@@ -5597,7 +5588,6 @@ export function useControlTower(warehouseIds: string[], categories: string[] = [
       return data.data as ControlTowerData
     },
     staleTime: 20_000,
-    refetchInterval: 60_000,   // lưới an toàn khi realtime im (TV treo cả ngày)
     placeholderData: keepPreviousData,
   })
 }
@@ -6528,7 +6518,7 @@ const putDispatchPlan = (qc: ReturnType<typeof useQueryClient>, p: DispatchPlan)
 export function useDispatchPlanSync(id: string | null, enabled = true) {
   const qc = useQueryClient()
   return useQuery({
-    queryKey: ['dispatch-sync', id], enabled: !!id && enabled, staleTime: 30_000, refetchInterval: 120_000,
+    queryKey: ['dispatch-sync', id], enabled: !!id && enabled, staleTime: 30_000,
     queryFn: async () => {
       const d = (await apiClient.get(`/tms/dispatch/plans/${id}/sync`)).data.data as { flags: DispatchOdFlag[]; new_ods: number; new_od_numbers?: string[]; healed?: { to_confirmed: number; to_draft: number }; work?: { trips: DispatchTripWork[]; ods: DispatchOdWork[] } }
       // 11/10: server vừa chữa xe lệch Kế hoạch xuất (xe nháp có dòng ⇒ Đã vào KH; xe đã vào KH hết dòng ⇒ nháp) ⇒ bàn tải lại kế hoạch
@@ -6723,7 +6713,7 @@ export interface DispatchDecision {
 }
 export function useDispatchDecisions(warehouseId: string | null, enabled = true) {
   return useQuery({
-    queryKey: ['dispatch-decisions', warehouseId], enabled: !!warehouseId && enabled, staleTime: 60_000, refetchInterval: 120_000,
+    queryKey: ['dispatch-decisions', warehouseId], enabled: !!warehouseId && enabled, staleTime: 60_000,
     queryFn: async () => (await apiClient.get('/tms/dispatch/decisions', { params: { warehouse_id: warehouseId } })).data.data as { count: number; rows: DispatchDecision[] },
   })
 }
@@ -8340,7 +8330,6 @@ export function useAlerts(params: { status: string; rule?: string; severity?: st
     enabled,   // chuông Header tắt query khi user không có alerts.view (khỏi 403 ồn)
     // quét lười phía BE throttle 10' — refetch chỉ đọc bảng. alert_events có trong TABLE_QUERY_MAP: kênh chung sống ⇒ chỉ hỏi
     // 15'/lần làm lưới cuối; kênh đứt ⇒ 2' như cũ (28/11 — chuông mount ở MỌI trang nên hỏi 2' là ~750 KB + 30 lượt Vercel / giờ / tab)
-    refetchInterval: pollUnlessRealtime('kênh chung', 120_000),
     queryFn: async () => {
       const { data } = await apiClient.get('/wms/alerts', { params })
       return data.data as { rows: AlertRow[]; total: number }
@@ -8409,7 +8398,6 @@ export function useNotifyFeed(enabled = true) {
     queryKey: ['notify-feed'],
     enabled,
     // user_notifications đi kênh cá nhân (TABLE_QUERY_MAP) ⇒ kênh sống chỉ hỏi 15'/lần làm lưới cuối, đứt thì 2' như cũ (28/11)
-    refetchInterval: pollUnlessRealtime('kênh cá nhân', 120_000),
     queryFn: async () => {
       const { data } = await apiClient.get('/notify/feed')
       return data.data as { rows: NotifyFeedRow[]; unread: number }

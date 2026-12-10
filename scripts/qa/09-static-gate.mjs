@@ -583,6 +583,16 @@ const RULES = [
   //    table-format ĐÃ có luật ActionCluster/StatusBadge/SettingsGroup mà Điều vận · Cước (23–24/09) vẫn lệch ⇒
   //    luật văn xuôi không tự thi hành. Ba chỗ lệch đếm được bằng máy thì khoá ratchet (nợ cũ dọn dần).
   {
+    key: 'timed_server_poll',
+    label: 'hỏi máy chủ theo giờ (refetchInterval / setInterval) — tab bỏ quên vẫn gọi Vercel cả đêm; dữ liệu mới đến qua realtime hoặc F5',
+    // 10/12: Vercel gói Hobby khoá cả nhóm dự án lần hai. Chuông quét cảnh báo 10 phút / lần (~2 giây CPU), tải lại quyền
+    // 5 phút / lần, và 14 danh sách tự làm mới 1–2 phút ⇒ một tab mở qua đêm tốn hàng nghìn lượt gọi. User chốt: chỉ cập nhật
+    // khi F5 (cộng realtime). Được phép: đồng hồ trên màn (không gọi mạng) và dò bản mới (file tĩnh, bỏ qua khi tab ẩn).
+    count: (s) => countMatches(['frontend/src'], ['.ts', '.tsx'],
+      (line, f) => !/(ControlTower|Packing|AppUpdateButton)\.tsx$|[\\/]main\.tsx$/.test(f) && !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)
+        && /\brefetchInterval\s*:|\bsetInterval\(/.test(line), s),
+  },
+  {
     key: 'native_browser_dialog',
     label: 'gọi confirm()/alert()/prompt() của TRÌNH DUYỆT — dùng useConfirmDialog (components/shared/ConfirmDialog.tsx)',
     // Khung xám không theo giao diện app, PWA điện thoại kèm tên miền, và trình duyệt cho tích "chặn hộp

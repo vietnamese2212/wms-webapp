@@ -4,13 +4,14 @@ import { readFileSync } from 'fs'
 import { spawnSync } from 'child_process'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
+import { qaTarget } from './target-guard.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 // `||` chứ không `??`: trong CI, secret chưa khai đi vào env là CHUỖI RỖNG (không phải undefined)
 // — `??` sẽ giữ chuỗi rỗng và login bằng tài khoản rỗng.
-export const BASE = process.env.QA_BASE_URL
-  || 'https://wms-webapp-git-dev-mal-6b47.vercel.app'
+// Mặc định = backend tại máy; bắn vào Preview cần QA_ALLOW_PREVIEW=1 (xem target-guard.mjs).
+export const BASE = qaTarget('http://localhost:4000')
 const ADMIN_EMAIL = process.env.QA_ADMIN_EMAIL || 'admin'
 // 25/11: KHÔNG ghi mật khẩu dự phòng (repo public) — chạy qua scripts/qa/ci-account.mjs (run-all / CI tự cấp) hoặc đặt QA_ADMIN_PASSWORD
 const ADMIN_PASSWORD = process.env.QA_ADMIN_PASSWORD || ''

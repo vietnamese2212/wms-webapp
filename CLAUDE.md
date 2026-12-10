@@ -43,6 +43,7 @@
 - Sửa `backend/src` thì tăng `// rebuild-token` trong `api/index.ts`, nếu không Vercel không build lại hàm.
 - **Hạn mức Supabase:** staging dùng chung cho mọi lượt test. Trước lượt test chạm DB, ước lượng số MB tải về; sau lượt, báo số đo. Ngân sách cả ngày khoảng 165 MB. Lượt kiểm đêm (`qa-nightly`) đang tắt và `qa-smoke` chỉ chạy tay cho tới khi người dùng bật lại.
 - Chạy tại máy: `cd backend && npm run dev` (cổng 4000) · `cd frontend && npm run dev` (cổng 5173).
+- **Test chạy vào app tại máy, không vào Vercel Preview.** Vercel gói Hobby tính CPU hàm theo tháng; hết là cả nhóm dự án bị tạm dừng (đã hai lần: 27/11, 10/12). Người dùng chỉ thao tác vài lần mỗi ngày, nên tải chính là các gói QA và Playwright. Bộ QA mặc định bắn `localhost` (`scripts/qa/target-guard.mjs`); bắn vào Preview phải đặt `QA_ALLOW_PREVIEW=1`, chỉ dùng cho lượt nghiệm thu cuối vài request. App tại máy vẫn đọc ghi DB staging, nên hạn mức Supabase vẫn tính như trên.
 
 ## Kiểm thử và chống lỗi lặp
 

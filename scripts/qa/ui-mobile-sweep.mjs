@@ -28,9 +28,10 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { createRequire } from 'module'
 import { fileURLToPath } from 'url'
+import { qaTarget } from './target-guard.mjs'
 
 const ROOT = new URL('../../', import.meta.url)
-const BASE = process.env.QA_BASE_URL || 'https://wms-webapp-git-dev-mal-6b47.vercel.app'
+const BASE = qaTarget('http://localhost:5173')   // FE tại máy; Preview cần QA_ALLOW_PREVIEW=1
 const OUT = join(tmpdir(), 'wms-ui-mobile-sweep'); mkdirSync(OUT, { recursive: true })
 const req = createRequire(process.env.PLAYWRIGHT_DIR ? join(process.env.PLAYWRIGHT_DIR, 'x.js') : import.meta.url)
 let chromium

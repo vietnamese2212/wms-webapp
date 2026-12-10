@@ -69,6 +69,7 @@ jobs:
     concurrency: { group: qa-smoke-dev, cancel-in-progress: false }
     env:
       PREVIEW_URL: https://wms-webapp-git-dev-mal-6b47.vercel.app
+      QA_ALLOW_PREVIEW: '1'   # workflow chạy tay: chủ đích bắn vào Preview (scripts/qa/target-guard.mjs)
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

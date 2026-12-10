@@ -4,7 +4,7 @@
 // nhật · xóa hết → xóa chuyến PENDING · chuyến đang chạy → reconcile_task, không tự đụng);
 // (3) xuất thiếu trên chuyến SAP: message Hoàn thành chỉ đường sửa DO SAP (không bảo sửa đơn).
 // Tự seed tag QADRV, tự dọn 0 sót.
-import { login, api, check, finish, restWrite, restAll, FIX, resolveFixtures } from './lib.mjs'
+import { BASE, login, api, check, finish, restWrite, restAll, FIX, resolveFixtures } from './lib.mjs'
 import { randomUUID } from 'crypto'
 import { createRequire } from 'module'
 // bcrypt của backend — seed tài khoản vai giới hạn cho case scope (mật khẩu ngẫu nhiên, xóa sau)
@@ -271,7 +271,7 @@ check('thêm dòng KH với DO chưa có raw → NHẬN (chuyến sẽ chờ d�
   })
   await restWrite('UserWarehouseAccess', 'POST', null, { id: randomUUID(), employee_id: empId, warehouse_id: whOther })
   // login vai giới hạn (scope = QADRV2, KHÔNG có QADRV1)
-  const BASE2 = process.env.QA_BASE_URL || 'https://wms-webapp-git-dev-mal-6b47.vercel.app'
+  const BASE2 = BASE
   const lr = await fetch(`${BASE2}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'qadrvu1@qa.local', password: PWD }) })
   const tok = (await lr.json().catch(() => null))?.data?.token
   const rOut = await fetch(`${BASE2}/api/external/khvc`, {

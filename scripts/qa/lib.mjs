@@ -418,7 +418,12 @@ export async function pool(tasks, limit = 20) {
 // Gỡ dây chuyền 1 GDO test về 0 rồi xóa (kèm lệnh chuyển kho cascade). Trả true nếu xóa được.
 export async function teardownGdo(id, status) {
   if (status === 'COMPLETED') await api(`/wms/outbound/${id}/uncomplete`, 'POST')
-  const d = await api(`/wms/outbound/${id}`, 'GET')
+  let d = await api(`/wms/outbound/${id}`, 'GET')
+  // 10/12: chuyến ĐÃ HOÀN THÀNH không còn xoá QR / ghi số tay được (TRIP_CLOSED) — đọc trạng thái THẬT rồi bỏ hoàn thành trước.
+  if (d.j?.data?.status === 'COMPLETED' && status !== 'COMPLETED') {
+    await api(`/wms/outbound/${id}/uncomplete`, 'POST')
+    d = await api(`/wms/outbound/${id}`, 'GET')
+  }
   const cur = d.j?.data
   if (!cur) return false
   if (cur.status !== 'PENDING') {

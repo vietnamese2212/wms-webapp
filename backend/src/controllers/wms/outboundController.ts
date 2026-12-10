@@ -228,6 +228,15 @@ function inertError(gdo: GdoInertState | null | undefined): string | null {
 }
 const INERT_COLS = 'awaiting_sap, awaiting_dos, plan_dropped'
 
+/** 10/12 (rà Gemini OUT-03 / OUT-04): chuyến ĐÃ HOÀN THÀNH / ĐÃ HUỶ thì các cửa sửa số trên dòng hàng (xoá QR đã quét · xác nhận / ghi
+ *  nhặt lẻ · lưu thủ công) phải đứng yên — bản cũ chỉ chặn PAUSED: xoá QR trên chuyến đã hoàn thành hoàn tồn rồi tự kéo chuyến về
+ *  "Đang xuất", tức BỎ HOÀN THÀNH mà không cần quyền outbound.uncomplete, không qua khoá đã giao / đã nhận chuyển kho. */
+export function closedTripError(status: string | null | undefined): string | null {
+  if (status === 'COMPLETED') return 'Chuyến đã HOÀN THÀNH — muốn sửa số đã xuất thì bấm "Bỏ hoàn thành" trước (cần quyền Bỏ hoàn thành).'
+  if (status === 'CANCELLED') return 'Chuyến đã HUỶ — không sửa được số trên chuyến này.'
+  return null
+}
+
 // CỔNG SAP Ở KHO (03/10 tối — user: "sai lệch ở khâu đơn hàng nếu không được sửa thì cũng ngăn ở xuất hàng, vì xuất hàng lấy chung dữ
 // liệu ZSD02"): chuyến có đơn mà SAP đã BỎ / đã THAY (mọi dòng ZSD02 của DO đã OBSOLETE) hoặc còn việc "Cần xử lý" chưa quyết (số
 // lượng SAP đổi sau khi đã quét) thì KHÔNG Bắt đầu · không quét · không Lưu thủ công · không Xuất luôn · không Hoàn thành. Người
@@ -3497,7 +3506,10 @@ export async function unstartGDO(req: Request, res: Response) {
   try {
     if (!(await guardGdoScope(req, res, req.params.id))) return
     const { data: gdo } = await supabase.from('GroupDeliveryOrder')
-      .select('started_at, warehouse:Warehouse(inventory_mode)').eq('id', req.params.id).single()
+      .select('status, started_at, warehouse:Warehouse(inventory_mode)').eq('id', req.params.id).single()
+    // 10/12 (rà Gemini OUT-04): chuyến đã hoàn thành / đã huỷ không gỡ bắt đầu được (bản cũ lật về PENDING, xoá biển số + cửa
+    // trong khi tồn đã trừ — đường vòng qua quyền Bỏ hoàn thành).
+    { const closedErr = closedTripError((gdo as { status?: string | null } | null)?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     if (!gdo?.started_at) return fail(res, 'Đơn chưa được bắt đầu', 400)
     const gdoMode = (gdo as unknown as { warehouse?: { inventory_mode?: string | null } | null }).warehouse?.inventory_mode
 
@@ -3509,7 +3521,7 @@ export async function unstartGDO(req: Request, res: Response) {
     const doIds = (doList ?? []).map((d: any) => d.id)
     if (doIds.length && gdoMode !== 'NONE') {
       const { data: items } = await supabase.from('OutboundItem')
-        .select('id, material_type, material_code_raw, material_id, material:Material!material_id(no_qr_tracking)').in('do_id', doIds)
+        .select('id, material_type, material_code_raw, material_id, cartons_scanned, material:Material!material_id(no_qr_tracking)').in('do_id', doIds)
       markItemsNoQrIfQty((items ?? []) as unknown as Parameters<typeof markItemsNoQrIfQty>[0], gdoMode)  // kho QTY → mọi item no-QR, không có QR để chặn gỡ bắt đầu
       // Chỉ kiểm tra item có thể scan thực sự (bỏ POSM, Pallet Loscam, 810000)
       const blockableIds = (items ?? [])
@@ -3523,6 +3535,16 @@ export async function unstartGDO(req: Request, res: Response) {
           .or('is_loose_picking.eq.false,is_loose_picking.is.null,loose_confirmed.eq.true')
         if ((count ?? 0) > 0)
           return fail(res, 'Cần xóa hết QR đã quét trước khi gỡ bắt đầu', 400)
+      }
+      // Hàng KHÔNG TEM (và mọi mã ở kho theo số lượng) trừ tồn qua số ghi tay — không có dòng quét nên phép trên không thấy.
+      // Số ghi tay còn > 0 (ngoài phần nhặt lẻ chưa xác nhận) thì gỡ bắt đầu sẽ để tồn đã trừ mồ côi (10/12, OUT-04).
+      const noQr = ((items ?? []) as { id: string; material_code_raw: string | null; cartons_scanned: number | null }[])
+        .filter(i => isExcludedFromCount(i) && Number(i.cartons_scanned ?? 0) > 0)
+      if (noQr.length) {
+        const unconf = await looseUnconfirmedByItem(noQr.map(i => i.id))
+        const manual = noQr.filter(i => Number(i.cartons_scanned ?? 0) - (unconf.get(i.id) ?? 0) > 0)
+        if (manual.length)
+          return fail(res, 409, 'MANUAL_QTY_LEFT', `Cần ghi số tay về 0 trước khi gỡ bắt đầu — còn ${manual.length} mã đã ghi số (vd ${manual[0].material_code_raw ?? '?'}).`)
       }
     }
 
@@ -7012,6 +7034,7 @@ export async function deleteScanEntry(req: Request, res: Response) {
     ])
     if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể xóa QR', 400)
+    { const closedErr = closedTripError(gdo?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     if (!itemRef) return fail(res, 'Không tìm thấy mặt hàng', 404)
 
     const { data: scan } = await supabase.from('OutboundScanEntry')
@@ -7020,14 +7043,16 @@ export async function deleteScanEntry(req: Request, res: Response) {
 
     const t = now()
 
-    // Restore inventory an toàn đua (optimistic-lock + retry) — khác nhau cho nhặt lẻ chưa/đã xác nhận vs thường
+    // CHIẾM trước, hoàn tồn sau (10/12, rà Gemini OUT-03): bản cũ hoàn tồn rồi mới xoá ⇒ hai lượt xoá cùng một QR (bấm đúp, mạng
+    // chập chờn, hai máy) đều đọc thấy dòng và đều hoàn ⇒ tồn tăng gấp đôi. Nay chỉ lượt XOÁ ĐƯỢC dòng mới hoàn tồn.
+    const { data: gone, error: delErr } = await supabase.from('OutboundScanEntry').delete().eq('id', scanId).select('id')
+    if (delErr) return fail(res, delErr)
+    if (!gone?.length) return fail(res, 409, 'ALREADY_REMOVED', 'QR này vừa được xoá ở phiên khác — tải lại để xem số mới.')
     if (scan.inventory_entry_id) {
       // Công thức chung ở utils/scanRelease (đã xác nhận ⇒ chỉ hoàn remaining; reserved đã nhả lúc xác nhận)
       const d = scanReleaseDelta(scan)
       await adjustInventoryAtomic(scan.inventory_entry_id, d.remaining, d.reserved)
     }
-
-    await supabase.from('OutboundScanEntry').delete().eq('id', scanId)
 
     // Recalculate item
     const { data: item } = await supabase.from('OutboundItem')
@@ -7100,6 +7125,7 @@ export async function confirmLoosePickingItem(req: Request, res: Response) {
 
     if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng', 400)
+    { const closedErr = closedTripError(gdo?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     { const inertErr = inertError(gdo as GdoInertState | null)
       if (inertErr) return fail(res, 422, 'TRIP_INERT', inertErr) }
     if (!item) return fail(res, 'Không tìm thấy mặt hàng', 404)
@@ -7193,6 +7219,7 @@ export async function manualLooseItem(req: Request, res: Response) {
     ])
     if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể cập nhật', 400)
+    { const closedErr = closedTripError(gdo?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     { const inertErr = inertError(gdo as GdoInertState | null)
       if (inertErr) return fail(res, 422, 'TRIP_INERT', inertErr) }
     if (!item) return fail(res, 'Không tìm thấy mặt hàng', 404)
@@ -7661,6 +7688,7 @@ export async function manualCompleteItem(req: Request, res: Response) {
     ])
     if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể cập nhật', 400)
+    { const closedErr = closedTripError(gdo?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     { const inertErr = inertError(gdo as GdoInertState | null)
       if (inertErr) return fail(res, 422, 'TRIP_INERT', inertErr) }
     { const sapErr = await sapIssueError(gdoId, 'Lưu thủ công'); if (sapErr) return fail(res, 409, 'SAP_ISSUE_OPEN', sapErr) }

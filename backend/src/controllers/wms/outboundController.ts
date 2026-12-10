@@ -511,7 +511,8 @@ export async function looseHeldGdoIds(gdoIds: string[]): Promise<Set<string>> {
   return held
 }
 
-/** Số BASE đang giữ nhặt lẻ CHƯA xác nhận của từng dòng hàng (chưa vào `cartons_scanned` — xác nhận mới cộng) */
+/** Số BASE đang giữ nhặt lẻ CHƯA xác nhận của từng dòng hàng. LƯU Ý (sửa chú thích 10/12): số này ĐÃ nằm trong
+ *  `OutboundItem.cartons_scanned` (cộng lúc soạn); tồn chỉ bị trừ lúc xác nhận ⇒ dùng để CHẶN hoàn thành, không cộng thêm vào "đã làm". */
 async function looseUnconfirmedByItem(itemIds: string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>()
   if (!itemIds.length) return out
@@ -531,12 +532,12 @@ async function loweredPendingByItem(itemIds: string[]): Promise<Map<string, numb
   for (const r of rows) if (r.item_id) out.set(r.item_id, (out.get(r.item_id) ?? 0) + Number(r.qty_base ?? 0))
   return out
 }
-/** Phần kho đang GIỮ trên từng dòng hàng ngoài số đã quét: nhặt lẻ chưa xác nhận + pallet đã hạ / đã chuyển (Việc cần làm) */
+/** Phần kho đang GIỮ trên từng dòng hàng NGOÀI số đã quét: pallet đã hạ / đã chuyển (Việc cần làm).
+ *  10/12 (rà Gemini OUT-08): nhặt lẻ chưa xác nhận KHÔNG cộng ở đây — cả hai cửa soạn nhặt lẻ (quét tem `claimItemQuota`,
+ *  ghi số tay `addItemScanned`) đã cộng vào `OutboundItem.cartons_scanned` ngay lúc soạn; bản cũ cộng thêm lần nữa ⇒ "đã làm"
+ *  gấp đôi ⇒ Lưu bàn ghép xe chặn oan khi giảm kế hoạch. */
 async function heldWorkByItem(itemIds: string[]): Promise<Map<string, number>> {
-  const [loose, lowered] = await Promise.all([looseUnconfirmedByItem(itemIds), loweredPendingByItem(itemIds)])
-  const out = new Map(loose)
-  for (const [k, v] of lowered) out.set(k, (out.get(k) ?? 0) + v)
-  return out
+  return loweredPendingByItem(itemIds)
 }
 /** Dòng hàng nào đang có hàng kho đã làm (đã quét / giữ nhặt lẻ / đã hạ theo Việc cần làm) — đọc SỐNG ngay trước khi xoá dòng */
 async function touchedItemIds(itemIds: string[]): Promise<string[]> {
@@ -2872,6 +2873,13 @@ export async function patchGDO(req: Request, res: Response) {
             : 'Bấm "Tạm dừng" chuyến → sửa số lượng đơn xuống bằng thực xuất → "Tiếp tục" → Hoàn thành.'
           return fail(res, `Chưa thể hoàn thành — còn ${short.length} mã chưa xuất đủ kế hoạch (vd ${e.material_code_raw ?? '?'}: ${qtyLabel(Number(e.cartons_scanned), e.material ?? null)}/${qtyLabel(Number(e.cartons_ordered), e.material ?? null)}). ${fixHint}`, 400)
         }
+        // 10/12 (rà Gemini OUT-01): lượt SOẠN nhặt lẻ đã cộng vào `cartons_scanned` nên phép "đủ số" ở trên qua được, nhưng tồn
+        // chỉ bị trừ lúc XÁC NHẬN. Hoàn thành khi còn nhặt lẻ chưa xác nhận ⇒ hàng rời kho mà tồn không giảm, phần giữ chỗ kẹt mãi.
+        { const unconf = await looseUnconfirmedByItem(itemRows.map(i => i.id))
+          if (unconf.size) {
+            const e = itemRows.find(i => unconf.has(i.id))
+            return fail(res, 422, 'LOOSE_UNCONFIRMED', `Chưa thể hoàn thành — còn ${unconf.size} mã nhặt lẻ chưa xác nhận (vd ${e?.material_code_raw ?? '?'}: ${qtyLabel(unconf.get(e?.id ?? '') ?? 0, e?.material ?? null)}). Vào Nhặt lẻ bấm "Xác nhận" rồi hoàn thành chuyến.`)
+          } }
 
         // Gác QUÉT ĐỦ TEM THÙNG (kho chọn "Bắt buộc" trong Cài đặt Kho, user chốt 15/07):
         // mỗi pallet đã quét phải có số tem thùng KHỚP mã >= số thùng của pallet.

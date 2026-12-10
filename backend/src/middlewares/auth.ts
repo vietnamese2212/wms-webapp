@@ -71,6 +71,19 @@ export function requireAnyPerm(...checks: [string, string][]) {
   }
 }
 
+/**
+ * Kho "không thuộc ai" — tài khoản theo kho được giao mà danh sách kho TRỐNG nhận đúng một id này (10/12, rà Gemini ST-04 / IN-03).
+ * Lý do: hàng trăm cửa đọc viết `scope.length > 0 ? lọc : không lọc` ⇒ danh sách trống bị hiểu là TOÀN QUỐC (gỡ hết kho của một
+ * người là người đó thấy cả nước). Vá ở MỘT chỗ, tầng xác thực: danh sách trống ⇒ một id không khớp kho nào ⇒ mọi cửa lọc ra rỗng
+ * và mọi cửa ghi `includes(wh)` trả 403. Superadmin / NATIONAL không đổi.
+ */
+export const NO_WAREHOUSE_ID = '00000000-0000-0000-0000-000000000000'
+export function failClosedScope(u: JwtPayload): JwtPayload {
+  if (u.is_superadmin === true || u.warehouse_scope === 'NATIONAL') return u
+  if (Array.isArray(u.warehouse_ids) && u.warehouse_ids.length > 0) return u
+  return { ...u, warehouse_ids: [NO_WAREHOUSE_ID] }
+}
+
 export function verifyToken(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization
   if (!header?.startsWith('Bearer ')) {
@@ -80,7 +93,7 @@ export function verifyToken(req: Request, res: Response, next: NextFunction) {
     })
   }
   try {
-    req.user = jwt.verify(header.slice(7), JWT_SECRET()) as JwtPayload
+    req.user = failClosedScope(jwt.verify(header.slice(7), JWT_SECRET()) as JwtPayload)
     next()
   } catch {
     return res.status(401).json({

@@ -4,7 +4,8 @@ import { readFileSync } from 'fs'
 import { spawnSync } from 'child_process'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
-import { qaTarget } from './target-guard.mjs'
+import { qaTarget, installLocalOnlyGuard, LOCAL_MODE } from './target-guard.mjs'
+installLocalOnlyGuard()
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -75,6 +76,8 @@ export const authToken = () => token
 export function realtimeTokenValue() { return realtimeToken }
 // Anon key + URL Supabase như bundle FE đang phát ra (frontend/.env; CI có thể đưa qua env VITE_*).
 export function readFrontendEnv() {
+  // Tại máy không có Supabase thật để dò: trả rỗng để các phép đo cửa Supabase (gói 40, 58 [9a]) tự bỏ qua.
+  if (LOCAL_MODE) return { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' }
   const out = { VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || '', VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY || '' }
   try {
     for (const line of readFileSync(join(ROOT, 'frontend', '.env'), 'utf8').split(/\r?\n/)) {

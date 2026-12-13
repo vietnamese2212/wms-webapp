@@ -4,33 +4,14 @@
 // (sendPushToEmployees) — endpoint giả phải ĐƯỢC ĐẾM LỖI hoặc DỌN, không 500.
 // Trigger nghiệp vụ (giao lệnh fill / reconcile) chạy inline trong gói 18 + 12 — push lỗi mà làm
 // fail mutation chính thì 2 gói đó đỏ.
-import { readFileSync } from 'fs'
-import { dirname, join } from 'path'
-import { fileURLToPath } from 'url'
-import { login, api, restAll, restWrite, check, finish, BASE } from './lib.mjs'
+import { login, api, restAll, restWrite, check, finish, BASE, ENV, readFrontendEnv } from './lib.mjs'
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const TAG = 'SIMPUSH'
 const FAKE_EP = `https://qa-push-${TAG.toLowerCase()}.invalid/wp/${Date.now()}`
 
-function readAnonKey() {
-  try {
-    for (const line of readFileSync(join(ROOT, 'frontend', '.env'), 'utf8').split(/\r?\n/)) {
-      const m = line.match(/^\s*VITE_SUPABASE_ANON_KEY\s*=\s*"?([^"]*)"?\s*$/)
-      if (m) return m[1]
-    }
-  } catch { /* thiếu .env → skip check anon */ }
-  return null
-}
-function readSupabaseUrl() {
-  try {
-    for (const line of readFileSync(join(ROOT, 'backend', '.env'), 'utf8').split(/\r?\n/)) {
-      const m = line.match(/^\s*SUPABASE_URL\s*=\s*"?([^"]*)"?\s*$/)
-      if (m) return m[1]
-    }
-  } catch { /* ignore */ }
-  return null
-}
+// Đi qua lib.mjs: tại máy (QA_LOCALDB=1) anon key rỗng → phép đo RLS tự bỏ qua, URL là cổng giả tại máy.
+function readAnonKey() { return readFrontendEnv().VITE_SUPABASE_ANON_KEY || null }
+function readSupabaseUrl() { return ENV.SUPABASE_URL || null }
 
 async function cleanup(meId) {
   await restWrite('push_subscriptions', 'DELETE', `endpoint=like.*${TAG.toLowerCase()}*`).catch(() => {})

@@ -67,7 +67,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:4000',
+        // scripts/localdb/frontend.mjs đặt VITE_PROXY_TARGET = backend tại máy trỏ DB tại máy (cổng 4100)
+        target: process.env.VITE_PROXY_TARGET || 'http://localhost:4000',
         changeOrigin: true,
       },
     },

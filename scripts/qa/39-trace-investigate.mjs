@@ -3,7 +3,7 @@
 // → GỢI Ý SỔ ĐÓNG GÓI theo Máy+Chu kỳ cửa sổ ±3 ngày, user BUỘC CHỌN 1 sổ → hành trình TOÀN
 // CÔNG TY (lot_trace kind='codes' + lịch sử nhập mọi kho) → HỒ SƠ lưu vết.
 // Gói tự dựng trang sổ + dòng sổ riêng (tag SIMTRC) nên không phụ thuộc dữ liệu nền, tự dọn 0 sót.
-import { login, api, check, finish, restWrite, FIX } from './lib.mjs'
+import { login, api, check, finish, restWrite, FIX, ENV } from './lib.mjs'
 import { randomUUID } from 'crypto'
 
 console.log('── GÓI TRACE-INVESTIGATE (truy xuất theo thùng · chọn sổ · hành trình) ──')
@@ -169,9 +169,7 @@ try {
   // Dọn 0 sót: ảnh storage → hồ sơ → dòng sổ → trang sổ (ảnh trước, kẻo orphan trong bucket)
   if (invId) {
     try {
-      const { readFileSync } = await import('fs')
-      const env = Object.fromEntries(readFileSync(new URL('../../backend/.env', import.meta.url), 'utf8')
-        .split(/\r?\n/).map(l => l.match(/^\s*([A-Z_]+)\s*=\s*"?([^"]*)"?\s*$/)).filter(Boolean).map(m => [m[1], m[2]]))
+      const env = ENV   // qua lib.mjs: tại máy là cổng giả, không phải staging
       if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)
         await fetch(`${env.SUPABASE_URL}/storage/v1/object/trace-photos/${invId}/1.png`,
           { method: 'DELETE', headers: { Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` } })

@@ -16,3 +16,32 @@ export function qaTarget(localDefault) {
   }
   return url
 }
+
+// Chế độ DB tại máy (scripts/localdb, QA_LOCALDB=1): lượt chạy KHÔNG được chạm Supabase hay Vercel.
+// Gói nào còn tự đọc khoá staging (frontend/.env, backend/.env) mà quên đi qua ENV của lib.mjs thì
+// lời gọi ra máy ngoài sẽ dừng ngay và báo đỏ, thay vì âm thầm tốn hạn mức staging.
+export const LOCAL_MODE = process.env.QA_LOCALDB === '1'
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+function assertLoopback(raw, kind) {
+  let host = ''
+  try { host = new URL(String(raw?.url ?? raw)).hostname } catch { return }
+  if (!LOOPBACK.has(host)) {
+    const msg = `QA_LOCALDB=1 chặn ${kind} ra máy ngoài (${host}). Chạy tại máy thì mọi lời gọi phải vào ` +
+      `localhost — gói này còn đọc khoá staging ở đâu đó, hãy cho nó đi qua ENV của lib.mjs.`
+    console.error(`  ✗ ${msg}`)
+    process.exitCode = 2
+    throw new Error(msg)
+  }
+}
+export function installLocalOnlyGuard() {
+  if (!LOCAL_MODE || globalThis.__qaLocalGuard) return
+  globalThis.__qaLocalGuard = true
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (input, init) => { assertLoopback(input, 'fetch'); return realFetch(input, init) }
+  if (globalThis.WebSocket) {
+    const RealWS = globalThis.WebSocket
+    globalThis.WebSocket = class extends RealWS {
+      constructor(url, ...rest) { assertLoopback(url, 'WebSocket'); super(url, ...rest) }
+    }
+  }
+}

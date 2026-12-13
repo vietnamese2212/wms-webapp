@@ -10,6 +10,10 @@ import { createHmac } from 'crypto'
 import { login, check, finish, pool, restRpc, restAll, restWrite, realtimeTokenValue, readFrontendEnv, HAS_DB } from './lib.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+if (process.env.QA_LOCALDB === '1') {
+  console.log('  ⏭  gói 40 đo cửa của Supabase THẬT (PostgREST, Storage, Auth, Realtime) — tại máy không có, bỏ qua. Chạy gói này trên staging.')
+  process.exit(0)
+}
 const FE = readFrontendEnv()
 const URL_ = FE.VITE_SUPABASE_URL, ANON = FE.VITE_SUPABASE_ANON_KEY
 if (!HAS_DB || !URL_ || !ANON) {

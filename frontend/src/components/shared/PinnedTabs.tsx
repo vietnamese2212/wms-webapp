@@ -9,7 +9,7 @@ import { X } from 'lucide-react'
 export function PinnedTabsBar({ children }: { children: ReactNode }) {
   return (
     <div className="flex overflow-x-auto shrink-0 border-b bg-amber-50/60 gap-0 scrollbar-none" data-testid="pinned-tabs">
-      <span className="text-[9px] text-amber-600 font-medium px-2 py-1.5 shrink-0 border-r border-amber-200">Đang làm:</span>
+      <span className="text-[10px] text-amber-600 font-medium px-2 py-1.5 shrink-0 border-r border-amber-200">Đang làm:</span>
       {children}
     </div>
   )

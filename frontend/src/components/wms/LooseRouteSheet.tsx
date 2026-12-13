@@ -38,10 +38,10 @@ function metres(cells: number | null | undefined, cellM: number | null | undefin
 const FillHint = ({ orderCode }: { orderCode?: string | null }) => (orderCode
   // Đã có lệnh fill treo ⇒ việc đã có người lo, chỉ còn chờ hạ. Giục "nên fill" lần nữa là đẩy người
   // đọc sang tab Đề xuất — nơi mã này KHÔNG hiện (phần đang treo đã trừ vào "thiếu").
-  ? <div className="text-[9px] text-sky-700 pl-5" title={`Lệnh fill ${orderCode} đã đặt cho mã này, đang chờ người hạ xuống ô nhặt lẻ. Lấy tạm trên kệ được, nhưng đúng luồng là chờ hạ rồi nhặt ở ô lẻ.`}>
+  ? <div className="text-[10px] text-sky-700 pl-5" title={`Lệnh fill ${orderCode} đã đặt cho mã này, đang chờ người hạ xuống ô nhặt lẻ. Lấy tạm trên kệ được, nhưng đúng luồng là chờ hạ rồi nhặt ở ô lẻ.`}>
       ⏳ đã có lệnh fill {orderCode} — chờ hạ
     </div>
-  : <div className="text-[9px] text-amber-700 pl-5" title="Hàng lẻ nên nhặt ở VỊ TRÍ NHẶT LẺ: ra lệnh fill lô này xuống kho lẻ rồi nhặt ở đó — lấy ngay trên kệ là leo tầng và để kho lẻ mãi giữ lô mới hơn.">
+  : <div className="text-[10px] text-amber-700 pl-5" title="Hàng lẻ nên nhặt ở VỊ TRÍ NHẶT LẺ: ra lệnh fill lô này xuống kho lẻ rồi nhặt ở đó — lấy ngay trên kệ là leo tầng và để kho lẻ mãi giữ lô mới hơn.">
       ⚠ nên fill xuống ô lẻ
     </div>
 )
@@ -236,7 +236,7 @@ export function LooseRouteSheet({ gdo, onClose, canScan }: { gdo: GDO; onClose: 
                     {/* Vị trí — ô in MỘT lần ở dòng đầu nhóm, dòng sau ↳ (nhiều mã cùng ghé một ô) */}
                     <TableCell className={`px-2 py-1 whitespace-nowrap align-top sticky left-0 z-10 ${stickyBg}`}>
                       {r.done ? (
-                        <span className="text-[10px]">{r.location_code ?? '—'} <span className="no-underline text-[9px]">đã lấy</span></span>
+                        <span className="text-[10px]">{r.location_code ?? '—'} <span className="no-underline text-[10px]">đã lấy</span></span>
                       ) : r.location_code == null ? (
                         /* Ba lý do KHÁC HẲN nhau: hết hàng thì chờ hàng về · còn hàng mà không đạt mức
                            date đã chốt thì đổi mức / gỡ QA · lô đúng thứ tự còn trên kệ ở kho BẮT BUỘC
@@ -251,12 +251,12 @@ export function LooseRouteSheet({ gdo, onClose, canScan }: { gdo: GDO; onClose: 
                       ) : r.first_of_stop ? (
                         <div className="leading-tight">
                           <div className="flex items-center gap-1">
-                            <span className={`inline-flex items-center justify-center h-4 min-w-4 rounded-full text-[9px] font-semibold px-1 shrink-0 ${isNext ? 'bg-sky-600 text-white' : 'bg-slate-200 text-slate-700'}`}>{r.stop_no}</span>
+                            <span className={`inline-flex items-center justify-center h-4 min-w-4 rounded-full text-[10px] font-semibold px-1 shrink-0 ${isNext ? 'bg-sky-600 text-white' : 'bg-slate-200 text-slate-700'}`}>{r.stop_no}</span>
                             <span className="font-mono font-semibold text-[11px]">{r.location_code}</span>
-                            {r.n_in_stop > 1 && <span className="text-[9px] text-slate-400">×{r.n_in_stop}</span>}
-                            {isNext && <span className="text-[9px] rounded-full bg-sky-600 text-white px-1.5">kế tiếp</span>}
+                            {r.n_in_stop > 1 && <span className="text-[10px] text-slate-400">×{r.n_in_stop}</span>}
+                            {isNext && <span className="text-[10px] rounded-full bg-sky-600 text-white px-1.5">kế tiếp</span>}
                           </div>
-                          {r.dist && <div className="text-[9px] text-slate-400 pl-5">{r.stop_no === 1 && startCode ? `${startCode} → ` : ''}{r.dist}</div>}
+                          {r.dist && <div className="text-[10px] text-slate-400 pl-5">{r.stop_no === 1 && startCode ? `${startCode} → ` : ''}{r.dist}</div>}
                           {r.need_fill && <FillHint orderCode={r.fill_order_code} />}
                         </div>
                       ) : (
@@ -288,12 +288,12 @@ export function LooseRouteSheet({ gdo, onClose, canScan }: { gdo: GDO; onClose: 
                       {!r.done && scanAllowed && (
                         noQr.has(r.item_id) ? (
                           <button onClick={() => navigate(`/wms/loosepicking/${gdo.id}/items/${r.item_id}?scan=1`)}
-                            className="inline-flex items-center gap-0.5 text-[9px] font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-0.5">
+                            className="inline-flex items-center gap-0.5 text-[10px] font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-0.5">
                             <PenSquare className="h-2.5 w-2.5" /> Lưu SL
                           </button>
                         ) : (
                           <button onClick={() => openScan()}
-                            className="inline-flex items-center gap-0.5 text-[9px] font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-0.5">
+                            className="inline-flex items-center gap-0.5 text-[10px] font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-0.5">
                             <ScanIcon className="h-2.5 w-2.5" /> Quét
                           </button>
                         )

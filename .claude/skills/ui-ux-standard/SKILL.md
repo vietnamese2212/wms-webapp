@@ -160,7 +160,24 @@ description: NGUỒN SỰ THẬT DUY NHẤT về chuẩn UI/UX toàn app WMS (Hi
 
 ---
 
-## 8. Checklist nghiệm thu UI/UX (chạy trước khi báo xong)
+## 8. Trang Báo cáo, Dashboard & Giám sát vận hành (Executive Reporting)
+
+- **Thứ bậc thông tin (Executive Hierarchy):**
+  1. **Dải ngoại lệ hành động được (nếu có bất thường):** đặt đầu màn (khuôn `AttentionStrip` ở `ControlTower.tsx` — hiển thị rõ số mục cần xử lý và bấm nhảy thẳng sang màn xử lý).
+  2. **Tối đa 4 thẻ KPI cốt lõi không lặp số** (`StatCard` trong `components/wms/DashboardPanel.tsx`): mỗi thẻ trả lời 1 câu hỏi độc lập, kèm icon, badge ngưỡng cảnh báo (vd `⚠ 5 khu ≥80%`), thanh tiến độ mượt. Không nhân đôi cùng 1 chỉ số ở 2 thẻ cạnh nhau.
+  3. **Khối vận hành trọng tâm & Biểu đồ hiện đại (`components/wms/KpiCharts.tsx`):**
+     - **Cơ cấu tỷ trọng** → dùng `CategoryBreakdown` (Donut SVG tương tác rê chuột + bảng `%` + thanh phân bổ 100%); không dùng `Treemap` đơn sắc khi có nhóm chiếm áp đảo (>90%).
+     - **Xếp hạng đóng góp** → dùng `RankBars` (`showShare` hiện `#1..N` + `%`).
+     - **Sức chứa / Ngưỡng cảnh báo** → dùng `TickGauge` (tự đổi màu ngưỡng: xanh `<80%` · vàng `80–94%` · đỏ `≥95%`) + ẩn khu/dòng `0%` vào nút `"Hiện thêm N khu trống"`.
+     - **Tiến độ / Luồng chính** → dùng `HeroPanel` (gradient `from-blue-600 to-indigo-700`) hoặc `FlowBars` (cột tương tác rê chuột).
+     - **Báo cáo chi phí / phân bổ hai thành phần** → thanh xếp chồng ngang ngay dưới `SummaryBand` (khuôn `WarehouseCosts.tsx`).
+  4. **Chi tiết phát sinh trước, rỗng gom gọn sau:** khối nào có phát sinh trong ngày đưa lên trên; các khối `(0)` gom vào 1 dải tóm tắt cuối trang thay vì xếp nhiều khung trống.
+- **Bộ lọc kỳ báo cáo tiếng Việt 100%:** dùng bộ chọn `Tháng 1..12` + `Năm` (khuôn `DashboardKpi.tsx`), không dùng `<input type="month">` bị trình duyệt render tiếng Anh (`January 2026`). Không đặt bộ chọn kho thứ 2 khi đã có `GlobalScopePicker` trên Header.
+- **Chế độ TV phòng điều hành (`.tv-console`):** toàn app khóa Light Mode, **duy nhất** màn hình TV toàn màn hình của `ControlTower` dùng class `.tv-console` cô lập trong `index.css` (bảng màu tối riêng qua biến `--k-*`, không dùng class `.dark` hay utility `dark:` ở bất kỳ component nào).
+
+---
+
+## 9. Checklist nghiệm thu UI/UX (chạy trước khi báo xong)
 
 - [ ] **Đo tự động bố cục PC (1280 / 1536 / 1920):** `node scripts/qa/ui-layout-sync.mjs <route>` — cùng số hàng & đỉnh bảng.
 - [ ] **Đo tự động Mobile & Form (1280 / 390 / 360):** `node scripts/qa/ui-mobile-sweep.mjs <route>` — 0 tràn ngang, 0 đè nhau, form control đồng cao `44px` mobile / `36px` PC, nút `✕` ≥ `40×40px` mobile.

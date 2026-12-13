@@ -262,7 +262,7 @@ function DailyTab({ canCreate, perms }: { canCreate: boolean; perms: ModulePermi
             <TableHeader>
               <TableRow>
                 {SHEET_COLS.map((c, i) => (
-                  <TableHead key={c.id} className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${c.id === 'date' ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                  <TableHead key={c.id} className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${c.id === 'date' ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     {c.label}
                     {i > 0 && <span onPointerDown={e => startResize(i, e)} onClick={e => e.stopPropagation()} className="absolute top-0 right-0 z-30 h-full w-1.5 cursor-col-resize touch-none hover:bg-sky-400/70" title="Kéo để chỉnh độ rộng cột" />}
                   </TableHead>
@@ -281,9 +281,9 @@ function DailyTab({ canCreate, perms }: { canCreate: boolean; perms: ModulePermi
                     <TableCell className="px-2 py-1 text-[10px] text-right tabular-nums whitespace-nowrap">{s.total_required}</TableCell>
                     <TableCell className="px-2 py-1 text-[10px] text-right tabular-nums whitespace-nowrap">{s.total_assigned}</TableCell>
                     <TableCell className={`px-2 py-1 text-[10px] text-right tabular-nums font-semibold whitespace-nowrap ${diff < 0 ? 'text-red-600' : ''}`}>{diff > 0 ? `+${diff}` : diff}</TableCell>
-                    <TableCell className="px-2 py-1 whitespace-nowrap"><span className={`text-[9px] px-1.5 py-0.5 rounded-full ${s.status === 'PUBLISHED' ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-700'}`}>{s.status === 'PUBLISHED' ? 'Đã phát hành' : 'Nháp'}</span></TableCell>
-                    <TableCell className="px-2 py-1 whitespace-nowrap">{s.created_at ? <div className="leading-tight"><div className="text-[10px]">{s.created_by ?? <span className="text-slate-300">—</span>}</div><div className="text-[9px] text-slate-400">{formatTimestampDate(s.created_at, true)}</div></div> : <span className="text-slate-300">—</span>}</TableCell>
-                    <TableCell className="px-2 py-1 whitespace-nowrap">{s.updated_at ? <div className="leading-tight"><div className="text-[10px]">{s.updated_by ?? <span className="text-slate-300">—</span>}</div><div className="text-[9px] text-slate-400">{formatTimestampDate(s.updated_at, true)}</div></div> : <span className="text-slate-300">—</span>}</TableCell>
+                    <TableCell className="px-2 py-1 whitespace-nowrap"><span className={`text-[10px] px-1.5 py-0.5 rounded-full ${s.status === 'PUBLISHED' ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-700'}`}>{s.status === 'PUBLISHED' ? 'Đã phát hành' : 'Nháp'}</span></TableCell>
+                    <TableCell className="px-2 py-1 whitespace-nowrap">{s.created_at ? <div className="leading-tight"><div className="text-[10px]">{s.created_by ?? <span className="text-slate-300">—</span>}</div><div className="text-[10px] text-slate-400">{formatTimestampDate(s.created_at, true)}</div></div> : <span className="text-slate-300">—</span>}</TableCell>
+                    <TableCell className="px-2 py-1 whitespace-nowrap">{s.updated_at ? <div className="leading-tight"><div className="text-[10px]">{s.updated_by ?? <span className="text-slate-300">—</span>}</div><div className="text-[10px] text-slate-400">{formatTimestampDate(s.updated_at, true)}</div></div> : <span className="text-slate-300">—</span>}</TableCell>
                   </TableRow>
                 )
               })}
@@ -564,7 +564,7 @@ function SheetPanel({ sheetId, warehouses, perms, onBack }: { sheetId: string; w
           sheet.skills.length === 0 ? <p className="text-xs text-slate-400 p-4 text-center">Layout chưa có vị trí nào.</p>
           : (
             <table className="w-full text-xs">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-[9px] uppercase tracking-wide text-slate-500 shadow-sm">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500 shadow-sm">
                 <tr>
                   <th className="text-left px-3 py-2 font-medium whitespace-nowrap">Vị trí</th>
                   <th className="text-left px-2 py-2 font-medium whitespace-nowrap">Chức danh</th>
@@ -597,7 +597,7 @@ function SheetPanel({ sheetId, warehouses, perms, onBack }: { sheetId: string; w
           !hasResult ? <p className="text-xs text-slate-400 p-4 text-center">Chưa có kết quả — sang bước 1 và bấm "Tự xếp người".</p>
           : (
             <table className="w-full text-xs">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-[9px] uppercase tracking-wide text-slate-500 shadow-sm">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500 shadow-sm">
                 <tr>
                   <th className="text-left px-3 py-2 font-medium whitespace-nowrap w-10">STT</th>
                   <th className="text-left px-2 py-2 font-medium whitespace-nowrap">Họ và tên</th>
@@ -837,10 +837,10 @@ function LayoutTab({ canCreate }: { canCreate: boolean }) {
           <Table className="min-w-full">
             <TableHeader>
               <TableRow>
-                <TableHead className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">Kho</TableHead>
-                <TableHead className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">Tên layout</TableHead>
-                <TableHead className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap text-right">Vị trí</TableHead>
-                <TableHead className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap text-right">Người</TableHead>
+                <TableHead className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">Kho</TableHead>
+                <TableHead className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">Tên layout</TableHead>
+                <TableHead className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap text-right">Vị trí</TableHead>
+                <TableHead className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap text-right">Người</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

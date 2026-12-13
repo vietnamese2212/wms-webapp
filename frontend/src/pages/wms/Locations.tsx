@@ -688,7 +688,7 @@ export default function Locations() {
                 <TableRow className="bg-slate-50">
                   {LOC_COLS.map((c, i) => (
                     <TableHead key={c.id}
-                      className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                      className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                       {c.id === 'check'
                         ? (canEditLoc && <RowCheck checked={allPageSelected} indeterminate={somePageSelected} onClick={toggleAllPage} />)
                         : c.label}
@@ -724,7 +724,7 @@ export default function Locations() {
                       </TableCell>
                       <TableCell className="px-2 py-1 text-[10px]">
                         {loc.storage_condition
-                          ? <span className="inline-flex items-center gap-0.5 text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200"
+                          ? <span className="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200"
                                   title="ĐK bảo quản khai riêng cho ô này (thông tin WMS — điều vận chọn xe theo Loại kho của mã hàng)">
                               <Thermometer className="h-2.5 w-2.5" />{condLabelOf(loc.storage_condition)}
                             </span>
@@ -739,13 +739,13 @@ export default function Locations() {
                       </TableCell>
                       <TableCell className="px-2 py-1">
                         {loc.is_pick_face
-                          ? <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700"
+                          ? <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700"
                                   title="Vị trí nhặt lẻ — hàng ở đây với tay lấy được">Có</span>
                           : <span className="text-slate-300">—</span>}
                       </TableCell>
                       <TableCell className="px-2 py-1">
                         {loc.slot_no_in
-                          ? <span className="inline-flex items-center gap-0.5 text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-red-50 text-red-600 border border-red-200"
+                          ? <span className="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-red-50 text-red-600 border border-red-200"
                                   title="Không đưa hàng vào (kho tạm / ngoài đường) — không gợi ý khi cất, Slotting luôn kéo hàng ra">
                               <Ban className="h-2.5 w-2.5" />Cấm
                             </span>
@@ -753,7 +753,7 @@ export default function Locations() {
                       </TableCell>
                       <TableCell className="px-2 py-1">
                         {loc.slot_no_out
-                          ? <span className="inline-flex items-center gap-0.5 text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200"
+                          ? <span className="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200"
                                   title="Không lấy hàng đi (hàng kẹt) — Slotting loại khỏi nguồn, ô vẫn tính chiếm chỗ. Không chặn xuất kho">
                               <Lock className="h-2.5 w-2.5" />Kẹt
                             </span>
@@ -761,7 +761,7 @@ export default function Locations() {
                       </TableCell>
                       <TableCell className="px-2 py-1">
                         {loc.requires_stocktake
-                          ? <span className="inline-flex items-center gap-0.5 text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-red-100 text-red-700"
+                          ? <span className="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-red-100 text-red-700"
                                   title="Vị trí phải kiểm kê hàng ngày">
                               <Flag className="h-2.5 w-2.5" />Có
                             </span>
@@ -786,11 +786,11 @@ export default function Locations() {
                       </TableCell>
                       <TableCell className="px-2 py-1">
                         {!loc.is_active ? (
-                          <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-500">
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-500">
                             Đã xóa
                           </span>
                         ) : (
-                          <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded-full ${
+                          <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
                             isFull    ? 'bg-blue-100 text-blue-700'
                             : isPartial ? 'bg-amber-100 text-amber-700'
                             : 'bg-slate-100 text-slate-500'
@@ -851,7 +851,7 @@ export default function Locations() {
               <div><span className="text-slate-400">Không lấy hàng đi:</span> <span className={`font-medium ${selectedLoc.slot_no_out ? 'text-red-600' : ''}`}>{selectedLoc.slot_no_out ? 'Có' : 'Không'}</span></div>
               <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{selectedLoc.is_active ? 'Hoạt động' : 'Đã xóa'}</span></div>
               <div className="border-t pt-2 mt-2 space-y-1.5">
-                <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Thông tin tạo/sửa</p>
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Thông tin tạo/sửa</p>
                 <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{selectedLoc.created_by ?? '—'}</span></div>
                 <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{selectedLoc.created_at ? formatDateTime(selectedLoc.created_at) : '—'}</span></div>
                 <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{selectedLoc.updated_by ?? '—'}</span></div>

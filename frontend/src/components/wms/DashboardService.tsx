@@ -73,7 +73,7 @@ export function DashboardService({ warehouseId }: { warehouseId?: string }) {
       </div>
 
       {beforeTracking && (
-        <div className="rounded-[14px] border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-[11px] text-amber-700 dark:text-amber-400">
+        <div className="rounded-[14px] border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-[11px] text-amber-700">
           <AlertTriangle className="inline h-3.5 w-3.5 mr-1 -mt-0.5" />
           Chỉ số <b>giao đủ</b> chỉ có nghĩa từ <b>{TRACKING_SINCE}</b> — mốc app bắt đầu ghi vết mỗi
           lần hạ số lượng đơn. Chuyến trước mốc đó luôn hiện 100% vì số kế hoạch đã bị sửa xuống bằng

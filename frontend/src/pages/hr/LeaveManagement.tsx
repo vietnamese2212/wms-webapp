@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { FormSheet } from '@/components/shared/FormSheet'
+import { SingleSelect } from '@/components/shared/SingleSelect'
 import { Badge } from '@/components/ui/badge'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SummaryBand } from '@/components/shared/SummaryBand'
@@ -342,31 +343,36 @@ export function CreateLeaveDialog({ wh, dept, onClose, fixedEmployeeId }: { wh: 
   return (
     <FormSheet open onClose={onClose} title="Gửi đơn nghỉ phép" size="sm" footer={
       <>
-        <Button variant="outline" onClick={onClose} className="h-8">Hủy</Button>
-        <Button onClick={submit} disabled={create.isPending || selfDup} className="h-8">{create.isPending ? 'Đang gửi…' : 'Gửi đơn'}</Button>
+        <Button variant="outline" onClick={onClose} className="h-11 sm:h-9">Hủy</Button>
+        <Button onClick={submit} disabled={create.isPending || selfDup} className="h-11 sm:h-9">{create.isPending ? 'Đang gửi…' : 'Gửi đơn'}</Button>
       </>
     }>
       <div className="space-y-3">
           {err && <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{err}</div>}
           {!fixedEmployeeId && canPickOther && (
-            <div>
-              <label className="text-[11px] text-slate-500">Nhân viên (cấp dưới)</label>
-              <select value={empId} onChange={e => setEmpId(e.target.value)} className="w-full border border-slate-200 rounded-md px-2 h-9 text-sm bg-white">
-                <option value="">— Chọn nhân viên —</option>
-                {(emps as { id: string; name: string; employee_code: string }[]).map(e => (
-                  <option key={e.id} value={e.id}>{e.name} ({e.employee_code})</option>
-                ))}
-              </select>
+            <div className="space-y-1">
+              <label className="text-xs text-slate-600">Nhân viên (cấp dưới)</label>
+              <SingleSelect
+                value={empId}
+                onChange={setEmpId}
+                placeholder="— Chọn nhân viên —"
+                searchPlaceholder="Tìm tên hoặc mã NV…"
+                options={(emps as { id: string; name: string; employee_code: string }[]).map(e => ({
+                  value: e.id,
+                  label: e.name,
+                  sub: e.employee_code,
+                }))}
+              />
             </div>
           )}
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[11px] text-slate-500">Từ ngày</label>
-              <Input type="date" value={from} min={TODAY()} onChange={e => setFrom(e.target.value)} className="h-9 text-sm" />
+            <div className="space-y-1">
+              <label className="text-xs text-slate-600">Từ ngày</label>
+              <Input type="date" value={from} min={TODAY()} onChange={e => setFrom(e.target.value)} className="h-11 sm:h-9 text-sm" />
             </div>
-            <div>
-              <label className="text-[11px] text-slate-500">Đến ngày</label>
-              <Input type="date" value={to} min={TODAY()} onChange={e => setTo(e.target.value)} className="h-9 text-sm" />
+            <div className="space-y-1">
+              <label className="text-xs text-slate-600">Đến ngày</label>
+              <Input type="date" value={to} min={TODAY()} onChange={e => setTo(e.target.value)} className="h-11 sm:h-9 text-sm" />
             </div>
           </div>
 
@@ -390,15 +396,18 @@ export function CreateLeaveDialog({ wh, dept, onClose, fixedEmployeeId }: { wh: 
             </div>
           )}
 
-          <div>
-            <label className="text-[11px] text-slate-500">Loại nghỉ</label>
-            <select value={ltype} onChange={e => setLtype(e.target.value)} className="w-full border border-slate-200 rounded-md px-2 h-9 text-sm bg-white">
-              {LEAVE_TYPES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
+          <div className="space-y-1">
+            <label className="text-xs text-slate-600">Loại nghỉ</label>
+            <SingleSelect
+              value={ltype}
+              onChange={setLtype}
+              searchable={false}
+              options={LEAVE_TYPES.map(o => ({ value: o.value, label: o.label }))}
+            />
           </div>
-          <div>
-            <label className="text-[11px] text-slate-500">Lý do</label>
-            <Input value={reason} onChange={e => setReason(e.target.value)} placeholder="(không bắt buộc)" className="h-9 text-sm" />
+          <div className="space-y-1">
+            <label className="text-xs text-slate-600">Lý do</label>
+            <Input value={reason} onChange={e => setReason(e.target.value)} placeholder="(không bắt buộc)" className="h-11 sm:h-9 text-sm" />
           </div>
       </div>
     </FormSheet>

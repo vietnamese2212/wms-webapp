@@ -121,7 +121,7 @@ export function DispatchOdDetailSheet({ planId, sum, info, onClose }: { planId: 
                       <span className="w-10 shrink-0 font-mono text-slate-400">{l.od_item}</span>
                       <span className="min-w-0 flex-1">
                         <span className="font-mono font-semibold">{l.material_code}</span>
-                        {m?.category && <span className={`ml-1 rounded px-1 text-[9px] font-semibold ${whTypeBadgeCls(m.category, whMeta)}`}>{m.category}</span>}
+                        {m?.category && <span className={`ml-1 rounded px-1 text-[10px] font-semibold ${whTypeBadgeCls(m.category, whMeta)}`}>{m.category}</span>}
                         <span className="block text-slate-500 break-words">{m?.short_name ?? l.material_name ?? ''}</span>
                       </span>
                       <span className="shrink-0 text-right tabular-nums font-medium">{qtyLabel(Number(l.qty_base) || 0, m ?? null)}</span>

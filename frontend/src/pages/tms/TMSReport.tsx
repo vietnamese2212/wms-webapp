@@ -20,7 +20,7 @@ import { useSavedViewsStore } from '@/stores/savedViewsStore'
 import { useAuthStore } from '@/stores/authStore'
 import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
 import type { AxiosError } from 'axios'
-import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
+import { Skeleton } from '@/components/ui/skeleton'
 
 const TH = 'text-[10px] font-medium text-slate-500 py-1.5 whitespace-nowrap'
 const TD = 'px-2 py-1 text-[11px] whitespace-nowrap'
@@ -242,7 +242,13 @@ export default function TMSReport() {
           </TableHeader>
           <TableBody className={dense ? '' : '[&_td]:!py-2.5'}>
             {isLoading ? (
-              <TableEmptyRow colSpan={COLS.length}>Đang tải...</TableEmptyRow>
+              Array.from({ length: 6 }).map((_, idx) => (
+                <TableRow key={idx}>
+                  <TableCell colSpan={COLS.length} className="py-2 px-3">
+                    <Skeleton className="h-4 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
             ) : filteredRows.map((row, i) => {
               const canEditPo = !!row.plan_line_id && canEditPoPerm
               return (

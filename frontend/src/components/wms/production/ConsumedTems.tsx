@@ -45,7 +45,7 @@ export function ConsumedTems({ rows, mat, bands }: { rows: ConsumptionRow[]; mat
     : <span className={`font-semibold ${c.rotation_violation ? 'text-red-600' : 'text-slate-600'}`}>lô <span className="font-mono">{c.batch_lot ?? '—'}</span></span>
   const hsd = (c: ConsumptionRow) => (
     <span className={c.expiry_approval_id ? 'text-red-600 font-semibold' : 'text-slate-500'} title={c.expiry_approval_id ? 'Quá HSD — QA đã duyệt cho dùng vào mẻ này' : undefined}>
-      <Day d={c.expiry_date} />{c.expiry_approval_id && <span className="ml-1 text-[9px] font-normal">QA duyệt</span>}
+      <Day d={c.expiry_date} />{c.expiry_approval_id && <span className="ml-1 text-[10px] font-normal">QA duyệt</span>}
     </span>
   )
   const best = (c: ConsumptionRow) => c.rotation_best_date
@@ -57,10 +57,10 @@ export function ConsumedTems({ rows, mat, bands }: { rows: ConsumptionRow[]; mat
     <div data-testid="consumed-tems">
       {/* ĐIỆN THOẠI: bảng nhỏ — một lưới chung cho nhãn + mọi dòng để cột thẳng hàng; lấy khác thứ tự ⇒ dòng "⚠ nên lấy trước" ngay dưới */}
       <div className="sm:hidden grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-2 items-baseline text-[11px]">
-        <span className="pb-0.5 text-[9px] text-slate-400">Tem / lô</span>
-        <span className="pb-0.5 text-[9px] text-slate-400 text-right">Lượng{uHead}</span>
-        <span className="pb-0.5 text-[9px] text-slate-400">%Date</span>
-        <span className="pb-0.5 text-[9px] text-slate-400">HSD</span>
+        <span className="pb-0.5 text-[10px] text-slate-400">Tem / lô</span>
+        <span className="pb-0.5 text-[10px] text-slate-400 text-right">Lượng{uHead}</span>
+        <span className="pb-0.5 text-[10px] text-slate-400">%Date</span>
+        <span className="pb-0.5 text-[10px] text-slate-400">HSD</span>
         {rows.map(c => (
           <Fragment key={c.id}>
             <span data-consumption={c.id} data-violation={c.rotation_violation ? '1' : undefined} className="py-0.5 border-t border-slate-100 min-w-0 text-[10px]">{code(c)}</span>
@@ -73,7 +73,7 @@ export function ConsumedTems({ rows, mat, bands }: { rows: ConsumptionRow[]; mat
       </div>
       {/* MÁY TÍNH: bảng nhỏ như "pallet đã quét" của Xuất kho */}
       <table className="hidden sm:table border-collapse">
-        <thead><tr className="text-[9px] text-slate-400">
+        <thead><tr className="text-[10px] text-slate-400">
           <th className="text-left font-medium pb-0.5 pr-4">Tem / lô</th>
           <th className="text-right font-medium pb-0.5 pr-4">Lượng{uHead}</th>
           <th className="text-left font-medium pb-0.5 pr-4">%Date</th>

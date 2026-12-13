@@ -481,7 +481,7 @@ function DemandTab({ warehouseId, date, onlyShort, cats, dense, canPlan, canAssi
             <TableRow>
               {DEMAND_COLS.map((c, i) => (
                 <TableHead key={c.id}
-                  className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                  className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                   {c.id === 'sel' && canPlan ? (
                     <input type="checkbox" className="h-3 w-3 cursor-pointer" checked={allSel}
                       onChange={e => setSel(e.target.checked ? new Set(selectable.map(r => r.material_id)) : new Set())} />
@@ -517,7 +517,7 @@ function DemandTab({ warehouseId, date, onlyShort, cats, dense, canPlan, canAssi
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono font-semibold">
                     {r.material_code ?? '—'}
                     {r.veto && (
-                      <span className="ml-1 font-sans font-normal text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800"
+                      <span className="ml-1 font-sans font-normal text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800"
                         title={`Người đã huỷ dòng máy đặt hôm nay: ${r.veto.reason || 'không ghi lý do'}`}>Người đã bác</span>
                     )}
                   </TableCell>
@@ -537,7 +537,7 @@ function DemandTab({ warehouseId, date, onlyShort, cats, dense, canPlan, canAssi
                     {qtyLabel(Number(r.pick_face_base), r)}
                     <span className="text-slate-400"> · {r.pick_face_pallets} pl</span>
                     {r.pick_face_ok_base != null && Number(r.pick_face_ok_base) < Number(r.pick_face_base) && (
-                      <div className="text-[9px] text-amber-700" title={`Chỉ ${qtyLabel(Number(r.pick_face_ok_base), r)} ở vị trí nhặt lẻ là lô ĐÚNG THỨ TỰ${r.lot_nsx ? ` (NSX ${formatDate(r.lot_nsx)})` : ''} — phần còn lại là lô khác, nhặt ở đó là lấy sai thứ tự.`}>
+                      <div className="text-[10px] text-amber-700" title={`Chỉ ${qtyLabel(Number(r.pick_face_ok_base), r)} ở vị trí nhặt lẻ là lô ĐÚNG THỨ TỰ${r.lot_nsx ? ` (NSX ${formatDate(r.lot_nsx)})` : ''} — phần còn lại là lô khác, nhặt ở đó là lấy sai thứ tự.`}>
                         đúng lô: {qtyLabel(Number(r.pick_face_ok_base), r)}
                       </div>
                     )}
@@ -568,9 +568,9 @@ function DemandTab({ warehouseId, date, onlyShort, cats, dense, canPlan, canAssi
                       const inner = info
                         ? <>
                             <span className="text-[10px] font-semibold tabular-nums">{info.label}</span>
-                            {info.multi && <span className="text-[9px] text-slate-400"> +</span>}
+                            {info.multi && <span className="text-[10px] text-slate-400"> +</span>}
                             {info.pct !== null && (
-                              <span className={`ml-1 text-[9px] px-1 py-0.5 rounded ${info.pct < 50 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                              <span className={`ml-1 text-[10px] px-1 py-0.5 rounded ${info.pct < 50 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
                                 {info.pct}%
                               </span>
                             )}
@@ -729,12 +729,12 @@ function OrdersTab({ warehouseId, dense, canCancel }: {
                 onClick={() => navigate(`/wms/fill/orders/${o.id}`)}>
                 <div className="flex items-center gap-2">
                   <span className={`font-mono text-xs font-bold ${fillRowText(o.status) || 'text-slate-800'}`}>{o.order_code}</span>
-                  <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${FILL_STATUS_BADGE[o.status]}`}>{FILL_ORDER_STATUS_LABEL[o.status]}</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${FILL_STATUS_BADGE[o.status]}`}>{FILL_ORDER_STATUS_LABEL[o.status]}</span>
                   {/* Dấu "máy tạo" phải có Ở CẢ THẺ (kiểm 360px 15/09: bảng desktop có, thẻ mobile
                       thiếu) — người kho dùng điện thoại, mà đây đúng là chỗ họ cần biết vì sao có
                       việc mình không bấm. Hai lối hiển thị cùng một dữ liệu thì phải nói cùng một chuyện. */}
                   {o.auto_created && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 ring-1 ring-sky-200 shrink-0">Máy tạo</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 ring-1 ring-sky-200 shrink-0">Máy tạo</span>
                   )}
                   <span className="text-[10px] text-slate-400">{formatTimestampDate(o.target_date, true)}</span>
                   <span className="ml-auto text-[11px] tabular-nums font-semibold">{nf(o.pallets_done)}/{nf(o.pallets_req)} pl</span>
@@ -776,7 +776,7 @@ function OrdersTab({ warehouseId, dense, canCancel }: {
             <TableRow>
               {ORDER_COLS.map((c, i) => (
                 <TableHead key={c.id}
-                  className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}
+                  className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}
                   title={c.id === 'qty' ? QTY_CONVERTED_TIP : undefined}>
                   {c.label}
                   <span onPointerDown={e => startResize(i, e)}
@@ -798,7 +798,7 @@ function OrdersTab({ warehouseId, dense, canCancel }: {
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap sticky left-0 z-10 bg-white">{formatTimestampDate(o.target_date, true)}</TableCell>
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono font-semibold">{o.order_code}</TableCell>
                   <TableCell className="px-2 py-1 whitespace-nowrap">
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${FILL_STATUS_BADGE[o.status]}`}>{FILL_ORDER_STATUS_LABEL[o.status]}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${FILL_STATUS_BADGE[o.status]}`}>{FILL_ORDER_STATUS_LABEL[o.status]}</span>
                   </TableCell>
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono truncate" title={o.mat_codes ?? ''}>
                     {o.mat_codes ?? <span className="text-slate-300">—</span>}
@@ -827,10 +827,10 @@ function OrdersTab({ warehouseId, dense, canCancel }: {
                       {/* Lệnh do MÁY đặt phải nhìn ra ngay: người xem cần biết vì sao có việc mình
                           không bấm (15/09) — và biết nó tự thu hồi khi nhu cầu hết. */}
                       {o.auto_created
-                        ? <span className="inline-flex items-center rounded-full bg-sky-50 px-1.5 py-0.5 text-[9px] font-medium text-sky-700 ring-1 ring-sky-200"
+                        ? <span className="inline-flex items-center rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 ring-1 ring-sky-200"
                             title="Hệ thống tự đặt theo nhu cầu nhặt lẻ trong ngày — chưa ai nhận thì tự thu hồi khi hết nhu cầu">Máy tạo</span>
                         : <div className="text-slate-600 truncate">{o.created_by ?? '—'}</div>}
-                      <div className="text-[9px] text-slate-400">{formatTimestampDate(o.created_at, true)}</div>
+                      <div className="text-[10px] text-slate-400">{formatTimestampDate(o.created_at, true)}</div>
                     </div>
                   </TableCell>
                   {/* Nút trong CELL = icon nhỏ (table-format 17b) */}
@@ -935,7 +935,7 @@ function ChooseDateDialog({ warehouseId, row, currentDate, onApply, onClose }: {
                 <div key={c.entry_id} className="flex items-center gap-2 px-2 py-1.5 border-b last:border-b-0">
                   <span className="font-mono text-[10px] text-sky-700 font-semibold flex-1">{c.from_location_code ?? '—'}</span>
                   <span className="text-[10px] tabular-nums font-semibold w-24 text-right">{qtyLabel(Number(c.avail), row)}</span>
-                  <span className="text-[9px] text-slate-400 w-14 text-right">{c.production_date ? formatTimestampDate(c.production_date, true) : '—'}</span>
+                  <span className="text-[10px] text-slate-400 w-14 text-right">{c.production_date ? formatTimestampDate(c.production_date, true) : '—'}</span>
                 </div>
               ))}
             </div>
@@ -988,7 +988,7 @@ function ReportTab({ warehouseId, from, to, dense }: {
             <TableRow>
               {REPORT_COLS.map((c, i) => (
                 <TableHead key={c.id}
-                  className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}
+                  className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}
                   title={c.id === 'qty' ? QTY_CONVERTED_TIP : undefined}>
                   {c.label}
                   <span onPointerDown={e => startResize(i, e)}

@@ -117,7 +117,7 @@ function LoadCell({ t }: { t: DispatchTrip }) {
   // 01/10: "vượt" = quá TRẦN dải tải của dòng xe cha (vd 105 %), không phải quá 100 %
   const mx = l.max_pct ?? 100
   const cls = t.oversize || l.pct > mx ? 'text-red-600 font-semibold' : t.underload ? 'text-red-600' : 'text-slate-700'
-  return <span className={`tabular-nums ${cls}`} title={`${nf(l.used, 1)} / ${nf(l.cap, 1)} ${l.basis === 'TON' ? 'tấn' : 'pallet'} · dải ${l.underload_pct}–${mx}%`}>{nf(l.pct, 1)}%{t.underload && <span className="ml-1 text-[9px]">Non tải</span>}{!t.underload && l.pct > 100 && l.pct <= mx && <span className="ml-1 text-[9px] text-slate-500">dung sai</span>}</span>
+  return <span className={`tabular-nums ${cls}`} title={`${nf(l.used, 1)} / ${nf(l.cap, 1)} ${l.basis === 'TON' ? 'tấn' : 'pallet'} · dải ${l.underload_pct}–${mx}%`}>{nf(l.pct, 1)}%{t.underload && <span className="ml-1 text-[10px]">Non tải</span>}{!t.underload && l.pct > 100 && l.pct <= mx && <span className="ml-1 text-[10px] text-slate-500">dung sai</span>}</span>
 }
 
 export default function Dispatch() {
@@ -949,7 +949,7 @@ function TripPane({ trip: t, plan, editable, editableVehicle, canConfirm, needsT
   const whMeta = useWhTypeMetaMap()
   const follow = new Set(plan.params.follow_categories ?? [])
   const chips = (cats: string[]) => cats.map(c => (
-    <span key={c} className={`rounded px-1 text-[9px] font-semibold ${whTypeBadgeCls(c, whMeta)} ${follow.has(c) ? 'border border-dashed border-current opacity-75' : ''}`}
+    <span key={c} className={`rounded px-1 text-[10px] font-semibold ${whTypeBadgeCls(c, whMeta)} ${follow.has(c) ? 'border border-dashed border-current opacity-75' : ''}`}
       title={follow.has(c) ? `${c} — đi kèm đơn, không quyết Loại kho của xe` : `Loại kho ${c}`}>{c}</span>
   ))
   // số khách: trần = nhỏ nhất (dòng xe "Điểm giao tối đa" · "Số khách tối đa cùng xe" khắt khe nhất của khách / kênh trên xe) — chưa khai = 1
@@ -969,7 +969,7 @@ function TripPane({ trip: t, plan, editable, editableVehicle, canConfirm, needsT
               <span className="rounded bg-sky-700 px-1.5 font-mono text-xs font-bold text-white">#{t.seq}</span>
               <span className="font-mono break-all">{t.group_code}</span>
               <StatusBadge tone={sv.tone} className="font-sans">{sv.label}</StatusBadge>
-              {t.locked && <span className="inline-flex items-center gap-0.5 rounded bg-violet-600 px-1 text-[9px] font-bold text-white"><Lock className="h-2.5 w-2.5" />Khoá</span>}
+              {t.locked && <span className="inline-flex items-center gap-0.5 rounded bg-violet-600 px-1 text-[10px] font-bold text-white"><Lock className="h-2.5 w-2.5" />Khoá</span>}
               {t.allow_extra_drops && <ExtraDropsBadge />}
             </SheetTitle>
             <p className="text-xs text-slate-500 mt-0.5">{d.vehicle_model?.name ?? 'Chưa chọn dòng xe'} · {odNos.length} OD · {t.stops} điểm giao · {nf(t.pallets, 1)} pallet · {nf(t.tons, 2)} tấn · giao {formatDate(plan.plan_date)}</p>
@@ -1084,11 +1084,11 @@ function TripPane({ trip: t, plan, editable, editableVehicle, canConfirm, needsT
             return (
               <div key={od} className="py-2 text-xs space-y-0.5">
                 <div className="flex flex-wrap items-center gap-1">
-                  {stopNo > 0 && <span className="rounded bg-sky-700 px-1 text-[9px] font-bold text-white" title="Điểm giao thứ mấy của xe (kho → điểm gần trước)">Đ{stopNo}</span>}
+                  {stopNo > 0 && <span className="rounded bg-sky-700 px-1 text-[10px] font-bold text-white" title="Điểm giao thứ mấy của xe (kho → điểm gần trước)">Đ{stopNo}</span>}
                   <span className="font-mono font-semibold">{od}</span>
                   {fl && <SapFlagIcon flag={fl} />}
                   {chips(cats)}
-                  {o.part_of ? <span className="text-[9px] text-amber-700">phần {o.part_index}/{o.part_of} — OD bị tách, gom về một xe trước khi xác nhận</span> : null}
+                  {o.part_of ? <span className="text-[10px] text-amber-700">phần {o.part_index}/{o.part_of} — OD bị tách, gom về một xe trước khi xác nhận</span> : null}
                   {isLateSo(o, plan.plan_date) && <LateSoChip date={o.so_created_date} />}
                 </div>
                 <div className="text-slate-600 truncate">{o.ship_to_name ?? o.ship_to_code}{o.ward_code ? <span className="text-slate-400"> · {o.ward_code}</span> : null}</div>

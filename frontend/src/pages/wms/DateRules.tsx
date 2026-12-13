@@ -254,7 +254,7 @@ export default function DateRules() {
               <TableRow>
                 {COLS.map((c, i) => (
                   <TableHead key={c.id}
-                    className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''}`}>
+                    className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''}`}>
                     {c.id === 'pick'
                       ? <input type="checkbox" checked={allPicked} onChange={toggleAll} className="h-4 w-4 accent-sky-600" />
                       : c.label}
@@ -286,18 +286,18 @@ export default function DateRules() {
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">{formatDate(r.delivery_date)}</TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">
                       <div className="font-mono font-semibold truncate">{r.group_code ?? '—'}</div>
-                      <div className="text-[9px] text-slate-400">{r.license_plate ?? '—'}</div>
+                      <div className="text-[10px] text-slate-400">{r.license_plate ?? '—'}</div>
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">
                       <div className="truncate">{r.distributor_name ?? '—'}</div>
-                      <div className="text-[9px] text-slate-400 font-mono">{r.delivery_code ?? '—'}</div>
+                      <div className="text-[10px] text-slate-400 font-mono">{r.delivery_code ?? '—'}</div>
                     </TableCell>
                     {/* Khách hàng của chuyến (khoá = mã ship-to SAP) + kênh — nguồn của %Date tự động */}
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">
                       <div className="truncate">{r.customer_name ?? (r.shipto_party ? <span className="font-mono">{r.shipto_party}</span> : <span className="text-slate-300">—</span>)}</div>
                       {r.customer_has_channel
-                        ? <div className="text-[9px] text-slate-400 truncate">{channelLabel(r.channel)}</div>
-                        : <div className="text-[9px] text-amber-600">{r.customer_known ? 'chưa phân kênh' : 'chưa có trong danh mục'}</div>}
+                        ? <div className="text-[10px] text-slate-400 truncate">{channelLabel(r.channel)}</div>
+                        : <div className="text-[10px] text-amber-600">{r.customer_known ? 'chưa phân kênh' : 'chưa có trong danh mục'}</div>}
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] font-mono font-semibold whitespace-nowrap">{r.material_code ?? '—'}</TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap truncate">{r.material_name ?? <span className="text-slate-300">—</span>}</TableCell>
@@ -319,13 +319,13 @@ export default function DateRules() {
                       {/* Chỉ hiện badge cho kiểu KHÔNG phải con số (không đòi mốc · chỉ định · chia
                           phần · chưa khai) — MIN_PCT/MIN_DAYS đã nằm ở hai cột bên trái rồi. */}
                       {!numeric && (
-                        <span className={`text-[9px] font-semibold rounded px-1 py-0.5 ${b.cls} ${b.review ? 'ring-1 ring-red-400' : ''}`}>
+                        <span className={`text-[10px] font-semibold rounded px-1 py-0.5 ${b.cls} ${b.review ? 'ring-1 ring-red-400' : ''}`}>
                           {b.text}
                         </span>
                       )}
-                      {b.source && <span className={`text-[9px] text-slate-400 ${numeric ? '' : 'ml-1'}`}>{numeric ? '' : '· '}{b.source}</span>}
+                      {b.source && <span className={`text-[10px] text-slate-400 ${numeric ? '' : 'ml-1'}`}>{numeric ? '' : '· '}{b.source}</span>}
                       {b.review && (
-                        <span className="ml-1 text-[9px] font-semibold text-red-600"
+                        <span className="ml-1 text-[10px] font-semibold text-red-600"
                           title={r.date_rule?.review === 'BELOW_MASTER'
                             ? 'Mức của VL06O quy ra ngày còn thấp hơn mức khách đã khai'
                             : 'Kho không còn pallet nào đạt mức này — đổi mức hoặc để dòng chưa khai'}>

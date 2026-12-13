@@ -201,8 +201,8 @@ export default function WarehouseCostVoucher() {
             <span className="text-[11px] text-slate-500">
               kỳ <b className="text-slate-700">{period}</b> · {isLoading ? '…' : data?.warehouse_name}
             </span>
-            {locked && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700">Đã chốt</span>}
-            {dirty && !readOnly && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-700">Chưa lưu</span>}
+            {locked && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700">Đã chốt</span>}
+            {dirty && !readOnly && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-700">Chưa lưu</span>}
             <span className="flex-1" />
             <div className="flex items-center gap-1.5 flex-wrap w-full min-w-0 sm:contents">
               <ActionCluster items={actions} mobileInline />
@@ -249,7 +249,7 @@ export default function WarehouseCostVoucher() {
             <thead>
               <tr className="bg-slate-50">
                 {['', 'Khoản mục', 'Số tiền (đồng)', 'Ghi chú', 'Cập nhật'].map((h, i) => (
-                  <th key={h + i} className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${
+                  <th key={h + i} className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${
                     i === 0 ? 'sticky left-0 z-20 bg-slate-50 w-10' : i === 2 ? 'text-right' : ''}`}>{h}</th>
                 ))}
               </tr>
@@ -311,9 +311,9 @@ export default function WarehouseCostVoucher() {
                       {srv?.updated_at ? (
                         <div className="leading-tight">
                           <div className="text-[10px] text-slate-600">{srv.updated_by ?? '—'}</div>
-                          <div className="text-[9px] text-slate-400">{formatTimestampDate(srv.updated_at, true)}</div>
+                          <div className="text-[10px] text-slate-400">{formatTimestampDate(srv.updated_at, true)}</div>
                         </div>
-                      ) : <span className="text-[9px] text-sky-600">dòng mới</span>}
+                      ) : <span className="text-[10px] text-sky-600">dòng mới</span>}
                     </td>
                   </tr>
                 )

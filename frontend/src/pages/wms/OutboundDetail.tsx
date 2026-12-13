@@ -348,9 +348,9 @@ function ChuyenPicker({ gates, value, onPick, freePlate, onFreeText, special, on
                     <span className="font-mono font-semibold text-[11px] text-slate-800">{g.license_plate ?? '—'}</span>
                     {g.company_name_raw && <span className="text-[10px] text-slate-500 truncate">{g.company_name_raw}</span>}
                     {g.status !== 'IN' && <span className="text-[8px] px-1 py-0.5 rounded bg-slate-200 text-slate-500 shrink-0">đã ra</span>}
-                    <span className="ml-auto text-[9px] text-slate-400 shrink-0">Lần {gateLane.get(g.id)} · <span className={g.date !== outDate ? 'text-red-600 font-semibold' : ''}>{fmtD(g.date)}</span> vào {fmtT(g.entry_at)}{g.exit_at ? ` · ra ${fmtT(g.exit_at)}` : ''}</span>
+                    <span className="ml-auto text-[10px] text-slate-400 shrink-0">Lần {gateLane.get(g.id)} · <span className={g.date !== outDate ? 'text-red-600 font-semibold' : ''}>{fmtD(g.date)}</span> vào {fmtT(g.entry_at)}{g.exit_at ? ` · ra ${fmtT(g.exit_at)}` : ''}</span>
                   </div>
-                  {isTaken && <div className="text-[9px] text-amber-600 mt-0.5">⚠ Đã gắn phiếu khác — chỉ dùng nếu bốc thêm đơn cùng chuyến</div>}
+                  {isTaken && <div className="text-[10px] text-amber-600 mt-0.5">⚠ Đã gắn phiếu khác — chỉ dùng nếu bốc thêm đơn cùng chuyến</div>}
                 </button>
               )
             })}
@@ -879,9 +879,9 @@ function InventoryModal({ gdoId, itemId, matCode, matName, mat, onClose }: {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-slate-50">
-                    <TableHead className="text-[9px] font-medium text-slate-500 px-3 py-1.5">%Date</TableHead>
-                    <TableHead className="text-[9px] font-medium text-slate-500 px-3 py-1.5">Vị trí</TableHead>
-                    <TableHead className="text-[9px] font-medium text-blue-500 px-3 py-1.5 text-right">Khả dụng</TableHead>
+                    <TableHead className="text-[10px] font-medium text-slate-500 px-3 py-1.5">%Date</TableHead>
+                    <TableHead className="text-[10px] font-medium text-slate-500 px-3 py-1.5">Vị trí</TableHead>
+                    <TableHead className="text-[10px] font-medium text-blue-500 px-3 py-1.5 text-right">Khả dụng</TableHead>
                     <TableHead className="w-6 px-2 py-1.5" />
                   </TableRow>
                 </TableHeader>
@@ -900,7 +900,7 @@ function InventoryModal({ gdoId, itemId, matCode, matName, mat, onClose }: {
                                 <span className={`text-xs font-bold tabular-nums ${pctDateCls(row.pct_date, pctBands)}`}>{row.pct_date}%</span>
                               ) : <span className="text-[10px] text-slate-400">Chưa có</span>}
                               {row.is_qa && (
-                                <span className="text-[9px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>
+                                <span className="text-[10px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>
                               )}
                             </div>
                           </TableCell>
@@ -909,8 +909,8 @@ function InventoryModal({ gdoId, itemId, matCode, matName, mat, onClose }: {
                           </TableCell>
                           <TableCell className="px-3 py-1.5 text-right whitespace-nowrap">
                             <span className={`text-[10px] font-semibold tabular-nums ${row.is_qa ? 'text-purple-700' : ''}`}>{qtyEntryText(row.cartons, mat)}</span>
-                            <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(mat)}</span>
-                            <div className="text-[9px] text-slate-400">{row.entries.length} pl</div>
+                            <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(mat)}</span>
+                            <div className="text-[10px] text-slate-400">{row.entries.length} pl</div>
                           </TableCell>
                           <TableCell className="px-2 py-1.5 text-slate-400">
                             {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
@@ -928,7 +928,7 @@ function InventoryModal({ gdoId, itemId, matCode, matName, mat, onClose }: {
                             </TableCell>
                             <TableCell className="px-3 py-1 text-right whitespace-nowrap">
                               <span className="text-[10px] font-semibold tabular-nums text-blue-700">{qtyEntryText(e.available, mat)}</span>
-                              <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(mat)}</span>
+                              <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(mat)}</span>
                             </TableCell>
                             <TableCell className="px-2 py-1" />
                           </TableRow>
@@ -989,13 +989,13 @@ function ManualCompleteDialog({ gdoId, itemId, matName, mat, initialCartons, onC
               <div className="flex-1 text-center">
                 <div className="text-[10px] text-slate-500 mb-0.5">Kế hoạch</div>
                 <div className="text-base font-bold tabular-nums text-slate-700">{qtyEntryText(ordered, mat)}</div>
-                <div className="text-[9px] text-slate-400">{qtyUnitLabel(mat)}</div>
+                <div className="text-[10px] text-slate-400">{qtyUnitLabel(mat)}</div>
               </div>
               <div className="w-px bg-slate-200" />
               <div className="flex-1 text-center">
                 <div className="text-[10px] text-slate-500 mb-0.5">Tồn khả dụng</div>
                 <div className={`text-base font-bold tabular-nums ${hasCeiling && elastic === 0 ? 'text-red-600' : 'text-green-600'}`}>{hasCeiling ? qtyEntryText(elastic, mat) : '—'}</div>
-                <div className="text-[9px] text-slate-400">{qtyUnitLabel(mat)}</div>
+                <div className="text-[10px] text-slate-400">{qtyUnitLabel(mat)}</div>
               </div>
             </div>
           )}
@@ -1003,18 +1003,18 @@ function ManualCompleteDialog({ gdoId, itemId, matName, mat, initialCartons, onC
           {isQtyDate && (
             <div className="space-y-1">
               <Label className="text-xs">NSX xuất</Label>
-              <select
-                className="w-full h-9 border border-slate-200 rounded-md px-2 text-sm bg-white"
+              <SingleSelect
                 value={prodDate}
-                onChange={e => { setProdDate(e.target.value); setErr(null) }}
-              >
-                <option value="">Tự động FEFO — NSX cũ nhất trước</option>
-                {datePools.map(p => (
-                  <option key={p.production_date ?? '_none'} value={p.production_date ?? ''}>
-                    {p.production_date ? `NSX ${fmtD(p.production_date)}` : 'Không NSX'} — còn {qtyLabel(p.cartons_remaining, mat)}
-                  </option>
-                ))}
-              </select>
+                searchable={datePools.length > 6}
+                onChange={v => { setProdDate(v); setErr(null) }}
+                options={[
+                  { value: '', label: 'Tự động FEFO — NSX cũ nhất trước' },
+                  ...datePools.map(p => ({
+                    value: p.production_date ?? '',
+                    label: `${p.production_date ? `NSX ${fmtD(p.production_date)}` : 'Không NSX'} — còn ${qtyLabel(p.cartons_remaining, mat)}`,
+                  })),
+                ]}
+              />
             </div>
           )}
 
@@ -1166,7 +1166,7 @@ function ItemsTable({ doRecords, gdoId, canScan, hasScanPerm, expandedItemIds, t
                 <TableCell colSpan={totalCols} className="px-2 py-1.5">
                   {g.stop_seq != null && <span className="mr-2 rounded bg-sky-700 px-1.5 py-0.5 text-[10px] font-bold text-white">Điểm {g.stop_seq}</span>}
                   <span className="text-[11px] font-bold text-sky-900 uppercase tracking-wide">NPP: {g.npp || '—'}</span>
-                  <span className="text-[9px] font-medium text-sky-700 ml-2">
+                  <span className="text-[10px] font-medium text-sky-700 ml-2">
                     {g.items.length} mã hàng · {qtyTotalsText(qtyTotalsByUnit(g.items.map(i => ({ qty: i.cartons_ordered, mat: i.material }))))}
                   </span>
                 </TableCell>
@@ -1216,7 +1216,7 @@ function ItemsTable({ doRecords, gdoId, canScan, hasScanPerm, expandedItemIds, t
                   {/* Mobile: tên 1 DÒNG (cắt …) để list nhiều dòng như AppSheet — bấm dòng để mở chi tiết đầy đủ. Desktop: xuống dòng bình thường. */}
                   <div className={`text-[10px] font-medium leading-tight truncate sm:whitespace-normal ${textCls}`}>{matName}</div>
                   {(item.scan_entries?.length ?? 0) > 0 && (
-                    <div className="hidden sm:block text-[9px] text-slate-400 mt-0.5">{item.scan_entries.length} pallet{looseUnconfirmed > 0 ? ` · ${looseUnconfirmed} lẻ chưa check` : ''}</div>
+                    <div className="hidden sm:block text-[10px] text-slate-400 mt-0.5">{item.scan_entries.length} pallet{looseUnconfirmed > 0 ? ` · ${looseUnconfirmed} lẻ chưa check` : ''}</div>
                   )}
                 </TableCell>
                 <TableCell className={`px-2 py-1 align-top text-right whitespace-nowrap`}>
@@ -1234,7 +1234,7 @@ function ItemsTable({ doRecords, gdoId, canScan, hasScanPerm, expandedItemIds, t
                         return (
                           <button
                             onClick={e => { e.stopPropagation(); setManualDlg({ itemId: item.id, matName: matName, cartons: item.status === 'COMPLETED' ? item.cartons_scanned : item.cartons_ordered }) }}
-                            className="flex items-center gap-0.5 text-[9px] font-medium text-green-600 hover:text-green-700 bg-green-50 hover:bg-green-100 rounded px-1.5 py-0.5 transition-colors"
+                            className="flex items-center gap-0.5 text-[10px] font-medium text-green-600 hover:text-green-700 bg-green-50 hover:bg-green-100 rounded px-1.5 py-0.5 transition-colors"
                             title={item.status === 'COMPLETED' ? 'Sửa số lượng' : 'Lưu thủ công'}
                           >
                             <PenSquare className="h-2.5 w-2.5" /> {item.status === 'COMPLETED' ? 'Sửa SL' : 'Lưu thủ công'}
@@ -1245,7 +1245,7 @@ function ItemsTable({ doRecords, gdoId, canScan, hasScanPerm, expandedItemIds, t
                       return (
                         <button
                           onClick={e => { e.stopPropagation(); navigate(`/wms/outbound/${gdoId}/items/${item.id}?scan=1`) }}
-                          className="flex items-center gap-0.5 text-[9px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-0.5 transition-colors"
+                          className="flex items-center gap-0.5 text-[10px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-0.5 transition-colors"
                           title="Quét pallet"
                         >
                           <ScanIcon className="h-2.5 w-2.5" /> Quét
@@ -1297,7 +1297,7 @@ function ItemsTable({ doRecords, gdoId, canScan, hasScanPerm, expandedItemIds, t
                               nói rõ phần còn lại nằm ở vị trí khác (kính lúp cột Kho liệt kê đủ) */}
                           {(() => {
                             const rest = Math.max(0, Number(item.cartons_ordered) - Number(item.cartons_scanned ?? 0)) - sugs.reduce((t, s) => t + Number(s.available ?? 0), 0)
-                            return rest > 0 ? <div className="text-[9px] text-slate-500">+ vị trí khác cho {qtyLabel(rest, qtyMainUnits(item.material))} — xem kính lúp cột Kho</div> : null
+                            return rest > 0 ? <div className="text-[10px] text-slate-500">+ vị trí khác cho {qtyLabel(rest, qtyMainUnits(item.material))} — xem kính lúp cột Kho</div> : null
                           })()}
                         </div>
                       )
@@ -1349,7 +1349,7 @@ function ItemsTable({ doRecords, gdoId, canScan, hasScanPerm, expandedItemIds, t
                       {c.pct
                         ? <span className="text-[10px] font-semibold tabular-nums text-sky-700">{c.pct}</span>
                         : c.days ? <span className="text-[10px] text-slate-300">—</span>
-                        : <span className={`text-[9px] font-semibold rounded px-1 py-0.5 ${b.cls}`}>{b.text}</span>}
+                        : <span className={`text-[10px] font-semibold rounded px-1 py-0.5 ${b.cls}`}>{b.text}</span>}
                     </TableCell>
                     <TableCell className="px-2 py-1 align-top whitespace-nowrap text-right">
                       {c.days
@@ -1361,21 +1361,21 @@ function ItemsTable({ doRecords, gdoId, canScan, hasScanPerm, expandedItemIds, t
                 {hasBatchRequired && (
                   <TableCell className="px-2 py-1 align-top whitespace-nowrap">
                     {item.batch_required
-                      ? <span className="text-[9px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-1 py-0.5">{item.batch_required}</span>
+                      ? <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-1 py-0.5">{item.batch_required}</span>
                       : <span className="text-[10px] text-slate-300">—</span>}
                   </TableCell>
                 )}
                 {hasDateRequired && (
                   <TableCell className="px-2 py-1 align-top whitespace-nowrap">
                     {item.date_required != null && item.date_required > 0
-                      ? <span className="text-[9px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-1 py-0.5">≥ {item.date_required}%</span>
+                      ? <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-1 py-0.5">≥ {item.date_required}%</span>
                       : <span className="text-[10px] text-slate-300">—</span>}
                   </TableCell>
                 )}
                 {hasHeaderText && (
                   <TableCell className="px-2 py-1 align-top whitespace-normal">
                     {item.header_text
-                      ? <p className="text-[9px] font-medium text-red-600 leading-snug break-words">{item.header_text}</p>
+                      ? <p className="text-[10px] font-medium text-red-600 leading-snug break-words">{item.header_text}</p>
                       : <span className="text-[10px] text-slate-300">—</span>}
                   </TableCell>
                 )}
@@ -1409,11 +1409,11 @@ function ItemsTable({ doRecords, gdoId, canScan, hasScanPerm, expandedItemIds, t
                         <table className="w-full border-collapse">
                           <thead>
                             <tr>
-                              <th className="text-left text-[9px] text-slate-400 font-medium pb-0.5 pr-3">Mã pallet</th>
-                              <th className="text-right text-[9px] text-slate-400 font-medium pb-0.5 pr-3">Thùng</th>
-                              <th className="text-left text-[9px] text-slate-400 font-medium pb-0.5 pr-3">%Date</th>
-                              <th className="text-left text-[9px] text-slate-400 font-medium pb-0.5 pr-3">Date</th>
-                              <th className="text-left text-[9px] text-slate-400 font-medium pb-0.5">Date cũ nhất</th>
+                              <th className="text-left text-[10px] text-slate-400 font-medium pb-0.5 pr-3">Mã pallet</th>
+                              <th className="text-right text-[10px] text-slate-400 font-medium pb-0.5 pr-3">Thùng</th>
+                              <th className="text-left text-[10px] text-slate-400 font-medium pb-0.5 pr-3">%Date</th>
+                              <th className="text-left text-[10px] text-slate-400 font-medium pb-0.5 pr-3">Date</th>
+                              <th className="text-left text-[10px] text-slate-400 font-medium pb-0.5">Date cũ nhất</th>
                             </tr>
                           </thead>
                           <tbody>

@@ -26,6 +26,7 @@ interface FormSheetProps {
   widthClass?: string
   /** Chặn đóng khi bấm ra ngoài (vd click vào combobox portal). Truyền thẳng cho SheetContent. */
   onPointerDownOutside?: ComponentProps<typeof SheetContent>['onPointerDownOutside']
+  'data-testid'?: string
 }
 
 /**
@@ -36,13 +37,13 @@ interface FormSheetProps {
  */
 export function FormSheet({
   open, onClose, title, description, children, footer,
-  size, widthClass, onPointerDownOutside,
+  size, widthClass, onPointerDownOutside, 'data-testid': testId,
 }: FormSheetProps) {
   const panelWidth = widthClass ?? (size ? SIZE_CLASS[size] : SIZE_CLASS.sm)
   const longDesc = typeof description === 'string' && description.length > FORM_DESC_TIP_FROM
   return (
     <Sheet open={open} onOpenChange={v => { if (!v) onClose() }}>
-      <SheetContent side="right" className={`w-full ${panelWidth} p-0 gap-0 flex flex-col`} onPointerDownOutside={onPointerDownOutside}>
+      <SheetContent side="right" data-testid={testId} className={`w-full ${panelWidth} p-0 gap-0 flex flex-col`} onPointerDownOutside={onPointerDownOutside}>
         <div className="border-b border-slate-200 px-4 py-3 shrink-0 pr-10">
           <SheetTitle className="text-base font-semibold text-slate-800">{title}{longDesc && <span className="ml-1.5 inline-flex align-middle font-normal" data-testid="form-desc-tip"><InfoTip tip={description} noFocus /></span>}</SheetTitle>
           {description && !longDesc && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}

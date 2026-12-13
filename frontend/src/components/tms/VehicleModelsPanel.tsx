@@ -436,7 +436,7 @@ export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreat
         const ownTxt = own.map(k => k === 'is_active' ? 'dùng/không' : k === 'max_drops' ? 'điểm giao' : k === 'allow_multi_vehicle' ? 'ghép nhiều xe' : k === 'detour_pct' ? 'xe tuyến' : 'sức chứa').join(', ')
         return <span title={`Riêng: ${ownTxt} · còn lại theo Chung (${sharedTxt})`}><StatusBadge tone="sky">Riêng: {ownTxt}</StatusBadge>{own.length < 4 && <span className="text-slate-400 ml-1">còn lại theo chung</span>}</span>
       }
-      case 'upd':    return <div className="leading-tight"><div className="text-slate-600 truncate max-w-[100px]">{m.updated_by ?? <span className="text-slate-300">—</span>}</div><div className="text-[9px] text-slate-400">{formatTimestampDate(m.updated_at, true)}</div></div>
+      case 'upd':    return <div className="leading-tight"><div className="text-slate-600 truncate max-w-[100px]">{m.updated_by ?? <span className="text-slate-300">—</span>}</div><div className="text-[10px] text-slate-400">{formatTimestampDate(m.updated_at, true)}</div></div>
       case 'ops':    return (canEdit || canDelete) ? (
         <div className="flex items-center gap-0.5">
           {canEdit && <button className="text-slate-400 hover:text-blue-500 p-1" title={whId ? `Cấu hình riêng tại ${whName}` : 'Sửa'} onClick={e => { e.stopPropagation(); if (whId) setWhForm(m); else setForm({ row: m }) }}><Pencil className="h-3.5 w-3.5" /></button>}

@@ -137,7 +137,7 @@ export function ProcessLogBody({ blocks, values, stamps, onTap, editable, onAddR
         <span className="flex items-baseline gap-1 text-[10px] text-slate-500 leading-tight min-w-0">
           <span className="truncate">{f.label}{f.unit ? ` (${f.unit})` : ''}</span>
           {f.required && <span className="text-red-500 shrink-0" title="Bắt buộc ghi trước khi đóng phiếu">*</span>}
-          {std && <span className="ml-auto shrink-0 text-[9px] text-slate-400">TC {std}</span>}
+          {std && <span className="ml-auto shrink-0 text-[10px] text-slate-400">TC {std}</span>}
         </span>
         <span className="flex items-center gap-1 mt-0.5 min-h-[1.25rem] min-w-0">
           {val ? <b className={`text-sm tabular-nums truncate ${red ? 'text-red-700' : 'text-slate-900'}`}>{val}</b>
@@ -162,11 +162,11 @@ export function ProcessLogBody({ blocks, values, stamps, onTap, editable, onAddR
       {bandHead(g.title, g.hint)}
       <div className="overflow-x-auto">
         <table className="min-w-max w-full">
-          <thead><tr className="bg-slate-50 text-[9px] text-slate-500">
+          <thead><tr className="bg-slate-50 text-[10px] text-slate-500">
             <th className="px-2 py-1 text-left whitespace-nowrap sticky left-0 bg-slate-50">Lần</th>
             {g.cols.map(c => <th key={c.key} colSpan={g.cells.length} className="px-2 py-1 text-center whitespace-nowrap border-l border-slate-200">{c.label}</th>)}
           </tr>
-          <tr className="bg-slate-50 text-[9px] text-slate-400">
+          <tr className="bg-slate-50 text-[10px] text-slate-400">
             <th className="sticky left-0 bg-slate-50" />
             {g.cols.map(c => g.cells.map((x, xi) => <th key={`${c.key}_${x.key}`} className={`px-1 pb-1 font-normal whitespace-nowrap ${xi === 0 ? 'border-l border-slate-200' : ''}`}>{x.label}</th>))}
           </tr></thead>

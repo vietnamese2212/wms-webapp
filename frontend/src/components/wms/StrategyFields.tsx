@@ -189,7 +189,7 @@ function buildCtx({ mode, value, inherited, onPatch, idPrefix }: StrategyProps) 
       ? [{ value: INHERIT, label: `— Theo kho (${opts.find(o => o.value === cur)?.label ?? '—'}) —` }, ...opts]
       : [...opts]
   const own = (v: unknown) => (isType && v !== null && v !== undefined
-    ? <span className="ml-1 rounded bg-sky-100 px-1 text-[9px] font-medium text-sky-700">riêng</span> : null)
+    ? <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">riêng</span> : null)
   // Boolean tầng LOẠI = select 3 trạng thái ("không tick" ≠ "theo kho" — loại tắt được luật kho đang bật)
   const triVal = (v: boolean | null) => (v === null ? INHERIT : v ? '1' : '0')
   const triOpts = (inh: boolean) => [

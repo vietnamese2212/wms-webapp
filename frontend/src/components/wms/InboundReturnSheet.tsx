@@ -178,7 +178,7 @@ export function useInboundReturnForm({ active, onCreated }: {
                           {room > 0
                             ? <QtyInput compact value={v} mat={m} onChange={b => setQty(q => ({ ...q, [k]: b }))} className={v > room + 1e-9 ? '[&_input]:border-red-400' : ''} />
                             : <span className="text-slate-400">Đã khai trả hết</span>}
-                          {v > room + 1e-9 && <div className="text-[9px] text-red-600 mt-0.5">Vượt phần còn trả được ({qtyLabel(room, m)})</div>}
+                          {v > room + 1e-9 && <div className="text-[10px] text-red-600 mt-0.5">Vượt phần còn trả được ({qtyLabel(room, m)})</div>}
                         </td>
                       </tr>
                     )

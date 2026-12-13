@@ -184,8 +184,8 @@ export default function SlottingPlanDetail() {
             <h1 className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
               <Boxes className="h-4 w-4 text-sky-600" /> {plan.name}
             </h1>
-            <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${PLAN_BADGE[plan.status]}`}>{PLAN_LABEL[plan.status]}</span>
-            {plan.level && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">{LEVEL_LABEL[plan.level]} · {plan.principle ?? '—'}</span>}
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${PLAN_BADGE[plan.status]}`}>{PLAN_LABEL[plan.status]}</span>
+            {plan.level && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">{LEVEL_LABEL[plan.level]} · {plan.principle ?? '—'}</span>}
             <span className="text-[10px] text-slate-400">
               {plan.created_by ?? '—'} · {formatDateTime(plan.created_at)}
               {plan.completed_at ? ` · đóng ${formatDateTime(plan.completed_at)} (${plan.completed_by ?? '—'})` : ''}
@@ -332,19 +332,19 @@ export default function SlottingPlanDetail() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Mã hàng</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên hàng</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Date</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Hạng</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Từ vị trí</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap" title="Số pallet HIỆN đang nằm ở vị trí đi">PL nơi đi</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Đến vị trí</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap" title="Số pallet HIỆN đang nằm ở vị trí đích">PL đích</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tiến độ</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Người chuyển cuối</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Lúc</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Lý do · HD xếp</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Mã hàng</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên hàng</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Date</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Hạng</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Từ vị trí</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap" title="Số pallet HIỆN đang nằm ở vị trí đi">PL nơi đi</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Đến vị trí</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap" title="Số pallet HIỆN đang nằm ở vị trí đích">PL đích</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tiến độ</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Người chuyển cuối</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Lúc</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Lý do · HD xếp</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -396,7 +396,7 @@ function LineRow({ l, bracketPos = 'only', frees = false, onScan }: {
       </TableCell>
       <TableCell className="px-2 py-1 text-[10px] tabular-nums whitespace-nowrap">{l.date_key ?? <span className="text-slate-300">—</span>}</TableCell>
       <TableCell className="px-2 py-1 whitespace-nowrap">
-        {l.abc ? <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full ${abcCls}`}>{l.abc}</span> : <span className="text-slate-300">—</span>}
+        {l.abc ? <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${abcCls}`}>{l.abc}</span> : <span className="text-slate-300">—</span>}
       </TableCell>
       <TableCell className="px-2 py-1 text-[10px] font-mono whitespace-nowrap">
         {/* flex + ml-auto: nút QR GHIM mép phải cột — mọi dòng thẳng hàng nhau (user 19/07) */}
@@ -413,7 +413,7 @@ function LineRow({ l, bracketPos = 'only', frees = false, onScan }: {
       </TableCell>
       <TableCell className="px-2 py-1 text-[10px] tabular-nums whitespace-nowrap">
         {l.from_pallets_now != null ? l.from_pallets_now : <span className="text-slate-300">—</span>}
-        {frees && <span className="ml-1 text-[9px] font-semibold text-green-700" title="Chuyển xong là TRỐNG được vị trí nguồn — nên làm trước để có chỗ trống cho các lệnh sau">→trống</span>}
+        {frees && <span className="ml-1 text-[10px] font-semibold text-green-700" title="Chuyển xong là TRỐNG được vị trí nguồn — nên làm trước để có chỗ trống cho các lệnh sau">→trống</span>}
       </TableCell>
       <TableCell className={`px-2 py-1 text-[10px] font-mono font-semibold text-green-700 whitespace-nowrap ${repeatTo ? 'opacity-40' : ''}`}>{l.to_location_code ?? '—'}</TableCell>
       <TableCell className={`px-2 py-1 text-[10px] tabular-nums whitespace-nowrap ${repeatTo ? 'opacity-40' : ''}`}>{l.to_pallets_now != null ? l.to_pallets_now : <span className="text-slate-300">—</span>}</TableCell>
@@ -423,11 +423,11 @@ function LineRow({ l, bracketPos = 'only', frees = false, onScan }: {
             <span className={`block h-1.5 ${resolved >= l.n_pallets ? 'bg-green-500' : 'bg-sky-500'}`} style={{ width: `${pctLine}%` }} />
           </span>
           <span className="text-[10px] tabular-nums font-semibold">{l.done}/{l.n_pallets}</span>
-          {l.moved_other > 0 && <span className="text-[9px] text-amber-600 font-semibold" title="Pallet đã rời vị trí cũ nhưng sang chỗ khác đề xuất">⚠{l.moved_other}</span>}
+          {l.moved_other > 0 && <span className="text-[10px] text-amber-600 font-semibold" title="Pallet đã rời vị trí cũ nhưng sang chỗ khác đề xuất">⚠{l.moved_other}</span>}
         </span>
       </TableCell>
       <TableCell className="px-2 py-1 whitespace-nowrap">
-        <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${LINE_BADGE[l.status]}`}>{LINE_LABEL[l.status]}</span>
+        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${LINE_BADGE[l.status]}`}>{LINE_LABEL[l.status]}</span>
       </TableCell>
       <TableCell className="px-2 py-1 text-[10px] text-slate-600 whitespace-nowrap">{l.moved_by_name ?? <span className="text-slate-300">—</span>}</TableCell>
       <TableCell className="px-2 py-1 text-[10px] text-slate-500 whitespace-nowrap">{l.moved_at ? formatDateTime(l.moved_at) : <span className="text-slate-300">—</span>}</TableCell>

@@ -210,7 +210,7 @@ export function CartonScanSheet({ open, palletCode, expectedMaterialCode, initia
             <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
               {entries.map(e => (
                 <div key={e.code} className="flex items-center gap-2 px-2 py-1">
-                  <span className={`shrink-0 text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${e.match ? 'bg-green-100 text-green-700' : e.valid ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                  <span className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${e.match ? 'bg-green-100 text-green-700' : e.valid ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
                     {e.match ? '✓' : e.valid ? 'lạ' : '✗'}
                   </span>
                   <span className="font-mono text-[10px] font-semibold text-slate-700 truncate">{e.code}</span>

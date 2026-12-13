@@ -474,14 +474,14 @@ export default function Freight() {
                     <TableCell className={TD0}>{r.warehouse?.name ?? r.from_warehouse_id}</TableCell>
                     <TableCell className={TD}><span className="font-mono font-semibold">{r.company?.code ?? '?'}</span> <span className="text-slate-500">{r.company?.name}</span></TableCell>
                     <TableCell className={TD}><span className="font-mono">{r.model?.sap_code}</span> <span className="text-slate-600">{r.model?.name}</span></TableCell>
-                    <TableCell className={TD}><div className="font-medium">{r.ward_code}</div>{r.ward_raw && r.ward_raw !== r.ward_code && <div className="text-[9px] text-slate-400">file: {r.ward_raw}</div>}</TableCell>
+                    <TableCell className={TD}><div className="font-medium">{r.ward_code}</div>{r.ward_raw && r.ward_raw !== r.ward_code && <div className="text-[10px] text-slate-400">file: {r.ward_raw}</div>}</TableCell>
                     <TableCell className={TD}>{r.province_new ?? <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`${TD} text-right tabular-nums`}>{r.distance_km ?? <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`${TD} text-right tabular-nums font-semibold`}>{vnd(r.price)}</TableCell>
                     <TableCell className={TD}>{r.model?.tariff_unit === 'PER_PALLET' ? '/ pallet (làm tròn lên)' : '/ chuyến'}</TableCell>
                     <TableCell className={TD}>{effText(r)}</TableCell>
                     <TableCell className={TD}><StatusBadge tone={r.is_active ? 'green' : 'slate'}>{r.is_active ? 'Hoạt động' : 'Tạm dừng'}</StatusBadge></TableCell>
-                    <TableCell className={TD}><div className="leading-tight"><div className="text-slate-600">{r.updated_by ?? <span className="text-slate-300">—</span>}</div><div className="text-[9px] text-slate-400">{formatTimestampDate(r.updated_at, true)}</div></div></TableCell>
+                    <TableCell className={TD}><div className="leading-tight"><div className="text-slate-600">{r.updated_by ?? <span className="text-slate-300">—</span>}</div><div className="text-[10px] text-slate-400">{formatTimestampDate(r.updated_at, true)}</div></div></TableCell>
                     {canManage && <TableCell className={TDR}><ActBtns onEdit={() => setForm({ kind: 'tariff', row: r })} onDel={() => confirmDel(`Xoá dòng cước ${r.ward_code} (${r.company?.code})?`, () => delTariff.mutateAsync(r.id))} /></TableCell>}
                   </TableRow>
                 ))}

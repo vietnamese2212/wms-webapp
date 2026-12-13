@@ -175,8 +175,8 @@ const NccRowItem = React.memo(function NccRowItem({
       <td className="px-2 py-1">
         {row.mat_name
           ? <span className="text-[10px] text-slate-700">{row.mat_name}</span>
-          : invalid ? <span className="text-[9px] text-red-400">Không tìm thấy</span>
-          : <span className="text-[9px] text-slate-300">—</span>}
+          : invalid ? <span className="text-[10px] text-red-400">Không tìm thấy</span>
+          : <span className="text-[10px] text-slate-300">—</span>}
       </td>
       <td className="px-1.5 py-1">
         <div className="relative">
@@ -924,7 +924,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
                       <span className="flex-1 flex items-baseline gap-2 truncate">
                         <span className="font-mono text-[11px] text-slate-500 shrink-0">{m.material_code}</span>
                         <span className="text-[11px] text-slate-700 truncate">{m.short_name ?? m.material_description}</span>
-                        {m.no_qr_tracking && <span className="ml-auto text-[9px] text-slate-400 border border-slate-200 rounded px-1 shrink-0">no-QR</span>}
+                        {m.no_qr_tracking && <span className="ml-auto text-[10px] text-slate-400 border border-slate-200 rounded px-1 shrink-0">no-QR</span>}
                       </span>
                     ),
                   }))}
@@ -1043,7 +1043,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
           {isTableMode && (<>
             {/* Section 1: Thông tin chuyến xe (NCC) / thông tin phiếu (Nhập nhiều mã) */}
             <div className="border rounded-lg bg-slate-50 px-3 py-2.5 space-y-2">
-              <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">{sourceType === 'MULTI' ? 'Thông tin phiếu' : 'Thông tin chuyến xe'}</p>
+              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">{sourceType === 'MULTI' ? 'Thông tin phiếu' : 'Thông tin chuyến xe'}</p>
               {sourceType === 'MULTI' && !editGroup?.length && (
                 <p className="text-[10px] text-slate-500">Một chứng từ nhiều mã, nhiều NCC: khai mã + số lượng (dán từ Excel được). Mỗi mã thành một phiếu trong cùng nhóm — quét ở từng phiếu hoặc bấm <b>Quét cả nhóm</b> ở trang phiếu.</p>
               )}
@@ -1105,7 +1105,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
                         className="h-8 w-8 sm:h-8 sm:w-8"
                       />
                     </div>
-                    <p className="mt-0.5 text-[9px] text-slate-400">{editGroup?.length
+                    <p className="mt-0.5 text-[10px] text-slate-400">{editGroup?.length
                       ? 'Đổi ở đây áp cho mọi phiếu CHƯA quét của nhóm (phiếu đã quét giữ nguyên)'
                       : 'Áp cho cả phiếu — lúc quét đổi được vị trí từng tem'}</p>
                   </div>
@@ -1184,21 +1184,21 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
                                 </span>
                                 {g.company_name_raw && <span className="text-[10px] text-slate-500 truncate">{g.company_name_raw}</span>}
                                 {g.status !== 'IN' && <span className="text-[8px] px-1 py-0.5 rounded bg-slate-200 text-slate-500 shrink-0">đã ra</span>}
-                                <span className="ml-auto text-[9px] text-slate-400 shrink-0">
+                                <span className="ml-auto text-[10px] text-slate-400 shrink-0">
                                   {g.date?.slice(8)}/{g.date?.slice(5, 7)} · Lần {gateLane.get(g.id)}
                                   {g.date !== importDate && !isDateBefore && <span className="ml-1 text-amber-500">(trước)</span>}
                                 </span>
                               </div>
                               {takenBy && (
-                                <div className="text-[9px] text-amber-600 mt-0.5">
+                                <div className="text-[10px] text-amber-600 mt-0.5">
                                   Đã có phiếu {[...new Set(takenBy.map(t => t.code))].join(', ')} — lượt này chỉ tạo thêm cho NCC KHÁC (cùng NCC → dùng “Sửa nhóm”)
                                 </div>
                               )}
                               {isDateBefore && (
-                                <div className="text-[9px] text-amber-600 mt-0.5">Đăng ký ({g.date}) sau ngày nhập — đổi ngày nhập trước</div>
+                                <div className="text-[10px] text-amber-600 mt-0.5">Đăng ký ({g.date}) sau ngày nhập — đổi ngày nhập trước</div>
                               )}
                               {!isDisabled && (g.driver_name || g.content) && (
-                                <div className="text-[9px] text-slate-400 truncate mt-0.5">
+                                <div className="text-[10px] text-slate-400 truncate mt-0.5">
                                   {[g.driver_name, g.content].filter(Boolean).join(' · ')}
                                 </div>
                               )}
@@ -1282,20 +1282,20 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
             {/* Phiếu hiện có (edit mode) */}
             {editGroup?.length && editRows.length > 0 && (
               <div className="space-y-1.5">
-                <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
                   Phiếu hiện có ({editRows.length})
                 </p>
                 <div className="overflow-x-auto border rounded-lg">
                   <table className="min-w-max text-[10px]">
                     <thead className="bg-slate-50 border-b">
                       <tr>
-                        <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500">Mã hàng</th>
-                        <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500">Tên hàng</th>
-                        <th className="px-2 py-1.5 text-center text-[9px] font-medium text-slate-500 w-14">Vị trí</th>
-                        <th className="px-2 py-1.5 text-center text-[9px] font-medium text-slate-500 w-8">PL</th>
-                        <th className="px-2 py-1.5 text-center text-[9px] font-medium text-slate-500 w-16">Thùng</th>
-                        <th className="px-2 py-1.5 text-center text-[9px] font-medium text-slate-500 w-16">Hộp</th>
-                        <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500">Ghi chú</th>
+                        <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500">Mã hàng</th>
+                        <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500">Tên hàng</th>
+                        <th className="px-2 py-1.5 text-center text-[10px] font-medium text-slate-500 w-14">Vị trí</th>
+                        <th className="px-2 py-1.5 text-center text-[10px] font-medium text-slate-500 w-8">PL</th>
+                        <th className="px-2 py-1.5 text-center text-[10px] font-medium text-slate-500 w-16">Thùng</th>
+                        <th className="px-2 py-1.5 text-center text-[10px] font-medium text-slate-500 w-16">Hộp</th>
+                        <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500">Ghi chú</th>
                         <th className="w-6"></th>
                       </tr>
                     </thead>
@@ -1328,7 +1328,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
                           </td>
                           <td className="px-1.5 py-1">
                             {row.toCancel
-                              ? <span className="text-[9px] text-red-500 italic">Sẽ hủy</span>
+                              ? <span className="text-[10px] text-red-500 italic">Sẽ hủy</span>
                               : <input type="text" value={row.notes}
                                   onChange={e => setEditRows(prev => prev.map((r, i) => i !== idx ? r : { ...r, notes: e.target.value }))}
                                   className="w-full h-6 px-1.5 text-[10px] border border-slate-200 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-400"
@@ -1356,8 +1356,8 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">{editGroup?.length ? 'Thêm hàng mới vào nhóm' : 'Danh sách hàng'}</p>
-                  <span className="hidden sm:inline text-[9px] text-slate-400" data-testid="ncc-paste-hint">dán từ Excel: Mã hàng | Số thùng | Số lẻ</span>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">{editGroup?.length ? 'Thêm hàng mới vào nhóm' : 'Danh sách hàng'}</p>
+                  <span className="hidden sm:inline text-[10px] text-slate-400" data-testid="ncc-paste-hint">dán từ Excel: Mã hàng | Số thùng | Số lẻ</span>
                   {sourceType === 'MULTI' && !editGroup?.length && (
                     <button type="button"
                       disabled={!warehouseId || !importDate || !shiftId}
@@ -1381,11 +1381,11 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
                 <table className="min-w-full text-[10px]">
                   <thead className="bg-slate-50 border-b">
                     <tr>
-                      <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 w-32">Mã hàng</th>
-                      <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500">Tên hàng</th>
-                      <th className="px-2 py-1.5 text-center text-[9px] font-medium text-slate-500 w-16">ĐVT</th>
-                      <th className="px-2 py-1.5 text-center text-[9px] font-medium text-slate-500 w-16">Thùng</th>
-                      <th className="px-2 py-1.5 text-center text-[9px] font-medium text-slate-500 w-16">Hộp</th>
+                      <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 w-32">Mã hàng</th>
+                      <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500">Tên hàng</th>
+                      <th className="px-2 py-1.5 text-center text-[10px] font-medium text-slate-500 w-16">ĐVT</th>
+                      <th className="px-2 py-1.5 text-center text-[10px] font-medium text-slate-500 w-16">Thùng</th>
+                      <th className="px-2 py-1.5 text-center text-[10px] font-medium text-slate-500 w-16">Hộp</th>
                       <th className="w-6"></th>
                     </tr>
                   </thead>
@@ -1525,7 +1525,7 @@ function InboundPane({ order, onClose, canScan }: { order: InboundOrder; onClose
     <aside className="hidden lg:flex flex-col w-56 shrink-0 border-l border-slate-200 bg-slate-50">
       <div className="px-3 py-2 border-b border-slate-200 bg-white">
         <div className="flex items-center justify-between">
-          <Badge variant={st.variant} className="px-1.5 py-0 text-[9px] font-medium">{st.label}</Badge>
+          <Badge variant={st.variant} className="px-1.5 py-0 text-[10px] font-medium">{st.label}</Badge>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600" title="Đóng"><X className="h-3.5 w-3.5" /></button>
         </div>
         <div className={`mt-1 text-sm font-semibold leading-tight ${statusText(inboundKey(order))}`}>{matName}</div>
@@ -1538,11 +1538,11 @@ function InboundPane({ order, onClose, canScan }: { order: InboundOrder; onClose
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-lg bg-sky-600 text-white px-2 py-2.5 text-center">
             <div className="text-xl font-bold leading-none">{pallets}</div>
-            <div className="text-[9px] mt-1 text-sky-100 uppercase tracking-wide">Pallet</div>
+            <div className="text-[10px] mt-1 text-sky-100 uppercase tracking-wide">Pallet</div>
           </div>
           <div className="rounded-lg bg-sky-700 text-white px-2 py-2.5 text-center">
             <div className="text-xl font-bold leading-none tabular-nums">{qtyEntryText(cartons, qtyMainUnits(order.material))}</div>
-            <div className="text-[9px] mt-1 text-sky-100 uppercase tracking-wide">Thực nhập ({qtyUnitLabel(qtyMainUnits(order.material))})</div>
+            <div className="text-[10px] mt-1 text-sky-100 uppercase tracking-wide">Thực nhập ({qtyUnitLabel(qtyMainUnits(order.material))})</div>
             <QtyPackHintLine qty={cartons} mat={order.material} className="!text-sky-100 mt-0.5" />
           </div>
         </div>
@@ -1949,7 +1949,7 @@ export default function Inbound() {
                   <TableRow>
                     {INBOUND_COLS.map((c, i) => (
                       <TableHead key={c.id}
-                        className={`text-[9px] font-medium text-slate-500 py-1.5 whitespace-nowrap ${i === 0 ? 'px-0' : 'px-2'} ${c.align === 'right' ? 'text-right' : ''} ${c.id === 'date' ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                        className={`text-[10px] font-medium text-slate-500 py-1.5 whitespace-nowrap ${i === 0 ? 'px-0' : 'px-2'} ${c.align === 'right' ? 'text-right' : ''} ${c.id === 'date' ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                         {c.label}
                         {c.resize !== false && i > 0 && (
                           <span
@@ -2178,7 +2178,7 @@ function InboundRow({ order, onClick, onDoubleClick, onScan, onEditGroup, onPin,
       <TableCell className={`px-2 py-1 whitespace-nowrap sticky left-0 z-10 ${selected ? 'bg-sky-50' : showBracket ? 'bg-slate-50' : 'bg-white'}`}>
         <div className="flex items-center gap-0.5">
           <span className="text-[10px] font-medium tabular-nums">{dateFull}</span>
-          {isRowToday && <span className="text-[9px] text-blue-600 font-medium ml-0.5">HN</span>}
+          {isRowToday && <span className="text-[10px] text-blue-600 font-medium ml-0.5">HN</span>}
           <span className={`text-[8px] px-1 py-0.5 rounded font-medium ml-0.5 ${
             order.source_type === 'NCC'      ? 'bg-amber-100 text-amber-700'
             : order.source_type === 'TRANSFER' ? 'bg-purple-100 text-purple-700'
@@ -2205,7 +2205,7 @@ function InboundRow({ order, onClick, onDoubleClick, onScan, onEditGroup, onPin,
           {onScan && (
             <button
               onClick={onScan}
-              className="flex items-center gap-0.5 text-[9px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-1 transition-colors"
+              className="flex items-center gap-0.5 text-[10px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-1 transition-colors"
               title="Thêm pallet"
             >
               <ScanIcon className="h-3.5 w-3.5" />
@@ -2217,7 +2217,7 @@ function InboundRow({ order, onClick, onDoubleClick, onScan, onEditGroup, onPin,
       {/* Col 4: Mã hàng */}
       <TableCell className="px-2 py-1 whitespace-nowrap">
         {matCode
-          ? <span className="text-[9px] text-slate-500 font-mono truncate block" title={matCode}>{matCode}</span>
+          ? <span className="text-[10px] text-slate-500 font-mono truncate block" title={matCode}>{matCode}</span>
           : <span className="text-[10px] text-slate-300">—</span>}
       </TableCell>
 
@@ -2236,7 +2236,7 @@ function InboundRow({ order, onClick, onDoubleClick, onScan, onEditGroup, onPin,
       {/* Col 7: Thực nhập */}
       <TableCell className="px-2 py-1 text-right whitespace-nowrap">
         <span className="text-[10px] font-semibold tabular-nums">{qtyEntryText(order.total_cartons ?? 0, qtyMainUnits(order.material))}</span>
-        <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(qtyMainUnits(order.material))}</span>
+        <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(qtyMainUnits(order.material))}</span>
         <QtyPackHintLine qty={order.total_cartons ?? 0} mat={order.material} />
       </TableCell>
 
@@ -2247,7 +2247,7 @@ function InboundRow({ order, onClick, onDoubleClick, onScan, onEditGroup, onPin,
             <span className={`text-[10px] font-semibold tabular-nums ${(order.total_cartons ?? 0) < order.planned_cartons ? 'text-red-600' : ''}`}>
               {qtyEntryText(order.planned_cartons, qtyMainUnits(order.material))}
             </span>
-            <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(qtyMainUnits(order.material))}</span>
+            <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(qtyMainUnits(order.material))}</span>
             <QtyPackHintLine qty={order.planned_cartons} mat={order.material} />
           </>
         ) : (
@@ -2284,14 +2284,14 @@ function InboundRow({ order, onClick, onDoubleClick, onScan, onEditGroup, onPin,
       {/* Col 13: Mã lệnh (TMS) */}
       <TableCell className="px-2 py-1 whitespace-nowrap">
         {tmsCode
-          ? <span className="text-[9px] font-mono truncate block opacity-80" title={tmsCode}>{tmsCode}</span>
+          ? <span className="text-[10px] font-mono truncate block opacity-80" title={tmsCode}>{tmsCode}</span>
           : <span className="text-[10px] text-slate-300">—</span>}
       </TableCell>
 
       {/* Col 14: Pallet */}
       <TableCell className="px-2 py-1 text-right whitespace-nowrap">
         <span className="text-[10px] font-semibold tabular-nums">{pallets}</span>
-        <span className="text-[9px] text-slate-400 ml-0.5">pl</span>
+        <span className="text-[10px] text-slate-400 ml-0.5">pl</span>
       </TableCell>
 
       {/* Col 15: Người nhập */}
@@ -2320,7 +2320,7 @@ function InboundRow({ order, onClick, onDoubleClick, onScan, onEditGroup, onPin,
 
       {/* Col cuối: Trạng thái */}
       <TableCell className="px-2 py-1 whitespace-nowrap">
-        <Badge variant={st.variant} className="px-1.5 py-0 text-[9px] font-medium">{st.label}</Badge>
+        <Badge variant={st.variant} className="px-1.5 py-0 text-[10px] font-medium">{st.label}</Badge>
       </TableCell>
 
     </TableRow>
@@ -2367,7 +2367,7 @@ function ReceiptRow({ lines, open, dense = true, onToggle, onOpen, onScan, onEdi
       <TableCell className="px-2 py-1 whitespace-nowrap sticky left-0 z-10 bg-sky-50">
         <div className="flex items-center gap-0.5">
           <span className="text-[10px] font-medium tabular-nums">{dateFull}</span>
-          {isRowToday && <span className="text-[9px] text-blue-600 font-medium ml-0.5">HN</span>}
+          {isRowToday && <span className="text-[10px] text-blue-600 font-medium ml-0.5">HN</span>}
           <span className={`text-[8px] px-1 py-0.5 rounded font-medium ml-0.5 ${isNcc ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-600'}`}>{isNcc ? 'NCC' : 'SX'}</span>
           {onEdit && (
             <button onClick={onEdit} title="Sửa phiếu" className="text-slate-300 hover:text-blue-500 transition-colors ml-1"><Pencil className="h-3 w-3" /></button>
@@ -2379,7 +2379,7 @@ function ReceiptRow({ lines, open, dense = true, onToggle, onOpen, onScan, onEdi
           <span className="text-[10px] font-mono font-semibold truncate">{loc}</span>
           {onScan && (
             <button onClick={onScan} title="Quét tem — app tự vào đúng mã" data-testid="receipt-row-scan"
-              className="flex items-center gap-0.5 text-[9px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-1 transition-colors">
+              className="flex items-center gap-0.5 text-[10px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-1 transition-colors">
               <ScanIcon className="h-3.5 w-3.5" />
             </button>
           )}
@@ -2395,7 +2395,7 @@ function ReceiptRow({ lines, open, dense = true, onToggle, onOpen, onScan, onEdi
         {ncc ? <span className="text-[10px] truncate block" title={ncc}>{ncc}</span> : <span className="text-[10px] text-slate-300">—</span>}
       </TableCell>
       <TableCell className="px-2 py-1 text-right whitespace-nowrap" title="Số mã đã nhận hàng / số mã của phiếu">
-        <span className="text-[10px] font-semibold tabular-nums">{got}/{n}</span><span className="text-[9px] text-slate-400 ml-0.5">mã</span>
+        <span className="text-[10px] font-semibold tabular-nums">{got}/{n}</span><span className="text-[10px] text-slate-400 ml-0.5">mã</span>
       </TableCell>
       <TableCell className="px-2 py-1 text-right whitespace-nowrap" title="Mã nhận thiếu / thừa so kế hoạch">
         {short || over
@@ -2411,13 +2411,13 @@ function ReceiptRow({ lines, open, dense = true, onToggle, onOpen, onScan, onEdi
       <TableCell className="px-2 py-1 whitespace-nowrap">
         <span className="text-[10px] font-mono font-semibold truncate block text-sky-700" title={rc?.receipt_code ?? undefined}>{rc?.receipt_code ?? '—'}</span>
       </TableCell>
-      <TableCell className="px-2 py-1 whitespace-nowrap">{tmsCode ? <span className="text-[9px] font-mono truncate block opacity-80">{tmsCode}</span> : <span className="text-[10px] text-slate-300">—</span>}</TableCell>
-      <TableCell className="px-2 py-1 text-right whitespace-nowrap"><span className="text-[10px] font-semibold tabular-nums">{pallets}</span><span className="text-[9px] text-slate-400 ml-0.5">pl</span></TableCell>
+      <TableCell className="px-2 py-1 whitespace-nowrap">{tmsCode ? <span className="text-[10px] font-mono truncate block opacity-80">{tmsCode}</span> : <span className="text-[10px] text-slate-300">—</span>}</TableCell>
+      <TableCell className="px-2 py-1 text-right whitespace-nowrap"><span className="text-[10px] font-semibold tabular-nums">{pallets}</span><span className="text-[10px] text-slate-400 ml-0.5">pl</span></TableCell>
       <TableCell className="px-2 py-1"><div className="text-[10px] max-w-[90px] truncate" title={importer}>{importer}</div></TableCell>
       <TableCell className="px-2 py-1 whitespace-nowrap">{f.shift ? <span className="text-[10px] font-medium">{f.shift.name}</span> : <span className="text-[10px] text-slate-300">—</span>}</TableCell>
       <TableCell className="px-2 py-1"><div className="text-[10px] truncate" title={f.notes ?? undefined}>{f.notes ?? '—'}</div></TableCell>
       <TableCell className="px-2 py-1 whitespace-nowrap">{f.warehouse?.name ? <span className="text-[10px] truncate block">{f.warehouse.name}</span> : <span className="text-[10px] text-slate-300">—</span>}</TableCell>
-      <TableCell className="px-2 py-1 whitespace-nowrap"><Badge variant={st.variant} className="px-1.5 py-0 text-[9px] font-medium">{st.label}</Badge></TableCell>
+      <TableCell className="px-2 py-1 whitespace-nowrap"><Badge variant={st.variant} className="px-1.5 py-0 text-[10px] font-medium">{st.label}</Badge></TableCell>
     </TableRow>
   )
 }

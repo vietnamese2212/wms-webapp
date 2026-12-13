@@ -148,7 +148,7 @@ function PersonalTab({ tabBar }: { tabBar: ReactNode }) {
               <TableRow>
                 {[['st', '', 40], ['title', 'Nội dung', 300], ['body', 'Chi tiết', 380], ['time', 'Lúc', 130], ['act', '', 110]].map(([id, label, w]) => (
                   <TableHead key={id as string} style={{ width: w as number }}
-                    className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{label as string}</TableHead>
+                    className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{label as string}</TableHead>
                 ))}
               </TableRow>
             </TableHeader>
@@ -344,7 +344,7 @@ function GeneralTab({ tabBar }: { tabBar: ReactNode }) {
                   <TableHead key={c.id}
                     // Cột THAO TÁC ghim mép PHẢI: bảng rộng ~1.470 px nên nút "Đã biết" đứng ngoài màn (đo x≈1.500 ở 1280
                     // và ngoài tầm với trên điện thoại) — người vào trang này là để bấm nút đó (rà 21/09)
-                    className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'act' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
+                    className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'act' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
                     {c.id === 'sel' && canAck ? (
                       <input type="checkbox" className="h-3 w-3 cursor-pointer" checked={allSel}
                         onChange={e => setSel(e.target.checked ? new Set(selectable.map(a => a.id)) : new Set())} />
@@ -381,10 +381,10 @@ function GeneralTab({ tabBar }: { tabBar: ReactNode }) {
                       )}
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${SEV_BADGE[a.severity]}`}>{SEV_LABEL[a.severity]}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${SEV_BADGE[a.severity]}`}>{SEV_LABEL[a.severity]}</span>
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${RULE_BADGE[a.rule] ?? 'bg-slate-100 text-slate-600'}`}>{RULE_LABEL[a.rule] ?? a.rule}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${RULE_BADGE[a.rule] ?? 'bg-slate-100 text-slate-600'}`}>{RULE_LABEL[a.rule] ?? a.rule}</span>
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-semibold truncate"
                       title={a.warehouse_name ?? ''}>

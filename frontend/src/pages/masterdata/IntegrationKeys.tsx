@@ -112,12 +112,12 @@ function VisionConfigCard() {
           <Sparkles className="h-4 w-4 text-violet-500" /> AI Vision — đọc chữ in phun (Sổ đóng gói)
         </span>
         {cfg && (
-          <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${cfg.configured ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}>
+          <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${cfg.configured ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}>
             {cfg.configured ? `Đang dùng · ${savedProviderLabel} · ${cfg.model} · key ${cfg.key_tail}` : 'Chưa cấu hình — đang dùng OCR thường'}
           </span>
         )}
         {cfg?.configured && (provider && provider !== cfg.provider) && (
-          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
+          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
             Chưa lưu — sẽ đổi sang {labelOf(provider)}
           </span>
         )}
@@ -166,7 +166,7 @@ function VisionConfigCard() {
               data-lpignore="true" data-1p-ignore="true"
               placeholder={curProvider === 'openai' ? 'sk-… (dán key OpenAI)' : 'AIza… (dán key Google)'}
               className="h-8 w-72 text-[12px] font-mono" />
-            <span className="block text-[9px] text-slate-400 mt-0.5">
+            <span className="block text-[10px] text-slate-400 mt-0.5">
               {cfg?.configured ? `Đang dùng key ${cfg.key_tail} · ` : ''}Lấy key tại{' '}
               <a href={`https://${AI_KEY_PAGE[curProvider]}`} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">
                 {AI_KEY_PAGE[curProvider]}
@@ -251,7 +251,7 @@ function GeoConfigCard() {
         <span className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
           <MapPin className="h-4 w-4 text-sky-500" /> Bản đồ Goong — định vị khách & đo km (Điều vận)
         </span>
-        {badge && <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${badge.cls}`}>{badge.text}</span>}
+        {badge && <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${badge.cls}`}>{badge.text}</span>}
       </div>
       <div className="px-3 py-2.5 space-y-2 text-[12px] text-slate-600">
         <div className="flex items-end gap-2 flex-wrap">
@@ -267,7 +267,7 @@ function GeoConfigCard() {
               data-lpignore="true" data-1p-ignore="true"
               placeholder="dán khoá Goong (API Key)"
               className="h-8 w-72 text-[12px] font-mono" />
-            <span className="block text-[9px] text-slate-400 mt-0.5">
+            <span className="block text-[10px] text-slate-400 mt-0.5">
               {cfg?.configured ? `Đang dùng khoá ${cfg.key_tail} · ` : ''}Lấy khoá tại{' '}
               <a href={`https://${GOONG_KEY_PAGE}`} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">{GOONG_KEY_PAGE}</a>
             </span>
@@ -430,7 +430,7 @@ export default function IntegrationKeys() {
                   <input type="checkbox" className="h-4 w-4 accent-blue-600 align-middle" checked={allSelected} onChange={toggleSelectAll} aria-label="Chọn tất cả" />
                 </TableHead>
                 {['Tên', 'Key', 'Phạm vi', 'Trạng thái', 'Lần dùng cuối', 'Ngày tạo', 'Người tạo', ''].map((h, i) => (
-                  <TableHead key={i} className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap bg-slate-50">{h}</TableHead>
+                  <TableHead key={i} className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap bg-slate-50">{h}</TableHead>
                 ))}
               </TableRow>
             </TableHeader>
@@ -467,7 +467,7 @@ export default function IntegrationKeys() {
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">{(k.scopes ?? []).join(', ') || '—'}</TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${k.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${k.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}>
                         {k.is_active ? 'Đang dùng' : 'Đã thu hồi'}
                       </span>
                     </TableCell>

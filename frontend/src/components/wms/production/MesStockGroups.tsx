@@ -69,7 +69,7 @@ export function MesStockGroups({ groups, dateLabel, mat, bands, selectedId, idOf
     <div data-testid={testId}>
       <div className="overflow-auto border rounded-lg">
         <table className="w-full">
-          <thead><tr className="bg-slate-50 text-[9px] text-slate-500">
+          <thead><tr className="bg-slate-50 text-[10px] text-slate-500">
             {selectable && <th className="w-6 px-1.5 py-1" />}
             <th className={`${TH} text-left`} title="Hạng lấy (1★ = lấy trước) · ngày theo nguyên tắc luân chuyển"># · {dateLabel}</th>
             <th className={`${TH} text-right`}>%Date</th>
@@ -100,23 +100,23 @@ export function MesStockGroups({ groups, dateLabel, mat, bands, selectedId, idOf
                         : g.rank === 1 ? <b className="mr-1 text-green-700">1★</b> : <span className="mr-1 inline-block min-w-[1.1rem] text-slate-500">{g.rank}</span>}
                       <Day d={g.rot_date} />
                       {g.kind === 'LOT' && (
-                        <div className="text-[9px] text-slate-500 font-mono leading-tight">{g.batch_lot ? `lô ${g.batch_lot}` : 'không mã lô'}
+                        <div className="text-[10px] text-slate-500 font-mono leading-tight">{g.batch_lot ? `lô ${g.batch_lot}` : 'không mã lô'}
                           {dateLabel !== 'NSX' && g.production_date && <span className="block">NSX <Day d={g.production_date} /></span>}</div>
                       )}
                       {/* có tem: mã lô in trên tem (18/11 — "thể hiện cả tem lô") — cùng chỗ với lô của hàng không tem */}
-                      {temLots && <div className="text-[9px] text-slate-500 font-mono leading-tight truncate max-w-[9rem]" title={temLots}>{temLots}</div>}
-                      {g.expired && g.state === 'OK' && <div className="text-[9px] text-green-700">hết hạn · QA đã duyệt</div>}
-                      {a && g.kind === 'LOT' && g.state === 'EXPIRED' && <div className={`text-[9px] ${a.tone === 'red' ? 'text-red-600' : 'text-amber-700'}`}>{a.text}</div>}
+                      {temLots && <div className="text-[10px] text-slate-500 font-mono leading-tight truncate max-w-[9rem]" title={temLots}>{temLots}</div>}
+                      {g.expired && g.state === 'OK' && <div className="text-[10px] text-green-700">hết hạn · QA đã duyệt</div>}
+                      {a && g.kind === 'LOT' && g.state === 'EXPIRED' && <div className={`text-[10px] ${a.tone === 'red' ? 'text-red-600' : 'text-amber-700'}`}>{a.text}</div>}
                     </td>
                     <td className={`${TD} text-right tabular-nums font-bold ${pctDateCls(g.pct_date, bands)}`}>{pctText(g.pct_date)}</td>
-                    <td className={`${TD} font-mono text-[9px] sm:text-[10px] text-slate-600`}>
+                    <td className={`${TD} font-mono text-[10px] sm:text-[10px] text-slate-600`}>
                       {g.kind === 'TEM' ? (g.location_code ?? <span className="text-slate-300">—</span>)
                         : g.locations.length ? <span title={g.locations.join(', ')}>{g.locations.slice(0, 2).join(', ')}{g.locations.length > 2 ? ` +${g.locations.length - 2}` : ''}</span>
                         : <span className="text-slate-300">—</span>}
                     </td>
                     <td className={`${TD} text-right`}>
                       <span className={`font-semibold tabular-nums ${g.state === 'QA' ? 'text-purple-700' : ''}`}>{unit(g.available)}</span>
-                      <div className="text-[9px] text-slate-400">{g.count} {g.kind === 'TEM' ? 'tem' : 'dòng'}</div>
+                      <div className="text-[10px] text-slate-400">{g.count} {g.kind === 'TEM' ? 'tem' : 'dòng'}</div>
                     </td>
                     <td className="px-0.5 py-1.5 text-slate-400">
                       {/* không dùng touch-target (ép 44 px rộng trên màn cảm ứng ⇒ bảng lô tràn 360 px): dòng đã cao ~40 px, nút 28 × 36 */}
@@ -157,7 +157,7 @@ function ItemRow({ g, it, selectable, unit, highlight, onOpenPallet }: {
             ? <button type="button" className="font-mono font-semibold text-blue-600 hover:underline text-left" onClick={e => { e.stopPropagation(); onOpenPallet(it.entry_id) }}>{it.pallet_code}</button>
             : <span className="font-mono font-semibold">{it.pallet_code}</span>}
           {/* mã lô in trên tem — dòng riêng để mã tem dài không đẩy bảng tràn 360 px */}
-          {it.batch && <span className="block text-[9px] text-slate-500 font-mono leading-tight">lô {it.batch}</span>}
+          {it.batch && <span className="block text-[10px] text-slate-500 font-mono leading-tight">lô {it.batch}</span>}
         </>) : (
           <span className="text-slate-600"><span className="font-mono">{it.location_code ?? '—'}</span>{it.import_date ? ` · nhập ${formatDate(it.import_date)}` : ''}</span>
         )}

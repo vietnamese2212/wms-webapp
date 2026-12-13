@@ -60,7 +60,7 @@ function TankPicker({ label, ids, onChange, opts, disabled, share, placeholder, 
           return (
             <span key={id} data-tank={o?.label} className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs ${over ? 'border-red-300 bg-red-50 text-red-800' : 'border-sky-300 bg-sky-50 text-sky-900'}`}>
               <span className="font-mono font-semibold">{o?.label ?? '…'}</span>
-              {i === 0 && ids.length > 1 && <span className="rounded bg-sky-600 px-1 text-[9px] font-bold leading-4 text-white" title="Mã lô lấy mã của bồn đầu tiên">mã lô</span>}
+              {i === 0 && ids.length > 1 && <span className="rounded bg-sky-600 px-1 text-[10px] font-bold leading-4 text-white" title="Mã lô lấy mã của bồn đầu tiên">mã lô</span>}
               {share != null && <span className="tabular-nums text-[11px]">{nf3(share)} L</span>}
               {!disabled && <button type="button" onClick={() => onChange(ids.filter(x => x !== id))} aria-label={`Bỏ bồn ${o?.label ?? ''}`} className="touch-target -mr-1 inline-flex items-center justify-center rounded p-0.5 hover:bg-white/70"><X className="h-3 w-3" /></button>}
             </span>

@@ -101,7 +101,7 @@ export function DispatchFleetTable({ vehicles, onVehicles, maxCust, onMaxCust, c
           {withMax && <col className="w-[94px] sm:w-[100px]" />}
         </colgroup>
         <thead>
-          <tr className="border-b bg-slate-50 text-left text-[9px] font-medium text-slate-500">
+          <tr className="border-b bg-slate-50 text-left text-[10px] font-medium text-slate-500">
             <th className="px-2 py-1.5">Loại kho</th>
             <th className="px-2 py-1.5">Dòng xe được vào</th>
             {withMax && <th className="px-2 py-1.5 text-right" title="Số khách tối đa cùng xe — xe chở nhiều khách lấy số nhỏ nhất trong các khách trên xe; trống = theo bậc trên (giá trị in mờ trong ô)">Khách/xe</th>}
@@ -120,7 +120,7 @@ export function DispatchFleetTable({ vehicles, onVehicles, maxCust, onMaxCust, c
                 <tr className="align-top">
                   <td className="px-2 py-1.5">
                     <div className="font-semibold text-slate-700 truncate">{r.code}</div>
-                    {r.label && <div className="text-[9px] text-slate-400 leading-tight">{r.label}</div>}
+                    {r.label && <div className="text-[10px] text-slate-400 leading-tight">{r.label}</div>}
                   </td>
                   <td className="px-2 py-1.5 min-w-0">
                     {follow ? (
@@ -154,7 +154,7 @@ export function DispatchFleetTable({ vehicles, onVehicles, maxCust, onMaxCust, c
                         <Input value={mx} inputMode="numeric" disabled={readOnly} aria-label={`Số khách tối đa cùng xe — ${r.code}`}
                           onChange={e => onMaxCust!({ ...maxCust!, [r.key]: e.target.value })}
                           placeholder={maxFallback(r.key)} title={mx.trim() ? undefined : `Trống = ${maxFallback(r.key)}`}
-                          className={`h-7 w-full px-1 text-right text-[11px] placeholder:text-[9px] ${bad ? 'border-red-400 text-red-600' : ''}`} />
+                          className={`h-7 w-full px-1 text-right text-[11px] placeholder:text-[10px] ${bad ? 'border-red-400 text-red-600' : ''}`} />
                       )}
                     </td>
                   )}

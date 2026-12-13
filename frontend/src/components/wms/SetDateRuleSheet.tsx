@@ -603,7 +603,7 @@ export function SetDateRuleSheet(p: {
                     title={filtering ? 'Chọn các dòng ĐANG HIỆN (bộ lọc đang bật)' : 'Chọn tất cả các dòng'} />
                 </th>
                 {['Mã hàng', 'Loại', 'Khách hàng', 'Kênh', 'Kho', 'Chuyến', 'Còn lấy', 'Đang có', 'Ghi chú của CS', 'Quy định date'].map(h => (
-                  <th key={h} className="text-left text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</th>
+                  <th key={h} className="text-left text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
@@ -627,7 +627,7 @@ export function SetDateRuleSheet(p: {
                           onClick={() => setOpenStock(openStock === t.material_id ? null : (t.material_id ?? null))}>
                           <Boxes className="h-3 w-3" />{t.material_code ?? '—'}
                         </button>
-                        {t.material_name && <div className="text-[9px] text-slate-400 max-w-[160px] truncate">{t.material_name}</div>}
+                        {t.material_name && <div className="text-[10px] text-slate-400 max-w-[160px] truncate">{t.material_name}</div>}
                       </td>
                       <td className="px-2 py-1.5 text-[10px] whitespace-nowrap text-slate-500">{t.material_category ?? '—'}</td>
                       {/* Khách hàng — TÊN đứng trước, "chưa có trong danh mục" chỉ là chú thích phụ
@@ -638,7 +638,7 @@ export function SetDateRuleSheet(p: {
                       <td className="px-2 py-1.5 text-[11px] whitespace-nowrap max-w-[180px]">
                         <div className="truncate">{t.customer_name ?? <span className="text-slate-300">—</span>}</div>
                         {t.customer_known === false && (
-                          <div className="text-[9px] text-amber-700">chưa có trong danh mục</div>
+                          <div className="text-[10px] text-amber-700">chưa có trong danh mục</div>
                         )}
                       </td>
                       <td className="px-2 py-1.5 text-[11px] whitespace-nowrap">

@@ -223,18 +223,18 @@ export default function FillOrderDetail() {
               <ArrowDownToLine className="h-4 w-4 text-sky-600" />
               Lệnh fill <span className="font-mono">{order.order_code}</span>
             </h1>
-            <span className={`text-[9px] px-1.5 py-0.5 rounded-full shrink-0 ${FILL_STATUS_BADGE[order.status]}`}>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${FILL_STATUS_BADGE[order.status]}`}>
               {FILL_ORDER_STATUS_LABEL[order.status]}
             </span>
             {/* LỆNH CỦA NGÀY (15/09): khoá là (kho, ngày, LOẠI KHO) — nói ra để người mở không đi
                 tìm "lệnh còn lại" của cùng ngày; và nói AI đang giữ kế hoạch cả ngày này. */}
             {order.warehouse_type && (
-              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
                 Loại {order.warehouse_type}
               </span>
             )}
             {order.auto_created && (
-              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shrink-0 flex items-center gap-1"
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shrink-0 flex items-center gap-1"
                 title="Lệnh do hệ thống tự mở theo nhu cầu nhặt lẻ trong ngày">
                 <Bot className="h-3 w-3" /> Máy tạo
               </span>
@@ -364,10 +364,10 @@ export default function FillOrderDetail() {
                       <input type="checkbox" readOnly checked={picked} className="h-4 w-4 shrink-0" />
                     )}
                     <span className={`font-mono text-xs font-bold ${fillRowText(l.status) || 'text-slate-800'}`}>{l.material_code}</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${FILL_STATUS_BADGE[l.status]}`}>{FILL_STATUS_LABEL[l.status]}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${FILL_STATUS_BADGE[l.status]}`}>{FILL_STATUS_LABEL[l.status]}</span>
                     {dropInfo.has(l.id) && (
                       <span title={dropInfo.get(l.id)}
-                        className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">Cần đã giảm</span>
+                        className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">Cần đã giảm</span>
                     )}
                     <span className="ml-auto"><RequiredDateBadge line={l} /></span>
                   </div>
@@ -404,7 +404,7 @@ export default function FillOrderDetail() {
               <TableRow>
                 {LINE_COLS.map((c, i) => (
                   <TableHead key={c.id}
-                    className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                    className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     {c.id === 'sel' && (canBulk) ? (
                       <input type="checkbox" className="h-3 w-3 cursor-pointer" checked={allSel}
                         onChange={e => setSel(e.target.checked ? new Set(selectable.map(l => l.id)) : new Set())} />
@@ -433,10 +433,10 @@ export default function FillOrderDetail() {
                       )}
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${FILL_STATUS_BADGE[l.status]}`}>{FILL_STATUS_LABEL[l.status]}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${FILL_STATUS_BADGE[l.status]}`}>{FILL_STATUS_LABEL[l.status]}</span>
                       {dropInfo.has(l.id) && (
                         <span title={dropInfo.get(l.id)}
-                          className="mt-0.5 block w-fit text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 cursor-help">Cần đã giảm</span>
+                          className="mt-0.5 block w-fit text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 cursor-help">Cần đã giảm</span>
                       )}
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono font-semibold">{l.material_code ?? '—'}</TableCell>
@@ -460,10 +460,10 @@ export default function FillOrderDetail() {
                       {l.done_at
                         ? <div className="leading-tight">
                             <div className="text-slate-600 truncate">{l.done_by_name ?? '—'}</div>
-                            <div className="text-[9px] text-slate-400">{formatDateTime(l.done_at)}</div>
+                            <div className="text-[10px] text-slate-400">{formatDateTime(l.done_at)}</div>
                           </div>
                         : l.status === 'CANCELLED' && l.cancel_reason
-                          ? <span className="text-[9px] text-slate-400 truncate" title={l.cancel_reason}>{l.cancel_reason}</span>
+                          ? <span className="text-[10px] text-slate-400 truncate" title={l.cancel_reason}>{l.cancel_reason}</span>
                           : <span className="text-slate-300">—</span>}
                     </TableCell>
                   </TableRow>
@@ -483,7 +483,7 @@ export default function FillOrderDetail() {
               <TableHeader>
                 <TableRow>
                   {SCAN_COLS.map(c => (
-                    <TableHead key={c.id} className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''}`}
+                    <TableHead key={c.id} className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''}`}
                       style={{ width: c.w }}>
                       {c.label}
                     </TableHead>

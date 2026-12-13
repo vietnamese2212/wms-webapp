@@ -150,15 +150,15 @@ function SourceBadge({ source }: { source: string | null }) {
     : 'bg-slate-100 text-slate-600'
   // Nhãn: mã nguồn 'EXCEL' là VL06O từ thời chỉ có một file — in tên báo cáo để đứng cạnh ZSD02 không gây hiểu nhầm
   // 13/10: dòng do bàn ghép xe ghi KHÔNG sửa ở tab này — sửa trên bàn (tiêu đề chip nói thẳng)
-  return <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${cls}`} title={v === 'DISPATCH' ? 'Do bàn ghép xe ghi — đổi ĐVVT / dòng xe trên bàn; thêm bớt DO hay dời ngày thì "Mở lại" xe' : source ?? undefined}>{SOURCE_VI[v] ?? source ?? '—'}</span>
+  return <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${cls}`} title={v === 'DISPATCH' ? 'Do bàn ghép xe ghi — đổi ĐVVT / dòng xe trên bàn; thêm bớt DO hay dời ngày thì "Mở lại" xe' : source ?? undefined}>{SOURCE_VI[v] ?? source ?? '—'}</span>
 }
 
 function StatusBadge({ used, syncStatus }: { used: boolean | undefined; syncStatus: string | null | undefined }) {
   if (syncStatus === 'OBSOLETE')
-    return <span className="text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-red-100 text-red-700">SAP đã bỏ</span>
+    return <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-red-100 text-red-700">SAP đã bỏ</span>
   if (used)
-    return <span className="text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-green-100 text-green-700">Đã dùng</span>
-  return <span className="text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-500">Chưa dùng</span>
+    return <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-green-100 text-green-700">Đã dùng</span>
+  return <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-500">Chưa dùng</span>
 }
 
 function apiError(err: unknown, fallback: string) {
@@ -479,7 +479,7 @@ function DoSapTab({ tabBar }: { tabBar: ReactNode }) {
             <TableHeader>
               <TableRow>
                 {COLS.map((c, i) => (
-                  <TableHead key={c.id} className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                  <TableHead key={c.id} className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     {c.id === 'sel' ? (
                       <input type="checkbox" className="h-3.5 w-3.5 accent-sky-600 cursor-pointer align-middle"
                         checked={allPageSelected} onChange={toggleAllPage} title="Chọn tất cả trang này" />
@@ -521,7 +521,7 @@ function DoSapTab({ tabBar }: { tabBar: ReactNode }) {
                       {r.ship_to_code ? (
                         <div className="leading-tight">
                           <div className="font-mono">{r.ship_to_code}</div>
-                          {r.ship_to_name && <div className="text-[9px] text-slate-400 truncate" title={r.ship_to_name}>{r.ship_to_name}</div>}
+                          {r.ship_to_name && <div className="text-[10px] text-slate-400 truncate" title={r.ship_to_name}>{r.ship_to_name}</div>}
                         </div>
                       ) : <span className="text-slate-300">—</span>}
                     </TableCell>
@@ -532,7 +532,7 @@ function DoSapTab({ tabBar }: { tabBar: ReactNode }) {
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap truncate`} title={r.ward_code ?? undefined}>{r.ward_code || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap truncate`} title={r.route_name ? `${r.route_code ?? ''} ${r.route_name}`.trim() : undefined}>
                       {r.route_name || r.route_code
-                        ? <div className="leading-tight"><div className="truncate">{r.route_name || <span className="text-slate-300">—</span>}</div>{r.route_code && <div className="text-[9px] text-slate-400 font-mono">{r.route_code}</div>}</div>
+                        ? <div className="leading-tight"><div className="truncate">{r.route_name || <span className="text-slate-300">—</span>}</div>{r.route_code && <div className="text-[10px] text-slate-400 font-mono">{r.route_code}</div>}</div>
                         : <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`} title={r.dvvt_raw ?? undefined}>
@@ -552,26 +552,26 @@ function DoSapTab({ tabBar }: { tabBar: ReactNode }) {
                     <TableCell className={`px-2 ${cellPad} text-[10px] tabular-nums text-right whitespace-nowrap`}>{r.pct_date_req != null ? `${r.pct_date_req}%` : <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap truncate`} title={[r.note_delivery, r.note_invoice].filter(Boolean).join('\n') || undefined}>
                       {r.note_delivery || r.note_invoice
-                        ? <div className="leading-tight"><div className="truncate">{r.note_delivery || <span className="text-slate-300">—</span>}</div>{r.note_invoice && <div className="text-[9px] text-slate-400 truncate">HĐ: {r.note_invoice}</div>}</div>
+                        ? <div className="leading-tight"><div className="truncate">{r.note_delivery || <span className="text-slate-300">—</span>}</div>{r.note_invoice && <div className="text-[10px] text-slate-400 truncate">HĐ: {r.note_invoice}</div>}</div>
                         : <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}><StatusBadge used={r.used} syncStatus={r.sync_status} /></TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>
                       {r.unit_mismatch
-                        ? <span className="text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-red-100 text-red-700" title="Đơn vị base/sales lệch Material master">Lệch</span>
+                        ? <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-red-100 text-red-700" title="Đơn vị base/sales lệch Material master">Lệch</span>
                         : <span className="text-green-500">✓</span>}
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] font-mono whitespace-nowrap truncate`} title={r.plan_group_code ?? undefined}>
                       {r.in_plan
                         ? <>{r.plan_group_code}{(r.plan_group_count ?? 0) > 1 && <span className="text-slate-400"> +{(r.plan_group_count ?? 1) - 1}</span>}</>
-                        : <span className="text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700" title="DO chưa có trong Kế hoạch điều vận">Ngoài KH</span>}
+                        : <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700" title="DO chưa có trong Kế hoạch điều vận">Ngoài KH</span>}
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>{r.plan_export_date ? formatDate(r.plan_export_date) : <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}><SourceBadge source={r.source} /></TableCell>
                     <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}>
                       <div className="leading-tight">
                         <div className="text-[10px] text-slate-600">{r.uploaded_by ?? <span className="text-slate-300">—</span>}</div>
-                        <div className="text-[9px] text-slate-400">{r.updated_at ? formatTimestampDate(r.updated_at, true) : ''}</div>
+                        <div className="text-[10px] text-slate-400">{r.updated_at ? formatTimestampDate(r.updated_at, true) : ''}</div>
                       </div>
                     </TableCell>
                     {/* 03/10 — phần ZSD02 còn lại, cuối bảng (VL06O / tay để trống) */}
@@ -738,7 +738,7 @@ function SoLinesTab({ tabBar }: { tabBar: ReactNode }) {
             <TableHeader>
               <TableRow>
                 {SO_COLS.map((c, i) => (
-                  <TableHead key={c.id} className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                  <TableHead key={c.id} className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     {c.label}
                     <span onPointerDown={e => startResize(i, e)} onClick={e => e.stopPropagation()}
                       className="absolute top-0 right-0 z-30 h-full w-1.5 cursor-col-resize touch-none hover:bg-sky-400/70" />
@@ -773,7 +773,7 @@ function SoLinesTab({ tabBar }: { tabBar: ReactNode }) {
                         : r.qty_so_base != null
                           ? <span title={r.qty_base_derived ? `Số DẪN XUẤT (${r.derive_source === 'FILE' ? 'hệ số quan sát từ dòng có OD cùng mã trong file' : 'hệ số Thùng của Mã hàng'}) — SAP không cho số gốc ở dòng chưa có OD` : 'Số gốc của SAP (đơn vị bán = đơn vị gốc)'}>
                               {num(r.qty_so_base)}{r.base_unit && <span className="text-slate-400 font-normal"> {r.base_unit}</span>}
-                              {r.qty_base_derived && <span className="ml-1 text-[9px] text-amber-600 font-normal">≈</span>}
+                              {r.qty_base_derived && <span className="ml-1 text-[10px] text-amber-600 font-normal">≈</span>}
                             </span>
                           : <span className="text-slate-300">—</span>}
                     </TableCell>
@@ -783,22 +783,22 @@ function SoLinesTab({ tabBar }: { tabBar: ReactNode }) {
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>{r.delivery_date ? formatDate(r.delivery_date) : <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] font-mono whitespace-nowrap`}>{r.sold_to_code || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>
-                      {r.ship_to_code ? <div className="leading-tight"><div className="font-mono">{r.ship_to_code}</div>{r.ship_to_name && <div className="text-[9px] text-slate-400 truncate" title={r.ship_to_name}>{r.ship_to_name}</div>}</div> : <span className="text-slate-300">—</span>}
+                      {r.ship_to_code ? <div className="leading-tight"><div className="font-mono">{r.ship_to_code}</div>{r.ship_to_name && <div className="text-[10px] text-slate-400 truncate" title={r.ship_to_name}>{r.ship_to_name}</div>}</div> : <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap truncate`} title={r.ward_code ?? undefined}>{r.ward_code || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap truncate`} title={r.route_name ? `${r.route_code ?? ''} ${r.route_name}`.trim() : undefined}>
                       {r.route_name || r.route_code
-                        ? <div className="leading-tight"><div className="truncate">{r.route_name || <span className="text-slate-300">—</span>}</div>{r.route_code && <div className="text-[9px] text-slate-400 font-mono">{r.route_code}</div>}</div>
+                        ? <div className="leading-tight"><div className="truncate">{r.route_name || <span className="text-slate-300">—</span>}</div>{r.route_code && <div className="text-[10px] text-slate-400 font-mono">{r.route_code}</div>}</div>
                         : <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>{r.plant || <span className="text-slate-300">—</span>}</TableCell>
-                    <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}><FlowBadge flow={r.flow} />{notLoadable && r.status !== 'CANCELLED' && <span className="ml-1 text-[9px] text-slate-400">không lên xe</span>}</TableCell>
+                    <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}><FlowBadge flow={r.flow} />{notLoadable && r.status !== 'CANCELLED' && <span className="ml-1 text-[10px] text-slate-400">không lên xe</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap truncate`} title={r.note_delivery ?? undefined}>{r.note_delivery || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] font-mono whitespace-nowrap`}>{r.od_number || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}>
                       <div className="leading-tight">
                         <div className="text-[10px] text-slate-600">{r.uploaded_by ?? <span className="text-slate-300">—</span>}</div>
-                        <div className="text-[9px] text-slate-400">{r.updated_at ? formatTimestampDate(r.updated_at, true) : ''}</div>
+                        <div className="text-[10px] text-slate-400">{r.updated_at ? formatTimestampDate(r.updated_at, true) : ''}</div>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -1095,17 +1095,17 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
           <table className="min-w-max w-full">
             <thead>
               <tr>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-7">#</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-7">#</th>
                 {/* Cột DO LUÔN hiện (user 22/07: single/multi hiển thị giống nhau) */}
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-24">DO</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-10">Item</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-24">Mã hàng</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-44">Tên hàng</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-center w-20">Thùng (sửa)</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-center w-20">Hộp (sửa)</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-36">Số gốc (base) · chỉ đọc</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-24">SAP báo</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-24">Batch</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-24">DO</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-10">Item</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-24">Mã hàng</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-44">Tên hàng</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-center w-20">Thùng (sửa)</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-center w-20">Hộp (sửa)</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-36">Số gốc (base) · chỉ đọc</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-24">SAP báo</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-24">Batch</th>
                 <th className="sticky top-0 z-10 bg-slate-50 px-1 py-1.5 w-14" />
               </tr>
             </thead>
@@ -1121,7 +1121,7 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
                 const groupStart = multi && idx > 0 && rows[idx - 1].od_number !== r.od_number
                 return (
                   <tr key={r.id} className={`border-t ${groupStart ? 'border-slate-300' : 'border-slate-100'} ${isRemoved ? 'bg-red-50/70' : isChanged ? 'bg-amber-50/60' : ''}`}>
-                    <td className="px-2 py-1 text-[9px] text-slate-400 tabular-nums">{idx + 1}</td>
+                    <td className="px-2 py-1 text-[10px] text-slate-400 tabular-nums">{idx + 1}</td>
                     <td className={`px-2 py-1 text-[10px] font-mono font-semibold whitespace-nowrap ${isRemoved ? 'line-through text-red-400' : ''}`}>{r.od_number}</td>
                     <td className={`px-2 py-1 text-[10px] font-mono text-slate-500 whitespace-nowrap ${isRemoved ? 'line-through text-red-400' : ''}`}>{r.od_item}</td>
                     <td className={`px-2 py-1 text-[10px] font-mono font-semibold whitespace-nowrap ${isRemoved ? 'line-through text-red-400' : ''}`}>{r.material_code ?? '—'}</td>
@@ -1137,8 +1137,8 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
                     <td className="px-2 py-1 whitespace-nowrap">
                       {isRemoved ? <span className="text-[10px] text-red-500 font-semibold">Sẽ xóa</span> : <>
                         <div className={`text-[10px] font-semibold tabular-nums ${isChanged ? 'text-amber-700' : 'text-slate-700'}`}>{qtyLabel(cur, mat)}</div>
-                        {hasEntry(mat) && <div className="text-[9px] text-slate-400 tabular-nums">= {new Intl.NumberFormat('vi-VN').format(cur)} {r.base_unit || 'base'}{isChanged && <span className="text-amber-600"> (gốc {new Intl.NumberFormat('vi-VN').format(orig)})</span>}</div>}
-                        {!hasEntry(mat) && isChanged && <div className="text-[9px] text-amber-600 tabular-nums">gốc {new Intl.NumberFormat('vi-VN').format(orig)}</div>}
+                        {hasEntry(mat) && <div className="text-[10px] text-slate-400 tabular-nums">= {new Intl.NumberFormat('vi-VN').format(cur)} {r.base_unit || 'base'}{isChanged && <span className="text-amber-600"> (gốc {new Intl.NumberFormat('vi-VN').format(orig)})</span>}</div>}
+                        {!hasEntry(mat) && isChanged && <div className="text-[10px] text-amber-600 tabular-nums">gốc {new Intl.NumberFormat('vi-VN').format(orig)}</div>}
                       </>}
                     </td>
                     <td className="px-2 py-1 text-[10px] text-slate-500 whitespace-nowrap tabular-nums">
@@ -1165,7 +1165,7 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
               {/* Dòng THÊM MỚI (chỉ trong editor — thêm DO mới hoàn toàn phải qua UPLOAD) */}
               {added.map((l, ai) => (
                 <tr key={l.key} className="border-t border-slate-100 bg-sky-50/60">
-                  <td className="px-2 py-1 text-[9px] text-sky-500 font-semibold">+{ai + 1}</td>
+                  <td className="px-2 py-1 text-[10px] text-sky-500 font-semibold">+{ai + 1}</td>
                   <td className="px-1 py-1">
                     <select className="h-6 w-full rounded border border-slate-200 px-1 text-[10px] font-mono bg-white focus:outline-none focus:ring-1 focus:ring-blue-400"
                       value={l.od_number} onChange={e => patchLine(l.key, { od_number: e.target.value, od_item: '' })}
@@ -1199,7 +1199,7 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
                   </td>
                   <td className="px-2 py-1 whitespace-nowrap">
                     <div className="text-[10px] font-semibold tabular-nums text-sky-700">{qtyLabel(l.qty_base, l.mat)}</div>
-                    {hasEntry(l.mat) && <div className="text-[9px] text-slate-400 tabular-nums">= {new Intl.NumberFormat('vi-VN').format(l.qty_base)} {l.base_unit || 'base'}</div>}
+                    {hasEntry(l.mat) && <div className="text-[10px] text-slate-400 tabular-nums">= {new Intl.NumberFormat('vi-VN').format(l.qty_base)} {l.base_unit || 'base'}</div>}
                   </td>
                   <td className="px-2 py-1 text-[10px] text-slate-300 whitespace-nowrap">—</td>
                   <td className="px-2 py-1 text-[10px] text-slate-300 whitespace-nowrap">—</td>
@@ -1258,7 +1258,7 @@ const KH_COL_DEFAULTS = [40, 150, 110, 70, 150, 70, 110, 100, 130, 90, 70, 70, 9
 
 function TripBadge({ materialized, gdoStatus, gdoDate, exportDate }: { materialized?: boolean; gdoStatus?: string | null; gdoDate?: string | null; exportDate?: string | null }) {
   if (!materialized) {
-    return <span className="text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700"
+    return <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700"
       title="KH chưa sinh chuyến, hoặc chuyến đã bị xóa bên Xuất kho — lọc nhanh: Lệch với Xuất → Không còn chuyến">Không có chuyến</span>
   }
   const st = (gdoStatus ?? '').toUpperCase()
@@ -1269,9 +1269,9 @@ function TripBadge({ materialized, gdoStatus, gdoDate, exportDate }: { materiali
   const mismatch = !!(gdoDate && exportDate && gdoDate !== exportDate)
   return (
     <div className="leading-tight">
-      <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${cls}`} title={gdoStatus ?? undefined}>Đã sinh</span>
+      <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${cls}`} title={gdoStatus ?? undefined}>Đã sinh</span>
       {mismatch && (
-        <div className="text-[9px] text-red-600 font-semibold"
+        <div className="text-[10px] text-red-600 font-semibold"
           title="Ngày chuyến bên Xuất khác Ngày xuất KH (chuyến đã được chuyển ngày) — upload KH mới sẽ đè lại theo KH">
           Xuất: {formatDate(gdoDate!)}
         </div>
@@ -1456,7 +1456,7 @@ function KhvcTab({ tabBar }: { tabBar: ReactNode }) {
             <TableHeader>
               <TableRow>
                 {KH_COLS.map((c, i) => (
-                  <TableHead key={c.id} className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                  <TableHead key={c.id} className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     {c.id === 'sel' ? (
                       <input type="checkbox" className="h-3.5 w-3.5 accent-sky-600 cursor-pointer align-middle"
                         checked={allPageSelected} onChange={toggleAllPage} title="Chọn tất cả trang này" />
@@ -1491,7 +1491,7 @@ function KhvcTab({ tabBar }: { tabBar: ReactNode }) {
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>{r.veh_type || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap truncate`} title={r.vehicle_model ? [r.vehicle_model, ...(r.extra_vehicle_models ?? [])].map(m => `${m.sap_code} · ${m.name}`).join(' + ') : undefined}>
-                      {r.vehicle_model ? <>{r.vehicle_model.name}{r.extra_vehicle_models?.length ? <span className="ml-1 rounded bg-sky-100 px-1 text-[9px] font-semibold text-sky-800">+{r.extra_vehicle_models.length} xe</span> : null}</> : <span className="text-amber-600" title="Chưa chọn dòng xe con — chuyến sẽ không có cước dự tính / % tải. Sửa Số xe để chọn.">chưa chọn</span>}
+                      {r.vehicle_model ? <>{r.vehicle_model.name}{r.extra_vehicle_models?.length ? <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-semibold text-sky-800">+{r.extra_vehicle_models.length} xe</span> : null}</> : <span className="text-amber-600" title="Chưa chọn dòng xe con — chuyến sẽ không có cước dự tính / % tải. Sửa Số xe để chọn.">chưa chọn</span>}
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>{r.dvvt || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>{r.priority || <span className="text-slate-300">—</span>}</TableCell>
@@ -1500,7 +1500,7 @@ function KhvcTab({ tabBar }: { tabBar: ReactNode }) {
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>
                       {r.do_ready
                         ? <span className="text-green-500">✓</span>
-                        : <span className="text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700" title="DO chưa có trong VL06O (raw) — up VL06O trước">DO chưa có</span>}
+                        : <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700" title="DO chưa có trong VL06O (raw) — up VL06O trước">DO chưa có</span>}
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}>
                       <span className="inline-flex items-center gap-1.5">
@@ -1513,7 +1513,7 @@ function KhvcTab({ tabBar }: { tabBar: ReactNode }) {
                     <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}>
                       <div className="leading-tight">
                         <div className="text-[10px] text-slate-600">{r.uploaded_by ?? <span className="text-slate-300">—</span>}</div>
-                        <div className="text-[9px] text-slate-400">{r.updated_at ? formatTimestampDate(r.updated_at, true) : ''}</div>
+                        <div className="text-[10px] text-slate-400">{r.updated_at ? formatTimestampDate(r.updated_at, true) : ''}</div>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -1975,18 +1975,18 @@ function KhvcGroupEditor({ groupCodes, canEdit, canCreate, canDelete, onClose }:
           <table className="min-w-max w-full">
             <thead>
               <tr>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-7">#</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-7">#</th>
                 {/* Cột Số xe LUÔN hiện (user 22/07: single/multi hiển thị giống nhau) */}
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-32">Số xe</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-24">DO</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-20">Kho</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-32">NPP</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-24">Loại xe</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-24">ĐVVT</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-16">Ưu tiên</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-16">CS</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-28">Ngày xuất</th>
-                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-28">Ghi chú</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-32">Số xe</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-24">DO</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-20">Kho</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-32">NPP</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-24">Loại xe</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-24">ĐVVT</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-16">Ưu tiên</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-16">CS</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-28">Ngày xuất</th>
+                <th className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-28">Ghi chú</th>
                 <th className="sticky top-0 z-10 bg-slate-50 px-1 py-1.5 w-10" />
               </tr>
             </thead>
@@ -1999,8 +1999,8 @@ function KhvcGroupEditor({ groupCodes, canEdit, canCreate, canDelete, onClose }:
                 const groupStart = multi && idx > 0 && rows[idx - 1].group_code !== r.group_code
                 return (
                   <tr key={r.id} className={`border-t ${groupStart ? 'border-slate-300' : 'border-slate-100'} ${isRemoved ? 'bg-red-50/70' : isChanged ? 'bg-amber-50/60' : isLocked ? 'bg-indigo-50/40' : ''}`}>
-                    <td className="px-2 py-1 text-[9px] text-slate-400 tabular-nums">{idx + 1}</td>
-                    <td className={`px-2 py-1 text-[10px] font-mono font-semibold whitespace-nowrap ${isRemoved ? 'line-through text-red-400' : ''}`}>{r.group_code}{isLocked && <span className="ml-1 font-sans text-[9px] font-normal text-indigo-600" title="Do bàn ghép xe ghi — sửa trên bàn">🔒 bàn</span>}</td>
+                    <td className="px-2 py-1 text-[10px] text-slate-400 tabular-nums">{idx + 1}</td>
+                    <td className={`px-2 py-1 text-[10px] font-mono font-semibold whitespace-nowrap ${isRemoved ? 'line-through text-red-400' : ''}`}>{r.group_code}{isLocked && <span className="ml-1 font-sans text-[10px] font-normal text-indigo-600" title="Do bàn ghép xe ghi — sửa trên bàn">🔒 bàn</span>}</td>
                     <td className={`px-2 py-1 text-[10px] font-mono whitespace-nowrap ${isRemoved ? 'line-through text-red-400' : 'font-semibold'}`}>{r.do_no}</td>
                     {/* 8 field theo đúng thứ tự cột — dán block Excel vào ô bất kỳ điền sang phải + xuống dưới */}
                     {KHVC_ROW_FIELDS.map((fld, fi) => (
@@ -2029,7 +2029,7 @@ function KhvcGroupEditor({ groupCodes, canEdit, canCreate, canDelete, onClose }:
               })}
               {added.map((l, ai) => (
                 <tr key={l.key} className="border-t border-slate-100 bg-sky-50/60">
-                  <td className="px-2 py-1 text-[9px] text-sky-500 font-semibold">+{ai + 1}</td>
+                  <td className="px-2 py-1 text-[10px] text-sky-500 font-semibold">+{ai + 1}</td>
                   <td className="px-1 py-1">
                     <select className={`${inputCls} font-mono`} value={l.group_code}
                       onChange={e => {
@@ -2192,7 +2192,7 @@ function ReconcileTab({ tabBar }: { tabBar: ReactNode }) {
               <TableRow>
                 {RC_COLS.map((c, i) => (
                   // Cột "Xử lý" ghim mép PHẢI: bảng ~1.460 px, ba nút Áp SAP / Giữ WMS đứng ngoài màn (rà 21/09)
-                  <TableHead key={c.id} className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'action' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
+                  <TableHead key={c.id} className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'action' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
                     {c.label}
                     <span onPointerDown={e => startResize(i, e)} onClick={e => e.stopPropagation()}
                       className="absolute top-0 right-0 z-30 h-full w-1.5 cursor-col-resize touch-none hover:bg-sky-400/70" />
@@ -2212,10 +2212,10 @@ function ReconcileTab({ tabBar }: { tabBar: ReactNode }) {
                     <TableCell className={`px-2 ${cellPad} text-[10px] font-mono font-semibold whitespace-nowrap sticky left-0 z-10 bg-white`}>{r.group_code || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`}>
                       <div className="leading-tight"><div className="font-mono">{r.material_code || '—'}</div>
-                      {r.material_name && <div className="text-[9px] text-slate-400 truncate" title={r.material_name}>{r.material_name}</div>}</div>
+                      {r.material_name && <div className="text-[10px] text-slate-400 truncate" title={r.material_name}>{r.material_name}</div>}</div>
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] font-mono whitespace-nowrap`}>{r.od_number ? `${r.od_number}${r.od_item ? '/' + r.od_item : ''}` : <span className="text-slate-300">—</span>}</TableCell>
-                    <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}><span className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${ch.cls}`}>{ch.label}</span></TableCell>
+                    <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}><span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${ch.cls}`}>{ch.label}</span></TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap ${r.zone === 'Z3' ? 'text-red-600 font-semibold' : 'text-slate-600'}`}>{ZONE_LABEL[r.zone] ?? r.zone}</TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] tabular-nums whitespace-nowrap`}>
                       <span className="text-slate-400">{r.old_ordered ?? '—'}</span> → <span className="font-semibold">{r.new_ordered ?? '—'}</span>
@@ -2224,23 +2224,23 @@ function ReconcileTab({ tabBar }: { tabBar: ReactNode }) {
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap truncate`} title={r.detail ?? undefined}>{r.detail || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}>
                       {isOpen
-                        ? <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${ab.cls}`}>{ab.label}</span>
-                        : <div className="leading-tight"><span className="text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-green-100 text-green-700">Đã xử lý</span>
-                          {r.resolution && <div className="text-[9px] text-slate-400 mt-0.5">{r.resolution === 'apply' ? 'Áp SAP' : r.resolution === 'keep' ? 'Giữ WMS' : 'Tay'} · {r.resolved_by ?? ''}</div>}</div>}
+                        ? <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${ab.cls}`}>{ab.label}</span>
+                        : <div className="leading-tight"><span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-green-100 text-green-700">Đã xử lý</span>
+                          {r.resolution && <div className="text-[10px] text-slate-400 mt-0.5">{r.resolution === 'apply' ? 'Áp SAP' : r.resolution === 'keep' ? 'Giữ WMS' : 'Tay'} · {r.resolved_by ?? ''}</div>}</div>}
                     </TableCell>
                     <TableCell className={`px-1 ${cellPad} whitespace-nowrap sticky right-0 z-10 bg-white border-l border-slate-200`}>
                       {isOpen && canResolve ? (
                         <div className="flex items-center gap-1 flex-wrap">
                           {btn.apply && (
                             <button type="button" onClick={() => setResolveTarget({ task: r, resolution: 'apply' })}
-                              className="text-[9px] px-1.5 py-1 rounded border border-green-300 text-green-700 hover:bg-green-50 font-semibold !min-h-0">Áp SAP</button>
+                              className="text-[10px] px-1.5 py-1 rounded border border-green-300 text-green-700 hover:bg-green-50 font-semibold !min-h-0">Áp SAP</button>
                           )}
                           {btn.manual && (
                             <button type="button" onClick={() => setResolveTarget({ task: r, resolution: 'manual_done' })}
-                              className="text-[9px] px-1.5 py-1 rounded border border-sky-300 text-sky-700 hover:bg-sky-50 font-semibold !min-h-0">Đã xử lý tay</button>
+                              className="text-[10px] px-1.5 py-1 rounded border border-sky-300 text-sky-700 hover:bg-sky-50 font-semibold !min-h-0">Đã xử lý tay</button>
                           )}
                           <button type="button" onClick={() => setResolveTarget({ task: r, resolution: 'keep' })}
-                            className="text-[9px] px-1.5 py-1 rounded border border-slate-300 text-slate-600 hover:bg-slate-50 !min-h-0">Giữ WMS</button>
+                            className="text-[10px] px-1.5 py-1 rounded border border-slate-300 text-slate-600 hover:bg-slate-50 !min-h-0">Giữ WMS</button>
                         </div>
                       ) : <span className="text-slate-300">—</span>}
                     </TableCell>

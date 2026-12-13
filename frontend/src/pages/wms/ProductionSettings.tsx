@@ -190,7 +190,7 @@ export default function ProductionSettings() {
                   const v = typeGate[t.type_code] ?? null
                   return (
                     <SettingRow key={t.type_code}
-                      label={<>Riêng Loại kho <span className="font-mono">{t.type_code}</span>{v !== null && <span className="ml-1 rounded bg-sky-100 px-1 text-[9px] font-medium text-sky-700">riêng</span>}</>}
+                      label={<>Riêng Loại kho <span className="font-mono">{t.type_code}</span>{v !== null && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">riêng</span>}</>}
                       control={<div className="w-44 sm:w-56">
                         <SingleSelect value={v ?? INHERIT} onChange={x => setTypeGate(s => ({ ...s, [t.type_code]: x === INHERIT ? null : x }))}
                           disabled={!canConfigure} triggerClassName="h-8" searchable={false}

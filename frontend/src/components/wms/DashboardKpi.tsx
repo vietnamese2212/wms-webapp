@@ -126,7 +126,7 @@ function GrainPills({ value, onChange }: { value: KpiGrain; onChange: (g: KpiGra
 
 // ── Đèn ───────────────────────────────────────────────────────────────────────────────────────
 const RAG_DOT: Record<string, string> = { G: 'bg-[var(--k-ok)]', Y: 'bg-[var(--k-warn)]', R: 'bg-[var(--k-bad)]', none: 'bg-[var(--k-none)]' }
-const RAG_TEXT: Record<string, string> = { G: 'text-emerald-600 dark:text-emerald-400', Y: 'text-amber-600 dark:text-amber-400', R: 'text-red-600 dark:text-red-400', none: 'text-slate-500' }
+const RAG_TEXT: Record<string, string> = { G: 'text-emerald-600', Y: 'text-amber-600', R: 'text-red-600', none: 'text-slate-500' }
 const RAG_TONE: Record<string, BadgeTone> = { G: 'green', Y: 'amber', R: 'red', none: 'slate' }
 const RAG_LABEL: Record<string, string> = { G: 'Đạt', Y: 'Cần chú ý', R: 'Không đạt', none: '—' }
 const ragKey = (r: string | null) => r ?? 'none'
@@ -154,10 +154,10 @@ function KpiInfoTip({ def, onEdit }: { def: KpiDefPublic; onEdit?: () => void })
         {def.meaning && <div>{def.meaning}</div>}
         <div><b>Cách tính:</b> {def.formula}</div>
         <div><b>Đọc số:</b> {DIR_HINT[def.dir]}{def.unit ? ` · đơn vị ${def.unit}` : ''}{def.snapshot ? ' · ảnh chụp tồn HIỆN TẠI, không theo kỳ' : ' · số lớn = cả khoảng đã chọn, đường = theo từng kỳ'}</div>
-        {def.note && <div className="text-amber-700 dark:text-amber-400"><b>Lưu ý:</b> {def.note}</div>}
+        {def.note && <div className="text-amber-700"><b>Lưu ý:</b> {def.note}</div>}
         {onEdit && (
           <button type="button" onClick={() => { close(); onEdit() }}
-            className="mt-0.5 inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 font-medium hover:underline underline-offset-2">
+            className="mt-0.5 inline-flex items-center gap-1 text-sky-600 font-medium hover:underline underline-offset-2">
             <Pencil className="h-3 w-3" /> Sửa diễn giải
           </button>
         )}
@@ -172,7 +172,7 @@ function Delta({ def, k }: { def: KpiDefPublic; k: KpiValue }) {
   if (Math.abs(k.delta) < Math.pow(10, -def.decimals) / 2) return <span className="text-[10px] text-slate-400">≈ kỳ so</span>
   const up = k.delta > 0
   const good = def.dir === 'band' ? null : (up === (def.dir === 'up'))
-  const cls = good == null ? 'text-slate-500' : good ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'
+  const cls = good == null ? 'text-slate-500' : good ? 'text-emerald-600' : 'text-red-500'
   return (
     <span className={`text-[10px] tabular-nums font-medium ${cls}`} title={`Kỳ so: ${fmtValue(def, k.prev)}`}>
       {up ? '▲' : '▼'} {fmtNum(Math.abs(k.delta), def.decimals)}{def.unit === '%' ? ' điểm' : ''}
@@ -265,7 +265,7 @@ function KpiCard({ def, k, points, canTarget, onExpand, onSetTarget, onEditNote 
           <b>Để có số:</b> {def.empty_hint}
         </div>
       )}
-      {!noData && def.note && <div className="truncate text-[11px] leading-tight text-amber-700 dark:text-amber-400" title={def.note}>{def.note}</div>}
+      {!noData && def.note && <div className="truncate text-[11px] leading-tight text-amber-700" title={def.note}>{def.note}</div>}
     </div>
   )
 }
@@ -306,12 +306,12 @@ function KpiChartDialog({ def, warehouseId, init, onClose, onEditNote }: {
       <DialogContent onOpenAutoFocus={e => e.preventDefault()} className="kpi-console w-[96vw] max-w-[96vw] h-[92dvh] sm:w-[80vw] sm:max-w-[80vw] sm:h-[80vh] max-h-none p-0 gap-0 flex flex-col overflow-hidden">
         {def && (
           <>
-            <div className="border-b border-slate-200 dark:border-slate-700 px-4 py-3 pr-10 shrink-0">
-              <DialogTitle className="text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">{def.name} <span className="text-slate-400 font-normal text-sm">· {def.unit} · {DIR_HINT[def.dir]}</span> <KpiInfoTip def={def} onEdit={onEditNote} /></DialogTitle>
+            <div className="border-b border-slate-200 px-4 py-3 pr-10 shrink-0">
+              <DialogTitle className="text-base font-semibold text-slate-800 flex items-center gap-1.5">{def.name} <span className="text-slate-400 font-normal text-sm">· {def.unit} · {DIR_HINT[def.dir]}</span> <KpiInfoTip def={def} onEdit={onEditNote} /></DialogTitle>
               <p className="text-xs text-slate-500 mt-0.5">{def.meaning || def.formula}{def.note ? ` · ${def.note}` : ''}</p>
             </div>
             {/* Bộ lọc của biểu đồ — một hàng trên biểu đồ */}
-            <div className="px-4 py-2 flex flex-wrap items-center gap-2 border-b border-slate-100 dark:border-slate-700/60 shrink-0">
+            <div className="px-4 py-2 flex flex-wrap items-center gap-2 border-b border-slate-100 shrink-0">
               <GrainPills value={grain} onChange={g => { setGrain(g); setRange(defaultRange(g)) }} />
               <GrainRange grain={grain} from={range.from} to={range.to} onChange={(f, tt) => setRange({ from: f, to: tt })} />
               <select value={compare} onChange={e => setCompare(e.target.value)} className="h-9 rounded-[10px] border border-[var(--k-line)] bg-[var(--k-surface)] text-xs px-2">
@@ -349,7 +349,7 @@ function KpiChartDialog({ def, warehouseId, init, onClose, onEditNote }: {
                     ))}
                   </div>
                   {vals.length === 0 && (
-                    <div className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-400">
+                    <div className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700">
                       <AlertTriangle className="inline h-3.5 w-3.5 mr-1 -mt-0.5" /><b>Chưa có dữ liệu trong khoảng này.</b> {def.empty_hint}
                     </div>
                   )}
@@ -358,13 +358,13 @@ function KpiChartDialog({ def, warehouseId, init, onClose, onEditNote }: {
                     <Table2 className="h-3.5 w-3.5" /> {showTable ? 'Ẩn bảng số liệu' : 'Xem bảng số liệu'}
                   </button>
                   {showTable && (
-                    <div className="overflow-x-auto rounded border border-slate-200 dark:border-slate-700">
+                    <div className="overflow-x-auto rounded border border-slate-200">
                       <table className="min-w-full text-left">
-                        <thead><tr className="bg-slate-50 dark:bg-slate-800">
-                          {['Kỳ', 'Từ', 'Đến', 'Thực tế', 'Đèn', ...(d.compare ? [prevLabel] : [])].map(h => <th key={h} className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</th>)}
+                        <thead><tr className="bg-slate-50">
+                          {['Kỳ', 'Từ', 'Đến', 'Thực tế', 'Đèn', ...(d.compare ? [prevLabel] : [])].map(h => <th key={h} className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</th>)}
                         </tr></thead>
                         <tbody>{points.map((p, i) => (
-                          <tr key={p.key} className="border-t border-slate-100 dark:border-slate-700/60">
+                          <tr key={p.key} className="border-t border-slate-100">
                             <td className="px-2 py-1 text-[10px] font-medium">{bucketLabel(grain, p.key, true)}</td>
                             <td className="px-2 py-1 text-[10px] text-slate-500">{formatDate(p.from ?? '')}</td>
                             <td className="px-2 py-1 text-[10px] text-slate-500">{formatDate(p.to ?? '')}</td>
@@ -663,7 +663,7 @@ function KpiTargetSheet({ open, onClose, warehouseId, warehouses, canGlobal, foc
                             <option value="common">Theo mục tiêu chung ({targetText(d, commonOf(d))})</option>
                             <option value="own">Mục tiêu riêng</option>
                           </select>
-                        : <StatusBadge tone={isOwn ? 'amber' : 'slate'} className="!text-[9px] !px-1.5">{isOwn ? 'Riêng kho' : 'Theo chung'}</StatusBadge>}
+                        : <StatusBadge tone={isOwn ? 'amber' : 'slate'} className="!text-[10px] !px-1.5">{isOwn ? 'Riêng kho' : 'Theo chung'}</StatusBadge>}
                     </div>
                     <div className="mt-1.5 grid grid-cols-2 gap-3 sm:mt-0 sm:contents">
                       {editing && r.mode === 'own'
@@ -757,7 +757,7 @@ function KpiMeaningSheet({ open, onClose, canEdit, focusId }: {
                 className={`px-3 py-2 space-y-1 ${d.id === focusId ? 'bg-sky-50 ring-1 ring-inset ring-sky-300' : ''}`}>
                 <div className="flex items-center gap-2">
                   <div className="text-xs font-medium text-slate-800 flex-1 min-w-0 truncate">#{d.no} · {d.name}</div>
-                  {changed && <StatusBadge tone="amber" className="!text-[9px] !px-1.5 shrink-0">đã sửa</StatusBadge>}
+                  {changed && <StatusBadge tone="amber" className="!text-[10px] !px-1.5 shrink-0">đã sửa</StatusBadge>}
                   {editing && changed && (
                     <button type="button" onClick={() => setTxt(t => ({ ...t, [d.id]: d.meaning_default }))}
                       className="text-[10px] text-sky-600 hover:underline underline-offset-2 shrink-0">Về câu gốc</button>
@@ -860,7 +860,7 @@ export function DashboardKpi({ warehouseId }: { warehouseId: string }) {
         {toolItems.length > 0 && <ActionCluster items={toolItems} className="w-auto shrink-0" />}
       </div>
       {tooMany && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-400 flex flex-wrap items-center gap-2">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 flex flex-wrap items-center gap-2">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           <span>Khoảng đang chọn là <b>{nBuckets} {grainWord}</b> — tối đa <b>{MAX_BUCKETS[grain]} {grainWord}</b> trên một biểu đồ{grain === 'day' ? ' (xem dài hơn 3 tháng hãy đổi sang Tuần hoặc Tháng)' : ' (tròn 2 năm)'}.</span>
           <button type="button" className="text-sky-700 font-medium underline-offset-2 hover:underline"
@@ -869,18 +869,18 @@ export function DashboardKpi({ warehouseId }: { warehouseId: string }) {
       )}
 
       {q.isError && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-sm text-red-600 dark:text-red-400">
+        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-sm text-red-600">
           Không tải được KPI{(() => { const m = (q.error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message; return m ? ` — ${m}` : ' — thử lại hoặc thu hẹp khoảng ngày.' })()}
         </div>
       )}
       {s.isError && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-400">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700">
           <AlertTriangle className="inline h-3.5 w-3.5 mr-1 -mt-0.5" />Biểu đồ đường chưa vẽ được — {seriesErr ?? 'thu hẹp khoảng hoặc đổi chu kỳ lớn hơn'}.
         </div>
       )}
 
       {n && (n.lines_no_weight > 0 || n.loc_uncapped > 0 || n.warehouses_no_labor > 0 || n.categories_filtered) && (
-        <div className="rounded-[14px] border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 space-y-1 text-[11px] text-amber-700 dark:text-amber-400">
+        <div className="rounded-[14px] border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 space-y-1 text-[11px] text-amber-700">
           {n.warehouses_no_labor > 0 && <div className="flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" /><span><b>{n.warehouses_no_labor} kho có hàng nhưng chưa chấm công</b> — các KPI theo giờ công của kho đó để trống. Ghi công ở màn Chấm công.</span></div>}
           {n.lines_no_weight > 0 && <div className="flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" /><span><b>{fmtNum(n.lines_no_weight, 0)} dòng hàng chưa khai khối lượng thùng</b> — không vào tấn (DOH, vòng quay, tấn/giờ thấp hơn thực). Khai ở Mã hàng › KL/thùng.</span></div>}
           {n.loc_uncapped > 0 && <div className="flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" /><span><b>{fmtNum(n.loc_uncapped, 0)} vị trí</b> chưa khai sức chứa hoặc khai quá 1.000 pallet ("không giới hạn") — bị loại khỏi % sử dụng chỗ và tràn chỗ. Khai ở trang Vị trí kho.</span></div>}
@@ -933,7 +933,7 @@ export function DashboardKpi({ warehouseId }: { warehouseId: string }) {
                           </span>
                           <span className="shrink-0 text-right">
                             <span className="block text-xs font-semibold tabular-nums">{fmtValue(x.def, x.k.value)}</span>
-                            {x.gap && x.gap.side && <span className={`block text-[11px] font-medium tabular-nums ${x.k.rag === 'R' ? 'text-[var(--k-bad)]' : 'text-amber-700 dark:text-amber-400'}`}>{x.gap.side === 'short' ? 'thiếu' : 'vượt'} {fmtNum(x.gap.gap, x.def.decimals)}{x.def.unit === '%' ? ' điểm' : ''}</span>}
+                            {x.gap && x.gap.side && <span className={`block text-[11px] font-medium tabular-nums ${x.k.rag === 'R' ? 'text-[var(--k-bad)]' : 'text-amber-700'}`}>{x.gap.side === 'short' ? 'thiếu' : 'vượt'} {fmtNum(x.gap.gap, x.def.decimals)}{x.def.unit === '%' ? ' điểm' : ''}</span>}
                           </span>
                         </button>
                       </li>

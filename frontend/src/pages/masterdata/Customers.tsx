@@ -127,7 +127,7 @@ function RuleTable({ drafts, onChange, cats, inheritNote }: {
           <thead>
             <tr className="bg-slate-50 border-b">
               {['Loại hàng', 'Kiểu', 'Giá trị', ''].map(h => (
-                <th key={h} className="text-left text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</th>
+                <th key={h} className="text-left text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</th>
               ))}
             </tr>
           </thead>
@@ -459,7 +459,7 @@ export default function Customers() {
                 <TableHeader>
                   <TableRow>
                     {COLS.map((c, i) => (
-                      <TableHead key={c.id} className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">
+                      <TableHead key={c.id} className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">
                         {c.id === 'pick'
                           ? <input type="checkbox" checked={allPicked} onChange={toggleAll} className="h-4 w-4 accent-sky-600" />
                           : c.label}
@@ -500,13 +500,13 @@ export default function Customers() {
                           {/* 29/09: cột không còn Pallet / Xá — chỉ còn dòng xe được vào (khai riêng, hoặc mờ theo kênh) */}
                           {/* dòng xe được vào khai RIÊNG cho khách (27/09) — không khai thì in mờ danh sách THEO KÊNH đang hiệu lực (29/09) */}
                           {Object.entries(r.dispatch_vehicles ?? {}).sort(([a], [b]) => (a === '*' ? -1 : b === '*' ? 1 : a.localeCompare(b))).map(([c, ids]) => (
-                            <span key={c} className="text-[9px] font-semibold rounded px-1 py-0.5 bg-amber-50 text-amber-700"
+                            <span key={c} className="text-[10px] font-semibold rounded px-1 py-0.5 bg-amber-50 text-amber-700"
                               title={`Dòng xe được vào${c === '*' ? '' : ` cho hàng ${c}`}: ${vehicleListText(ids, models) || '—'}`}>
                               Xe{c === '*' ? '' : ` ${c}`}: {splitVehicleIds(ids, models).live.length}
                             </span>
                           ))}
                           {!Object.keys(r.dispatch_vehicles ?? {}).length && r.channel && Object.entries(chanVeh.get(r.channel) ?? {}).sort(([a], [b]) => (a === '*' ? -1 : b === '*' ? 1 : a.localeCompare(b))).map(([c, ids]) => (
-                            <span key={`ch-${c}`} className="text-[9px] rounded px-1 py-0.5 bg-slate-50 text-slate-400"
+                            <span key={`ch-${c}`} className="text-[10px] rounded px-1 py-0.5 bg-slate-50 text-slate-400"
                               title={`Theo kênh ${chanLabel.get(r.channel!) ?? r.channel}${c === '*' ? '' : ` cho hàng ${c}`}: ${vehicleListText(ids, models) || '—'}`}>
                               Xe{c === '*' ? '' : ` ${c}`} theo kênh: {splitVehicleIds(ids, models).live.length}
                             </span>
@@ -521,18 +521,18 @@ export default function Customers() {
                               {own.map(x => {
                                 const b = masterRuleLabel(x.rule)
                                 return b && (
-                                  <span key={x.category ?? ''} className={`text-[9px] font-semibold rounded px-1 py-0.5 ${b.cls}`}>
+                                  <span key={x.category ?? ''} className={`text-[10px] font-semibold rounded px-1 py-0.5 ${b.cls}`}>
                                     {x.category ? `${x.category}: ` : ''}{b.text}
                                   </span>
                                 )
                               })}
                             </span>
                           ) : inherited.length > 0 ? (
-                            <span className="text-[9px] text-slate-400">
+                            <span className="text-[10px] text-slate-400">
                               theo kênh · {inherited.map(x => `${x.category ? `${x.category} ` : ''}${masterRuleLabel(x.rule)?.text ?? ''}`).join(' · ')}
                             </span>
                           ) : (
-                            <span className="text-[9px] text-amber-600" title="Khách lẫn kênh đều chưa khai mức — dòng hàng của khách này KHÔNG được cấp tự động">
+                            <span className="text-[10px] text-amber-600" title="Khách lẫn kênh đều chưa khai mức — dòng hàng của khách này KHÔNG được cấp tự động">
                               chưa khai mức
                             </span>
                           )}
@@ -554,7 +554,7 @@ export default function Customers() {
                         <TableCell className="px-2 py-1 whitespace-nowrap">
                           {r.auto_created
                             ? <StatusBadge tone="slate" title="Sinh tự động khi upload kế hoạch gặp mã ship-to lạ">Tự tạo</StatusBadge>
-                            : <span className="text-[9px] text-slate-400">Nhập tay</span>}
+                            : <span className="text-[10px] text-slate-400">Nhập tay</span>}
                         </TableCell>
                         <TableCell className="px-2 py-1 whitespace-nowrap">
                           <StatusBadge tone={r.is_active ? 'green' : 'slate'}>{r.is_active ? 'Hoạt động' : 'Đã ngừng'}</StatusBadge>
@@ -562,7 +562,7 @@ export default function Customers() {
                         <TableCell className="px-2 py-1 whitespace-nowrap">
                           <div className="leading-tight">
                             <div className="text-[10px] text-slate-600 truncate">{r.updated_by ?? <span className="text-slate-300">—</span>}</div>
-                            <div className="text-[9px] text-slate-400">{formatTimestampDate(r.updated_at, true)}</div>
+                            <div className="text-[10px] text-slate-400">{formatTimestampDate(r.updated_at, true)}</div>
                           </div>
                         </TableCell>
                       </TableRow>
@@ -854,34 +854,41 @@ function BulkDialog({ kind, count, byFilter, channels, warehouses, cats, models,
               value={channel} onChange={setChannel} placeholder="Chọn kênh…" searchable={false} />
           )}
           {kind === 'date_rule' && (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">Loại hàng</label>
-                <select value={rCat} onChange={e => setRCat(e.target.value)}
-                  className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm">
-                  <option value="">Mọi loại hàng (dòng chung)</option>
-                  {measurable.map(c => <option key={c.value} value={c.value}>{c.value} — {c.label}</option>)}
-                </select>
+                <SingleSelect
+                  value={rCat}
+                  onChange={setRCat}
+                  searchable={measurable.length > 6}
+                  options={[
+                    { value: '', label: 'Mọi loại hàng (dòng chung)' },
+                    ...measurable.map(c => ({ value: c.value, label: `${c.value} — ${c.label}` })),
+                  ]}
+                />
               </div>
               <div className="flex items-end gap-2">
                 <div className="flex-1">
                   <label className="mb-1 block text-xs font-medium text-slate-600">Kiểu</label>
-                  <select value={rKind}
-                    onChange={e => {
-                      const k = e.target.value as typeof rKind
+                  <SingleSelect
+                    value={rKind}
+                    searchable={false}
+                    onChange={v => {
+                      const k = v as typeof rKind
                       setRKind(k); setRVal(k === 'MIN_PCT' ? '60' : k === 'MIN_DAYS' ? '35' : '')
                     }}
-                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm">
-                    <option value="MIN_PCT">≥ % hạn dùng</option>
-                    <option value="MIN_DAYS">≥ số ngày còn lại</option>
-                    <option value="FEFO">Theo quy định date của kho</option>
-                    <option value="">— Xoá mức của loại này —</option>
-                  </select>
+                    options={[
+                      { value: 'MIN_PCT', label: '≥ % hạn dùng' },
+                      { value: 'MIN_DAYS', label: '≥ số ngày còn lại' },
+                      { value: 'FEFO', label: 'Theo quy định date của kho' },
+                      { value: '', label: '— Xoá mức của loại này —' },
+                    ]}
+                  />
                 </div>
                 {(rKind === 'MIN_PCT' || rKind === 'MIN_DAYS') && (
                   <div className="relative w-28">
                     <Input value={rVal} inputMode="numeric" onChange={e => setRVal(e.target.value)}
-                      className="h-9 pr-10 text-right text-sm" />
+                      className="h-11 sm:h-9 pr-10 text-right text-sm" />
                     <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 pointer-events-none">
                       {rKind === 'MIN_PCT' ? '%' : 'ngày'}
                     </span>
@@ -1069,9 +1076,9 @@ function SeedDialog({ onClose }: { onClose: () => void }) {
               <TableHeader>
                 <TableRow>
                   {['', 'Mã ship-to', 'Tên', 'Dòng VL06O', 'Chuyến', 'Gần nhất', 'Trạng thái'].map((h, i) => (
-                    <TableHead key={i} className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</TableHead>
+                    <TableHead key={i} className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</TableHead>
                   ))}
-                  <TableHead className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">
+                  <TableHead className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">
                     <span className="flex items-center gap-1.5">
                       {suggested.length > 0 && (
                         <input type="checkbox" checked={allLinked} onChange={toggleAllLinks}
@@ -1167,7 +1174,7 @@ function ChannelsTab({ canEdit, canCreate, onEdit, onCreate, models }: {
         <TableHeader>
           <TableRow>
             {['Mã kênh', 'Mã SAP', 'Tên kênh', 'Quy định date mặc định', 'Dòng xe mặc định', 'Số khách', ''].map((h, i) => (
-              <TableHead key={i} className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</TableHead>
+              <TableHead key={i} className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{h}</TableHead>
             ))}
           </TableRow>
         </TableHeader>
@@ -1186,24 +1193,24 @@ function ChannelsTab({ canEdit, canCreate, onEdit, onCreate, models }: {
                     {c.rules.map(x => {
                       const b = masterRuleLabel(x.rule)
                       return b && (
-                        <span key={x.category ?? ''} className={`text-[9px] font-semibold rounded px-1 py-0.5 ${b.cls}`}>
+                        <span key={x.category ?? ''} className={`text-[10px] font-semibold rounded px-1 py-0.5 ${b.cls}`}>
                           {x.category ? `${x.category}: ` : ''}{b.text}
                         </span>
                       )
                     })}
                   </span>
-                ) : <span className="text-[9px] text-slate-400">Chưa khai — không áp gì</span>}
+                ) : <span className="text-[10px] text-slate-400">Chưa khai — không áp gì</span>}
               </TableCell>
               <TableCell className="px-2 py-1">
                 {Object.keys(c.dispatch_vehicles ?? {}).length ? (
                   <span className="flex flex-wrap gap-1">
                     {Object.entries(c.dispatch_vehicles ?? {}).sort(([a], [b]) => (a === '*' ? -1 : b === '*' ? 1 : a.localeCompare(b))).map(([k, ids]) => (
-                      <span key={k} className="text-[9px] font-semibold rounded px-1 py-0.5 bg-amber-50 text-amber-700" title={vehicleListText(ids, models)}>
+                      <span key={k} className="text-[10px] font-semibold rounded px-1 py-0.5 bg-amber-50 text-amber-700" title={vehicleListText(ids, models)}>
                         {k === '*' ? 'Mọi loại' : k}: {splitVehicleIds(ids, models).live.length} dòng xe
                       </span>
                     ))}
                   </span>
-                ) : <span className="text-[9px] text-amber-700">Chưa khai — không chọn xe</span>}
+                ) : <span className="text-[10px] text-amber-700">Chưa khai — không chọn xe</span>}
               </TableCell>
               <TableCell className="px-2 py-1 text-[10px] text-right tabular-nums whitespace-nowrap">{nf(c.customers)}</TableCell>
               <TableCell className="px-2 py-1 whitespace-nowrap">

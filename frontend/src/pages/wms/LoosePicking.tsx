@@ -323,7 +323,7 @@ export default function LoosePicking() {
               <TableRow className="bg-slate-50">
                 {LOOSE_COLS.map((c, i) => (
                   <TableHead key={c.id}
-                    className={`text-[9px] font-medium text-slate-500 whitespace-nowrap px-2 py-1.5 ${c.align === 'right' ? 'text-right' : ''} ${i === 1 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                    className={`text-[10px] font-medium text-slate-500 whitespace-nowrap px-2 py-1.5 ${c.align === 'right' ? 'text-right' : ''} ${i === 1 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     {c.label}
                     {i > 0 && (
                       <span onPointerDown={e => startResize(i, e)} onClick={e => e.stopPropagation()}
@@ -377,7 +377,7 @@ export default function LoosePicking() {
                       {seq ? (
                         <span title={`Thứ tự soạn theo booking — khung giờ ${seqTimeLabel(seq)}`}>
                           <span className="text-[11px] font-bold tabular-nums text-sky-700">#{seq.stt}</span>
-                          <span className="text-[9px] text-slate-400 ml-1 tabular-nums">{seqTimeLabel(seq)}</span>
+                          <span className="text-[10px] text-slate-400 ml-1 tabular-nums">{seqTimeLabel(seq)}</span>
                         </span>
                       ) : <span className="text-slate-300" title="Xe chưa đặt lịch khung giờ">—</span>}
                     </TableCell>
@@ -392,12 +392,12 @@ export default function LoosePicking() {
                     </TableCell>
                     <TableCell className="px-2 py-1 text-right whitespace-nowrap">
                       <span className="text-[10px] font-semibold tabular-nums">{s.items.length}</span>
-                      <span className="text-[9px] text-slate-400 ml-0.5">mặt hàng</span>
+                      <span className="text-[10px] text-slate-400 ml-0.5">mặt hàng</span>
                     </TableCell>
                     <TableCell className="px-2 py-1 text-right whitespace-nowrap">
                       <span className="text-[10px] font-semibold tabular-nums">{s.totalLooseDone.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}</span>
-                      <span className="text-[9px] text-slate-400">/{s.totalLoose.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}</span>
-                      <span className="text-[9px] text-slate-400 ml-0.5" title={s.unitLabel ? undefined : QTY_CONVERTED_TIP}>{s.unitLabel ?? 'SL quy đổi'}</span>
+                      <span className="text-[10px] text-slate-400">/{s.totalLoose.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}</span>
+                      <span className="text-[10px] text-slate-400 ml-0.5" title={s.unitLabel ? undefined : QTY_CONVERTED_TIP}>{s.unitLabel ?? 'SL quy đổi'}</span>
                     </TableCell>
                     <TableCell className="px-2 py-1">
                       <div className="flex items-center gap-1.5">
@@ -409,7 +409,7 @@ export default function LoosePicking() {
                             style={{ width: `${pct}%` }}
                           />
                         </div>
-                        <span className="text-[9px] tabular-nums text-slate-500 shrink-0">{Math.round(pct)}%</span>
+                        <span className="text-[10px] tabular-nums text-slate-500 shrink-0">{Math.round(pct)}%</span>
                       </div>
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">

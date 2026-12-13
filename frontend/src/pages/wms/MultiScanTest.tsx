@@ -695,16 +695,16 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
                 <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-[40vh] sm:max-h-[60vh] overflow-auto">
                   {codes.map(c => (
                     <div key={c.text} className="flex items-center gap-2 px-2 py-1">
-                      <span className={`shrink-0 text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${c.valid ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                      <span className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${c.valid ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                         {c.valid ? '✓' : '✗'}
                       </span>
                       <span className="font-mono text-[10px] font-semibold text-slate-700 truncate">{c.text}</span>
                       {/* Dòng 1D còn ÍT lần thấy = chưa chắc (có thể là bản đọc sai chưa bị dọn) →
                           hiện vàng để soi ngay lúc quét, khỏi phải chờ tới lúc lưu mới biết. */}
                       {!c.valid && c.hits < WEAK_HITS && (
-                        <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold">chưa chắc</span>
+                        <span className="shrink-0 text-[10px] px-1 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold">chưa chắc</span>
                       )}
-                      <span className={`ml-auto shrink-0 text-[9px] tabular-nums ${!c.valid && c.hits < WEAK_HITS ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}>
+                      <span className={`ml-auto shrink-0 text-[10px] tabular-nums ${!c.valid && c.hits < WEAK_HITS ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}>
                         {new Date(c.at).toLocaleTimeString('vi-VN')} · {c.hits}×
                       </span>
                       <button onClick={() => removeCode(c.text)} className="shrink-0 text-slate-400 hover:text-red-600 p-0.5">
@@ -742,7 +742,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
                             {invalid > 0 && <span className="text-[10px] font-semibold text-red-600 tabular-nums">{invalid} ✗</span>}
                             <span className="text-[10px] text-slate-500">{sessionSpeed(s)} · decode {s.decode_ms}ms</span>
                             <div className="ml-auto flex gap-1 shrink-0">
-                              <Button size="sm" variant="outline" className="h-5 px-1.5 text-[9px] !min-h-0" onClick={() => copySessionJson(s)}>
+                              <Button size="sm" variant="outline" className="h-5 px-1.5 text-[10px] !min-h-0" onClick={() => copySessionJson(s)}>
                                 <Copy className="h-2.5 w-2.5 mr-0.5" />JSON
                               </Button>
                               <button onClick={() => deleteSession(s.id)} className="text-slate-400 hover:text-red-600 p-0.5">
@@ -754,11 +754,11 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
                             <div className="px-2 pb-1.5 max-h-48 overflow-auto">
                               {[...s.codes].sort((a, b) => a.at - b.at).map(c => (
                                 <div key={c.text} className="flex items-center gap-2 py-0.5">
-                                  <span className={`shrink-0 text-[9px] px-1 rounded-full font-semibold ${c.valid ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                                  <span className={`shrink-0 text-[10px] px-1 rounded-full font-semibold ${c.valid ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                                     {c.valid ? '✓' : '✗'}
                                   </span>
-                                  <span className="font-mono text-[9px] text-slate-600 truncate">{c.text}</span>
-                                  <span className="ml-auto shrink-0 text-[9px] text-slate-400 tabular-nums">
+                                  <span className="font-mono text-[10px] text-slate-600 truncate">{c.text}</span>
+                                  <span className="ml-auto shrink-0 text-[10px] text-slate-400 tabular-nums">
                                     {new Date(c.at).toLocaleTimeString('vi-VN')} · {c.hits}×
                                   </span>
                                 </div>

@@ -172,7 +172,7 @@ function StockButtons({ r, onPick, big }: { r: DirectedRow; onPick: (m: PickedMa
           onClick={e => { e.stopPropagation(); onPick({ id: m.id, code: m.code ?? '', mat: list.length === 1 ? r : null }) }}
           title={`Xem tồn kho và vị trí của mã ${m.code ?? ''} trong kho này`}
           className={`inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 text-slate-600 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 ${
-            big ? 'h-8 px-2 text-xs' : 'h-5 px-1.5 text-[9px]'}`}>
+            big ? 'h-8 px-2 text-xs' : 'h-5 px-1.5 text-[10px]'}`}>
           <Boxes className={big ? 'h-3.5 w-3.5' : 'h-3 w-3'} />
           {list.length > 1 ? (m.code ?? '') : 'Tồn kho'}
         </button>
@@ -229,7 +229,7 @@ function ReplanBtn({ onReplan, busy, big }: { onReplan: () => void; busy: boolea
   return (
     <button type="button" disabled={busy} onClick={e => { e.stopPropagation(); onReplan() }}
       title="Sắp lại kế hoạch lấy hàng của chuyến này: bỏ việc CHƯA AI ĐỤNG rồi chia lại theo %Date và tồn hiện tại (việc đã hạ / đã đưa ra giữ nguyên)"
-      className={`ml-1 inline-flex items-center rounded border border-sky-300 bg-white font-semibold text-sky-700 hover:bg-sky-50 disabled:opacity-50 ${big ? 'h-8 px-2 text-xs' : 'px-1 text-[9px]'}`}>
+      className={`ml-1 inline-flex items-center rounded border border-sky-300 bg-white font-semibold text-sky-700 hover:bg-sky-50 disabled:opacity-50 ${big ? 'h-8 px-2 text-xs' : 'px-1 text-[10px]'}`}>
       {busy ? 'Đang sắp…' : '↻ Sắp lại'}
     </button>
   )
@@ -242,23 +242,23 @@ function DateCell({ r, bands, off, onReplan, replanBusy = false }: { r: Directed
     <div className="leading-tight">
       {r.fill_required_date
         ? <div className="text-[10px] font-semibold text-slate-700 no-underline">NSX {formatDate(r.fill_required_date, 'dd-MM-yy')}</div>
-        : <div className="text-[9px] text-slate-300 no-underline">mọi date</div>}
-      <div className="text-[9px] text-slate-400 no-underline">quét tem sẽ kiểm date</div>
+        : <div className="text-[10px] text-slate-300 no-underline">mọi date</div>}
+      <div className="text-[10px] text-slate-400 no-underline">quét tem sẽ kiểm date</div>
     </div>
   )
   const { rule, measure, tone, nsx } = dateBits(r)
   return (
     <div className="leading-tight space-y-0.5">
       {rule
-        ? <div className={`inline-block rounded px-1 text-[9px] font-medium no-underline ${rule.cls}`}>{rule.text}</div>
-        : <div className="text-[9px] text-slate-300 no-underline">chưa khai</div>}
+        ? <div className={`inline-block rounded px-1 text-[10px] font-medium no-underline ${rule.cls}`}>{rule.text}</div>
+        : <div className="text-[10px] text-slate-300 no-underline">chưa khai</div>}
       {measure && (
         <div className={`text-[10px] font-bold tabular-nums no-underline ${off ? 'text-slate-400' : r.date_ok === false ? 'text-red-600' : pctDateCls(tone, bands)}`}>
-          {measure}{!off && r.date_ok === false && <span className="ml-1 rounded bg-red-100 px-1 text-[9px] font-semibold text-red-700" title={BELOW_RULE_TIP}>dưới yêu cầu</span>}
+          {measure}{!off && r.date_ok === false && <span className="ml-1 rounded bg-red-100 px-1 text-[10px] font-semibold text-red-700" title={BELOW_RULE_TIP}>dưới yêu cầu</span>}
           {!off && r.date_ok === false && onReplan && <ReplanBtn onReplan={onReplan} busy={replanBusy} />}
         </div>
       )}
-      {nsx && <div className={`text-[9px] font-semibold no-underline ${(r.cell_ndates ?? 1) > 1 ? 'text-amber-800' : 'text-slate-600'}`}
+      {nsx && <div className={`text-[10px] font-semibold no-underline ${(r.cell_ndates ?? 1) > 1 ? 'text-amber-800' : 'text-slate-600'}`}
         title={(r.cell_ndates ?? 1) > 1 ? 'Ô này có nhiều NSX của cùng mã — lấy đúng NSX này' : undefined}>NSX {nsx}</div>}
     </div>
   )
@@ -405,7 +405,7 @@ function InboxZone({ zone, rows, showWh }: { zone: keyof typeof ZONE_META; rows:
 /** Góc nhìn giám sát (quyền replan) — ai đang làm gì, chuyến nào chờ hạ lâu, % làm đúng kế hoạch. */
 function SupervisionPanel({ s }: { s: DirectedSupervision }) {
   const mins = (m: number | null | undefined) => (m == null ? '—' : `${nf(m)}′`)
-  const th = 'text-[9px] font-medium text-slate-500 px-2 py-1 text-left whitespace-nowrap'
+  const th = 'text-[10px] font-medium text-slate-500 px-2 py-1 text-left whitespace-nowrap'
   const td = 'px-2 py-1 text-[11px] whitespace-nowrap'
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
@@ -478,7 +478,7 @@ function InboxPanel({ inbox, loading, showWh, sup }: { inbox: WorkInbox | undefi
 function Step({ label, children, big }: { label: string; children: React.ReactNode; big?: boolean }) {
   return (
     <div className="flex items-baseline gap-2 min-w-0">
-      <span className="w-16 shrink-0 text-[9px] uppercase tracking-wide text-slate-400">{label}</span>
+      <span className="w-16 shrink-0 text-[10px] uppercase tracking-wide text-slate-400">{label}</span>
       {/* div chứ không span: nội dung một bước nay có nhiều dòng khối (tem pallet, NSX, tên hàng) */}
       <div className={`min-w-0 break-words ${big ? 'text-base' : 'text-sm'}`}>{children}</div>
     </div>
@@ -1172,7 +1172,7 @@ export default function DirectedWork() {
                   // "Nhận / Xong" là thứ người ta vào đây để bấm — bắt kéo ngang mới thấy nút là
                   // đúng lỗi đã chữa ở Sổ đóng gói 12/08 ("khỏi kéo ngang mới thấy nút").
                   <TableHead key={c.id}
-                    className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'act' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
+                    className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'act' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
                     {c.label}
                     <span onPointerDown={e => startResize(i, e)}
                       className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize hover:bg-sky-400/70" />
@@ -1224,7 +1224,7 @@ export default function DirectedWork() {
                     {tab === 'SCAN' ? (<>
                       <TableCell className={cell}>
                         <span className="font-mono">{r.current_code ?? <span className="text-slate-300">chưa có trên bản vẽ</span>}</span>
-                        {r.waiting_lower && r.level_no != null && r.level_no > 1 && !r.stage_done && <span className="text-[9px] text-slate-400"> · tầng {r.level_no}</span>}
+                        {r.waiting_lower && r.level_no != null && r.level_no > 1 && !r.stage_done && <span className="text-[10px] text-slate-400"> · tầng {r.level_no}</span>}
                       </TableCell>
                       <TableCell className={cell}><DateCell r={r} bands={pctBands} off={closed} onReplan={replanFor(r)} replanBusy={replanBusyFor(r)} /></TableCell>
                       <TableCell className={`${cell} ${r.stage_done ? '' : st.cls}`}>{st.text}</TableCell>
@@ -1233,13 +1233,13 @@ export default function DirectedWork() {
                         {/* Dòng fill không thuộc chuyến nào — cột này nói nó là việc gì và của lệnh nào */}
                         {r.kind === 'FILL' ? (<>
                           <div className="font-semibold text-sky-700">Fill kho lẻ</div>
-                          <div className="text-[9px] text-slate-400 font-mono">
+                          <div className="text-[10px] text-slate-400 font-mono">
                             {r.fill_order_code ?? '—'}{r.fill_auto ? ' · máy tạo' : ''}
                           </div>
                           {/* Ai được giao thì nói ở cột "Đi tới" cùng trạng thái (khỏi in tên hai lần) */}
                         </>) : (<>
                         <div className="font-mono font-semibold">{tripName(r)}</div>
-                        <div className="text-[9px] text-slate-400">
+                        <div className="text-[10px] text-slate-400">
                           {r.dock_name ?? '—'}
                           {/* Chuyến của ngày khác nằm chung bảng thì phải nói rõ, kẻo tưởng việc hôm nay */}
                           {isOldTrip(r.delivery_date) && (
@@ -1248,17 +1248,17 @@ export default function DirectedWork() {
                           {isStaleTrip(r) && !closed && <span className="text-red-600 font-semibold no-underline"> · treo {staleHours(r)} giờ</span>}
                         </div>
                         {/* NƠI NHẬN: người lấy hàng phải biết mình đang phục vụ ai, không chỉ biết biển số */}
-                        {r.customer_name && <div className="text-[9px] text-slate-500 truncate no-underline">{r.customer_name}</div>}
+                        {r.customer_name && <div className="text-[10px] text-slate-500 truncate no-underline">{r.customer_name}</div>}
                         </>)}
                       </TableCell>
                       {tab === 'LOWER' ? (<>
                         <TableCell className={cell}>
                           <div className="font-mono">{r.from_code ?? <span className="text-slate-300">chưa có trên bản vẽ</span>}</div>
                           {/* Ai hạ, lúc mấy giờ — người sau nhìn vào phải biết việc đã xong do ai (user chốt) */}
-                          {closed && <div className={`text-[9px] no-underline ${r.skipped ? 'text-slate-400' : 'text-green-600'}`}>{st.text}</div>}
+                          {closed && <div className={`text-[10px] no-underline ${r.skipped ? 'text-slate-400' : 'text-green-600'}`}>{st.text}</div>}
                           {/* Dòng fill: nói TRƯỚC là lệnh đã giao ai (cửa quét 409 với người khác) */}
                           {r.kind === 'FILL' && (
-                            <div className={`text-[9px] no-underline ${st.cls}`}
+                            <div className={`text-[10px] no-underline ${st.cls}`}
                               title={r.fill_assignee_id && r.fill_assignee_id !== me
                                 ? `Dòng lệnh này đã giao cho ${r.fill_assignee_name ?? 'người khác'}. Quét được nhưng máy chủ sẽ hỏi lại — chỉ người có quyền "Giao lệnh" mới nhận lại được để làm thay.`
                                 : 'Hạ pallet xuống vị trí nhặt lẻ rồi quét tem để ghi nhận (máy kiểm đúng mã + đúng date)'}>
@@ -1266,7 +1266,7 @@ export default function DirectedWork() {
                             </div>
                           )}
                           {!r.stage_done && claimNote(r, me) && (
-                            <div className={`text-[9px] no-underline ${claimNote(r, me)!.mine ? 'text-sky-700' : 'text-slate-500'}`}>
+                            <div className={`text-[10px] no-underline ${claimNote(r, me)!.mine ? 'text-sky-700' : 'text-slate-500'}`}>
                               {claimNote(r, me)!.text}
                             </div>
                           )}
@@ -1276,13 +1276,13 @@ export default function DirectedWork() {
                       </>) : (<>
                         <TableCell className={cell}>
                           <span className="font-mono">{r.current_code ?? <span className="text-slate-300">chưa có trên bản vẽ</span>}</span>
-                          {r.waiting_lower && r.level_no != null && r.level_no > 1 && !r.stage_done && <span className="text-[9px] text-slate-400"> · tầng {r.level_no}</span>}
+                          {r.waiting_lower && r.level_no != null && r.level_no > 1 && !r.stage_done && <span className="text-[10px] text-slate-400"> · tầng {r.level_no}</span>}
                         </TableCell>
                         <TableCell className={cell}><DateCell r={r} bands={pctBands} off={closed} onReplan={replanFor(r)} replanBusy={replanBusyFor(r)} /></TableCell>
                         <TableCell className={`${cell} ${r.stage_done ? '' : st.cls}`}>
                           {st.text}
                           {!r.stage_done && !r.skipped && claimNote(r, me) && (
-                            <div className={`text-[9px] no-underline ${claimNote(r, me)!.mine ? 'text-sky-700' : 'text-slate-500'}`}>
+                            <div className={`text-[10px] no-underline ${claimNote(r, me)!.mine ? 'text-sky-700' : 'text-slate-500'}`}>
                               {claimNote(r, me)!.text}
                             </div>
                           )}
@@ -1292,13 +1292,13 @@ export default function DirectedWork() {
 
                     <TableCell className={cell}>
                       <span className="font-semibold tabular-nums">{nf(r.n_pallets)}</span> <span className="text-slate-400">pallet</span>
-                      <span className="text-[9px] text-slate-400"> · {r.material_codes?.filter(Boolean).join(', ') || '—'}</span>
-                      {pickHint(r, boardTab) && <div className="text-[9px] text-slate-500 no-underline">{pickHint(r, boardTab)}</div>}
+                      <span className="text-[10px] text-slate-400"> · {r.material_codes?.filter(Boolean).join(', ') || '—'}</span>
+                      {pickHint(r, boardTab) && <div className="text-[10px] text-slate-500 no-underline">{pickHint(r, boardTab)}</div>}
                       {/* Tên hàng: trong kho người ta gọi hàng theo TÊN, mã 9 số chỉ khớp được trên giấy */}
-                      {r.material_name && <div className="text-[9px] text-slate-500 truncate no-underline">{r.material_name}</div>}
+                      {r.material_name && <div className="text-[10px] text-slate-500 truncate no-underline">{r.material_name}</div>}
                       {/* Pallet lấy MỘT PHẦN: thủ kho phải biết lấy bao nhiêu thùng (đọc theo THÙNG + lẻ, không in base thô) */}
                       {tab === 'SCAN' && r.is_partial && !r.stage_done && (
-                        <div className="text-[9px] font-semibold text-amber-700 no-underline">
+                        <div className="text-[10px] font-semibold text-amber-700 no-underline">
                           lấy {qtyLabel(r.qty_base, r)} — một phần pallet, phần còn lại để lại
                         </div>
                       )}
@@ -1311,18 +1311,18 @@ export default function DirectedWork() {
                         : tab === 'LOWER'
                           ? (r.drop_name ?? r.to_name ?? <span className="text-slate-300">—</span>)
                           : (r.to_name ?? r.to_code ?? <span className="text-slate-300">—</span>)}
-                      {r.kind === 'LOOSE_FEED' && <span className="ml-1 text-[9px] text-purple-600">nhặt lẻ</span>}
-                      {r.kind === 'FILL' && <span className="ml-1 text-[9px] text-sky-600">ô nhặt lẻ</span>}
+                      {r.kind === 'LOOSE_FEED' && <span className="ml-1 text-[10px] text-purple-600">nhặt lẻ</span>}
+                      {r.kind === 'FILL' && <span className="ml-1 text-[10px] text-sky-600">ô nhặt lẻ</span>}
                       {/* Hai bước, hai người: xe nâng ✓ = pallet về vị trí nhặt lẻ; thủ kho "Check nhặt lẻ" ở dòng hàng = trừ tồn */}
                       {tab === 'SCAN' && looseLinkOf(r) && (
                         <Link to={looseLinkOf(r)!} onClick={e => { e.stopPropagation(); anchorDirected() }}
-                          className="block text-[9px] text-purple-700 no-underline hover:underline">
+                          className="block text-[10px] text-purple-700 no-underline hover:underline">
                           Trừ tồn nhặt lẻ ›
                         </Link>
                       )}
                       {tab === 'SCAN' && routeLinkOf(r) && (
                         <Link to={routeLinkOf(r)!} onClick={e => { e.stopPropagation(); anchorDirected() }}
-                          className="block text-[9px] text-sky-700 no-underline hover:underline">
+                          className="block text-[10px] text-sky-700 no-underline hover:underline">
                           Tối ưu tuyến ›
                         </Link>
                       )}

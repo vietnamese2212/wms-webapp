@@ -137,12 +137,12 @@ export default function OutboundPrepare() {
   const seqBadge = (g: GDO) => {
     const s = seqOf(g)
     return s ? (
-      <span className="inline-flex shrink-0 items-center rounded bg-sky-100 px-1 py-0.5 text-[9px] font-semibold tabular-nums text-sky-700"
+      <span className="inline-flex shrink-0 items-center rounded bg-sky-100 px-1 py-0.5 text-[10px] font-semibold tabular-nums text-sky-700"
         title={`Thứ tự chuẩn bị theo booking — khung giờ ${seqTimeLabel(s)}`}>
         #{s.stt} · {seqTimeLabel(s)}
       </span>
     ) : (
-      <span className="inline-flex shrink-0 items-center rounded bg-slate-100 px-1 py-0.5 text-[9px] text-slate-400"
+      <span className="inline-flex shrink-0 items-center rounded bg-slate-100 px-1 py-0.5 text-[10px] text-slate-400"
         title="Xe chưa đặt lịch khung giờ — soạn sau các xe đã đặt">
         chưa đặt lịch
       </span>
@@ -202,7 +202,7 @@ export default function OutboundPrepare() {
                             <span className="text-[10px] font-mono font-semibold text-slate-700">{g.group_code}</span>
                             {seqBadge(g)}
                           </div>
-                          <div className="text-[9px] text-slate-500 truncate">{gdoMeta(g) || '—'}</div>
+                          <div className="text-[10px] text-slate-500 truncate">{gdoMeta(g) || '—'}</div>
                         </button>
                       ))}
                     </div>
@@ -223,7 +223,7 @@ export default function OutboundPrepare() {
                       <span className="text-[10px] font-mono font-semibold text-slate-700">{g.group_code}</span>
                       {seqBadge(g)}
                     </div>
-                    <div className="text-[9px] text-slate-500 truncate" title={gdoMeta(g)}>{gdoMeta(g) || '—'}</div>
+                    <div className="text-[10px] text-slate-500 truncate" title={gdoMeta(g)}>{gdoMeta(g) || '—'}</div>
                   </div>
                   <button onClick={() => removeGdo(g.id)} className="shrink-0 p-0.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50" title="Bỏ xe này">
                     <X className="h-3.5 w-3.5" />
@@ -265,7 +265,7 @@ export default function OutboundPrepare() {
                 {PREPARE_COLS.map((c, i) => (
                   <TableHead key={c.id}
                     style={i === 0 ? { left: 0 } : undefined}
-                    className={`text-[9px] font-medium px-2 py-1.5 whitespace-nowrap ${c.id === 'pallets' ? 'text-sky-600' : 'text-slate-500'} ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky z-20 bg-slate-50' : ''}`}>
+                    className={`text-[10px] font-medium px-2 py-1.5 whitespace-nowrap ${c.id === 'pallets' ? 'text-sky-600' : 'text-slate-500'} ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky z-20 bg-slate-50' : ''}`}>
                     {c.label}
                     {i > 0 && (
                       <span onPointerDown={e => startResize(i, e)} onClick={e => e.stopPropagation()}
@@ -293,7 +293,7 @@ export default function OutboundPrepare() {
                           </button>
                         )}
                       </div>
-                      {r.suggestions[1] && <div className="text-[9px] font-mono text-slate-400 pl-4">{r.suggestions[1].location_code}</div>}
+                      {r.suggestions[1] && <div className="text-[10px] font-mono text-slate-400 pl-4">{r.suggestions[1].location_code}</div>}
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
                       <span className="text-[10px] font-mono font-semibold text-slate-700">{r.material_code}</span>
@@ -302,12 +302,12 @@ export default function OutboundPrepare() {
                     <TableCell className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center gap-1 min-w-0">
                         <span className="text-[10px] text-slate-600 truncate" title={r.material_name ?? undefined}>{r.material_name ?? '—'}</span>
-                        {r.no_qr_tracking && <span className="text-[9px] text-purple-600 shrink-0">(thủ công)</span>}
+                        {r.no_qr_tracking && <span className="text-[10px] text-purple-600 shrink-0">(thủ công)</span>}
                       </div>
                     </TableCell>
                     <TableCell className="px-2 py-1 text-right whitespace-nowrap">
                       <span className="text-[12px] font-bold tabular-nums text-sky-700">{r.pallets_remaining || '—'}</span>
-                      {r.cartons_per_pallet > 0 && <span className="text-[9px] text-slate-400 ml-0.5">pl</span>}
+                      {r.cartons_per_pallet > 0 && <span className="text-[10px] text-slate-400 ml-0.5">pl</span>}
                     </TableCell>
                     <TableCell className="px-2 py-1 text-right whitespace-nowrap"><span className="text-[10px] font-semibold tabular-nums text-slate-700">{qtyLabel(r.cartons_remaining, r)}</span></TableCell>
                     <TableCell className="px-2 py-1 text-right whitespace-nowrap">

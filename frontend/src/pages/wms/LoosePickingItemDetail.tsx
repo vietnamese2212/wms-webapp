@@ -732,7 +732,7 @@ export default function LoosePickingItemDetail() {
         {showInventory && (
           <div className="border-b bg-slate-50 px-3 py-2 shrink-0 overflow-y-auto" style={{ maxHeight: '42vh' }}>
             {detailEntryId && <PalletDetailDialog entryId={detailEntryId} onClose={() => setDetailEntryId(null)} />}
-            <p className="text-[9px] font-medium text-slate-500 mb-1.5">
+            <p className="text-[10px] font-medium text-slate-500 mb-1.5">
               Tồn kho theo %Date · lấy thấp trước · {sortedInv.length} pallet
             </p>
             {invLoading ? (
@@ -745,9 +745,9 @@ export default function LoosePickingItemDetail() {
               <Table className="min-w-[320px]">
                 <TableHeader>
                   <TableRow className="bg-slate-100">
-                    <TableHead className="text-[9px] font-medium text-slate-500 px-2 py-1">%Date</TableHead>
-                    <TableHead className="text-[9px] font-medium text-slate-500 px-2 py-1">Vị trí</TableHead>
-                    <TableHead className="text-[9px] font-medium text-blue-500 px-2 py-1 text-right">Khả dụng</TableHead>
+                    <TableHead className="text-[10px] font-medium text-slate-500 px-2 py-1">%Date</TableHead>
+                    <TableHead className="text-[10px] font-medium text-slate-500 px-2 py-1">Vị trí</TableHead>
+                    <TableHead className="text-[10px] font-medium text-blue-500 px-2 py-1 text-right">Khả dụng</TableHead>
                     <TableHead className="w-5 px-1 py-1" />
                   </TableRow>
                 </TableHeader>
@@ -766,7 +766,7 @@ export default function LoosePickingItemDetail() {
                                 <span className={`text-xs font-bold tabular-nums ${pctDateCls(row.pct_date, pctBands)}`}>{row.pct_date}%</span>
                               ) : <span className="text-[10px] text-slate-400">Chưa có</span>}
                               {row.is_qa && (
-                                <span className="text-[9px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>
+                                <span className="text-[10px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>
                               )}
                             </div>
                           </TableCell>
@@ -775,8 +775,8 @@ export default function LoosePickingItemDetail() {
                           </TableCell>
                           <TableCell className="px-2 py-1 text-right whitespace-nowrap">
                             <span className={`text-[10px] font-semibold tabular-nums ${row.is_qa ? 'text-purple-700' : ''}`}>{qtyEntryText(row.cartons, item.material)}</span>
-                            <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(item.material)}</span>
-                            <div className="text-[9px] text-slate-400">{row.entries.length} pl</div>
+                            <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(item.material)}</span>
+                            <div className="text-[10px] text-slate-400">{row.entries.length} pl</div>
                           </TableCell>
                           <TableCell className="px-1 py-1.5 text-slate-400">
                             {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
@@ -794,7 +794,7 @@ export default function LoosePickingItemDetail() {
                             </TableCell>
                             <TableCell className="px-2 py-1 text-right whitespace-nowrap">
                               <span className="text-[10px] font-semibold tabular-nums text-blue-700">{qtyEntryText(e.available, item.material)}</span>
-                              <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(item.material)}</span>
+                              <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(item.material)}</span>
                             </TableCell>
                             <TableCell className="px-1 py-1" />
                           </TableRow>
@@ -811,7 +811,7 @@ export default function LoosePickingItemDetail() {
         {/* ── Quick-switch bar ── */}
         {vehicles.length > 0 && (
           <div className="border-b bg-white px-4 py-1.5 shrink-0 flex flex-wrap items-center gap-1">
-            <span className="text-[9px] text-slate-400 shrink-0">Đang làm:</span>
+            <span className="text-[10px] text-slate-400 shrink-0">Đang làm:</span>
             {vehicles.map(v => (
               <button
                 key={v.id}
@@ -870,12 +870,12 @@ export default function LoosePickingItemDetail() {
                 <Table className="min-w-[520px]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500">Mã pallet</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 text-right">Thùng</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">%Date</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">NSX</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">Date cũ nhất</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">Thời gian quét</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500">Mã pallet</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 text-right">Thùng</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">%Date</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">NSX</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">Date cũ nhất</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">Thời gian quét</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -912,7 +912,7 @@ export default function LoosePickingItemDetail() {
                           </TableCell>
                           <TableCell className="px-2 py-1 whitespace-nowrap tabular-nums">
                             <div className="text-[10px] leading-tight text-slate-500">{se.scanned_at ? formatTimestampDate(se.scanned_at, true) : '—'}</div>
-                            <div className="text-[9px] leading-tight text-slate-400">{se.scanned_at ? formatTimestampTime(se.scanned_at) : ''}</div>
+                            <div className="text-[10px] leading-tight text-slate-400">{se.scanned_at ? formatTimestampTime(se.scanned_at) : ''}</div>
                           </TableCell>
                         </TableRow>
                       )

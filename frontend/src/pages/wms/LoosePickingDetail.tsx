@@ -120,9 +120,9 @@ function InventoryModal({ gdoId, itemId, matCode, matName, mat, onClose }: {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-slate-50">
-                    <TableHead className="text-[9px] font-medium text-slate-500 px-3 py-1.5">%Date</TableHead>
-                    <TableHead className="text-[9px] font-medium text-slate-500 px-3 py-1.5">Vị trí</TableHead>
-                    <TableHead className="text-[9px] font-medium text-slate-500 px-3 py-1.5 text-right">Thùng</TableHead>
+                    <TableHead className="text-[10px] font-medium text-slate-500 px-3 py-1.5">%Date</TableHead>
+                    <TableHead className="text-[10px] font-medium text-slate-500 px-3 py-1.5">Vị trí</TableHead>
+                    <TableHead className="text-[10px] font-medium text-slate-500 px-3 py-1.5 text-right">Thùng</TableHead>
                     <TableHead className="w-6 px-2 py-1.5" />
                   </TableRow>
                 </TableHeader>
@@ -141,7 +141,7 @@ function InventoryModal({ gdoId, itemId, matCode, matName, mat, onClose }: {
                                 <span className={`text-xs font-bold tabular-nums ${pctDateCls(row.pct_date, pctBands)}`}>{row.pct_date}%</span>
                               ) : <span className="text-[10px] text-slate-400">Chưa có</span>}
                               {row.is_qa && (
-                                <span className="text-[9px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>
+                                <span className="text-[10px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>
                               )}
                             </div>
                           </TableCell>
@@ -150,8 +150,8 @@ function InventoryModal({ gdoId, itemId, matCode, matName, mat, onClose }: {
                           </TableCell>
                           <TableCell className="px-3 py-1.5 text-right whitespace-nowrap">
                             <span className={`text-[10px] font-semibold tabular-nums ${row.is_qa ? 'text-purple-700' : ''}`}>{qtyEntryText(row.cartons, mat)}</span>
-                            <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(mat)}</span>
-                            <div className="text-[9px] text-slate-400">{row.entries.length} pl</div>
+                            <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(mat)}</span>
+                            <div className="text-[10px] text-slate-400">{row.entries.length} pl</div>
                           </TableCell>
                           <TableCell className="px-2 py-1.5 text-slate-400">
                             {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
@@ -169,7 +169,7 @@ function InventoryModal({ gdoId, itemId, matCode, matName, mat, onClose }: {
                             </TableCell>
                             <TableCell className="px-3 py-1 text-right whitespace-nowrap">
                               <span className="text-[10px] font-semibold tabular-nums">{qtyEntryText(e.cartons_remaining ?? e.cartons_imported ?? 0, mat)}</span>
-                              <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(mat)}</span>
+                              <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(mat)}</span>
                             </TableCell>
                             <TableCell className="px-2 py-1" />
                           </TableRow>
@@ -334,7 +334,7 @@ function ItemsTable({ doRecords, gdoId, expandedItemIds, toggleExpand, warehouse
                     <div className={`text-[10px] font-mono font-semibold ${textCls} flex items-center gap-1`}>
                       {/* SỐ GHÉ trên từng dòng (user 14/09 "cả chục mã thì làm sao?") — dải trên chỉ tóm tắt, thứ tự đi đọc ở đây */}
                       {seqOfItem.has(item.id) && (
-                        <span className="inline-flex items-center justify-center h-4 min-w-4 rounded-full bg-sky-600 text-white text-[9px] font-semibold px-1 shrink-0"
+                        <span className="inline-flex items-center justify-center h-4 min-w-4 rounded-full bg-sky-600 text-white text-[10px] font-semibold px-1 shrink-0"
                           title={`Điểm ghé thứ ${seqOfItem.get(item.id)} trên đường đi nhặt lẻ`}>{seqOfItem.get(item.id)}</span>
                       )}
                       {matCode}
@@ -352,7 +352,7 @@ function ItemsTable({ doRecords, gdoId, expandedItemIds, toggleExpand, warehouse
                         // thống nhất với "Lưu thủ công" bên Xuất (?scan=1 tự mở đúng dialog theo loại hàng)
                         <button
                           onClick={e => { e.stopPropagation(); navigate(`/wms/loosepicking/${gdoId}/items/${item.id}?scan=1`) }}
-                          className="flex items-center gap-0.5 text-[9px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-0.5 transition-colors"
+                          className="flex items-center gap-0.5 text-[10px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded px-1.5 py-0.5 transition-colors"
                         >
                           {item.material?.no_qr_tracking === true
                             ? <><PenSquare className="h-2.5 w-2.5" /> Lưu SL</>
@@ -371,7 +371,7 @@ function ItemsTable({ doRecords, gdoId, expandedItemIds, toggleExpand, warehouse
                     {/* Mobile: tên 1 DÒNG (cắt …) — bấm dòng mở chi tiết. Desktop: xuống dòng bình thường. */}
                     <div className={`text-[10px] font-medium leading-tight truncate sm:whitespace-normal ${textCls}`}>{matName}</div>
                     {looseScanEntries.length > 0 && (
-                      <div className="hidden sm:block text-[9px] text-slate-400 mt-0.5">{looseScanEntries.length} pallet đã quét</div>
+                      <div className="hidden sm:block text-[10px] text-slate-400 mt-0.5">{looseScanEntries.length} pallet đã quét</div>
                     )}
                   </TableCell>
                   {/* BASE UNIT: Tổng thùng (kế hoạch) — mã KG giữ số base */}
@@ -431,7 +431,7 @@ function ItemsTable({ doRecords, gdoId, expandedItemIds, toggleExpand, warehouse
                         {c.pct
                           ? <span className="text-[10px] font-semibold tabular-nums text-sky-700">{c.pct}</span>
                           : c.days ? <span className="text-[10px] text-slate-300">—</span>
-                          : <span className={`text-[9px] font-semibold rounded px-1 py-0.5 ${b.cls}`}>{b.text}</span>}
+                          : <span className={`text-[10px] font-semibold rounded px-1 py-0.5 ${b.cls}`}>{b.text}</span>}
                       </TableCell>
                       <TableCell className="px-2 py-1 align-top whitespace-nowrap text-right">
                         {c.days
@@ -443,21 +443,21 @@ function ItemsTable({ doRecords, gdoId, expandedItemIds, toggleExpand, warehouse
                   {hasBatchRequired && (
                     <TableCell className="px-2 py-1 align-top whitespace-nowrap">
                       {item.batch_required
-                        ? <span className="text-[9px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-1 py-0.5">{item.batch_required}</span>
+                        ? <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-1 py-0.5">{item.batch_required}</span>
                         : <span className="text-[10px] text-slate-300">—</span>}
                     </TableCell>
                   )}
                   {hasDateRequired && (
                     <TableCell className="px-2 py-1 align-top whitespace-nowrap">
                       {item.date_required != null && item.date_required > 0
-                        ? <span className="text-[9px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-1 py-0.5">≥ {item.date_required}%</span>
+                        ? <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-1 py-0.5">≥ {item.date_required}%</span>
                         : <span className="text-[10px] text-slate-300">—</span>}
                     </TableCell>
                   )}
                   {hasHeaderText && (
                     <TableCell className="px-2 py-1 align-top whitespace-normal">
                       {item.header_text
-                        ? <p className="text-[9px] font-medium text-red-600 leading-snug break-words">{item.header_text}</p>
+                        ? <p className="text-[10px] font-medium text-red-600 leading-snug break-words">{item.header_text}</p>
                         : <span className="text-[10px] text-slate-300">—</span>}
                     </TableCell>
                   )}
@@ -489,11 +489,11 @@ function ItemsTable({ doRecords, gdoId, expandedItemIds, toggleExpand, warehouse
                         <table className="w-full border-collapse whitespace-nowrap">
                           <thead>
                             <tr>
-                              <th className="text-left text-[9px] text-slate-400 font-medium pb-0.5 pr-3">Mã pallet</th>
-                              <th className="text-right text-[9px] text-slate-400 font-medium pb-0.5 pr-3">Thùng</th>
-                              <th className="text-left text-[9px] text-slate-400 font-medium pb-0.5 pr-3">%Date</th>
-                              <th className="text-left text-[9px] text-slate-400 font-medium pb-0.5 pr-3">Date</th>
-                              <th className="text-left text-[9px] text-slate-400 font-medium pb-0.5">Date cũ nhất</th>
+                              <th className="text-left text-[10px] text-slate-400 font-medium pb-0.5 pr-3">Mã pallet</th>
+                              <th className="text-right text-[10px] text-slate-400 font-medium pb-0.5 pr-3">Thùng</th>
+                              <th className="text-left text-[10px] text-slate-400 font-medium pb-0.5 pr-3">%Date</th>
+                              <th className="text-left text-[10px] text-slate-400 font-medium pb-0.5 pr-3">Date</th>
+                              <th className="text-left text-[10px] text-slate-400 font-medium pb-0.5">Date cũ nhất</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -805,7 +805,7 @@ export default function LoosePickingDetail() {
       {/* ── Quick-switch bar ── */}
       {vehicles.length > 0 && (
         <div className="border-b bg-white px-3 py-1.5 shrink-0 flex flex-wrap items-center gap-1">
-          <span className="text-[9px] text-slate-400 shrink-0">Đang làm:</span>
+          <span className="text-[10px] text-slate-400 shrink-0">Đang làm:</span>
           {vehicles.map(v => (
             <button
               key={v.id}

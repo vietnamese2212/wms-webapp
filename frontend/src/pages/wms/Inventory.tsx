@@ -4,6 +4,8 @@ import { sanitizeRows } from '@/utils/excelSafe'
 import type { AxiosError } from 'axios'
 import { Package, X, SlidersHorizontal, ChevronRight, Check, Rows3, AlignJustify, Scissors, Layers, Sigma, Download, Upload, BadgeCheck, Factory, MapPin, Tag, CalendarDays, History } from 'lucide-react'
 import { UploadExcelDialog } from '@/components/shared/UploadExcelDialog'
+import { FormSheet } from '@/components/shared/FormSheet'
+import { DetailSheet } from '@/components/shared/DetailSheet'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { useNavigate } from 'react-router-dom'
 import { Input } from '@/components/ui/input'
@@ -168,18 +170,24 @@ function QAPanel({ ids, qaStatuses, onClose }: {
     )
   }
 
+  const close = () => { setQaId(''); setError(''); onClose() }
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
-      <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
-        <p className="text-xs font-semibold text-slate-700">Cập nhật QA Status</p>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-slate-500">{ids.length} pallet</span>
-          <button onClick={() => { setQaId(''); setError(''); onClose() }} className="text-slate-400 hover:text-slate-700">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-      <div className="p-3 space-y-3 text-xs flex-1">
+    <FormSheet
+      open
+      onClose={close}
+      size="sm"
+      title="Cập nhật QA Status"
+      description={`${ids.length} pallet`}
+      footer={
+        <>
+          <Button variant="outline" className="h-11 sm:h-9" onClick={close}>Hủy</Button>
+          <Button className="h-11 sm:h-9" disabled={!qaId || isPending} onClick={handleSubmit}>
+            {isPending ? '…' : 'Cập nhật'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3 text-xs">
         {error && (
           <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>
         )}
@@ -188,7 +196,7 @@ function QAPanel({ ids, qaStatuses, onClose }: {
           <div className="border rounded-md overflow-hidden">
             {qaOptions.map(opt => (
               <label key={opt.id}
-                className={`flex items-center gap-2.5 px-3 py-2 cursor-pointer border-b last:border-b-0 transition-colors ${
+                className={`flex items-center gap-2.5 px-3 py-2.5 cursor-pointer border-b last:border-b-0 transition-colors ${
                   qaId === opt.id ? 'bg-blue-50' : 'hover:bg-slate-50'
                 }`}
                 onClick={() => setQaId(prev => prev === opt.id ? '' : opt.id)}
@@ -205,14 +213,8 @@ function QAPanel({ ids, qaStatuses, onClose }: {
             ))}
           </div>
         </div>
-        <div className="flex gap-2 pt-1">
-          <Button variant="outline" className="flex-1" onClick={() => { setQaId(''); setError(''); onClose() }}>Huỷ</Button>
-          <Button className="flex-1" disabled={!qaId || isPending} onClick={handleSubmit}>
-            {isPending ? '…' : 'Cập nhật'}
-          </Button>
-        </div>
       </div>
-    </div>
+    </FormSheet>
   )
 }
 
@@ -260,31 +262,36 @@ function NccPanel({ ids, material, onClose }: {
     { id: '__none__', label: '— Bỏ NCC (HSD mặc định) —', muted: true },
   ]
 
+  const close = () => { setSelKey(''); setError(''); onClose() }
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
-      <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
-        <p className="text-xs font-semibold text-slate-700">Sửa NCC hàng loạt</p>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-slate-500">{ids.length} pallet</span>
-          <button onClick={() => { setSelKey(''); setError(''); onClose() }} className="text-slate-400 hover:text-slate-700">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-      <div className="p-3 space-y-3 text-xs flex-1">
+    <FormSheet
+      open
+      onClose={close}
+      size="sm"
+      title="Sửa NCC hàng loạt"
+      description={`${ids.length} pallet · Chọn NCC để áp HSD ngoại lệ của lô đó`}
+      footer={
+        <>
+          <Button variant="outline" className="h-11 sm:h-9" onClick={close}>Hủy</Button>
+          <Button className="h-11 sm:h-9" disabled={!selKey || isPending} onClick={handleSubmit}>
+            {isPending ? '…' : 'Cập nhật'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3 text-xs">
         {error && (
           <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>
         )}
-        <p className="text-[10px] text-slate-400">Chọn NCC = đặt luôn shelflife của lô đó → %Date tính lại. Ưu tiên NCC đã khai cho mã hàng; "Mở rộng" để xem tất cả.</p>
         <div className="space-y-1.5">
           <Label className="text-xs">Nhà cung cấp (NCC)</Label>
           {allNcc.length === 0 ? (
-            <p className="text-[11px] text-amber-600">Chưa có NCC — tạo ở Cài đặt TMS.</p>
+            <p className="text-xs text-amber-600">Chưa có NCC — tạo ở Cài đặt TMS.</p>
           ) : (
             <div className="border rounded-md overflow-hidden">
               {options.map(opt => (
                 <label key={opt.id}
-                  className={`flex items-center gap-2.5 px-3 py-2 cursor-pointer border-b last:border-b-0 transition-colors ${
+                  className={`flex items-center gap-2.5 px-3 py-2.5 cursor-pointer border-b last:border-b-0 transition-colors ${
                     selKey === opt.id ? 'bg-blue-50' : 'hover:bg-slate-50'
                   }`}
                   onClick={() => setSelKey(prev => prev === opt.id ? '' : opt.id)}
@@ -300,19 +307,13 @@ function NccPanel({ ids, material, onClose }: {
             </div>
           )}
           {allNcc.length > 0 && (
-            <button type="button" onClick={() => setExpanded(x => !x)} className="text-[10px] text-sky-600 hover:underline">
+            <button type="button" onClick={() => setExpanded(x => !x)} className="text-xs text-blue-600 hover:underline">
               {expanded ? 'Thu gọn' : 'Mở rộng: tất cả NCC'}
             </button>
           )}
         </div>
-        <div className="flex gap-2 pt-1">
-          <Button variant="outline" className="flex-1" onClick={() => { setSelKey(''); setError(''); onClose() }}>Huỷ</Button>
-          <Button className="flex-1" disabled={!selKey || isPending} onClick={handleSubmit}>
-            {isPending ? '…' : 'Cập nhật'}
-          </Button>
-        </div>
       </div>
-    </div>
+    </FormSheet>
   )
 }
 
@@ -366,21 +367,25 @@ function LocationPanel({ ids, warehouseId, warehouseName, multiWarehouse, catego
     )
   }
 
-  // BỐ CỤC (user 17/11: "mục này bị che đi nhiều … nhìn khó chịu quá"): trước đây pane cuộn CẢ khung và danh sách có thanh cuộn
-  // riêng (hai thanh cuộn chồng nhau), nút Huỷ / Chuyển nằm dưới danh sách 300 ô nên bị đẩy khỏi màn. Nay: đầu + chân cố định,
-  // CHỈ danh sách vị trí cuộn; pane rộng 320 px để nhãn ★ "đang để dở cùng mã" đọc trọn một dòng.
+  const close = () => { reset(); onClose() }
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-80 lg:shrink-0 lg:min-h-0" data-testid="move-panel">
-      <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
-        <p className="text-xs font-semibold text-slate-700">Chuyển vị trí</p>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-slate-500">{ids.length} pallet</span>
-          <button onClick={() => { reset(); onClose() }} className="text-slate-400 hover:text-slate-700">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-      <div className="p-3 space-y-3 text-xs flex-1 min-h-0 overflow-y-auto flex flex-col">
+    <FormSheet
+      open
+      onClose={close}
+      size="sm"
+      title="Chuyển vị trí"
+      description={`${ids.length} pallet${warehouseName ? ` · ${warehouseName}` : ''}`}
+      data-testid="move-panel"
+      footer={
+        <>
+          <Button variant="outline" className="h-11 sm:h-9" onClick={close}>Hủy</Button>
+          <Button className="h-11 sm:h-9" disabled={!locId || isPending} onClick={() => handleSubmit()}>
+            {isPending ? '…' : 'Chuyển'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3 text-xs flex flex-col min-h-full">
         {error && (
           <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>
         )}
@@ -399,20 +404,19 @@ function LocationPanel({ ids, warehouseId, warehouseName, multiWarehouse, catego
           {!!warehouseId && <>
           <div className="flex items-center gap-1.5">
             <Input placeholder="Tìm vị trí…" value={search} autoFocus
-              onChange={e => setSearch(e.target.value)} className="h-8 text-sm" />
+              onChange={e => setSearch(e.target.value)} className="h-11 sm:h-9 text-sm" />
             {/* Quét tem ô đích. Pane này chọn NHIỀU pallet (có thể nhiều mã) nên không truyền
                 materialId — BE vẫn chấm luật của Ô nhờ putaway=1 trong cửa tra. */}
             <LocationScanButton
               warehouseId={warehouseId}
               disabled={isPending}
               onPicked={loc => { setLocId(loc.id); setPutawayBlock(null); setError('') }}
-              className="h-8 w-8 sm:h-8 sm:w-8"
             />
           </div>
           {filtered.length >= 50 && (
-            <p className="text-[10px] text-slate-400">Đang hiện 50 vị trí đầu — gõ để tìm tiếp</p>
+            <p className="text-[11px] text-slate-400">Đang hiện 50 vị trí đầu — gõ để tìm tiếp</p>
           )}
-          <div className="border rounded flex-1 min-h-[9rem] overflow-y-auto" data-testid="move-loc-list">
+          <div className="border rounded flex-1 min-h-[12rem] max-h-[55vh] overflow-y-auto" data-testid="move-loc-list">
             {filtered.length === 0 ? (
               <div className="px-3 py-2 text-xs text-slate-400 text-center">{search ? 'Không tìm thấy' : `Kho ${warehouseName ?? 'này'} chưa có vị trí nào`}</div>
             ) : (
@@ -475,13 +479,7 @@ function LocationPanel({ ids, warehouseId, warehouseName, multiWarehouse, catego
           </div>
         )}
       </div>
-      <div className="shrink-0 border-t bg-white px-3 py-2 flex gap-2">
-        <Button variant="outline" className="flex-1" onClick={() => { reset(); onClose() }}>Huỷ</Button>
-        <Button className="flex-1" disabled={!locId || isPending} onClick={() => handleSubmit()}>
-          {isPending ? '…' : 'Chuyển'}
-        </Button>
-      </div>
-    </div>
+    </FormSheet>
   )
 }
 
@@ -515,56 +513,63 @@ function MaterialPanel({ ids, category, onClose }: {
     )
   }
 
+  const close = () => { reset(); onClose() }
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
-      <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
-        <p className="text-xs font-semibold text-slate-700">Chuyển mã hàng</p>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-slate-500">{ids.length} pallet</span>
-          <button onClick={() => { reset(); onClose() }} className="text-slate-400 hover:text-slate-700">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-      <div className="p-3 space-y-3 text-xs flex-1">
+    <FormSheet
+      open
+      onClose={close}
+      size="sm"
+      title="Chuyển mã hàng"
+      description={`${ids.length} pallet`}
+      footer={
+        confirming ? (
+          <>
+            <Button variant="outline" className="h-11 sm:h-9" onClick={() => setConfirming(false)}>Quay lại</Button>
+            <Button className="h-11 sm:h-9 bg-amber-600 hover:bg-amber-700" disabled={isPending} onClick={handleSubmit}>
+              {isPending ? '…' : 'Xác nhận chuyển'}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="outline" className="h-11 sm:h-9" onClick={close}>Hủy</Button>
+            <Button className="h-11 sm:h-9" disabled={!matId} onClick={() => setConfirming(true)}>
+              Chuyển
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-3 text-xs">
         {error && (
           <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>
         )}
 
         {confirming ? (
           /* ── Confirm step ── */
-          <div className="space-y-3">
-            <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-2">
-              <p className="text-xs font-semibold text-amber-800">Xác nhận chuyển mã?</p>
-              <div className="text-[10px] text-amber-700 space-y-0.5">
-                <p><span className="text-slate-500">Số pallet:</span> <strong>{ids.length}</strong></p>
-                <p><span className="text-slate-500">Mã mới:</span> <strong className="font-mono">{selectedMat?.material_code}</strong></p>
-                {selectedMat?.short_name && (
-                  <p><span className="text-slate-500">Tên:</span> {selectedMat.short_name}</p>
-                )}
-              </div>
-              <p className="text-[10px] text-amber-600">Thao tác này sẽ đổi mã hàng của tất cả pallet đã chọn.</p>
+          <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-2">
+            <p className="text-xs font-semibold text-amber-800">Xác nhận chuyển mã?</p>
+            <div className="text-xs text-amber-700 space-y-0.5">
+              <p><span className="text-slate-500">Số pallet:</span> <strong>{ids.length}</strong></p>
+              <p><span className="text-slate-500">Mã mới:</span> <strong className="font-mono">{selectedMat?.material_code}</strong></p>
+              {selectedMat?.short_name && (
+                <p><span className="text-slate-500">Tên:</span> {selectedMat.short_name}</p>
+              )}
             </div>
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => setConfirming(false)}>Quay lại</Button>
-              <Button className="flex-1 bg-amber-600 hover:bg-amber-700" disabled={isPending} onClick={handleSubmit}>
-                {isPending ? '…' : 'Xác nhận chuyển'}
-              </Button>
-            </div>
+            <p className="text-xs text-amber-600">Thao tác này sẽ đổi mã hàng của tất cả pallet đã chọn.</p>
           </div>
         ) : (
           /* ── Select step ── */
           <div className="space-y-1.5">
             <Label className="text-xs">Hàng hóa mới</Label>
             {category && (
-              <p className="text-[10px] text-blue-600 bg-blue-50 border border-blue-100 rounded px-2 py-1">
+              <p className="text-xs text-blue-600 bg-blue-50 border border-blue-100 rounded px-2.5 py-1.5">
                 Chỉ hiện mã cùng loại: <strong>{category}</strong>
               </p>
             )}
             <Input placeholder="Tìm mã hoặc tên hàng…" value={search} autoFocus
-              onChange={e => { setSearch(e.target.value); setMatId('') }} className="h-8 text-sm" />
+              onChange={e => { setSearch(e.target.value); setMatId('') }} className="h-11 sm:h-9 text-sm" />
             {(search || category) && (
-              <div className="border rounded max-h-[calc(100vh-320px)] overflow-y-auto">
+              <div className="border rounded max-h-[55vh] overflow-y-auto">
                 {(materials as any[]).length === 0 ? (
                   <div className="px-3 py-2 text-xs text-slate-400 text-center">Không tìm thấy</div>
                 ) : (
@@ -572,7 +577,7 @@ function MaterialPanel({ ids, category, onClose }: {
                     const isSelected = matId === m.id
                     return (
                       <label key={m.id}
-                        className={`flex items-center gap-2.5 px-3 py-2 cursor-pointer border-b last:border-b-0 transition-colors ${
+                        className={`flex items-center gap-2.5 px-3 py-2.5 cursor-pointer border-b last:border-b-0 transition-colors ${
                           isSelected ? 'bg-blue-50' : 'hover:bg-slate-50'
                         }`}
                         onClick={() => setMatId(prev => prev === m.id ? '' : m.id)}
@@ -582,7 +587,7 @@ function MaterialPanel({ ids, category, onClose }: {
                         }`}>
                           {isSelected && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />}
                         </div>
-                        <span className="text-[10px] font-mono text-slate-500 shrink-0">{m.material_code}</span>
+                        <span className="text-[11px] font-mono text-slate-500 shrink-0">{m.material_code}</span>
                         <span className="text-xs text-slate-700 truncate">{m.short_name ?? m.material_description}</span>
                       </label>
                     )
@@ -591,21 +596,15 @@ function MaterialPanel({ ids, category, onClose }: {
               </div>
             )}
             {selectedMat && (
-              <p className="text-[10px] text-blue-600">
+              <p className="text-xs text-blue-600">
                 Đã chọn: <strong className="font-mono">{selectedMat.material_code}</strong> – {selectedMat.short_name ?? ''}
                 <button className="ml-2 text-slate-400 hover:text-red-500" onClick={reset}>✕ bỏ chọn</button>
               </p>
             )}
-            <div className="flex gap-2 pt-1">
-              <Button variant="outline" className="flex-1" onClick={() => { reset(); onClose() }}>Huỷ</Button>
-              <Button className="flex-1" disabled={!matId} onClick={() => setConfirming(true)}>
-                Chuyển
-              </Button>
-            </div>
           </div>
         )}
       </div>
-    </div>
+    </FormSheet>
   )
 }
 
@@ -629,52 +628,51 @@ function ProductionDatePanel({ ids, onClose }: { ids: string[]; onClose: () => v
     )
   }
 
+  const close = () => { reset(); onClose() }
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
-      <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
-        <p className="text-xs font-semibold text-slate-700">Sửa ngày sản xuất</p>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-slate-500">{ids.length} pallet</span>
-          <button onClick={() => { reset(); onClose() }} className="text-slate-400 hover:text-slate-700">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-      <div className="p-3 space-y-3 text-xs flex-1">
+    <FormSheet
+      open
+      onClose={close}
+      size="sm"
+      title="Sửa ngày sản xuất"
+      description={`${ids.length} pallet`}
+      footer={
+        confirming ? (
+          <>
+            <Button variant="outline" className="h-11 sm:h-9" onClick={() => setConfirming(false)}>Quay lại</Button>
+            <Button className="h-11 sm:h-9 bg-amber-600 hover:bg-amber-700" disabled={isPending} onClick={handleSubmit}>
+              {isPending ? '…' : 'Xác nhận đổi'}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="outline" className="h-11 sm:h-9" onClick={close}>Hủy</Button>
+            <Button className="h-11 sm:h-9" disabled={!date} onClick={() => setConfirming(true)}>Tiếp theo</Button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-3 text-xs">
         {error && (
           <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>
         )}
         {confirming ? (
-          <div className="space-y-3">
-            <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-2">
-              <p className="text-xs font-semibold text-amber-800">Xác nhận đổi ngày SX?</p>
-              <div className="text-[10px] text-amber-700 space-y-0.5">
-                <p><span className="text-slate-500">Số pallet:</span> <strong>{ids.length}</strong></p>
-                <p><span className="text-slate-500">Ngày mới:</span> <strong className="font-mono">{date}</strong></p>
-              </div>
-              <p className="text-[10px] text-amber-600">Thao tác này sẽ đổi ngày SX của tất cả pallet đã chọn.</p>
+          <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-2">
+            <p className="text-xs font-semibold text-amber-800">Xác nhận đổi ngày SX?</p>
+            <div className="text-xs text-amber-700 space-y-0.5">
+              <p><span className="text-slate-500">Số pallet:</span> <strong>{ids.length}</strong></p>
+              <p><span className="text-slate-500">Ngày mới:</span> <strong className="font-mono">{date}</strong></p>
             </div>
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => setConfirming(false)}>Quay lại</Button>
-              <Button className="flex-1 bg-amber-600 hover:bg-amber-700" disabled={isPending} onClick={handleSubmit}>
-                {isPending ? '…' : 'Xác nhận đổi'}
-              </Button>
-            </div>
+            <p className="text-xs text-amber-600">Thao tác này sẽ đổi ngày SX của tất cả pallet đã chọn.</p>
           </div>
         ) : (
-          <div className="space-y-3">
-            <div>
-              <Label className="text-xs">Ngày sản xuất mới</Label>
-              <Input type="date" value={date} onChange={e => setDate(e.target.value)} className="h-8 text-sm mt-1" autoFocus />
-            </div>
-            <div className="flex gap-2 pt-1">
-              <Button variant="outline" className="flex-1" onClick={() => { reset(); onClose() }}>Huỷ</Button>
-              <Button className="flex-1" disabled={!date} onClick={() => setConfirming(true)}>Tiếp theo</Button>
-            </div>
+          <div>
+            <Label className="text-xs">Ngày sản xuất mới</Label>
+            <Input type="date" value={date} onChange={e => setDate(e.target.value)} className="h-11 sm:h-9 text-sm mt-1" autoFocus />
           </div>
         )}
       </div>
-    </div>
+    </FormSheet>
   )
 }
 
@@ -856,7 +854,7 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
       // max-w-full (23/10, đo 360 / 390): dòng "N thùng · M cái…" rộng 190 px trong ô ~180 px ⇒ CẢ TRANG trượt ngang 3–18 px; nay cắt "…" trong ô
       <span className="inline-block max-w-full">
         {v.toLocaleString('vi-VN')}
-        <span className="block text-[9px] font-normal leading-tight text-sky-200/90 truncate max-w-[190px]">
+        <span className="block text-[10px] font-normal leading-tight text-sky-200/90 truncate max-w-[190px]">
           {unitBreakdown.join(' · ')}
         </span>
       </span>
@@ -1233,7 +1231,7 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
                     <TableRow className="bg-slate-50">
                       {SUMMARY_COLS.map((c, i) => (
                         <TableHead key={c.id}
-                          className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap sticky top-0 bg-slate-50 ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'left-0 z-30' : 'z-20'}`}>
+                          className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap sticky top-0 bg-slate-50 ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'left-0 z-30' : 'z-20'}`}>
                           {c.label}
                           {i > 0 && (
                             <span onPointerDown={e => sStartResize(i, e)} onClick={e => e.stopPropagation()}
@@ -1266,7 +1264,7 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
                     <TableRow className="bg-slate-50">
                       {invCols.map((c, i) => (
                         <TableHead key={c.id}
-                          className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap sticky top-0 bg-slate-50 ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'left-0 z-30' : 'z-20'}`}>
+                          className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap sticky top-0 bg-slate-50 ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'left-0 z-30' : 'z-20'}`}>
                           {c.id === 'check'
                             ? <input type="checkbox" className="h-3.5 w-3.5 cursor-pointer" checked={checkedIds.size === displayEntries.length && displayEntries.length > 0} onChange={toggleAll} />
                             : c.label}
@@ -1327,13 +1325,11 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
       </ListFooter>
      </div>
 
-      {/* ── Floating action bar (when items checked) ── */}
-      {/* Điện thoại: khung thao tác (Chuyển vị trí, QA, NCC…) mở TOÀN MÀN ⇒ ẩn thanh nổi, nếu không nó đè lên danh sách và nút của
-          khung (17/11, lớp C119). Máy tính: khung nằm cạnh bảng, thanh nổi vẫn hiện. */}
-      {checkedCount > 0 && (
-        <div className={`fixed bottom-16 lg:bottom-6 left-1/2 -translate-x-1/2 z-50
+      {/* ── Floating action bar (when items checked, ẩn khi mở FormSheet để không đè footer sheet) ── */}
+      {checkedCount > 0 && !actionModal && (
+        <div className="fixed bottom-16 lg:bottom-6 left-1/2 -translate-x-1/2 z-50
           bg-slate-800 text-white rounded-full shadow-2xl px-4 py-2
-          ${actionModal ? 'hidden lg:flex' : 'flex'} items-center gap-3 text-sm whitespace-nowrap`} data-testid="inv-floating-bar">
+          flex items-center gap-3 text-sm whitespace-nowrap" data-testid="inv-floating-bar">
           <span className="text-slate-300 text-xs font-medium">{checkedCount} pallet</span>
           <div className="w-px h-4 bg-slate-600" />
           {/* Cụm action bulk — ActionCluster chuẩn; className w-auto để pill nổi ôm sát nội dung
@@ -1684,19 +1680,19 @@ function DetailPanel({ entry: e, onClose, warehouseMap, onQuickAction, onSplit }
   const seq     = e.pallet_sequence_no != null ? String(e.pallet_sequence_no) : tem.seq
 
   return (
-    <div className="fixed inset-0 z-50 w-full border-l bg-white overflow-y-auto flex flex-col lg:static lg:inset-auto lg:z-auto lg:w-72 lg:shrink-0 animate-in fade-in duration-150 ease-out">
-      {/* Header */}
-      <div className="flex items-start justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
-        {/* Mã pallet V2 dài (có đệm space) → hiện ĐẦY ĐỦ + GIỮ nguyên space (pre-wrap), tự xuống dòng thay vì cắt */}
-        <p className="text-xs font-semibold text-slate-700 font-mono whitespace-pre-wrap [overflow-wrap:anywhere] min-w-0">{e.pallet_code}</p>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-700 ml-2 shrink-0">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="p-3 space-y-3 text-xs flex-1">
-        {/* Status badge */}
-        <InventoryStatusBadge status={e.status} />
+    <DetailSheet
+      open
+      onClose={onClose}
+      size="sm"
+      title={
+        <span className="font-mono text-xs sm:text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {e.pallet_code}
+        </span>
+      }
+      bodyClassName="p-4 space-y-3 text-xs"
+    >
+      {/* Status badge */}
+      <InventoryStatusBadge status={e.status} />
 
         {/* Core info */}
         <Section title="Thông tin hàng">
@@ -1794,7 +1790,7 @@ function DetailPanel({ entry: e, onClose, warehouseMap, onQuickAction, onSplit }
           if (!actionItems.length) return null
           return (
             <div className="border-t pt-3">
-              <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Thao tác</p>
+              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Thao tác</p>
               <ActionCluster className="justify-start" items={actionItems} />
             </div>
           )
@@ -1896,9 +1892,8 @@ function DetailPanel({ entry: e, onClose, warehouseMap, onQuickAction, onSplit }
             </div>
           )}
         </div>
-      </div>
       {ledger && <PalletLedgerDialog palletCode={ledger} onClose={() => setLedger(null)} />}
-    </div>
+    </DetailSheet>
   )
 }
 
@@ -1907,7 +1902,7 @@ function DetailPanel({ entry: e, onClose, warehouseMap, onQuickAction, onSplit }
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide mb-1">{title}</p>
+      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mb-1">{title}</p>
       <div className="space-y-0.5">{children}</div>
     </div>
   )

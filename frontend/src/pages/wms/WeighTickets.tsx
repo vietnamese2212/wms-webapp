@@ -158,7 +158,7 @@ export default function WeighTickets() {
                 {/* KHÔNG đặt `relative` lên TableHead — đè mất `sticky top-0` của base → header hết freeze */}
                 {COLS.map((c, i) => (
                   // Cột gắn/gỡ chuyến ghim mép PHẢI: bảng 17 cột ~1.500 px, nút đứng ngoài màn ở 1280 (rà 21/09)
-                  <TableHead key={c.id} className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'action' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
+                  <TableHead key={c.id} className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'action' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
                     {c.label}
                     <span onPointerDown={e => startResize(i, e)} onClick={e => e.stopPropagation()}
                       className="absolute top-0 right-0 z-30 h-full w-1.5 cursor-col-resize touch-none hover:bg-sky-400/70" />
@@ -202,8 +202,8 @@ export default function WeighTickets() {
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">{r.goods_name ?? <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
                       {r.is_complete
-                        ? <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 font-semibold">Hoàn tất</span>
-                        : <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">Chờ cân lần 2</span>}
+                        ? <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 font-semibold">Hoàn tất</span>
+                        : <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">Chờ cân lần 2</span>}
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">
                       {r.gdo_id ? (

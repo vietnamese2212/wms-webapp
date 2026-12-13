@@ -234,7 +234,7 @@ function MatPicker({ value, label, category, onPick }: {
               {/* Panel hẹp (288px) — tên dài xuống dòng hiển thị ĐỦ, không truncate */}
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs font-semibold">{m.material_code}</span>
-                {m.category && <span className="ml-auto shrink-0 text-[9px] text-slate-400">{m.category}</span>}
+                {m.category && <span className="ml-auto shrink-0 text-[10px] text-slate-400">{m.category}</span>}
               </div>
               <p className="text-[11px] leading-snug text-slate-500 break-words">{m.short_name ?? m.material_description}</p>
             </button>
@@ -1228,7 +1228,7 @@ export default function PalletLabels() {
                       <button key={e.id} type="button" onClick={() => { addByEntry(e); setPalletQ('') }}
                         className={`flex w-full items-center gap-2 px-2 py-1.5 text-left ${picked[e.pallet_code] ? 'bg-blue-50' : 'hover:bg-slate-50'}`}>
                         <span className="font-mono text-[10px] font-semibold truncate flex-1">{e.pallet_code}</span>
-                        <span className="text-[9px] text-slate-400 shrink-0">{e.material?.material_code}</span>
+                        <span className="text-[10px] text-slate-400 shrink-0">{e.material?.material_code}</span>
                       </button>
                     ))}
                   </div>
@@ -1262,7 +1262,7 @@ export default function PalletLabels() {
                   return (
                   <div key={l.key} className="flex items-center gap-2 rounded border border-slate-200 px-2 py-1">
                     <span className="font-mono text-[10px] font-semibold truncate flex-1">{l.qr}</span>
-                    {n > 0 && <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] text-amber-700" title={`Đã in ${n} lần`}><AlertTriangle className="h-2.5 w-2.5" />đã in {n}</span>}
+                    {n > 0 && <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700" title={`Đã in ${n} lần`}><AlertTriangle className="h-2.5 w-2.5" />đã in {n}</span>}
                     <button onClick={() => onPickCodes(Object.keys(picked).filter(c => c !== l.key))} className="text-slate-400 hover:text-red-500 shrink-0"><X className="h-3 w-3" /></button>
                   </div>
                   )
@@ -1306,7 +1306,7 @@ export default function PalletLabels() {
             <table className="text-[10px] border-collapse table-fixed [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100 [&_td]:overflow-hidden [&_th]:overflow-hidden" style={{ width: auCols.totalWidth, minWidth: '100%' }}>
               <colgroup>{auCols.widths.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
               <thead>
-                <tr className="text-left text-[9px] font-medium text-slate-500">
+                <tr className="text-left text-[10px] font-medium text-slate-500">
                   {['Mã pallet (QR)', 'Mã hàng', 'Loại', 'NMSX', 'Chu kỳ', 'Máy / NCC', 'Ngày nhập', 'Người nhập', 'Số lần in', 'Lần in gần nhất'].map((h, i) => (
                     <th key={i} className={`sticky top-0 bg-slate-50 px-2 py-1.5 whitespace-nowrap ${i === 0 ? 'left-0 z-20' : 'z-10'} ${i === 8 ? 'text-right' : ''}`}>
                       {h}
@@ -1358,7 +1358,7 @@ export default function PalletLabels() {
                             <div className="px-3 py-1.5 bg-slate-100 border-y border-slate-200 flex items-center gap-1.5">
                               <span className="h-3.5 w-1 rounded-full bg-sky-500" />
                               <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">Lịch sử in — ai in, lúc nào</h3>
-                              {g.count > 1 && <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] text-amber-700"><AlertTriangle className="h-2.5 w-2.5" />Đã in lại {g.count - 1} lần</span>}
+                              {g.count > 1 && <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700"><AlertTriangle className="h-2.5 w-2.5" />Đã in lại {g.count - 1} lần</span>}
                             </div>
                             <div className="px-3 py-2">
                               {g.count === 0 ? (
@@ -1416,7 +1416,7 @@ export default function PalletLabels() {
                 {histCols.widths.map((w, i) => <col key={i} style={{ width: w }} />)}
               </colgroup>
               <thead>
-                <tr className="text-left text-[9px] font-medium text-slate-500">
+                <tr className="text-left text-[10px] font-medium text-slate-500">
                   {canReprint && <th className="sticky top-0 left-0 z-20 bg-slate-50 px-2 py-1.5" />}
                   {['Thời gian in', 'Chế độ', 'Số tem', 'Mã hàng', 'Tên hàng', 'Chu kỳ', 'Máy / NCC', 'Người in'].map((h, i) => (
                     <th key={i} className={`sticky top-0 bg-slate-50 px-2 py-1.5 whitespace-nowrap ${i === 0 ? (canReprint ? 'z-20 left-[36px]' : 'z-20 left-0') : 'z-10'} ${i === 2 ? 'text-right' : ''}`}>
@@ -1447,7 +1447,7 @@ export default function PalletLabels() {
                         </td>
                       )}
                       <td className={`px-2 py-1 tabular-nums whitespace-nowrap sticky z-10 ${pinBg} ${canReprint ? 'left-[36px]' : 'left-0'}`}>{formatTimestampDate(b.at, true)} {formatTimestampTime(b.at)}</td>
-                      <td className="px-2 py-1 whitespace-nowrap"><span className={`px-1.5 py-0.5 rounded-full text-[9px] ${b.mode === 'REPRINT' ? 'bg-amber-100 text-amber-700' : 'bg-slate-200 text-slate-600'}`}>{b.mode === 'REPRINT' ? 'In lại' : 'Sinh mới'}</span></td>
+                      <td className="px-2 py-1 whitespace-nowrap"><span className={`px-1.5 py-0.5 rounded-full text-[10px] ${b.mode === 'REPRINT' ? 'bg-amber-100 text-amber-700' : 'bg-slate-200 text-slate-600'}`}>{b.mode === 'REPRINT' ? 'In lại' : 'Sinh mới'}</span></td>
                       <td className="px-2 py-1 text-right tabular-nums font-semibold whitespace-nowrap">{b.rows.length}</td>
                       <td className="px-2 py-1 font-mono whitespace-nowrap">{mats.join(', ') || '—'}</td>
                       <td className="px-2 py-1 whitespace-nowrap" title={names.join(', ')}>{names.join(', ') || '—'}</td>

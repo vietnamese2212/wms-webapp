@@ -98,8 +98,8 @@ function SegCell({ p, today }: { p: DispatchPlanListItem | null; today: string }
     <span className={`inline-flex items-center gap-1 ${holds ? '' : 'text-slate-400'}`}>
       <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
       <span className="tabular-nums">{nf(p.summary?.trips ?? 0)} xe · {nf(p.summary?.ods ?? 0)} đơn</span>
-      {overdue && holds && <span className="inline-flex items-center gap-0.5 rounded bg-red-100 px-1 text-[9px] font-semibold text-red-700" title="Ngày giao đã qua mà nháp chưa xác nhận — đơn trên nháp vẫn bị giữ, kế hoạch ngày khác không lấy được"><AlertTriangle className="h-3 w-3" />quá ngày</span>}
-      {isOpenSt(p) && !holds && <span className="text-[9px]">chưa giữ đơn</span>}
+      {overdue && holds && <span className="inline-flex items-center gap-0.5 rounded bg-red-100 px-1 text-[10px] font-semibold text-red-700" title="Ngày giao đã qua mà nháp chưa xác nhận — đơn trên nháp vẫn bị giữ, kế hoạch ngày khác không lấy được"><AlertTriangle className="h-3 w-3" />quá ngày</span>}
+      {isOpenSt(p) && !holds && <span className="text-[10px]">chưa giữ đơn</span>}
     </span>
   )
 }

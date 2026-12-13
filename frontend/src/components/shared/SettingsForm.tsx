@@ -35,7 +35,7 @@ export function SettingGroup({ title, meta, readOnly, children }: {
             pixel ⇒ trình duyệt vẫn vẽ "…" mà scrollWidth (làm tròn) không thấy — đo bằng Range. */}
         <span className="shrink-0 max-w-full truncate text-[11px] font-bold text-sky-900 uppercase tracking-wide">{title}</span>
         {meta?.updated_by && meta.updated_at && (
-          <span className="ml-auto min-w-0 truncate text-[9px] text-slate-400 whitespace-nowrap hidden lg:inline" title={`${meta.updated_by} · ${formatDateTime(meta.updated_at)}`}>
+          <span className="ml-auto min-w-0 truncate text-[10px] text-slate-400 whitespace-nowrap hidden lg:inline" title={`${meta.updated_by} · ${formatDateTime(meta.updated_at)}`}>
             {meta.updated_by} · {formatDateTime(meta.updated_at)}
           </span>
         )}
@@ -72,12 +72,12 @@ export function SettingNum({ label, unit, value, onChange, min = 1, step }: {
 }) {
   return (
     <label className="block min-w-0">
-      {label && <span className="block text-[9px] text-slate-500 mb-0.5 truncate">{label}</span>}
+      {label && <span className="block text-[10px] text-slate-500 mb-0.5 truncate">{label}</span>}
       <span className="flex items-center gap-1">
         <Input type="number" inputMode={step && step < 1 ? 'decimal' : 'numeric'} min={min} step={step} value={value}
           onChange={e => onChange(e.target.value)}
           className="h-7 w-full min-w-0 text-[11px] tabular-nums px-1.5" />
-        <span className="text-[9px] text-slate-400 shrink-0">{unit}</span>
+        <span className="text-[10px] text-slate-400 shrink-0">{unit}</span>
       </span>
     </label>
   )

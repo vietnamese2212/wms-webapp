@@ -872,7 +872,7 @@ function JobTitleFormDialog({ jt, open, onClose }: { jt: JobTitle | null; open: 
                                   const merged = tabAll ? cur.filter(a => !tabActions.includes(a)) : Array.from(new Set([...cur, ...tabActions]))
                                   return { ...prev, [modKey]: merged.length ? merged : undefined }
                                 })}
-                                className={`text-[9px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                                className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
                                   tabAll ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-white text-slate-400 border border-slate-200 hover:bg-slate-50'
                                 }`}
                               >
@@ -1169,7 +1169,7 @@ export default function UserManagement() {
                     <TableHeader>
                       <TableRow>
                         {['Họ tên', 'Mã NV', 'Đăng nhập', 'SĐT', 'Phòng ban', 'Chức danh', 'Loại hàng', 'Kho', 'Trạng thái', ''].map((lbl, i) => (
-                          <TableHead key={i} className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                          <TableHead key={i} className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                             {lbl}
                             {i < 9 && (
                               <span onPointerDown={e => empStartResize(i, e)} onClick={e => e.stopPropagation()}
@@ -1199,7 +1199,7 @@ export default function UserManagement() {
                           <TableCell className="px-2" title={cats.join(', ')}>
                             <div className="flex gap-1 overflow-hidden">
                               {cats.length === 0 ? <span className="text-slate-300">—</span> : cats.map(cat => (
-                                <span key={cat} className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[9px] font-medium
+                                <span key={cat} className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium
                                   ${whTypeBadgeCls(cat, whTypeMeta)}`}>{cat}</span>
                               ))}
                             </div>
@@ -1222,7 +1222,7 @@ export default function UserManagement() {
                           </TableCell>
                           <TableCell className="px-2">
                             {isDeleted ? (
-                              <Badge variant="secondary" className="text-[9px] text-amber-700 bg-amber-50">Đã ẩn</Badge>
+                              <Badge variant="secondary" className="text-[10px] text-amber-700 bg-amber-50">Đã ẩn</Badge>
                             ) : isLocked(emp) ? (
                               <StatusBadge tone="red" title={`Khoá đăng nhập do gõ sai mật khẩu nhiều lần — tự mở lúc ${formatDateTime(emp.locked_until as string)}`}>
                                 Khoá tới {formatDateTime(emp.locked_until as string).slice(-5)}
@@ -1340,7 +1340,7 @@ export default function UserManagement() {
                   <div className="text-red-600">Khoá đăng nhập tới {formatDateTime(selectedEmp.locked_until as string)} (gõ sai mật khẩu nhiều lần)</div>
                 )}
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                   <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{selectedEmp.created_by ?? '—'}</span></div>
                   <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{selectedEmp.created_at ? formatDateTime(selectedEmp.created_at) : '—'}</span></div>
                   <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{selectedEmp.updated_by ?? '—'}</span></div>
@@ -1380,9 +1380,9 @@ export default function UserManagement() {
                   <Table className="[&_td]:whitespace-nowrap [&_th]:whitespace-nowrap [&_td]:text-[10px]">
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Mã</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Tên phòng ban</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Trạng thái</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Mã</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Tên phòng ban</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Trạng thái</TableHead>
                         <TableHead className="px-2 py-1.5 w-12" />
                       </TableRow>
                     </TableHeader>
@@ -1421,7 +1421,7 @@ export default function UserManagement() {
                 </div>
                 <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{selectedDept.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                   <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{selectedDept.created_by ?? '—'}</span></div>
                   <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{selectedDept.created_at ? formatDateTime(selectedDept.created_at) : '—'}</span></div>
                   <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{selectedDept.updated_by ?? '—'}</span></div>
@@ -1464,9 +1464,9 @@ export default function UserManagement() {
                   <Table className="[&_td]:whitespace-nowrap [&_th]:whitespace-nowrap [&_td]:text-[10px]">
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Chức danh</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Phòng ban</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Trạng thái</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Chức danh</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Phòng ban</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Trạng thái</TableHead>
                         <TableHead className="px-2 py-1.5 w-12" />
                       </TableRow>
                     </TableHeader>
@@ -1506,7 +1506,7 @@ export default function UserManagement() {
                 <div><span className="text-slate-400">Phòng ban:</span> <span className="font-medium">{selectedJt.department?.name ?? '—'}</span></div>
                 <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{selectedJt.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                   <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{selectedJt.created_by ?? '—'}</span></div>
                   <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{selectedJt.created_at ? formatDateTime(selectedJt.created_at) : '—'}</span></div>
                   <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{selectedJt.updated_by ?? '—'}</span></div>
@@ -1541,12 +1541,12 @@ export default function UserManagement() {
                   <Table className="[&_td]:text-[10px] [&_th]:whitespace-nowrap">
                     <TableHeader className="sticky top-0 bg-white z-10">
                       <TableRow>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Lúc</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Người thao tác</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Hành động</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Đối tượng</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Trước</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Sau</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Lúc</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Người thao tác</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Hành động</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Đối tượng</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Trước</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Sau</TableHead>
                         <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap">IP</TableHead>
                       </TableRow>
                     </TableHeader>

@@ -111,7 +111,7 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
               {ids.map((id, i) => (
                 <span key={id} data-tank={codeOf(id)} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900">
                   <span className="font-mono font-semibold">{codeOf(id)}</span>
-                  {isStart && i === 0 && <span className="rounded bg-sky-600 px-1 text-[9px] font-bold leading-4 text-white" title="Mã lô lấy mã của bồn đầu tiên">mã lô</span>}
+                  {isStart && i === 0 && <span className="rounded bg-sky-600 px-1 text-[10px] font-bold leading-4 text-white" title="Mã lô lấy mã của bồn đầu tiên">mã lô</span>}
                   {edit && <button type="button" onClick={() => setPick(p => ({ ...p, [n.id]: ids.filter(x => x !== id) }))} aria-label={`Bỏ bồn ${codeOf(id)}`} className="touch-target -mr-1 inline-flex items-center justify-center rounded p-0.5 hover:bg-slate-100"><X className="h-3 w-3" /></button>}
                 </span>
               ))}

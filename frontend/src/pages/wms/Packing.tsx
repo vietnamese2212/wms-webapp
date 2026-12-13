@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/use-toast'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { FormSheet } from '@/components/shared/FormSheet'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { QRScanner, type QRScannerHandle } from '@/components/shared/QRScanner'
 import { SearchInput } from '@/components/shared/SearchInput'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
@@ -274,7 +275,7 @@ function PhotoOcrField({ title, hint, defaultDate, onValue }: {
         {photoData && <img src={photoData} alt="Ảnh date thùng" className="absolute inset-0 h-full w-full object-cover" />}
         <span className={`relative z-10 flex flex-col items-center gap-0.5 ${photoData ? 'text-white bg-black/40 rounded px-1.5 py-0.5' : ''}`}>
           <Camera className="h-4 w-4" />
-          <span className="text-[9px] font-medium leading-tight text-center">
+          <span className="text-[10px] font-medium leading-tight text-center">
             {busy === 'photo' ? 'Đang xử lý…' : busy === 'ocr' ? 'Đang đọc…' : photoData ? 'Chụp lại' : 'Chụp chữ date'}
           </span>
         </span>
@@ -599,7 +600,7 @@ function RunGroupedTable({ runs, loading, emptyText, h }: {
           <TableRow>
             {RUN_G_COLS.map((c, i) => (
               <TableHead key={c.id}
-                className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                 {c.label}
                 <span onPointerDown={e => startResize(i, e)}
                   className="absolute top-0 right-0 z-30 h-full w-1.5 cursor-col-resize touch-none hover:bg-sky-400/70" />
@@ -647,13 +648,13 @@ function RunGroupedTable({ runs, loading, emptyText, h }: {
                       {runCodes(r).map(c => (
                         <div key={c} className="truncate" title={`${c} — ${matName.get(c) ?? ''}`}>
                           <span className="font-mono text-[11px] font-semibold no-underline">{c}</span>
-                          {matName.get(c) && <span className="ml-1 text-[9px] text-slate-400 no-underline">{matName.get(c)}</span>}
+                          {matName.get(c) && <span className="ml-1 text-[10px] text-slate-400 no-underline">{matName.get(c)}</span>}
                         </div>
                       ))}
                     </div>
                   </TableCell>
                   <TableCell className="px-2 py-1 whitespace-nowrap">
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded-full no-underline ${STATUS_BADGE[r.status]}`}>{RUN_STATUS_LABEL[r.status]}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full no-underline ${STATUS_BADGE[r.status]}`}>{RUN_STATUS_LABEL[r.status]}</span>
                   </TableCell>
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap tabular-nums">{formatDate(r.run_date)}</TableCell>
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap truncate" title={h.whName.get(r.warehouse_id) ?? ''}>{h.whName.get(r.warehouse_id) ?? r.warehouse_id}</TableCell>
@@ -909,7 +910,7 @@ function CloseSheet({ log, onDone, onError }: { log: PackingLog; onDone: () => v
             <img src={log.photo_start_url} alt="Thùng đầu" className="shrink-0 w-24 h-20 rounded-lg border border-slate-200 object-cover cursor-zoom-in" onClick={() => setZoom(log.photo_start_url!)} />
           ) : (
             <div className="shrink-0 w-24 h-20 rounded-lg border border-dashed border-slate-200 flex flex-col items-center justify-center gap-0.5 text-slate-300">
-              <Camera className="h-4 w-4" /><span className="text-[9px]">chưa có ảnh</span>
+              <Camera className="h-4 w-4" /><span className="text-[10px]">chưa có ảnh</span>
             </div>
           )}
           <div className="flex-1 min-w-0 space-y-1">
@@ -984,7 +985,7 @@ function EditSheet({ log, onDone, onError }: { log: PackingLog; onDone: () => vo
         <img src={url} alt={title} className="shrink-0 w-24 h-20 rounded-lg border border-slate-200 object-cover cursor-zoom-in" onClick={() => setZoom(url)} />
       ) : (
         <div className="shrink-0 w-24 h-20 rounded-lg border border-dashed border-slate-200 flex flex-col items-center justify-center gap-0.5 text-slate-300">
-          <Camera className="h-4 w-4" /><span className="text-[9px]">chưa có ảnh</span>
+          <Camera className="h-4 w-4" /><span className="text-[10px]">chưa có ảnh</span>
         </div>
       )}
       <div className="flex-1 min-w-0 space-y-1.5">
@@ -1048,24 +1049,28 @@ function CancelConfirm({ log, onDone, onError }: { log: PackingLog; onDone: () =
   const cancelMut = useCancelPackingLog()
   const [note, setNote] = useState('')
   return (
-    <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4" onClick={onDone}>
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-sm p-4 space-y-3" onClick={e => e.stopPropagation()}>
-        <p className="text-sm font-semibold text-slate-800">Hủy dòng sổ này?</p>
-        <p className="text-xs text-slate-500 font-mono break-all">{log.pallet_code}</p>
-        <p className="text-[11px] text-slate-500">Dòng hủy vẫn nằm trong sổ (trạng thái Đã hủy) để giữ vết — không xóa mất.</p>
-        <Input value={note} onChange={e => setNote(e.target.value)} placeholder="Lý do hủy (nên ghi)" className="h-9 text-sm" />
-        <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={onDone}>Không</Button>
-          <Button variant="destructive" className="flex-1" disabled={cancelMut.isPending}
-            onClick={() => cancelMut.mutate({ id: log.id, note: note.trim() || undefined }, {
-              onSuccess: () => onDone(),
-              onError: (e) => { onError(apiMsg(e, 'Không hủy được')); onDone() },
-            })}>
-            {cancelMut.isPending ? 'Đang hủy…' : 'Hủy dòng'}
-          </Button>
+    <Dialog open onOpenChange={v => { if (!v) onDone() }}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Hủy dòng sổ này?</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <p className="text-xs text-slate-600 font-mono break-all">{log.pallet_code}</p>
+          <p className="text-xs text-slate-500">Dòng hủy vẫn nằm trong sổ (trạng thái Đã hủy) để giữ vết — không xóa mất.</p>
+          <Input value={note} onChange={e => setNote(e.target.value)} placeholder="Lý do hủy (nên ghi)" className="h-11 sm:h-9 text-sm" />
+          <div className="flex gap-2 pt-1">
+            <Button variant="outline" className="flex-1 h-11 sm:h-9" onClick={onDone}>Không</Button>
+            <Button variant="destructive" className="flex-1 h-11 sm:h-9" disabled={cancelMut.isPending}
+              onClick={() => cancelMut.mutate({ id: log.id, note: note.trim() || undefined }, {
+                onSuccess: () => onDone(),
+                onError: (e) => { onError(apiMsg(e, 'Không hủy được')); onDone() },
+              })}>
+              {cancelMut.isPending ? 'Đang hủy…' : 'Hủy dòng'}
+            </Button>
+          </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -1541,24 +1546,28 @@ function RunCancelConfirm({ run, onDone, onError }: { run: PackingRun; onDone: (
   const cancelMut = useCancelPackingRun()
   const [note, setNote] = useState('')
   return (
-    <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4" onClick={onDone}>
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-sm p-4 space-y-3" onClick={e => e.stopPropagation()}>
-        <p className="text-sm font-semibold text-slate-800">Hủy trang sổ này?</p>
-        <p className="text-xs text-slate-500">{run.material_code} · Máy {run.machine_code} · {formatDate(run.run_date)}</p>
-        <p className="text-[11px] text-slate-500">Chỉ hủy được trang CHƯA có pallet ghi vào và không còn lượng rút bồn (đã rút thì sửa lượng rút về 0 trước). Trang hủy vẫn giữ vết (Đã hủy).</p>
-        <Input value={note} onChange={e => setNote(e.target.value)} placeholder="Lý do hủy (nên ghi)" className="h-9 text-sm" />
-        <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={onDone}>Không</Button>
-          <Button variant="destructive" className="flex-1" disabled={cancelMut.isPending}
-            onClick={() => cancelMut.mutate({ id: run.id, note: note.trim() || undefined }, {
-              onSuccess: () => onDone(),
-              onError: (e) => { onError(apiMsg(e, 'Không hủy được')); onDone() },
-            })}>
-            {cancelMut.isPending ? 'Đang hủy…' : 'Hủy trang'}
-          </Button>
+    <Dialog open onOpenChange={v => { if (!v) onDone() }}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Hủy trang sổ này?</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <p className="text-xs text-slate-600">{run.material_code} · Máy {run.machine_code} · {formatDate(run.run_date)}</p>
+          <p className="text-xs text-slate-500">Chỉ hủy được trang CHƯA có pallet ghi vào và không còn lượng rút bồn (đã rút thì sửa lượng rút về 0 trước). Trang hủy vẫn giữ vết (Đã hủy).</p>
+          <Input value={note} onChange={e => setNote(e.target.value)} placeholder="Lý do hủy (nên ghi)" className="h-11 sm:h-9 text-sm" />
+          <div className="flex gap-2 pt-1">
+            <Button variant="outline" className="flex-1 h-11 sm:h-9" onClick={onDone}>Không</Button>
+            <Button variant="destructive" className="flex-1 h-11 sm:h-9" disabled={cancelMut.isPending}
+              onClick={() => cancelMut.mutate({ id: run.id, note: note.trim() || undefined }, {
+                onSuccess: () => onDone(),
+                onError: (e) => { onError(apiMsg(e, 'Không hủy được')); onDone() },
+              })}>
+              {cancelMut.isPending ? 'Đang hủy…' : 'Hủy trang'}
+            </Button>
+          </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -1722,7 +1731,7 @@ function RunDetailSheet({ id, h, onDone }: { id: string; h: RunTableHandlers; on
   }, [run?.pallets])
   const Info = ({ label, value }: { label: string; value: ReactNode }) => (
     <div className="min-w-0">
-      <p className="text-[9px] uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="text-[10px] uppercase tracking-wide text-slate-400">{label}</p>
       <p className="text-xs text-slate-700 truncate">{value}</p>
     </div>
   )
@@ -1829,7 +1838,7 @@ function RunDetailSheet({ id, h, onDone }: { id: string; h: RunTableHandlers; on
                   <TableHeader>
                     <TableRow>
                       {DETAIL_PALLET_COLS.map((c, i) => (
-                        <TableHead key={i} className="text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{c}</TableHead>
+                        <TableHead key={i} className="text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap">{c}</TableHead>
                       ))}
                     </TableRow>
                   </TableHeader>
@@ -1853,14 +1862,14 @@ function RunDetailSheet({ id, h, onDone }: { id: string; h: RunTableHandlers; on
                           </span>
                         </TableCell>
                         <TableCell className="px-2 py-1 whitespace-nowrap">
-                          <span className={`text-[9px] px-1.5 py-0.5 rounded-full no-underline ${STATUS_BADGE[l.status]}`}>{STATUS_LABEL[l.status]}</span>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded-full no-underline ${STATUS_BADGE[l.status]}`}>{STATUS_LABEL[l.status]}</span>
                         </TableCell>
                         <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono truncate max-w-[260px]" title={l.pallet_code}>
                           {parseCodeFields(l.pallet_code).seq ? <b>#{parseCodeFields(l.pallet_code).seq}</b> : null} {l.pallet_code}
                         </TableCell>
                         <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap truncate" title={l.material_code ? `${l.material_code} — ${matName.get(l.material_code) ?? ''}` : ''}>
                           <span className="font-mono font-semibold">{l.material_code ?? '—'}</span>
-                          {l.material_code && matName.get(l.material_code) && <span className="ml-1 text-[9px] text-slate-400 no-underline">{matName.get(l.material_code)}</span>}
+                          {l.material_code && matName.get(l.material_code) && <span className="ml-1 text-[10px] text-slate-400 no-underline">{matName.get(l.material_code)}</span>}
                         </TableCell>
                         <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap tabular-nums font-semibold">
                           {qtyOf(l.qty_cartons, matUnit.get(l.material_code ?? '')) ?? <span className="text-slate-300">—</span>}
@@ -2081,7 +2090,7 @@ function LogTab({ canEdit, canCancel, canExport, openCount, whName, whOpts, onEd
             <TableRow>
               {LOG_COLS.map((c, i) => (
                 <TableHead key={c.id}
-                  className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                  className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                   {c.label}
                   <span onPointerDown={e => startResize(i, e)}
                     className="absolute top-0 right-0 z-30 h-full w-1.5 cursor-col-resize touch-none hover:bg-sky-400/70" />
@@ -2114,7 +2123,7 @@ function LogTab({ canEdit, canCancel, canExport, openCount, whName, whOpts, onEd
                   </span>
                 </TableCell>
                 <TableCell className="px-2 py-1 whitespace-nowrap">
-                  <span className={`text-[9px] px-1.5 py-0.5 rounded-full no-underline ${STATUS_BADGE[r.status]}`}>{STATUS_LABEL[r.status]}</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full no-underline ${STATUS_BADGE[r.status]}`}>{STATUS_LABEL[r.status]}</span>
                 </TableCell>
                 <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono truncate" title={r.pallet_code}>{r.pallet_code}</TableCell>
                 <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono font-semibold">{r.material_code ?? '—'}</TableCell>

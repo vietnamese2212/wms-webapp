@@ -134,7 +134,7 @@ export default function ProductionRecipes() {
                         </span>
                       </TableCell>
                       <TableCell className={`${TD} truncate`} title={g.code.name ?? ''}>
-                        {dich && <span className="mr-1 rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold text-amber-800" title={`Mã dịch của ${g.code.parentCode}`}>Dịch</span>}
+                        {dich && <span className="mr-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-800" title={`Mã dịch của ${g.code.parentCode}`}>Dịch</span>}
                         {g.code.name ?? ''}{!g.code.active && <span className="ml-1 text-slate-400">(mã đã ngừng)</span>}
                       </TableCell>
                       <TableCell className={TD}>

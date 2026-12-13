@@ -224,7 +224,7 @@ export function FillScanOverlay({ warehouseId, orderId, open, onClose, canAssign
                 </p>
               </div>
               {prev.will_complete && (
-                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0">
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0">
                   pallet cuối của dòng
                 </span>
               )}

@@ -317,7 +317,7 @@ export default function PalletOps() {
               <table className="text-[10px] border-collapse table-fixed [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100 [&_td]:overflow-hidden [&_th]:overflow-hidden" style={{ width: opCols.totalWidth, minWidth: '100%' }}>
                 <colgroup>{opCols.widths.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
                 <thead>
-                  <tr className="text-left text-[9px] font-medium text-slate-500">
+                  <tr className="text-left text-[10px] font-medium text-slate-500">
                     {['Thời gian', 'Loại', 'Pallet nguồn', 'Pallet đích', 'Tên hàng', 'Số lượng', 'Người làm', 'Trạng thái', 'Thao tác'].map((h, i) => (
                       <th key={i} className="sticky top-0 z-10 bg-slate-50 px-2 py-1.5 whitespace-nowrap">{h}
                         <span onPointerDown={e => opCols.startResize(i, e)} className="absolute top-0 right-0 z-30 h-full w-1.5 cursor-col-resize touch-none hover:bg-sky-400/70" />
@@ -338,7 +338,7 @@ export default function PalletOps() {
                     return (
                     <tr key={o.id} className={`border-b border-slate-100 ${o.undone_at ? 'opacity-50' : ''}`}>
                       <td className="px-2 py-1 tabular-nums whitespace-nowrap">{formatTimestampDate(o.created_at, true)} {formatTimestampTime(o.created_at)}</td>
-                      <td className="px-2 py-1 whitespace-nowrap"><span className={`px-1.5 py-0.5 rounded-full text-[9px] ${o.type === 'SPLIT' ? 'bg-violet-100 text-violet-700' : o.type === 'MERGE' ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'}`}>{opLabel(o.type)}</span></td>
+                      <td className="px-2 py-1 whitespace-nowrap"><span className={`px-1.5 py-0.5 rounded-full text-[10px] ${o.type === 'SPLIT' ? 'bg-violet-100 text-violet-700' : o.type === 'MERGE' ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'}`}>{opLabel(o.type)}</span></td>
                       <td className="px-2 py-1 font-mono whitespace-nowrap" title={o.source_codes?.join(', ')}>{o.source_codes?.join(', ') || '—'}</td>
                       <td className="px-2 py-1 font-mono whitespace-nowrap" title={o.target_codes?.join(', ')}>{o.target_codes?.join(', ') || '—'}</td>
                       <td className="px-2 py-1 whitespace-nowrap" title={matName}>{matName}</td>

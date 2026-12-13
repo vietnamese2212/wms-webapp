@@ -462,7 +462,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
     return [...by.entries()].sort((a, b) => (Number(follow.has(a[0])) - Number(follow.has(b[0]))) || (b[1] - a[1]) || a[0].localeCompare(b[0])).map(([k]) => k)
   }
   const catChips = (cats: string[]) => cats.map(c => (
-    <span key={c} className={`rounded px-1 text-[9px] font-semibold ${whTypeBadgeCls(c, whMeta)} ${follow.has(c) ? 'border border-dashed border-current opacity-75' : ''}`}
+    <span key={c} className={`rounded px-1 text-[10px] font-semibold ${whTypeBadgeCls(c, whMeta)} ${follow.has(c) ? 'border border-dashed border-current opacity-75' : ''}`}
       title={follow.has(c) ? `${c} — đi kèm đơn, không quyết Loại kho của xe` : `Loại kho ${c}`}>{c}</span>
   ))
 
@@ -483,14 +483,14 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
           <div className="flex items-center gap-1 flex-wrap">
             {/* 22/10: SO tạo SAU ngày đi hàng (đơn bù) — số OD + ngày tạo SO chữ đỏ, cùng dấu hiệu dạng Bảng */}
             <span className={`font-mono font-semibold ${isLateSo(o, plan.plan_date) ? 'text-red-600' : done ? 'text-orange-700' : ''}`}>{o.od_number}</span>
-            {done && <span className="rounded bg-orange-100 px-1 text-[9px] font-semibold text-orange-800" title={doneTip(done)}>Đã thực thi</span>}
-            {o.so_created_date && <span className={`text-[9px] tabular-nums ${isLateSo(o, plan.plan_date) ? 'font-semibold text-red-600' : 'text-slate-400'}`} title="Ngày tạo SO">SO {formatDate(o.so_created_date, 'dd-MM')}</span>}
+            {done && <span className="rounded bg-orange-100 px-1 text-[10px] font-semibold text-orange-800" title={doneTip(done)}>Đã thực thi</span>}
+            {o.so_created_date && <span className={`text-[10px] tabular-nums ${isLateSo(o, plan.plan_date) ? 'font-semibold text-red-600' : 'text-slate-400'}`} title="Ngày tạo SO">SO {formatDate(o.so_created_date, 'dd-MM')}</span>}
             {/* 16/10: tình trạng SAP = biểu tượng + tooltip, Loại kho ngay sau số OD — cùng dạng Bảng */}
             {fl && <SapFlagIcon flag={fl} />}
             {catChips(catsByLoad([o.cat_load]))}
             {/* đơn khung chờ có xe đi cùng tuyến (15/10) — cùng ký hiệu dạng Bảng */}
             {!o.trip_id && routeRows.has(o.id) && <RouteChip info={routeRows.get(o.id)!} label={tripLabel} />}
-            {o.part_of ? <span className="text-[9px] text-amber-700">phần {o.part_index}/{o.part_of}</span> : null}
+            {o.part_of ? <span className="text-[10px] text-amber-700">phần {o.part_index}/{o.part_of}</span> : null}
             {!o.trip_id && fresh.has(o.od_number) && <NewOdChip />}
             {isLateSo(o, plan.plan_date) && <LateSoChip date={o.so_created_date} />}
             <span className="ml-auto tabular-nums text-slate-600 whitespace-nowrap">{nf(o.pallets, 1)} pl · {nf(o.tons, 1)} t</span>
@@ -499,17 +499,17 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
           <div className="flex items-start gap-1">
             <div className="min-w-0 flex-1 break-words text-slate-500 leading-snug">{o.ship_to_name ?? o.ship_to_code}{!compact && o.ward_code ? <span className="text-slate-400"> · {o.ward_code}</span> : null}
               {/* 28/09: mọi OD giờ đều mang danh sách (theo kênh / khách) — chỉ nói khi RỖNG: máy không chọn xe cho khách này */}
-              {o.allowed_models && !o.allowed_models.length && <span className="ml-1 rounded bg-red-100 px-1 text-[9px] font-medium text-red-700" title="Khách và kênh của khách chưa khai Dòng xe được vào — máy không chọn xe (Khách hàng → Dòng xe được vào)">Chưa khai xe</span>}
+              {o.allowed_models && !o.allowed_models.length && <span className="ml-1 rounded bg-red-100 px-1 text-[10px] font-medium text-red-700" title="Khách và kênh của khách chưa khai Dòng xe được vào — máy không chọn xe (Khách hàng → Dòng xe được vào)">Chưa khai xe</span>}
               {/* OD chỉ có hàng đi kèm (POSM) ở khung chờ: máy KHÔNG cho đi xe riêng (user 30/09) — chờ đơn chính cùng cụm hoặc người kéo lên xe của khách */}
-              {!o.trip_id && o.cat_load && Object.keys(o.cat_load).length > 0 && Object.keys(o.cat_load).every(c => follow.has(c)) && <span className="ml-1 rounded bg-violet-100 px-1 text-[9px] font-medium text-violet-800" title="Chỉ có hàng đi kèm đơn (POSM) — máy không xếp xe riêng; sẽ ké khi có đơn hàng chính của khách, hoặc kéo tay lên xe của khách">Chờ đơn chính</span>}
+              {!o.trip_id && o.cat_load && Object.keys(o.cat_load).length > 0 && Object.keys(o.cat_load).every(c => follow.has(c)) && <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] font-medium text-violet-800" title="Chỉ có hàng đi kèm đơn (POSM) — máy không xếp xe riêng; sẽ ké khi có đơn hàng chính của khách, hoặc kéo tay lên xe của khách">Chờ đơn chính</span>}
               {/* CẬN DƯỚI BẮT BUỘC (07/10, user chốt "ngoài xe = khung chờ có sẵn"): máy không tạo xe dưới Tối thiểu % — người quyết */}
               {!o.trip_id && underMin[o.od_number] && (() => { const u = underMin[o.od_number]; return (
-                <span className="ml-1 rounded bg-amber-100 px-1 text-[9px] font-medium text-amber-900"
+                <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-900"
                   title={`Máy không tạo xe: lô ${u.ods} OD trên ${u.vehicle} chỉ ${nf(u.pct, 1)} % < tối thiểu ${u.min} % của dải tải. Kéo lên xe / Xe mới, hoặc tick rồi "Trả về Chờ điều". Muốn máy vẫn tạo xe: Tối ưu lại, tick "Bỏ qua dải %".`}>
                   Dưới tối thiểu · {u.vehicle} {nf(u.pct, 1)} %
                 </span>) })()}
               {!o.trip_id && tooBig[o.od_number] && (() => { const b = tooBig[o.od_number]; return (
-                <span className="ml-1 rounded bg-amber-100 px-1 text-[9px] font-medium text-amber-900"
+                <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-900"
                   title={`Máy không tạo xe: đơn lớn hơn xe lớn nhất được vào (${b.vehicle} ${nf(b.pct, 1)} % > trần ${b.max} %) và loại xe này không ghép nhiều xe trên một thẻ. Nới trần dải tải, đổi dòng xe được vào của khách, bật "Ghép nhiều xe" cho loại xe (Cài đặt TMS), hoặc tách DO bên SAP; kéo tay lên xe vẫn được.`}>
                   Lớn hơn xe · {b.vehicle} {nf(b.pct, 1)} %
                 </span>) })()}
@@ -690,12 +690,12 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
             <span className="mx-1 text-slate-400">·</span>
             <span className="text-[11px] font-semibold text-slate-800 break-words">
               {(t.detail.vehicles?.length ?? 0) > 1
-                ? <><span className="mr-1 rounded bg-sky-600 px-1 text-[9px] font-bold text-white align-middle">{t.detail.vehicles!.length} XE</span>{t.detail.vehicles!.map(v => v.name).join(' + ')}</>
+                ? <><span className="mr-1 rounded bg-sky-600 px-1 text-[10px] font-bold text-white align-middle">{t.detail.vehicles!.length} XE</span>{t.detail.vehicles!.map(v => v.name).join(' + ')}</>
                 : t.detail.vehicle_model?.name ?? <span className="text-red-600">Chưa chọn dòng xe</span>}
             </span>
             {iss.length > 0 && (
               <span className="ml-1 inline-flex flex-wrap gap-1 align-middle">
-                {iss.map(k => <span key={k} className={`rounded px-1 text-[9px] font-medium ${RED_ISSUES.has(k) ? 'bg-red-100 text-red-700' : TODO_KEYS.has(k) ? 'bg-amber-100 text-amber-800' : 'bg-white text-slate-500 border border-slate-200'}`}>{ISSUE_SHORT[k]}</span>)}
+                {iss.map(k => <span key={k} className={`rounded px-1 text-[10px] font-medium ${RED_ISSUES.has(k) ? 'bg-red-100 text-red-700' : TODO_KEYS.has(k) ? 'bg-amber-100 text-amber-800' : 'bg-white text-slate-500 border border-slate-200'}`}>{ISSUE_SHORT[k]}</span>)}
               </span>
             )}
           </button>
@@ -758,7 +758,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
         {/* 08/10 — thứ tự giao của xe nhiều điểm (cùng `detail.route` với dạng Bảng) */}
         {(t.detail.route?.order.length ?? 0) > 1 && (
           <div className="px-2 pt-1 text-[10px] leading-snug text-sky-900 break-words" title="Thứ tự giao: kho → điểm gần trước — in lên Kế hoạch xuất / chuyến Xuất kho">
-            <span className="mr-1 rounded bg-sky-700 px-1 text-[9px] font-bold text-white">Thứ tự</span>
+            <span className="mr-1 rounded bg-sky-700 px-1 text-[10px] font-bold text-white">Thứ tự</span>
             {t.detail.route!.order.map((s, i) => `${i + 1}. ${t.ods.find(x => x.ship_to_code === s)?.ship_to_name ?? s}`).join(' → ')}
             <span className="text-slate-400"> · {nf(t.detail.route!.km, 0)} km</span>
           </div>

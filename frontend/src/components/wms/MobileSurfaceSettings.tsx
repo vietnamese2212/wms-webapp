@@ -141,7 +141,7 @@ export function MobileSurfaceSettings({ canEdit, value, onChange }: {
               })}
               {barPages.length === 0 && <span className="text-[10px] text-slate-400 py-1">Thanh dưới trống</span>}
             </div>
-            <p className="mt-1 text-center text-[9px] text-slate-400">Xem trước — thứ tự trái → phải như danh sách dưới</p>
+            <p className="mt-1 text-center text-[10px] text-slate-400">Xem trước — thứ tự trái → phải như danh sách dưới</p>
           </div>
 
           {adding && canEdit && (
@@ -220,7 +220,7 @@ export function MobileSurfaceSettings({ canEdit, value, onChange }: {
                             <span className={`text-xs truncate ${pageOn ? 'text-slate-800 font-medium' : 'text-slate-400 line-through'}`}>{p.label}</span>
                           </label>
                           {pageOn && barPos >= 0 && barPos < BOTTOM_NAV_MAX && (
-                            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 font-semibold tabular-nums whitespace-nowrap" title="Đang ở thanh dưới">ô {barPos + 1}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 font-semibold tabular-nums whitespace-nowrap" title="Đang ở thanh dưới">ô {barPos + 1}</span>
                           )}
                           {canEdit && pageOn && barPos < 0 && (
                             <IconBtn onClick={() => addToBar(p.to)} disabled={barFull} title={barFull ? `Thanh dưới đã đủ ${BOTTOM_NAV_MAX} ô` : 'Đưa lên thanh dưới'}>

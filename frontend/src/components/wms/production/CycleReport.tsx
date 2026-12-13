@@ -266,7 +266,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
     return (
       <span className="block leading-tight" title={title} data-state={st ?? ''}>
         <span className={`block ${cls}`}>{qtyNum(c.iss, r)}</span>
-        {!c.hid && <span className="block text-[9px] font-normal text-slate-400">{c.nn ? 'không định mức' : c.std == null ? 'ngoài định mức' : qtyNum(d.std, r)}</span>}
+        {!c.hid && <span className="block text-[10px] font-normal text-slate-400">{c.nn ? 'không định mức' : c.std == null ? 'ngoài định mức' : qtyNum(d.std, r)}</span>}
       </span>
     )
   }
@@ -276,7 +276,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
     if (!s.used) return <span className="text-slate-200 font-normal">·</span>
     return (
       <span className="block leading-tight" title={s.norm ? `Định mức ${qtyCode(s.std, r)} · phiếu ${qtyCode(s.sheet, r)} · thực cấp ${qtyCode(s.iss, r)}` : `Không định mức · thực cấp ${qtyCode(s.iss, r)}`}>
-        <span className="block">{qtyNum(s.iss, r)}</span>{!hidden && <span className="block text-[9px] font-normal text-slate-400">{s.norm ? qtyNum(s.std, r) : '—'}</span>}
+        <span className="block">{qtyNum(s.iss, r)}</span>{!hidden && <span className="block text-[10px] font-normal text-slate-400">{s.norm ? qtyNum(s.std, r) : '—'}</span>}
       </span>
     )
   }
@@ -464,7 +464,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
                                   <span className="font-mono text-slate-500">{l.batch.batch_code}</span>
                                 </span>
                               </TableCell>
-                              {!hidden && <TableCell className={`${NUM} font-normal text-slate-600`}>{l.cell.nn ? <span className="text-slate-400">không ĐM</span> : l.cell.std == null ? <span className="text-slate-400">ngoài ĐM</span> : qtyNum(l.dev.std, r)}{l.cell.tol != null && l.cell.std != null && <span className="ml-1 text-[9px] text-slate-400">±{l.cell.tol}%</span>}</TableCell>}
+                              {!hidden && <TableCell className={`${NUM} font-normal text-slate-600`}>{l.cell.nn ? <span className="text-slate-400">không ĐM</span> : l.cell.std == null ? <span className="text-slate-400">ngoài ĐM</span> : qtyNum(l.dev.std, r)}{l.cell.tol != null && l.cell.std != null && <span className="ml-1 text-[10px] text-slate-400">±{l.cell.tol}%</span>}</TableCell>}
                               {!hidden && <TableCell className={`${NUM} ${l.dev.edit ? 'text-amber-700' : 'font-normal text-slate-400'}`} title={l.cell.why ? `Lý do sửa: ${l.cell.why}` : undefined}>{l.cell.nn ? dash : l.cell.rm ? 'bỏ' : qtyNum(l.dev.sheet, r)}</TableCell>}
                               <TableCell className={`${NUM} ${tone} ${hidden ? 'border-r-2 !border-r-slate-300' : ''}`}>{qtyNum(l.dev.iss, r)}</TableCell>
                               {!hidden && <TableCell className={`${NUM} ${tone}`}>{l.cell.nn ? dash : sgn(l.dev.total)}</TableCell>}

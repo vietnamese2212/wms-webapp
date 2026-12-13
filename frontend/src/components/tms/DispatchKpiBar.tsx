@@ -65,7 +65,7 @@ export function DispatchKpiBar({ plan, className }: { plan: DispatchPlan; classN
           <DropdownMenuTrigger asChild>
             <button type="button" title="Tỷ trọng từng ĐVVT so với mục tiêu tháng + số xe theo từng dòng xe — bấm để xem"
               className="shrink-0 rounded-r-md border-l border-white/15 bg-sky-800 px-2 py-0.5 text-center text-white hover:bg-sky-700 data-[state=open]:bg-sky-700 flex flex-col justify-between">
-              <span className="text-[9px] font-medium uppercase tracking-wider text-sky-200/90 leading-tight whitespace-nowrap inline-flex items-center justify-center gap-0.5">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-sky-200/90 leading-tight whitespace-nowrap inline-flex items-center justify-center gap-0.5">
                 ĐVVT · Dòng xe <ChevronDown className="h-3 w-3" />
               </span>
               <span className={`text-xs font-semibold leading-tight tabular-nums whitespace-nowrap ${under ? 'text-amber-300' : ''}`}>

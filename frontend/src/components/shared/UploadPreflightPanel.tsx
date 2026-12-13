@@ -51,7 +51,7 @@ export function UploadPreflightPanel({ report, fileName, busy, onCancel, onConfi
 
   const Tile = ({ label, value, tone }: { label: string; value: string | number; tone?: 'ok' | 'err' | 'warn' }) => (
     <div className="px-3 py-1.5 rounded-md bg-white/10">
-      <div className="text-[9px] uppercase tracking-wide text-sky-100/80 whitespace-nowrap">{label}</div>
+      <div className="text-[10px] uppercase tracking-wide text-sky-100/80 whitespace-nowrap">{label}</div>
       <div className={`text-base font-semibold tabular-nums ${tone === 'err' ? 'text-red-300' : tone === 'warn' ? 'text-amber-300' : tone === 'ok' ? 'text-green-300' : 'text-white'}`}>
         {typeof value === 'number' ? value.toLocaleString('vi-VN') : value}
       </div>
@@ -123,16 +123,16 @@ export function UploadPreflightPanel({ report, fileName, busy, onCancel, onConfi
             <table className="w-full">
               <thead>
                 <tr className="bg-slate-50 sticky top-0">
-                  <th className="px-2 py-1 text-left text-[9px] font-medium text-slate-500 uppercase w-20 whitespace-nowrap">Loại</th>
-                  <th className="px-2 py-1 text-left text-[9px] font-medium text-slate-500 uppercase w-48 whitespace-nowrap">Ở đâu</th>
-                  <th className="px-2 py-1 text-left text-[9px] font-medium text-slate-500 uppercase">Vấn đề</th>
+                  <th className="px-2 py-1 text-left text-[10px] font-medium text-slate-500 uppercase w-20 whitespace-nowrap">Loại</th>
+                  <th className="px-2 py-1 text-left text-[10px] font-medium text-slate-500 uppercase w-48 whitespace-nowrap">Ở đâu</th>
+                  <th className="px-2 py-1 text-left text-[10px] font-medium text-slate-500 uppercase">Vấn đề</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((i, k) => (
                   <tr key={k} className="border-b border-slate-100 last:border-0">
                     <td className="px-2 py-1 whitespace-nowrap">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium ${i.kind === 'err' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${i.kind === 'err' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
                         {i.kind === 'err' ? 'LỖI' : 'Cảnh báo'}
                       </span>
                     </td>

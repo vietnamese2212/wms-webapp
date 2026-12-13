@@ -225,8 +225,8 @@ function ProductionBatchDetail() {
   }
   const reqNote = (r: (typeof board)[number]) => r.removed
     ? <span className="text-slate-400 font-normal">gốc {r.standard != null ? nfq(r.standard) : '—'}</span>
-    : r.standard == null ? <span className="ml-1 text-[9px] font-normal text-blue-700" title={changeTip(r)}>{r.replaces_code ? `thay ${r.replaces_code}` : 'thêm'}</span>
-    : Math.abs(Number(r.required) - Number(r.standard)) > 0.0005 ? <span className="ml-1 text-[9px] font-normal text-amber-700" title={changeTip(r)}>gốc {nfq(r.standard)}</span> : null
+    : r.standard == null ? <span className="ml-1 text-[10px] font-normal text-blue-700" title={changeTip(r)}>{r.replaces_code ? `thay ${r.replaces_code}` : 'thêm'}</span>
+    : Math.abs(Number(r.required) - Number(r.standard)) > 0.0005 ? <span className="ml-1 text-[10px] font-normal text-amber-700" title={changeTip(r)}>gốc {nfq(r.standard)}</span> : null
 
   async function run(fn: () => Promise<unknown>) { setErr(''); try { await fn() } catch (e) { setErr(apiMsg(e)) } }
   async function doApprove(step: 'lead' | 'qa', ok: boolean) {
@@ -539,7 +539,7 @@ function ProductionBatchDetail() {
             </div>
             <dl className={`${factsOpen ? 'mt-1 grid' : 'hidden'} grid-cols-2 gap-x-3 gap-y-1.5 sm:mt-0 sm:flex sm:flex-wrap sm:gap-0 sm:divide-x sm:divide-slate-200 sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50/60 xl:flex-nowrap`} data-testid="batch-facts-grid">
               <Fact label={isDichBatch ? 'Mã dịch' : 'Bán thành phẩm'} className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[2.2_1_0%]"><span className="font-mono font-semibold">{b.material?.material_code}</span> <span className="font-normal text-slate-700">{b.material?.short_name ?? ''}</span></Fact>
-              <Fact label="Công thức" className="sm:px-2.5 sm:py-0.5 sm:flex-[1.3_1_0%]">{b.recipe?.name ?? <span className="font-normal text-slate-400">—</span>}{nn && <span className="ml-1 rounded bg-slate-200 px-1 py-px text-[9px] font-semibold text-slate-600" data-testid="no-norm-note" title="Mẻ không định mức — app chỉ chặn mã ngoài danh sách; đủ / thiếu đối chiếu số đã cấp với phiếu chế biến giấy">không định mức</span>}</Fact>
+              <Fact label="Công thức" className="sm:px-2.5 sm:py-0.5 sm:flex-[1.3_1_0%]">{b.recipe?.name ?? <span className="font-normal text-slate-400">—</span>}{nn && <span className="ml-1 rounded bg-slate-200 px-1 py-px text-[10px] font-semibold text-slate-600" data-testid="no-norm-note" title="Mẻ không định mức — app chỉ chặn mã ngoài danh sách; đủ / thiếu đối chiếu số đã cấp với phiếu chế biến giấy">không định mức</span>}</Fact>
               <Fact label="Ngày SX" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]"><span className="whitespace-nowrap">{formatDate(b.prod_date)}</span>{periodDiffers(b.prod_period, b.prod_date) && <span className="ml-1 whitespace-nowrap text-[10px] font-normal text-amber-700" title="Tháng SX của mẻ — chu kỳ và số mẻ đếm theo tháng này" data-testid="batch-period-fact">T{periodLabel(b.prod_period)}</span>}</Fact>
               <Fact label="Chu kỳ · Mẻ" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]"><span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span></Fact>
               <Fact label="Máy · Ca" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]">{[b.machine_code, b.shift].filter(Boolean).join(' · ') || '—'}</Fact>
@@ -651,7 +651,7 @@ function ProductionBatchDetail() {
                       {r.removed && <span className="shrink-0"><StatusBadge tone="slate" title={changeTip(r)}>Đã bỏ{r.replaced_by_code ? ` → ${r.replaced_by_code}` : ''}</StatusBadge></span>}
                       {!nn && st.state === 'extra' && <span className="shrink-0"><StatusBadge tone="slate">Ngoài phiếu</StatusBadge></span>}
                       {nn && !r.removed && !r.listed && <span className="shrink-0"><StatusBadge tone="red">Ngoài danh sách</StatusBadge></span>}
-                      {!nn && !outside && r.standard == null && <span className="shrink-0 text-[9px] text-blue-700" title={changeTip(r)}>{r.replaces_code ? `thay ${r.replaces_code}` : 'thêm'}</span>}
+                      {!nn && !outside && r.standard == null && <span className="shrink-0 text-[10px] text-blue-700" title={changeTip(r)}>{r.replaces_code ? `thay ${r.replaces_code}` : 'thêm'}</span>}
                       {consRows.length > 0 && (
                         <button type="button" onClick={() => toggleMat(r.material_id)} aria-expanded={exp} aria-label={`${exp ? 'Thu gọn' : 'Xem'} tem đã cấp ${r.material_code}`}
                           className="shrink-0 inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1 min-h-[1.5rem] text-[10px] text-slate-600">
@@ -668,7 +668,7 @@ function ProductionBatchDetail() {
                     ] : [
                       r.removed ? <s className="font-normal text-slate-400">{r.standard != null ? qtyNum(Number(r.standard), r) : '—'}</s>
                         : st.state === 'extra' ? dash
-                        : <>{qtyNum(Number(r.required), r)}{changed && <span className="ml-1 text-[9px] font-normal text-amber-700" title={changeTip(r)}>gốc {qtyNum(Number(r.standard), r)}</span>}<QtyPackHintLine qty={Number(r.required)} mat={r} /></>,
+                        : <>{qtyNum(Number(r.required), r)}{changed && <span className="ml-1 text-[10px] font-normal text-amber-700" title={changeTip(r)}>gốc {qtyNum(Number(r.standard), r)}</span>}<QtyPackHintLine qty={Number(r.required)} mat={r} /></>,
                       Number(r.consumed) > 0 ? <span className={st.outOfTol ? 'text-red-600' : done ? 'text-green-700' : ''}><MesQty qty={Number(r.consumed)} mat={r} /></span> : dash,
                       outside ? dash
                         : st.state === 'ok' ? <Check className="inline h-3.5 w-3.5 text-green-600" aria-label="Đủ" />
@@ -715,7 +715,7 @@ function ProductionBatchDetail() {
                       <div className="truncate"><span className="font-mono font-semibold">{r.material_code}</span> {r.material_name ?? ''}</div>
                       {consRows.length > 0 && (
                         <button type="button" onClick={() => toggleMat(r.material_id)} aria-expanded={exp} aria-label={`${exp ? 'Thu gọn' : 'Xem'} tem đã cấp ${r.material_code}`}
-                          className="mt-0.5 inline-flex items-center gap-0.5 rounded px-0.5 -ml-0.5 text-[9px] text-slate-500 hover:bg-blue-50 hover:text-blue-700">
+                          className="mt-0.5 inline-flex items-center gap-0.5 rounded px-0.5 -ml-0.5 text-[10px] text-slate-500 hover:bg-blue-50 hover:text-blue-700">
                           {exp ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}{consumedNoun(consRows)}
                         </button>
                       )}

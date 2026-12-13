@@ -17,7 +17,7 @@ import { qtyLabel, type MatUnits } from '@/utils/qtyUnits'
 import { formatDate } from '@/utils/formatters'
 import type { InboundOrder } from '@/types'
 
-const TH = 'px-2 py-1 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap bg-slate-50'
+const TH = 'px-2 py-1 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap bg-slate-50'
 const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
 
 // HÀNG NPP CHUYỂN VỀ (26/10 tối): NPP dùng app tạo đơn xuất về kho chính ⇒ phiếu nhận chuyển kho (TF) ở kho chính chính là

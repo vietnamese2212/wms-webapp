@@ -9,7 +9,7 @@ export function QtyText({ qty, mat, className = '' }: { qty: number; mat?: MatUn
   return (
     <span className={`inline-flex flex-col items-end leading-tight ${className}`}>
       <span>{qtyLabel(qty, qtyMainUnits(mat))}</span>
-      <span className="text-[9px] font-normal text-slate-400" data-testid="qty-pack-hint">{hint}</span>
+      <span className="text-[10px] font-normal text-slate-400" data-testid="qty-pack-hint">{hint}</span>
     </span>
   )
 }
@@ -17,5 +17,5 @@ export function QtyText({ qty, mat, className = '' }: { qty: number; mat?: MatUn
 /** Dòng gợi ý quy cách dưới một ô số (ô đang tự in số + đơn vị) — null với mã không phải mã cân / đong có quy cách. */
 export function QtyPackHintLine({ qty, mat, className = '' }: { qty: number; mat?: MatUnits | null; className?: string }) {
   const hint = qtyPackHint(qty, mat)
-  return hint ? <div className={`text-[9px] font-normal text-slate-400 leading-tight ${className}`} data-testid="qty-pack-hint">{hint}</div> : null
+  return hint ? <div className={`text-[10px] font-normal text-slate-400 leading-tight ${className}`} data-testid="qty-pack-hint">{hint}</div> : null
 }

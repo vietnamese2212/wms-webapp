@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
+import { SingleSelect } from '@/components/shared/SingleSelect'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SavedViews } from '@/components/shared/SavedViews'
 import { useSavedViewsStore } from '@/stores/savedViewsStore'
@@ -259,11 +260,15 @@ function MySection() {
                 <>
                   {selLeave === 'PENDING' && <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1.5 flex items-start gap-1.5"><Clock className="h-3.5 w-3.5 mt-0.5 shrink-0" /> Đơn nghỉ đang chờ duyệt — bạn vẫn có thể chấm công cho tới khi được duyệt.</div>}
                   {locked && <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">Ngày đã qua — cần quyền "Sửa công" mới chỉnh được.</div>}
-                  <div>
-                    <label className="text-[11px] text-slate-500">Loại công</label>
-                    <select value={kind} disabled={locked} onChange={e => pickKind(e.target.value)} className="border border-slate-200 rounded-md px-2 h-8 text-sm bg-white block w-full disabled:bg-slate-100">
-                      {kindOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
+                  <div className="space-y-1">
+                    <label className="text-xs text-slate-600">Loại công</label>
+                    <SingleSelect
+                      value={kind}
+                      disabled={locked}
+                      searchable={false}
+                      onChange={pickKind}
+                      options={kindOptions.map(o => ({ value: o.value, label: o.label }))}
+                    />
                     {!canPickLeave && <p className="text-[10px] text-slate-400 mt-0.5">Muốn chấm Nghỉ phép? Hãy gửi đơn xin nghỉ trước.</p>}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -529,7 +534,7 @@ function MatrixTable({ emps, dates, isWorkDay, dense }: { emps: MatrixRow[]; dat
             <th className="text-left px-2 py-1.5 font-medium sticky top-0 z-10 bg-slate-50 border-r border-slate-200 min-w-[100px]">Chức danh</th>
             {dates.map(d => (
               <th key={d} className="px-1 py-1 font-medium text-center sticky top-0 z-10 bg-slate-50 border-r border-slate-100 min-w-[42px]">
-                <div className="text-[9px] text-slate-400">{dowOf(d)}</div>
+                <div className="text-[10px] text-slate-400">{dowOf(d)}</div>
                 <div className="tabular-nums">{format(new Date(`${d}T00:00:00`), 'dd/MM')}</div>
               </th>
             ))}

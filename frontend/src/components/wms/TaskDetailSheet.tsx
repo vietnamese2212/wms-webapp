@@ -262,7 +262,7 @@ export function TaskDetailSheet({ row, tab, trip, bands, canOpenTrip, looseLink,
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
-                    <tr className="text-[9px] font-medium text-slate-500">
+                    <tr className="text-[10px] font-medium text-slate-500">
                       <th className="px-1 py-1 text-left">Tem pallet</th>
                       <th className="px-1 py-1 text-left whitespace-nowrap">NSX</th>
                       <th className="px-1 py-1 text-right whitespace-nowrap">%Date</th>
@@ -285,7 +285,7 @@ export function TaskDetailSheet({ row, tab, trip, bands, canOpenTrip, looseLink,
                                 {p.code}
                               </button>
                             ) : <span className="text-[10px] text-slate-300">—</span>}
-                            <div className="text-[9px] text-slate-400">
+                            <div className="text-[10px] text-slate-400">
                               {p.loc_code ?? '—'}{p.level_no != null ? ` · tầng ${p.level_no}` : ''}
                               {p.done ? ' · đã quét' : p.skipped ? ' · đã bỏ' : ''}
                             </div>
@@ -295,13 +295,13 @@ export function TaskDetailSheet({ row, tab, trip, bands, canOpenTrip, looseLink,
                             {pct == null ? dash : (
                               <>
                                 <span className={`text-[11px] font-bold tabular-nums ${off ? '' : pctDateCls(pct, bands)}`}>{pct}%</span>
-                                {days != null && <div className="text-[9px] text-slate-400">còn {nf(days)} ngày</div>}
+                                {days != null && <div className="text-[10px] text-slate-400">còn {nf(days)} ngày</div>}
                               </>
                             )}
                           </td>
                           <td className="px-1 py-1 text-right text-[10px] whitespace-nowrap tabular-nums">
                             {qtyLabel(p.qty_base, units)}
-                            {p.is_partial && <div className="text-[9px] text-amber-700">một phần</div>}
+                            {p.is_partial && <div className="text-[10px] text-amber-700">một phần</div>}
                           </td>
                         </tr>
                       )

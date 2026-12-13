@@ -50,7 +50,7 @@ function CoverageNeed({ plant, onSuggest }: { plant: string; onSuggest: (from: s
 function UploadHistory() {
   const q = useZsd02UploadLog(null, 15)
   const rows = q.data ?? []
-  const TH = 'px-2 py-1 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap'
+  const TH = 'px-2 py-1 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap'
   const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
   return (
     <div className="space-y-1">
@@ -98,8 +98,8 @@ function CoverGoneBox({ gone, checked, busy, onToggle }: { gone: NonNullable<Zsd
       <div className="max-h-[22vh] overflow-auto rounded border border-red-100 bg-white">
         <table className="w-full">
           <thead className="bg-slate-50 sticky top-0"><tr>
-            <th className="px-2 py-1 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">SO</th>
-            <th className="px-2 py-1 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">DO</th>
+            <th className="px-2 py-1 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">SO</th>
+            <th className="px-2 py-1 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">DO</th>
           </tr></thead>
           <tbody>
             {gone.items.map(x => (
@@ -399,8 +399,8 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
               <table className="w-full">
                 <thead>
                   <tr className="bg-slate-50 sticky top-0">
-                    <th className="px-2 py-1 text-left text-[9px] font-medium text-slate-500 uppercase w-48 whitespace-nowrap">Số xe</th>
-                    <th className="px-2 py-1 text-left text-[9px] font-medium text-slate-500 uppercase">Vấn đề</th>
+                    <th className="px-2 py-1 text-left text-[10px] font-medium text-slate-500 uppercase w-48 whitespace-nowrap">Số xe</th>
+                    <th className="px-2 py-1 text-left text-[10px] font-medium text-slate-500 uppercase">Vấn đề</th>
                   </tr>
                 </thead>
                 <tbody>

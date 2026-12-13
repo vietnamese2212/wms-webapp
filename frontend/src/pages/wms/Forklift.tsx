@@ -243,17 +243,17 @@ function BoardTab({ canCheck, whOpts }: { canCheck: boolean; whOpts: { value: st
             <Table className="min-w-max [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Mã xe</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Kho</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên xe</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Số đồng hồ (h)</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Lần ghi trước</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Hạng mục lỗi</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Người check</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Lúc</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Ghi chú</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap w-24" />
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Mã xe</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Kho</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên xe</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Số đồng hồ (h)</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Lần ghi trước</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Hạng mục lỗi</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Người check</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Lúc</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Ghi chú</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap w-24" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -264,7 +264,7 @@ function BoardTab({ canCheck, whOpts }: { canCheck: boolean; whOpts: { value: st
                       onClick={() => { if (v.log) setViewLogId(v.log.id); else if (canCheck) setChecking(v) }}>
                       <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono font-semibold sticky left-0 z-10 bg-white">{v.code}</TableCell>
                       <TableCell className="px-2 py-1 whitespace-nowrap">
-                        <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${badge.cls}`}>{badge.label}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${badge.cls}`}>{badge.label}</span>
                       </TableCell>
                       <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">{v.warehouse?.name ?? <span className="text-slate-300">—</span>}</TableCell>
                       <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap max-w-[180px] truncate" title={v.name ?? ''}>{v.name || <span className="text-slate-300">—</span>}</TableCell>
@@ -466,7 +466,7 @@ function CheckSheet({ vehicle, date, onClose }: { vehicle: ForkliftBoardVehicle;
                       ? <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
                       : <XCircle className="h-4 w-4 text-red-500 shrink-0" />}
                     <span className={`text-xs flex-1 ${r.ok ? 'text-slate-700' : 'text-red-600 font-medium'}`}>{r.label}</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded-full shrink-0 ${r.ok ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{r.ok ? 'Đạt' : 'Lỗi'}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${r.ok ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{r.ok ? 'Đạt' : 'Lỗi'}</span>
                   </button>
                   {!r.ok && (
                     <Input value={r.note ?? ''} onChange={e => setItemNote(i, e.target.value)}
@@ -496,7 +496,7 @@ function DashBlock({ title, sub, children }: { title: string; sub?: string; chil
     <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
       <div className="bg-slate-100 border-b border-l-2 border-l-sky-500 px-2.5 py-1 flex items-baseline gap-2">
         <span className="text-[10px] font-semibold uppercase text-slate-600">{title}</span>
-        {sub && <span className="text-[9px] text-slate-400">{sub}</span>}
+        {sub && <span className="text-[10px] text-slate-400">{sub}</span>}
       </div>
       <div className="p-2.5">{children}</div>
     </div>
@@ -627,7 +627,7 @@ function ReportTab({ whOpts, active }: { whOpts: { value: string; label: string;
                     ))}
                   </div>
                 </div>
-                <div className="flex items-center gap-3 mt-1.5 text-[9px] text-slate-500">
+                <div className="flex items-center gap-3 mt-1.5 text-[10px] text-slate-500">
                   <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-sky-500 inline-block" /> Giờ chạy</span>
                   <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-amber-500 inline-block" /> Ngày có hạng mục lỗi</span>
                 </div>
@@ -686,7 +686,7 @@ function ReportTab({ whOpts, active }: { whOpts: { value: string; label: string;
                       </div>
                     ))}
                     {issueByVehicle.length > 0 && (
-                      <p className="text-[9px] text-slate-500 pt-1.5 border-t border-slate-100 mt-2">
+                      <p className="text-[10px] text-slate-500 pt-1.5 border-t border-slate-100 mt-2">
                         Xe lỗi nhiều: {issueByVehicle.map(s => `${s.code} (${s.issue_count})`).join(' · ')}
                       </p>
                     )}
@@ -745,11 +745,11 @@ function MatrixTab({ whOpts, active }: { whOpts: { value: string; label: string;
       <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
         <FilterBar defs={filterDefs} />
         <FilterSheetButton defs={filterDefs} className="sm:hidden" />
-        <div className="flex items-center gap-3 text-[9px] text-slate-500 ml-auto">
+        <div className="flex items-center gap-3 text-[10px] text-slate-500 ml-auto">
           <span className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500" /> Đạt</span>
           <span className="flex items-center gap-1"><XCircle className="h-3 w-3 text-red-500" /> Lỗi (rê chuột xem ghi chú)</span>
-          <span className="text-[9px] px-1 rounded-full bg-slate-200 text-slate-600">Nghỉ</span>
-          <span className="text-[9px] px-1 rounded-full bg-amber-100 text-amber-700">Chưa check</span>
+          <span className="text-[10px] px-1 rounded-full bg-slate-200 text-slate-600">Nghỉ</span>
+          <span className="text-[10px] px-1 rounded-full bg-amber-100 text-amber-700">Chưa check</span>
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
@@ -759,17 +759,17 @@ function MatrixTab({ whOpts, active }: { whOpts: { value: string; label: string;
           <Table className="min-w-max [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
             <TableHeader>
               <TableRow>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Ngày</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Ngày</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
                 {labels.map(lb => (
                   // WRAP TEXT (user chốt 01/08): tiêu đề hạng mục xuống dòng, đọc đủ không cần rê chuột
-                  <TableHead key={lb} className="px-1.5 py-1.5 text-[9px] text-center align-bottom whitespace-normal break-words leading-tight min-w-[76px] max-w-[110px]">
+                  <TableHead key={lb} className="px-1.5 py-1.5 text-[10px] text-center align-bottom whitespace-normal break-words leading-tight min-w-[76px] max-w-[110px]">
                     {lb}
                   </TableHead>
                 ))}
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Số đồng hồ</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Người check</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Lúc</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Số đồng hồ</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Người check</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Lúc</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -781,10 +781,10 @@ function MatrixTab({ whOpts, active }: { whOpts: { value: string; label: string;
                     onClick={() => { if (log) setViewLogId(log.id) }}>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap tabular-nums sticky left-0 z-10 bg-white">{formatDate(d)}</TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      {!log ? <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Chưa check</span>
-                        : log.status === 'IDLE' ? <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600">Nghỉ</span>
-                        : log.issue_count > 0 ? <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">Có lỗi</span>
-                        : <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">Chạy</span>}
+                      {!log ? <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Chưa check</span>
+                        : log.status === 'IDLE' ? <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600">Nghỉ</span>
+                        : log.issue_count > 0 ? <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">Có lỗi</span>
+                        : <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">Chạy</span>}
                     </TableCell>
                     {labels.map(lb => {
                       const c = cells.get(lb)
@@ -846,14 +846,14 @@ function SummaryTab({ whOpts, active }: { whOpts: { value: string; label: string
           <Table className="min-w-max [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
             <TableHeader>
               <TableRow>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Mã xe</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên xe</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Giờ chạy</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Ngày chạy</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Ngày nghỉ</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Chờ chốt</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Hạng mục lỗi</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Đồng hồ mới nhất</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Mã xe</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên xe</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Giờ chạy</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Ngày chạy</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Ngày nghỉ</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Chờ chốt</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Hạng mục lỗi</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Đồng hồ mới nhất</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -914,16 +914,16 @@ function DetailTab({ canDelete, whOpts, active }: { canDelete: boolean; whOpts: 
           <Table className="min-w-max [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
             <TableHeader>
               <TableRow>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Ngày</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mã xe</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Số đồng hồ</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Giờ chạy</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Lỗi</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Người check</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Lúc check</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Ghi chú</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap w-20" />
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap sticky left-0 z-20 bg-slate-50">Ngày</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã xe</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Số đồng hồ</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Giờ chạy</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Lỗi</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Người check</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Lúc check</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Ghi chú</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap w-20" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -933,8 +933,8 @@ function DetailTab({ canDelete, whOpts, active }: { canDelete: boolean; whOpts: 
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono font-semibold">{r.code}</TableCell>
                   <TableCell className="px-2 py-1 whitespace-nowrap">
                     {r.status === 'IDLE'
-                      ? <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600">Nghỉ</span>
-                      : <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">Chạy</span>}
+                      ? <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600">Nghỉ</span>
+                      : <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">Chạy</span>}
                   </TableCell>
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap text-right tabular-nums">{r.hour_meter != null ? fmtH(r.hour_meter) : <span className="text-slate-300">—</span>}</TableCell>
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap text-right font-semibold tabular-nums">
@@ -1078,12 +1078,12 @@ function VehicleSection({ whOpts, warehouseId }: { whOpts: { value: string; labe
         <Table className="min-w-max [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
           <TableHeader>
             <TableRow>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mã xe</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên xe</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Kho</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tạo</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap w-16" />
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã xe</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên xe</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Kho</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tạo</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap w-16" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1100,7 +1100,7 @@ function VehicleSection({ whOpts, warehouseId }: { whOpts: { value: string; labe
                 <TableCell className="px-2 py-1 whitespace-nowrap">
                   <div className="leading-tight">
                     <div className="text-[10px] text-slate-600">{v.created_by ?? <span className="text-slate-300">—</span>}</div>
-                    <div className="text-[9px] text-slate-400">{formatTimestampDate(v.created_at, true)}</div>
+                    <div className="text-[10px] text-slate-400">{formatTimestampDate(v.created_at, true)}</div>
                   </div>
                 </TableCell>
                 <TableCell className="px-2 py-1 whitespace-nowrap">
@@ -1208,11 +1208,11 @@ function ItemSection({ whOpts, warehouseId }: { whOpts: { value: string; label: 
         <Table className="min-w-max [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
           <TableHeader>
             <TableRow>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap w-14 text-right">Thứ tự</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Nội dung kiểm tra</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Kho áp dụng</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap w-16" />
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap w-14 text-right">Thứ tự</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Nội dung kiểm tra</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Kho áp dụng</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap w-16" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1223,7 +1223,7 @@ function ItemSection({ whOpts, warehouseId }: { whOpts: { value: string; label: 
                 <TableCell className="px-2 py-1 whitespace-nowrap">
                   {it.warehouse_id
                     ? <span className="text-[10px] font-medium text-slate-700">{it.warehouse?.name ?? it.warehouse_id}</span>
-                    : <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">Dùng chung</span>}
+                    : <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">Dùng chung</span>}
                 </TableCell>
                 <TableCell className="px-2 py-1 whitespace-nowrap">
                   <Badge variant="outline" className={`text-[10px] ${it.is_active ? 'border-green-200 text-green-700' : 'border-slate-200 text-slate-400'}`}>

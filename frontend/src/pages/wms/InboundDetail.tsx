@@ -1068,17 +1068,17 @@ export default function InboundDetail() {
                           />
                         </TableHead>
                       )}
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap">NSX</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Mã pallet</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-right">Thùng</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Vị trí</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Người quét</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap">Ngày</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap">Giờ</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">NMSX</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">{orderNcc ? segL.cycle : 'CK'}</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">{segL.machine}</TableHead>
-                      <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-right">STT</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap">NSX</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Mã pallet</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-right">Thùng</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Vị trí</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Người quét</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap">Ngày</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap">Giờ</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">NMSX</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">{orderNcc ? segL.cycle : 'CK'}</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">{segL.machine}</TableHead>
+                      <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-right">STT</TableHead>
                       {isOpen && <TableHead className="px-1 py-1.5 w-12" />}
                     </TableRow>
                   </TableHeader>

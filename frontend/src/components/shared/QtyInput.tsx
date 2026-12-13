@@ -73,7 +73,7 @@ export function QtyInput({ value, mat, onChange, disabled, autoFocus, className,
             value={entry}
             onChange={e => onChange(qtyFromEntryBase(Math.max(0, parseInt(e.target.value) || 0), base, mat))}
           />
-          <p className="text-[9px] text-slate-400 text-center mt-0.5">{unitLabel(mat!.entry_unit)}</p>
+          <p className="text-[10px] text-slate-400 text-center mt-0.5">{unitLabel(mat!.entry_unit)}</p>
         </div>
       )
     }
@@ -84,7 +84,7 @@ export function QtyInput({ value, mat, onChange, disabled, autoFocus, className,
       return (
         <div className={className ?? ''}>
           <DecimalQty value={value} onChange={onChange} disabled={disabled} autoFocus={autoFocus} className={`text-center font-semibold ${h} ${pad}`} />
-          {bLbl && <p className="text-[9px] text-slate-400 text-center mt-0.5">{bLbl}</p>}
+          {bLbl && <p className="text-[10px] text-slate-400 text-center mt-0.5">{bLbl}</p>}
         </div>
       )
     }
@@ -97,7 +97,7 @@ export function QtyInput({ value, mat, onChange, disabled, autoFocus, className,
           value={base}
           onChange={e => onChange(qtyFromEntryBase(entry, Math.max(0, parseInt(e.target.value) || 0), mat))}
         />
-        <p className="text-[9px] text-slate-400 text-center mt-0.5">{unitLabel(mat!.base_unit)}</p>
+        <p className="text-[10px] text-slate-400 text-center mt-0.5">{unitLabel(mat!.base_unit)}</p>
       </div>
     )
   }
@@ -129,7 +129,7 @@ export function QtyInput({ value, mat, onChange, disabled, autoFocus, className,
           value={entry}
           onChange={e => onChange(qtyFromEntryBase(Math.max(0, parseInt(e.target.value) || 0), base, mat))}
         />
-        <p className="text-[9px] text-slate-400 text-center mt-0.5">{eLbl}</p>
+        <p className="text-[10px] text-slate-400 text-center mt-0.5">{eLbl}</p>
       </div>
       <span className="text-slate-400 text-sm shrink-0 pb-3">+</span>
       <div className="flex-1 min-w-0">
@@ -139,7 +139,7 @@ export function QtyInput({ value, mat, onChange, disabled, autoFocus, className,
           value={base}
           onChange={e => onChange(qtyFromEntryBase(entry, Math.max(0, parseInt(e.target.value) || 0), mat))}
         />
-        <p className="text-[9px] text-slate-400 text-center mt-0.5">{bLbl}</p>
+        <p className="text-[10px] text-slate-400 text-center mt-0.5">{bLbl}</p>
       </div>
     </div>
   )

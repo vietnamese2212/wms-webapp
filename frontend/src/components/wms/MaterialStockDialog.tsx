@@ -69,9 +69,9 @@ export function MaterialStockDialog({ materialId, materialCode, materialName, ma
             <Table>
               <TableHeader>
                 <TableRow className="bg-slate-50">
-                  <TableHead className="text-[9px] font-medium text-slate-500 px-3 py-1.5">%Date</TableHead>
-                  <TableHead className="text-[9px] font-medium text-slate-500 px-3 py-1.5">Vị trí</TableHead>
-                  <TableHead className="text-[9px] font-medium text-blue-500 px-3 py-1.5 text-right">Khả dụng</TableHead>
+                  <TableHead className="text-[10px] font-medium text-slate-500 px-3 py-1.5">%Date</TableHead>
+                  <TableHead className="text-[10px] font-medium text-slate-500 px-3 py-1.5">Vị trí</TableHead>
+                  <TableHead className="text-[10px] font-medium text-blue-500 px-3 py-1.5 text-right">Khả dụng</TableHead>
                   <TableHead className="w-6 px-2 py-1.5" />
                 </TableRow>
               </TableHeader>
@@ -86,13 +86,13 @@ export function MaterialStockDialog({ materialId, materialCode, materialName, ma
                             {row.pct_date !== null
                               ? <span className={`text-xs font-bold tabular-nums ${pctDateCls(row.pct_date, pctBands)}`}>{row.pct_date}%</span>
                               : <span className="text-[10px] text-slate-400">Chưa có</span>}
-                            {row.is_qa && <span className="text-[9px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>}
+                            {row.is_qa && <span className="text-[10px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>}
                           </div>
                         </TableCell>
                         <TableCell className="px-3 py-1.5"><span className="text-[10px] font-mono text-slate-600">{row.location_code ?? '—'}</span></TableCell>
                         <TableCell className="px-3 py-1.5 text-right whitespace-nowrap">
                           <span className={`text-[10px] font-semibold tabular-nums ${row.is_qa ? 'text-purple-700' : ''}`}>{qtyLabel(row.cartons, mat)}</span>
-                          <div className="text-[9px] text-slate-400">{row.entries.length} pl</div>
+                          <div className="text-[10px] text-slate-400">{row.entries.length} pl</div>
                         </TableCell>
                         <TableCell className="px-2 py-1.5 text-slate-400">{open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}</TableCell>
                       </TableRow>

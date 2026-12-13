@@ -103,11 +103,11 @@ export function TripWorkChip({ w }: { w: DispatchTripWork | null }) {
     : w.status === 'IN_PROGRESS' ? { l: 'Đang xuất', c: 'bg-orange-100 text-orange-800', t: 'Chuyến bên Xuất ĐANG XUẤT — sửa được trên bàn, nhưng muốn Lưu thì kho phải bấm Tạm dừng chuyến' }
     : w.status === 'PAUSED' ? { l: 'Kho tạm dừng', c: 'bg-sky-100 text-sky-800', t: 'Kho đã Tạm dừng chuyến — Lưu được nếu kế hoạch mới không ít hơn phần kho đã quét / nhặt lẻ' }
     : { l: 'Kho đã nhặt lẻ', c: 'bg-orange-100 text-orange-800', t: 'Chuyến chưa bắt đầu nhưng kho đã quét / giữ hàng nhặt lẻ — Lưu được nếu kế hoạch mới không ít hơn phần đó' }
-  return <span className={`shrink-0 rounded px-1 text-[9px] font-semibold ${v.c}`} title={v.t}>{v.l}</span>
+  return <span className={`shrink-0 rounded px-1 text-[10px] font-semibold ${v.c}`} title={v.t}>{v.l}</span>
 }
 /** Xe đã chốt đang MỞ KHOÁ sửa (23/10): Kế hoạch xuất / bên Xuất còn giữ bản cũ tới khi Lưu */
 export function UnsavedChip() {
-  return <span className="shrink-0 rounded bg-amber-100 px-1 text-[9px] font-semibold text-amber-900" title="Xe đã chốt đang mở khoá sửa — Kế hoạch xuất, chuyến bên Xuất, khung giờ vẫn là bản đã lưu cho tới khi bấm Lưu (Khôi phục = bỏ thay đổi)">chưa lưu</span>
+  return <span className="shrink-0 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-900" title="Xe đã chốt đang mở khoá sửa — Kế hoạch xuất, chuyến bên Xuất, khung giờ vẫn là bản đã lưu cho tới khi bấm Lưu (Khôi phục = bỏ thay đổi)">chưa lưu</span>
 }
 
 // Hai bảng chung MỘT bộ cột (khung chờ bỏ ba cột chỉ xe mới có: Tải · Cước · ĐVVT). Điện thoại: cột đầu hẹp hơn, cột thao tác không
@@ -175,7 +175,7 @@ function RowCells({ cols, cells, bg, stickTop }: { cols: RtColDef[]; cells: Cell
 
 /** Xe bật "Cho vượt số khách" (16/10) — ngoại lệ người cho phép, nhãn để người soát thấy (bảng + thẻ + panel xe) */
 export function ExtraDropsBadge() {
-  return <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-500 px-1 text-[9px] font-bold text-white" title='Xe bật "Cho vượt số khách" — người điều vận cho xe này chở quá số khách tối đa (dòng xe / khách / kênh); kéo thả và Xác nhận không chặn số khách cho riêng xe này. Tắt ở panel xe → Thao tác xe.'><UserPlus className="h-2.5 w-2.5" />vượt khách</span>
+  return <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-500 px-1 text-[10px] font-bold text-white" title='Xe bật "Cho vượt số khách" — người điều vận cho xe này chở quá số khách tối đa (dòng xe / khách / kênh); kéo thả và Xác nhận không chặn số khách cho riêng xe này. Tắt ở panel xe → Thao tác xe.'><UserPlus className="h-2.5 w-2.5" />vượt khách</span>
 }
 
 /** Ô tick có VÙNG BẤM RỘNG (16/10, user: "click checkbox khó, sơ sẩy là mở detail — click nhầm hoặc hitbox không đủ"): nhãn bọc ô tick đệm
@@ -263,7 +263,7 @@ export function RouteChip({ info, label }: { info: PoolRoute; label: (tripId: st
   })
   const tip = [head, ...lines, m.length > 8 ? `… và ${m.length - 8} xe nữa` : ''].filter(Boolean).join('\n')
   return (
-    <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-[9px] font-medium ${tone}`} title={tip}>
+    <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-[10px] font-medium ${tone}`} title={tip}>
       <Route className="h-2.5 w-2.5" />#{best.seq}{m.length > 1 ? <span className="opacity-70">+{m.length - 1}</span> : null}
     </span>
   )
@@ -272,12 +272,12 @@ export function RouteChip({ info, label }: { info: PoolRoute; label: (tripId: st
  *  xám "đầy" = xe cùng tuyến hết chỗ cho các đơn đang lọc (rê chuột: lý do). Xe mà cấu hình không cho đơn lên thì không mang nhãn. */
 export function TripRouteBadge({ tag, odLabel }: { tag: TripRouteTag; odLabel: (rowId: string) => string }) {
   if (tag.fit.length) return (
-    <span className="shrink-0 rounded bg-green-600 px-1 text-[9px] font-bold text-white"
+    <span className="shrink-0 rounded bg-green-600 px-1 text-[10px] font-bold text-white"
       title={`Xe cùng tuyến CÒN NHẬN được ${tag.fit.length} đơn đang lọc ở khung chờ (đủ luật ghép xe) — kéo thả lên xe này:\n${tag.fit.slice(0, 10).map(odLabel).join('\n')}${tag.fit.length > 10 ? `\n… và ${tag.fit.length - 10} đơn nữa` : ''}`}>
       ＋ nhận {tag.fit.length} đơn
     </span>
   )
-  return <span className="shrink-0 rounded bg-slate-200 px-1 text-[9px] font-medium text-slate-600" title={`Xe cùng tuyến ĐẦY với các đơn đang lọc — ${tag.full ?? ''}`}>đầy</span>
+  return <span className="shrink-0 rounded bg-slate-200 px-1 text-[10px] font-medium text-slate-600" title={`Xe cùng tuyến ĐẦY với các đơn đang lọc — ${tag.full ?? ''}`}>đầy</span>
 }
 
 /** Ô của một dòng ĐƠN — dùng chung cho khung chờ và đơn dưới xe (`tree` = đơn dưới xe: vạch khối + nhánh cây) */
@@ -318,14 +318,14 @@ function odCells(ops: BoardOps, o: DispatchTripOd, t: DispatchTrip | null, tree?
           <span className="inline-flex shrink-0 gap-0.5">{ops.catChips(ops.catsByLoad([o.cat_load]))}</span>
           {/* đơn khung chờ có xe đi cùng tuyến (15/10) — đứng ngay sau số OD: khung chờ hẹp thì cột Lưu ý nằm ngoài màn */}
           {!t && route && <RouteChip info={route} label={ops.tripLabel} />}
-          {o.part_of ? <span className="text-[9px] text-amber-700">phần {o.part_index}/{o.part_of}</span> : null}
+          {o.part_of ? <span className="text-[10px] text-amber-700">phần {o.part_index}/{o.part_of}</span> : null}
           {!t && ops.fresh.has(o.od_number) && <NewOdChip />}
           {/* 20/10: SO tạo sau ngày đi hàng (đơn bù) — không tự vào kế hoạch, dấu nhận biết ở cả khung chờ lẫn trên xe */}
           {late && <LateSoChip date={o.so_created_date} />}
           {/* 19/10 (user): cột đầu CHỈ số OD + chip — tên khách đã có cột Khách, không in lặp ở đây nữa (bản 06/10 in thêm vì cột Khách
               nằm ngoài màn khi khung chờ mở ở 1280 px) */}
           {t && (t.detail.route?.order.length ?? 0) > 1 && stopNoOf(t, o.ship_to_code) != null && (
-            <span className="shrink-0 rounded bg-sky-700 px-1 text-[9px] font-bold text-white" title="Điểm giao thứ mấy của xe (kho → điểm gần trước) — in lên Kế hoạch xuất / chuyến Xuất kho">Đ{stopNoOf(t, o.ship_to_code)}</span>
+            <span className="shrink-0 rounded bg-sky-700 px-1 text-[10px] font-bold text-white" title="Điểm giao thứ mấy của xe (kho → điểm gần trước) — in lên Kế hoạch xuất / chuyến Xuất kho">Đ{stopNoOf(t, o.ship_to_code)}</span>
           )}
         </div>
       ),
@@ -345,7 +345,7 @@ function odCells(ops: BoardOps, o: DispatchTripOd, t: DispatchTrip | null, tree?
       cls: 'truncate', title: warnText, stop: !!fl && (fl.kind === 'CHANGED' || fl.kind === 'REPLACED') && canSap,
       node: warnText ? (
         <span className="inline-flex items-center gap-1.5">
-          {done && <span className="rounded bg-orange-100 px-1 text-[9px] font-semibold text-orange-800">Đã thực thi bên Xuất</span>}
+          {done && <span className="rounded bg-orange-100 px-1 text-[10px] font-semibold text-orange-800">Đã thực thi bên Xuất</span>}
           {fl && <span className={soft ? 'text-amber-800' : 'text-red-600'}>{FLAG_VI[fl.kind]}{fl.info ? ` — ${fl.info}` : ''}</span>}
           {fl?.kind === 'CHANGED' && canSap && <button type="button" className="inline-flex items-center gap-0.5 font-medium text-sky-700 hover:underline" disabled={ops.sapBusy}
             onClick={() => ops.resync(o.od_number)}><RotateCw className="h-3 w-3" />Cập nhật theo SAP</button>}
@@ -353,10 +353,10 @@ function odCells(ops: BoardOps, o: DispatchTripOd, t: DispatchTrip | null, tree?
           {fl?.kind === 'REPLACED' && fl.replaced_by && canSap && (fl.replaced_all ?? [fl.replaced_by]).map(nod => <button key={nod} type="button" className="inline-flex items-center gap-0.5 font-medium text-sky-700 hover:underline" disabled={ops.sapBusy}
             title={(fl.replaced_all?.length ?? 0) > 1 ? `${nod} thay OD cũ trên xe; ${fl.replaced_all!.filter(x => x !== nod).join(', ')} về Chờ điều` : undefined}
             onClick={() => ops.replace(o.od_number, nod)}><Replace className="h-3 w-3" />Thay bằng OD mới {nod}</button>)}
-          {noVeh && <span className="rounded bg-red-100 px-1 text-[9px] font-medium text-red-700">Chưa khai xe</span>}
-          {followOnly && <span className="rounded bg-violet-100 px-1 text-[9px] font-medium text-violet-800">Chờ đơn chính</span>}
-          {um && <span className="rounded bg-amber-100 px-1 text-[9px] font-medium text-amber-900">Dưới tối thiểu · {um.vehicle} {nf(um.pct, 1)} %</span>}
-          {tb && <span className="rounded bg-amber-100 px-1 text-[9px] font-medium text-amber-900">Lớn hơn xe · {tb.vehicle} {nf(tb.pct, 1)} %</span>}
+          {noVeh && <span className="rounded bg-red-100 px-1 text-[10px] font-medium text-red-700">Chưa khai xe</span>}
+          {followOnly && <span className="rounded bg-violet-100 px-1 text-[10px] font-medium text-violet-800">Chờ đơn chính</span>}
+          {um && <span className="rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-900">Dưới tối thiểu · {um.vehicle} {nf(um.pct, 1)} %</span>}
+          {tb && <span className="rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-900">Lớn hơn xe · {tb.vehicle} {nf(tb.pct, 1)} %</span>}
         </span>
       ) : <span className="text-slate-300">—</span>,
     },
@@ -419,7 +419,7 @@ function tripCells(ops: BoardOps, t: DispatchTrip, hv: BoardHover, open: boolean
             <span className="shrink-0 rounded bg-sky-700 px-1.5 font-mono text-[11px] font-bold text-white">#{t.seq}</span>
             <span className="min-w-0 truncate text-[11px] font-semibold text-slate-800">
               {multi
-                ? <><span className="mr-1 rounded bg-sky-600 px-1 text-[9px] font-bold text-white">{t.detail.vehicles!.length} XE</span>{t.detail.vehicles!.map(v => v.name).join(' + ')}</>
+                ? <><span className="mr-1 rounded bg-sky-600 px-1 text-[10px] font-bold text-white">{t.detail.vehicles!.length} XE</span>{t.detail.vehicles!.map(v => v.name).join(' + ')}</>
                 : t.detail.vehicle_model?.name ?? <span className="text-red-600">Chưa chọn dòng xe</span>}
             </span>
             {/* 19/10 (user: "Đã vào kế hoạch là gì? gọn gàng row này"): xe ĐÃ CHỐT (Xác nhận ⇒ đã có dòng Kế hoạch xuất) không còn badge chữ —
@@ -436,7 +436,7 @@ function tripCells(ops: BoardOps, t: DispatchTrip, hv: BoardHover, open: boolean
           {/* DÒNG PHỤ "ĐVVT · cước" ngay dưới tên xe trong cột dính (12/10, đóng vai 12/10: ở 1280 px khung chờ mở thì cột Cước · ĐVVT nằm
               ngoài màn, phải cuộn ngang mới biết xe thiếu gì) — cột Cước / ĐVVT vẫn giữ để sửa */}
           {t.ods.length > 0 && (
-            <div className="truncate pl-10 text-[9px] leading-tight text-slate-500" title={`${t.detail.carrier?.name ?? 'Chưa có ĐVVT'} · ${t.freight_estimated == null ? (fr.reason ?? 'chưa có cước') : money(t.freight_estimated)}`}>
+            <div className="truncate pl-10 text-[10px] leading-tight text-slate-500" title={`${t.detail.carrier?.name ?? 'Chưa có ĐVVT'} · ${t.freight_estimated == null ? (fr.reason ?? 'chưa có cước') : money(t.freight_estimated)}`}>
               <span className={t.detail.carrier ? '' : 'text-amber-700'}>{t.detail.carrier?.name ?? 'chưa có ĐVVT'}</span>
               <span className="text-slate-300"> · </span>
               <span className={`tabular-nums ${t.freight_estimated == null ? 'text-amber-700' : 'font-medium text-slate-600'}`}>{t.freight_estimated == null ? 'chưa có cước' : money(t.freight_estimated)}</span>
@@ -475,7 +475,7 @@ function tripCells(ops: BoardOps, t: DispatchTrip, hv: BoardHover, open: boolean
           <label className={`inline-flex items-center gap-0.5 ${ed ? 'cursor-pointer' : 'opacity-60'}`}
             title={ops.mixOn(t) ? 'Đang cho thả OD khác Loại kho vào xe này — tắt để chặn' : 'Đang chặn thả OD khác Loại kho — bật để cho ghép'}>
             <Switch checked={ops.mixOn(t)} disabled={!ed || ops.tripBusy} aria-label="Ghép Loại kho khác" onCheckedChange={v => ops.setMix(t, v)} />
-            <span className="text-[9px] text-slate-500">ghép{t.allow_mix_categories == null ? '·kho' : ''}</span>
+            <span className="text-[10px] text-slate-500">ghép{t.allow_mix_categories == null ? '·kho' : ''}</span>
           </label>
         </span>
       ) : <span className="text-slate-300">—</span>,
@@ -483,7 +483,7 @@ function tripCells(ops: BoardOps, t: DispatchTrip, hv: BoardHover, open: boolean
     region: {
       cls: 'truncate', title: routeTip || regions.join(', '),
       node: regions.length > 1 && route
-        ? <span className="inline-flex items-center gap-1"><span className="rounded bg-sky-700 px-1 text-[9px] font-bold text-white">Tuyến</span>{regions.join(' → ')}<span className="text-slate-400"> · {nf(route.km, 0)} km</span></span>
+        ? <span className="inline-flex items-center gap-1"><span className="rounded bg-sky-700 px-1 text-[10px] font-bold text-white">Tuyến</span>{regions.join(' → ')}<span className="text-slate-400"> · {nf(route.km, 0)} km</span></span>
         : regions.join(', ') || <span className="text-slate-300">—</span>,
     },
     note: notes.length
@@ -495,7 +495,7 @@ function tripCells(ops: BoardOps, t: DispatchTrip, hv: BoardHover, open: boolean
         : pv?.warnings[0] ? <span className="text-amber-700">⚠ {pv.warnings[0]}</span>
         : iss.length || t.detail.merge_hint || t.detail.warnings.length ? (
           <span className="inline-flex items-center gap-1">
-            {iss.map(k => <span key={k} className={`rounded px-1 text-[9px] font-medium ${RED_ISSUES.has(k) ? 'bg-red-100 text-red-700' : TODO_KEYS.has(k) ? 'bg-amber-100 text-amber-800' : 'border border-slate-200 bg-white text-slate-500'}`}>{ISSUE_SHORT[k]}</span>)}
+            {iss.map(k => <span key={k} className={`rounded px-1 text-[10px] font-medium ${RED_ISSUES.has(k) ? 'bg-red-100 text-red-700' : TODO_KEYS.has(k) ? 'bg-amber-100 text-amber-800' : 'border border-slate-200 bg-white text-slate-500'}`}>{ISSUE_SHORT[k]}</span>)}
             {/* gợi ý gộp của máy cho xe Non tải / cảnh báo đầu tiên — đủ câu ở tooltip + panel xe */}
             <span className={t.detail.warnings.length ? 'text-red-600' : 'text-amber-800'}>{t.detail.warnings[0] ?? (t.underload ? t.detail.merge_hint : '') ?? ''}</span>
           </span>
@@ -748,8 +748,8 @@ export function DispatchBoardTable({ ops, toolbar, rail, poolHeader, poolExtras 
                             node: (
                               <span className="inline-flex items-center gap-1">
                                 <span className="font-medium text-slate-700">{g.trips.length} xe</span>
-                                {g.todo > 0 && <span className="rounded bg-amber-100 px-1 text-[9px] font-medium text-amber-800">{g.todo} cần xử lý</span>}
-                                {g.over > 0 && <span className="rounded bg-red-100 px-1 text-[9px] font-medium text-red-700">{g.over} vượt tải</span>}
+                                {g.todo > 0 && <span className="rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-800">{g.todo} cần xử lý</span>}
+                                {g.over > 0 && <span className="rounded bg-red-100 px-1 text-[10px] font-medium text-red-700">{g.over} vượt tải</span>}
                               </span>
                             ),
                           },

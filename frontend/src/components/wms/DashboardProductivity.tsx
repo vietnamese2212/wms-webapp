@@ -202,7 +202,7 @@ export function DashboardProductivity({ warehouseId }: { warehouseId: string }) 
       </div>
 
       {isError && (
-        <div className="rounded-[14px] border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-sm text-red-600 dark:text-red-400">
+        <div className="rounded-[14px] border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-sm text-red-600">
           Không tải được số liệu năng suất
           {(() => {
             const m = (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
@@ -249,7 +249,7 @@ export function DashboardProductivity({ warehouseId }: { warehouseId: string }) 
       {/* Nói thẳng chỗ dữ liệu còn thiếu — không để người đọc tưởng năng suất kém */}
       {!isLoading && (noLabor || someNoLabor || noWeight > 0 || data?.categories_filtered
         || (!data?.cost_hidden && ((t?.warehouses_no_cost ?? 0) > 0 || (t?.months_no_cost ?? 0) > 0 || data?.cost_prorated))) && (
-        <div className="rounded-[14px] border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 space-y-1 text-[11px] text-amber-700 dark:text-amber-400">
+        <div className="rounded-[14px] border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 space-y-1 text-[11px] text-amber-700">
           {noLabor && (
             <div className="flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
               <span><b>Kỳ này chưa có dữ liệu chấm công</b> — mọi chỉ số theo công đang để trống. Ghi công hằng ngày ở màn Chấm công thì các ô "tấn/công", "giờ tăng ca" mới có số.</span></div>

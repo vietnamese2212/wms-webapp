@@ -171,7 +171,7 @@ export default function ProductionBatches() {
                     <TableCell className={`${TD} font-mono`} data-cyc>
                       <span className="inline-flex items-center gap-1.5">
                         {r.cycle || r.batch_no ? `${r.cycle ?? '—'} · ${r.batch_no ? String(r.batch_no).padStart(4, '0') : '—'}` : <span className="text-slate-300">—</span>}
-                        {periodDiffers(r.prod_period, r.prod_date) && <span className="text-[9px] font-normal text-amber-700" title="Tháng SX của mẻ — khác tháng của ngày sản xuất" data-testid="row-period">T{periodLabel(r.prod_period)}</span>}
+                        {periodDiffers(r.prod_period, r.prod_date) && <span className="text-[10px] font-normal text-amber-700" title="Tháng SX của mẻ — khác tháng của ngày sản xuất" data-testid="row-period">T{periodLabel(r.prod_period)}</span>}
                         <StageSymbol stage={r.stage} step={r.step} />
                       </span>
                     </TableCell>
@@ -185,7 +185,7 @@ export default function ProductionBatches() {
                     <TableCell className={`${TD} truncate`}>{r.warehouse_name}</TableCell>
                     <TableCell className={TD}>{[r.machine_code, r.shift].filter(Boolean).join(' · ') || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`${TD} truncate`}>{r.opened_by_name ?? <span className="text-slate-300">—</span>}</TableCell>
-                    <TableCell className={`${TD} font-mono font-semibold`}>{r.batch_code}{r.part === 'DICH' && <span className="ml-1 rounded bg-amber-600 px-1 font-sans text-[9px] font-bold leading-4 text-white" title={r.parent_code ? `Mẻ dịch — gắn mẻ BTP ${r.parent_code}` : 'Mẻ dịch (đứng riêng)'}>Dịch</span>}</TableCell>
+                    <TableCell className={`${TD} font-mono font-semibold`}>{r.batch_code}{r.part === 'DICH' && <span className="ml-1 rounded bg-amber-600 px-1 font-sans text-[10px] font-bold leading-4 text-white" title={r.parent_code ? `Mẻ dịch — gắn mẻ BTP ${r.parent_code}` : 'Mẻ dịch (đứng riêng)'}>Dịch</span>}</TableCell>
                   </TableRow>
                 )
               })}

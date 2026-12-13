@@ -243,7 +243,7 @@ export function TankMovesSheet({ open, onClose, tank }: { open: boolean; onClose
       {q.isError && <ErrBox msg={apiMsg(q.error)} />}
       <div className="overflow-auto border rounded-lg text-xs">
         <table className="w-full">
-          <thead><tr className="bg-slate-50 text-[9px] text-slate-500">
+          <thead><tr className="bg-slate-50 text-[10px] text-slate-500">
             {['Lúc', 'Việc', 'Mẻ', 'Lượng', 'Người', 'Lý do / cảnh báo'].map(h => <th key={h} className="px-2 py-1 text-left whitespace-nowrap">{h}</th>)}
           </tr></thead>
           <tbody>

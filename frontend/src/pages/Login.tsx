@@ -44,7 +44,7 @@ export default function Login() {
   return (
     // min-h theo dvh (không phải 100vh) + khoảng cách vừa đủ: trên màn thấp/zoom 110% bản cũ cao hơn
     // khung nhìn ⇒ dòng ghi công tác giả bị đẩy xuống dưới, phải cuộn mới thấy (user 02/09)
-    <div className="min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-800 px-4 py-3">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 px-4 py-3">
       <div className="w-full max-w-sm space-y-4">
         {/* Brand */}
         <div className="flex flex-col items-center gap-3">

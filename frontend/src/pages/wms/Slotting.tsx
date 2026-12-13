@@ -51,7 +51,7 @@ const ABC_BADGE: Record<string, string> = {
 }
 function AbcBadge({ abc }: { abc: string | null }) {
   if (!abc) return <span className="text-slate-300">—</span>
-  return <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full ${ABC_BADGE[abc] ?? 'bg-slate-100 text-slate-500'}`}>{abc}</span>
+  return <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${ABC_BADGE[abc] ?? 'bg-slate-100 text-slate-500'}`}>{abc}</span>
 }
 
 // Band khu: A = gần cửa xuất
@@ -261,10 +261,10 @@ function AnalysisTab({ warehouseId, query, days, level, page, pageSize, onPage, 
 
       {/* Dải khu + band (A = gần cửa xuất) — 1 DÒNG cuộn ngang (nén để bảng chiếm ~80% — user 18/07) */}
       <div className="border-b bg-slate-50 px-3 py-1 shrink-0 flex items-center gap-1.5 flex-nowrap overflow-x-auto">
-        <span className="text-[9px] font-medium uppercase text-slate-400 shrink-0">Khu:</span>
+        <span className="text-[10px] font-medium uppercase text-slate-400 shrink-0">Khu:</span>
         {(data?.zones ?? []).map(z => (
           <span key={z.id} title={`${z.name} — loại ${z.categories?.length ? z.categories.join(', ') : 'đa dụng'} · sức chứa ${z.used_slots}/${z.capacity} pallet${z.pick_rank != null ? ` · hạng nhặt ${z.pick_rank}` : ' · chưa xếp hạng'}`}
-            className={`text-[9px] font-medium px-1.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${z.band ? BAND_CHIP[z.band] : 'border-dashed border-slate-300 text-slate-400'}`}>
+            className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${z.band ? BAND_CHIP[z.band] : 'border-dashed border-slate-300 text-slate-400'}`}>
             {z.code}{z.pick_rank != null ? ` #${z.pick_rank}` : ''}{z.band ? ` · ${z.band}` : ''}
           </span>
         ))}
@@ -302,7 +302,7 @@ function AnalysisTab({ warehouseId, query, days, level, page, pageSize, onPage, 
             <TableHeader>
               <TableRow>
                 {cols.map((c, i) => (
-                  <TableHead key={c} className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                  <TableHead key={c} className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     <span className="relative block pr-1.5">
                       {c}
                       <span onPointerDown={e => startResize(i, e)} className="absolute top-0 -right-2 h-full w-1.5 cursor-col-resize hover:bg-sky-400/70" />
@@ -365,7 +365,7 @@ function MatRow({ m, zoneByCode }: { m: SlottingMaterial; zoneByCode: Map<string
             const band = zc.sub_code ? zoneByCode.get(zc.sub_code)?.band : null
             const off = band != null && band !== m.abc
             return (
-              <span key={i} className={`text-[9px] px-1 py-0.5 rounded border whitespace-nowrap ${off ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-slate-50 border-slate-200 text-slate-600'}`}
+              <span key={i} className={`text-[10px] px-1 py-0.5 rounded border whitespace-nowrap ${off ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-slate-50 border-slate-200 text-slate-600'}`}
                 title={off ? `Khu band ${band} — lệch với hạng ${m.abc}` : undefined}>
                 {zc.sub_code ?? 'Chưa có VT'}×{zc.pallets}
               </span>
@@ -380,7 +380,7 @@ function MatRow({ m, zoneByCode }: { m: SlottingMaterial; zoneByCode: Map<string
       </TableCell>
       <TableCell className="px-2 py-1 whitespace-nowrap">
         {m.misplaced_pallets > 0
-          ? <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">{nf.format(m.misplaced_pallets)} pallet</span>
+          ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">{nf.format(m.misplaced_pallets)} pallet</span>
           : <span className="text-slate-300 text-[10px]">—</span>}
       </TableCell>
     </TableRow>
@@ -518,15 +518,15 @@ function PlanCreateSheet({ open, onClose, warehouseId, categories, days, level, 
                       checked={nSel === lines.length}
                       onChange={e => setChecked(e.target.checked ? new Set(lines.map(lineKey)) : new Set())} />
                   </TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mã hàng</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Date</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Hạng</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">SL pallet</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Từ vị trí</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Đến vị trí</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Đích đang chứa</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trống sau</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Lý do</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã hàng</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Date</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Hạng</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">SL pallet</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Từ vị trí</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Đến vị trí</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Đích đang chứa</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trống sau</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Lý do</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -616,11 +616,11 @@ function ConfigTab({ warehouseId }: { warehouseId: string }) {
         <Table className="[&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
           <TableHeader>
             <TableRow>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mã khu</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên khu</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Loại kho</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Hạng nhặt (1 = gần cửa nhất)</TableHead>
-              <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Luồng cửa</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã khu</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên khu</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Loại kho</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Hạng nhặt (1 = gần cửa nhất)</TableHead>
+              <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Luồng cửa</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -715,15 +715,15 @@ function PlansTab({ warehouseId, canPlan, canDelete, onOpen }: {
           <Table className="[&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
             <TableHeader>
               <TableRow>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên kế hoạch</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tiến độ (pallet)</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Số dòng</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mức độ</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Nguyên tắc</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Người tạo</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Ngày tạo</TableHead>
-                {canScanMove && <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Thực hiện</TableHead>}
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên kế hoạch</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tiến độ (pallet)</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Số dòng</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mức độ</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Nguyên tắc</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Người tạo</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Ngày tạo</TableHead>
+                {canScanMove && <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Thực hiện</TableHead>}
                 {canDelete && <TableHead className="px-2 py-1.5 w-10 sticky right-0 z-20 bg-slate-50 border-l border-slate-200" />}
               </TableRow>
             </TableHeader>
@@ -734,7 +734,7 @@ function PlansTab({ warehouseId, canPlan, canDelete, onOpen }: {
                   <TableRow key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onOpen(p.id)}>
                     <TableCell className="px-2 py-1 text-[10px] font-medium whitespace-nowrap">{p.name}</TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${PLAN_STATUS_BADGE[p.status]}`}>{PLAN_STATUS_LABEL[p.status]}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${PLAN_STATUS_BADGE[p.status]}`}>{PLAN_STATUS_LABEL[p.status]}</span>
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
                       {p.status === 'ACTIVE' && p.progress ? (

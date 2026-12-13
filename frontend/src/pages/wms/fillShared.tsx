@@ -83,7 +83,7 @@ export function RequiredDateBadge({ line }: { line: Pick<FillTaskRow, 'required_
     <>
       <span className="text-[10px] font-semibold tabular-nums">{formatTimestampDate(line.required_date, true)}</span>
       {pct !== null && (
-        <span className={`ml-1 text-[9px] px-1 py-0.5 rounded ${pct < 50 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
+        <span className={`ml-1 text-[10px] px-1 py-0.5 rounded ${pct < 50 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
           {pct}%
         </span>
       )}

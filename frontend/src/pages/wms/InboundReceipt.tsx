@@ -57,7 +57,7 @@ function Qty({ q, m, className = '' }: { q: number; m: InboundReceiptMat | null;
   return (
     <>
       <span className={`font-semibold tabular-nums ${className}`}>{qtyEntryText(q, m)}</span>
-      <span className="text-[9px] text-slate-400 ml-0.5">{hasEntry(m) ? qtyUnitLabel(m) : unitCode(m?.base_unit)}</span>
+      <span className="text-[10px] text-slate-400 ml-0.5">{hasEntry(m) ? qtyUnitLabel(m) : unitCode(m?.base_unit)}</span>
     </>
   )
 }
@@ -197,7 +197,7 @@ export default function InboundReceipt() {
               </button>
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 font-semibold shrink-0">PHIẾU CHUNG</span>
               <span className={`font-semibold font-mono text-xs sm:text-sm break-all ${statusText(rKey)}`} data-testid="receipt-code">{receipt.receipt_code ?? '—'}</span>
-              <Badge variant={stKey.variant} className="px-1.5 py-0 text-[9px] font-medium shrink-0">{stKey.label}</Badge>
+              <Badge variant={stKey.variant} className="px-1.5 py-0 text-[10px] font-medium shrink-0">{stKey.label}</Badge>
             </div>
             <ActionCluster mobileInline items={headerItems} />
           </div>
@@ -243,7 +243,7 @@ export default function InboundReceipt() {
                     <TableCell className="px-2 py-1.5 text-[10px] font-mono text-slate-500 whitespace-nowrap sticky left-0 z-10 bg-white">{l.material?.material_code ?? '—'}</TableCell>
                     <TableCell className="px-2 py-1.5 text-[11px] font-medium truncate" title={l.material?.short_name ?? undefined}>
                       {l.material?.short_name ?? l.material?.material_description ?? '—'}
-                      {l.no_qr && <span className="ml-1 text-[9px] text-slate-400 font-normal">(không tem)</span>}
+                      {l.no_qr && <span className="ml-1 text-[10px] text-slate-400 font-normal">(không tem)</span>}
                     </TableCell>
                     <TableCell className="px-2 py-1.5 whitespace-nowrap text-right"><InboundProgress p={inboundProgressOf(l.received, l.planned_cartons)} /></TableCell>
                     <TableCell className="px-2 py-1.5 text-[10px] text-right whitespace-nowrap" data-testid="receipt-line-diff"><DiffCell l={l} /></TableCell>
@@ -251,10 +251,10 @@ export default function InboundReceipt() {
                     <TableCell className="px-2 py-1.5 text-[10px] text-right whitespace-nowrap">
                       {l.planned_cartons != null ? <Qty q={l.planned_cartons} m={l.material} className={l.received < l.planned_cartons - 1e-9 ? 'text-red-600' : ''} /> : <span className="text-slate-300">—</span>}
                     </TableCell>
-                    <TableCell className="px-2 py-1.5 text-right whitespace-nowrap"><span className="text-[10px] font-semibold tabular-nums">{l.pallets}</span><span className="text-[9px] text-slate-400 ml-0.5">pl</span></TableCell>
+                    <TableCell className="px-2 py-1.5 text-right whitespace-nowrap"><span className="text-[10px] font-semibold tabular-nums">{l.pallets}</span><span className="text-[10px] text-slate-400 ml-0.5">pl</span></TableCell>
                     <TableCell className="px-2 py-1.5 text-[10px] whitespace-nowrap">{l.warehouse_type ?? '—'}</TableCell>
                     <TableCell className="px-2 py-1.5 text-[10px] font-mono font-semibold whitespace-nowrap">{l.no_qr ? <span className="text-slate-300">—</span> : (l.location?.location_code ?? <span className="text-amber-600 font-sans font-normal">chọn khi quét</span>)}</TableCell>
-                    <TableCell className="px-2 py-1.5 whitespace-nowrap"><Badge variant={st.variant} className="px-1.5 py-0 text-[9px] font-medium">{st.label}</Badge></TableCell>
+                    <TableCell className="px-2 py-1.5 whitespace-nowrap"><Badge variant={st.variant} className="px-1.5 py-0 text-[10px] font-medium">{st.label}</Badge></TableCell>
                     <TableCell className="px-2 py-1.5 whitespace-nowrap text-right">
                       {needManual && (
                         <button type="button" onClick={e => { e.stopPropagation(); navigate(`/wms/inbound/${l.id}?scan=1`) }}

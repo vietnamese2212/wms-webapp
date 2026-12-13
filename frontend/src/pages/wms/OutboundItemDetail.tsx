@@ -792,11 +792,11 @@ export default function OutboundItemDetail() {
               <p className="text-xs text-slate-400 p-4 text-center">Không có tem khớp từ khóa</p>
             ) : cartonListFiltered.slice(0, 500).map(c => (
               <div key={c.code} className="flex items-center gap-2 px-2 py-1">
-                <span className={`shrink-0 text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${c.match !== false ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
+                <span className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${c.match !== false ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
                   {c.match !== false ? '✓' : 'lạ'}
                 </span>
                 <span className="font-mono text-[10px] font-semibold text-slate-700 truncate">{c.code}</span>
-                {c.at && <span className="ml-auto shrink-0 text-[9px] text-slate-400 tabular-nums">{formatTimestampTime(c.at)}</span>}
+                {c.at && <span className="ml-auto shrink-0 text-[10px] text-slate-400 tabular-nums">{formatTimestampTime(c.at)}</span>}
               </div>
             ))}
             {cartonListFiltered.length > 500 && (
@@ -852,13 +852,13 @@ export default function OutboundItemDetail() {
                 <div className="flex-1 text-center">
                   <div className="text-[10px] text-slate-500 mb-0.5">Kế hoạch</div>
                   <div className="text-base font-bold tabular-nums text-slate-700">{qtyEntryText(stock?.cartons_ordered ?? item.cartons_ordered, item.material)}</div>
-                  <div className="text-[9px] text-slate-400">{qtyUnitLabel(item.material)}</div>
+                  <div className="text-[10px] text-slate-400">{qtyUnitLabel(item.material)}</div>
                 </div>
                 <div className="w-px bg-slate-200" />
                 <div className="flex-1 text-center">
                   <div className="text-[10px] text-slate-500 mb-0.5">Tồn khả dụng</div>
                   <div className={`text-base font-bold tabular-nums ${stockCeiling && elasticAvail === 0 ? 'text-red-600' : 'text-green-600'}`}>{stockCeiling ? qtyEntryText(elasticAvail, item.material) : '—'}</div>
-                  <div className="text-[9px] text-slate-400">{qtyUnitLabel(item.material)}</div>
+                  <div className="text-[10px] text-slate-400">{qtyUnitLabel(item.material)}</div>
                 </div>
               </div>
             )}
@@ -987,7 +987,7 @@ export default function OutboundItemDetail() {
         {showInventory && (
           <div className="border-b bg-slate-50 px-3 py-2 shrink-0 overflow-y-auto" style={{ maxHeight: '42vh' }}>
             {detailEntryId && <PalletDetailDialog entryId={detailEntryId} onClose={() => setDetailEntryId(null)} />}
-            <p className="text-[9px] font-medium text-slate-500 mb-1.5">
+            <p className="text-[10px] font-medium text-slate-500 mb-1.5">
               Tồn kho theo %Date · lấy thấp trước · {sortedInv.length} pallet
             </p>
             {invLoading ? (
@@ -1000,9 +1000,9 @@ export default function OutboundItemDetail() {
               <Table className="min-w-[320px]">
                 <TableHeader>
                   <TableRow className="bg-slate-100">
-                    <TableHead className="text-[9px] font-medium text-slate-500 px-2 py-1">%Date</TableHead>
-                    <TableHead className="text-[9px] font-medium text-slate-500 px-2 py-1">Vị trí</TableHead>
-                    <TableHead className="text-[9px] font-medium text-blue-500 px-2 py-1 text-right">Khả dụng</TableHead>
+                    <TableHead className="text-[10px] font-medium text-slate-500 px-2 py-1">%Date</TableHead>
+                    <TableHead className="text-[10px] font-medium text-slate-500 px-2 py-1">Vị trí</TableHead>
+                    <TableHead className="text-[10px] font-medium text-blue-500 px-2 py-1 text-right">Khả dụng</TableHead>
                     <TableHead className="w-5 px-1 py-1" />
                   </TableRow>
                 </TableHeader>
@@ -1021,7 +1021,7 @@ export default function OutboundItemDetail() {
                                 <span className={`text-xs font-bold tabular-nums ${pctDateCls(row.pct_date, pctBands)}`}>{row.pct_date}%</span>
                               ) : <span className="text-[10px] text-slate-400">Chưa có</span>}
                               {row.is_qa && (
-                                <span className="text-[9px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>
+                                <span className="text-[10px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">QA giữ</span>
                               )}
                             </div>
                           </TableCell>
@@ -1030,8 +1030,8 @@ export default function OutboundItemDetail() {
                           </TableCell>
                           <TableCell className="px-2 py-1 text-right whitespace-nowrap">
                             <span className={`text-[10px] font-semibold tabular-nums ${row.is_qa ? 'text-purple-700' : ''}`}>{qtyEntryText(row.cartons, item.material)}</span>
-                            <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(item.material)}</span>
-                            <div className="text-[9px] text-slate-400">{row.entries.length} pl</div>
+                            <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(item.material)}</span>
+                            <div className="text-[10px] text-slate-400">{row.entries.length} pl</div>
                           </TableCell>
                           <TableCell className="px-1 py-1.5 text-slate-400">
                             {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
@@ -1049,7 +1049,7 @@ export default function OutboundItemDetail() {
                             </TableCell>
                             <TableCell className="px-2 py-1 text-right whitespace-nowrap">
                               <span className="text-[10px] font-semibold tabular-nums text-blue-700">{qtyEntryText(e.available, item.material)}</span>
-                              <span className="text-[9px] text-slate-400 ml-0.5">{qtyUnitLabel(item.material)}</span>
+                              <span className="text-[10px] text-slate-400 ml-0.5">{qtyUnitLabel(item.material)}</span>
                             </TableCell>
                             <TableCell className="px-1 py-1" />
                           </TableRow>
@@ -1066,7 +1066,7 @@ export default function OutboundItemDetail() {
         {/* Quick-switch bar — nằm ngoài header để không gây scroll */}
         {vehicles.length > 0 && (
           <div className="border-b bg-white px-4 py-1.5 shrink-0 flex flex-wrap items-center gap-1">
-            <span className="text-[9px] text-slate-400 shrink-0">Đang làm:</span>
+            <span className="text-[10px] text-slate-400 shrink-0">Đang làm:</span>
             {vehicles.map(v => (
               <button
                 key={v.id}
@@ -1120,14 +1120,14 @@ export default function OutboundItemDetail() {
               <Table className="min-w-[520px]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500">Mã pallet</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 text-right">Thùng</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">Loại</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">%Date</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">Date</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">Date cũ nhất</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">Người quét</TableHead>
-                      <TableHead className="px-2 py-1 text-[9px] font-medium text-slate-500 whitespace-nowrap">Thời gian quét</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500">Mã pallet</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 text-right">Thùng</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">Loại</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">%Date</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">Date</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">Date cũ nhất</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">Người quét</TableHead>
+                      <TableHead className="px-2 py-1 text-[10px] font-medium text-slate-500 whitespace-nowrap">Thời gian quét</TableHead>
                       <TableHead className="px-1 py-1 w-10" />
                     </TableRow>
                   </TableHeader>
@@ -1158,7 +1158,7 @@ export default function OutboundItemDetail() {
                             const odd = cs.filter(c => c.match === false).length
                             return (
                               <button
-                                className="inline-flex items-center gap-1 mt-0.5 text-[9px] text-slate-500 bg-slate-100 hover:bg-sky-100 hover:text-sky-700 rounded px-1.5 py-0.5 !min-h-0 !min-w-0 transition-colors"
+                                className="inline-flex items-center gap-1 mt-0.5 text-[10px] text-slate-500 bg-slate-100 hover:bg-sky-100 hover:text-sky-700 rounded px-1.5 py-0.5 !min-h-0 !min-w-0 transition-colors"
                                 title="Xem danh sách tem thùng đã quét"
                                 onClick={e => { e.stopPropagation(); setCartonListId(se.id) }}>
                                 🧰 {cs.length} thùng{odd > 0 && <span className="text-amber-600 font-semibold">· {odd} lạ</span>}
@@ -1172,8 +1172,8 @@ export default function OutboundItemDetail() {
                         <TableCell className="px-2 py-1 whitespace-nowrap">
                           {se.is_loose_picking ? (
                             se.loose_confirmed
-                              ? <span className="text-[9px] font-medium text-green-700 bg-green-100 rounded px-1.5 py-0.5">✓ Lẻ</span>
-                              : <span className="text-[9px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">Lẻ</span>
+                              ? <span className="text-[10px] font-medium text-green-700 bg-green-100 rounded px-1.5 py-0.5">✓ Lẻ</span>
+                              : <span className="text-[10px] font-medium text-purple-700 bg-purple-100 rounded px-1.5 py-0.5">Lẻ</span>
                           ) : null}
                         </TableCell>
                         <TableCell className="px-2 py-1 whitespace-nowrap">
@@ -1200,7 +1200,7 @@ export default function OutboundItemDetail() {
                         </TableCell>
                         <TableCell className="px-2 py-1 whitespace-nowrap tabular-nums">
                           <div className="text-[10px] leading-tight text-slate-500">{se.scanned_at ? formatTimestampDate(se.scanned_at, true) : '—'}</div>
-                          <div className="text-[9px] leading-tight text-slate-400">{se.scanned_at ? formatTimestampTime(se.scanned_at) : ''}</div>
+                          <div className="text-[10px] leading-tight text-slate-400">{se.scanned_at ? formatTimestampTime(se.scanned_at) : ''}</div>
                         </TableCell>
                         <TableCell className="px-1 py-1">
                           {can(perms, 'outbound', 'scan') && (

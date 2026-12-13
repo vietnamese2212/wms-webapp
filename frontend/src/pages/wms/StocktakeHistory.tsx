@@ -229,7 +229,7 @@ export default function StocktakeHistory() {
             <TableRow className="bg-slate-50">
               {LOG_COLS.map((c, i) => (
                 <TableHead key={c.id}
-                  className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                  className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                   {c.label}
                   {i > 0 && (
                     <span onPointerDown={e => startResize(i, e)} onClick={e => e.stopPropagation()}
@@ -280,10 +280,10 @@ export default function StocktakeHistory() {
                   </TableCell>
                   <TableCell className="px-2 py-1 whitespace-nowrap">
                     {r.is_flagged
-                      ? <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-red-600 bg-red-100 rounded-full px-1.5 py-0.5"><Flag className="h-2.5 w-2.5" /> Chênh lệch</span>
+                      ? <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-red-600 bg-red-100 rounded-full px-1.5 py-0.5"><Flag className="h-2.5 w-2.5" /> Chênh lệch</span>
                       : r.physical_qty != null
-                        ? <span className="text-[9px] font-semibold text-green-600 bg-green-100 rounded-full px-1.5 py-0.5">Khớp</span>
-                        : <span className="text-[9px] text-slate-500 bg-slate-100 rounded-full px-1.5 py-0.5">Đã kiểm</span>}
+                        ? <span className="text-[10px] font-semibold text-green-600 bg-green-100 rounded-full px-1.5 py-0.5">Khớp</span>
+                        : <span className="text-[10px] text-slate-500 bg-slate-100 rounded-full px-1.5 py-0.5">Đã kiểm</span>}
                   </TableCell>
                 </TableRow>
               )

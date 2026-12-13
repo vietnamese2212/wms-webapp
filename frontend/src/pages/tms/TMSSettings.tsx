@@ -267,7 +267,7 @@ function SlotBatchDialog({ open, onClose, preset, warehouseId, warehouseName, ve
               </Button>
             </div>
             <div className="rounded-lg border border-slate-200 divide-y divide-slate-100">
-              <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-2 px-2 py-1.5 bg-slate-50 text-[9px] font-medium text-slate-500 uppercase">
+              <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-2 px-2 py-1.5 bg-slate-50 text-[10px] font-medium text-slate-500 uppercase">
                 <span>Giờ bắt đầu</span><span>Giờ kết thúc</span><span className="text-right w-16">Max xe</span><span className="w-6" />
               </div>
               {slots.map((s, i) => (
@@ -775,12 +775,12 @@ export default function TMSSettings() {
                     <TableHeader>
                       <TableRow>
                         {vtEdit && <TableHead className="px-2 py-1.5 w-7" />}
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Mã</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Tên loại xe</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Mã</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Tên loại xe</TableHead>
                         {/* Cờ pallet phải NHÌN THẤY từ danh sách — nằm mỗi trong form Sửa thì như
                             chưa tồn tại (user bắt 26/08: "loại xe chưa có 2 mục xe thường/xe pallet") */}
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Kiểu xếp xe</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Trạng thái</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Kiểu xếp xe</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Trạng thái</TableHead>
                         {vtWrite && <TableHead className="px-2 py-1.5 w-16" />}
                       </TableRow>
                     </TableHeader>
@@ -872,7 +872,7 @@ export default function TMSSettings() {
                 <div><span className="text-slate-400">Xe tuyến liên tỉnh:</span> <span className="font-medium">{Number(detailVT.detour_pct) > 0 ? `đường vòng tối đa ${Number(detailVT.detour_pct)} %` : 'Không ghép khác tỉnh'}</span></div>
                 <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{detailVT.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                   <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{detailVT.created_by ?? '—'}</span></div>
                   <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{detailVT.created_at ? formatDateTime(detailVT.created_at) : '—'}</span></div>
                   <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{detailVT.updated_by ?? '—'}</span></div>
@@ -926,10 +926,10 @@ export default function TMSSettings() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Thứ</TableHead>
-                            <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Khung giờ</TableHead>
-                            <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-right">Max xe</TableHead>
-                            <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Trạng thái</TableHead>
+                            <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Thứ</TableHead>
+                            <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Khung giờ</TableHead>
+                            <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-right">Max xe</TableHead>
+                            <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Trạng thái</TableHead>
                             {slotWrite && <TableHead className="px-2 py-1.5 w-16" />}
                           </TableRow>
                         </TableHeader>
@@ -1008,7 +1008,7 @@ export default function TMSSettings() {
                     <div><span className="text-slate-400">Max xe:</span> <span className="font-medium">{detailST.max_vehicles}</span></div>
                     <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{detailST.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
                     <div className="border-t pt-2 space-y-1.5">
-                      <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                       <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{detailST.created_by ?? '—'}</span></div>
                       <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{detailST.created_at ? formatDateTime(detailST.created_at) : '—'}</span></div>
                       <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{detailST.updated_by ?? '—'}</span></div>
@@ -1052,13 +1052,13 @@ export default function TMSSettings() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Mã</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Mã phụ</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Loại</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Tên ĐVVT / NCC</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Người liên hệ</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">SĐT</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Trạng thái</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Mã</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Mã phụ</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Loại</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Tên ĐVVT / NCC</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Người liên hệ</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">SĐT</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Trạng thái</TableHead>
                         {coWrite && <TableHead className="px-2 py-1.5 w-16" />}
                       </TableRow>
                     </TableHeader>
@@ -1070,7 +1070,7 @@ export default function TMSSettings() {
                           <TableCell className="px-2 py-1 font-mono font-semibold text-[10px] text-slate-600">{co.code}</TableCell>
                           <TableCell className="px-2 py-1 font-mono text-[10px] text-slate-500 whitespace-nowrap">{co.alias_codes?.length ? co.alias_codes.join(', ') : <span className="text-slate-300">—</span>}</TableCell>
                           <TableCell className="px-2 py-1 whitespace-nowrap">
-                            <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium ${co.type === 'NCC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${co.type === 'NCC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
                               {co.type ?? 'ĐVVT'}
                             </span>
                           </TableCell>
@@ -1111,7 +1111,7 @@ export default function TMSSettings() {
                   <span className="font-semibold text-slate-700">{detailCo.code}</span>
                   <button onClick={() => setDetailCo(null)} className="text-slate-400 hover:text-slate-600"><X className="h-3.5 w-3.5" /></button>
                 </div>
-                <div><span className="text-slate-400">Loại:</span> <span className={`ml-1 text-[9px] px-1.5 py-0.5 rounded-full font-medium ${detailCo.type === 'NCC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>{detailCo.type ?? 'ĐVVT'}</span></div>
+                <div><span className="text-slate-400">Loại:</span> <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded-full font-medium ${detailCo.type === 'NCC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>{detailCo.type ?? 'ĐVVT'}</span></div>
                 <div><span className="text-slate-400">Tên:</span> <span className="font-medium">{detailCo.name}</span></div>
                 <div><span className="text-slate-400">Mã phụ:</span> <span className="font-mono font-medium">{detailCo.alias_codes?.length ? detailCo.alias_codes.join(', ') : '—'}</span></div>
                 <div><span className="text-slate-400">Người LH:</span> <span className="font-medium">{detailCo.contact_name ?? '—'}</span></div>
@@ -1119,7 +1119,7 @@ export default function TMSSettings() {
                 <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{detailCo.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
                 {detailCo.type !== 'NCC' && <div><span className="text-slate-400">Chào chuyến:</span> <span className="font-medium">{detailCo.tender_required ? 'Cần ĐVVT phản hồi' : 'Điều vận tự chốt'}</span></div>}
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                   <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{detailCo.created_by ?? '—'}</span></div>
                   <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{detailCo.created_at ? formatDateTime(detailCo.created_at) : '—'}</span></div>
                   <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{detailCo.updated_by ?? '—'}</span></div>
@@ -1161,11 +1161,11 @@ export default function TMSSettings() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Biển số</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Loại xe</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Lòng thùng D×R×C (mm)</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">ĐVVT / NCC</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] font-medium text-slate-500">Trạng thái</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Biển số</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Loại xe</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Lòng thùng D×R×C (mm)</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">ĐVVT / NCC</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Trạng thái</TableHead>
                         {vWrite && <TableHead className="px-2 py-1.5 w-16" />}
                       </TableRow>
                     </TableHeader>
@@ -1222,7 +1222,7 @@ export default function TMSSettings() {
                 <div><span className="text-slate-400">ĐVVT:</span> <span className="font-medium">{detailV.ncc?.name ?? '—'}</span></div>
                 <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{detailV.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                   <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{detailV.created_by ?? '—'}</span></div>
                   <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{detailV.created_at ? formatDateTime(detailV.created_at) : '—'}</span></div>
                   <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{detailV.updated_by ?? '—'}</span></div>

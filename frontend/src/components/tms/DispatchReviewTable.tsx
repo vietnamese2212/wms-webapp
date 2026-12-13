@@ -91,20 +91,20 @@ const EX_VI: Record<string, string> = { IN_PLAN: 'Đã có trong KH xuất', OTH
 const SOFT_FLAG = SOFT_FLAG_KINDS
 /** Nhãn OD về ZSD02 SAU khi lập kế hoạch, còn ở khung chờ (user chốt 28/09) — dùng chung bảng Xem đơn + bàn ghép xe. */
 export function NewOdChip() {
-  return <span className="rounded bg-sky-100 px-1 text-[9px] font-semibold text-sky-800" title="OD mới về ZSD02 sau khi lập kế hoạch — tự vào tab Điều, chưa lên xe">Mới</span>
+  return <span className="rounded bg-sky-100 px-1 text-[10px] font-semibold text-sky-800" title="OD mới về ZSD02 sau khi lập kế hoạch — tự vào tab Điều, chưa lên xe">Mới</span>
 }
 /** SO TẠO SAU NGÀY ĐI HÀNG (20/10, user: "khoá tự động đưa vào kế hoạch SO có ngày tạo sau ngày đi hàng — chỉ đưa tay; có dấu hiệu nhận biết"):
  *  Sửa / Tối ưu lại không đụng, "Chọn N đơn" không tick; chỉ tick tay ở Xem đơn hoặc kéo tay trên bàn (đơn bù để tính cước). Mirror BE `lateSo`. */
 export const isLateSo = (o: { so_created_date?: string | null }, planDate: string | null | undefined) => !!o.so_created_date && !!planDate && o.so_created_date > planDate
 export function LateSoChip({ date }: { date?: string | null }) {
-  return <span className="rounded bg-red-100 px-1 text-[9px] font-semibold text-red-700" title={`SO tạo ${date ? `${dmy(date)}/${date.slice(0, 4)}` : ''} — SAU ngày đi hàng của kế hoạch (đơn bù): không tự vào kế hoạch, chỉ người đưa tay`}>SO sau ngày đi</span>
+  return <span className="rounded bg-red-100 px-1 text-[10px] font-semibold text-red-700" title={`SO tạo ${date ? `${dmy(date)}/${date.slice(0, 4)}` : ''} — SAU ngày đi hàng của kế hoạch (đơn bù): không tự vào kế hoạch, chỉ người đưa tay`}>SO sau ngày đi</span>
 }
 /** Tuổi dữ liệu SAP của OD (03/10 tối): lần ZSD02 cuối chạm OD này quá 1 ngày ⇒ chip, vì "mới nhất" chỉ đúng tại thời điểm nạp. */
 function SapAgeChip({ at }: { at: string | null | undefined }) {
   if (!at) return null
   const days = Math.floor((Date.now() - Date.parse(at)) / 86_400_000)
   if (days < 1) return null
-  return <span className={`ml-1 rounded px-1 text-[9px] font-medium ${days >= 3 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`} title={`Dữ liệu SAP của OD này nạp lần cuối ${days} ngày trước — đổ ZSD02 phủ ngày tạo của nó để chắc là mới nhất`}>SAP {days}n</span>
+  return <span className={`ml-1 rounded px-1 text-[10px] font-medium ${days >= 3 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`} title={`Dữ liệu SAP của OD này nạp lần cuối ${days} ngày trước — đổ ZSD02 phủ ngày tạo của nó để chắc là mới nhất`}>SAP {days}n</span>
 }
 const TABS: { k: St; seg?: DispatchSegment; label: string; tip: string }[] = [
   { k: 'GO', seg: 'TRANSFER', label: 'Trung chuyển', tip: 'Đơn CHỜ ĐIỀU của khách tick "Trung chuyển" (Khách hàng) + đơn người lấy sang — kế hoạch RIÊNG của mảng Trung chuyển. Tick đơn cần đi rồi bấm "Tạo kế hoạch": chỉ đơn đã tick vào kế hoạch, đơn không tick ở lại đây. Cờ vàng "SAP đã post / đã gắn xe" chỉ là tham chiếu.' },
@@ -671,7 +671,7 @@ export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct =
                 <TableCell className={`${TD} truncate`} title={r.cust}>{r.cust || <span className="text-slate-300">—</span>}</TableCell>
                 <TableCell className={`${TD} truncate`} title={r.ward}>{r.ward || <span className="text-slate-300">—</span>}</TableCell>
                 <TableCell className={`${TD} truncate`} title={r.region}>{r.region || <span className="text-slate-300">—</span>}</TableCell>
-                <TableCell className={TD}>{i?.categories.length ? <span className="inline-flex gap-0.5">{i.categories.map(c => <span key={c} className={`rounded px-1 text-[9px] font-semibold ${whTypeBadgeCls(c, whMeta)}`}>{c}</span>)}</span> : <span className="text-slate-300">—</span>}</TableCell>
+                <TableCell className={TD}>{i?.categories.length ? <span className="inline-flex gap-0.5">{i.categories.map(c => <span key={c} className={`rounded px-1 text-[10px] font-semibold ${whTypeBadgeCls(c, whMeta)}`}>{c}</span>)}</span> : <span className="text-slate-300">—</span>}</TableCell>
                 <TableCell className={`${TD} text-right tabular-nums`} title={i ? `${i.lines} dòng · ${i.materials} mã — quy về thùng từng mã rồi cộng` : ''}>{i ? nf(i.qty_conv, 1) : <span className="text-slate-300">—</span>}</TableCell>
                 <TableCell className={`${TD} text-right tabular-nums`}>{nf(r.pallets, 1)}</TableCell>
                 <TableCell className={`${TD} text-right tabular-nums`}>{nf(r.tons, 2)}</TableCell>
@@ -682,7 +682,7 @@ export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct =
                   {r.note || <span className="text-slate-300">—</span>}{i?.note_invoice && <span className="ml-1 text-slate-500">· HĐ: {i.note_invoice}</span>}
                 </TableCell>
                 <TableCell className={`${TD} truncate ${r.noVeh || i?.replaces.some(x => x.group_code) ? 'text-red-600 font-medium' : 'text-amber-800'}`} title={[outOf(r).length ? `Ngoài phạm vi Loại kho bạn được giao (${outOf(r).join(', ')}) — Xác nhận sẽ bị chặn nếu đơn này lên xe; "Chọn N đơn đang hiện" không tick đơn này` : '', warn].filter(Boolean).join(' · ')}>
-                  {outOf(r).length > 0 && <span className="mr-1 rounded bg-red-100 px-1 text-[9px] font-semibold text-red-700">Ngoài phạm vi của bạn · {outOf(r).join('+')}</span>}
+                  {outOf(r).length > 0 && <span className="mr-1 rounded bg-red-100 px-1 text-[10px] font-semibold text-red-700">Ngoài phạm vi của bạn · {outOf(r).join('+')}</span>}
                   {warn || (outOf(r).length ? null : <span className="text-slate-300">—</span>)}
                 </TableCell>
                 <TableCell className={`${TD} truncate ${r.flag && (st === 'GO' || st === 'PLAN') ? (soft ? 'text-amber-800' : 'text-red-600') : 'text-slate-500'}`} title={st === 'DAY' || st === 'NEVER' || st === 'OUTSIDE' ? r.reason : r.flag}>

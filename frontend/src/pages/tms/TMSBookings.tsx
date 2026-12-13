@@ -8,6 +8,7 @@ import { ScanIcon } from '@/components/shared/ScanIcon'
 import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import type { AxiosError } from 'axios'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { FloatingActionBar, FLOATING_BTN, FLOATING_BTN_DANGER } from '@/components/shared/FloatingActionBar'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
@@ -179,10 +180,10 @@ function SlotPicker({ warehouseId, date, selectedSlotId, onSelect, cargoType, bo
             <div className="flex items-center flex-wrap gap-1.5 mt-1 text-[11px] text-slate-500">
               <span>{slot.cargo_type === 'ALL' ? 'Tất cả loại hàng' : slot.cargo_type}</span>
               {slot.vehicle_type?.name && (
-                <span className="text-[9px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">{slot.vehicle_type.name}</span>
+                <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">{slot.vehicle_type.name}</span>
               )}
-              {full && !selected && <span className="text-[9px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded font-medium">Đầy</span>}
-              {past && !selected && <span className="text-[9px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">Đã qua</span>}
+              {full && !selected && <span className="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded font-medium">Đầy</span>}
+              {past && !selected && <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">Đã qua</span>}
             </div>
           </button>
         )
@@ -518,8 +519,8 @@ function MatCombobox({
               }}
             >
               <span className="text-[10px] font-mono font-semibold text-slate-800 w-24 shrink-0 truncate">{m.material_code}</span>
-              <span className="text-[9px] text-slate-500 flex-1 truncate">{m.short_name}</span>
-              <span className="text-[9px] text-slate-400 shrink-0">{unitCodeOf(m)}</span>
+              <span className="text-[10px] text-slate-500 flex-1 truncate">{m.short_name}</span>
+              <span className="text-[10px] text-slate-400 shrink-0">{unitCodeOf(m)}</span>
             </button>
           ))}
         </div>
@@ -1051,7 +1052,7 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
                   <thead className="sticky top-0 bg-slate-50">
                     <tr>
                       {['#', 'Mã hàng', 'Tên hàng', 'ĐVT', 'SL thùng', 'SL pallet', ''].map(h => (
-                        <th key={h} className="px-1.5 py-1 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
+                        <th key={h} className="px-1.5 py-1 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -1061,7 +1062,7 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
                         row.material_code && !row.material_id ? 'bg-red-50' :
                         row.material_code && duplicatePlanCodes.has(row.material_code) ? 'bg-amber-50' : ''
                       }`}>
-                        <td className="px-1.5 py-0.5 text-[9px] text-slate-400">{i + 1}</td>
+                        <td className="px-1.5 py-0.5 text-[10px] text-slate-400">{i + 1}</td>
                         <td className="px-1 py-0.5">
                           <MatCombobox
                             value={row.material_code}
@@ -1433,7 +1434,7 @@ function ExcelUploadDialog({ open, onClose, warehouses, warehouseTypes, vehicleT
                     <thead className="bg-slate-50 sticky top-0">
                       <tr>
                         {['#', 'Mã đơn', 'NPP', 'Kho', 'Ngày', 'Hướng', 'L.kho', 'L.xe', 'ĐVVT', 'Thùng', 'Pallet', 'Tấn', 'UT', 'Lỗi'].map(h => (
-                          <th key={h} className="px-2 py-1 text-left text-[9px] text-slate-500 font-medium whitespace-nowrap">{h}</th>
+                          <th key={h} className="px-2 py-1 text-left text-[10px] text-slate-500 font-medium whitespace-nowrap">{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -1559,19 +1560,19 @@ function SlotOverviewDialog({ open, onClose, defaultDate, warehouseId, warehouse
         </div>
         <div className="flex-1 min-h-0 overflow-auto">
           {isLoading ? (
-            <p className="text-[10px] text-slate-400 text-center py-10">Đang tải...</p>
+            <div className="p-3 space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-7 w-full" />)}</div>
           ) : sorted.length === 0 ? (
             <p className="text-[10px] text-slate-400 text-center py-10">Chưa có khung giờ nào</p>
           ) : (
             <table className="min-w-max w-full">
               <thead className="sticky top-0 z-10 bg-slate-50">
                 <tr>
-                  <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">Loại kho</th>
-                  <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">Loại xe</th>
-                  <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">Khung giờ</th>
-                  <th className="px-2 py-1.5 text-right text-[9px] font-medium text-slate-500 whitespace-nowrap">Đã đặt</th>
-                  <th className="px-2 py-1.5 text-right text-[9px] font-medium text-slate-500 whitespace-nowrap">Tối đa</th>
-                  <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap w-24">Lấp đầy</th>
+                  <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">Loại kho</th>
+                  <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">Loại xe</th>
+                  <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">Khung giờ</th>
+                  <th className="px-2 py-1.5 text-right text-[10px] font-medium text-slate-500 whitespace-nowrap">Đã đặt</th>
+                  <th className="px-2 py-1.5 text-right text-[10px] font-medium text-slate-500 whitespace-nowrap">Tối đa</th>
+                  <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap w-24">Lấp đầy</th>
                 </tr>
               </thead>
               <tbody>
@@ -1869,7 +1870,7 @@ function InboundPlanBulkUploadDialog({ open, warehouseId, onClose }: {
                 <thead className="sticky top-0 bg-slate-50 border-b">
                   <tr>
                     {['Ngày', 'Kho', 'NCC', 'Loại kho', 'Loại xe', 'Mã hàng', 'Thùng', 'Trạng thái'].map(h => (
-                      <th key={h} className="px-2 py-1 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
+                      <th key={h} className="px-2 py-1 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -1877,7 +1878,7 @@ function InboundPlanBulkUploadDialog({ open, warehouseId, onClose }: {
                   {preview.map((r, i) => ({ r, i })).filter(x => rowFilterPass(rowFilter, x.r._valid)).map(({ r, i }) => (
                     <tr key={i} className={r._valid ? 'hover:bg-slate-50' : 'bg-red-50'}>
                       <td className="px-2 py-1 whitespace-nowrap">{r.date ? formatDate(r.date) : '—'}</td>
-                      <td className="px-2 py-1 font-mono text-[9px] text-slate-400">{r.kho_code || '(mặc định)'}</td>
+                      <td className="px-2 py-1 font-mono text-[10px] text-slate-400">{r.kho_code || '(mặc định)'}</td>
                       <td className="px-2 py-1 font-mono">{r.ncc_code || '—'}</td>
                       <td className="px-2 py-1">{r.warehouse_type || '—'}</td>
                       <td className="px-2 py-1">{r.vehicle_type || '—'}</td>
@@ -1886,7 +1887,7 @@ function InboundPlanBulkUploadDialog({ open, warehouseId, onClose }: {
                       <td className="px-2 py-1">
                         {r._valid
                           ? <span className="text-green-600">✓</span>
-                          : <span className="text-red-500 text-[9px]">{r._error}</span>}
+                          : <span className="text-red-500 text-[10px]">{r._error}</span>}
                       </td>
                     </tr>
                   ))}
@@ -2052,7 +2053,7 @@ function UploadPlanLinesDialog({ orderId, warehouseType, onClose }: {
                   <thead className="bg-slate-50 sticky top-0">
                     <tr>
                       {['Mã hàng', 'SL thùng', 'SL pl', 'Trạng thái'].map(h => (
-                        <th key={h} className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
+                        <th key={h} className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -2155,7 +2156,7 @@ function MaterialSummaryBand({ filter, orderIds }: { filter?: Record<string, str
           ) : (
             <table className="w-full [&_td]:border-t [&_td]:border-slate-100">
               <thead className="sticky top-[42px] z-10 bg-slate-50">
-                <tr className="text-[9px] font-medium text-slate-500">
+                <tr className="text-[10px] font-medium text-slate-500">
                   <th className="px-2 py-1 text-left whitespace-nowrap">Mã hàng</th>
                   <th className="px-2 py-1 text-left whitespace-nowrap">Tên hàng</th>
                   <th className="px-2 py-1 text-left whitespace-nowrap">ĐVT</th>
@@ -2692,7 +2693,7 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
                   <thead className="sticky top-0 bg-slate-50">
                     <tr>
                       {['Mã hàng', 'NSX', 'Thùng', 'Pallet'].map(h => (
-                        <th key={h} className="px-2 py-1 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
+                        <th key={h} className="px-2 py-1 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -2893,9 +2894,9 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
                     <tr>
                       <th className="w-6 px-2 py-1.5"></th>
                       {['Mã hàng', 'Tên hàng', 'ĐVT', 'Thùng KH', 'Thùng thực', 'Chênh lệch', 'Tình trạng GN'].map(h => (
-                        <th key={h} className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
+                        <th key={h} className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
                       ))}
-                      {showActions && <th className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap sticky right-0 bg-slate-50 border-l border-slate-200">Thao tác</th>}
+                      {showActions && <th className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap sticky right-0 bg-slate-50 border-l border-slate-200">Thao tác</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -2958,7 +2959,7 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
                                 </td>
                                 <td className="px-2 py-1 whitespace-nowrap">
                                   {hasData
-                                    ? <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded-full ${gnCls}`}>{gnLabel}</span>
+                                    ? <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${gnCls}`}>{gnLabel}</span>
                                     : <span className="text-slate-300 text-[10px]">—</span>}
                                 </td>
                               </>)
@@ -2975,7 +2976,7 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
                                     // Thao tác per NSX ở các dòng xổ dưới — ô này tóm tắt trạng thái + nút thêm dòng NSX
                                     <div className="flex items-center gap-1 whitespace-nowrap">
                                       {imps.every(i => i.status === 'COMPLETED')
-                                        ? <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 text-center whitespace-nowrap">✓ Đã xong</span>
+                                        ? <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 text-center whitespace-nowrap">✓ Đã xong</span>
                                         : <span className="text-[10px] text-slate-400 whitespace-nowrap">{isExpanded ? '▾' : '▸'} {imps.length} NSX</span>}
                                       {canReceiveNow && canScan && (
                                         <button type="button" className="text-blue-600 hover:text-blue-800 text-[12px] leading-none font-bold px-0.5"
@@ -2988,7 +2989,7 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
                                   ) : (
                                     <div className="flex flex-col items-stretch gap-1 min-w-[84px]">
                                       {imp.status === 'COMPLETED' ? (
-                                        <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 text-center whitespace-nowrap">✓ Đã xong</span>
+                                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 text-center whitespace-nowrap">✓ Đã xong</span>
                                       ) : canReceiveNow ? (
                                         <>
                                           {/* Mã không QR: ô số + Lưu; mã QR: nút Quét chuẩn (ScanIcon) */}
@@ -3053,7 +3054,7 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
                               <tr key={ai.id} className="bg-indigo-50/40 border-t border-indigo-100">
                                 <td className="px-2 py-0.5"></td>
                                 <td className="px-2 py-0.5 whitespace-nowrap">
-                                  <span className="text-[9px] font-mono text-slate-400">{ai.import_code}</span>
+                                  <span className="text-[10px] font-mono text-slate-400">{ai.import_code}</span>
                                 </td>
                                 <td className="px-2 py-0.5 whitespace-nowrap">
                                   {canReceiveNow && ai.status === 'OPEN' && !saved ? (
@@ -3088,10 +3089,10 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
                                 </td>
                                 <td className="px-2 py-0.5 whitespace-nowrap">
                                   {ai.status === 'COMPLETED'
-                                    ? <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">✓ Đã xong</span>
+                                    ? <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">✓ Đã xong</span>
                                     : saved
-                                      ? <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">Đã lưu</span>
-                                      : <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">Chờ nhận</span>}
+                                      ? <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">Đã lưu</span>
+                                      : <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">Chờ nhận</span>}
                                 </td>
                                 {showActions && (
                                   <td className="px-1.5 py-0.5 w-px sticky right-0 bg-indigo-50 border-l border-slate-200" onClick={e => e.stopPropagation()}>
@@ -3401,7 +3402,7 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
       )}
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
         {isLoading ? (
-          <div className="py-24 text-center text-sm text-slate-400">Đang tải...</div>
+          <div className="p-4 space-y-2.5">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
         ) : filtered.length === 0 ? (
           <div className="py-24 text-center text-sm text-slate-400">Không có lệnh chuyển kho nào</div>
         ) : (
@@ -3410,7 +3411,7 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
             <>
               <div className="px-3 py-1.5 border-b bg-slate-50">
                 <span className="text-[10px] font-semibold text-slate-500">Lệnh chuyển kho ({filtered.length}{filtered.length < orders.length ? `/${orders.length}` : ''})</span>
-                <span className="ml-2 text-[9px] text-slate-400">Click vào dòng để xem chi tiết</span>
+                <span className="ml-2 text-[10px] text-slate-400">Click vào dòng để xem chi tiết</span>
               </div>
                 {/* KHÔNG bọc overflow-x-auto riêng (sẽ tạo scroll container mới làm hỏng sticky header).
                     Dùng overflow-auto DUY NHẤT ở container ngoài (2477) cho cả cuộn dọc + ngang.
@@ -3422,7 +3423,7 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
                     <TableHeader>
                       <TableRow>
                         {TRANSFER_COLS.map((c, i) => (
-                          <TableHead key={c.label} className={`h-auto normal-case px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : 'text-left'}`}>
+                          <TableHead key={c.label} className={`h-auto normal-case px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : 'text-left'}`}>
                             {c.label}
                             {i > 0 && (
                               <span
@@ -3494,7 +3495,7 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
                                     inline-block để strike-through của hàng "Đã giao" KHÔNG xuyên qua badge (atomic inline). */}
                                 <TableCell className="px-2 py-1 whitespace-nowrap">
                                   {hasStarted
-                                    ? <span className={`inline-block text-[9px] font-medium px-1.5 py-0.5 rounded-full ${gnCls}`}>{gnLabel}</span>
+                                    ? <span className={`inline-block text-[10px] font-medium px-1.5 py-0.5 rounded-full ${gnCls}`}>{gnLabel}</span>
                                     : <span className="text-slate-300 text-[10px]">—</span>}
                                 </TableCell>
                               </>)
@@ -3502,7 +3503,7 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
                             <TableCell className="px-2 py-1 whitespace-nowrap">
                               {o.eta
                                 ? <span className="text-[10px] font-semibold">{formatDateTime(o.eta)}</span>
-                                : <span className="text-[9px] text-slate-300">—</span>}
+                                : <span className="text-[10px] text-slate-300">—</span>}
                             </TableCell>
                             <TableCell className="px-2 py-1 whitespace-nowrap">
                               <span className="text-[10px]">{dvvt ?? <span className="text-slate-300">—</span>}</span>
@@ -3517,11 +3518,11 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
                             </TableCell>
                             <TableCell className="px-2 py-1 whitespace-nowrap">
                               {cfg
-                                ? <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded-full ${cfg.cls}`}>{cfg.label}</span>
+                                ? <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${cfg.cls}`}>{cfg.label}</span>
                                 : <span className="text-slate-300">—</span>}
                               {/* Kho xuất gỡ HT để sửa — lệnh giữ nguyên (booking không mất), nhận hàng tạm khóa */}
                               {srcEditing(o) && (
-                                <span className="inline-block ml-1 text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700"
+                                <span className="inline-block ml-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700"
                                   title="Kho xuất đã bỏ hoàn thành để sửa đơn — booking giữ nguyên, chờ kho xuất hoàn thành lại mới nhận hàng được">
                                   Kho đang sửa
                                 </span>
@@ -3539,7 +3540,7 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
                               <span className="text-[10px] font-mono font-semibold">{o.order_code}</span>
                               {/* Lệnh ngừng hiệu lực vì kế hoạch bỏ xe — chỉ đánh dấu trạng thái, không badge nguồn (03/08 vòng 2) */}
                               {o.plan_dropped && (
-                                <span className="ml-1 text-[9px] px-1 py-0.5 rounded-full bg-slate-200 text-slate-600 font-semibold whitespace-nowrap"
+                                <span className="ml-1 text-[10px] px-1 py-0.5 rounded-full bg-slate-200 text-slate-600 font-semibold whitespace-nowrap"
                                   title="Kế hoạch xuất đã bỏ Số xe này — lệnh ngừng hiệu lực, khung giờ đã nhả cho xe khác">KH đã bỏ</span>
                               )}
                             </TableCell>
@@ -3750,13 +3751,13 @@ function OrderDetailDialog({ order, onClose, warehouses, canUploadInbound, canEd
         <div className="flex-1 min-h-0 overflow-auto p-4 space-y-5 text-xs">
           {/* Vehicle slots */}
           <section>
-            <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 mb-2">Xe đặt khung giờ ({order.vehicle_slots.length})</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-2">Xe đặt khung giờ ({order.vehicle_slots.length})</p>
             <div className="overflow-x-auto">
               <table className="min-w-max w-full">
                 <thead className="sticky top-0 z-10 bg-slate-50">
                   <tr>
                     {['#', 'Khung giờ', 'Biển số', 'SĐT', 'Trạng thái', 'Đặt bởi', 'Cập nhật lúc'].map(h => (
-                      <th key={h} className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
+                      <th key={h} className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -3789,7 +3790,7 @@ function OrderDetailDialog({ order, onClose, warehouses, canUploadInbound, canEd
               booking; chuyến chờ dữ liệu SAP thì báo DO đang thiếu nhưng KHÔNG khóa thao tác nào. */}
           {!isInbound && planGoods && (planGoods.lines.length > 0 || planGoods.awaiting_dos.length > 0) && (
             <section>
-              <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 mb-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-2">
                 Hàng hóa theo Kế hoạch xuất ({planGoods.lines.length})
               </p>
               {planGoods.awaiting_sap && (
@@ -3804,7 +3805,7 @@ function OrderDetailDialog({ order, onClose, warehouses, canUploadInbound, canEd
                     <thead className="sticky top-0 z-10 bg-slate-50">
                       <tr>
                         {['Mã hàng', 'Tên hàng', 'DO', 'NPP', 'SL kế hoạch', 'Đã xuất'].map(h => (
-                          <th key={h} className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
+                          <th key={h} className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -3832,13 +3833,13 @@ function OrderDetailDialog({ order, onClose, warehouses, canUploadInbound, canEd
           {/* Hàng hóa nhập hàng — KH vs Thực tế (chỉ INBOUND), cùng format bảng dòng hàng với Chuyển kho */}
           {isInbound && (
             <section>
-              <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 mb-2">Hàng hóa ({mergedRows.length})</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-2">Hàng hóa ({mergedRows.length})</p>
               <div className="overflow-x-auto">
                 <table className="min-w-max w-full">
                   <thead className="sticky top-0 z-10 bg-slate-50">
                     <tr>
                       {['Mã hàng', 'Tên hàng', 'ĐVT', 'Thùng KH', 'Thùng thực', 'Chênh lệch'].map((h, idx) => (
-                        <th key={idx} className="px-2 py-1.5 text-left text-[9px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
+                        <th key={idx} className="px-2 py-1.5 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -4420,7 +4421,7 @@ export default function TMSBookings() {
         {!warehouseId && !isNccUser ? (
           <div className="py-24 text-center text-sm text-slate-400">Chọn kho để xem kế hoạch</div>
         ) : isLoading ? (
-          <div className="py-24 text-center text-sm text-slate-400">Đang tải...</div>
+          <div className="p-4 space-y-2.5">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
         ) : !tableRows.length ? (
           <div className="py-24 text-center text-sm text-slate-400">Chưa có đơn hàng nào trong khoảng ngày này</div>
         ) : (
@@ -4431,7 +4432,7 @@ export default function TMSBookings() {
             <TableHeader>
               <TableRow>
                 {MAIN_COLS.map((c, i) => (
-                  <TableHead key={i} className={`px-2 py-1.5 text-[9px] font-medium whitespace-nowrap ${c.cls ?? 'text-slate-500'} ${c.align === 'right' ? 'text-right' : ''}`}>
+                  <TableHead key={i} className={`px-2 py-1.5 text-[10px] font-medium whitespace-nowrap ${c.cls ?? 'text-slate-500'} ${c.align === 'right' ? 'text-right' : ''}`}>
                     {i === 0
                       ? checkableOrderIds.length > 0 && (
                           <input
@@ -4558,10 +4559,10 @@ export default function TMSBookings() {
                           {/* 18/10 → 19/10: nút workflow nhỏ cạnh mã lệnh — bấm mở popup tình trạng xe (ĐVVT / tài xế thấy xe mình ở bước nào) */}
                           {order.origin === 'KHVC' && !!order.order_code && <TripFlow code={order.order_code} />}
                           {order.plan_dropped ? (
-                            <span className="shrink-0 px-1 py-0.5 rounded-full bg-slate-200 text-slate-600 font-sans font-semibold text-[9px] whitespace-nowrap"
+                            <span className="shrink-0 px-1 py-0.5 rounded-full bg-slate-200 text-slate-600 font-sans font-semibold text-[10px] whitespace-nowrap"
                               title="Kế hoạch xuất đã bỏ Số xe này — lệnh ngừng hiệu lực, khung giờ đã nhả cho xe khác">KH đã bỏ</span>
                           ) : order.origin !== 'KHVC' ? (
-                            <span className="shrink-0 px-1 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-sans font-semibold text-[9px] whitespace-nowrap"
+                            <span className="shrink-0 px-1 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-sans font-semibold text-[10px] whitespace-nowrap"
                               title="Lệnh nạp theo luồng cũ (upload Excel / tạo tay) — sửa trực tiếp tại đây">(Excel)</span>
                           ) : null}
                         </div>
@@ -4673,14 +4674,14 @@ export default function TMSBookings() {
                             {order.warehouse_type}
                             {/* 1 loại thì cửa = chính nó, khỏi nhiễu; chở LẪN mới cần chỉ rõ đậu cửa nào */}
                             {order.booking_category && splitCats(order.warehouse_type).length > 1 && (
-                              <span className="ml-1 shrink-0 px-1 py-0.5 rounded bg-sky-100 text-sky-700 text-[9px] font-medium"
+                              <span className="ml-1 shrink-0 px-1 py-0.5 rounded bg-sky-100 text-sky-700 text-[10px] font-medium"
                                 title={`Cửa đặt lịch: ${order.booking_category} — khai ở tab Kế hoạch xuất`}>
                                 cửa {order.booking_category}
                               </span>
                             )}
                           </>
                         : order.booking_category
-                          ? <span className="px-1 py-0.5 rounded bg-sky-100 text-sky-700 text-[9px] font-medium"
+                          ? <span className="px-1 py-0.5 rounded bg-sky-100 text-sky-700 text-[10px] font-medium"
                               title={`Cửa đặt lịch: ${order.booking_category} (khai ở Kế hoạch xuất). Hàng xe chở chưa biết — chờ dữ liệu VL06O.`}>
                               cửa {order.booking_category}
                             </span>
@@ -4692,17 +4693,17 @@ export default function TMSBookings() {
                   </TableCell>
                   <TableCell className={`px-2 py-1 text-[10px] whitespace-nowrap tabular-nums text-right ${cellHoverBg}`}>
                     {order.planned_boxes != null
-                      ? <>{order.planned_boxes}<span className="text-slate-400 text-[9px]"> thùng</span></>
+                      ? <>{order.planned_boxes}<span className="text-slate-400 text-[10px]"> thùng</span></>
                       : <span className="text-slate-400">—</span>}
                   </TableCell>
                   <TableCell className={`px-2 py-1 text-[10px] whitespace-nowrap tabular-nums text-right ${cellHoverBg}`}>
                     {order.planned_pallets != null
-                      ? <>{order.planned_pallets}<span className="text-slate-400 text-[9px]"> pl</span></>
+                      ? <>{order.planned_pallets}<span className="text-slate-400 text-[10px]"> pl</span></>
                       : <span className="text-slate-400">—</span>}
                   </TableCell>
                   <TableCell className={`px-2 py-1 text-[10px] whitespace-nowrap tabular-nums text-right ${cellHoverBg}`}>
                     {order.planned_tons != null
-                      ? <>{order.planned_tons}<span className="text-slate-400 text-[9px]"> t</span></>
+                      ? <>{order.planned_tons}<span className="text-slate-400 text-[10px]"> t</span></>
                       : <span className="text-slate-400">—</span>}
                   </TableCell>
                   <TableCell className={`px-2 py-1 text-[10px] whitespace-nowrap ${cellHoverBg}`}>

@@ -240,7 +240,7 @@ function HolidayEditor({ value, onChange, readOnly }: {
     <div className="space-y-1.5">
       <div className="flex items-center gap-1.5">
         <div className="w-28"><SingleSelect options={yearOpts} value={year} onChange={setYear} searchable={false} triggerClassName="w-full" /></div>
-        <span className={`text-[9px] ${rows ? 'text-sky-700' : 'text-slate-400'}`}>
+        <span className={`text-[10px] ${rows ? 'text-sky-700' : 'text-slate-400'}`}>
           {rows ? `đã khai ${rows.length} ngày` : `đang tự tính (${computed.length} ngày)`}
         </span>
       </div>
@@ -248,7 +248,7 @@ function HolidayEditor({ value, onChange, readOnly }: {
       {rows && (
         <div className="space-y-1 max-h-52 overflow-auto pr-0.5">
           {rows.length === 0 && (
-            <p className="text-[9px] text-amber-600">Khai 0 ngày = năm {year} KHÔNG có ngày nghỉ lễ nào. Muốn quay lại lịch tự tính thì bấm "Bỏ khai".</p>
+            <p className="text-[10px] text-amber-600">Khai 0 ngày = năm {year} KHÔNG có ngày nghỉ lễ nào. Muốn quay lại lịch tự tính thì bấm "Bỏ khai".</p>
           )}
           {rows.map((r, i) => (
             <div key={i} className="flex items-center gap-1">
@@ -546,7 +546,7 @@ function SystemTab({ canManage, superadmin }: { canManage: boolean; superadmin: 
                 <MultiSelectFilter label="Hình thức kho nhận" options={DC_MODE_OPTS}
                   selected={draftDc.modes} onChange={m => setDraftDc(() => ({ enabled: true, modes: m }))}
                   searchable={false} width="w-full" />
-                {!draftDc.modes.length && <span className="text-[9px] text-amber-600">Chưa chọn → không tạo booking</span>}
+                {!draftDc.modes.length && <span className="text-[10px] text-amber-600">Chưa chọn → không tạo booking</span>}
               </SettingField>
             )}
           </SettingGroup>
@@ -1479,7 +1479,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
   const triRow = (id: string, val: boolean | null, onChange: (v: boolean | null) => void, label: string, base: boolean, hint: React.ReactNode) => (
     <div className="py-1">
       <span className="flex items-center gap-1">
-        <span className="text-[11px] font-semibold text-slate-800">{label}{val !== null && <span className="ml-1 rounded bg-sky-100 px-1 text-[9px] font-medium text-sky-700">riêng</span>}</span>
+        <span className="text-[11px] font-semibold text-slate-800">{label}{val !== null && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">riêng</span>}</span>
         <InfoTip tip={hint} />
       </span>
       <SingleSelect value={val === null ? '__inherit__' : val ? '1' : '0'}
@@ -1560,7 +1560,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
         <div className="space-y-3 min-w-0 lg:border-l lg:pl-4">
           <div className="flex items-center gap-1.5 border-b pb-1">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-sky-700">Riêng tại {whName}</span>
-            {nOwn > 0 && <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[9px] font-medium text-sky-700">{nOwn} khai riêng</span>}
+            {nOwn > 0 && <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">{nOwn} khai riêng</span>}
             <InfoTip tip={<>Chỉ áp cho <b>{whName}</b>. Ô để “Theo kho / Mặc định chung” = chạy theo mặc định, kho khác không đổi theo.</>} />
           </div>
           {!canManageWh ? (
@@ -1582,7 +1582,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
                   <>Chặn lưu pallet thiếu NCC ở quét nhập, nhập tay và upload tồn kho. Chuyển kho kế thừa NCC từ pallet gốc, không chặn.</>)}
                 <div className="rounded-md px-1 py-1">
                   <span className="flex items-center gap-1">
-                    <span className="text-[11px] text-slate-500">Ký tự mã lô (tem chấm phẩy ; ){batchOv && <span className="ml-1 rounded bg-sky-100 px-1 text-[9px] font-medium text-sky-700">riêng</span>}</span>
+                    <span className="text-[11px] text-slate-500">Ký tự mã lô (tem chấm phẩy ; ){batchOv && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">riêng</span>}</span>
                     <InfoTip tip={<>Sinh tem V2: 1 ký tự cố định thế chỗ Máy trong mã lô — vd điền K thì mã lô ra SI260311K021. Để trống = theo mặc định chung ({m.batch_char || 'chọn Máy tay'}).</>} />
                   </span>
                   <Input value={batchOv} maxLength={1} className="h-7 w-20 uppercase text-center text-[11px]"
@@ -1696,10 +1696,10 @@ function MetaTab({ noun, rows, loading, canManage, onAdd, onEdit }: {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mã</TableHead>
-                    <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên</TableHead>
-                    <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Thứ tự</TableHead>
-                    <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
+                    <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã</TableHead>
+                    <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên</TableHead>
+                    <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Thứ tự</TableHead>
+                    <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
                     {canManage && <TableHead className="px-2 py-1.5 w-12" />}
                   </TableRow>
                 </TableHeader>
@@ -1927,10 +1927,10 @@ function UnitTab({ canManage }: { canManage: boolean }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mã</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Loại</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Cách tính</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Loại</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Cách tính</TableHead>
                   {canManage && <TableHead className="px-2 py-1.5 w-16" />}
                 </TableRow>
               </TableHeader>
@@ -2077,11 +2077,11 @@ function StorageConditionTab({ canManage }: { canManage: boolean }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mã</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên hiển thị</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Dải nhiệt</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Loại kho dùng</TableHead>
-                  <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Dòng xe chở được</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên hiển thị</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Dải nhiệt</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Loại kho dùng</TableHead>
+                  <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Dòng xe chở được</TableHead>
                   {canManage && <TableHead className="px-2 py-1.5 w-16" />}
                 </TableRow>
               </TableHeader>
@@ -2533,14 +2533,14 @@ export default function WMSSettings() {
                       <TableRow>
                         {/* Cột NGHIỆP VỤ đứng trước, cột thường-rỗng (NMSX/Ship-to phụ) ra sau —
                             phone 390px thấy ngay Tên/Chức năng/Quản tồn không phải kéo ngang (đợt UI 24/08) */}
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mã</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên kho</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Chức năng</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Quản tồn</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">NMSX</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Ship-to nhận</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Địa chỉ</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên kho</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Chức năng</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Quản tồn</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">NMSX</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Ship-to nhận</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Địa chỉ</TableHead>
                         {canManageWarehouse && <TableHead className="px-2 py-1.5 w-16" />}
                       </TableRow>
                     </TableHeader>
@@ -2612,7 +2612,7 @@ export default function WMSSettings() {
                 <div><span className="text-slate-400">Địa chỉ:</span> <span className="font-medium">{detailWh.address ?? '—'}</span></div>
                 <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{detailWh.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                   <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{detailWh.created_by ?? '—'}</span></div>
                   <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{detailWh.created_at ? formatDateTime(detailWh.created_at) : '—'}</span></div>
                   <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{detailWh.updated_by ?? '—'}</span></div>
@@ -2671,8 +2671,8 @@ export default function WMSSettings() {
                       <TableHeader>
                         <TableRow>
                           {canManageType && <TableHead className="px-2 py-1.5 w-14" />}
-                          <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên loại kho</TableHead>
-                          <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap w-40">Chiến thuật xuất / nhập</TableHead>
+                          <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên loại kho</TableHead>
+                          <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap w-40">Chiến thuật xuất / nhập</TableHead>
                           {canManageType && <TableHead className="px-2 py-1.5 w-16" />}
                         </TableRow>
                       </TableHeader>
@@ -2716,7 +2716,7 @@ export default function WMSSettings() {
                             <TableCell className="px-2 py-1 whitespace-nowrap">
                               <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${whTypeBadgeCls(t.value, new Map([[t.value, t.meta ?? {}]]))}`}>{t.value}</span>
                               {/* Cờ HIỆU LỰC tại kho đang chọn = danh mục chung + phần kho khai riêng */}
-                              <span className="ml-1.5 text-[9px] text-slate-400">
+                              <span className="ml-1.5 text-[10px] text-slate-400">
                                 {(() => {
                                   const c = cfgRowMap.get(t.value)
                                   const eff = {
@@ -2769,7 +2769,7 @@ export default function WMSSettings() {
                   <button onClick={() => setDetailType(null)} className="text-slate-400 hover:text-slate-600"><X className="h-3.5 w-3.5" /></button>
                 </div>
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Hành vi (danh mục — mọi kho)</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Hành vi (danh mục — mọi kho)</p>
                   <div><span className="text-slate-400">Hàng NCC:</span> <span className="font-medium">{detailType.meta?.is_ncc_goods ? 'Có (QR đoạn 4 = mã NCC)' : 'Không (đoạn 4 = Máy)'}</span></div>
                   <div><span className="text-slate-400">Bắt buộc HSD:</span> <span className="font-medium">{detailType.meta?.requires_shelf_life ? 'Có' : 'Không'}</span></div>
                   <div><span className="text-slate-400">Bắt buộc Pallet/EA:</span> <span className="font-medium">{detailType.meta?.requires_pallet_per_ea ? 'Có' : 'Không'}</span></div>
@@ -2782,7 +2782,7 @@ export default function WMSSettings() {
                   <div><span className="text-slate-400">Điều vận:</span> <span className="font-medium">{detailType.meta?.dispatch_follow ? 'Đi kèm đơn (không tách chuyến riêng)' : 'Đi chuyến theo loại'}</span></div>
                 </div>
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                   <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{detailType.created_by ?? '—'}</span></div>
                   <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{detailType.created_at ? formatDateTime(detailType.created_at) : '—'}</span></div>
                   <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{detailType.updated_by ?? '—'}</span></div>
@@ -2854,11 +2854,11 @@ export default function WMSSettings() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Mã khu vực</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên khu vực</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Loại kho</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap text-right">Pallet tối đa</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã khu vực</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên khu vực</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Loại kho</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap text-right">Pallet tối đa</TableHead>
+                        <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
                         {canManageZone && <TableHead className="px-2 py-1.5 w-16" />}
                       </TableRow>
                     </TableHeader>
@@ -2907,7 +2907,7 @@ export default function WMSSettings() {
                 <div><span className="text-slate-400">Pallet tối đa:</span> <span className="font-medium tabular-nums">{detailZone.max_pallets != null ? detailZone.max_pallets.toLocaleString('vi-VN') : 'Chưa khai'}</span></div>
                 <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{detailZone.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
                   <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{detailZone.created_by ?? '—'}</span></div>
                   <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{detailZone.created_at ? formatDateTime(detailZone.created_at) : '—'}</span></div>
                   <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{detailZone.updated_by ?? '—'}</span></div>
@@ -3025,10 +3025,10 @@ function MachineTab({ canManage, warehouses }: { canManage: boolean; warehouses:
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Kho</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Tên máy</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Ghi chú</TableHead>
-                <TableHead className="px-2 py-1.5 text-[9px] whitespace-nowrap">Trạng thái</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Kho</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên máy</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Ghi chú</TableHead>
+                <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
                 {canManage && <TableHead className="px-2 py-1.5 w-16" />}
               </TableRow>
             </TableHeader>

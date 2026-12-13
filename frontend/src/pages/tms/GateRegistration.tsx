@@ -11,6 +11,7 @@ import { can, type ModulePermissions } from '@/config/permissions'
 import { formatDateTime, normalizeLicensePlate, normalizePhone } from '@/utils/formatters'
 import type { GateRegistration, GateStatus, BookingSuggestion, TmsVehicleType } from '@/types'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -1174,7 +1175,7 @@ export default function GateRegistration() {
       <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-medium">{fmtTime(reg.entry_at)}</TableCell>
       <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-medium">{fmtTime(reg.exit_at)}</TableCell>
       <TableCell className="px-2 py-1 whitespace-nowrap">
-        <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${STATUS_BADGE[reg.status]}`}>
+        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${STATUS_BADGE[reg.status]}`}>
           {STATUS_LABEL[reg.status]}
         </span>
       </TableCell>
@@ -1245,9 +1246,7 @@ export default function GateRegistration() {
       {/* ── Main area: table */}
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
         {treeLoading ? (
-          <div className="flex items-center justify-center h-32 text-sm text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin mr-2" />Đang tải...
-          </div>
+          <div className="p-4 space-y-2.5">{Array.from({ length: 7 }).map((_, i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
         ) : totals.total === 0 ? (
           <div className="flex items-center justify-center h-32 text-sm text-slate-400">
             Không có dữ liệu
@@ -1259,7 +1258,7 @@ export default function GateRegistration() {
                   <TableRow>
                     {GATE_COLS.map((c, i) => (
                       <TableHead key={c.id}
-                        className={`text-[9px] font-medium text-slate-500 whitespace-nowrap py-1.5 ${c.id === 'actions' ? 'px-1' : 'px-2'} ${c.align === 'right' ? 'text-right' : ''} ${c.id === 'num' ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'actions' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
+                        className={`text-[10px] font-medium text-slate-500 whitespace-nowrap py-1.5 ${c.id === 'actions' ? 'px-1' : 'px-2'} ${c.align === 'right' ? 'text-right' : ''} ${c.id === 'num' ? 'sticky left-0 z-20 bg-slate-50' : ''} ${c.id === 'actions' ? 'sticky right-0 z-20 bg-slate-50 border-l border-slate-200' : ''}`}>
                         {c.label}
                         {i > 0 && c.id !== 'actions' && (
                           <span onPointerDown={e => gateStartResize(i, e)} onClick={e => e.stopPropagation()}
@@ -1357,7 +1356,7 @@ export default function GateRegistration() {
               </div>
 
               <div className="border-t pt-2 space-y-1.5">
-                <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Kho & Hàng</p>
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Kho & Hàng</p>
                 <div><span className="text-slate-400">Kho:</span> <span className="font-medium">{warehouseName(selected.warehouse_id)}</span></div>
                 <div>
                   <span className="text-slate-400">Hướng:</span>
@@ -1377,7 +1376,7 @@ export default function GateRegistration() {
               </div>
 
               <div className="border-t pt-2 space-y-1.5">
-                <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Xe & Lái xe</p>
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Xe & Lái xe</p>
                 <div><span className="text-slate-400">Loại xe:</span> <span>{selected.vehicle_type ?? '—'}</span></div>
                 <div><span className="text-slate-400">ĐVVT:</span> <span className="font-medium">{companyName(selected)}</span></div>
                 <div><span className="text-slate-400">Biển số:</span> <span className="font-mono font-semibold">{selected.license_plate ?? '—'}</span></div>
@@ -1400,7 +1399,7 @@ export default function GateRegistration() {
 
               {selected.booking_order_code && (
                 <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Booking</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Booking</p>
                   <div><span className="text-slate-400">Mã đơn:</span> <span className="font-mono font-semibold text-[10px] break-all">{selected.booking_order_code}</span></div>
                   {/* 18/10 → 19/10: nút workflow — popup tình trạng xe (lệnh đầu tiên khi xe chở nhiều lệnh); bảo vệ xem xe đã xuất xong chưa trước khi cho ra */}
                   <TripFlow code={selected.booking_order_code.split(',')[0]?.trim()} label />
@@ -1427,7 +1426,7 @@ export default function GateRegistration() {
               )}
 
               <div className="border-t pt-2 space-y-1.5">
-                <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Thời gian</p>
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Thời gian</p>
                 {selected.registered_at && (
                   <div>
                     <div className="text-slate-400">Đăng ký:</div>
@@ -1460,13 +1459,13 @@ export default function GateRegistration() {
 
               {selected.notes && (
                 <div className="border-t pt-2">
-                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Ghi chú</p>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Ghi chú</p>
                   <p className="text-slate-600">{selected.notes}</p>
                 </div>
               )}
 
               <div className="border-t pt-2 space-y-1.5">
-                <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">Audit</p>
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Audit</p>
                 <div><span className="text-slate-400">Người tạo:</span> <span>{selected.created_by ?? '—'}</span></div>
                 <div><span className="text-slate-400">Tạo lúc:</span> <span>{formatDateTime(selected.created_at)}</span></div>
                 <div><span className="text-slate-400">Người sửa:</span> <span>{selected.updated_by ?? '—'}</span></div>

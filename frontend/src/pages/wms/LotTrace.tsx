@@ -623,7 +623,7 @@ function InvestigateForm({ open, onClose }: { open: boolean; onClose: () => void
                 className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-slate-700 text-white flex items-center justify-center"
                 title="Bỏ ảnh"><X className="h-2.5 w-2.5" /></button>
               <button onClick={() => onAiRead(i)} disabled={aiBusy !== null}
-                className="absolute bottom-0 inset-x-0 bg-sky-600/90 text-white text-[9px] py-0.5 rounded-b flex items-center justify-center gap-0.5 disabled:opacity-60"
+                className="absolute bottom-0 inset-x-0 bg-sky-600/90 text-white text-[10px] py-0.5 rounded-b flex items-center justify-center gap-0.5 disabled:opacity-60"
                 title="AI đọc ngày + giờ in phun từ ảnh này">
                 <Sparkles className="h-2.5 w-2.5" /> {aiBusy === i ? 'Đọc…' : 'AI đọc'}
               </button>
@@ -632,7 +632,7 @@ function InvestigateForm({ open, onClose }: { open: boolean; onClose: () => void
           {photos.length < 6 && (
             <button onClick={() => fileRef.current?.click()}
               className="h-16 w-16 rounded border border-dashed border-slate-300 text-slate-400 flex flex-col items-center justify-center gap-0.5 hover:border-sky-400 hover:text-sky-500">
-              <ImagePlus className="h-4 w-4" /><span className="text-[9px]">Thêm ảnh</span>
+              <ImagePlus className="h-4 w-4" /><span className="text-[10px]">Thêm ảnh</span>
             </button>
           )}
           <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => void onPickFiles(e.target.files)} />
@@ -954,7 +954,7 @@ function SectionBand({ title }: { title: string }) {
   )
 }
 
-const TH = 'text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap'
+const TH = 'text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap'
 const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
 
 function ShipTable({ rows }: { rows: TraceShipment[] }) {

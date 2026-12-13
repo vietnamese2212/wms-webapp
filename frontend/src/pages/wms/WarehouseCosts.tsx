@@ -409,7 +409,7 @@ function VoucherTable({ rows, loading, onOpen, canEdit, onCreate }: {
               {v.updated_at ? (
                 <div className="leading-tight">
                   <div className="text-[10px] text-slate-600">{v.updated_by ?? '—'}</div>
-                  <div className="text-[9px] text-slate-400">{formatTimestampDate(v.updated_at, true)}</div>
+                  <div className="text-[10px] text-slate-400">{formatTimestampDate(v.updated_at, true)}</div>
                 </div>
               ) : <span className="text-slate-300">—</span>}
             </td>
@@ -447,7 +447,7 @@ function LineTable({ rows, loading, onOpen }: {
       <thead>
         <tr className="bg-slate-50">
           {['', 'Kỳ', 'Kho', 'Khoản mục', 'Số tiền (đồng)', 'Ghi chú', 'Cập nhật'].map((h, i) => (
-            <th key={h + i} className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${
+            <th key={h + i} className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${
               i === 0 ? 'sticky left-0 z-20 bg-slate-50 w-10' : i === 4 ? 'text-right' : ''}`}>{h}</th>
           ))}
         </tr>
@@ -477,7 +477,7 @@ function LineTable({ rows, loading, onOpen }: {
               {r.updated_at ? (
                 <div className="leading-tight">
                   <div className="text-[10px] text-slate-600">{r.updated_by ?? '—'}</div>
-                  <div className="text-[9px] text-slate-400">{formatTimestampDate(r.updated_at, true)}</div>
+                  <div className="text-[10px] text-slate-400">{formatTimestampDate(r.updated_at, true)}</div>
                 </div>
               ) : <span className="text-slate-300">—</span>}
             </td>

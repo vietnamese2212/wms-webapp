@@ -180,7 +180,7 @@ function GdoQty({ base, decimal, unit, byUnit, zeroDash }: {
   return (
     <span title="Thùng quy đổi (đơn nhiều mã khác đơn vị)">
       <span className="text-[10px] font-semibold tabular-nums">{d.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}</span>
-      <span className="text-[9px] text-slate-400 ml-0.5">thùng</span>
+      <span className="text-[10px] text-slate-400 ml-0.5">thùng</span>
     </span>
   )
 }
@@ -199,8 +199,8 @@ function GdoLoad({ load }: { load: GDO['load'] }) {
   const cap = Number(load.cap).toLocaleString('vi-VN', { maximumFractionDigits: 2 })
   return (
     <span title={`${used} / ${cap} ${unit} · ${pctTxt}${load.underload ? ` — NON TẢI (dưới ${load.underload_pct} %)` : ''}${load.incomplete ? ` · ${load.incomplete} dòng thiếu quy cách` : ''}`}>
-      <span className="text-[10px] tabular-nums">{used}/{cap} <span className="text-[9px] text-slate-400">{unit}</span></span>
-      <span className={`ml-1 text-[9px] px-1 py-0.5 rounded font-semibold tabular-nums ${load.underload ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>{pctTxt}</span>
+      <span className="text-[10px] tabular-nums">{used}/{cap} <span className="text-[10px] text-slate-400">{unit}</span></span>
+      <span className={`ml-1 text-[10px] px-1 py-0.5 rounded font-semibold tabular-nums ${load.underload ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>{pctTxt}</span>
     </span>
   )
 }
@@ -212,7 +212,7 @@ function GdoFreight({ gdo }: { gdo: GDO }) {
   const parts = [d?.unit === 'PER_PALLET' ? `${(d.billed_pallets ?? 0).toLocaleString('vi-VN')} pallet × đơn giá` : 'trọn chuyến', ...(d?.surcharges ?? []).map(s => `${s.kind === 'DROP_POINT' ? 'rớt điểm' : s.kind} ${s.qty}× = ${s.total.toLocaleString('vi-VN')}`)]
   return (
     <span className="text-[10px] font-semibold tabular-nums" title={`${d?.basis === 'ACTUAL' ? 'Theo thực xuất' : 'Theo kế hoạch'} · phường ${d?.ward ?? '—'} · ${d?.stops ?? 0} điểm giao · ${parts.join(' · ')}`}>
-      {v.toLocaleString('vi-VN')}<span className="text-[9px] text-slate-400 ml-0.5">₫</span>
+      {v.toLocaleString('vi-VN')}<span className="text-[10px] text-slate-400 ml-0.5">₫</span>
     </span>
   )
 }
@@ -269,13 +269,13 @@ function OutboundPane({ gdo, onClose }: { gdo: GDO; onClose: () => void }) {
                   <div key={x.unit} className="text-sm font-bold leading-tight tabular-nums">{qtyTotalsText([x])}</div>))}</div>
               : <>
                   <div className={`${tileBig.length >= 6 ? 'text-base' : 'text-xl'} font-bold leading-none tabular-nums`}>{tileBig}</div>
-                  <div className="text-[9px] mt-1 text-sky-100 uppercase tracking-wide truncate">{tileLbl}</div>
+                  <div className="text-[10px] mt-1 text-sky-100 uppercase tracking-wide truncate">{tileLbl}</div>
                 </>}
-            {tileHint && <div className="text-[9px] mt-0.5 text-sky-100 tabular-nums" data-testid="qty-pack-hint">{tileHint}</div>}
+            {tileHint && <div className="text-[10px] mt-0.5 text-sky-100 tabular-nums" data-testid="qty-pack-hint">{tileHint}</div>}
           </div>
           <div className="rounded-lg bg-sky-700 text-white px-1.5 py-2.5 text-center overflow-hidden">
             <div className="text-xl font-bold leading-none tabular-nums">{fmtPallets(gdo.total_pallets).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}</div>
-            <div className="text-[9px] mt-1 text-sky-100 uppercase tracking-wide">Pallet</div>
+            <div className="text-[10px] mt-1 text-sky-100 uppercase tracking-wide">Pallet</div>
           </div>
         </div>
 
@@ -870,7 +870,7 @@ export default function Outbound() {
                 {OUTBOUND_COLS.map((c, i) => (
                   <TableHead key={c.id}
                     style={i <= 1 ? { left: i === 0 ? 0 : colW[0] } : undefined}
-                    className={`text-[9px] font-medium text-slate-500 whitespace-nowrap px-2 py-1.5 ${c.align === 'right' ? 'text-right' : ''} ${i <= 1 ? 'sticky z-20 bg-slate-50' : ''}`}>
+                    className={`text-[10px] font-medium text-slate-500 whitespace-nowrap px-2 py-1.5 ${c.align === 'right' ? 'text-right' : ''} ${i <= 1 ? 'sticky z-20 bg-slate-50' : ''}`}>
                     {c.id === 'date' && canEditGdo && pendingIdsOnScreen.length > 0 && (
                       <input type="checkbox" className="h-3 w-3 accent-sky-600 cursor-pointer align-middle mr-1"
                         checked={allPendingChecked} onChange={toggleCheckAll}
@@ -1120,7 +1120,7 @@ function GDORow({ gdo, seq = null, onClick, onDoubleClick, onAssign, dense = tru
         {seq ? (
           <span title={`Thứ tự chuẩn bị theo booking — khung giờ ${seqTimeLabel(seq)}`}>
             <span className="text-[11px] font-bold tabular-nums text-sky-700">#{seq.stt}</span>
-            <span className="text-[9px] text-slate-400 ml-1 tabular-nums">{seqTimeLabel(seq)}</span>
+            <span className="text-[10px] text-slate-400 ml-1 tabular-nums">{seqTimeLabel(seq)}</span>
           </span>
         ) : <span className="text-slate-300" title="Xe chưa đặt lịch khung giờ">—</span>}
       </TableCell>
@@ -1159,7 +1159,7 @@ function GDORow({ gdo, seq = null, onClick, onDoubleClick, onAssign, dense = tru
       </TableCell>
       <TableCell className="px-2 py-1 text-right whitespace-nowrap">
         <span className="text-[10px] font-semibold tabular-nums">{fmtPallets(gdo.total_pallets).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</span>
-        <span className="text-[9px] text-slate-400 ml-0.5">pl</span>
+        <span className="text-[10px] text-slate-400 ml-0.5">pl</span>
       </TableCell>
       <TableCell className="px-2 py-1 whitespace-nowrap">
         {gdo.vehicle_model
@@ -1185,7 +1185,7 @@ function GDORow({ gdo, seq = null, onClick, onDoubleClick, onAssign, dense = tru
         ) : isPending && onAssign ? (
           <button
             onClick={onAssign}
-            className="text-[9px] px-1.5 py-0.5 rounded bg-green-100 text-green-700 hover:bg-green-200 font-medium transition-colors"
+            className="text-[10px] px-1.5 py-0.5 rounded bg-green-100 text-green-700 hover:bg-green-200 font-medium transition-colors"
           >
             Giao đơn
           </button>
@@ -1209,13 +1209,13 @@ function GDORow({ gdo, seq = null, onClick, onDoubleClick, onAssign, dense = tru
       <TableCell className="px-2 py-1 whitespace-nowrap">
         {/* 28/09: ship-to trông như kho WMS mà chưa trỏ — kho xuất đặt Nhắc/Chặn thì chip vàng ở đây (khách ngoài không hiện) */}
         {gdo.unlinked_hint && (
-          <span className="mr-1 text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800"
+          <span className="mr-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800"
             title={`Ship-to ${gdo.shipto_party ?? ''} chưa trỏ kho nhận, trùng tên kho "${gdo.unlinked_hint.warehouse_name}" — khai ở Cài đặt WMS → Kho → Ship-to nhận${gdo.unlinked_hint.policy === 'BLOCK' ? ' (kho CHẶN hoàn thành tới khi khai)' : ''}`}>
             {gdo.unlinked_hint.policy === 'BLOCK' ? 'Chưa trỏ kho · chặn' : 'Chưa trỏ kho'}
           </span>
         )}
         {gdo.transfer_status ? (
-          <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded-full ${
+          <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
             gdo.transfer_status === 'DELIVERED'  ? 'bg-slate-100 text-slate-600' :
             gdo.transfer_status === 'RECEIVING'  ? 'bg-green-100 text-green-700' :
             gdo.transfer_status === 'IN_TRANSIT' ? 'bg-amber-100 text-amber-700' : ''
@@ -1224,7 +1224,7 @@ function GDORow({ gdo, seq = null, onClick, onDoubleClick, onAssign, dense = tru
              gdo.transfer_status === 'RECEIVING'  ? 'Đang nhận' :
              gdo.transfer_status === 'IN_TRANSIT' ? 'Đang giao' : gdo.transfer_status}
           </span>
-        ) : <span className="text-[9px] text-slate-300">—</span>}
+        ) : <span className="text-[10px] text-slate-300">—</span>}
       </TableCell>
       <TableCell className="px-2 py-1 whitespace-nowrap">
         <span className="text-[10px]">{gdo.exporter_name ?? '—'}</span>
@@ -1333,8 +1333,8 @@ function MatPicker({ value, onSelect, disabled, disabledNoType, filterCategory, 
               }}
             >
               <span className="text-[10px] font-mono font-semibold">{m.material_code}</span>
-              {m.short_name && <span className="text-[9px] text-slate-500 ml-1.5">{m.short_name}</span>}
-              {m.category && <span className="text-[9px] text-slate-400 ml-1">· {m.category}</span>}
+              {m.short_name && <span className="text-[10px] text-slate-500 ml-1.5">{m.short_name}</span>}
+              {m.category && <span className="text-[10px] text-slate-400 ml-1">· {m.category}</span>}
             </button>
           ))}
         </div>
@@ -1386,12 +1386,12 @@ function CustomerCombobox({ value, onChange, onNPPChange, warehouses }: {
               <span>{w.name} <span className="text-slate-400">({w.code})</span></span>
               <span className="flex items-center gap-1 shrink-0">
                 {w.warehouse_type && (
-                  <span className={`text-[9px] font-medium rounded px-1 border ${w.warehouse_type === 'NPP' ? 'text-amber-600 border-amber-300' : 'text-blue-600 border-blue-300'}`}>
+                  <span className={`text-[10px] font-medium rounded px-1 border ${w.warehouse_type === 'NPP' ? 'text-amber-600 border-amber-300' : 'text-blue-600 border-blue-300'}`}>
                     {w.warehouse_type}
                   </span>
                 )}
                 {w.inventory_mode && (
-                  <span className={`text-[9px] font-medium rounded px-1 border ${w.inventory_mode === 'NONE' ? 'text-slate-500 border-slate-300' : 'text-green-600 border-green-300'}`}>
+                  <span className={`text-[10px] font-medium rounded px-1 border ${w.inventory_mode === 'NONE' ? 'text-slate-500 border-slate-300' : 'text-green-600 border-green-300'}`}>
                     {w.inventory_mode}
                   </span>
                 )}
@@ -1433,7 +1433,7 @@ function DvvtCombobox({ value, onChange, companies }: {
             >
               <span className="flex-1 truncate">{c.name}</span>
               {c.type && (
-                <span className={`shrink-0 text-[9px] font-medium rounded px-1 border ${c.type === 'NCC' ? 'text-amber-600 border-amber-300' : 'text-sky-600 border-sky-300'}`}>
+                <span className={`shrink-0 text-[10px] font-medium rounded px-1 border ${c.type === 'NCC' ? 'text-amber-600 border-amber-300' : 'text-sky-600 border-sky-300'}`}>
                   {c.type}
                 </span>
               )}
@@ -1910,17 +1910,17 @@ function GDOFormBody({
           <table className="min-w-max w-full">
             <thead>
               <tr className="bg-slate-50 sticky top-0">
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-7">#</th>
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-40">Mã hàng</th>
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-44">Tên hàng</th>
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-center w-20">Thùng</th>
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-center w-20">Hộp / lẻ</th>
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-center w-32">Nhặt lẻ (tự tính)</th>
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-28">Batch</th>
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-right w-16">%Date</th>
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-24">CS</th>
-                <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-40">Ghi chú</th>
-                {isMultiNpp && <th className="px-2 py-1.5 text-[9px] font-medium text-slate-500 text-left w-32">NPP</th>}
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-7">#</th>
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-40">Mã hàng</th>
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-44">Tên hàng</th>
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-center w-20">Thùng</th>
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-center w-20">Hộp / lẻ</th>
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-center w-32">Nhặt lẻ (tự tính)</th>
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-28">Batch</th>
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-right w-16">%Date</th>
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-24">CS</th>
+                <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-40">Ghi chú</th>
+                {isMultiNpp && <th className="px-2 py-1.5 text-[10px] font-medium text-slate-500 text-left w-32">NPP</th>}
                 <th className="px-1 py-1.5 w-7" />
               </tr>
             </thead>
@@ -1933,7 +1933,7 @@ function GDOFormBody({
                 const rowCls = fullScanned ? 'bg-blue-50' : partScanned ? 'bg-amber-50' : isDup ? 'bg-red-50' : ''
                 return (
                   <tr key={item.id} className={`border-t border-slate-100 ${rowCls}`}>
-                    <td className="px-2 py-1 text-[9px] text-slate-400 tabular-nums">{idx + 1}</td>
+                    <td className="px-2 py-1 text-[10px] text-slate-400 tabular-nums">{idx + 1}</td>
                     <td className="px-2 py-1">
                       <MatPicker
                         value={item.material_code}
@@ -1944,7 +1944,7 @@ function GDOFormBody({
                         onPaste={item.min_cartons === 0 ? e => handlePasteRowAt(idx, e) : undefined}
                       />
                       {item.min_cartons > 0 && (
-                        <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium mt-0.5 inline-block ${fullScanned ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium mt-0.5 inline-block ${fullScanned ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
                           Đã xuất {qtyLabel(item.min_cartons, item.mat_units)}
                         </span>
                       )}
@@ -1966,7 +1966,7 @@ function GDOFormBody({
                         value={item.cartons} mat={item.mat_units} disabled={item.sap_linked}
                         onChange={b => updateItem(item.id, { cartons: b })}
                       />
-                      {cartonsInvalid && <p className="text-[9px] text-red-600 text-center">Min {qtyLabel(item.min_cartons, item.mat_units)}</p>}
+                      {cartonsInvalid && <p className="text-[10px] text-red-600 text-center">Min {qtyLabel(item.min_cartons, item.mat_units)}</p>}
                     </td>
                     <td className="px-2 py-1 text-center">
                       {/* Nhặt lẻ READ-ONLY (user 22/07): TỰ TÍNH từ Tổng = phần dư không đủ 1 pallet nguyên */}
@@ -1975,7 +1975,7 @@ function GDOFormBody({
                         return la > 0 ? (
                           <div className="leading-tight">
                             <div className="text-[10px] font-semibold tabular-nums text-slate-700">{qtyLabel(la, item.mat_units)}</div>
-                            <div className="text-[9px] text-slate-400">tự tính từ Tổng</div>
+                            <div className="text-[10px] text-slate-400">tự tính từ Tổng</div>
                           </div>
                         ) : <span className="text-[10px] text-slate-300">—</span>
                       })()}

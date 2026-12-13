@@ -308,12 +308,12 @@ function BatchLines({ rows, b, onOpenBatch }: { rows: CycleRow[]; b: CycleBatch;
           <TableCell colSpan={2} className={`${TD} sticky left-0 z-10 bg-slate-50 pl-8`} title={r.material_name ?? ''}>
             <span className="inline-flex items-center gap-1 max-w-full">
               <span className="font-mono font-semibold">{r.material_code}</span><span className="truncate text-slate-600">{r.material_name ?? ''}</span>
-              <span className="shrink-0 font-mono text-[9px] text-slate-400">{matUnitCode(r)}</span>
+              <span className="shrink-0 font-mono text-[10px] text-slate-400">{matUnitCode(r)}</span>
             </span>
           </TableCell>
           <TableCell className={`${TD} ${tone}`}>{st ? LINE_STATE_LABEL[st] : ''}</TableCell>
           <TableCell className={`${NUM} font-normal text-slate-600`}>
-            {c.std == null ? <span className="text-slate-400">—</span> : qtyNum(d.std, r)}{c.tol != null && c.std != null && <span className="ml-1 text-[9px] text-slate-400">±{c.tol}%</span>}
+            {c.std == null ? <span className="text-slate-400">—</span> : qtyNum(d.std, r)}{c.tol != null && c.std != null && <span className="ml-1 text-[10px] text-slate-400">±{c.tol}%</span>}
           </TableCell>
           <TableCell className={`${NUM} ${tone}`}>{qtyNum(d.iss, r)}</TableCell>
           <TableCell className={`${NUM} ${settled ? tone : 'text-slate-400 font-normal'}`}>{sgn(d.total)}</TableCell>

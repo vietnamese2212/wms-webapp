@@ -36,9 +36,9 @@ export function TripHistoryDialog({ gdoId, groupCode, infoContent, onClose }: {
       <div className="p-4 overflow-auto">
         {infoContent && (
           <div className="mb-4">
-            <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 mb-1.5">Thông tin đơn</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-1.5">Thông tin đơn</p>
             {infoContent}
-            <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 mt-4 mb-0.5">Lịch sử thay đổi</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 mt-4 mb-0.5">Lịch sử thay đổi</p>
           </div>
         )}
         {isLoading && <div className="flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Đang tải lịch sử…</div>}
@@ -59,7 +59,7 @@ export function TripHistoryDialog({ gdoId, groupCode, infoContent, onClose }: {
               return (
                 <li key={ev.id} className={`rounded-lg border px-3 py-2 ${WARN_EVENTS.has(ev.event_type) ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200'}`}>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${src.cls}`}>{src.text}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${src.cls}`}>{src.text}</span>
                     <span className="text-[10px] text-slate-500 tabular-nums">
                       {formatTimestampDate(ev.created_at)} {formatTimestampTime(ev.created_at)}
                     </span>

@@ -145,7 +145,7 @@ export default function StocktakeCycle() {
               <TableRow>
                 {COLS.map((c, i) => (
                   <TableHead key={c.id}
-                    className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                    className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     {c.id === 'sel' ? (
                       <input type="checkbox" className="h-3 w-3 cursor-pointer" checked={allSel}
                         onChange={e => setSel(e.target.checked ? new Set(rows.map(r => r.material_id)) : new Set())} />
@@ -179,13 +179,13 @@ export default function StocktakeCycle() {
                       <input type="checkbox" readOnly checked={picked} className="h-3 w-3 cursor-pointer" />
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold ${ABC_BADGE[r.abc]}`}>{r.abc}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${ABC_BADGE[r.abc]}`}>{r.abc}</span>
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono font-semibold">{r.material_code}</TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap truncate" title={r.short_name ?? ''}>{r.short_name ?? '—'}</TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap truncate">{r.category ?? <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${due.cls}`}>{due.text}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${due.cls}`}>{due.text}</span>
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap tabular-nums">
                       {r.last_counted_at

@@ -5,6 +5,7 @@ import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { WarehouseSingleSelect } from '@/components/shared/WarehouseSingleSelect'
+import { SingleSelect } from '@/components/shared/SingleSelect'
 import {
   useJobTitles, useEmployeeRecords, useSetJobTitleParent,
 } from '@/api/hooks'
@@ -214,15 +215,22 @@ export default function OrgChart() {
                   ))}
                 </div>
               ) : (
-                <select value={selId} onChange={e => setSelId(e.target.value)} className="w-full border border-slate-200 rounded-md px-2 h-9 text-sm bg-white">
-                  <option value="">— Chọn vị trí —</option>
-                  {pickable.map(j => <option key={j.id} value={j.id}>{j.name}{j.department?.name ? ` · ${j.department.name}` : ''}</option>)}
-                </select>
+                <SingleSelect
+                  value={selId}
+                  onChange={setSelId}
+                  placeholder="— Chọn vị trí —"
+                  searchPlaceholder="Tìm chức danh…"
+                  options={pickable.map(j => ({
+                    value: j.id,
+                    label: j.name,
+                    sub: j.department?.name,
+                  }))}
+                />
               )}
               <div className="flex justify-end gap-2">
-                <Button variant="outline" className="h-8" onClick={() => setPick(null)}>Hủy</Button>
+                <Button variant="outline" className="h-11 sm:h-9" onClick={() => setPick(null)}>Hủy</Button>
                 {pickable.length > 0 && (
-                  <Button className="h-8" onClick={apply} disabled={setParent.isPending || (pick.kind === 'below' ? multi.size === 0 : !selId)}>
+                  <Button className="h-11 sm:h-9" onClick={apply} disabled={setParent.isPending || (pick.kind === 'below' ? multi.size === 0 : !selId)}>
                     Đặt vào sơ đồ{pick.kind === 'below' && multi.size > 0 ? ` (${multi.size})` : ''}
                   </Button>
                 )}

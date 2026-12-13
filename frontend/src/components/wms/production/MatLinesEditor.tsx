@@ -119,12 +119,12 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
                     <TableCell className={`${TD} font-mono font-semibold`}>{l.material_code}</TableCell>
                     <TableCell className={`${TD} truncate`} title={l.material_name ?? ''}>
                       {l.material_name ?? ''}
-                      {l.replacesCode && <span className="ml-1 text-[9px] text-blue-700">thay cho {l.replacesCode}</span>}
+                      {l.replacesCode && <span className="ml-1 text-[10px] text-blue-700">thay cho {l.replacesCode}</span>}
                     </TableCell>
                   </>)}
                   {allowSwap && !codesOnly && (
                     <TableCell className={`${TD} text-right tabular-nums ${off ? 'text-amber-700 font-semibold' : 'text-slate-500'}`}>
-                      {l.standard != null ? nf(Number(l.standard)) : <span className="text-[9px] text-slate-400">ngoài CT</span>}
+                      {l.standard != null ? nf(Number(l.standard)) : <span className="text-[10px] text-slate-400">ngoài CT</span>}
                     </TableCell>
                   )}
                   {!codesOnly && (

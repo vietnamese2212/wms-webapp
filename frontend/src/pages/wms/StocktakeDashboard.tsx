@@ -24,6 +24,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { BarChart2, Flag, MapPin, X, Download, Rows3, AlignJustify } from 'lucide-react'
+import { DetailSheet } from '@/components/shared/DetailSheet'
+import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatDate, formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
 import { qtyLabel, qtyEntryText, qtyEntryDecimal, qtyUnitLabel } from '@/utils/qtyUnits'
 import { exportErrorMessage } from '@/api/fetchAllPages'
@@ -59,7 +61,7 @@ function StatCard({ label, value, active, color, onClick }: {
       className={`flex-1 min-w-0 rounded-lg border px-2 py-1.5 text-left transition-all
         ${active ? `${color} shadow-sm` : 'bg-white border-slate-200 hover:bg-slate-50'}`}
     >
-      <p className={`text-[9px] font-medium ${active ? 'opacity-75' : 'text-slate-500'}`}>{label}</p>
+      <p className={`text-[10px] font-medium ${active ? 'opacity-75' : 'text-slate-500'}`}>{label}</p>
       <p className={`text-base font-bold tabular-nums leading-tight ${active ? '' : 'text-slate-800'}`}>{value}</p>
     </button>
   )
@@ -83,7 +85,7 @@ function DR({ label, value, mono, bold, cls }: {
 function Sec({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide mb-1">{title}</p>
+      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mb-1">{title}</p>
       {children}
     </div>
   )
@@ -98,44 +100,38 @@ function DetailPanel({ entryId, onClose }: { entryId: string; onClose: () => voi
   const pctBands  = usePctBands()
 
   return (
-    <div className="fixed inset-0 z-50 w-full lg:static lg:inset-auto lg:z-auto lg:w-72 shrink-0 border-l bg-white flex flex-col overflow-hidden shadow-xl lg:shadow-none">
-      {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 border-b bg-slate-50 shrink-0">
-        <p className="font-mono text-[10px] font-semibold text-slate-700 truncate flex-1" title={entry?.pallet_code ?? ''}>
-          {isLoading ? '…' : (entry?.pallet_code ?? '—')}
-        </p>
-        <button onClick={onClose} className="ml-2 text-slate-400 hover:text-slate-700 shrink-0">
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
+    <DetailSheet
+      open
+      onClose={onClose}
+      size="sm"
+      title={
+        <span className="font-mono text-xs sm:text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {isLoading ? 'Đang tải…' : (entry?.pallet_code ?? '—')}
+        </span>
+      }
+      bodyClassName="p-4 space-y-3"
+    >
+      {isLoading ? (
+        <div className="space-y-2">
+          {[1, 2, 3, 4, 5].map(i => <div key={i} className="h-4 bg-slate-100 rounded animate-pulse" />)}
+        </div>
+      ) : !entry ? (
+        <p className="text-xs text-slate-400 text-center py-4">Không tìm thấy</p>
+      ) : (
+        <>
+          <InventoryStatusBadge status={entry.status} />
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {isLoading ? (
-          <div className="space-y-2">
-            {[1,2,3,4,5].map(i => <div key={i} className="h-4 bg-slate-100 rounded animate-pulse" />)}
-          </div>
-        ) : !entry ? (
-          <p className="text-xs text-slate-400 text-center py-4">Không tìm thấy</p>
-        ) : (
-          <>
-            <InventoryStatusBadge status={entry.status} />
-
-            {/* Kiểm kê — đặt lên đầu vì đây là thông tin quan trọng nhất ở trang này */}
-            <Sec title="Kiểm kê vị trí">
-              {entry.stocktake_flagged ? (
-                <div className="mb-1">
-                  <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-red-600 bg-red-100 rounded-full px-1.5 py-0.5">
-                    <Flag className="h-2.5 w-2.5" /> Chênh lệch
-                  </span>
-                </div>
-              ) : entry.stocktake_at ? (
-                <div className="mb-1">
-                  <span className="text-[9px] font-semibold text-green-600 bg-green-100 rounded-full px-1.5 py-0.5">
-                    Đã kiểm
-                  </span>
-                </div>
-              ) : null}
+          {/* Kiểm kê — đặt lên đầu vì đây là thông tin quan trọng nhất ở trang này */}
+          <Sec title="Kiểm kê vị trí">
+            {entry.stocktake_flagged ? (
+              <div className="mb-1">
+                <StatusBadge tone="red"><Flag className="h-2.5 w-2.5" /> Chênh lệch</StatusBadge>
+              </div>
+            ) : entry.stocktake_at ? (
+              <div className="mb-1">
+                <StatusBadge tone="green">Đã kiểm</StatusBadge>
+              </div>
+            ) : null}
               <DR label="Người check"
                 value={entry.stocktake_by_emp?.name ?? '—'}
                 cls={entry.stocktake_by_emp ? 'text-slate-700 font-semibold' : undefined} />
@@ -202,10 +198,9 @@ function DetailPanel({ entryId, onClose }: { entryId: string; onClose: () => voi
               <DR label="Giờ nhập"   value={entry.created_at  ? formatTimestampTime(entry.created_at) : '—'} />
               <DR label="Người nhập" value={entry.created_by_emp?.name ?? '—'} />
             </Sec>
-          </>
-        )}
-      </div>
-    </div>
+        </>
+      )}
+    </DetailSheet>
   )
 }
 
@@ -495,7 +490,7 @@ export default function StocktakeDashboard() {
                   <TableRow className="bg-slate-50">
                     {STK_COLS.map((c, i) => (
                       <TableHead key={c.id}
-                        className={`px-2 py-1.5 text-[9px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                        className={`px-2 py-1.5 text-[10px] font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                         {c.label}
                         {i > 0 && c.id !== 'unflag' && (
                           <span onPointerDown={e => startResize(i, e)} onClick={e => e.stopPropagation()}
@@ -570,17 +565,17 @@ export default function StocktakeDashboard() {
                         </TableCell>
                         <TableCell className="px-2 py-1 whitespace-nowrap">
                           {e.stocktake_flagged
-                            ? <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-red-600 bg-red-100 rounded-full px-1.5 py-0.5">
+                            ? <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-red-600 bg-red-100 rounded-full px-1.5 py-0.5">
                                 <Flag className="h-2.5 w-2.5" /> Chênh lệch
                               </span>
                             : checked
-                              ? <span className="text-[9px] font-semibold text-green-600 bg-green-100 rounded-full px-1.5 py-0.5">Đã kiểm</span>
-                              : <span className="text-[9px] text-slate-400 bg-slate-100 rounded-full px-1.5 py-0.5">Chưa kiểm</span>}
+                              ? <span className="text-[10px] font-semibold text-green-600 bg-green-100 rounded-full px-1.5 py-0.5">Đã kiểm</span>
+                              : <span className="text-[10px] text-slate-400 bg-slate-100 rounded-full px-1.5 py-0.5">Chưa kiểm</span>}
                         </TableCell>
                         <TableCell className="px-2 py-1 whitespace-nowrap" onClick={ev => ev.stopPropagation()}>
                           {e.stocktake_flagged && can(perms, 'stocktake', 'complete') && (
                             <Button size="sm" variant="outline"
-                              className="h-5 text-[9px] px-1.5 border-red-200 text-red-600 hover:bg-red-50 flex items-center gap-0.5"
+                              className="h-5 text-[10px] px-1.5 border-red-200 text-red-600 hover:bg-red-50 flex items-center gap-0.5"
                               disabled={unflag.isPending}
                               onClick={() => unflag.mutate(e.id)}
                             >

@@ -247,7 +247,7 @@ function RecallSheet({ open, onClose, onFilter }: { open: boolean; onClose: () =
         {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-red-700">{err}</div>}
         <div className="overflow-auto border rounded-lg">
           <table className="w-full">
-            <thead><tr className="bg-slate-50 text-[9px] text-slate-500">
+            <thead><tr className="bg-slate-50 text-[10px] text-slate-500">
               <th className="px-2 py-1 text-left whitespace-nowrap">Mã đợt</th><th className="px-2 py-1 text-left whitespace-nowrap">Tên</th>
               <th className="px-2 py-1 text-left whitespace-nowrap">Trạng thái</th><th className="px-2 py-1 text-left whitespace-nowrap">Tạo</th><th className="px-2 py-1" />
             </tr></thead>
@@ -275,7 +275,7 @@ function RecallSheet({ open, onClose, onFilter }: { open: boolean; onClose: () =
           <div className="space-y-2" data-recall-breakdown>
             <div className="font-semibold text-slate-700">Đã thu theo mã</div>
             <div className="overflow-auto border rounded-lg"><table className="w-full">
-              <thead><tr className="bg-slate-50 text-[9px] text-slate-500"><th className="px-2 py-1 text-left">Mã</th><th className="px-2 py-1 text-left">Tên hàng</th><th className="px-2 py-1 text-right">Đã thu</th><th className="px-2 py-1 text-right">Số phiếu</th></tr></thead>
+              <thead><tr className="bg-slate-50 text-[10px] text-slate-500"><th className="px-2 py-1 text-left">Mã</th><th className="px-2 py-1 text-left">Tên hàng</th><th className="px-2 py-1 text-right">Đã thu</th><th className="px-2 py-1 text-right">Số phiếu</th></tr></thead>
               <tbody>
                 {!(b.data?.by_material ?? []).length && <tr><td colSpan={4} className={`${TD} text-slate-400`}>{b.isLoading ? 'Đang tính…' : 'Chưa thu được gì'}</td></tr>}
                 {(b.data?.by_material ?? []).map(m => (
@@ -286,7 +286,7 @@ function RecallSheet({ open, onClose, onFilter }: { open: boolean; onClose: () =
             </table></div>
             <div className="font-semibold text-slate-700">Đã thu theo khách / NPP</div>
             <div className="overflow-auto border rounded-lg"><table className="w-full">
-              <thead><tr className="bg-slate-50 text-[9px] text-slate-500"><th className="px-2 py-1 text-left">Khách / NPP</th><th className="px-2 py-1 text-left">Hàng đã thu</th><th className="px-2 py-1 text-right">Số phiếu</th></tr></thead>
+              <thead><tr className="bg-slate-50 text-[10px] text-slate-500"><th className="px-2 py-1 text-left">Khách / NPP</th><th className="px-2 py-1 text-left">Hàng đã thu</th><th className="px-2 py-1 text-right">Số phiếu</th></tr></thead>
               <tbody>
                 {!(b.data?.by_party ?? []).length && <tr><td colSpan={3} className={`${TD} text-slate-400`}>{b.isLoading ? 'Đang tính…' : 'Chưa có'}</td></tr>}
                 {(b.data?.by_party ?? []).map(p => (

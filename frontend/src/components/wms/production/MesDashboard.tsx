@@ -66,7 +66,7 @@ const toneColor = (t: StatTone | undefined) => (t ? TONE_VAR[t] : undefined)
 type DetailReq = { title: string; q: Omit<DashDetailQuery, 'warehouse_id'> }
 /** một cách xem: kiểu kỳ + mốc (đi sâu = chồng các cách xem; ‹ Quay lại lấy cái trước) */
 type View = { kind: PeriodKind; anchor: string }
-const SEL = 'h-8 sm:h-7 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1.5 text-xs'
+const SEL = 'h-8 sm:h-7 rounded-md border border-slate-200 bg-white px-1.5 text-xs'
 
 export function MesDashboard({ tabBar }: { tabBar: ReactNode }) {
   const navigate = useNavigate()
@@ -125,8 +125,8 @@ export function MesDashboard({ tabBar }: { tabBar: ReactNode }) {
   const backLabel = stack.length ? (stack.length > 1 ? periodLabel(stack[stack.length - 1].kind, stack[stack.length - 1].anchor) : baseKind === 'custom' ? 'kỳ đã chọn' : periodLabel(baseKind as PeriodKind, baseAnchor)) : ''   // F6 25/11: kỳ GỐC, không phải kỳ đang xem
 
   return (
-    <div className="kpi-console flex flex-col h-full bg-slate-100 dark:bg-slate-900" data-testid="mes-dash">
-      <div className="border-b border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-3 py-2 shrink-0 space-y-1.5">
+    <div className="kpi-console flex flex-col h-full bg-slate-100" data-testid="mes-dash">
+      <div className="border-b border-slate-200 bg-slate-100 px-3 py-2 shrink-0 space-y-1.5">
         <div className="flex items-center gap-1.5 flex-wrap">
           {tabBar}
           {kitchens.length > 1 && (
@@ -134,21 +134,21 @@ export function MesDashboard({ tabBar }: { tabBar: ReactNode }) {
               <SingleSelect value={wh} onChange={v => setF({ warehouseId: v, cycle: '', cyclePeriod: '' })} triggerClassName="h-9 sm:h-7" placeholder="Kho chế biến" options={kitchens.map(k => ({ value: k.id, label: k.name }))} />
             </div>
           )}
-          {kitchens.length === 1 && <span className="text-xs text-slate-500 dark:text-slate-400 truncate">{kitchens[0].name}</span>}
+          {kitchens.length === 1 && <span className="text-xs text-slate-500 truncate">{kitchens[0].name}</span>}
           <span className="flex-1" />
           {d?.computed_at && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap" title="Số tự cập nhật khi có người cấp NVL, sửa phiếu, nạp bồn — không cần tải lại trang">
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 whitespace-nowrap" title="Số tự cập nhật khi có người cấp NVL, sửa phiếu, nạp bồn — không cần tải lại trang">
               <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" /></span>
               Trực tiếp · {formatTimestampTime(d.computed_at).slice(0, 5)}
             </span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex flex-wrap gap-1 text-xs font-semibold sm:flex-nowrap sm:gap-0 sm:rounded-[10px] sm:border sm:border-slate-200 sm:dark:border-slate-700 sm:overflow-hidden" role="group" aria-label="Kỳ xem">
+          <div className="flex flex-wrap gap-1 text-xs font-semibold sm:flex-nowrap sm:gap-0 sm:rounded-[10px] sm:border sm:border-slate-200 sm:overflow-hidden" role="group" aria-label="Kỳ xem">
             {DASH_KINDS.map(r => (
               <button key={r.key} type="button" onClick={() => pickKind(r.key)} aria-pressed={kind === r.key} data-range={r.key}
-                className={`whitespace-nowrap rounded-md border border-slate-200 dark:border-slate-700 px-3 h-8 sm:h-7 transition-colors sm:rounded-none sm:border-0 sm:border-l sm:first:border-l-0 ${
-                  kind === r.key ? 'bg-[var(--k-brand)] text-white' : 'bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                className={`whitespace-nowrap rounded-md border border-slate-200 px-3 h-8 sm:h-7 transition-colors sm:rounded-none sm:border-0 sm:border-l sm:first:border-l-0 ${
+                  kind === r.key ? 'bg-[var(--k-brand)] text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
                 {r.label}
               </button>
             ))}
@@ -157,7 +157,7 @@ export function MesDashboard({ tabBar }: { tabBar: ReactNode }) {
           {kind !== 'custom' ? (
             <div className="flex items-center gap-1 text-xs" data-testid="dash-anchor" role="group" aria-label="Mốc thời gian">
               <button type="button" onClick={() => setAnchor(stepAnchor(kind, anchor, -1))} aria-label="Kỳ trước" title="Kỳ trước"
-                className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50"><ChevronLeft className="h-4 w-4" /></button>
+                className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-md border border-slate-200 bg-white hover:bg-slate-50"><ChevronLeft className="h-4 w-4" /></button>
               {(kind === '1d' || kind === '1w') && (
                 <input type="date" aria-label={kind === '1d' ? 'Ngày' : 'Một ngày trong tuần'} value={anchor} onChange={e => e.target.value && setAnchor(e.target.value)} className={SEL} />
               )}
@@ -175,10 +175,10 @@ export function MesDashboard({ tabBar }: { tabBar: ReactNode }) {
                 </select>
               )}
               <button type="button" onClick={() => setAnchor(stepAnchor(kind, anchor, 1))} aria-label="Kỳ sau" title="Kỳ sau"
-                className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50"><ChevronRight className="h-4 w-4" /></button>
+                className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-md border border-slate-200 bg-white hover:bg-slate-50"><ChevronRight className="h-4 w-4" /></button>
               {!(per.from <= today && today <= per.to) && (
                 <button type="button" onClick={() => setAnchor(today)} data-testid="dash-today"
-                  className="h-8 sm:h-7 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 font-semibold text-[var(--k-brand)] dark:text-sky-300 hover:bg-slate-50">Hôm nay</button>
+                  className="h-8 sm:h-7 rounded-md border border-slate-200 bg-white px-2 font-semibold text-[var(--k-brand)] hover:bg-slate-50">Hôm nay</button>
               )}
             </div>
           ) : (
@@ -190,19 +190,19 @@ export function MesDashboard({ tabBar }: { tabBar: ReactNode }) {
           )}
           {stack.length > 0 && (
             <button type="button" onClick={back} data-testid="dash-back"
-              className="inline-flex items-center gap-0.5 h-8 sm:h-7 rounded-md border border-[var(--k-brand)] px-2 text-xs font-semibold text-[var(--k-brand)] dark:text-sky-300 hover:bg-white dark:hover:bg-white/5">
+              className="inline-flex items-center gap-0.5 h-8 sm:h-7 rounded-md border border-[var(--k-brand)] px-2 text-xs font-semibold text-[var(--k-brand)] hover:bg-white">
               <ChevronLeft className="h-3.5 w-3.5" />Quay lại {backLabel}
             </button>
           )}
-          <span className="text-[11px] text-slate-500 dark:text-slate-400" data-testid="dash-period"><b className="text-slate-700 dark:text-slate-200">{title}</b> · {GRAIN_TEXT[per.grain]} · theo ngày SX</span>
+          <span className="text-[11px] text-slate-500" data-testid="dash-period"><b className="text-slate-700">{title}</b> · {GRAIN_TEXT[per.grain]} · theo ngày SX</span>
         </div>
       </div>
 
       <div className="flex-1 min-h-0 overflow-auto p-3 sm:p-4 pb-20 lg:pb-4 space-y-3 sm:space-y-4">
-        {badRange && <div className="rounded-[14px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">Khoảng ngày không hợp lệ — Đến ngày phải sau Từ ngày, tối đa 3 năm.</div>}
-        {q.isError && <div className="rounded-[14px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">{apiMsg(q.error)}</div>}
+        {badRange && <div className="rounded-[14px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600">Khoảng ngày không hợp lệ — Đến ngày phải sau Từ ngày, tối đa 3 năm.</div>}
+        {q.isError && <div className="rounded-[14px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600">{apiMsg(q.error)}</div>}
         {!kitchens.length && <p className="text-xs text-amber-700">Chưa có kho chế biến trong phạm vi — khai kho phụ nội bộ ở Cài đặt WMS → Kho.</p>}
-        {!d && q.isLoading && <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-[112px] rounded-[14px] bg-slate-200 dark:bg-slate-700/50 animate-pulse" />)}</div>}
+        {!d && q.isLoading && <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-[112px] rounded-[14px] bg-slate-200 animate-pulse" />)}</div>}
         {d && <DashBody d={d} stale={!fresh} prevWord={PREV_WORD[kind]} today={today} onOpen={open} onDrill={drill} onBatch={id => navigate(`/wms/production/${id}`)} />}
       </div>
       {wh && detail && <DetailDialog wh={wh} req={detail} onClose={() => setDetail(null)} onBatch={id => { setDetail(null); navigate(`/wms/production/${id}`) }} />}
@@ -527,7 +527,7 @@ function ShiftHeat({ d, onOpen }: { d: Dash; onOpen: OpenFn }) {
                   <button key={k} type="button" disabled={!h} data-heat={`${shiftName(s)}|${k}`}
                     onClick={() => h && onOpen(`${shiftName(s)} · ${bucketLabel(d.grain, k)}`, { kind: 'batches', shift: s ?? '__none', ...r })}
                     title={h ? `${shiftName(s)} · ${bucketLabel(d.grain, k)} — lệch ${p == null ? '—' : devLabel(p)} · ${h.batches} mẻ · ${h.dev_batches} có NVL lệch` : `${shiftName(s)} · ${bucketLabel(d.grain, k)} — không có mẻ`}
-                    className="h-7 rounded-[3px] text-[9px] font-medium tabular-nums enabled:hover:ring-1 enabled:hover:ring-[var(--k-ink)]"
+                    className="h-7 rounded-[3px] text-[10px] font-medium tabular-nums enabled:hover:ring-1 enabled:hover:ring-[var(--k-ink)]"
                     style={{ background: h ? heatFill(p, tg) : 'transparent', border: h ? undefined : '1px dashed var(--k-line)' }}>
                     {n <= 16 && p != null ? devLabel(p) : ''}
                   </button>
@@ -536,7 +536,7 @@ function ShiftHeat({ d, onOpen }: { d: Dash; onOpen: OpenFn }) {
             </div>
           ))}
           <span />
-          {ks.map((k, i) => <span key={k} className="pt-0.5 text-center text-[9px] text-[var(--k-muted)] whitespace-nowrap">{i % every === 0 ? bucketLabel(d.grain, k) : ''}</span>)}
+          {ks.map((k, i) => <span key={k} className="pt-0.5 text-center text-[10px] text-[var(--k-muted)] whitespace-nowrap">{i % every === 0 ? bucketLabel(d.grain, k) : ''}</span>)}
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--k-muted)]">
@@ -733,7 +733,7 @@ function DetailDialog({ wh, req, onClose, onBatch }: { wh: string; req: DetailRe
           <div className="text-xs text-[var(--k-muted)] mt-0.5">Ngày SX {range}{r ? ` · ${nf(r.total, 0)} ${r.kind === 'batches' ? 'mẻ' : 'dòng'}${r.total > r.rows.length ? ` · hiện ${r.rows.length} dòng mới nhất — thu hẹp kỳ để xem hết` : ''}` : ''} · bấm một dòng để mở mẻ</div>
         </div>
         <div className="flex-1 min-h-0 overflow-auto">
-          {q.isError && <div className="m-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">{apiMsg(q.error)}</div>}
+          {q.isError && <div className="m-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600">{apiMsg(q.error)}</div>}
           {q.isLoading && <p className="p-4 text-xs text-[var(--k-muted)]">Đang tải…</p>}
           {r && !r.rows.length && <p className="p-4 text-xs text-[var(--k-muted)]">Không có dòng nào.</p>}
           {r?.kind === 'batches' && r.rows.length > 0 && (

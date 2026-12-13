@@ -440,7 +440,7 @@ export default function OutboundScanLog() {
               <TableRow>
                 {SCANLOG_COLS.map((c, i) => (
                   <TableHead key={c.id}
-                    className={`text-[9px] font-medium text-slate-500 py-1.5 px-2 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                    className={`text-[10px] font-medium text-slate-500 py-1.5 px-2 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     {c.id === 'cycle' ? logSeg.cycle : c.id === 'machine' ? logSeg.machine : c.label}
                     {i > 0 && (
                       <span

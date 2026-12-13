@@ -767,7 +767,7 @@ export default function Materials() {
               <TableRow>
                 {MAT_COLS.map((c, i) => (
                   <TableHead key={c.id}
-                    className={`text-[9px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${c.id === 'code' ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
+                    className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap ${c.align === 'right' ? 'text-right' : ''} ${c.id === 'code' ? 'sticky left-0 z-20 bg-slate-50' : ''}`}>
                     {c.id === 'check'
                       ? <RowCheck checked={allSelected} indeterminate={someSelected} onClick={toggleAll} />
                       : c.label}
@@ -843,7 +843,7 @@ export default function Materials() {
                     <TableCell className="px-2 py-1 whitespace-nowrap text-[10px] tabular-nums text-right">
                       {mat.pallet_per_ea ?? <span className="text-slate-300">—</span>}
                     </TableCell>
-                    <TableCell className="px-2 py-1 whitespace-nowrap text-[9px]">
+                    <TableCell className="px-2 py-1 whitespace-nowrap text-[10px]">
                       {mat.is_pallet_carrier && <span className="px-1 py-0.5 rounded bg-sky-100 text-sky-700 mr-0.5">pallet</span>}
                       {mat.stack_on_top && <span className="px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 mr-0.5">nhẹ↑</span>}
                       {mat.is_non_stock && <span className="px-1 py-0.5 rounded bg-amber-100 text-amber-700">phi HH</span>}
@@ -858,20 +858,20 @@ export default function Materials() {
                       {mat.manufacturer ? (mat.manufacturer.name || mat.manufacturer.code) : <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full whitespace-nowrap ${mat.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full whitespace-nowrap ${mat.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
                         {mat.is_active ? 'Đang dùng' : 'Ẩn'}
                       </span>
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
                       {mat.no_qr_tracking
-                        ? <span className="text-[9px] px-1.5 py-0.5 rounded-full whitespace-nowrap bg-amber-100 text-amber-700">Không QR</span>
-                        : <span className="text-[9px] px-1.5 py-0.5 rounded-full whitespace-nowrap bg-green-100 text-green-700">QR</span>}
+                        ? <span className="text-[10px] px-1.5 py-0.5 rounded-full whitespace-nowrap bg-amber-100 text-amber-700">Không QR</span>
+                        : <span className="text-[10px] px-1.5 py-0.5 rounded-full whitespace-nowrap bg-green-100 text-green-700">QR</span>}
                     </TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
                       {mat.created_at ? (
                         <div className="leading-tight">
                           <div className="text-[10px] text-slate-600">{mat.created_by ?? <span className="text-slate-300">—</span>}</div>
-                          <div className="text-[9px] text-slate-400">{formatTimestampDate(mat.created_at, true)}</div>
+                          <div className="text-[10px] text-slate-400">{formatTimestampDate(mat.created_at, true)}</div>
                         </div>
                       ) : <span className="text-slate-300">—</span>}
                     </TableCell>
@@ -879,7 +879,7 @@ export default function Materials() {
                       {mat.updated_at ? (
                         <div className="leading-tight">
                           <div className="text-[10px] text-slate-600">{mat.updated_by ?? <span className="text-slate-300">—</span>}</div>
-                          <div className="text-[9px] text-slate-400">{formatTimestampDate(mat.updated_at, true)}</div>
+                          <div className="text-[10px] text-slate-400">{formatTimestampDate(mat.updated_at, true)}</div>
                         </div>
                       ) : <span className="text-slate-300">—</span>}
                     </TableCell>

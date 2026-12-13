@@ -186,7 +186,7 @@ export function EmployeeSkillSection({ employeeId }: { employeeId: string }) {
         {groups.map(g => (
           <div key={g.jtId ?? '—'}>
             <div className="px-2.5 py-1 bg-slate-50 text-[10px] font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">
-              {g.name}{!g.own && <span className="text-[9px] normal-case text-amber-600 font-normal">(cấp dưới)</span>}
+              {g.name}{!g.own && <span className="text-[10px] normal-case text-amber-600 font-normal">(cấp dưới)</span>}
             </div>
             {g.items.map(s => {
               const v = edits[s.id] ?? 0

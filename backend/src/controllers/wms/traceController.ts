@@ -151,7 +151,11 @@ export async function traceSuggest(req: Request, res: Response) {
       return fail(res, `Kiểu gợi ý không hợp lệ (${[...KINDS, ...SUGGEST_EXTRA].join(' | ')})`, 400, 'BAD_KIND')
     if (kind === 'prod') return ok(res, [])   // prod nhập bằng 3 dropdown Chu kỳ/Máy/Kho SX, không có ô "giá trị"
     const search = String(q.search ?? '').trim().slice(0, 100)
-    const { data, error } = await supabase.rpc('trace_suggest', { p_kind: kind, p_search: search, p_limit: 50 })
+    // Cắt phạm vi kho / loại kho như lot_trace (ST-23): gợi ý mã pallet, lô, NPP, chuyến, biển số chỉ của kho được giao
+    const { data, error } = await supabase.rpc('trace_suggest', {
+      p_kind: kind, p_search: search, p_limit: 50,
+      p_wh_ids: scopeWhIds(req), p_categories: scopeCategoriesOf(req),
+    })
     if (error) return fail(res, error)
     return ok(res, data ?? [])
   } catch (e) { return fail(res, String(e)) }

@@ -88,7 +88,7 @@ else {
   const jid = randomUUID(), eid = randomUUID(), pw = 'Qa' + randomUUID().slice(0, 10) + '!'   // dùng 1 lần, không in
   try {
     await restWrite('JobTitle', 'POST', '', [{ id: jid, name: `${TAG} chuc danh`, updated_at: now(),
-      module_permissions: { wms_settings: ['view', 'manage_warehouse'], external_do_sap: ['view', 'create', 'edit', 'delete'], pallet_ops: ['view', 'merge', 'ungroup', 'split'] } }])
+      module_permissions: { wms_settings: ['view', 'manage_warehouse'], external_do_sap: ['view', 'create', 'edit', 'delete'], pallet_ops: ['view', 'merge', 'ungroup', 'split'], traceability: ['view'] } }])
     await restWrite('Employee', 'POST', '', [{ id: eid, employee_code: `${TAG}01`, name: `${TAG} nv`, email: `${TAG.toLowerCase()}01@test.local`,
       password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jid, warehouse_id: FIX.WH_QR.id, warehouse_scope: 'ASSIGNED', updated_at: now() }])
     await restWrite('UserWarehouseAccess', 'POST', '', [{ id: randomUUID(), employee_id: eid, warehouse_id: FIX.WH_QR.id }])
@@ -131,6 +131,18 @@ else {
       check('Hoàn tác Dồn/Tách của kho NGOÀI phạm vi → 403', r.s === 403, `http=${r.s} ${r.j?.error?.message ?? ''}`)
       const opRow = (await restAll('PalletOperation', `select=undone_at&id=eq.${opId}`))[0]
       check('Thao tác kho khác KHÔNG bị đánh dấu hoàn tác', !!opRow && opRow.undone_at == null, `undone_at=${opRow?.undone_at}`)
+      // ST-23 (14/12): ô gợi ý Truy xuất lô cắt phạm vi kho như chính lot_trace — không lộ mã chuyến kho khác
+      const [tripKhac] = await restAll('GroupDeliveryOrder', `select=group_code&warehouse_id=eq.${FIX.WH_QTY.id}&group_code=not.is.null&order=created_at.desc&limit=1`)
+      if (tripKhac?.group_code) {
+        const sg = await call(`/wms/trace/suggest?kind=trip&search=${encodeURIComponent(tripKhac.group_code)}`)
+        const lo = (sg.j?.data ?? []).some(x => x.value === tripKhac.group_code)
+        check('Gợi ý Truy xuất lô (mã chuyến) KHÔNG hiện chuyến của kho ngoài phạm vi', sg.s === 200 && !lo, `http=${sg.s} · ${tripKhac.group_code} lộ=${lo}`)
+      } else console.log('  ⏭  kho ngoài phạm vi chưa có chuyến — bỏ qua phép gợi ý Truy xuất lô')
+      const [tripMinh] = await restAll('GroupDeliveryOrder', `select=group_code&warehouse_id=eq.${FIX.WH_QR.id}&group_code=not.is.null&order=created_at.desc&limit=1`)
+      if (tripMinh?.group_code) {
+        const sg = await call(`/wms/trace/suggest?kind=trip&search=${encodeURIComponent(tripMinh.group_code)}`)
+        check('Gợi ý Truy xuất lô vẫn hiện chuyến của kho mình', sg.s === 200 && (sg.j?.data ?? []).some(x => x.value === tripMinh.group_code), `http=${sg.s}`)
+      }
     }
 
     // ── Tầng 3 (20/10, chạy thử một ngày Ba Vì): tài khoản ĐVVT chỉ thao tác xe của lệnh giao cho CHÍNH công ty mình. Trước bản vá

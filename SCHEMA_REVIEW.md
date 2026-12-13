@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Gợi ý Truy xuất lô cắt phạm vi kho (`20261214_trace_suggest_scope.sql`)
+- `trace_suggest` thêm `p_wh_ids text[]`, `p_categories text[]` (NULL = không giới hạn, cùng nghĩa với `lot_trace`); DROP bản 3 tham số cũ. Các kiểu pallet · batch · npp · trip · plate chỉ trả giá trị của kho / loại kho được giao; từ khoá đi qua `like_esc()`.
+- Lý do: tài khoản một kho liệt kê được mã chuyến, biển số, tên NPP, mã pallet của mọi kho (rà Gemini ST-23); gõ "%" thành quét cả bảng tồn.
+- **Production:** áp cùng lúc deploy code (controller mới truyền hai tham số; bản cũ gọi 3 tham số vẫn chạy vì hai tham số mới có mặc định, nhưng khi đó chưa cắt phạm vi). Không đổi dữ liệu.
+
 ## 10/12/2026 — Vị trí kho chỉ liệt kê ô chứa (`20261210f_locations_page_storage_only.sql`)
 - `locations_page` và `locations_summary` thêm điều kiện `l.kind = 'STORAGE'`. Phần còn lại giữ nguyên.
 - Lý do: Cửa xuất / Cửa nhập / Điểm đầu dãy (staging 12 điểm) lẫn vào màn Vị trí kho, cộng vào sức chứa và bị gắn cờ theo bộ lọc.

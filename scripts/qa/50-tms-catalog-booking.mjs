@@ -562,6 +562,11 @@ let INB_A = null, LINE_A = null, INB_B = null, LINE_B = null
     for (const l of lines.filter(x => x.status !== 'CANCELLED')) s += quyDoi(l.planned_boxes, MATS.find(m => m.id === l.material_id))
     return Math.round(s * 1000) / 1000
   }
+  // IN-02: cửa SỬA dòng giữ cùng luật "mã có thùng ⇒ số gốc nguyên" như cửa tạo / upload
+  r = await A(`/wms/inbound-plan/${LINE_A.id}`, 'PATCH', { planned_boxes: UPC * 4 + 0.5 })
+  const [lineSauLe] = await restAll('inbound_plan_lines', `select=planned_boxes&id=eq.${LINE_A.id}`)
+  check('[48a] Sửa dòng kế hoạch với số gốc lẻ (mã có thùng) → bị chặn 422, số cũ giữ nguyên',
+    r.s === 422 && num(lineSauLe?.planned_boxes) === UPC * 2, `s=${r.s} · số trong DB=${lineSauLe?.planned_boxes}`)
   r = await A(`/wms/inbound-plan/${LINE_A.id}`, 'PATCH', { planned_boxes: UPC * 4 })
   const [ordA] = await restAll('TmsOrder', `select=planned_boxes&id=eq.${INB_A}`)
   const mongDoi = await tongLenh(INB_A)

@@ -29,7 +29,7 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | Nhóm | Mã | Gemini xếp | Nội dung | Trạng thái |
 |---|---|---|---|---|
 | Nhập kho | IN-01 | Nghiêm trọng | Sửa/xoá pallet tin `req.body.employee_id` nên bỏ qua kiểm chính chủ & cửa sổ 2 ngày (và chặn oan superadmin) | ✅ Đã sửa (f766b0e9) |
-| Nhập kho | IN-02 | Nghiêm trọng | Thêm dòng Kế hoạch nhập thủ công gửi thẳng số Thùng thay vì BASE (sai 48×) và 3 cửa BE thiếu `requireBaseQty` / `qtyIntegerError` | ⏳ Chưa kiểm |
+| Nhập kho | IN-02 | Nghiêm trọng | Thêm dòng Kế hoạch nhập thủ công gửi thẳng số Thùng thay vì BASE (sai 48×) và 3 cửa BE thiếu `requireBaseQty` / `qtyIntegerError` | ✅ Một phần thật, đã sửa: màn đã gửi số gốc (không phải lỗi); `updatePlanLine` thiếu `qtyIntegerError` + `requireBaseQty`, `bulkCreateForOrder` thiếu `requireBaseQty` — đã thêm (C2, gói 50 [48a]) |
 | Nhập kho | IN-03 | Nghiêm trọng | Lọt phạm vi kho & loại hàng ở cửa đọc/ghi Nhập kho (`warehouse_ids = []` thấy toàn quốc; `?material_category` vượt rào loại; 10 cửa ghi bỏ qua `allowed_categories`; `checkScanQR` bỏ qua phạm vi kho) | ◐ phần "phạm vi kho trống = toàn quốc" đã vá chung ở a8fe4158; phần lọc loại hàng chưa kiểm |
 | Nhập kho | IN-04 | Nghiêm trọng | Vượt rào `OVER_PLAN` qua Sửa pallet + `receivedOfOrder` đếm sai pool no-QR/merge + `scan_insert_pallet` không khoá phiếu nhập | ⏳ Chưa kiểm |
 | Nhập kho | IN-05 | Nghiêm trọng | Tạo phiếu nhập kẹt vĩnh viễn (`409 DUPLICATE`) khi một kho vượt 1.000 phiếu/ngày vì đếm `maxSeq` dính trần PostgREST 1.000 dòng | ✅ Đã sửa (f766b0e9) |

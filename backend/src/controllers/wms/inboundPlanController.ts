@@ -541,6 +541,7 @@ export async function bulkCreatePlanLines(req: Request, res: Response) {
 // PATCH /api/wms/inbound-plan/:id
 export async function updatePlanLine(req: Request, res: Response) {
   try {
+    if (!requireBaseQty(req, res)) return   // BASE UNIT: cùng luật với cửa tạo dòng
     const { id } = req.params
     const {
       material_id, po_number, planned_boxes, planned_pallets,
@@ -552,11 +553,18 @@ export async function updatePlanLine(req: Request, res: Response) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: existing } = await supabase.from('inbound_plan_lines')
-      .select('id, date, warehouse_id, warehouse_type, vehicle_type, ncc_id, tms_order_id')
+      .select('id, date, warehouse_id, warehouse_type, vehicle_type, ncc_id, tms_order_id, material_id')
       .eq('id', id).single()
     if (!existing) return fail(res, 'Không tìm thấy dòng kế hoạch', 404)
     // Scope: chỉ sửa dòng thuộc kho+loại trong phạm vi user
     if (!guardPlanWrite(req, res, existing.warehouse_id, existing.warehouse_type)) return
+    // Mã có thùng thì số gốc phải nguyên — cùng luật với createPlanLine / bulk (IN-02)
+    const matForQty = material_id !== undefined ? (material_id || null) : existing.material_id
+    if (planned_boxes != null && matForQty) {
+      const { data: m } = await supabase.from('Material').select('base_unit, entry_unit, units_per_carton').eq('id', matForQty).maybeSingle()
+      const ie = qtyIntegerError(Number(planned_boxes), (m ?? null) as MatUnits | null)
+      if (ie) return fail(res, ie, 422)
+    }
 
     const updates: Record<string, unknown> = { updated_by: user?.name || null, updated_at: now }
     if (material_id     !== undefined) updates.material_id     = material_id     || null
@@ -705,6 +713,7 @@ export async function cancelPlanLine(req: Request, res: Response) {
 // Tạo plan lines trực tiếp cho 1 TmsOrder đã có (upload từ booking detail)
 export async function bulkCreateForOrder(req: Request, res: Response) {
   try {
+    if (!requireBaseQty(req, res)) return   // BASE UNIT: cùng luật với cửa tạo dòng
     const { tms_order_id, lines } = req.body as {
       tms_order_id: string
       lines: { material_id: string; planned_boxes: number; planned_pallets?: number }[]

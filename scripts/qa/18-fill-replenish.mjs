@@ -1087,6 +1087,30 @@ try {
     `unlocated=${un25c?.reason ?? '—'} need_fill=${row25c?.need_fill_from ?? '—'}`)
   await restWrite('Warehouse', 'PATCH', `id=eq.${whId}`, { rotation_required: savedRotReq, updated_at: nowIso() })
   savedRotReq = null
+
+  // ── 27. ST-10 (14/12): pallet QA GIỮ không lọt quy trình Fill — đề xuất · "Đổi date" · quét thực hiện ──
+  // Pallet giữ có NSX CŨ NHẤT (đứng đầu FEFO) ⇒ bản lỗi đưa nó lên đầu danh sách đề xuất / ứng viên.
+  {
+    await cleanupOrders(whId)
+    const holdQa = (await restAll('QAStatus', 'select=id,code')).find(q => String(q.code).toUpperCase() !== 'OK')
+    if (!holdQa) console.log('  ⏭  không có mã QA giữ nào — bỏ qua cụm 27')
+    else {
+      const pHold = await mkPallet('QAHOLD', 60, locRsv.id, 900)
+      await restWrite('InventoryEntry', 'PATCH', `id=eq.${pHold.id}`, { qa_status_id: holdQa.id, updated_at: nowIso() })
+      const d27 = await demandOf()
+      const sug = (d27.row?.suggestions ?? []).map(s => s.entry_id)
+      check('27a. Pallet QA giữ KHÔNG nằm trong đề xuất hạ của Fill', d27.s === 200 && !sug.includes(pHold.id), `http=${d27.s} · đề xuất=${sug.length} · có pallet giữ=${sug.includes(pHold.id)}`)
+      const cd = await api(`/wms/fill/candidates?warehouse_id=${whId}&material_id=${mat.id}`)
+      const cIds = (cd.j?.data?.rows ?? []).map(x => x.entry_id)
+      check('27b. Pallet QA giữ KHÔNG nằm trong ứng viên "Đổi date chỉ định"', cd.s === 200 && !cIds.includes(pHold.id), `http=${cd.s} · ứng viên=${cIds.length} · có pallet giữ=${cIds.includes(pHold.id)}`)
+      const mk27 = await mkOrder([{ required_date: pHold.date, to_location_id: locPF.id }])
+      const sc = await scan(pHold.code, { to_location_id: locPF.id })
+      const [after] = await restAll('InventoryEntry', `select=location_id&id=eq.${pHold.id}`)
+      check('27c. Quét hạ pallet QA giữ → 409 BLOCKED, pallet không đổi chỗ', sc.s === 409 && sc.j?.error?.code === 'BLOCKED' && after?.location_id === locRsv.id,
+        `http=${sc.s} code=${sc.j?.error?.code} · lệnh=${mk27.s} · vị trí=${after?.location_id === locRsv.id ? 'giữ nguyên' : 'ĐÃ ĐỔI'}`)
+      await cleanupOrders(whId)
+    }
+  }
 } finally {
   console.log('\n🧹 dọn…')
   await cleanup(WH)

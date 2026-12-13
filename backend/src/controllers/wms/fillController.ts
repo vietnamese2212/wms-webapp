@@ -292,6 +292,7 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
     for (const e of sorted) {
       if (cum >= short || sug.length >= MAX_SUGG) break
       if (e.location?.is_pick_face === true || busy.has(e.id)) continue
+      if (!isPickEligible(e, qaHold)) continue   // ST-10: pallet QA giữ không được đề xuất hạ (cửa quét xuất cũng không cho lấy)
       const avail = availableOf(e)
       if (avail <= 0) continue
       sug.push({
@@ -988,12 +989,12 @@ export async function scanFill(req: Request, res: Response) {
     type ScanEntry = {
       id: string; pallet_code: string; material_id: string; location_id: string | null
       warehouse_id: string | null
-      status: string; cartons_remaining: number; cartons_reserved: number | null
+      status: string; qa_status_id: string | null; cartons_remaining: number; cartons_reserved: number | null
       production_date: string | null; expiry_date: string | null; shelf_life_days: number | null
       location: LocEmb | LocEmb[] | null
     }
     const { data: entRaw } = await supabase.from('InventoryEntry')
-      .select('id, pallet_code, material_id, location_id, warehouse_id, status, cartons_remaining, cartons_reserved, production_date, expiry_date, shelf_life_days, location:Location!location_id(warehouse_id, is_pick_face, location_code)')
+      .select('id, pallet_code, material_id, location_id, warehouse_id, status, qa_status_id, cartons_remaining, cartons_reserved, production_date, expiry_date, shelf_life_days, location:Location!location_id(warehouse_id, is_pick_face, location_code)')
       .eq('pallet_code', code).limit(50)
     const all = ((entRaw ?? []) as unknown as ScanEntry[])
       .map(r => ({ ...r, loc: Array.isArray(r.location) ? r.location[0] : r.location }))
@@ -1011,8 +1012,12 @@ export async function scanFill(req: Request, res: Response) {
 
     const avail = (e: Record<string, unknown>) =>
       Math.max(0, Number(e.cartons_remaining) - Number(e.cartons_reserved ?? 0))
-    const usable = ents.filter(e => !e.loc?.is_pick_face && USABLE.includes(e.status as string) && avail(e) > 0)
+    // ST-10: pallet QA giữ (qa_status_id ≠ OK) không được hạ — cùng luật với cửa quét xuất (isPickEligible)
+    const qaHold = await qaHoldIds()
+    const isHeld = (e: { qa_status_id?: string | null }) => !!e.qa_status_id && qaHold.has(e.qa_status_id)
+    const usable = ents.filter(e => !e.loc?.is_pick_face && USABLE.includes(e.status as string) && avail(e) > 0 && !isHeld(e))
     if (!usable.length) {
+      if (ents.some(e => isHeld(e) && !e.loc?.is_pick_face && avail(e) > 0)) return fail(res, 409, 'BLOCKED', 'Pallet đang bị QA giữ — không được hạ xuống ô nhặt lẻ')
       if (ents.some(e => e.loc?.is_pick_face)) return fail(res, 409, 'ALREADY_PICK_FACE', 'Pallet đã ở vị trí nhặt lẻ rồi')
       if (ents.some(e => e.status === 'QUARANTINE')) return fail(res, 409, 'BLOCKED', 'Pallet đang bị giữ (QA/block) — không được hạ')
       // Còn tồn nhưng bị GIỮ (reserved) cho đơn xuất/nhặt lẻ ≠ đã xuất hết — nói rõ (user báo 05/08 "có tồn mà bị chối")

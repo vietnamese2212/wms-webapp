@@ -4,9 +4,18 @@ import { Request, Response } from 'express'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { safeFilterValue } from '../../utils/search'
-import { loosePalletRemainder, looseConfigOf, clearSapIssueCache, type MatPalletUnits } from './outboundController'
+import { loosePalletRemainder, looseConfigOf, clearSapIssueCache, guardGdoScope, type MatPalletUnits } from './outboundController'
+import { scopeWarehouseIdsOf, scopeCategoriesOf, categoryTextOrScopeFilter, categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 
 const now = () => new Date().toISOString()
+
+// Phạm vi kho / loại kho cho hàng chờ "Cần xử lý" (OUT-06, 14/12). Kho của việc do trigger DB điền từ chuyến
+// (migration 20261214b) ⇒ mọi cửa ghi việc đi chung một luật. none = không thấy gì; wh/or null = không lọc phần đó.
+function taskScope(req: Request): { none: boolean; wh: string[] | null; or: string | null } {
+  const wh = scopeWarehouseIdsOf(req)
+  const cats = scopeCategoriesOf(req)
+  return { none: wh !== null && wh.length === 0, wh, or: cats !== null ? categoryTextOrScopeFilter('warehouse_type', cats) : null }
+}
 
 // GET /wms/outbound/reconcile-tasks — list (mặc định status=OPEN = "cần xử lý")
 export async function listReconcileTasks(req: Request, res: Response) {
@@ -17,6 +26,10 @@ export async function listReconcileTasks(req: Request, res: Response) {
 
     let query = supabase.from('reconcile_tasks').select('*', { count: 'exact' })
     query = query.eq('status', status || 'OPEN')
+    const sc = taskScope(req)
+    if (sc.none) return ok(res, { items: [], total: 0, page, page_size: pageSize })
+    if (sc.wh) query = query.in('warehouse_id', sc.wh)
+    if (sc.or) query = query.or(sc.or)
     if (gdo_id) query = query.eq('gdo_id', gdo_id)
     if (action) query = query.eq('action', action)
     if (date_from) query = query.gte('created_at', new Date(`${date_from}T00:00:00+07:00`).toISOString())
@@ -48,6 +61,7 @@ export async function listReconcileTasks(req: Request, res: Response) {
 // Chuyến bị xóa-tạo-lại khi replan (id đổi) nên tra theo group_code MỚI là chính, gdo_id chỉ phụ.
 export async function listOutboundEvents(req: Request, res: Response) {
   try {
+    if (!(await guardGdoScope(req, res, req.params.id))) return
     const { data: gdo } = await supabase.from('GroupDeliveryOrder')
       .select('id, group_code').eq('id', req.params.id).maybeSingle()
     if (!gdo) return fail(res, 'Không tìm thấy chuyến', 404)
@@ -85,9 +99,14 @@ export async function listOutboundEvents(req: Request, res: Response) {
 }
 
 // GET /wms/outbound/reconcile-tasks/count — số việc đang OPEN (badge)
-export async function reconcileOpenCount(_req: Request, res: Response) {
+export async function reconcileOpenCount(req: Request, res: Response) {
   try {
-    const { count, error } = await supabase.from('reconcile_tasks').select('id', { count: 'exact', head: true }).eq('status', 'OPEN')
+    const sc = taskScope(req)
+    if (sc.none) return ok(res, { open: 0 })
+    let q = supabase.from('reconcile_tasks').select('id', { count: 'exact', head: true }).eq('status', 'OPEN')
+    if (sc.wh) q = q.in('warehouse_id', sc.wh)
+    if (sc.or) q = q.or(sc.or)
+    const { count, error } = await q
     if (error) throw new Error(error.message)
     return ok(res, { open: count ?? 0 })
   } catch (e) { return fail(res, String(e)) }
@@ -101,6 +120,13 @@ export async function resolveReconcileTask(req: Request, res: Response) {
 
     const { data: task } = await supabase.from('reconcile_tasks').select('*').eq('id', req.params.id).maybeSingle()
     if (!task) return fail(res, 'Không tìm thấy việc cần xử lý', 404)
+    // Việc của chuyến kho / loại kho ngoài phạm vi ⇒ 404 như không tồn tại (cùng luật với cửa ghi chuyến)
+    if (task.gdo_id) { if (!(await guardGdoScope(req, res, String(task.gdo_id)))) return }
+    else {
+      const wh = scopeWarehouseIdsOf(req)
+      if (wh !== null && !(task.warehouse_id && wh.includes(String(task.warehouse_id)))) return fail(res, 'Việc này thuộc kho ngoài phạm vi của bạn', 403)
+      if (!categoryAllowed(req, task.warehouse_type)) return fail(res, CATEGORY_FORBIDDEN_MSG, 403)
+    }
     if (task.status === 'RESOLVED') return fail(res, 'Việc này đã được xử lý', 409)
 
     if (resolution === 'apply') {

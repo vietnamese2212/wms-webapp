@@ -107,7 +107,7 @@ function itemOfGdo(itemId: string, gdoId: string, cols = '*') {
   return supabase.from('OutboundItem').select(sel as '*').eq('id', itemId).eq('do.gdo_id', gdoId).single()
 }
 // Chặn 403 nếu chuyến (GDO) không thuộc kho trong phạm vi user (fetch warehouse_id của GDO).
-async function guardGdoScope(req: Request, res: Response, gdoId: string): Promise<boolean> {
+export async function guardGdoScope(req: Request, res: Response, gdoId: string): Promise<boolean> {
   const scope = scopeWhIds(req)
   const cats = scopeCategoriesOf(req)
   if (scope === null && cats === null) return true
@@ -5630,7 +5630,7 @@ export async function uploadKhvc(req: Request, res: Response) {
 
 // Tồn khả dụng của 1 mã hàng trong 1 kho (FEFO list) — dùng chung cho getItemInventory
 // và getInventoryByMaterial (nút search tồn kho ở bảng chuẩn bị). Trả [] nếu kho không có vị trí.
-async function fetchMaterialInventory(materialId: string, warehouseId: string | null) {
+async function fetchMaterialInventory(materialId: string, warehouseId: string | null, scopeIds: string[] | null = null) {
   // Lọc kho bằng INNER JOIN Location — KHÔNG kéo danh sách location id về trước
   // (kho lớn >1000 vị trí: locIds bị cap-1000 cắt → tồn ở vị trí thứ 1001+ "biến mất" âm thầm).
   // Phân trang đủ (cap ~1000/response) — .order('id') phụ để phân trang ổn định
@@ -5641,6 +5641,7 @@ async function fetchMaterialInventory(materialId: string, warehouseId: string | 
       .in('status', ['IN_STOCK', 'PARTIAL', 'QUARANTINE', 'LOOSE_PICKING'])
       .gt('cartons_remaining', 0) // tồn=0 hợp lệ trong DB (upload snapshot) nhưng không phải tồn khả dụng
     if (warehouseId) q = q.eq('location.warehouse_id', warehouseId)
+    else if (scopeIds) q = q.in('warehouse_id', scopeIds)   // không chọn kho ⇒ chỉ các kho được giao (OUT-06)
     return q.order('created_at').order('id')
   })
 
@@ -5687,6 +5688,7 @@ export async function getOutboundShortages(req: Request, res: Response) {
   try {
     const { warehouse_id, date } = req.query as Record<string, string>
     if (!warehouse_id || !date) return fail(res, 'warehouse_id và date là bắt buộc', 400)
+    if (!inScope(req, warehouse_id)) return fail(res, 'Kho không thuộc phạm vi của bạn', 403)   // OUT-06
     const { data, error } = await supabase.rpc('outbound_shortage_stats', { p_warehouse_id: warehouse_id, p_date: date })
     if (error) {
       // Migration chưa apply → trả rỗng để trang không vỡ (chỉ mất cảnh báo)
@@ -5709,7 +5711,8 @@ export async function getInventoryByMaterial(req: Request, res: Response) {
   try {
     const { material_id, warehouse_id } = req.query as Record<string, string>
     if (!material_id) return fail(res, 'material_id là bắt buộc', 400)
-    return ok(res, await fetchMaterialInventory(material_id, warehouse_id || null))
+    if (warehouse_id && !inScope(req, warehouse_id)) return fail(res, 'Kho không thuộc phạm vi của bạn', 403)   // OUT-06
+    return ok(res, await fetchMaterialInventory(material_id, warehouse_id || null, scopeWhIds(req)))
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
 

@@ -5,6 +5,16 @@ import type { Request } from 'express'
  * null = không giới hạn (NATIONAL / superadmin / chưa cấu hình).
  * Chuẩn hoá giá trị cũ còn trong JWT (migration 20260702_normalize_allowed_categories dọn DB).
  */
+/**
+ * Phạm vi KHO của user (bản dùng chung cho code mới; nhiều controller cũ còn bản chép tay cùng luật).
+ * null = không giới hạn (NATIONAL / superadmin). Danh sách trống đã được tầng xác thực đổi thành một
+ * id không khớp kho nào (`failClosedScope`), nên lọc `.in(col, ids)` trên kết quả này không bao giờ thành toàn quốc.
+ */
+export function scopeWarehouseIdsOf(req: Request): string[] | null {
+  if (req.user?.is_superadmin === true || req.user?.warehouse_scope === 'NATIONAL') return null
+  return req.user?.warehouse_ids ?? []
+}
+
 export function scopeCategoriesOf(req: Request): string[] | null {
   if (req.user?.is_superadmin === true || req.user?.warehouse_scope === 'NATIONAL') return null
   const raw = req.user?.allowed_categories ?? []

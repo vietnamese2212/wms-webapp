@@ -55,7 +55,7 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | Xuất kho | OUT-03 | Nghiêm trọng | Hủy lượt quét có đua hoàn tồn 2 lần và cho phép hủy quét / đảo ngược chuyến đã `COMPLETED` | ✅ Đã sửa (d0e910d4) |
 | Xuất kho | OUT-04 | Nghiêm trọng | `unstartGDO` và các cửa ghi tay không chặn chuyến `COMPLETED`/`CANCELLED` và cho gỡ bắt đầu chuyến đã trừ tồn pool | ✅ Đã sửa (d0e910d4) |
 | Xuất kho | OUT-05 | Nghiêm trọng | `outbound_pool_apply` hỏng sổ tồn & lịch sử khi trừ qua nhiều dòng tồn hoặc hoàn trả | ⏳ Chưa kiểm |
-| Xuất kho | OUT-06 | Nghiêm trọng | Lọt phạm vi kho và ngành hàng (IDOR) trên 21 endpoint xuất kho & đối soát | ⏳ Chưa kiểm |
+| Xuất kho | OUT-06 | Nghiêm trọng | Lọt phạm vi kho và ngành hàng (IDOR) trên 21 endpoint xuất kho & đối soát | 🟡 Thật, sửa phần nặng: hàng chờ "Cần xử lý" (list · đếm · Áp SAP · lịch sử chuyến) cắt phạm vi + migration 20261214b; `shortages` và `inventory-by-material` kiểm kho từ URL (C3, gói 41). **Còn mở:** 15 cửa chỉ kiểm kho, chưa kiểm loại kho (`categoryAllowed`) — xem danh sách trong báo cáo kiểm 14/12 |
 | Xuất kho | OUT-07 | Cao | Đơn vị đo thập phân (`KG`, `L`) bị làm tròn, cắt lẻ hoặc nhân 10× ở nhiều cửa xuất | ⏳ Chưa kiểm |
 | Xuất kho | OUT-08 | Cao | Đếm ĐÔI nhặt lẻ chưa xác nhận trong `keepIssuesForGroups` và `mergePausedGDO` → chặn sai gộp kế hoạch | ✅ Đã sửa (a8fe4158) |
 | Xuất kho | OUT-09 | Cao | Lệch trạng thái hoàn thành / bỏ hoàn thành giữa Xuất kho, Trả hàng NPP, Cửa xuất và Đối soát SAP | ⏳ Chưa kiểm |

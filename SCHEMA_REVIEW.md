@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Hàng chờ "Cần xử lý" mang kho (`20261214b_reconcile_tasks_warehouse.sql`)
+- `reconcile_tasks` thêm `warehouse_id text`, `warehouse_type text` + trigger `trg_reconcile_task_fill_wh` (BEFORE INSERT) điền từ `GroupDeliveryOrder` theo `gdo_id`, không có thì theo `group_code`; backfill dữ liệu cũ cùng luật; chỉ mục `(status, warehouse_id, created_at DESC)`.
+- Lý do: rà Gemini OUT-06 — danh sách / ô đếm "Cần xử lý" trả việc mọi kho và nút "Áp SAP" ghi `cartons_ordered` vào chuyến kho khác. Controller nay lọc theo hai cột này và kiểm `guardGdoScope` trước khi xử lý.
+- **Production:** áp trước khi deploy code (code mới lọc theo cột mới). Backfill chạy một lượt trên bảng (staging 0 dòng).
+
 ## 14/12/2026 — Gợi ý Truy xuất lô cắt phạm vi kho (`20261214_trace_suggest_scope.sql`)
 - `trace_suggest` thêm `p_wh_ids text[]`, `p_categories text[]` (NULL = không giới hạn, cùng nghĩa với `lot_trace`); DROP bản 3 tham số cũ. Các kiểu pallet · batch · npp · trip · plate chỉ trả giá trị của kho / loại kho được giao; từ khoá đi qua `like_esc()`.
 - Lý do: tài khoản một kho liệt kê được mã chuyến, biển số, tên NPP, mã pallet của mọi kho (rà Gemini ST-23); gõ "%" thành quét cả bảng tồn.

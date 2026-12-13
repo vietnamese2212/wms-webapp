@@ -88,7 +88,7 @@ else {
   const jid = randomUUID(), eid = randomUUID(), pw = 'Qa' + randomUUID().slice(0, 10) + '!'   // dùng 1 lần, không in
   try {
     await restWrite('JobTitle', 'POST', '', [{ id: jid, name: `${TAG} chuc danh`, updated_at: now(),
-      module_permissions: { wms_settings: ['view', 'manage_warehouse'], external_do_sap: ['view', 'create', 'edit', 'delete'], pallet_ops: ['view', 'merge', 'ungroup', 'split'], traceability: ['view'] } }])
+      module_permissions: { wms_settings: ['view', 'manage_warehouse'], external_do_sap: ['view', 'create', 'edit', 'delete'], pallet_ops: ['view', 'merge', 'ungroup', 'split'], traceability: ['view'], outbound: ['view', 'reconcile', 'prepare'] } }])
     await restWrite('Employee', 'POST', '', [{ id: eid, employee_code: `${TAG}01`, name: `${TAG} nv`, email: `${TAG.toLowerCase()}01@test.local`,
       password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jid, warehouse_id: FIX.WH_QR.id, warehouse_scope: 'ASSIGNED', updated_at: now() }])
     await restWrite('UserWarehouseAccess', 'POST', '', [{ id: randomUUID(), employee_id: eid, warehouse_id: FIX.WH_QR.id }])
@@ -138,6 +138,39 @@ else {
         const lo = (sg.j?.data ?? []).some(x => x.value === tripKhac.group_code)
         check('Gợi ý Truy xuất lô (mã chuyến) KHÔNG hiện chuyến của kho ngoài phạm vi', sg.s === 200 && !lo, `http=${sg.s} · ${tripKhac.group_code} lộ=${lo}`)
       } else console.log('  ⏭  kho ngoài phạm vi chưa có chuyến — bỏ qua phép gợi ý Truy xuất lô')
+      // OUT-06 (14/12): hàng chờ "Cần xử lý" (đối chiếu SAP) cắt phạm vi kho — không thấy, không đếm, không xử lý việc của chuyến kho khác
+      const [gKhac] = await restAll('GroupDeliveryOrder', `select=id,group_code&warehouse_id=eq.${FIX.WH_QTY.id}&order=created_at.desc&limit=1`)
+      if (gKhac?.id) {
+        const tid = randomUUID()
+        await restWrite('reconcile_tasks', 'POST', '', [{ id: tid, gdo_id: gKhac.id, group_code: gKhac.group_code, change_type: 'QTY_INCREASE', zone: 'Z2',
+          action: 'NEEDS_REVIEW', status: 'OPEN', old_ordered: 10, new_ordered: 12, scanned: 0, detail: `${TAG} việc thử`, actor: TAG, created_at: now(), updated_at: now() }])
+        try {
+          const [row] = await restAll('reconcile_tasks', `select=warehouse_id&id=eq.${tid}`)
+          check('Việc đối soát tự mang kho của chuyến (trigger điền từ gdo_id)', row?.warehouse_id === FIX.WH_QTY.id, `warehouse_id=${row?.warehouse_id}`)
+          const ls = await call(`/wms/outbound/reconcile-tasks?q=${encodeURIComponent(gKhac.group_code ?? '')}&page_size=200`)
+          check('Danh sách "Cần xử lý" KHÔNG hiện việc của chuyến kho ngoài phạm vi', ls.s === 200 && !(ls.j?.data?.items ?? []).some(x => x.id === tid), `http=${ls.s}`)
+          const rv = await call(`/wms/outbound/reconcile-tasks/${tid}/resolve`, 'POST', { resolution: 'keep' })
+          const [after] = await restAll('reconcile_tasks', `select=status&id=eq.${tid}`)
+          check('Xử lý việc đối soát của chuyến kho khác → 403, việc vẫn OPEN', rv.s === 403 && after?.status === 'OPEN', `http=${rv.s} status=${after?.status}`)
+          const ev = await call(`/wms/outbound/${gKhac.id}/events`)
+          check('Lịch sử chuyến (nút Thông tin) của kho khác → 403', ev.s === 403, `http=${ev.s}`)
+        } finally { await restWrite('reconcile_tasks', 'DELETE', `id=eq.${tid}`).catch(() => {}) }
+      }
+      // OUT-06: hai cửa đọc nhận warehouse_id từ URL không kiểm phạm vi
+      {
+        const sh = await call(`/wms/outbound/shortages?warehouse_id=${FIX.WH_QTY.id}&date=${FIX.DATE}`)
+        check('Cảnh báo thiếu hàng của kho ngoài phạm vi → 403', sh.s === 403, `http=${sh.s}`)
+        const [anyMat] = await restAll('InventoryEntry', `select=material_id&warehouse_id=eq.${FIX.WH_QTY.id}&cartons_remaining=gt.0&limit=1`)
+        if (anyMat?.material_id) {
+          const ib = await call(`/wms/outbound/inventory-by-material?material_id=${anyMat.material_id}&warehouse_id=${FIX.WH_QTY.id}`)
+          check('Tồn theo mã của kho ngoài phạm vi → 403', ib.s === 403, `http=${ib.s}`)
+          const all = await call(`/wms/outbound/inventory-by-material?material_id=${anyMat.material_id}`)
+          const ids = (all.j?.data ?? []).map(x => x.id)
+          const own = ids.length ? await restAll('InventoryEntry', `select=id,warehouse_id&id=in.(${ids.slice(0, 300).join(',')})`) : []
+          check('Tồn theo mã KHÔNG chọn kho → chỉ trả pallet các kho được giao', all.s === 200 && own.every(e => e.warehouse_id === FIX.WH_QR.id), `http=${all.s} · ${own.length} pallet · lệch=${own.filter(e => e.warehouse_id !== FIX.WH_QR.id).length}`)
+
+        }
+      }
       const [tripMinh] = await restAll('GroupDeliveryOrder', `select=group_code&warehouse_id=eq.${FIX.WH_QR.id}&group_code=not.is.null&order=created_at.desc&limit=1`)
       if (tripMinh?.group_code) {
         const sg = await call(`/wms/trace/suggest?kind=trip&search=${encodeURIComponent(tripMinh.group_code)}`)

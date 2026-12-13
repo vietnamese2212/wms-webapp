@@ -130,9 +130,9 @@ interface InboundScanSheetProps {
   order: InboundOrder
   onClose: () => void
   employeeId?: string
-  // 50 dòng khớp từ khoá HIỆN TẠI (cha query với search+limit) — KHÔNG còn là cả kho.
+  // 50 dòng khớp từ khóa HIỆN TẠI (cha query với search+limit) — KHÔNG còn là cả kho.
   allLocations: { id: string; location_code: string; sub_code: string; max_pallets: number; used_slots?: number; categories?: string[] | null; putaway?: PutawayHint | null }[]
-  onLocSearch?: (term: string) => void   // gõ trong picker → cha đổi từ khoá query (tìm trên server)
+  onLocSearch?: (term: string) => void   // gõ trong picker → cha đổi từ khóa query (tìm trên server)
   pdaMode?: boolean          // mở bằng cò súng cấp trang → mở thẳng chế độ súng (không bật camera)
   initialScan?: string       // tem đã bắn ở trang phiếu → xử lý ngay khi mở
   // ── Quét cả nhóm "Nhập nhiều mã" (26/11) — do InboundGroupScanSheet truyền ──
@@ -237,7 +237,7 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
     setFeedback(null)
     setServerCheckOk(false)
     // Tem MỚI = trạng thái chặn/lý do của tem cũ hết hiệu lực (phòng thủ: hiện tại lượt mới chỉ vào
-    // được sau "Quét tiếp" hoặc lưu xong, cả hai đều đã xoá — nhưng đừng để phụ thuộc vào điều đó)
+    // được sau "Quét tiếp" hoặc lưu xong, cả hai đều đã xóa — nhưng đừng để phụ thuộc vào điều đó)
     setPutawayBlock(null)
     setPutawayReason('')
 
@@ -305,7 +305,7 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
         onError: (err) => {
           const ax = err as AxiosError<{ error: { code?: string; message: string } }>
           // Kho BẮT BUỘC cất đúng quy tắc và vị trí này vi phạm → GIỮ NGUYÊN lượt quét để người
-          // quét đổi vị trí hoặc (nếu có quyền) chọn lý do rồi Lưu lại. Không xoá pendingQR, không
+          // quét đổi vị trí hoặc (nếu có quyền) chọn lý do rồi Lưu lại. Không xóa pendingQR, không
           // xếp hàng đợi offline: đây là từ chối có chủ đích của server, không phải lỗi mạng.
           // (Cố ý KHÔNG gọi check-scan trước mỗi lượt để đỡ 1 round-trip trên PDA — ô bị chặn đã
           //  bị gạch sẵn trong picker, nên rơi vào đây là ca hiếm.)
@@ -365,7 +365,7 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
     setMergeWarning(null)
     setOutboundCartons(null)
     setCartons(defaultCartons)
-    // Bỏ lượt quét thì phải bỏ luôn trạng thái chặn CỦA CHÍNH lượt đó. Không xoá `putawayReason`
+    // Bỏ lượt quét thì phải bỏ luôn trạng thái chặn CỦA CHÍNH lượt đó. Không xóa `putawayReason`
     // thì lượt quét SAU bị chặn sẽ tự động dùng lại lý do cũ mà người quét không hề chọn —
     // vết vượt rào gán sai pallet, đúng thứ mà danh sách lý do cố định sinh ra để tránh.
     setPutawayBlock(null)
@@ -492,7 +492,7 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
                     <button
                       key={l.id}
                       type="button"
-                      // đổi vị trí = xoá cảnh báo chặn của vị trí cũ (lượt quét vẫn giữ để Lưu lại)
+                      // đổi vị trí = xóa cảnh báo chặn của vị trí cũ (lượt quét vẫn giữ để Lưu lại)
                       onClick={() => { setActiveLocationId(l.id); setShowLocPicker(false); setPutawayBlock(null); setPutawayReason('') }}
                       className={`w-full text-left px-2 py-1.5 rounded text-xs flex items-center ${
                         l.id === activeLocationId ? 'bg-blue-100 font-medium' : 'hover:bg-white'
@@ -509,7 +509,7 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
               <LocationContents locationId={activeLocationId} highlightMaterialId={order.material_id} />
               {activeLocationId && (
                 <button type="button" className="text-xs text-slate-400 hover:text-slate-600" onClick={() => setShowLocPicker(false)}>
-                  Huỷ
+                  Hủy
                 </button>
               )}
             </div>
@@ -579,7 +579,7 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
             )}
 
             {/* "Quét tiếp": hiện ở MỌI lỗi — cả lỗi validate client lẫn lỗi API khi Lưu
-                (vd "Pallet đã được quét") — để quét pallet khác ngay, không phải Huỷ ra vào lại */}
+                (vd "Pallet đã được quét") — để quét pallet khác ngay, không phải Hủy ra vào lại */}
             {((pendingQR && validation?.ok === false) || feedback?.type === 'error') && (
               <button
                 className="absolute left-1/2 top-[8%] -translate-x-1/2 -translate-y-1/2 z-10
@@ -615,7 +615,7 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
           )}
 
           {/* Kho BẮT BUỘC cất đúng quy tắc — vị trí đang chọn vi phạm.
-              Hai lối thoát: đổi vị trí (ai cũng làm được) hoặc chọn lý do (cần quyền duyệt).
+              Hai lối thóat: đổi vị trí (ai cũng làm được) hoặc chọn lý do (cần quyền duyệt).
               KHÔNG có lối "cứ Lưu đại" — nếu không thì công tắc bắt buộc thành trang trí. */}
           {putawayBlock && (
             <div className="rounded-lg bg-red-50 border border-red-300 px-3 py-2.5 space-y-2">
@@ -673,7 +673,7 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
 
           {/* Close dialog */}
           <Button variant="outline" className="w-full" disabled={saving} onClick={onClose}>
-            Huỷ
+            Hủy
           </Button>
         </div>
       </div>

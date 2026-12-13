@@ -204,8 +204,8 @@ function VisionConfigCard() {
   )
 }
 
-// ─── Bản đồ Goong (Điều vận) — khoá định vị địa chỉ / đo km đường bộ (user chốt 02/10: "dán trong app, có module chứa API mà") ──
-// Khoá lưu MÃ HOÁ ở cờ bí mật geo_api, cùng cơ chế AI Vision; máy ghép và bàn điều vận chỉ đọc toạ độ/km đã ghi trong DB.
+// ─── Bản đồ Goong (Điều vận) — khóa định vị địa chỉ / đo km đường bộ (user chốt 02/10: "dán trong app, có module chứa API mà") ──
+// Khóa lưu MÃ HOÁ ở cờ bí mật geo_api, cùng cơ chế AI Vision; máy ghép và bàn điều vận chỉ đọc toạ độ/km đã ghi trong DB.
 interface GeoCfg { configured: boolean; source: 'app' | 'env' | null; key_tail: string | null; provider: string; ready: boolean; matrix: boolean; precision: 'exact' | 'ward' | null; reason: string | null }
 const GOONG_KEY_PAGE = 'account.goong.io'
 function GeoConfigCard() {
@@ -220,7 +220,7 @@ function GeoConfigCard() {
   })
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['geo-config'] })
-    // Nút "Định vị tự động" (Khách hàng) và "Đo km" (Điều vận) đọc trạng thái máy định vị — có khoá là phải sáng ngay
+    // Nút "Định vị tự động" (Khách hàng) và "Đo km" (Điều vận) đọc trạng thái máy định vị — có khóa là phải sáng ngay
     qc.invalidateQueries({ queryKey: ['customer-geo-status'] })
     qc.invalidateQueries({ queryKey: ['dispatch-plan-geo'] })
   }
@@ -228,23 +228,23 @@ function GeoConfigCard() {
     mutationFn: (body: { api_key: string | null }) => apiClient.put('/wms/geo-config', body).then(r => r.data.data as { configured: boolean }),
     onSuccess: (d) => {
       setKeyInput(''); setKeyLocked(true)
-      setMsg({ kind: 'ok', text: d.configured ? 'Đã lưu — bấm "Kiểm tra" để thử khoá' : 'Đã gỡ khoá — máy định vị tắt, khách mới chấm tay / GPS' })
+      setMsg({ kind: 'ok', text: d.configured ? 'Đã lưu — bấm "Kiểm tra" để thử khóa' : 'Đã gỡ khóa — máy định vị tắt, khách mới chấm tay / GPS' })
       invalidate()
     },
     onError: (e) => setMsg({ kind: 'err', text: errMsg(e) }),
   })
   const testMut = useMutation({
     mutationFn: () => apiClient.post('/wms/geo-config/test').then(r => r.data.data as { address: string; lat: number; lng: number; latency_ms: number }),
-    onSuccess: (d) => setMsg({ kind: 'ok', text: `Khoá hoạt động — "${d.address}" → ${d.lat}, ${d.lng} (${d.latency_ms} ms)` }),
+    onSuccess: (d) => setMsg({ kind: 'ok', text: `Khóa hoạt động — "${d.address}" → ${d.lat}, ${d.lng} (${d.latency_ms} ms)` }),
     onError: (e) => setMsg({ kind: 'err', text: errMsg(e) }),
   })
   const busy = saveMut.isPending || testMut.isPending
-  // Không khoá ≠ không chạy (02/10): máy miễn phí OpenStreetMap định vị tới phường/xã; Goong thêm số nhà + km đường bộ
+  // Không khóa ≠ không chạy (02/10): máy miễn phí OpenStreetMap định vị tới phường/xã; Goong thêm số nhà + km đường bộ
   const badge = !cfg ? null
-    : !cfg.configured && cfg.provider === 'osm' ? { cls: 'bg-sky-100 text-sky-800', text: 'Chưa có khoá — đang dùng OpenStreetMap miễn phí: định vị tới phường/xã · Đo km đường bộ cần Goong' }
-    : !cfg.configured ? { cls: 'bg-amber-100 text-amber-700', text: 'Chưa có khoá — Định vị tự động và Đo km đang tắt' }
-    : !cfg.ready ? { cls: 'bg-slate-200 text-slate-600', text: `Có khoá ${cfg.key_tail} · ${cfg.reason ?? 'máy định vị đang tắt'}` }
-    : { cls: 'bg-green-100 text-green-700', text: `Đang dùng Goong · khoá ${cfg.key_tail}${cfg.source === 'env' ? ' (biến môi trường máy chủ)' : ''} · định vị tới số nhà + đo km đường bộ` }
+    : !cfg.configured && cfg.provider === 'osm' ? { cls: 'bg-sky-100 text-sky-800', text: 'Chưa có khóa — đang dùng OpenStreetMap miễn phí: định vị tới phường/xã · Đo km đường bộ cần Goong' }
+    : !cfg.configured ? { cls: 'bg-amber-100 text-amber-700', text: 'Chưa có khóa — Định vị tự động và Đo km đang tắt' }
+    : !cfg.ready ? { cls: 'bg-slate-200 text-slate-600', text: `Có khóa ${cfg.key_tail} · ${cfg.reason ?? 'máy định vị đang tắt'}` }
+    : { cls: 'bg-green-100 text-green-700', text: `Đang dùng Goong · khóa ${cfg.key_tail}${cfg.source === 'env' ? ' (biến môi trường máy chủ)' : ''} · định vị tới số nhà + đo km đường bộ` }
   return (
     <div className="shrink-0 mt-3 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm border-t sm:border-t-slate-200">
       <div className="px-3 py-2 border-b flex items-center gap-2 flex-wrap">
@@ -256,19 +256,19 @@ function GeoConfigCard() {
       <div className="px-3 py-2.5 space-y-2 text-[12px] text-slate-600">
         <div className="flex items-end gap-2 flex-wrap">
           <div>
-            <SettingLabel text="API key Goong" tip={<>Khoá dùng cho hai việc: <b>Định vị tự động</b> địa chỉ khách (trang Khách hàng) và
+            <SettingLabel text="API key Goong" tip={<>Khóa dùng cho hai việc: <b>Định vị tự động</b> địa chỉ khách (trang Khách hàng) và
               <b> Đo km</b> đường bộ xe tải giữa kho và điểm giao (tab Bản đồ — Điều vận). Gói miễn phí 30.000 lượt/tháng.<br />
-              Khoá được lưu <b>mã hoá</b>, không hiện lại và không lộ qua API đọc chung. Toạ độ và km đã đo nằm trong dữ liệu của mình —
-              gỡ khoá hay Goong ngừng dịch vụ thì bản đồ, ghim và km đã đo vẫn còn; chỉ không đo thêm được, khách mới chấm tay / GPS.<br />
-              Tạo khoá: kiểu <b>API Key</b> (không phải Maptiles Key), tab Giới hạn để trống vì gọi từ máy chủ.</>} />
+              Khóa được lưu <b>mã hóa</b>, không hiện lại và không lộ qua API đọc chung. Toạ độ và km đã đo nằm trong dữ liệu của mình —
+              gỡ khóa hay Goong ngừng dịch vụ thì bản đồ, ghim và km đã đo vẫn còn; chỉ không đo thêm được, khách mới chấm tay / GPS.<br />
+              Tạo khóa: kiểu <b>API Key</b> (không phải Maptiles Key), tab Giới hạn để trống vì gọi từ máy chủ.</>} />
             <Input type="password" value={keyInput} onChange={e => setKeyInput(e.target.value)}
               readOnly={keyLocked} onFocus={() => setKeyLocked(false)}
               name="wms-goong-key" autoComplete="new-password" spellCheck={false}
               data-lpignore="true" data-1p-ignore="true"
-              placeholder="dán khoá Goong (API Key)"
+              placeholder="dán khóa Goong (API Key)"
               className="h-8 w-72 text-[12px] font-mono" />
             <span className="block text-[10px] text-slate-400 mt-0.5">
-              {cfg?.configured ? `Đang dùng khoá ${cfg.key_tail} · ` : ''}Lấy khoá tại{' '}
+              {cfg?.configured ? `Đang dùng khóa ${cfg.key_tail} · ` : ''}Lấy khóa tại{' '}
               <a href={`https://${GOONG_KEY_PAGE}`} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">{GOONG_KEY_PAGE}</a>
             </span>
           </div>
@@ -283,7 +283,7 @@ function GeoConfigCard() {
           {cfg?.source === 'app' && (
             <Button size="sm" variant="ghost" className="h-8 text-red-600 hover:text-red-700 hover:bg-red-50" disabled={busy}
               onClick={() => { setMsg(null); saveMut.mutate({ api_key: null }) }}>
-              Gỡ khoá
+              Gỡ khóa
             </Button>
           )}
         </div>
@@ -497,7 +497,7 @@ export default function IntegrationKeys() {
       {/* AI Vision — key Gemini cho Sổ đóng gói (đặt cùng trang kết nối để Admin thay khi hết hạn) */}
       <VisionConfigCard />
 
-      {/* Bản đồ Goong — khoá định vị / đo km cho Điều vận (02/10, user chốt dán trong app thay vì biến môi trường) */}
+      {/* Bản đồ Goong — khóa định vị / đo km cho Điều vận (02/10, user chốt dán trong app thay vì biến môi trường) */}
       <GeoConfigCard />
 
       {/* Form tạo key */}
@@ -507,7 +507,7 @@ export default function IntegrationKeys() {
         title="Tạo API key cho ERP"
         description="Mỗi ERP nên 1 key riêng để thu hồi độc lập. Key xem/chép lại được ở cột Key (chỉ Admin)."
         footer={<>
-          <Button variant="outline" onClick={() => setShowForm(false)} disabled={createMut.isPending}>Huỷ</Button>
+          <Button variant="outline" onClick={() => setShowForm(false)} disabled={createMut.isPending}>Hủy</Button>
           <Button className="bg-blue-600 hover:bg-blue-700" disabled={createMut.isPending || !name.trim() || scopes.length === 0}
             onClick={() => createMut.mutate()}>{createMut.isPending ? 'Đang tạo…' : 'Tạo key'}</Button>
         </>}
@@ -549,7 +549,7 @@ export default function IntegrationKeys() {
           </p>
           {err && <div className="rounded bg-red-50 px-2 py-1.5 text-[12px] text-red-700">{err}</div>}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(null)} disabled={busy}>Huỷ</Button>
+            <Button variant="outline" onClick={() => setConfirm(null)} disabled={busy}>Hủy</Button>
             <Button className={confirmActive ? 'bg-amber-600 hover:bg-amber-700' : 'bg-red-600 hover:bg-red-700'} disabled={busy} onClick={runConfirm}>
               {busy ? 'Đang xử lý…' : (confirmActive ? 'Thu hồi' : 'Xóa hẳn')}
             </Button>

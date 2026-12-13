@@ -52,7 +52,7 @@ const apiErrMsg = (e: unknown) =>
 const ts = (s: string | null | undefined) => s ? `${formatTimestampDate(s, true)} ${formatTimestampTime(s)}` : '—'
 
 type Tab = 'trace' | 'carton'
-// key = khoá cấu hình điện thoại ('/wms/trace#<key>' — config/mobileSurface.ts)
+// key = khóa cấu hình điện thoại ('/wms/trace#<key>' — config/mobileSurface.ts)
 const TABS: readonly { key: Tab; label: string }[] = [
   { key: 'trace',  label: 'Truy xuất lô' },
   { key: 'carton', label: 'Truy xuất theo thùng' },

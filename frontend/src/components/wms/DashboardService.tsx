@@ -5,7 +5,7 @@
 //
 // ⚠️ Điều PHẢI nói thẳng trên màn hình: nhu cầu gốc được dựng lại từ sổ sự kiện "hạ số lượng"
 // (trigger bật 28/08). Chuyến TRƯỚC mốc đó không có vết nên luôn hiện giao đủ 100% — không phải
-// vì kho hoàn hảo, mà vì hồi đó dữ liệu bị xoá dấu. Giấu điều này đi là để người đọc tin nhầm.
+// vì kho hoàn hảo, mà vì hồi đó dữ liệu bị xóa dấu. Giấu điều này đi là để người đọc tin nhầm.
 //
 // 11/2026 — phong cách "trung tâm điều hành": biểu đồ đọc đúng payload /wms/service-level đã có, không thêm request.
 import { useMemo, useState } from 'react'

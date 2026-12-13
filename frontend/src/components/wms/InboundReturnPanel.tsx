@@ -61,7 +61,7 @@ export function NppReturnTag({ gdoId, canEdit }: { gdoId: string; canEdit: boole
         <FormSheet open onClose={() => setForm(null)} title="Lý do trả — hàng NPP chuyển về"
           description={`Áp cho cả ${d.imports} phiếu nhận của chuyến ${d.group_code ?? ''} từ ${d.npp_name ?? 'NPP'}.`}
           footer={<>
-            <Button variant="outline" onClick={() => setForm(null)}>Huỷ</Button>
+            <Button variant="outline" onClick={() => setForm(null)}>Hủy</Button>
             <Button onClick={() => void submit()} disabled={!form.reason || (needRecall && !form.recall) || save.isPending}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
           </>}>
           <div className="space-y-3">
@@ -78,7 +78,7 @@ export function NppReturnTag({ gdoId, canEdit }: { gdoId: string; canEdit: boole
             </div>
             <div>
               <Label className="text-xs">Ghi chú</Label>
-              <Input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="Tuỳ chọn" maxLength={500} className="h-8 text-xs mt-0.5" />
+              <Input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="Tùy chọn" maxLength={500} className="h-8 text-xs mt-0.5" />
             </div>
           </div>
         </FormSheet>
@@ -167,7 +167,7 @@ export function InboundReturnPanel({ order, canScan, noQr }: { order: InboundOrd
       <FormSheet open={!!loose} onClose={() => setLoose(null)} title="Nhận hàng lẻ theo tem gốc"
         description="Hàng lẻ trả về không có tem riêng — app tạo tem con (.N) mang đúng lô / NSX / HSD của tem gốc, đặt tại vị trí của phiếu."
         footer={<>
-          <Button variant="outline" size="sm" className="h-8" onClick={() => setLoose(null)} disabled={recv.isPending}>Huỷ</Button>
+          <Button variant="outline" size="sm" className="h-8" onClick={() => setLoose(null)} disabled={recv.isPending}>Hủy</Button>
           <Button size="sm" className="h-8" disabled={!loose || !loose.code.trim() || !(loose.qty > 0) || recv.isPending} onClick={() => void saveLoose()}>
             {recv.isPending ? 'Đang nhận…' : 'Nhận vào kho'}
           </Button>

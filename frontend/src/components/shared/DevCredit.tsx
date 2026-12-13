@@ -44,7 +44,7 @@ export function DevCredit({ tone = 'light', className = '' }: { tone?: 'light' |
   const hold = hover || selecting
 
   // Đang BÔI ĐEN chữ này thì tuyệt đối không gõ lại — kéo chuột ra ngoài khối là chuyện thường khi
-  // copy, chỉ bám `hover` sẽ chạy tiếp và xoá mất vùng vừa chọn.
+  // copy, chỉ bám `hover` sẽ chạy tiếp và xóa mất vùng vừa chọn.
   useEffect(() => {
     const on = () => {
       const s = document.getSelection()

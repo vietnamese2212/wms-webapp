@@ -102,7 +102,7 @@ function ScanDialog({ item, gdoId, warehouseId, cartonScanEnabled, onClose, pdaM
   const { mutate: checkScan, isPending: checking } = useCheckOutboundScan()
   // Luân chuyển: kết quả do BE tính (xem components/wms/RotationGate.tsx)
   const rotGate = useRotationGate(checkResult?.rotation)
-  const putGate = usePutawayGate(leftoverHint)   // ô đặt phần dư lệch luật + kho bắt buộc → khoá Lưu tới khi có lý do
+  const putGate = usePutawayGate(leftoverHint)   // ô đặt phần dư lệch luật + kho bắt buộc → khóa Lưu tới khi có lý do
   const { mutate: scanItem,  isPending: saving    } = useScanOutboundItem()
   const { mutate: attachCartons, isPending: attaching } = useAttachCartonScans()
   // Panel multiscan tem THÙNG neo vào pallet vừa quét (chỉ khi Kho/Loại kho bật cờ)

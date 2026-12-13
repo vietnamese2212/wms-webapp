@@ -2,13 +2,13 @@
 // click vào row để xem; có nút sửa") — thay tab "Nháp" (12/10) vốn chỉ liệt kê nháp còn mở. Bảng MỌI kế hoạch của kho, mọi ngày.
 // 16/10 tối (user: "Bán hàng và Trung chuyển là MỘT dòng ở kế hoạch, xem riêng ở các tab"): MỘT DÒNG = MỘT NGÀY, hai cột Bán hàng ·
 // Trung chuyển mang trạng thái + xe/đơn của từng mảng; số xe · đơn · khung chờ · pallet · cước cộng cả hai. Bấm dòng = mở ngày (bàn vẫn
-// chuyển mảng bằng công tắc Bán hàng | Trung chuyển); Sửa · Bỏ nháp · Huỷ áp cho CẢ HAI kế hoạch của ngày. Kế hoạch ĐÃ BỎ là lịch sử ⇒
+// chuyển mảng bằng công tắc Bán hàng | Trung chuyển); Sửa · Bỏ nháp · Hủy áp cho CẢ HAI kế hoạch của ngày. Kế hoạch ĐÃ BỎ là lịch sử ⇒
 // mỗi bản một dòng riêng (chỉ xem), không gộp.
-// Nút trên dòng: "Sửa" (có kế hoạch đã xác nhận — nạp đơn chờ cả hai mảng, mở từng xe trên bàn) · "Xoá" (23/10, user: "1 nút để giải quyết
-// lỡ tay tạo nhầm kế hoạch — xoá nó đi": thay Bỏ nháp / Bỏ xe chưa chốt / Huỷ kế hoạch; xoá mềm, bên Xuất đã làm thì chặn). Lọc nhanh: Đang mở ·
-// Đã xác nhận · Đã xoá · Tất cả.
-// 19/10 (user hỏi "lịch sử với xoá chuyến, xoá kế hoạch thì sao") → 20/10 (user: "thay vì lịch sử ngày, cho lịch sử toàn bộ, có search /
-// filter"): nút "Lịch sử" trên MỌI dòng (kể cả đã bỏ) mở tab Lịch sử của Điều vận đã lọc sẵn ngày kế hoạch đó — vết kế hoạch + từng Số xe, kể cả xe đã bỏ / xoá.
+// Nút trên dòng: "Sửa" (có kế hoạch đã xác nhận — nạp đơn chờ cả hai mảng, mở từng xe trên bàn) · "Xóa" (23/10, user: "1 nút để giải quyết
+// lỡ tay tạo nhầm kế hoạch — xóa nó đi": thay Bỏ nháp / Bỏ xe chưa chốt / Hủy kế hoạch; xóa mềm, bên Xuất đã làm thì chặn). Lọc nhanh: Đang mở ·
+// Đã xác nhận · Đã xóa · Tất cả.
+// 19/10 (user hỏi "lịch sử với xóa chuyến, xóa kế hoạch thì sao") → 20/10 (user: "thay vì lịch sử ngày, cho lịch sử toàn bộ, có search /
+// filter"): nút "Lịch sử" trên MỌI dòng (kể cả đã bỏ) mở tab Lịch sử của Điều vận đã lọc sẵn ngày kế hoạch đó — vết kế hoạch + từng Số xe, kể cả xe đã bỏ / xóa.
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, History, LayoutGrid, Pencil, Trash2 } from 'lucide-react'
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
@@ -31,11 +31,11 @@ type Show = 'open' | 'confirmed' | 'discarded' | 'all'
 const SHOW: { k: Show; label: string; tip: string }[] = [
   { k: 'open', label: 'Đang mở', tip: 'Có mảng còn nháp / đang chờ ĐVVT — chưa vào Kế hoạch xuất hết' },
   { k: 'confirmed', label: 'Đã xác nhận', tip: 'Mọi xe của cả hai mảng đã vào Kế hoạch xuất — "Sửa" để mở từng xe' },
-  { k: 'discarded', label: 'Đã xoá', tip: 'Chỉ xem — mỗi bản đã xoá một dòng' },
+  { k: 'discarded', label: 'Đã xóa', tip: 'Chỉ xem — mỗi bản đã xóa một dòng' },
   { k: 'all', label: 'Tất cả', tip: 'Mọi kế hoạch của kho (200 gần nhất)' },
 ]
 const STATUS: Record<DispatchPlanListItem['status'], { label: string; tone: 'amber' | 'blue' | 'green' | 'slate' }> = {
-  DRAFT: { label: 'Bản nháp', tone: 'amber' }, TENDERED: { label: 'Chờ ĐVVT / mở một phần', tone: 'blue' }, CONFIRMED: { label: 'Đã xác nhận', tone: 'green' }, DISCARDED: { label: 'Đã xoá', tone: 'slate' },
+  DRAFT: { label: 'Bản nháp', tone: 'amber' }, TENDERED: { label: 'Chờ ĐVVT / mở một phần', tone: 'blue' }, CONFIRMED: { label: 'Đã xác nhận', tone: 'green' }, DISCARDED: { label: 'Đã xóa', tone: 'slate' },
 }
 
 /** Một dòng của bảng = một NGÀY (hai mảng) — hoặc một kế hoạch đã bỏ (lịch sử, dòng riêng). */
@@ -52,7 +52,7 @@ export function groupPlanDays(plans: DispatchPlanListItem[]): DispatchPlanDay[] 
     const l = byDay.get(p.plan_date) ?? []; l.push(p); byDay.set(p.plan_date, l)
   }
   for (const [day, l] of byDay) {
-    // mỗi mảng lấy bản MỚI NHẤT còn sống (bình thường chỉ có một); bản thừa (nếu có) vẫn nằm trong `plans` để Bỏ / Huỷ không sót
+    // mỗi mảng lấy bản MỚI NHẤT còn sống (bình thường chỉ có một); bản thừa (nếu có) vẫn nằm trong `plans` để Bỏ / Hủy không sót
     const newest = (seg: 'SALES' | 'TRANSFER') => l.filter(p => (p.segment ?? 'SALES') === seg).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
     out.push({ key: day, plan_date: day, discarded: false, sales: newest('SALES'), transfer: newest('TRANSFER'), plans: l })
   }
@@ -152,7 +152,7 @@ export function DispatchPlansTable({ plans, loading, error, currentPlanId, canPl
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-auto pb-20 lg:pb-0">
-        {/* v3 (19/10): thêm cột "Tiến độ xe" — đổi khoá để bề rộng cột đã lưu không lệch cột (cột mới bị bóp còn vài chục px, chữ cắt); v4: cột nút rộng thêm cho "Lịch sử" */}
+        {/* v3 (19/10): thêm cột "Tiến độ xe" — đổi khóa để bề rộng cột đã lưu không lệch cột (cột mới bị bóp còn vài chục px, chữ cắt); v4: cột nút rộng thêm cho "Lịch sử" */}
         <ResizableTable storageKey={`dispatch_plans_v4${desktop ? '' : '_m'}`} cols={cols}>
           <TableBody>
             {error && <TableEmptyRow colSpan={cols.length}><span className="text-red-600">Không tải được danh sách kế hoạch: {error}</span></TableEmptyRow>}
@@ -189,12 +189,12 @@ export function DispatchPlansTable({ plans, loading, error, currentPlanId, canPl
                     <span className="inline-flex items-center gap-2">
                       <button type="button" className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline" onClick={() => onOpen(d)}><LayoutGrid className="h-3 w-3" />Mở</button>
                       <button type="button" className="inline-flex items-center gap-1 font-medium text-slate-700 hover:underline" onClick={() => onHistory(d)} data-plan-history-btn={d.key}
-                        title="Mở tab Lịch sử đã lọc ngày này — ai lập / xác nhận / mở lại / bỏ kế hoạch, và mọi thao tác trên từng Số xe (kể cả xe đã bỏ / đã xoá)"><History className="h-3 w-3" />Lịch sử</button>
-                      {/* SỬA (16/10): nạp đơn chờ của CẢ HAI mảng vào khung chờ, sang bàn — xe đã chốt hiện ổ khoá, mở khoá xe nào thì xe đó về nháp */}
-                      {canPlan && hasConfirmed && <button type="button" className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline disabled:opacity-50" disabled={busy} onClick={() => onEdit(d)} title="Nạp đơn chờ của ngày (cả Bán hàng lẫn Trung chuyển) vào khung chờ rồi sang Bàn ghép xe; xe đã vào Kế hoạch xuất tô tím + ổ khoá — mở khoá xe cần sửa"><Pencil className="h-3 w-3" />{busy ? 'Đang nạp…' : 'Sửa'}</button>}
+                        title="Mở tab Lịch sử đã lọc ngày này — ai lập / xác nhận / mở lại / bỏ kế hoạch, và mọi thao tác trên từng Số xe (kể cả xe đã bỏ / đã xóa)"><History className="h-3 w-3" />Lịch sử</button>
+                      {/* SỬA (16/10): nạp đơn chờ của CẢ HAI mảng vào khung chờ, sang bàn — xe đã chốt hiện ổ khóa, mở khóa xe nào thì xe đó về nháp */}
+                      {canPlan && hasConfirmed && <button type="button" className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline disabled:opacity-50" disabled={busy} onClick={() => onEdit(d)} title="Nạp đơn chờ của ngày (cả Bán hàng lẫn Trung chuyển) vào khung chờ rồi sang Bàn ghép xe; xe đã vào Kế hoạch xuất tô tím + ổ khóa — mở khóa xe cần sửa"><Pencil className="h-3 w-3" />{busy ? 'Đang nạp…' : 'Sửa'}</button>}
                       {/* XOÁ (23/10) — cả hai mảng; xe đã vào Kế hoạch xuất cần quyền xác nhận (gỡ dòng Kế hoạch xuất) */}
-                      {!d.discarded && canPlan && (!hasConfirmedTrips || canConfirm) && <button type="button" className="inline-flex items-center gap-1 font-medium text-red-700 hover:underline disabled:opacity-50" disabled={busy} onClick={() => onDelete(d)} title="Xoá kế hoạch làm nhầm (cả hai mảng) — đơn về Chờ điều; xe đã vào Kế hoạch xuất: chuyến bên Xuất ngừng (giữ lại), khung giờ nhả. Bên Xuất đã bắt đầu / quét / nhặt lẻ thì không xoá được — kho gỡ trước">
-                        <Trash2 className="h-3 w-3" />{busy ? 'Đang xoá…' : 'Xoá'}</button>}
+                      {!d.discarded && canPlan && (!hasConfirmedTrips || canConfirm) && <button type="button" className="inline-flex items-center gap-1 font-medium text-red-700 hover:underline disabled:opacity-50" disabled={busy} onClick={() => onDelete(d)} title="Xóa kế hoạch làm nhầm (cả hai mảng) — đơn về Chờ điều; xe đã vào Kế hoạch xuất: chuyến bên Xuất ngừng (giữ lại), khung giờ nhả. Bên Xuất đã bắt đầu / quét / nhặt lẻ thì không xóa được — kho gỡ trước">
+                        <Trash2 className="h-3 w-3" />{busy ? 'Đang xóa…' : 'Xóa'}</button>}
                     </span>
                   </TableCell>
                 </TableRow>
@@ -204,7 +204,7 @@ export function DispatchPlansTable({ plans, loading, error, currentPlanId, canPl
         </ResizableTable>
       </div>
       <ListFooter page={1} pageSize={Math.max(1, rows.length)} total={rows.length} unit="ngày" onPageSize={() => { }} options={[]}
-        right={`${overdueN ? `${nf(overdueN)} ngày có nháp quá ngày · ` : ''}mỗi dòng một ngày, cột Bán hàng · Trung chuyển là hai mảng của ngày đó — bấm dòng để mở; "Sửa" kế hoạch đã xác nhận = mở khoá từng xe trên bàn`} />
+        right={`${overdueN ? `${nf(overdueN)} ngày có nháp quá ngày · ` : ''}mỗi dòng một ngày, cột Bán hàng · Trung chuyển là hai mảng của ngày đó — bấm dòng để mở; "Sửa" kế hoạch đã xác nhận = mở khóa từng xe trên bàn`} />
     </div>
   )
 }

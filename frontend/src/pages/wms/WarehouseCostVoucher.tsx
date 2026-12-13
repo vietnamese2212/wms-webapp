@@ -14,7 +14,7 @@
 //
 // Vì sao sửa TẠI CHỖ cả bảng rồi bấm Lưu MỘT lần: kế toán kê một phiếu là điền cả cụm, thường dán
 // thẳng từ file Excel đang mở. Mỗi dòng một lượt gọi API vừa chậm vừa để lại phiếu ghi DỞ khi mạng
-// rớt giữa chừng — ở đây một lần bấm là một lượt ghi (BE xoá/thêm/sửa theo lô trong `saveVoucher`).
+// rớt giữa chừng — ở đây một lần bấm là một lượt ghi (BE xóa/thêm/sửa theo lô trong `saveVoucher`).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Wallet, Plus, Trash2, Save, Lock, Unlock, RotateCcw, AlertTriangle } from 'lucide-react'
@@ -64,7 +64,7 @@ export default function WarehouseCostVoucher() {
 
   const items = useMemo(() => data?.items ?? [], [data])
   const itemBy = useMemo(() => new Map(items.map(i => [i.code, i])), [items])
-  /** nhãn/mã (đã chuẩn hoá) → khoản mục, dùng khi dán và khi gõ tay. */
+  /** nhãn/mã (đã chuẩn hóa) → khoản mục, dùng khi dán và khi gõ tay. */
   const itemByName = useMemo(() => {
     const m = new Map<string, CostItem>()
     for (const i of items) { m.set(normItem(i.label), i); m.set(normItem(i.code), i) }
@@ -149,7 +149,7 @@ export default function WarehouseCostVoucher() {
       .map(r => ({ id: r.id, cost_item: r.cost_item, amount: Math.round(r.amount), note: r.note.trim() || null }))
     try {
       const r = await save.mutateAsync({ period, warehouse_id: warehouseKey === SHARED_KEY ? null : warehouseKey, lines: payload })
-      setMsg(`Đã lưu phiếu: ${r.saved} khoản mục${r.deleted ? ` · xoá ${r.deleted} dòng` : ''} · tổng ${money(r.amount)} đ.`)
+      setMsg(`Đã lưu phiếu: ${r.saved} khoản mục${r.deleted ? ` · xóa ${r.deleted} dòng` : ''} · tổng ${money(r.amount)} đ.`)
     } catch (e) { setErr(apiErr(e)) }
   }
 
@@ -232,7 +232,7 @@ export default function WarehouseCostVoucher() {
             <span>
               {unknownNames.length > 0 && <>Khoản mục chưa có trong danh mục: <b>{[...new Set(unknownNames)].join(', ')}</b> — thêm ở nút <b>Khoản mục</b> (trang danh sách phiếu) rồi chọn lại. </>}
               {dupCodes.size > 0 && <>Có khoản mục bị khai <b>2 dòng</b> trong cùng phiếu — gộp lại thành một dòng. </>}
-              Lưu phiếu đang tạm khoá.
+              Lưu phiếu đang tạm khóa.
             </span>
           </div>
         )}
@@ -265,7 +265,7 @@ export default function WarehouseCostVoucher() {
                   <tr key={r.key} className={`border-t border-slate-100 ${bad ? 'bg-red-50/60' : ''}`}>
                     <td className={`sticky left-0 z-10 px-1.5 py-1 whitespace-nowrap ${bad ? 'bg-red-50' : 'bg-white'}`}>
                       {readOnly ? <span className="text-slate-300">—</span> : (
-                        <button type="button" title="Xoá dòng khỏi phiếu" onClick={() => setRows(rs => rs.filter(x => x.key !== r.key))}
+                        <button type="button" title="Xóa dòng khỏi phiếu" onClick={() => setRows(rs => rs.filter(x => x.key !== r.key))}
                           className="px-1.5 py-1 rounded text-slate-500 hover:bg-red-50 hover:text-red-600">
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

@@ -80,7 +80,7 @@ export function WarehouseMapGuide({ open, onClose, canEdit }: { open: boolean; o
             <Steps items={[
               <>Bấm <b>Chỉnh sửa</b> (kho chưa có bản vẽ thì bấm <b>Dựng bản vẽ</b>). Panel trình vẽ mở bên trái.</>,
               <><b>Khung lưới</b>: nhập <b>Kho dài / Kho rộng</b> theo mét rồi bấm <b>Chia ô</b> (chia theo mét/ô), hoặc gõ thẳng số ô. Xong bấm <b>Lưu khung</b> trên thanh công cụ.</>,
-              <><b>Tường</b>: chọn công cụ Tường, <b>bấm</b> một ô hoặc <b>kéo một vệt</b> để tô cột, tường, văn phòng kho. Xoá: kéo vệt bắt đầu trên tường, hoặc công cụ <b>Gỡ</b> kéo vệt qua tường, hoặc <b>Xoá hết tường</b> ở Khung lưới. Ô nhỏ khó nhắm thì lăn chuột phóng to trước. Tường thuộc khung → nhớ <b>Lưu khung</b>.</>,
+              <><b>Tường</b>: chọn công cụ Tường, <b>bấm</b> một ô hoặc <b>kéo một vệt</b> để tô cột, tường, văn phòng kho. Xóa: kéo vệt bắt đầu trên tường, hoặc công cụ <b>Gỡ</b> kéo vệt qua tường, hoặc <b>Xóa hết tường</b> ở Khung lưới. Ô nhỏ khó nhắm thì lăn chuột phóng to trước. Tường thuộc khung → nhớ <b>Lưu khung</b>.</>,
               <><b>Rải dãy</b>: trong danh sách "Chưa đặt", bấm <b>Rải dãy</b> cạnh tên khu, rồi <b>kéo một vệt</b> trên bản vẽ dọc theo lối đi. Mỗi ô của vệt là đầu một dãy; dãy kéo dài theo sức chứa, <b>vuông góc với vệt</b> về phía đã chọn (mục 4). Còn dãy chưa đặt → kéo vệt tiếp.</>,
               <><b>Đặt lẻ</b>: mở khu, bấm tên chân kệ, rồi <b>bấm</b> ô đầu trên bản vẽ (khối theo sức chứa / N hàng) hoặc <b>kéo một khung</b> — vị trí nhận đúng hình khung vừa kéo (ví dụ Kho Lẻ 100 pallet vẽ 4 ngang × 25 dọc), có xem trước kích thước. Đặt xong tự nhảy sang chân kệ kế tiếp cùng khu.</>,
               <><b>Cửa/bãi</b>: chọn công cụ, bấm ô trống → chọn loại (Cửa / bãi xuất · Cửa / bãi nhập · Điểm đầu dãy), đặt tên, kích thước theo ô → <b>Tạo</b>. Kho có Cửa số 1 … 8 dọc mép thì tạo từng cửa.</>,
@@ -107,16 +107,16 @@ export function WarehouseMapGuide({ open, onClose, canEdit }: { open: boolean; o
         {canEdit && (
           <Sec title="5 · Chọn nhiều, hoàn tác, phím tắt">
             <Rows rows={[
-              ['Chọn một ô', <>Bấm. <b>Ô tường cũng chọn được</b> như chân kệ (bấm / Ctrl+bấm / quét khung) → kéo để dời, <Kbd>Delete</Kbd> để xoá; pane hiện "N ô tường đang chọn".</>],
+              ['Chọn một ô', <>Bấm. <b>Ô tường cũng chọn được</b> như chân kệ (bấm / Ctrl+bấm / quét khung) → kéo để dời, <Kbd>Delete</Kbd> để xóa; pane hiện "N ô tường đang chọn".</>],
               ['Thêm / bớt vào nhóm', <><Kbd>Ctrl</Kbd> + bấm (Mac: <Kbd>⌘</Kbd>)</>],
               ['Quét chọn cả vùng', <>Ở công cụ <b>Chọn</b> (chế độ Chỉnh sửa): <b>kéo chuột trên ô trống</b> vẽ khung, mọi ô chạm khung được chọn. Giữ <Kbd>Ctrl</Kbd> khi thả để cộng vào nhóm đang chọn. Ở chế độ Xem dùng <Kbd>Shift</Kbd> + kéo.</>],
               ['Chọn tất cả đã đặt', <><Kbd>Ctrl</Kbd>+<Kbd>A</Kbd></>],
-              ['Bỏ chọn / thoát công cụ', <><Kbd>Esc</Kbd></>],
+              ['Bỏ chọn / thóat công cụ', <><Kbd>Esc</Kbd></>],
               ['Kéo mảng đang chọn', <><b>Kéo chuột trên một ô đang chọn</b> → cả mảng đi theo (bóng mờ xanh), thả xuống mới ghi. Hoặc <Kbd>←</Kbd> <Kbd>→</Kbd> <Kbd>↑</Kbd> <Kbd>↓</Kbd> dời 1 ô, <Kbd>Shift</Kbd> + mũi tên dời 5 ô. Chạm mép hoặc đè ô khác thì từ chối cả nhóm.</>],
               ['Rê bản vẽ khi đang vẽ', <>Công cụ <b>Rê</b> (bàn tay) rồi kéo, hoặc giữ <Kbd>Space</Kbd> + kéo ở bất kỳ công cụ nào, hoặc chuột <b>giữa</b> / chuột <b>phải</b> kéo. Lăn để thu phóng, nút <b>Vừa màn</b> về toàn cảnh. (Chế độ Xem: kéo trái = rê như cũ.)</>],
               ['Gỡ nhóm khỏi bản vẽ', <><Kbd>Delete</Kbd> — chân kệ về danh sách "Chưa đặt" (cửa / bãi gỡ từng cái).</>],
               ['Đánh KỆ / SÀN cả nhóm', <>Pane phải → nút <b>Đánh KỆ</b> / <b>Đánh SÀN</b>.</>],
-              ['Hoàn tác / Làm lại', <><Kbd>Ctrl</Kbd>+<Kbd>Z</Kbd> / <Kbd>Ctrl</Kbd>+<Kbd>Y</Kbd> (hoặc <Kbd>Ctrl</Kbd>+<Kbd>Shift</Kbd>+<Kbd>Z</Kbd>), hay hai nút trên thanh công cụ. Nhớ 50 bước gần nhất; đổi kho thì xoá lịch sử.</>],
+              ['Hoàn tác / Làm lại', <><Kbd>Ctrl</Kbd>+<Kbd>Z</Kbd> / <Kbd>Ctrl</Kbd>+<Kbd>Y</Kbd> (hoặc <Kbd>Ctrl</Kbd>+<Kbd>Shift</Kbd>+<Kbd>Z</Kbd>), hay hai nút trên thanh công cụ. Nhớ 50 bước gần nhất; đổi kho thì xóa lịch sử.</>],
             ]} />
             <p className="text-slate-500">Hoàn tác áp dụng cho: đặt / rải / dời / gỡ chân kệ, đổi khối, Kệ / Sàn, tạo / gỡ / đổi tên cửa, tô tường, lưu khung. Đặt, gỡ, dời, cửa ghi lên máy chủ ngay khi bấm; khung và tường chỉ ghi khi bấm <b>Lưu khung</b>.</p>
           </Sec>

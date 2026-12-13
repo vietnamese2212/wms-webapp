@@ -8,8 +8,8 @@
 //
 // Dùng:
 //   const [ask, confirmNode] = useConfirmDialog()
-//   if (await ask({ title: 'Xoá dòng cước?', danger: true }) === null) return
-//   const reason = await ask({ title: '…', input: { label: 'Lý do' } })   // null = huỷ, chuỗi = đã bấm OK
+//   if (await ask({ title: 'Xóa dòng cước?', danger: true }) === null) return
+//   const reason = await ask({ title: '…', input: { label: 'Lý do' } })   // null = hủy, chuỗi = đã bấm OK
 //   await ask({ title: 'Không xác nhận được', body: '…', cancelLabel: null })  // chỉ thông báo
 //   … và render {confirmNode} một lần trong component.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -19,12 +19,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 
 export interface ConfirmOptions {
   title: string
-  /** Dạng hàm `close => …` khi trong thân có nút điều hướng (bấm là đóng hộp, `ask` trả null — như Huỷ) */
+  /** Dạng hàm `close => …` khi trong thân có nút điều hướng (bấm là đóng hộp, `ask` trả null — như Hủy) */
   body?: ReactNode | ((close: () => void) => ReactNode)
   confirmLabel?: string
-  /** null = không có nút Huỷ (hộp thoại chỉ để thông báo) */
+  /** null = không có nút Hủy (hộp thoại chỉ để thông báo) */
   cancelLabel?: string | null
-  /** Hành động phá huỷ / không quay lại được ⇒ nút đỏ */
+  /** Hành động phá hủy / không quay lại được ⇒ nút đỏ */
   danger?: boolean
   /** Có ô nhập (thay window.prompt) — giá trị trả về là nội dung ô */
   input?: { label: string; placeholder?: string; required?: boolean }
@@ -36,7 +36,7 @@ export function useConfirmDialog() {
   const resolver = useRef<((v: string | null) => void) | null>(null)
 
   const ask = useCallback((o: ConfirmOptions) => new Promise<string | null>(resolve => {
-    resolver.current?.(null)          // hộp thoại cũ còn treo thì coi như huỷ
+    resolver.current?.(null)          // hộp thoại cũ còn treo thì coi như hủy
     resolver.current = resolve
     setText('')
     setOpts(o)

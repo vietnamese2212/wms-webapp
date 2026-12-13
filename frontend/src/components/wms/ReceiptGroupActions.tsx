@@ -1,4 +1,4 @@
-// THAO TÁC CẢ PHIẾU NHẬP CHUNG (26/11): Hoàn thành / Huỷ cả phiếu — xem trước danh sách (máy chủ trả will / short / keep,
+// THAO TÁC CẢ PHIẾU NHẬP CHUNG (26/11): Hoàn thành / Hủy cả phiếu — xem trước danh sách (máy chủ trả will / short / keep,
 // không ghi) rồi mới xác nhận. MỘT bản cho trang phiếu chung (InboundReceipt) và trang dòng mã (InboundDetail) — trước đây
 // logic nằm riêng trong InboundDetail; trang phiếu chung ra đời thì gom về đây, không chép bản thứ hai.
 import { useState } from 'react'
@@ -23,7 +23,7 @@ function BriefList({ arr = [], max = 8 }: { arr?: InboundGroupBrief[]; max?: num
   )
 }
 
-/** `onError(null)` xoá băng lỗi trước mỗi lần bấm. `onCancelled(ids)` = id các dòng vừa huỷ (trang đang đứng ở dòng bị huỷ thì rời trang). */
+/** `onError(null)` xóa băng lỗi trước mỗi lần bấm. `onCancelled(ids)` = id các dòng vừa hủy (trang đang đứng ở dòng bị hủy thì rời trang). */
 export function useReceiptGroupActions({ onError, onCancelled, onCompleted }: {
   onError: (msg: string | null) => void
   onCancelled?: (ids: string[]) => void
@@ -63,12 +63,12 @@ export function useReceiptGroupActions({ onError, onCancelled, onCompleted }: {
     try {
       const pv = await acts.cancel.mutateAsync({ group, preview: true })
       const will = pv.will ?? [], keep = pv.keep ?? []
-      if (!will.length) { onError(`Không có mã nào huỷ được — ${keep.length} mã đã có hàng hoặc đã hoàn thành (xoá pallet ở dòng mã trước)`); return }
+      if (!will.length) { onError(`Không có mã nào hủy được — ${keep.length} mã đã có hàng hoặc đã hoàn thành (xóa pallet ở dòng mã trước)`); return }
       const yes = await ask({
-        title: `Huỷ ${will.length} mã chưa nhận hàng của phiếu?`, confirmLabel: 'Huỷ phiếu', cancelLabel: 'Quay lại',
+        title: `Hủy ${will.length} mã chưa nhận hàng của phiếu?`, confirmLabel: 'Hủy phiếu', cancelLabel: 'Quay lại',
         body: (
           <div className="whitespace-normal" data-testid="group-cancel-confirm">
-            <p>Huỷ (xoá) <b>{will.length}</b> mã chưa có pallet / chưa lưu hàng:</p><BriefList arr={will} />
+            <p>Hủy (xóa) <b>{will.length}</b> mã chưa có pallet / chưa lưu hàng:</p><BriefList arr={will} />
             {keep.length > 0 && (<><p className="mt-2 text-slate-600">Giữ lại {keep.length} mã:</p><BriefList arr={keep} /></>)}
             <p className="mt-2 text-red-600">Không hoàn tác được.</p>
           </div>
@@ -77,7 +77,7 @@ export function useReceiptGroupActions({ onError, onCancelled, onCompleted }: {
       if (yes === null) return
       await acts.cancel.mutateAsync({ group, preview: false })
       onCancelled?.(will.map(o => o.id))
-    } catch (e) { onError(errMsg(e, 'Không huỷ được phiếu')) } finally { setBusy(null) }
+    } catch (e) { onError(errMsg(e, 'Không hủy được phiếu')) } finally { setBusy(null) }
   }
 
   return { runComplete, runCancel, busy, node }

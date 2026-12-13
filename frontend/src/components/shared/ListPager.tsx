@@ -7,7 +7,7 @@
 //   <ListFooter>  — đếm bản ghi + chọn dòng/trang, đặt NGOÀI vùng cuộn (dính đáy card)
 // Thêm ô "Trang x/y" vào SummaryBand khi có nhiều trang (xem skill table-format).
 
-/** Lựa chọn dòng/trang — GIỐNG NHAU ở mọi trang. Mặc định thì tuỳ trang (dòng thưa 100, dòng dày 500). */
+/** Lựa chọn dòng/trang — GIỐNG NHAU ở mọi trang. Mặc định thì tùy trang (dòng thưa 100, dòng dày 500). */
 export const PAGE_SIZE_OPTIONS = [50, 100, 200, 500, 1000] as const
 
 export function PagerNav({ page, totalPages, onPage }: {

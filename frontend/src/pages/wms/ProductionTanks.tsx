@@ -61,7 +61,7 @@ export default function ProductionTanks() {
   const q = useProductionTanks(f.warehouseId || undefined, f.showInactive)
   const tanks = q.data ?? []
   const [form, setForm] = useState<{ open: boolean; tank: TankRow | null }>({ open: false, tank: null })
-  // 2/12: nạp · chuyển · QA · xác nhận rót · xả · gỡ QA · huỷ chuyển · sổ bồn — MỘT bộ luật + form dùng chung với trang mẻ
+  // 2/12: nạp · chuyển · QA · xác nhận rót · xả · gỡ QA · hủy chuyển · sổ bồn — MỘT bộ luật + form dùng chung với trang mẻ
   const ops = useTankOps(tanks, { fill: true })
   const [pourTank, setPourTank] = useState<TankRow | null>(null)
   const [selId, setSelId] = useState<string | null>(null)
@@ -86,7 +86,7 @@ export default function ProductionTanks() {
   ]
   const sumBy = (unit: string) => tanks.filter(t => t.unit === unit).reduce((s, t) => s + Number(t.content), 0)
   const actions: ActionItem[] = []
-  if (canManage) actions.push({ key: 'new', icon: Plus, label: 'Khai bồn', tip: 'Khai bồn mới của kho chế biến', primary: true, variant: 'default', onClick: () => setForm({ open: true, tank: null }) })
+  if (canManage) actions.push({ key: 'new', icon: Plus, label: 'Thêm bồn', tip: 'Thêm bồn mới cho kho chế biến', primary: true, variant: 'default', onClick: () => setForm({ open: true, tank: null }) })
   if (canManage && mapView && tanks.length > 0) actions.push({ key: 'arrange', icon: Move, label: arrange ? 'Đang sắp xếp' : 'Sắp xếp', tip: 'Sắp xếp sơ đồ: kéo bồn tới đúng chỗ ngoài xưởng rồi Lưu — mọi người thấy cùng bản vẽ', onClick: () => setArrange(a => !a), mobileHidden: true, className: arrange ? 'border-amber-300 bg-amber-50 text-amber-800' : undefined })
   actions.push({ key: 'view', icon: mapView ? Table2 : LayoutGrid, label: mapView ? 'Bảng' : 'Sơ đồ', tip: mapView ? 'Xem dạng bảng' : 'Xem sơ đồ bồn', onClick: () => setF({ view: mapView ? 'table' : 'map' }) })
   if (canSeePath('/wms/production')) actions.push({ key: 'batches', icon: Layers, label: 'Mẻ', tip: 'Về danh sách mẻ chế biến', onClick: () => navigate('/wms/production') })

@@ -48,7 +48,7 @@ const qaHold = (e: ScanEntry) => !!(e.qa_status_id || e.qa_status) && e.qa_statu
  *  (định mức × kế hoạch hay ra số lẻ — điền số lẻ là form mở ra đã báo lỗi, nút Xác nhận tắt) */
 const prefill = (need: number, cap: number, mat: MatUnits | null | undefined) =>
   need <= 0 ? 0 : Math.min(qtyIntegerError(need, mat ?? null) ? Math.ceil(need - 1e-9) : need, cap)
-/** khoá LÔ ổn định khi lô đổi tình trạng (vd QA vừa duyệt lô hết hạn ⇒ nhóm đổi từ "Hết hạn" sang "cấp được") */
+/** khóa LÔ ổn định khi lô đổi tình trạng (vd QA vừa duyệt lô hết hạn ⇒ nhóm đổi từ "Hết hạn" sang "cấp được") */
 const lotIdOf = (g: PickGroup) => `${g.production_date ?? ''}|${g.batch_lot ?? ''}`
 const NO_GROUPS: PickGroup[] = []
 /** tem vừa quét trong danh sách "Lấy ở đâu" (tình trạng SỐNG: QA duyệt ở máy khác ⇒ realtime đổi ngay) */
@@ -116,7 +116,7 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
   function reset() { setCode(''); setEntry(null); setQty(0); setErr(''); setRotReason('') }
 
   // 25/11 (F3 rà soát MES): hai lần bắn sát nhau ⇒ hai lượt tra chạy song song — lượt về SAU mà là lượt CŨ thì bỏ (lần bắn mới nhất thắng;
-  // không khoá súng vì luật "thấy nhắc sai thứ tự thì bắn ngay tem đúng là thay")
+  // không khóa súng vì luật "thấy nhắc sai thứ tự thì bắn ngay tem đúng là thay")
   const lookSeq = useRef(0)
   async function lookup(raw: string) {
     const c = normalizeQR(raw)
@@ -301,7 +301,7 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
               <div><span className="font-mono font-semibold">{entry.material?.material_code}</span> {entry.material?.short_name ?? ''}</div>
               <div className="text-slate-600">NSX {entry.production_date ? formatDate(String(entry.production_date).slice(0, 10)) : '—'}
                 {' · '}HSD {scanExp?.expiry_date ? formatDate(scanExp.expiry_date) : entry.expiry_date ? formatDate(String(entry.expiry_date).slice(0, 10)) : '—'}
-                {/* ngày nhập kho — khoá của FIFO / LIFO (user 18/11: "chọn ngày nhập đi, hiển thị lên cho tôi") */}
+                {/* ngày nhập kho — khóa của FIFO / LIFO (user 18/11: "chọn ngày nhập đi, hiển thị lên cho tôi") */}
                 {entry.import_date ? <span data-testid="scan-import-date">{` · nhập ${formatDate(String(entry.import_date).slice(0, 10))}`}</span> : null}
                 {entry.batch ? ` · lô ${entry.batch}` : ''}{entry.location ? ` · ô ${entry.location.location_code}` : ''}
                 {entry.pct_date != null && <> · %Date <b className={`tabular-nums ${pctDateCls(entry.pct_date, pctBands)}`}>{Math.floor(entry.pct_date)}%</b></>}</div>
@@ -406,7 +406,7 @@ function RotationLine({ rot, what, reason, onReason, canOverride }: {
   const where = rot.best_no_tem
     ? `Còn hàng không tem${rot.best_lot ? ` lô ${rot.best_lot}` : ''} (${when}) phải dùng trước.`
     : `Còn tem ${rot.best_pallet_code ?? ''} (${when})${rot.best_location_code ? ` ở ô ${rot.best_location_code}` : ''} phải dùng trước.`
-  // cách sửa tuỳ đang ở cửa nào và hàng đúng là có tem hay không tem
+  // cách sửa tùy đang ở cửa nào và hàng đúng là có tem hay không tem
   const fix = rot.best_no_tem ? (what === 'lô' ? 'Chọn lô đó là thay' : 'Cấp ở "Không có tem"') : (what === 'tem' ? 'Bắn tem đó là thay' : 'Quét tem đó ở "Quét tem"')
   if (!rot.required) {
     return <div className="rounded bg-amber-50 border border-amber-200 px-2 py-1 text-amber-800" data-testid="rotation-warn">Sai thứ tự {rule}: {where} {fix} — vẫn cấp {what} này được.</div>
@@ -442,7 +442,7 @@ function ExpiryLine({ exp, what, today, canApprove, busy, onRequest, onDecide }:
   return (
     <div className="rounded bg-red-50 border border-red-200 px-2 py-1.5 text-red-700 space-y-1.5" data-testid="expiry-block">
       <p><b>{what} đã hết hạn</b> (HSD {hsd}{over != null && over > 0 ? `, quá ${over} ngày` : ''}) — chỉ cấp vào mẻ khi QA duyệt.</p>
-      {a?.status === 'PENDING' && <p className="text-amber-800" data-testid="expiry-pending">Đã gửi QA duyệt{a.requested_by_name ? ` (${a.requested_by_name})` : ''} — chờ QA. QA duyệt xong form tự mở khoá.</p>}
+      {a?.status === 'PENDING' && <p className="text-amber-800" data-testid="expiry-pending">Đã gửi QA duyệt{a.requested_by_name ? ` (${a.requested_by_name})` : ''} — chờ QA. QA duyệt xong form tự mở khóa.</p>}
       {a?.status === 'REJECTED' && <p data-testid="expiry-rejected">QA {a.decided_by_name ?? ''} từ chối{a.note ? `: ${a.note}` : ''}. Dùng tem / lô khác.</p>}
       {(!a || a.status === 'REJECTED') && (
         <button type="button" disabled={busy} onClick={onRequest} data-testid="expiry-request"

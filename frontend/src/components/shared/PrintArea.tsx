@@ -18,7 +18,7 @@ export function PrintArea({ className = 'pl-print-area', children }: { className
 }
 
 /** Mở hộp in khi đủ `expected` ảnh QR trong vùng in đã tải xong (quá hạn chờ vẫn in — như trước).
- *  `onClosed`: gọi MỘT lần khi hộp in đóng (in xong hoặc bấm Huỷ — trình duyệt không cho biết là cái nào). */
+ *  `onClosed`: gọi MỘT lần khi hộp in đóng (in xong hoặc bấm Hủy — trình duyệt không cho biết là cái nào). */
 export function printWhenReady(expected: number, selector = '.pl-print-area', onClosed?: () => void): void {
   const t0 = Date.now()
   const limit = Math.min(15_000, 3_000 + expected * 40)

@@ -23,7 +23,7 @@ import {
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
-/** Nháp trên màn — `hidden` = khoá trang/tab đang tắt, `bottom` = thứ tự ô thanh dưới (có thể chứa trang đã tắt, lọc khi dùng). */
+/** Nháp trên màn — `hidden` = khóa trang/tab đang tắt, `bottom` = thứ tự ô thanh dưới (có thể chứa trang đã tắt, lọc khi dùng). */
 export interface MobileSurfaceDraft { hidden: string[]; bottom: string[] }
 
 export const msfDraftOf = (srv: MobileSurface): MobileSurfaceDraft => ({ hidden: [...srv.hidden], bottom: [...(srv.bottom_nav ?? BOTTOM_NAV_DEFAULT)] })
@@ -228,7 +228,7 @@ export function MobileSurfaceSettings({ canEdit, value, onChange }: {
                             </IconBtn>
                           )}
                         </div>
-                        {/* Dòng CON = tab (thụt vào; trang tắt thì mờ và khoá) */}
+                        {/* Dòng CON = tab (thụt vào; trang tắt thì mờ và khóa) */}
                         {p.tabs.length > 0 && (
                           <div className={`ml-6 mt-0.5 ${pageOn ? '' : 'opacity-40'}`}>
                             {p.tabs.map(t => {

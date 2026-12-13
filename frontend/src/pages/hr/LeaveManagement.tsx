@@ -182,7 +182,7 @@ export function LeaveSection() {
           onApply={(fl) => setLeave(fl as Partial<typeof f>)} />
         <button type="button" onClick={toggleDense}
           className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 shrink-0"
-          title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+          title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
           {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
         </button>
         <FilterSheetButton defs={defs} className="sm:hidden" />

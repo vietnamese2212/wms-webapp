@@ -87,7 +87,7 @@ const REPORT_COLS = [
   { id: 'who',   label: 'Người thực hiện', w: 200 },
   { id: 'total', label: 'Được giao',       w: 100, align: 'right' as const },
   { id: 'done',  label: 'Đã xong',         w: 100, align: 'right' as const },
-  { id: 'missed', label: 'Không kịp',       w: 100, align: 'right' as const },   // huỷ lúc chốt ngày — vẫn trong mẫu số
+  { id: 'missed', label: 'Không kịp',       w: 100, align: 'right' as const },   // hủy lúc chốt ngày — vẫn trong mẫu số
   { id: 'rate',  label: 'Tỷ lệ hoàn thành', w: 150 },
   { id: 'qty',   label: QTY_CONVERTED_LABEL, w: 130, align: 'right' as const },
   { id: 'avg',   label: 'TG trung bình',   w: 120, align: 'right' as const },
@@ -146,7 +146,7 @@ export default function FillPicking() {
         onChange: (v: string[]) => setFillFilter({ cats: v }) },
     ] : []),
     ...(f.tab === 'tasks' ? [
-      // Lệnh fill = SỔ CỦA MỘT NGÀY (15/09) nên ngày xuất là khoá tra cứu chính; user bắt 16/09 "tab Lệnh
+      // Lệnh fill = SỔ CỦA MỘT NGÀY (15/09) nên ngày xuất là khóa tra cứu chính; user bắt 16/09 "tab Lệnh
       // fill chưa có filter theo ngày". Rỗng = mọi ngày (hành vi cũ), không tự thu hẹp hộ ai.
       { key: 'orange', label: 'Ngày xuất', type: 'daterange' as const,
         from: f.ordersFrom, to: f.ordersTo,
@@ -211,7 +211,7 @@ export default function FillPicking() {
                 onClick={() => navigate('/wms/loosepicking')}>
                 <Info className="h-3.5 w-3.5 mr-1" /> Nhặt lẻ
               </Button>
-              <button onClick={toggleDensity} title={dense ? 'Dòng thoáng' : 'Dòng dày'}
+              <button onClick={toggleDensity} title={dense ? 'Dòng thóang' : 'Dòng dày'}
                 className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 text-slate-500 hover:bg-slate-50">
                 {dense ? <Rows3 className="h-3.5 w-3.5" /> : <AlignJustify className="h-3.5 w-3.5" />}
               </button>
@@ -408,7 +408,7 @@ function DemandTab({ warehouseId, date, onlyShort, cats, dense, canPlan, canAssi
               <b>{nf(data.vetoed!.length)}</b> mã người đã bác
               <InfoTip tip={close => (
                 <>
-                  <div>Hôm nay <b>đã có người huỷ dòng máy đặt</b> nên máy không đặt lại, không đưa vào đề xuất:</div>
+                  <div>Hôm nay <b>đã có người hủy dòng máy đặt</b> nên máy không đặt lại, không đưa vào đề xuất:</div>
                   <div className="mt-1">
                     {data.vetoed!.map(x => (
                       <div key={x.material_id}>
@@ -518,7 +518,7 @@ function DemandTab({ warehouseId, date, onlyShort, cats, dense, canPlan, canAssi
                     {r.material_code ?? '—'}
                     {r.veto && (
                       <span className="ml-1 font-sans font-normal text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800"
-                        title={`Người đã huỷ dòng máy đặt hôm nay: ${r.veto.reason || 'không ghi lý do'}`}>Người đã bác</span>
+                        title={`Người đã hủy dòng máy đặt hôm nay: ${r.veto.reason || 'không ghi lý do'}`}>Người đã bác</span>
                     )}
                   </TableCell>
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap truncate" title={r.material_name ?? ''}>
@@ -974,7 +974,7 @@ function ReportTab({ warehouseId, from, to, dense }: {
         { label: 'Tổng dòng lệnh', value: nf(data?.total ?? 0) },
         { label: 'Đã xong',   value: nf(data?.done ?? 0) },
         { label: 'Không kịp', value: nf(data?.missed ?? 0), danger: (data?.missed ?? 0) > 0,
-          tip: 'Dòng còn treo lúc chốt ngày — bị huỷ với lý do "chưa thực hiện" nhưng vẫn tính vào mẫu số' },
+          tip: 'Dòng còn treo lúc chốt ngày — bị hủy với lý do "chưa thực hiện" nhưng vẫn tính vào mẫu số' },
         { label: 'Tỷ lệ hoàn thành', value: `${nf(rate)}%`, danger: rate < 80, accent: rate >= 80 },
         { label: 'Chưa giao ai', value: nf(data?.unassigned ?? 0) },
         { label: `ĐÃ HẠ — ${QTY_CONVERTED_LABEL}`, value: nf(data?.qty_entry ?? 0), tip: QTY_CONVERTED_TIP },

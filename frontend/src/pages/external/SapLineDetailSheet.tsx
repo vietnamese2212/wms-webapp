@@ -1,7 +1,7 @@
 // Panel chi tiết MỘT dòng SAP (tab DO SAP · Chưa có OD) — bấm dòng là mở, trượt từ lề phải.
 // User chốt 24/09: bảng chỉ giữ cột quan trọng (SO/PO · Sold-to · Ship-to · Tuyến · Ghi chú…), MỌI cột còn lại
 // của ZSD02 (79 cột) đọc ở đây. Nguồn: cột riêng của sổ (so_number, route_name…) TRƯỚC, rồi tới `raw`
-// (26 cột không có cột riêng: doanh số, còn lại chưa xuất, số hoá đơn, người duyệt…). Ô trống thì giấu dòng,
+// (26 cột không có cột riêng: doanh số, còn lại chưa xuất, số hóa đơn, người duyệt…). Ô trống thì giấu dòng,
 // không in 70 dấu "—".
 import type { ReactNode } from 'react'
 import { DetailSheet } from '@/components/shared/DetailSheet'
@@ -83,7 +83,7 @@ export function SapLineDetailSheet({ row, kind, onClose }: { row: SapLine | null
               {/* 20/10: bản chép nguyên dòng SAP chỉ giữ theo cờ retention_days.sap_raw — quá hạn còn {_v:0, created_by} */}
               {raw._v === 0 && (
                 <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-800">
-                  Dòng đã quá hạn giữ bản chép SAP (Cài đặt WMS › Hệ thống › Bản chép SAP): chỉ còn các cột đã tách; doanh số, hoá đơn, số còn lại… xem lại trên SAP.
+                  Dòng đã quá hạn giữ bản chép SAP (Cài đặt WMS › Hệ thống › Bản chép SAP): chỉ còn các cột đã tách; doanh số, hóa đơn, số còn lại… xem lại trên SAP.
                 </p>
               )}
               <Section title="Đơn hàng SAP" rows={[
@@ -101,7 +101,7 @@ export function SapLineDetailSheet({ row, kind, onClose }: { row: SapLine | null
                 S('Trạng thái duyệt', 'approval_status'),
                 S('Người duyệt', 'approver'),
                 D('Thời gian duyệt', 'approved_at'),
-                S('Trạng thái huỷ', 'cancel_reason', 'cancel_status'),
+                S('Trạng thái hủy', 'cancel_reason', 'cancel_status'),
                 D('Tạo SO', 'so_created_at', 'so_created'),
                 D('Tạo OD', 'od_created_at', 'od_created'),
                 S('Người tạo (SAP)', 'created_by'),
@@ -110,7 +110,7 @@ export function SapLineDetailSheet({ row, kind, onClose }: { row: SapLine | null
                 M('Customer Reference', 'customer_ref'),
                 D('Customer Ref. date', 'customer_ref_date'),
                 M('Billing', 'billing_no', 'billing'),
-                M('Số hoá đơn', 'invoice_no'),
+                M('Số hóa đơn', 'invoice_no'),
                 D('Billing date', 'billing_date'),
                 D('Tạo Billing', 'billing_created'),
                 M('Mat Doc', 'mat_doc'),
@@ -179,7 +179,7 @@ export function SapLineDetailSheet({ row, kind, onClose }: { row: SapLine | null
 
               <Section title="Ghi chú" rows={[
                 S('Giao hàng', 'note_delivery'),
-                S('Hoá đơn', 'note_invoice'),
+                S('Hóa đơn', 'note_invoice'),
               ]} />
 
               <Section title="Trong app" rows={[

@@ -51,7 +51,7 @@ export function MesStockGroups({ groups, dateLabel, mat, bands, selectedId, idOf
   groups: PickGroup[]; dateLabel: string
   /** mã đang xem — ĐVT in MỘT lần ở nhãn cột "Khả dụng", dòng chỉ ghi số (mã có thùng / bao: "N thùng + M") */
   mat: MatUnits | null; bands: PctBands
-  /** cửa "Không có tem" chọn LÔ: `idOf` = khoá lô ổn định qua đổi tình trạng; nhóm QA giữ không chọn được */
+  /** cửa "Không có tem" chọn LÔ: `idOf` = khóa lô ổn định qua đổi tình trạng; nhóm QA giữ không chọn được */
   selectedId?: string | null; idOf?: (g: PickGroup) => string; onSelect?: (g: PickGroup) => void
   /** tem vừa quét — tô nền trong danh sách mở rộng */
   highlightEntryId?: string | null; onOpenPallet?: (entryId: string) => void

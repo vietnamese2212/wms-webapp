@@ -101,7 +101,7 @@ export default function DateRules() {
   const { data: cats } = useDateRuleCategories()
   // NHÃN KÊNH LẤY TỪ DANH MỤC, không in mã thô (user bắt 12/09: "Kênh không lấy mã mà lấy theo tên
   // chứ?"). Bảng in thẳng `r.channel` = KHO_TONG / NPP / BHX trong khi danh mục có sẵn "Kho tổng" /
-  // "Nhà phân phối" / "Bách hoá xanh" — và chính cái field nhận giá trị đó còn tên là `channel_label`.
+  // "Nhà phân phối" / "Bách hóa xanh" — và chính cái field nhận giá trị đó còn tên là `channel_label`.
   // Đổi tên kênh trong Cấu hình → màn này phải đổi theo, không được đóng băng mã.
   const { data: channels } = useCustomerChannels()
   const channelLabel = (v: string | null | undefined) =>
@@ -292,7 +292,7 @@ export default function DateRules() {
                       <div className="truncate">{r.distributor_name ?? '—'}</div>
                       <div className="text-[10px] text-slate-400 font-mono">{r.delivery_code ?? '—'}</div>
                     </TableCell>
-                    {/* Khách hàng của chuyến (khoá = mã ship-to SAP) + kênh — nguồn của %Date tự động */}
+                    {/* Khách hàng của chuyến (khóa = mã ship-to SAP) + kênh — nguồn của %Date tự động */}
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">
                       <div className="truncate">{r.customer_name ?? (r.shipto_party ? <span className="font-mono">{r.shipto_party}</span> : <span className="text-slate-300">—</span>)}</div>
                       {r.customer_has_channel
@@ -411,13 +411,13 @@ function ApplyMasterDialog({ from, to, warehouseId, warehouseName, onClose }: {
           {done && (
             <div className="rounded-lg border border-green-200 bg-green-50 p-2 text-[12px] space-y-0.5">
               <div className="font-medium text-green-800">Đã áp {nf(done.applied)} dòng.</div>
-              {done.cleared > 0 && <div className="text-amber-700">Xoá mức máy cũ: {nf(done.cleared)} dòng</div>}
+              {done.cleared > 0 && <div className="text-amber-700">Xóa mức máy cũ: {nf(done.cleared)} dòng</div>}
               <div className="text-slate-600">Giữ chốt tay: {nf(done.kept_manual)} dòng · sắp lại kế hoạch {nf(done.trips_replanned)} chuyến đang xuất</div>
             </div>
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={apply.isPending}>{done ? 'Đóng' : 'Huỷ'}</Button>
+          <Button variant="outline" onClick={onClose} disabled={apply.isPending}>{done ? 'Đóng' : 'Hủy'}</Button>
           {!done && !pre && (
             <Button disabled={apply.isPending} onClick={() => run(true)}>
               {apply.isPending ? 'Đang kiểm…' : 'Kiểm trước'}

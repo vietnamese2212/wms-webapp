@@ -378,7 +378,7 @@ function StartDialog({ open, gdo, onClose, onWaiveGate, onWaiveWeigh }: {
   const [errCode, setErrCode] = useState<string | null>(null)
   const gateBlocked = errCode === 'WEIGH_REQUIRED' || errCode === 'GATE_REQUIRED'
   // 2 RULE per kho + 2 VẾT DUYỆT RIÊNG (user chốt 01/08): rule 1 đăng ký cổng (miễn = gate_waived) ·
-  // rule 2 cân (miễn = weigh_waived) — duyệt rule nào thoát rule đó, duyệt TRƯỚC trên chuyến,
+  // rule 2 cân (miễn = weigh_waived) — duyệt rule nào thóat rule đó, duyệt TRƯỚC trên chuyến,
   // KHÔNG có lựa chọn nào ở dialog này ("bắt đầu và chọn là rủi ro").
   const guidedWh    = gdo.warehouse?.work_mode === 'GUIDED'   // kho Hướng dẫn: lái xe nâng là BẮT BUỘC
   const ruleGate    = gdo.warehouse?.require_gate_on_start === true
@@ -1277,8 +1277,8 @@ function ItemsTable({ doRecords, gdoId, canScan, hasScanPerm, expandedItemIds, t
                   >
                     {(() => {
                       if (item.status === 'COMPLETED') return <span className="text-[10px] text-slate-300">—</span>
-                      // Dòng đã chốt mức %Date có khoá riêng theo ID DÒNG (đã lọc đúng mức);
-                      // chưa chốt thì rơi về khoá theo MÃ. Mức thuộc về dòng, không thuộc về mã.
+                      // Dòng đã chốt mức %Date có khóa riêng theo ID DÒNG (đã lọc đúng mức);
+                      // chưa chốt thì rơi về khóa theo MÃ. Mức thuộc về dòng, không thuộc về mã.
                       const sugs = pickSug?.[item.id] ?? (item.material_id ? pickSug?.[item.material_id] ?? [] : [])
                       if (sugs.length === 0) return <span className="text-[10px] text-slate-300">—</span>
                       return (
@@ -1568,7 +1568,7 @@ export default function OutboundDetail() {
   // (không bật camera) và xử lý luôn tem vừa bắn. Điều kiện = đúng điều kiện nút Quét QR.
   // ⚠️ Form đang mở phải TẮT HẲN máy đọc (enabled=false), KHÔNG chỉ bỏ qua mã trong callback:
   // máy đọc bắt chuỗi ký tự nhanh/IME ở MỌI ô nhập rồi TRẢ LẠI giá trị cũ — bàn phím điện thoại
-  // chèn cả cụm ký tự nên gõ biển số vãng lai trong form Bắt đầu bị xoá trắng (user báo 25/08).
+  // chèn cả cụm ký tự nên gõ biển số vãng lai trong form Bắt đầu bị xóa trắng (user báo 25/08).
   const wedgeFormOpen = showStart || showEditGDO || showEditTransport || showQuickExport || showLoadPlan || !!pendingConfirm
   useWedgeScanner(code => {
     if (!gdo || showOrderScan) return
@@ -1620,7 +1620,7 @@ export default function OutboundDetail() {
   }, [isLoading, isError, gdo, navigate, id, unpin])
 
   // ⚠ MỌI HOOK PHẢI NẰM TRÊN LỆNH RETURN SỚM NÀY. Hai hook dưới đây từng đứng dưới (đợt 1c) —
-  // lần render đầu chuyến chưa về nên hàm thoát ở đây, lần sau chạy tiếp và gọi THÊM hook ⇒ React
+  // lần render đầu chuyến chưa về nên hàm thóat ở đây, lần sau chạy tiếp và gọi THÊM hook ⇒ React
   // "Rendered more hooks than during the previous render" ⇒ TOÀN BỘ trang chuyến trắng, tsc không
   // bắt được vì đây là luật lúc chạy, không phải luật kiểu.
   //

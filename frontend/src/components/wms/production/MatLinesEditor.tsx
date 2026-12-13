@@ -82,7 +82,7 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
   }
   const set = (i: number, patch: Partial<MatLine>) => onChange(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)))
   const errs = codesOnly ? [] : lines.map((l, i) => ({ i, e: l.qty.trim() || l.tol?.trim() ? matLineError(l) : '' })).filter(x => x.e)
-  // bộ cột theo chế độ (công thức: ± % · phiếu của mẻ: Gốc) — mỗi bộ một khoá lưu độ rộng
+  // bộ cột theo chế độ (công thức: ± % · phiếu của mẻ: Gốc) — mỗi bộ một khóa lưu độ rộng
   const cols: RtColDef[] = [
     { id: 'stt', label: 'STT', w: 44, align: 'right' }, { id: 'code', label: 'Mã', w: 104 }, { id: 'name', label: 'Nguyên liệu', w: 220 },
     ...(allowSwap && !codesOnly ? [{ id: 'std', label: 'Gốc', w: 84, align: 'right' as const }] : []),

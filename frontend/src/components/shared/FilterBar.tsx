@@ -300,7 +300,7 @@ function FilterChip({ def, open, onToggle, onClose }: {
         {active && (
           // Ô BỎ LỌC phải ĐỦ TO và tách hẳn khỏi phần bấm-mở (user 27/08: "xóa lọc hơi khó bấm").
           // Trước: icon 12px trong khe ~22px dính liền mũi chevron ⇒ trượt tay là MỞ popover thay vì
-          // xoá. Nay: vạch ngăn + vùng bấm ~30px + nền đỏ nhạt khi rê chuột (thấy được đích bấm).
+          // xóa. Nay: vạch ngăn + vùng bấm ~30px + nền đỏ nhạt khi rê chuột (thấy được đích bấm).
           <button type="button" onClick={() => { clearDef(def); onClose() }}
             className="h-full px-2 -ml-0.5 rounded-r-full border-l border-slate-300/70 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
             title={`Bỏ lọc ${def.label}`} aria-label={`Bỏ lọc ${def.label}`}>

@@ -106,7 +106,7 @@ function ScanDialog({ item, gdoId, warehouseId, onClose, pdaMode = false, initia
   const { mutate: scanItem,  isPending: saving    } = useScanLoosePickingItem()
   // Luân chuyển: kết quả do BE tính (xem components/wms/RotationGate.tsx)
   const rotGate = useRotationGate(checkResult?.rotation)
-  const putGate = usePutawayGate(leftoverHint)   // ô đặt lại pallet lệch luật + kho bắt buộc → khoá Lưu tới khi có lý do
+  const putGate = usePutawayGate(leftoverHint)   // ô đặt lại pallet lệch luật + kho bắt buộc → khóa Lưu tới khi có lý do
 
   const matName      = item.material?.short_name ?? item.material_code_raw ?? '—'
   const looseScanned = (item.scan_entries ?? []).filter(s => s.is_loose_picking).reduce((sum, s) => sum + Number(s.cartons_scanned), 0)

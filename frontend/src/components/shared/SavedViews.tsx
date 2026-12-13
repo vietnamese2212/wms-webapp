@@ -45,7 +45,7 @@ export function SavedViews({ module, currentFilters, onApply, activeId }: {
           activeId ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
         }`}>
         <Bookmark className={`h-3.5 w-3.5 ${activeId ? 'fill-blue-500 text-blue-500' : ''}`} />
-        <span className="hidden sm:inline">{activeId ? (views.find(v => v.id === activeId)?.name ?? 'Views') : 'Views'}</span>
+        <span className="hidden sm:inline">{activeId ? (views.find(v => v.id === activeId)?.name ?? 'Bộ lọc lưu') : 'Bộ lọc lưu'}</span>
         <ChevronDown className="h-3 w-3 opacity-70" />
       </button>
 
@@ -55,7 +55,7 @@ export function SavedViews({ module, currentFilters, onApply, activeId }: {
         <div className="absolute z-50 top-full left-0 origin-top-left sm:left-auto sm:right-0 sm:origin-top-right mt-1 bg-white border rounded-md shadow-lg w-[220px] max-w-[calc(100vw-24px)] py-1 animate-in fade-in zoom-in-95 duration-100"
           onMouseDown={e => e.stopPropagation()}>
           {views.length === 0 ? (
-            <div className="px-3 py-2 text-[11px] text-slate-400 text-center">Chưa có view nào</div>
+            <div className="px-3 py-2 text-[11px] text-slate-400 text-center">Chưa có bộ lọc lưu nào</div>
           ) : views.map(v => (
             <div key={v.id} className={`group flex items-center gap-1 px-2 py-1.5 hover:bg-slate-50 ${v.id === activeId ? 'bg-blue-50' : ''}`}>
               <button type="button" onClick={() => { onApply(v.filters); setOpen(false) }}
@@ -68,7 +68,7 @@ export function SavedViews({ module, currentFilters, onApply, activeId }: {
               {/* Máy có chuột: ẩn tới khi hover (đỡ rối); máy TOUCH không có hover → luôn hiện, không thì không xóa được view */}
               <button type="button" onClick={() => removeView(module, v.id)}
                 className="text-slate-300 hover:text-red-500 transition-colors shrink-0 [@media(hover:hover)]:opacity-0 group-hover:opacity-100"
-                title="Xóa view">
+                title="Xóa bộ lọc lưu">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -79,7 +79,7 @@ export function SavedViews({ module, currentFilters, onApply, activeId }: {
               <div className="px-2 py-1 flex items-center gap-1">
                 <input autoFocus value={name} onChange={e => setName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setNaming(false) }}
-                  placeholder="Tên view…"
+                  placeholder="Tên bộ lọc…"
                   className="flex-1 min-w-0 text-[11px] border border-slate-200 rounded px-2 py-1 outline-none focus:border-blue-400" />
                 <button type="button" onClick={save} disabled={!name.trim()}
                   className="text-[11px] font-medium text-blue-600 disabled:text-slate-300 px-1">Lưu</button>

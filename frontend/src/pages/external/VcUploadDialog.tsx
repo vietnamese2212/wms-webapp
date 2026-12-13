@@ -36,12 +36,12 @@ function CoverageNeed({ plant, onSuggest }: { plant: string; onSuggest: (from: s
           <button type="button" className="text-sky-700 hover:underline" onClick={() => onSuggest(span.from, todayVN())}>Điền vào ô khoảng ngày</button>
           <InfoTip tip={<div className="space-y-1 text-xs">
             <div>Từng ngày tạo SO có đơn chưa xuất: {c.by_so_created.slice(0, 20).map(d => `${dmy(d.date)} (${d.ods})`).join(' · ')}{c.by_so_created.length > 20 ? ' …' : ''}</div>
-            {c.oldest.length > 0 && <div>Đơn chưa xuất cũ nhất: {c.oldest.map(o => `SO ${o.so_number} · DO ${o.od_number} (${dmy(o.so_created)})`).join(' · ')} — đơn bị bỏ quên thì cho SAP xoá hoặc đánh dấu Ngoài app ở Điều vận để khoảng ngắn lại.</div>}
+            {c.oldest.length > 0 && <div>Đơn chưa xuất cũ nhất: {c.oldest.map(o => `SO ${o.so_number} · DO ${o.od_number} (${dmy(o.so_created)})`).join(' · ')} — đơn bị bỏ quên thì cho SAP xóa hoặc đánh dấu Ngoài app ở Điều vận để khoảng ngắn lại.</div>}
             <div className="text-slate-500">Đơn chỉ rời khoảng khi ĐÃ XUẤT (chuyến Xuất kho hoàn thành) hoặc mang dấu Ngoài app.</div>
           </div>} />
         </div>
       )}
-      {c.no_so_date > 0 && <div className="text-amber-700">{c.no_so_date} đơn chưa xuất không có ngày tạo SO ({c.no_so_date_ods.slice(0, 5).join(', ')}{c.no_so_date > 5 ? '…' : ''}) — bao phủ không kiểm được, app không tự xoá; nạp lẻ SO của chúng để có ngày.</div>}
+      {c.no_so_date > 0 && <div className="text-amber-700">{c.no_so_date} đơn chưa xuất không có ngày tạo SO ({c.no_so_date_ods.slice(0, 5).join(', ')}{c.no_so_date > 5 ? '…' : ''}) — bao phủ không kiểm được, app không tự xóa; nạp lẻ SO của chúng để có ngày.</div>}
     </div>
   )
 }
@@ -59,7 +59,7 @@ function UploadHistory() {
         <table className="w-full">
           <thead className="bg-slate-50 sticky top-0"><tr>
             <th className={TH}>Lúc</th><th className={TH}>Người nạp</th><th className={TH}>Kiểu</th><th className={TH}>Plant</th>
-            <th className={TH}>Ngày tạo SO</th><th className={TH}>SO · DO</th><th className={TH}>Thêm · Sửa · Xoá mềm</th><th className={TH}>File</th>
+            <th className={TH}>Ngày tạo SO</th><th className={TH}>SO · DO</th><th className={TH}>Thêm · Sửa · Xóa mềm</th><th className={TH}>File</th>
           </tr></thead>
           <tbody>
             {!rows.length && <tr><td colSpan={8} className={`${TD} text-slate-400`}>{q.isLoading ? 'Đang tải…' : 'Chưa có lần nạp nào.'}</td></tr>}
@@ -86,14 +86,14 @@ function UploadHistory() {
   )
 }
 
-/** Nạp BAO PHỦ sẽ xoá mềm SO chưa xuất vắng file ⇒ LUÔN hiện danh sách + bắt tick (24/10 tối, user chốt — file lẻ bấm nhầm Bao phủ là chiều
- *  nguy hiểm). Tick / bỏ tick = kiểm lại cùng file; chưa tick thì bảng kiểm trước khoá nút Xác nhận. */
+/** Nạp BAO PHỦ sẽ xóa mềm SO chưa xuất vắng file ⇒ LUÔN hiện danh sách + bắt tick (24/10 tối, user chốt — file lẻ bấm nhầm Bao phủ là chiều
+ *  nguy hiểm). Tick / bỏ tick = kiểm lại cùng file; chưa tick thì bảng kiểm trước khóa nút Xác nhận. */
 function CoverGoneBox({ gone, checked, busy, onToggle }: { gone: NonNullable<Zsd02Coverage['gone']>; checked: boolean; busy: boolean; onToggle: (v: boolean) => void }) {
   const ods = gone.items.reduce((a, x) => a + x.ods.length, 0)
   return (
     <div className="shrink-0 mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 space-y-1.5">
       <div className="text-xs text-red-800">
-        <b>Sẽ XOÁ MỀM {gone.total.toLocaleString('vi-VN')} SO chưa xuất</b> vì không có trong file bao phủ — đơn rời Chờ điều. File này chỉ là file LẺ thì bấm Huỷ và chọn kiểu <b>Lẻ</b>.
+        <b>Sẽ XOÁ MỀM {gone.total.toLocaleString('vi-VN')} SO chưa xuất</b> vì không có trong file bao phủ — đơn rời Chờ điều. File này chỉ là file LẺ thì bấm Hủy và chọn kiểu <b>Lẻ</b>.
       </div>
       <div className="max-h-[22vh] overflow-auto rounded border border-red-100 bg-white">
         <table className="w-full">
@@ -114,7 +114,7 @@ function CoverGoneBox({ gone, checked, busy, onToggle }: { gone: NonNullable<Zsd
       {gone.total > gone.items.length && <div className="text-[10px] text-slate-500">Hiện {gone.items.length} / {gone.total.toLocaleString('vi-VN')} SO ({ods.toLocaleString('vi-VN')} DO trong phần hiện).</div>}
       <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-medium text-red-700">
         <input type="checkbox" className="h-4 w-4 accent-red-600" checked={checked} disabled={busy} onChange={e => onToggle(e.target.checked)} />
-        Đúng là SAP đã xoá các SO này{busy ? ' — đang kiểm lại…' : ''}
+        Đúng là SAP đã xóa các SO này{busy ? ' — đang kiểm lại…' : ''}
       </label>
     </div>
   )
@@ -129,7 +129,7 @@ const TITLE: Record<VcUploadMode, string> = { vl06o: 'VL06O', khvc: 'KHVC', zsd0
 function downloadVl06oTemplate() {
   const headers = ['Delivery', 'Item', 'Ship-to Party', 'Material', 'Item Description',
     'Delivery Quantity', 'Sales Unit', 'Actual delivery qty', 'Base Unit of Measure',
-    'Name ship-to party', 'Batch', 'Date (%)', 'Ghi chú giao hàng', 'Ghi chú hoá đơn', 'Plant', 'Storage Location']
+    'Name ship-to party', 'Batch', 'Date (%)', 'Ghi chú giao hàng', 'Ghi chú hóa đơn', 'Plant', 'Storage Location']
   const ex = ['3000384084', '10', '30000325', '510000306', 'BAVI SCA Có đường 100grx48',
     40, 'CAR', 1920, 'HOP', 'NPPTRANGHOANG', '', '', '', '', '1102', '']
   void downloadTemplate({
@@ -201,7 +201,7 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
   const { mutate: uploadZsd02, isPending: zsBusy } = useUploadZsd02()
   const busy = isVl ? vlBusy : isZs ? zsBusy : khBusy
   const { data: whTypes = [] } = useScopedWhTypes()   // giá trị mẫu cột "Loại kho booking" của mẫu KH điều vận
-  // ZSD02 (24/10): KIỂU NẠP — Lẻ (chỉ SO trong file, mặc định: không bao giờ xoá SO vắng file) · Bao phủ (khai khoảng ngày tạo SO; plant
+  // ZSD02 (24/10): KIỂU NẠP — Lẻ (chỉ SO trong file, mặc định: không bao giờ xóa SO vắng file) · Bao phủ (khai khoảng ngày tạo SO; plant
   // của các kho trong phạm vi ⇒ khối "ngày tạo SO cần phủ")
   const { data: whsRaw = [] } = useScopedWarehouses(true)
   const plants = isZs ? [...new Set((whsRaw as { sap_plant?: string | null }[]).map(w => w.sap_plant).filter((p): p is string => !!p))].sort() : []
@@ -232,7 +232,7 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
     if (data?.unit_errors?.length) setUnitErrs(data.unit_errors)
     const ve = data?.validation_errors
     if (ve?.length) setGcErrs(ve.flatMap(v => v.errors.map(msg => ({ group_code: v.group_code, msg }))))
-    // 504 = Vercel cắt vì quá thời gian (text thô, không phải JSON app). Cửa nạp là idempotent (khoá OD/item, SO/item — dòng đã
+    // 504 = Vercel cắt vì quá thời gian (text thô, không phải JSON app). Cửa nạp là idempotent (khóa OD/item, SO/item — dòng đã
     // ghi y hệt = NO-OP) nên bấm lại chỉ ghi tiếp phần còn thiếu, KHÔNG sinh trùng (user hỏi 29/09 sau khi bấm nhiều lần).
     const timedOut = ax?.response?.status === 504 || ax?.code === 'ECONNABORTED'
     setErrMsg(data?.error?.message ?? (ax?.response?.status === 413 ? UPLOAD_TOO_LARGE_MSG
@@ -248,7 +248,7 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
     else if (isZs) uploadZsd02({ file, preflight: true, fields: zsFields(file) }, opts)
     else uploadKhvc({ file, preflight: true }, opts)
   }
-  // Bao phủ: tick / bỏ tick "SAP đã xoá" ngay trên bảng kiểm trước ⇒ kiểm lại CÙNG file (bảng giữ nguyên trong lúc chờ)
+  // Bao phủ: tick / bỏ tick "SAP đã xóa" ngay trên bảng kiểm trước ⇒ kiểm lại CÙNG file (bảng giữ nguyên trong lúc chờ)
   function recheckGone(file: File, confirm: boolean) {
     setConfirmGone(confirm)
     uploadZsd02({ file, preflight: true, fields: zsFields(file, confirm) }, {
@@ -260,7 +260,7 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
     const file = e.target.files?.[0]; if (!file) return
     e.target.value = ''
     setLastFile(file)
-    setConfirmGone(false)   // xác nhận "SAP đã xoá" là theo TỪNG file — không mang sang file kế
+    setConfirmGone(false)   // xác nhận "SAP đã xóa" là theo TỪNG file — không mang sang file kế
     runPreflight(file)
   }
 
@@ -286,8 +286,8 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
           // Hai sổ nói riêng — người nạp phải thấy dòng CHƯA OD đi đâu, không thì tưởng "mất dòng"
           const lines = [
             `Kiểu nạp: ${r.coverage?.kind === 'COVER' ? `Bao phủ${r.coverage.declared ? ` — ngày tạo SO ${dmy(r.coverage.declared.from)} → ${dmy(r.coverage.declared.to)}` : ''}` : 'Lẻ (chỉ các SO trong file)'}`,
-            `Sổ OD: ${nf(r.od.rows)} dòng · ${nf(r.od.deliveries)} OD — thêm ${nf(r.od.inserted)} · sửa ${nf(r.od.updated)} · giữ nguyên ${nf(r.od.noop)}${r.od.replaced?.length ? ` · SAP thay DO ${nf(r.od.replaced.length)}` : ''}${r.od.gone ? ` · SAP bỏ DO ${nf(r.od.gone)}` : ''}${r.od.obsoleted ? ` · SAP bỏ dòng ${nf(r.od.obsoleted)}` : ''}${r.od.kept_shipped ? ` · giữ ${nf(r.od.kept_shipped)} DO đã xuất` : ''} (DO / dòng SAP bỏ được xoá mềm, giữ lịch sử)`,
-            `Sổ SO: ${nf(r.so.rows)} dòng · ${nf(r.so.orders)} SO — trong đó ${nf(r.so.without_od)} dòng CHƯA có OD (tab "Chưa có OD")${r.so.unresolved ? ` · ${nf(r.so.unresolved)} dòng không quy đổi được đơn vị` : ''}${r.so.cancelled ? ` · ${nf(r.so.cancelled)} dòng SAP đã huỷ` : ''}`,
+            `Sổ OD: ${nf(r.od.rows)} dòng · ${nf(r.od.deliveries)} OD — thêm ${nf(r.od.inserted)} · sửa ${nf(r.od.updated)} · giữ nguyên ${nf(r.od.noop)}${r.od.replaced?.length ? ` · SAP thay DO ${nf(r.od.replaced.length)}` : ''}${r.od.gone ? ` · SAP bỏ DO ${nf(r.od.gone)}` : ''}${r.od.obsoleted ? ` · SAP bỏ dòng ${nf(r.od.obsoleted)}` : ''}${r.od.kept_shipped ? ` · giữ ${nf(r.od.kept_shipped)} DO đã xuất` : ''} (DO / dòng SAP bỏ được xóa mềm, giữ lịch sử)`,
+            `Sổ SO: ${nf(r.so.rows)} dòng · ${nf(r.so.orders)} SO — trong đó ${nf(r.so.without_od)} dòng CHƯA có OD (tab "Chưa có OD")${r.so.unresolved ? ` · ${nf(r.so.unresolved)} dòng không quy đổi được đơn vị` : ''}${r.so.cancelled ? ` · ${nf(r.so.cancelled)} dòng SAP đã hủy` : ''}`,
             `Phân loại: ${Object.entries(r.flows ?? {}).map(([k, v]) => `${k} ${nf(v)}`).join(' · ')}${r.not_loadable ? ` — ${nf(r.not_loadable)} dòng KHÔNG lên xe (trả về / chiết khấu / chưa phân loại)` : ''}`,
             r.customers ? `Khách hàng: tạo ${nf(r.customers.created)} · điền địa lý ${nf(r.customers.filled)}${r.customers.conflicts ? ` · ${nf(r.customers.conflicts)} ô lệch giữ giá trị đang có` : ''} · tuyến SAP ${nf(r.routes)}` : null,
             r.skipped_no_key ? `Bỏ ${nf(r.skipped_no_key)} dòng thiếu SO/Item` : null,
@@ -344,9 +344,9 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
             </Button>
             <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleFile} />
           </div>
-          {/* ZSD02 — KIỂU NẠP (24/10, user chốt): SO có trong file = bản cuối của SO đó (DO vắng ⇒ xoá mềm, đơn đã xuất giữ nguyên).
+          {/* ZSD02 — KIỂU NẠP (24/10, user chốt): SO có trong file = bản cuối của SO đó (DO vắng ⇒ xóa mềm, đơn đã xuất giữ nguyên).
               Lẻ = chỉ SO trong file. Bao phủ = file chứa TRỌN các SO tạo trong khoảng ngày tạo SO đã khai (phải phủ mọi đơn chưa xuất) ⇒
-              SO chưa xuất trong khoảng mà vắng file = SAP đã xoá. */}
+              SO chưa xuất trong khoảng mà vắng file = SAP đã xóa. */}
           {isZs && (
             <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -356,9 +356,9 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
                     className={`h-7 rounded-full border px-2.5 ${zsKind === k ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{label}</button>
                 ))}
                 <InfoTip tip={<div className="space-y-1 text-xs">
-                  <div>Mọi kiểu nạp: SO nào có trong file thì file là <b>bản cuối</b> của SO đó — DO của SO đó không còn trong file bị <b>xoá mềm</b> (giữ lịch sử). Đơn <b>đã xuất</b> (chuyến Xuất kho hoàn thành) không bao giờ bị xoá.</div>
+                  <div>Mọi kiểu nạp: SO nào có trong file thì file là <b>bản cuối</b> của SO đó — DO của SO đó không còn trong file bị <b>xóa mềm</b> (giữ lịch sử). Đơn <b>đã xuất</b> (chuyến Xuất kho hoàn thành) không bao giờ bị xóa.</div>
                   <div><b>Lẻ</b>: SO không có trong file không bị đụng. Dùng khi chỉ đổ vài SO vừa sửa.</div>
-                  <div><b>Bao phủ</b>: lọc ZSD02 <b>chỉ theo Ngày tạo SO</b> (không lọc thêm Sloc / khách…). File phải chứa ngày tạo SO của mọi đơn chưa xuất, thiếu là từ chối. SO chưa xuất tạo trong khoảng mà không có trong file ⇒ SAP đã xoá ⇒ xoá mềm.</div>
+                  <div><b>Bao phủ</b>: lọc ZSD02 <b>chỉ theo Ngày tạo SO</b> (không lọc thêm Sloc / khách…). File phải chứa ngày tạo SO của mọi đơn chưa xuất, thiếu là từ chối. SO chưa xuất tạo trong khoảng mà không có trong file ⇒ SAP đã xóa ⇒ xóa mềm.</div>
                 </div>} />
               </div>
               {zsKind === 'COVER' && <>
@@ -375,7 +375,7 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
               {(lastErrCode === 'COVERAGE_MISSING' || lastErrCode === 'COVERAGE_SUSPECT') && (
                 <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px]">
                   {lastErrCode === 'COVERAGE_SUSPECT' && (
-                    <label className="inline-flex items-center gap-1 cursor-pointer text-red-700"><input type="checkbox" className="h-3.5 w-3.5 accent-red-600" checked={confirmGone} onChange={e => setConfirmGone(e.target.checked)} /> Đúng là SAP đã xoá các SO này</label>
+                    <label className="inline-flex items-center gap-1 cursor-pointer text-red-700"><input type="checkbox" className="h-3.5 w-3.5 accent-red-600" checked={confirmGone} onChange={e => setConfirmGone(e.target.checked)} /> Đúng là SAP đã xóa các SO này</label>
                   )}
                   {lastFile && <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={busy} onClick={() => runPreflight(lastFile)}>Kiểm lại file với kiểu / khoảng / lựa chọn mới</Button>}
                 </div>
@@ -450,7 +450,7 @@ export function VcUploadDialog({ mode, onClose, onUploaded }: { mode: VcUploadMo
         </div>
       </ModalOverlay>
 
-      {/* Báo cáo KIỂM TRƯỚC — chưa ghi gì cho tới khi bấm Xác nhận; Huỷ = bỏ file, DB nguyên vẹn */}
+      {/* Báo cáo KIỂM TRƯỚC — chưa ghi gì cho tới khi bấm Xác nhận; Hủy = bỏ file, DB nguyên vẹn */}
       {pf && (
         <ModalOverlay onClose={() => setPf(null)} className="sm:w-[80vw] sm:max-w-[80vw] sm:!h-[80vh] sm:max-h-[80vh]">
           <div className="px-3 py-2 border-b shrink-0">

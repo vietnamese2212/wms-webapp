@@ -33,7 +33,7 @@ export const anchorDirected = () => setReturnTo('/wms/directed', 'Việc cần l
 /**
  * Tên chuyến trên MỌI nội dung = SỐ XE (group_code) trước, biển số sau (user 14/09: "trong nội dung
  * luôn phải gắn kèm với số xe"). Bản cũ in `license_plate ?? group_code` nên chuyến có biển thì Số xe —
- * khoá mà điều vận, SAP và Kế hoạch xuất cùng gọi — biến mất khỏi bảng.
+ * khóa mà điều vận, SAP và Kế hoạch xuất cùng gọi — biến mất khỏi bảng.
  */
 export const tripName = (r: { group_code?: string | null; license_plate?: string | null } | null | undefined) =>
   [r?.group_code, r?.license_plate].filter(Boolean).join(' · ') || '—'
@@ -84,7 +84,7 @@ const dash = <span className="text-slate-300">—</span>
 
 /**
  * AI ĐANG CẦM VIỆC NÀY — tên + GIỜ NHẬN (17/09, user: *"Nhận việc: phải biết được ai là người nhận,
- * nhận lúc nào"*). Khoá mềm tự nhả sau 10 phút, nên thiếu giờ thì việc rời tay người ta mà không ai
+ * nhận lúc nào"*). Khóa mềm tự nhả sau 10 phút, nên thiếu giờ thì việc rời tay người ta mà không ai
  * hiểu vì sao; có giờ thì nhìn một cái là biết vừa nhận hay sắp hết hạn. Đặt ở đây (không ở trang)
  * để bảng, thẻ và panel chi tiết kể CÙNG một câu.
  */
@@ -119,7 +119,7 @@ export function TaskDetailSheet({ row, tab, trip, bands, canOpenTrip, looseLink,
   const claim = claimNote(row, me ?? null)
   const [ledger, setLedger] = useState<string | null>(null)   // sổ pallet mở từ danh sách tem
   const canMoveLog = useCanSeePath()('/wms/move-location')   // trang Chuyển vị trí đòi inventory.move_location
-  // Khoá tra sổ chuyển vị trí: một pallet thì tra đúng tem, nhóm nhiều pallet thì tra theo Ô NGUỒN
+  // Khóa tra sổ chuyển vị trí: một pallet thì tra đúng tem, nhóm nhiều pallet thì tra theo Ô NGUỒN
   // (ô tra được vì sổ lưu cả `location_from_code`) — tra bằng tem đầu danh sách là kể thiếu.
   const moveKey = pallets.length === 1 ? (pallets[0].code ?? null) : (row.from_code ?? null)
 
@@ -195,7 +195,7 @@ export function TaskDetailSheet({ row, tab, trip, bands, canOpenTrip, looseLink,
           </Section>
 
           {/* AI ĐANG LÀM / ĐÃ LÀM (17/09) — user: *"Nhận việc: phải biết được ai là người nhận, nhận
-              lúc nào"* và *"bấm Xong nghĩa là gì … phòng bấm Xong lung tung rồi hàng hoá chạy loạn"*.
+              lúc nào"* và *"bấm Xong nghĩa là gì … phòng bấm Xong lung tung rồi hàng hóa chạy loạn"*.
               Dữ liệu vốn có trong DB, chỉ chưa màn nào nói ra. Với việc NHẶT LẺ thì ✓ Xong có GHI TỒN
               (pallet chuyển sang ô kho lẻ) nên nói rõ điều đó + mở thẳng sổ chuyển vị trí. */}
           <Section title="Người làm">

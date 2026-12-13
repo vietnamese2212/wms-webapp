@@ -52,8 +52,8 @@ import { parseCodeFields } from '@/components/shared/palletLabel'
 
 // ─── Pill chọn vị trí (có ô tìm) ──────────────────────────────
 // Thay Radix <Select> pill "Đổi vị trí"/"Chọn vị trí" — kho nhiều vị trí phải tìm được.
-// onSearch có = TÌM TRÊN SERVER (cha tự query theo từ khoá): KHÔNG lọc lại ở client vì `options`
-// chỉ là 50 dòng khớp từ khoá hiện tại, lọc lần nữa sẽ giấu mất kết quả server vừa trả.
+// onSearch có = TÌM TRÊN SERVER (cha tự query theo từ khóa): KHÔNG lọc lại ở client vì `options`
+// chỉ là 50 dòng khớp từ khóa hiện tại, lọc lần nữa sẽ giấu mất kết quả server vừa trả.
 function LocPickerPill({ trigger, triggerClass, options, onPick, onSearch }: {
   trigger: ReactNode
   triggerClass: string
@@ -227,7 +227,7 @@ export default function InboundDetail() {
   // hàng của kho (utils/putaway.ts) — KHÔNG tự tính lại ở đây (trước 15/08 chỗ này là bản chép
   // tay thứ hai của luật ★, lệch với form tạo phiếu và với BE).
   type LocOpt = PutawayLocRow
-  // gộp vị trí ĐANG CHỌN (tra theo id) — kết quả tìm chỉ chứa dòng khớp từ khoá hiện tại
+  // gộp vị trí ĐANG CHỌN (tra theo id) — kết quả tìm chỉ chứa dòng khớp từ khóa hiện tại
   const locOptions = [...(allLocations as LocOpt[]),
     ...(locPicked as unknown as LocOpt[]).filter(p => !(allLocations as LocOpt[]).some(l => l.id === p.id))]
   const locPickOptions = locOptions.map(l => ({
@@ -244,8 +244,8 @@ export default function InboundDetail() {
   const [showGroupScan,     setShowGroupScan]     = useState(false)
   const { data: groupOrders = [] } = useInboundOrders(order?.receipt_group ? { receipt_group: order.receipt_group } : undefined)
   const groupScanable = (groupOrders as InboundOrder[]).filter(o => o.status === 'OPEN' && o.material?.no_qr_tracking !== true)
-  // Thao tác CẢ NHÓM (26/11, user chốt): Hoàn thành cả nhóm · Huỷ cả nhóm — xem trước trên máy chủ, hộp xác nhận liệt kê từng phiếu
-  // Hoàn thành / Huỷ cả phiếu chung — một bản dùng chung với trang phiếu chung (components/wms/ReceiptGroupActions)
+  // Thao tác CẢ NHÓM (26/11, user chốt): Hoàn thành cả nhóm · Hủy cả nhóm — xem trước trên máy chủ, hộp xác nhận liệt kê từng phiếu
+  // Hoàn thành / Hủy cả phiếu chung — một bản dùng chung với trang phiếu chung (components/wms/ReceiptGroupActions)
   const grpActs = useReceiptGroupActions({
     onError: msg => setActError(msg),
     onCancelled: ids => { if (order && ids.includes(order.id)) navigate('/wms/inbound') },
@@ -328,7 +328,7 @@ export default function InboundDetail() {
 
   // Cò súng cấp trang (user chốt: Nhập thì bóp cò NGAY tại trang phiếu) → tự mở màn quét chế độ SÚNG + xử lý tem.
   // Form/dialog đang mở → TẮT HẲN máy đọc (enabled=false), không chỉ bỏ qua mã: máy đọc bắt chuỗi
-  // phím nhanh/IME ở mọi ô nhập rồi trả lại giá trị cũ — gõ trên điện thoại trong form bị xoá trắng
+  // phím nhanh/IME ở mọi ô nhập rồi trả lại giá trị cũ — gõ trên điện thoại trong form bị xóa trắng
   // (bug xe vãng lai 25/08). Sheet quét tự có listener súng riêng khi đã mở.
   // Màn "Quét cả nhóm" (26/11) có máy đọc RIÊNG — để cò súng cấp trang nghe cùng lúc thì một phát bắn mở thêm màn quét
   // của phiếu đang xem (bắt lỗi "Sai mã hàng" trong nghiệm thu bằng vai Phó phòng QA) ⇒ tắt hẳn khi màn nhóm đang mở.
@@ -426,8 +426,8 @@ export default function InboundDetail() {
     })
   if (order.receipt_group && groupOpen > 0 && can(perms, 'inbound', 'cancel'))
     headerActionItems.push({
-      key: 'group-cancel', icon: XCircle, label: 'Huỷ cả phiếu', admin: true,
-      tip: 'Huỷ mọi mã CHƯA nhận hàng của phiếu chung — mã đã có pallet giữ lại (không hoàn tác được)',
+      key: 'group-cancel', icon: XCircle, label: 'Hủy cả phiếu', admin: true,
+      tip: 'Hủy mọi mã CHƯA nhận hàng của phiếu chung — mã đã có pallet giữ lại (không hoàn tác được)',
       danger: true, className: 'border-red-200 text-red-600 hover:bg-red-50', busy: grpActs.busy === 'cancel',
       onClick: () => { void grpActs.runCancel(order.receipt_group!) },
     })
@@ -975,7 +975,7 @@ export default function InboundDetail() {
                 `Xác nhận xóa ${selectedIds.size} pallet? Thao tác này không thể hoàn tác.`,
                 () => deleteEntries(
                   { orderId: order.id, entryIds: [...selectedIds], employeeId: user?.id },
-                  actOpts('Không xoá được các pallet đã chọn', () => setSelectedIds(new Set()))
+                  actOpts('Không xóa được các pallet đã chọn', () => setSelectedIds(new Set()))
                 )
               )}>
               <Trash2 className="h-3.5 w-3.5" /> Xóa ({selectedIds.size})
@@ -1154,7 +1154,7 @@ export default function InboundDetail() {
                                   onClick={() => openConfirm(
                                     'Xóa pallet',
                                     `Xác nhận xóa pallet "${entry.pallet_code}"?`,
-                                    () => deleteEntry({ orderId: order.id, entryId: entry.id, employeeId: user?.id }, actOpts('Không xoá được pallet'))
+                                    () => deleteEntry({ orderId: order.id, entryId: entry.id, employeeId: user?.id }, actOpts('Không xóa được pallet'))
                                   )}
                                   title="Xóa"
                                 >

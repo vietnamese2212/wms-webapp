@@ -177,7 +177,27 @@ description: NGUỒN SỰ THẬT DUY NHẤT về chuẩn UI/UX toàn app WMS (Hi
 
 ---
 
-## 9. Checklist nghiệm thu UI/UX (chạy trước khi báo xong)
+## 9. Từ điển cách gọi & nhãn nút chuẩn toàn app
+
+> **1 khái niệm = 1 cách gọi duy nhất.** Không trộn Anh–Việt ở nút/nhãn cơ bản (trừ thuật ngữ ngành đã quen như `Pallet`, `SAP`, `KPI`, `Excel`, `QR`, `FEFO`, `PO`, `DO`, `Header text` cột SAP).
+
+| Hành động / Khái niệm | Chuẩn bắt buộc | Cấm / Tránh dùng |
+|---|---|---|
+| **Tạo bản ghi danh mục / thiết bị / cấu hình** | **`Thêm <đối tượng>`** (vd `Thêm khách hàng`, `Thêm mã hàng`, `Thêm vị trí`, `Thêm bồn`, `Thêm kho`) | `Add`, `Thêm` trống 1 chữ, `Khai bồn` |
+| **Tạo chứng từ / đơn / phiếu / lệnh** | **`Tạo <loại phiếu>`** (vd `Tạo phiếu`, `Tạo đơn`, `Tạo phiếu trả hàng`) | `Thêm đơn`, `Tạo` trống 1 chữ |
+| **Nhập dữ liệu từ Excel** | **`Nhập Excel`** (có nhiều loại file trong cùng màn thì `Nhập KH xuất` / `Nhập KH nhập` / `Nhập Excel cước`) | `Upload`, `Upload Excel`, `Nạp Excel`, `Import` |
+| **Xuất dữ liệu ra Excel** | **`Xuất Excel`** | `Excel` cụt, `Export` |
+| **Bộ lọc đã lưu trên toolbar** | **`Bộ lọc lưu`** (trong menu: `Lưu bộ lọc hiện tại`, `Chưa có bộ lọc lưu nào`) | `Views`, `Saved Views` |
+| **Trạng thái chất lượng pallet** | **`Trạng thái QA`** | `QA Status` |
+| **Thời gian xe lưu trong cổng** | **`Thời gian xe trong cổng`** | `Dwell xe trong cổng` |
+| **Kiểm tra xe nâng** | **`Checklist`** / **`checklist`** (viết liền, thống nhất 1 kiểu) | `Check list` / `check list` tách 2 từ |
+| **Hướng xuất / nhập cổng** | **`Xuất hàng`** · **`Nhập hàng`** | `Xuất (OUTBOUND)`, `Nhập (INBOUND)` |
+| **Nút chân form / hộp thoại** | **`Hủy`** · **`Lưu`** / **`Cập nhật`** / **`Xác nhận`** · **`Xóa`** | `Cancel`, `Delete`, `Huỷ`, `Xoá` |
+| **Chính tả vị trí dấu thanh** | **Kiểu mới thống nhất:** `Hủy`, `Xóa`, `Khóa`, `Hóa`, `Tùy` (dấu `…` Unicode khi đang xử lý: `Đang lưu…`) | `Huỷ`, `Xoá`, `Khoá`, `Hoá`, `Tuỳ` |
+
+---
+
+## 10. Checklist nghiệm thu UI/UX (chạy trước khi báo xong)
 
 - [ ] **Đo tự động bố cục PC (1280 / 1536 / 1920):** `node scripts/qa/ui-layout-sync.mjs <route>` — cùng số hàng & đỉnh bảng.
 - [ ] **Đo tự động Mobile & Form (1280 / 390 / 360):** `node scripts/qa/ui-mobile-sweep.mjs <route>` — 0 tràn ngang, 0 đè nhau, form control đồng cao `44px` mobile / `36px` PC, nút `✕` ≥ `40×40px` mobile.

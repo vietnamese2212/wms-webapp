@@ -1,7 +1,7 @@
 // THAO TÁC BỒN DÙNG CHUNG (2/12 — user: "thao tác trên mẻ làm được mọi việc … các thao tác ở trên Bồn cũng làm được … khi mở detail thì hiện
 // các lựa chọn tiếp theo, hoặc lựa chọn ngược trở lại, hiện tất cả đang dấu trong ⋮"). MỘT bộ luật cho hai màn (trang mẻ · màn Bồn):
 //   • `useTankOps().actsFor(bồn)` trả các việc làm được trên bồn, chia ba nhóm: KẾ TIẾP (QA bồn · chuyển sang chặng kế · xác nhận rót · xả bỏ),
-//     QUAY LẠI (gỡ QA bồn · huỷ lần chuyển cuối) và KHÁC (điều chỉnh mức · sổ bồn…). Nút nào hiện là do quyền + tình trạng bồn — server kiểm lại.
+//     QUAY LẠI (gỡ QA bồn · hủy lần chuyển cuối) và KHÁC (điều chỉnh mức · sổ bồn…). Nút nào hiện là do quyền + tình trạng bồn — server kiểm lại.
 //   • `node` = các form của những việc đó (một bản, khỏi mỗi màn dựng một bộ).
 // Xả bỏ không có lối gỡ (user chốt: dịch đã đổ thật) — bấm nhầm thì Điều chỉnh mức kèm lý do.
 import { useEffect, useState, type ComponentType } from 'react'
@@ -31,7 +31,7 @@ export interface TankAct {
 }
 type Kind = TankOp | 'QA' | 'MOVES' | 'DRAW' | 'UNDO_QA' | 'UNDO_TRANSFER'
 
-/** lần CHUYỂN TỚI gần nhất của dịch đang nằm trong bồn (đọc đường đi của các lô) — để ghi rõ "Huỷ chuyển X → Y" */
+/** lần CHUYỂN TỚI gần nhất của dịch đang nằm trong bồn (đọc đường đi của các lô) — để ghi rõ "Hủy chuyển X → Y" */
 export function lastTransferIn(t: TankRow): { from_code: string | null; at: string } | null {
   let best: { from_code: string | null; at: string } | null = null
   for (const l of t.lots) for (const p of l.path ?? []) {
@@ -83,7 +83,7 @@ export function useTankOps(tanks: TankRow[], opts: { fill?: boolean } = {}) {
       out.push({ key: 'undo-qa', group: 'back', label: 'Gỡ QA bồn', icon: Undo2, tip: 'Đưa bồn về "Chờ QA" (bắt buộc lý do) — bấm nhầm đạt / không đạt', onClick: () => open(t, 'UNDO_QA') })
     const lt = lastTransferIn(t)
     if (canOps && lt)
-      out.push({ key: 'undo-move', group: 'back', label: `Huỷ chuyển ${lt.from_code ?? '?'} → ${t.code}`, icon: Undo2, tip: 'Trả dịch về bồn trước — chỉ khi sau lần chuyển chưa có thao tác nào khác', onClick: () => open(t, 'UNDO_TRANSFER') })
+      out.push({ key: 'undo-move', group: 'back', label: `Hủy chuyển ${lt.from_code ?? '?'} → ${t.code}`, icon: Undo2, tip: 'Trả dịch về bồn trước — chỉ khi sau lần chuyển chưa có thao tác nào khác', onClick: () => open(t, 'UNDO_TRANSFER') })
     // ── KHÁC ──
     if (canOps && opts.fill && t.is_active)
       out.push({ key: 'fill', group: 'more', label: 'Nạp từ mẻ', icon: ArrowDownToLine, onClick: () => open(t, 'FILL') })
@@ -149,7 +149,7 @@ export function TankDrawSheet({ open, onClose, tank }: { open: boolean; onClose:
     <FormSheet open={open} onClose={onClose} title={`Xác nhận rót — bồn ${tank.code}`}
       description={`Đang chứa ${nfQty(tank.content)} ${u}${tank.lots.length > 1 ? ' · bồn có nhiều mẻ: lượng rót chia theo tỷ lệ còn lại của từng mẻ' : ''}`}
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Hủy</Button>
         <Button size="sm" className="h-8" disabled={!ok || draw.isPending} onClick={() => void save()} data-testid="draw-save">{draw.isPending ? 'Đang ghi…' : finish ? 'Rót xong' : 'Xác nhận rót'}</Button>
       </>}>
       <div className="space-y-3" data-testid="draw-sheet">
@@ -170,9 +170,9 @@ export function TankDrawSheet({ open, onClose, tank }: { open: boolean; onClose:
         </label>
         <div className="grid grid-cols-2 gap-2">
           <div><Label className="text-xs">Máy rót</Label>
-            <Input value={machine} onChange={e => setMachine(e.target.value.toUpperCase())} maxLength={20} placeholder="Tuỳ chọn" aria-label="Máy rót" className="h-9 sm:h-8 text-xs mt-0.5 font-mono" /></div>
+            <Input value={machine} onChange={e => setMachine(e.target.value.toUpperCase())} maxLength={20} placeholder="Tùy chọn" aria-label="Máy rót" className="h-9 sm:h-8 text-xs mt-0.5 font-mono" /></div>
           <div><Label className="text-xs">Ghi chú</Label>
-            <Input value={note} onChange={e => setNote(e.target.value)} maxLength={400} placeholder="Tuỳ chọn" aria-label="Ghi chú rót" className="h-9 sm:h-8 text-xs mt-0.5" /></div>
+            <Input value={note} onChange={e => setNote(e.target.value)} maxLength={400} placeholder="Tùy chọn" aria-label="Ghi chú rót" className="h-9 sm:h-8 text-xs mt-0.5" /></div>
         </div>
         {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700" data-testid="draw-error">{err}</div>}
       </div>
@@ -180,7 +180,7 @@ export function TankDrawSheet({ open, onClose, tank }: { open: boolean; onClose:
   )
 }
 
-/** QUAY LẠI MỘT BƯỚC ở bồn: gỡ kết luận QA (về "Chờ QA") hoặc huỷ lần chuyển cuối — luôn kèm lý do */
+/** QUAY LẠI MỘT BƯỚC ở bồn: gỡ kết luận QA (về "Chờ QA") hoặc hủy lần chuyển cuối — luôn kèm lý do */
 export function TankUndoSheet({ open, onClose, tank, kind }: { open: boolean; onClose: () => void; tank: TankRow | null; kind: 'QA' | 'TRANSFER' }) {
   const [reason, setReason] = useState(''); const [err, setErr] = useState('')
   const qa = useTankQa(); const undo = useTankTransferUndo()
@@ -188,7 +188,7 @@ export function TankUndoSheet({ open, onClose, tank, kind }: { open: boolean; on
   if (!tank) return null
   const lt = lastTransferIn(tank)
   const pending = qa.isPending || undo.isPending
-  const title = kind === 'QA' ? `Gỡ QA bồn ${tank.code}` : `Huỷ chuyển ${lt?.from_code ?? '?'} → ${tank.code}`
+  const title = kind === 'QA' ? `Gỡ QA bồn ${tank.code}` : `Hủy chuyển ${lt?.from_code ?? '?'} → ${tank.code}`
   async function go() {
     if (!tank) return
     setErr('')
@@ -203,7 +203,7 @@ export function TankUndoSheet({ open, onClose, tank, kind }: { open: boolean; on
       description={kind === 'QA' ? 'Bồn về "Chờ QA" — kết luận lại sau. Dùng khi bấm nhầm đạt / không đạt.' : 'Dịch của lần chuyển gần nhất trở về bồn trước. Chỉ làm được khi sau lần chuyển chưa có thao tác nào khác.'}
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Thôi</Button>
-        <Button size="sm" variant="destructive" className="h-8" disabled={reason.trim().length < 3 || pending} onClick={() => void go()} data-testid="undo-save">{pending ? 'Đang gỡ…' : kind === 'QA' ? 'Gỡ QA' : 'Huỷ chuyển'}</Button>
+        <Button size="sm" variant="destructive" className="h-8" disabled={reason.trim().length < 3 || pending} onClick={() => void go()} data-testid="undo-save">{pending ? 'Đang gỡ…' : kind === 'QA' ? 'Gỡ QA' : 'Hủy chuyển'}</Button>
       </>}>
       <div className="space-y-3" data-testid="undo-sheet">
         <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 text-xs">

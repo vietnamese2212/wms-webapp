@@ -1,6 +1,6 @@
 // TAB "LỊCH SỬ" của Điều vận (20/10, user: "thay vì lịch sử ngày, hãy cho lịch sử toàn bộ, với search, filter — nơi tập kết và kiểm tra
-// vấn đề") — sổ vết outbound_events của kho: vết mức kế hoạch (lập · xác nhận · mở lại · bỏ / huỷ) + mọi Số xe, KỂ CẢ xe đã bỏ / đã xoá
-// (dòng "Bỏ xe" / "Xoá xe trống" mang danh sách DO). Phân trang SERVER (sổ lớn theo lịch sử — không kéo cả bảng); lọc: ngày kế hoạch ·
+// vấn đề") — sổ vết outbound_events của kho: vết mức kế hoạch (lập · xác nhận · mở lại · bỏ / hủy) + mọi Số xe, KỂ CẢ xe đã bỏ / đã xóa
+// (dòng "Bỏ xe" / "Xóa xe trống" mang danh sách DO). Phân trang SERVER (sổ lớn theo lịch sử — không kéo cả bảng); lọc: ngày kế hoạch ·
 // khoảng ngày thao tác · việc · tìm (Số xe / DO / người / chi tiết). Chưa lọc gì ⇒ 7 ngày gần nhất. Nút "Lịch sử" ở tab Kế hoạch mở tab này
 // với ngày kế hoạch đã chọn sẵn. Realtime: key ['trip-flow'] làm mới khi outbound_events đổi.
 import { useEffect, useMemo } from 'react'
@@ -104,7 +104,7 @@ export function DispatchHistoryTab({ warehouseId }: { warehouseId: string }) {
       </div>
       <ArchiveStrip />
       <ListFooter page={page} pageSize={pageSize} total={total} unit="vết" onPageSize={n => setF({ histPageSize: n, histPage: 1 })} options={PAGE_OPTS}
-        right={`${hq.data?.code ? `tiền tố ${hq.data.code} · ` : ''}vết mức kế hoạch (lập · xác nhận · mở lại · bỏ / huỷ) và của từng Số xe, kể cả xe đã bỏ / đã xoá — dòng "Bỏ xe" ghi danh sách DO`} />
+        right={`${hq.data?.code ? `tiền tố ${hq.data.code} · ` : ''}vết mức kế hoạch (lập · xác nhận · mở lại · bỏ / hủy) và của từng Số xe, kể cả xe đã bỏ / đã xóa — dòng "Bỏ xe" ghi danh sách DO`} />
     </div>
   )
 }

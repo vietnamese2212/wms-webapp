@@ -146,7 +146,7 @@ export function DashboardProductivity({ warehouseId }: { warehouseId: string }) 
     { value: '12m', label: '12 tháng gần nhất', from: monthStart(11), to: TODAY() },
   ]
   // Chỉ coi là ĐANG LỌC khi người dùng thực sự chọn — suy từ from/to đã-đổ-mặc-định thì chip
-  // "Kỳ: Tháng này" bấm ✕ không tắt được (xoá xong lại suy ra đúng giá trị cũ).
+  // "Kỳ: Tháng này" bấm ✕ không tắt được (xóa xong lại suy ra đúng giá trị cũ).
   const rangeValue = (prodFrom || prodTo)
     ? RANGES.find(r => r.from === from && r.to === to)?.value ?? ''
     : ''
@@ -234,7 +234,7 @@ export function DashboardProductivity({ warehouseId }: { warehouseId: string }) 
           )}
       </div>
 
-      {/* Ô TIỀN — chỉ hiện khi có quyền warehouse_cost.view (BE đã cắt khoá tiền khỏi payload) */}
+      {/* Ô TIỀN — chỉ hiện khi có quyền warehouse_cost.view (BE đã cắt khóa tiền khỏi payload) */}
       {!isLoading && !data?.cost_hidden && t && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <StatCard label="Chi phí kho (kỳ)" value={fmtNum(t.cost, 0)}

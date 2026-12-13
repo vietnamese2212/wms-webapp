@@ -40,7 +40,7 @@ export function BtpRoutePicker({ routes, picked, onPicked, def, onDef, disabled 
         return (
           <div key={id} className="flex items-center gap-1.5 rounded-md border border-sky-300 bg-sky-50 px-2 py-1 text-xs" data-route={r?.name ?? id}>
             <span className="min-w-0 flex-1">
-              <span className="font-semibold break-words">{r?.name ?? '(quy trình đã xoá)'}</span>
+              <span className="font-semibold break-words">{r?.name ?? '(quy trình đã xóa)'}</span>
               {r && <span className="text-[10px] text-slate-500"> · {info(r)}{!r.is_active && <span className="text-amber-700"> — đã ngừng dùng</span>}</span>}
             </span>
             <button type="button" disabled={disabled} onClick={() => onDef(id)} aria-pressed={def === id} title="Đặt làm quy trình mặc định"
@@ -152,7 +152,7 @@ export function DichCodesBox({ parent, canEdit, drafts, onDrafts, baseUnit, pare
               <Input value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} maxLength={200} aria-label="Tên mã dịch" className="h-8 flex-1 min-w-[140px] text-xs bg-white" />
               {kg && <Input value={edit.ratio} onChange={e => setEdit({ ...edit, ratio: e.target.value })} inputMode="decimal" placeholder="1 KG = ? L" aria-label="Quy đổi 1 KG ra lít" className="h-8 w-24 text-xs bg-white" />}
               <Button size="sm" className="h-8" disabled={busy || !edit.name.trim()} onClick={() => void saveEdit()}>Lưu</Button>
-              <Button size="sm" variant="outline" className="h-8" onClick={() => setEdit(null)}>Huỷ</Button>
+              <Button size="sm" variant="outline" className="h-8" onClick={() => setEdit(null)}>Hủy</Button>
             </div>
           ) : (
             <div key={d.id} className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1.5 text-xs ${d.is_active === false ? 'opacity-50 ' : ''}${d.dich_default ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'}`} data-dich={d.material_code}>

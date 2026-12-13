@@ -775,7 +775,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
             className="h-7 w-11 rounded-md border border-slate-300 bg-white/95 text-[10px] font-semibold tabular-nums text-slate-600 shadow-sm hover:bg-slate-50">{Math.round(view.scale * 100)}%</button>
           <button type="button" className={ctl} onClick={fit} title="Vừa màn — xem toàn cảnh (phím 0)" aria-label="Vừa màn" data-testid="map-fit"><Maximize2 className="h-4 w-4" /></button>
           <button type="button" className={`${ctl} ${mini ? 'bg-sky-50 text-sky-700' : ''}`} onClick={() => { const on = !mini; setMini(on); if (on && size.w < 640) setLegend(false) }} title="Bản đồ thu nhỏ" aria-pressed={mini} data-testid="map-minimap-toggle"><MapIcon className="h-4 w-4" /></button>
-          <button type="button" className={ctl} onClick={toggleFull} title={full ? 'Thoát toàn màn hình' : 'Toàn màn hình (màn TV điều hành)'} aria-label="Toàn màn hình" data-testid="map-full">{full ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}</button>
+          <button type="button" className={ctl} onClick={toggleFull} title={full ? 'Thóat toàn màn hình' : 'Toàn màn hình (màn TV điều hành)'} aria-label="Toàn màn hình" data-testid="map-full">{full ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}</button>
           <button type="button" className={`${ctl} ${legend ? 'bg-sky-50 text-sky-700' : ''}`} onClick={() => { const on = !legend; setLegend(on); if (on && size.w < 640) setMini(false) }} title="Chú giải" aria-pressed={legend} data-testid="map-legend-toggle"><Info className="h-4 w-4" /></button>
         </div>
 
@@ -820,7 +820,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
               <button type="button" onClick={() => setDraft(new Map(tanks.map(t => [t.id, null])))} disabled={save.isPending}
                 className="inline-flex h-8 sm:h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RotateCcw className="h-3.5 w-3.5" />Xếp tự động</button>
               <button type="button" onClick={onArrangeEnd} disabled={save.isPending}
-                className="inline-flex h-8 sm:h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"><X className="h-3.5 w-3.5" />Huỷ</button>
+                className="inline-flex h-8 sm:h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"><X className="h-3.5 w-3.5" />Hủy</button>
               <button type="button" onClick={() => void saveLayout()} disabled={save.isPending || !changes.length} data-testid="arrange-save"
                 className="ml-auto inline-flex h-8 sm:h-7 items-center gap-1 rounded-md bg-sky-600 px-3 text-[11px] font-semibold text-white hover:bg-sky-700 disabled:opacity-50">
                 <Save className="h-3.5 w-3.5" />{save.isPending ? 'Đang lưu…' : `Lưu chỗ đặt${changes.length ? ` (${changes.length} bồn)` : ''}`}

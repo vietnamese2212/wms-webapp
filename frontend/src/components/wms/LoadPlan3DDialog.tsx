@@ -37,9 +37,9 @@ type TruckModel = { name: string; l: number; w: number; h: number }
 const TruckScene = lazy(() => import('./loadplan3d/TruckScene'))
 const VIEWS: [ViewPreset, string][] = [['overview', 'Tổng thể'], ['rear', 'Nhìn từ cửa sau'], ['side', 'Nhìn bên hông'], ['top', 'Nhìn từ trên']]
 
-// Khoá nhóm = `đơn|mã` (pallet thêm `|full`, pallet gộp `đơn|mixed|…`) — mã nằm ở phần thứ hai
+// Khóa nhóm = `đơn|mã` (pallet thêm `|full`, pallet gộp `đơn|mixed|…`) — mã nằm ở phần thứ hai
 const codeOfKey = (key: string) => key.split('|')[1] ?? key
-// Màu khối theo MÃ: pallet chỉ chứa một mã ⇒ màu mã đó; gộp nhiều mã ⇒ khoá riêng, không có trong bảng màu = xám
+// Màu khối theo MÃ: pallet chỉ chứa một mã ⇒ màu mã đó; gộp nhiều mã ⇒ khóa riêng, không có trong bảng màu = xám
 function colorKeyOf(g: LoadGroup): string {
   if (g.contents?.length) {
     const codes = [...new Set(g.contents.map(c => codeOfKey(c.key)))]

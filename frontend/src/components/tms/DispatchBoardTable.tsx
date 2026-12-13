@@ -51,7 +51,7 @@ export type BoardDropAttrs = {
   onDrop?: (e: React.DragEvent) => void
 }
 export interface BoardTripGroup { k: string; label: string; trips: DispatchTrip[]; pallets: number; tons: number; freight: number; todo: number; over: number }
-/** `label` / `lot` chỉ có khi khung chờ gom theo LÔ (15/10, `poolLotGroups`) — `k` khi đó là khoá máy, không phải chữ để in */
+/** `label` / `lot` chỉ có khi khung chờ gom theo LÔ (15/10, `poolLotGroups`) — `k` khi đó là khóa máy, không phải chữ để in */
 export interface BoardPoolGroup { k: string; rows: DispatchTripOd[]; pallets: number; label?: string; lot?: PoolLot | null }
 /** Mọi thứ bảng cần từ DispatchBoard — cửa ghi / trạng thái kéo thả / bộ lọc là MỘT với bản thẻ. */
 export interface BoardOps {
@@ -94,12 +94,12 @@ export interface BoardOps {
   tripWorkOf: (t: DispatchTrip) => DispatchTripWork | null
 }
 
-/** Đơn đã thực thi bên Xuất (23/10, user: "trên bàn cần thể hiện đơn nào không thể xoá được — màu sắc") — câu rê chuột dùng chung Bảng + Thẻ */
-export const doneTip = (w: DispatchOdWork) => `Đơn ĐÃ THỰC THI bên Xuất kho (chuyến ${w.group_code}: đã quét / đang nhặt lẻ ${w.done.toLocaleString('vi-VN')} base) — không bỏ khỏi xe được. Muốn bỏ: trao đổi với kho xoá QR / gỡ nhặt lẻ trước. Thêm đơn / sửa xe vẫn được; Lưu cần kho Tạm dừng chuyến`
+/** Đơn đã thực thi bên Xuất (23/10, user: "trên bàn cần thể hiện đơn nào không thể xóa được — màu sắc") — câu rê chuột dùng chung Bảng + Thẻ */
+export const doneTip = (w: DispatchOdWork) => `Đơn ĐÃ THỰC THI bên Xuất kho (chuyến ${w.group_code}: đã quét / đang nhặt lẻ ${w.done.toLocaleString('vi-VN')} base) — không bỏ khỏi xe được. Muốn bỏ: trao đổi với kho xóa QR / gỡ nhặt lẻ trước. Thêm đơn / sửa xe vẫn được; Lưu cần kho Tạm dừng chuyến`
 /** Tình trạng chuyến bên Xuất của xe đã chốt (23/10) — chỉ khi kho ĐÃ đụng tới: đang xuất · tạm dừng · đã xong · đã quét / nhặt lẻ */
 export function TripWorkChip({ w }: { w: DispatchTripWork | null }) {
   if (!w || (w.status === 'PENDING' && !w.scanned && !w.loose_held)) return null
-  const v = w.status === 'COMPLETED' ? { l: 'Đã xuất xong', c: 'bg-slate-200 text-slate-700', t: 'Chuyến bên Xuất ĐÃ HOÀN THÀNH — không sửa / xoá được nữa' }
+  const v = w.status === 'COMPLETED' ? { l: 'Đã xuất xong', c: 'bg-slate-200 text-slate-700', t: 'Chuyến bên Xuất ĐÃ HOÀN THÀNH — không sửa / xóa được nữa' }
     : w.status === 'IN_PROGRESS' ? { l: 'Đang xuất', c: 'bg-orange-100 text-orange-800', t: 'Chuyến bên Xuất ĐANG XUẤT — sửa được trên bàn, nhưng muốn Lưu thì kho phải bấm Tạm dừng chuyến' }
     : w.status === 'PAUSED' ? { l: 'Kho tạm dừng', c: 'bg-sky-100 text-sky-800', t: 'Kho đã Tạm dừng chuyến — Lưu được nếu kế hoạch mới không ít hơn phần kho đã quét / nhặt lẻ' }
     : { l: 'Kho đã nhặt lẻ', c: 'bg-orange-100 text-orange-800', t: 'Chuyến chưa bắt đầu nhưng kho đã quét / giữ hàng nhặt lẻ — Lưu được nếu kế hoạch mới không ít hơn phần đó' }
@@ -107,13 +107,13 @@ export function TripWorkChip({ w }: { w: DispatchTripWork | null }) {
 }
 /** Xe đã chốt đang MỞ KHOÁ sửa (23/10): Kế hoạch xuất / bên Xuất còn giữ bản cũ tới khi Lưu */
 export function UnsavedChip() {
-  return <span className="shrink-0 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-900" title="Xe đã chốt đang mở khoá sửa — Kế hoạch xuất, chuyến bên Xuất, khung giờ vẫn là bản đã lưu cho tới khi bấm Lưu (Khôi phục = bỏ thay đổi)">chưa lưu</span>
+  return <span className="shrink-0 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-900" title="Xe đã chốt đang mở khóa sửa — Kế hoạch xuất, chuyến bên Xuất, khung giờ vẫn là bản đã lưu cho tới khi bấm Lưu (Khôi phục = bỏ thay đổi)">chưa lưu</span>
 }
 
 // Hai bảng chung MỘT bộ cột (khung chờ bỏ ba cột chỉ xe mới có: Tải · Cước · ĐVVT). Điện thoại: cột đầu hẹp hơn, cột thao tác không
-// ghim (ghim hai mép ở 360 px chỉ còn ~50 px cho phần cuộn) — khoá lưu độ rộng riêng cho từng cỡ.
+// ghim (ghim hai mép ở 360 px chỉ còn ~50 px cho phần cuộn) — khóa lưu độ rộng riêng cho từng cỡ.
 const tripCols = (desktop: boolean): RtColDef[] => [
-  // 19/10 (user: "dòng xe bị mất chữ"): cột đầu rộng hơn, Tải chỉ còn con số nên hẹp lại — khoá lưu đổi v2 để độ rộng cũ không bóp
+  // 19/10 (user: "dòng xe bị mất chữ"): cột đầu rộng hơn, Tải chỉ còn con số nên hẹp lại — khóa lưu đổi v2 để độ rộng cũ không bóp
   { id: 'x', label: 'Xe · OD', w: desktop ? 260 : 190 },
   { id: 'load', label: 'Tải', w: 64, align: 'right' },
   { id: 'pal', label: 'Pallet', w: 64, align: 'right' },
@@ -126,7 +126,7 @@ const tripCols = (desktop: boolean): RtColDef[] => [
   { id: 'region', label: 'Vùng', w: 120 },
   { id: 'note', label: 'Ghi chú giao hàng SAP', w: 240 },
   { id: 'warn', label: 'Lưu ý', w: 300 },
-  { id: 'act', label: '', w: 56, align: 'right', stickyRight: desktop },   // 15/10: bỏ ⊘ — còn khoá / bỏ xe trống / xe tải
+  { id: 'act', label: '', w: 56, align: 'right', stickyRight: desktop },   // 15/10: bỏ ⊘ — còn khóa / bỏ xe trống / xe tải
 ]
 // Gom theo LÔ (15/10): thêm cột Tải (thanh % xe máy định, cùng dáng cột Tải của bảng xe) ngay sau cột đầu — khung chờ 400 px vẫn thấy
 // Lô · Tải · Pallet · nút Xe mới; cột thao tác rộng hơn cho nút chữ. 16/10: Loại kho lên cột đầu cạnh số OD (user) ⇒ bỏ cột Loại kho,
@@ -428,7 +428,7 @@ function tripCells(ops: BoardOps, t: DispatchTrip, hv: BoardHover, open: boolean
             {st === 'DRAFT' && t.confirmed_at && <UnsavedChip />}
             <TripWorkChip w={ops.tripWorkOf(t)} />
             {(st === 'DECLINED' || st === 'TENDERED') && <StatusBadge tone={st === 'DECLINED' ? 'red' : 'blue'}>{st === 'DECLINED' ? 'Từ chối' : 'Chờ ĐVVT'}</StatusBadge>}
-            {/* 19/10: chip chữ "Khoá" bỏ — khối xe đã tô tím + MỘT ổ khoá ở cột thao tác (xem `act`) là đủ */}
+            {/* 19/10: chip chữ "Khóa" bỏ — khối xe đã tô tím + MỘT ổ khóa ở cột thao tác (xem `act`) là đủ */}
             {t.allow_extra_drops && <ExtraDropsBadge />}
             {/* nhãn tiếp nhận khi khung chờ bật lọc "Có xe cùng tuyến" (15/10) */}
             {rtag && <TripRouteBadge tag={rtag} odLabel={ops.odLabel} />}
@@ -506,15 +506,15 @@ function tripCells(ops: BoardOps, t: DispatchTrip, hv: BoardHover, open: boolean
       node: (
         <span className="inline-flex items-center gap-0.5">
           {/* ⊘ "Không điều cả xe" (30/09) BỎ 15/10 (user: "tick ô thì đã ra đủ action") — tick ô dòng xe ⇒ thanh nổi "Không điều ngày này" / "Không điều" */}
-          {/* MỘT Ổ KHOÁ (19/10, user: "hai cái khoá bản chất giống nhau — gộp làm một cho gọn"): tím = xe giữ nguyên. Xe nháp: bấm khoá / mở
-              khoá (máy "Tối ưu lại" không đụng, người vẫn kéo được). Xe ĐÃ CHỐT: luôn khoá (cả người cũng không kéo), trong chế độ Sửa bấm
-              = Mở lại riêng xe này (hỏi trước). Trước 19/10: ổ khoá tím + ổ khoá xanh (LockKeyhole) là hai biểu tượng. */}
-          {ed && <IconBtn title={t.locked ? 'Đang khoá — "Tối ưu lại" không đụng vào xe này (kéo tay vẫn được). Bấm để mở khoá' : 'Khoá xe để "Tối ưu lại" giữ nguyên (hỏi lại trước khi khoá)'} disabled={ops.tripBusy} onClick={() => ops.toggleLock(t)}>
+          {/* MỘT Ổ KHOÁ (19/10, user: "hai cái khóa bản chất giống nhau — gộp làm một cho gọn"): tím = xe giữ nguyên. Xe nháp: bấm khóa / mở
+              khóa (máy "Tối ưu lại" không đụng, người vẫn kéo được). Xe ĐÃ CHỐT: luôn khóa (cả người cũng không kéo), trong chế độ Sửa bấm
+              = Mở lại riêng xe này (hỏi trước). Trước 19/10: ổ khóa tím + ổ khóa xanh (LockKeyhole) là hai biểu tượng. */}
+          {ed && <IconBtn title={t.locked ? 'Đang khóa — "Tối ưu lại" không đụng vào xe này (kéo tay vẫn được). Bấm để mở khóa' : 'Khóa xe để "Tối ưu lại" giữ nguyên (hỏi lại trước khi khóa)'} disabled={ops.tripBusy} onClick={() => ops.toggleLock(t)}>
             {t.locked ? <Lock className="h-3.5 w-3.5 text-violet-700" /> : <Unlock className="h-3.5 w-3.5" />}</IconBtn>}
           {!ed && st === 'CONFIRMED' && (ops.editable && ops.reopenTrip
-            ? <IconBtn title={`Xe #${t.seq} đã chốt — khoá. Bấm để MỞ KHOÁ sửa riêng xe này (Kế hoạch xuất / bên Xuất giữ nguyên tới khi Lưu)`} disabled={ops.tripBusy} onClick={() => ops.reopenTrip!(t)}><Lock className="h-3.5 w-3.5 text-violet-700" /></IconBtn>
-            : <span title="Xe đã chốt — khoá. Đang ở chế độ XEM: muốn mở khoá thì bấm Sửa ở tab Kế hoạch (cần quyền Xác nhận điều vận)"><Lock className="h-3.5 w-3.5 text-violet-700" aria-label="Xe đã chốt — khoá" /></span>)}
-          {!ed && st !== 'CONFIRMED' && t.locked && <Lock className="h-3.5 w-3.5 text-violet-700" aria-label="Xe đã khoá" />}
+            ? <IconBtn title={`Xe #${t.seq} đã chốt — khóa. Bấm để MỞ KHOÁ sửa riêng xe này (Kế hoạch xuất / bên Xuất giữ nguyên tới khi Lưu)`} disabled={ops.tripBusy} onClick={() => ops.reopenTrip!(t)}><Lock className="h-3.5 w-3.5 text-violet-700" /></IconBtn>
+            : <span title="Xe đã chốt — khóa. Đang ở chế độ XEM: muốn mở khóa thì bấm Sửa ở tab Kế hoạch (cần quyền Xác nhận điều vận)"><Lock className="h-3.5 w-3.5 text-violet-700" aria-label="Xe đã chốt — khóa" /></span>)}
+          {!ed && st !== 'CONFIRMED' && t.locked && <Lock className="h-3.5 w-3.5 text-violet-700" aria-label="Xe đã khóa" />}
           {/* 19/10 (user: "đổi ngày dễ như bên Kế hoạch xuất"): dời cả xe sang ngày khác — giữ Số xe, nhả khung giờ, chuyến + lệnh VC theo */}
           {ops.moveDate && st !== 'DISCARDED' && <IconBtn title={`Đổi ngày cả xe #${t.seq} — giữ Số xe; khung giờ đã đặt bị nhả; chuyến Xuất kho + lệnh VC đổi ngày theo`} disabled={ops.tripBusy} onClick={() => ops.moveDate!(t)}><CalendarClock className="h-3.5 w-3.5 text-sky-700" /></IconBtn>}
           {ed && !t.ods.length && <IconBtn danger title="Bỏ xe trống" disabled={ops.tripBusy} onClick={() => ops.removeTrip(t)}><X className="h-3.5 w-3.5" /></IconBtn>}
@@ -544,9 +544,9 @@ const TripRows = memo(function TripRows({ ops, live, t, open, onToggle, cols, hv
   // trắng + các dòng đơn trắng, viền trên / dưới slate-300, vạch trái; khoảng trống sau khối + dải tên vùng = slate-100 (màu nền app).
   // Bản cũ tô xám DÒNG XE còn đơn + khoảng trống trắng ⇒ đơn của xe trước liền vào khoảng trống, không thấy chỗ hết một xe (đo bằng ảnh
   // trên nháp Ba Vì 02/10: tô nhạt cả cụm kiểu slate-50 gần như không khác bản cũ).
-  // XE KHOÁ (15/10 tối, user: "xe đã khoá cả xe nên có màu khác để nổi bật lên"): CẢ KHỐI tím — dòng xe violet-100, dòng đơn violet-50, khung
-  // tím; vạch trái vẫn theo việc cần làm (đỏ / hổ phách) nên xe khoá mà sai luật vẫn thấy đỏ. 16/10 tối: xe ĐÃ VÀO KH XUẤT cũng tím (user:
-  // "trạng thái khoá còn có layout màu khác") — ổ khoá xanh ở cột thao tác = mở lại riêng xe đó.
+  // XE KHOÁ (15/10 tối, user: "xe đã khóa cả xe nên có màu khác để nổi bật lên"): CẢ KHỐI tím — dòng xe violet-100, dòng đơn violet-50, khung
+  // tím; vạch trái vẫn theo việc cần làm (đỏ / hổ phách) nên xe khóa mà sai luật vẫn thấy đỏ. 16/10 tối: xe ĐÃ VÀO KH XUẤT cũng tím (user:
+  // "trạng thái khóa còn có layout màu khác") — ổ khóa xanh ở cột thao tác = mở lại riêng xe đó.
   const lk = t.locked === true || tripStatus(t) === 'CONFIRMED'
   const bg = hv ? 'bg-sky-100' : hit ? 'bg-green-50' : lk ? 'bg-violet-100' : 'bg-slate-50'
   const rail = tripRail(t, ops.ctx)
@@ -599,7 +599,7 @@ export function DispatchBoardTable({ ops, toolbar, rail, poolHeader, poolExtras 
   const { desktop } = ops
   const lotMode = f.boardGroup === 'lot'
   const tcols = useMemo(() => tripCols(desktop), [desktop]), pcols = useMemo(() => poolCols(desktop, lotMode), [desktop, lotMode])
-  // bộ cột đổi theo cách gom ⇒ khoá độ rộng riêng + remount (useColumnResize chỉ đọc độ rộng lúc mount)
+  // bộ cột đổi theo cách gom ⇒ khóa độ rộng riêng + remount (useColumnResize chỉ đọc độ rộng lúc mount)
   const pkey = `dispatch_board_pool_v6${lotMode ? '_lot' : ''}${desktop ? '' : '_m'}`   // v4 (19/10): cột Khách lên vị trí 2 · v5 (22/10): thêm cột Ngày tạo SO · v6 (23/10): Tạo SO lên sau Khách — bề rộng đã lưu của bản trước lệch cột
   // bản ops MỚI NHẤT cho thao tác lúc bấm / kéo trong các dòng xe không vẽ lại (TripRows memo)
   const live = useRef(ops)

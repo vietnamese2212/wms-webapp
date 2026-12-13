@@ -145,7 +145,7 @@ function ShiftReportView({ tabBar }: { tabBar: ReactNode }) {
       const ans = await ask({
         title: `Chốt ${rep.shift} ngày ${formatDate(rep.report_date)} — ${kitchens.find(k => k.id === rep.warehouse_id)?.name ?? 'kho chế biến'}?`,
         body: `${missing > 0 ? `Còn ${missing} nguyên liệu CHƯA nhập tồn cuối thực tế — vẫn chốt được, các dòng đó để trống. ` : ''}Chốt xong báo cáo không sửa được nữa; ca sau lấy số đếm này làm tồn đầu.`,
-        input: { label: 'Ghi chú giao ca (tuỳ chọn)', placeholder: 'VD: nguyên liệu đã cấp cho mẻ nào, còn chờ gì…' },
+        input: { label: 'Ghi chú giao ca (tùy chọn)', placeholder: 'VD: nguyên liệu đã cấp cho mẻ nào, còn chờ gì…' },
       })
       if (ans === null) return
       note = ans || null
@@ -156,9 +156,9 @@ function ShiftReportView({ tabBar }: { tabBar: ReactNode }) {
     } catch (e) { setErr(apiMsg(e)) }
   }
 
-  // 25/11 (user chốt): huỷ cấp lần cấp của ca đã chốt ⇒ cột "Hoàn từ ca trước" — chỉ hiện khi ca có hoàn (giữ đúng mẫu giấy lúc không có)
+  // 25/11 (user chốt): hủy cấp lần cấp của ca đã chốt ⇒ cột "Hoàn từ ca trước" — chỉ hiện khi ca có hoàn (giữ đúng mẫu giấy lúc không có)
   const hasRet = rows.some(r => Number(r.returned ?? 0) > 0)
-  // 25/11 (NVL đã mất): cột "Điều chỉnh" chỉ hiện khi ca có điều chỉnh tồn (tay / kiểm kê / xoá hàng chặn); tồn sổ GỒM phần đang chặn
+  // 25/11 (NVL đã mất): cột "Điều chỉnh" chỉ hiện khi ca có điều chỉnh tồn (tay / kiểm kê / xóa hàng chặn); tồn sổ GỒM phần đang chặn
   const hasAdj = rows.some(r => Number(r.adjusted ?? 0) !== 0)
   const hasBlk = rows.some(r => Number(r.blocked ?? 0) > 0)
   const shortage = rows.some(r => { const d = diffOf(r); return d != null && d < 0 })
@@ -207,21 +207,21 @@ function ShiftReportView({ tabBar }: { tabBar: ReactNode }) {
     actions.push({ key: 'draft', icon: Save, label: 'Lưu số đếm', tip: 'Lưu các ô tồn cuối thực tế vừa nhập (chưa chốt ca)', primary: true, onClick: () => void save(false), disabled: !changed.length || invalid || saveMut.isPending })
   }
   if (canWrite && !hasOpen && !!wh) actions.push({ key: 'open', icon: Plus, label: 'Mở ca', tip: 'Mở báo cáo cho ca mới — tính từ lúc chốt ca trước', primary: true, variant: 'default', onClick: () => setOpenForm(true) })
-  // ca đã chốt MỚI NHẤT, chưa điều chỉnh, có mã đếm thiếu ⇒ xoá các lô đang chặn của mã đó (xem trước rồi xác nhận)
+  // ca đã chốt MỚI NHẤT, chưa điều chỉnh, có mã đếm thiếu ⇒ xóa các lô đang chặn của mã đó (xem trước rồi xác nhận)
   if (canAdjust && rep && !isOpen && rep.latest_closed && !rep.stock_adjusted_at && shortage)
     actions.push({ key: 'adjust', icon: Scale, label: 'Điều chỉnh tồn theo số đếm', primary: true, onClick: () => setAdjOpen(true),
-      tip: 'Mã đếm thiếu: xoá khỏi tồn các lô đang chặn (NVL hoàn về khi huỷ cấp nhưng không tái dùng được) — đúng lô đã chặn, có xem trước' })
+      tip: 'Mã đếm thiếu: xóa khỏi tồn các lô đang chặn (NVL hoàn về khi hủy cấp nhưng không tái dùng được) — đúng lô đã chặn, có xem trước' })
   if (canExport && rep) actions.push({ key: 'xlsx', icon: FileDown, label: 'Xuất Excel', tip: 'Xuất báo cáo ca theo mẫu NB-QA-BM-CB.01', onClick: exportExcel, mobileHidden: true })
 
   const diffCell = (r: ShiftRow) => {
     const d = diffOf(r)
     if (d == null) return dash
     const wo = Number(r.written_off ?? 0)
-    const woNote = wo > 0 ? <span className="block text-[10px] font-normal text-slate-500" title="Đã xoá hàng chặn theo số đếm của ca này">đã xoá {qtyNum(wo, r)} chặn</span> : null
+    const woNote = wo > 0 ? <span className="block text-[10px] font-normal text-slate-500" title="Đã xóa hàng chặn theo số đếm của ca này">đã xóa {qtyNum(wo, r)} chặn</span> : null
     if (d === 0) return <><Check className="inline h-3.5 w-3.5 text-green-600" aria-label="Khớp" />{woNote}</>
     return <span className={d < 0 ? 'text-red-600' : 'text-amber-700'}>{d > 0 ? '+' : '−'}{qtyNum(Math.abs(d), r)}{woNote}</span>
   }
-  // tồn sổ GỒM phần đang chặn (NVL hoàn về khi huỷ cấp nhưng không tái dùng được — "tồn về làm tồn ảo trước")
+  // tồn sổ GỒM phần đang chặn (NVL hoàn về khi hủy cấp nhưng không tái dùng được — "tồn về làm tồn ảo trước")
   const bookCell = (r: ShiftRow) => (
     <>{qtyNum(Number(r.book), r)}{Number(r.blocked ?? 0) > 0 && <span className="block text-[10px] font-normal text-amber-700" title="Trong tồn sổ có phần đang chặn — không cấp / xuất được, chờ điều chỉnh">gồm {qtyNum(Number(r.blocked), r)} chặn</span>}</>
   )
@@ -265,7 +265,7 @@ function ShiftReportView({ tabBar }: { tabBar: ReactNode }) {
           { label: 'Nguyên liệu', value: rows.length.toLocaleString('vi-VN') },
           { label: 'Mẻ trong ca', value: batches.length.toLocaleString('vi-VN'), tip: 'Số mẻ có nhận nguyên liệu trong khoảng thời gian của ca' },
           { label: 'Đã đếm', value: `${counted}/${rows.length}`, accent: isOpen && counted < rows.length, tip: 'Số nguyên liệu đã nhập tồn cuối thực tế' },
-          { label: 'Lệch sổ', value: off.toLocaleString('vi-VN'), danger: off > 0, tip: 'Số nguyên liệu có tồn cuối thực tế khác tồn cuối sổ sách. Báo cáo không tự sửa tồn. Phần NVL đã chặn khi huỷ cấp: người có quyền Điều chỉnh tồn bấm "Điều chỉnh tồn theo số đếm" ở ca đã chốt mới nhất; phần lệch khác điều chỉnh từng lô ở Tồn kho.' },
+          { label: 'Lệch sổ', value: off.toLocaleString('vi-VN'), danger: off > 0, tip: 'Số nguyên liệu có tồn cuối thực tế khác tồn cuối sổ sách. Báo cáo không tự sửa tồn. Phần NVL đã chặn khi hủy cấp: người có quyền Điều chỉnh tồn bấm "Điều chỉnh tồn theo số đếm" ở ca đã chốt mới nhất; phần lệch khác điều chỉnh từng lô ở Tồn kho.' },
         ]} />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
           {!kitchens.length && <p className="p-3 text-xs text-amber-700">Chưa có kho chế biến trong phạm vi — khai kho phụ nội bộ ở Cài đặt WMS → Kho.</p>}
@@ -318,8 +318,8 @@ function ShiftReportView({ tabBar }: { tabBar: ReactNode }) {
                         </TableCell>
                       ))}
                       <TableCell className={NUM}>{Number(r.used) > 0 ? qtyNum(Number(r.used), r) : dash}</TableCell>
-                      {hasRet && <TableCell className={NUM} title="Lần cấp của ca trước bị huỷ trong ca này — hàng về lại tồn">{Number(r.returned ?? 0) > 0 ? qtyNum(Number(r.returned), r) : dash}</TableCell>}
-                      {hasAdj && <TableCell className={NUM} title="Điều chỉnh tồn trong ca: tay / kiểm kê / nạp Excel / xoá hàng chặn">{Number(r.adjusted ?? 0) !== 0 ? <span className={Number(r.adjusted) < 0 ? 'text-red-600' : 'text-amber-700'}>{Number(r.adjusted) > 0 ? '+' : '−'}{qtyNum(Math.abs(Number(r.adjusted)), r)}</span> : dash}</TableCell>}
+                      {hasRet && <TableCell className={NUM} title="Lần cấp của ca trước bị hủy trong ca này — hàng về lại tồn">{Number(r.returned ?? 0) > 0 ? qtyNum(Number(r.returned), r) : dash}</TableCell>}
+                      {hasAdj && <TableCell className={NUM} title="Điều chỉnh tồn trong ca: tay / kiểm kê / nạp Excel / xóa hàng chặn">{Number(r.adjusted ?? 0) !== 0 ? <span className={Number(r.adjusted) < 0 ? 'text-red-600' : 'text-amber-700'}>{Number(r.adjusted) > 0 ? '+' : '−'}{qtyNum(Math.abs(Number(r.adjusted)), r)}</span> : dash}</TableCell>}
                       <TableCell className={`${NUM} !py-0.5`}>{editable ? input(r, 'h-7 w-full text-[11px]') : r.actual != null ? qtyNum(Number(r.actual), r) : dash}</TableCell>
                       <TableCell className={NUM}>{bookCell(r)}</TableCell>
                       <TableCell className={NUM}>{diffCell(r)}</TableCell>
@@ -355,7 +355,7 @@ function OpenShiftSheet({ open, onClose, onOpen, busy }: { open: boolean; onClos
     <FormSheet open={open} onClose={onClose} title="Mở báo cáo ca"
       description="Báo cáo tính từ lúc chốt ca trước tới lúc chốt ca này. Tồn đầu lấy theo số đếm của ca trước."
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Hủy</Button>
         <Button size="sm" className="h-8" disabled={busy || !date || !shiftVal} onClick={() => void go()}>{busy ? 'Đang mở…' : 'Mở ca'}</Button>
       </>}>
       <div className="space-y-3">

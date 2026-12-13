@@ -401,8 +401,8 @@ function ItemsTable({ doRecords, gdoId, expandedItemIds, toggleExpand, warehouse
                     >
                       {(() => {
                         if (isDone) return <span className="text-[10px] text-slate-300">—</span>
-                        // Dòng đã chốt mức %Date có khoá riêng theo ID DÒNG (đã lọc đúng mức);
-                        // chưa chốt thì rơi về khoá theo MÃ. Mức thuộc về dòng, không thuộc về mã.
+                        // Dòng đã chốt mức %Date có khóa riêng theo ID DÒNG (đã lọc đúng mức);
+                        // chưa chốt thì rơi về khóa theo MÃ. Mức thuộc về dòng, không thuộc về mã.
                         const sugs = pickSug?.[item.id] ?? (item.material_id ? pickSug?.[item.material_id] ?? [] : [])
                         if (sugs.length === 0) return <span className="text-[10px] text-slate-300">—</span>
                         return (
@@ -561,7 +561,7 @@ export default function LoosePickingDetail() {
   const [pdaScan,         setPdaScan]         = useState<string | null>(null)   // tem bắn bằng cò súng tại trang → mở màn quét chế độ súng
   // THEO VỊ TRÍ CÔNG VIỆC (user 14/09): đường đi từ cửa qua từng ô + quét ngay tại đó. `?route=1` (link từ
   // Việc cần làm) mở sẵn MỘT lần cho mỗi LƯỢT ĐIỀU HƯỚNG — không ghi đè khi người dùng đã đóng, nhưng bấm
-  // lại chính link đó thì phải mở lại (khoá theo giá trị tham số = link chết ở lần bấm thứ hai, 16/09).
+  // lại chính link đó thì phải mở lại (khóa theo giá trị tham số = link chết ở lần bấm thứ hai, 16/09).
   const [showRoute,       setShowRoute]       = useState(false)
   const [searchParams] = useSearchParams()
   const routeNavKey = useLocation().key

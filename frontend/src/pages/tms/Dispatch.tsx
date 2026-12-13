@@ -13,7 +13,7 @@
 // đứng cạnh cụm Xác nhận ở đầu trang, luôn hiện (14/10).
 // 07/10 (user: "Ở tab Xem đơn, nút là Xem đơn, tức là load lấy các đơn. Có nút tạo kế hoạch. Tab bàn ghép xe hiện kế hoạch để xem, sửa"):
 // "Xem đơn" nạp đơn chưa đi vào CHỜ ĐIỀU (không dải tải, không ghép); tick đơn → "Tạo kế hoạch" (bảng Xem đơn) = chỉ đơn đã tick vào
-// kế hoạch; bàn ghép xe chỉ vẽ phần THUỘC kế hoạch (`boardPlanOf`). "Lập lại" BỎ — nút xoá sạch xe dễ nhầm với "Tạo kế hoạch";
+// kế hoạch; bàn ghép xe chỉ vẽ phần THUỘC kế hoạch (`boardPlanOf`). "Lập lại" BỎ — nút xóa sạch xe dễ nhầm với "Tạo kế hoạch";
 // làm lại từ đầu = Bỏ nháp rồi Xem đơn.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -69,13 +69,13 @@ import { saveWorkbook } from '@/utils/saveExcel'
 const nf = (n: number | string | null | undefined, d = 0) => (n == null ? '—' : Number(n).toLocaleString('vi-VN', { maximumFractionDigits: d }))
 const vnd = (n: number | string | null | undefined) => (n == null ? '—' : `${Number(n).toLocaleString('vi-VN')} ₫`)
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Không thực hiện được'
-/** Lưu / Xoá kế hoạch bị bên Xuất kho chặn (23/10) — câu nhiều dòng nêu từng xe ⇒ hộp thoại, không toast */
+/** Lưu / Xóa kế hoạch bị bên Xuất kho chặn (23/10) — câu nhiều dòng nêu từng xe ⇒ hộp thoại, không toast */
 const OUTBOUND_BLOCK_CODES = new Set(['OUTBOUND_WORK_BLOCKS', 'PLAN_HAS_OUTBOUND_WORK'])
 const tomorrowVN = () => new Date(Date.now() + 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const todayVN = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })   // hàm, không hằng — màn mở qua đêm
 type Tone = 'amber' | 'green' | 'slate' | 'blue' | 'red'
 const STATUS_VI: Record<DispatchPlan['status'], { label: string; tone: Tone }> = {
-  DRAFT: { label: 'Bản nháp', tone: 'amber' }, TENDERED: { label: 'Chờ ĐVVT phản hồi', tone: 'blue' }, CONFIRMED: { label: 'Đã xác nhận', tone: 'green' }, DISCARDED: { label: 'Đã xoá', tone: 'slate' },
+  DRAFT: { label: 'Bản nháp', tone: 'amber' }, TENDERED: { label: 'Chờ ĐVVT phản hồi', tone: 'blue' }, CONFIRMED: { label: 'Đã xác nhận', tone: 'green' }, DISCARDED: { label: 'Đã xóa', tone: 'slate' },
 }
 /** 17/10 (user chốt): kế hoạch TENDERED mà KHÔNG xe nào chờ / bị ĐVVT từ chối = đang SỬA (vài xe mở lại giữa các xe đã chốt) — badge cũ
  *  "Chờ ĐVVT phản hồi" làm người xem tưởng kẹt ở ĐVVT trong khi cả ba ĐVVT đều không cần phản hồi. */
@@ -144,7 +144,7 @@ export default function Dispatch() {
   const planList = planListAll.filter(p => (p.segment ?? 'SALES') === seg)
   const otherPlan = planListAll.filter(p => (p.segment ?? 'SALES') === otherSeg).find(p => p.status === 'DRAFT') ?? planListAll.find(p => (p.segment ?? 'SALES') === otherSeg && p.status !== 'DISCARDED') ?? null
   // MỌI KẾ HOẠCH của kho, mọi ngày, cả hai mảng (16/10, tab "Kế hoạch" — thay tab "Nháp" 12/10 vốn chỉ liệt kê nháp mở): bảng ngày · mảng ·
-  // trạng thái · xe · đơn · cước · người lập / xác nhận; bấm dòng mở, "Sửa" kế hoạch đã xác nhận, "Huỷ kế hoạch" làm nhầm. Số nháp mở trên nhãn tab.
+  // trạng thái · xe · đơn · cước · người lập / xác nhận; bấm dòng mở, "Sửa" kế hoạch đã xác nhận, "Hủy kế hoạch" làm nhầm. Số nháp mở trên nhãn tab.
   const allPlansQ = useDispatchPlans({ warehouse_id: f.warehouseId || undefined }, !!f.warehouseId)
   const allPlans = allPlansQ.data?.items ?? []
   const openPlans = allPlans.filter(p => p.status === 'DRAFT' || p.status === 'TENDERED')
@@ -175,11 +175,11 @@ export default function Dispatch() {
   const isDraft = plan?.status === 'DRAFT'
   const isOpen = plan?.status === 'DRAFT' || plan?.status === 'TENDERED'
   // SỬA KẾ HOẠCH ĐÃ XÁC NHẬN (16/10, user chốt "mở từng xe"): nút Sửa ở tab Kế hoạch nạp đơn chờ rồi đưa về bàn ở CHẾ ĐỘ SỬA — khung chờ
-  // kéo được, xe mới tạo được; xe đã chốt hiện ổ khoá xanh, bấm = "Mở lại" riêng xe đó. Kế hoạch đang mở (nháp / một phần) luôn sửa được.
+  // kéo được, xe mới tạo được; xe đã chốt hiện ổ khóa xanh, bấm = "Mở lại" riêng xe đó. Kế hoạch đang mở (nháp / một phần) luôn sửa được.
   // 16/10 tối (user: "Bán hàng và Trung chuyển là một dòng, sửa cũng xem được cả hai"): chế độ sửa theo NGÀY — cả hai mảng của ngày đó.
   // Nhớ trong store bộ lọc (không phải state component): user bấm Sửa 02/10 → sang Dữ liệu bên ngoài nạp ZSD02 → quay lại thì bản state
   // cũ đã quên chế độ sửa ⇒ kế hoạch đã xác nhận về chế độ XEM, không /sync, 130 OD mới không vào Chờ điều ("upload rồi không thấy ở Xem đơn").
-  // khoá theo KHO + NGÀY (16/10 tối, tự soi): chỉ ngày thì đổi kho cùng ngày là kế hoạch đã chốt của kho kia vào chế độ sửa mà không ai bấm
+  // khóa theo KHO + NGÀY (16/10 tối, tự soi): chỉ ngày thì đổi kho cùng ngày là kế hoạch đã chốt của kho kia vào chế độ sửa mà không ai bấm
   const editDay = f.editDay || null
   const setEditDay = (d: string | null) => setF({ editDay: d ? `${f.warehouseId}|${d}` : '' })
   // 23/10 (user: "khi xem bàn điều lại không thấy các đơn chờ"): chế độ Sửa nhớ trong bộ lọc theo người — phiên sửa đã kết thúc ở nơi khác
@@ -233,7 +233,7 @@ export default function Dispatch() {
     // 06/10: tab "Danh sách xe" GỘP vào Bàn ghép xe dạng bảng (user: "nếu phù hợp bạn làm") — dòng xe của bảng đã mang đủ cột của danh
     // sách; chọn nhiều xe (tick ô dòng xe) ⇒ "Gán ĐVVT · Đổi dòng xe" trên thanh nổi của bàn
     { key: 'map', label: 'Bản đồ', icon: MapIcon },
-    // Lịch sử (20/10, user: "lịch sử toàn bộ, có search / filter — nơi tập kết và kiểm tra"): sổ vết điều vận của kho, kể cả xe đã bỏ / xoá
+    // Lịch sử (20/10, user: "lịch sử toàn bộ, có search / filter — nơi tập kết và kiểm tra"): sổ vết điều vận của kho, kể cả xe đã bỏ / xóa
     { key: 'history', label: 'Lịch sử', icon: History },
   ], [openN])
   const tabs = useMobileTabs('/tms/dispatch', permTabs, f.tab || 'review', (t: string) => setF({ tab: t }))
@@ -261,7 +261,7 @@ export default function Dispatch() {
   const openTrip = plan?.trips.find(t => t.id === openTripId) ?? null
   const [ask, confirmNode] = useConfirmDialog()
   // 13/10: "Sửa ở bàn ghép xe" từ tab Kế hoạch xuất — bộ lọc đã đặt (kho · ngày · mảng · kế hoạch), còn Số xe đi qua state điều hướng;
-  // kế hoạch tải xong thì mở panel xe đó một lần rồi xoá state (tải lại trang không mở lại)
+  // kế hoạch tải xong thì mở panel xe đó một lần rồi xóa state (tải lại trang không mở lại)
   const location = useLocation()
   const navigate = useNavigate()
   const openGroupCode = (location.state as { openGroupCode?: string } | null)?.openGroupCode ?? null
@@ -273,7 +273,7 @@ export default function Dispatch() {
   }, [openGroupCode, plan, navigate, location.pathname])
 
   // lần chuyển / đổi dòng xe / Xác nhận bị LUẬT GHÉP XE chặn ⇒ hộp thoại như trên bàn (14/10); lỗi khác vẫn toast
-  // 23/10: Lưu / Xoá bị bên Xuất kho chặn (đã bắt đầu · đã quét · nhặt lẻ) ⇒ hộp thoại liệt kê từng xe + việc kho phải làm (câu dài, nhiều dòng)
+  // 23/10: Lưu / Xóa bị bên Xuất kho chặn (đã bắt đầu · đã quét · nhặt lẻ) ⇒ hộp thoại liệt kê từng xe + việc kho phải làm (câu dài, nhiều dòng)
   const err = (e: unknown, title: string) => RULE_BLOCK_CODES.has(apiCode(e) ?? '')
     ? void ask(ruleDialog(e))
     : OUTBOUND_BLOCK_CODES.has(apiCode(e) ?? '')
@@ -380,12 +380,12 @@ export default function Dispatch() {
     // xe trống bị bỏ lúc xác nhận — nói trước, kẻo kế hoạch thành "Chờ ĐVVT" với 0 xe chờ (11/10). Từ 15/10 kéo thả bỏ xe hết OD ngay;
     // còn đếm cho xe trống sót từ trước
     const emptyN = open.filter(t => !t.ods.length).length
-    // 23/10: đang SỬA kế hoạch đã xác nhận ⇒ nút này là LƯU — xe đã chốt mở khoá ghi đè cùng Số xe, xe đã chốt bị xoá gỡ khỏi Kế hoạch xuất
+    // 23/10: đang SỬA kế hoạch đã xác nhận ⇒ nút này là LƯU — xe đã chốt mở khóa ghi đè cùng Số xe, xe đã chốt bị xóa gỡ khỏi Kế hoạch xuất
     const saving = !!plan.edit
     const savedOpen = open.filter(t => t.confirmed_at && t.ods.length).length
     const rows: CheckRow[] = ([
       ...(saving ? [
-        { k: 'saved', tone: 'info' as const, label: 'Xe đã chốt đang mở khoá — ghi lại cùng Số xe (không đổi gì thì chỉ khoá lại)', value: nf(savedOpen) },
+        { k: 'saved', tone: 'info' as const, label: 'Xe đã chốt đang mở khóa — ghi lại cùng Số xe (không đổi gì thì chỉ khóa lại)', value: nf(savedOpen) },
         { k: 'ob', tone: 'info' as const, label: 'Chuyến bên Xuất kho đã quét / nhặt lẻ: chỉ Lưu được khi kho đã Tạm dừng chuyến và kế hoạch mới không ít hơn phần kho đã làm', value: '' },
       ] : []),
       { k: 'now', tone: 'ok', label: saving ? 'Xe mới vào Kế hoạch xuất' : 'Xe vào Kế hoạch xuất ngay', value: nf(n - tenderCount - (saving ? savedOpen : 0)) },
@@ -410,7 +410,7 @@ export default function Dispatch() {
         void afterSaved(plan.id)
         toast({
           title: `Đã lưu kế hoạch ngày ${formatDate(plan.plan_date)}`,
-          description: [`${nf(r.trips - (r.unchanged ?? 0))} xe ghi vào Kế hoạch xuất`, r.unchanged ? `${nf(r.unchanged)} xe mở khoá không đổi — khoá lại` : '', r.removed ? `${nf(r.removed)} xe đã xoá — chuyến bên Xuất ngừng, khung giờ nhả` : '', r.tendered ? `${nf(r.tendered)} xe mới chờ ĐVVT phản hồi` : '', r.replan_error ? `chuyến chưa dội xuống: ${r.replan_error}` : ''].filter(Boolean).join(' · '),
+          description: [`${nf(r.trips - (r.unchanged ?? 0))} xe ghi vào Kế hoạch xuất`, r.unchanged ? `${nf(r.unchanged)} xe mở khóa không đổi — khóa lại` : '', r.removed ? `${nf(r.removed)} xe đã xóa — chuyến bên Xuất ngừng, khung giờ nhả` : '', r.tendered ? `${nf(r.tendered)} xe mới chờ ĐVVT phản hồi` : '', r.replan_error ? `chuyến chưa dội xuống: ${r.replan_error}` : ''].filter(Boolean).join(' · '),
           variant: r.replan_error ? 'destructive' : undefined,
         })
         return
@@ -418,7 +418,7 @@ export default function Dispatch() {
       toast({
         // ⚠️ KHÔNG khẳng định "chuyến đã sinh" khi chưa đo được. Đường dội xuống có thể TỪ CHỐI TRỌN GÓI
         // mà không ném lỗi (derive_failed) — trước 24/09 câu này vẫn in "đã sinh" trong khi thực tế 0/50.
-        // 20/10: bị từ chối trước khi ghi ⇒ BE gỡ lại (rolled_back), xe vẫn NHÁP — sửa ngay trên bàn (dòng DISPATCH khoá ở tab Kế hoạch xuất)
+        // 20/10: bị từ chối trước khi ghi ⇒ BE gỡ lại (rolled_back), xe vẫn NHÁP — sửa ngay trên bàn (dòng DISPATCH khóa ở tab Kế hoạch xuất)
         title: r.derive_failed
           ? (r.rolled_back ? 'Chưa xác nhận được — xe vẫn ở dạng nháp' : `Đã ghi ${r.lines} dòng Kế hoạch xuất — nhưng CHƯA sinh được chuyến nào`)
           : r.tendered ? `Đã ghi ${r.trips} xe vào Kế hoạch xuất · ${r.tendered} xe chờ ĐVVT phản hồi` : `Đã ghi ${r.lines} dòng Kế hoạch xuất cho ${r.trips} xe`,
@@ -429,7 +429,7 @@ export default function Dispatch() {
       })
     }).catch(e => err(e, saving ? 'Chưa lưu được' : 'Không xác nhận được'))
   }
-  // Tab Kế hoạch (16/10 tối): MỘT DÒNG = MỘT NGÀY (cả Bán hàng lẫn Trung chuyển) — Mở / Sửa / Xoá áp cho mọi kế hoạch sống của ngày.
+  // Tab Kế hoạch (16/10 tối): MỘT DÒNG = MỘT NGÀY (cả Bán hàng lẫn Trung chuyển) — Mở / Sửa / Xóa áp cho mọi kế hoạch sống của ngày.
   // Mở: giữ mảng đang xem nếu ngày đó có, không thì sang mảng kia; bàn chuyển mảng bằng công tắc Bán hàng | Trung chuyển như thường.
   const [discardingId, setDiscardingId] = useState<string | null>(null)
   const livePlans = (d: DispatchPlanDay) => d.plans.filter(p => p.status !== 'DISCARDED')
@@ -447,7 +447,7 @@ export default function Dispatch() {
     const targets = livePlans(d)
     if (!targets.length) return
     openDay(d)
-    setEditDay(d.plan_date)   // sau openDay (openDay xoá editDay)
+    setEditDay(d.plan_date)   // sau openDay (openDay xóa editDay)
     setDiscardingId(targets[0].id)
     setEntering(true)
     Promise.all(targets.map(p => (p.status !== 'DRAFT' ? editApi.mutateAsync({ plan_id: p.id, action: 'begin' }) : Promise.resolve(null))
@@ -456,29 +456,29 @@ export default function Dispatch() {
       const late = rs.reduce((a, x) => a + (x.r.refreshed.late_skipped ?? 0), 0)   // 20/10: SO tạo sau ngày đi ở lại Chờ điều — nói rõ
       toast({
         title: reviewed ? `${nf(reviewed)} đơn chờ vào khung chờ${added ? ` (${nf(added)} mới từ ZSD02)` : ''}` : added ? `${nf(added)} OD mới từ ZSD02` : 'Không có đơn chờ',
-        description: `${rs.map(x => `${SEGMENT_VI[x.p.segment ?? 'SALES']}: ${nf(x.r.refreshed.reviewed ?? 0)}`).join(' · ')}.${late ? ` ${nf(late)} đơn có SO tạo SAU ngày đi ở lại Chờ điều (chữ đỏ) — tick tay ở Xem đơn nếu đó là đơn bù.` : ''} Kéo đơn chờ lên xe mới; xe đã chốt tô tím — bấm ổ khoá để mở khoá xe cần sửa. Mọi thay đổi CHƯA đụng Kế hoạch xuất / bên Xuất cho tới khi bấm Lưu; Khôi phục = về bản đã lưu.`,
+        description: `${rs.map(x => `${SEGMENT_VI[x.p.segment ?? 'SALES']}: ${nf(x.r.refreshed.reviewed ?? 0)}`).join(' · ')}.${late ? ` ${nf(late)} đơn có SO tạo SAU ngày đi ở lại Chờ điều (chữ đỏ) — tick tay ở Xem đơn nếu đó là đơn bù.` : ''} Kéo đơn chờ lên xe mới; xe đã chốt tô tím — bấm ổ khóa để mở khóa xe cần sửa. Mọi thay đổi CHƯA đụng Kế hoạch xuất / bên Xuất cho tới khi bấm Lưu; Khôi phục = về bản đã lưu.`,
       })
     }).catch(e => err(e, 'Không nạp được đơn chờ')).finally(() => { setDiscardingId(null); setEntering(false) })
   }
   // ĐỔI NGÀY TỪNG ĐƠN (19/10, ca "đơn rớt không bốc" — user: "đổi ngày dễ như bên Kế hoạch xuất"): ba bước sẵn có nối liền —
-  // mở khoá xe → hoãn đơn tới ngày chọn (rời xe, dấu hoãn + lý do) → chốt lại xe với phần còn lại (cùng Số xe, khung giờ giữ). Chốt lại đi qua
+  // mở khóa xe → hoãn đơn tới ngày chọn (rời xe, dấu hoãn + lý do) → chốt lại xe với phần còn lại (cùng Số xe, khung giờ giữ). Chốt lại đi qua
   // cùng cửa Lưu (23/10): chuyến bên Xuất đã quét / đang xuất thì bị chặn kèm việc kho phải làm. Hỏng giữa chừng: xe đang ở nháp, Khôi phục được.
   const moveOdsDate = async (t: DispatchTrip, odNumbers: string[], date: string, reason?: string) => {
     if (!plan) return
-    // 24/10 (user duyệt): đơn máy chia sang xe khác đang khoá ⇒ chặn TRƯỚC khi mở khoá (BE cũng chặn 409 OD_SPLIT_ACROSS_TRIPS)
+    // 24/10 (user duyệt): đơn máy chia sang xe khác đang khóa ⇒ chặn TRƯỚC khi mở khóa (BE cũng chặn 409 OD_SPLIT_ACROSS_TRIPS)
     for (const od of odNumbers) {
       const others = plan.trips.filter(x => x.id !== t.id && x.ods.some(o => o.od_number === od))
       const lockedOthers = others.filter(x => tripStatus(x) === 'CONFIRMED')
-      if (lockedOthers.length) throw new Error(`Đơn ${od} đang chia ${others.length + 1} xe (#${t.seq}, ${others.map(x => `#${x.seq}`).join(', ')}) — mở khoá cả các xe đó trên bàn rồi đổi ngày đơn này.`)
+      if (lockedOthers.length) throw new Error(`Đơn ${od} đang chia ${others.length + 1} xe (#${t.seq}, ${others.map(x => `#${x.seq}`).join(', ')}) — mở khóa cả các xe đó trên bàn rồi đổi ngày đơn này.`)
     }
     setEditDay(plan.plan_date)
     const r = await reopen.mutateAsync({ plan_id: plan.id, trip_ids: [t.id] })
-    if (!r.reopened.trips) throw new Error(r.reopened.blocked[0]?.reason ?? 'Không mở khoá được xe')
+    if (!r.reopened.trips) throw new Error(r.reopened.blocked[0]?.reason ?? 'Không mở khóa được xe')
     const ids = (r.trips.find(x => x.id === t.id)?.ods ?? []).filter(o => odNumbers.includes(o.od_number)).map(o => o.id)
-    if (!ids.length) throw new Error('Không thấy các đơn này trên xe sau khi mở khoá — tải lại trang')
+    if (!ids.length) throw new Error('Không thấy các đơn này trên xe sau khi mở khóa — tải lại trang')
     let h: Awaited<ReturnType<typeof holdOds.mutateAsync>>
     try { h = await holdOds.mutateAsync({ plan_id: plan.id, ids, until: date, reason }) }
-    catch (e) { throw new Error(`Xe #${t.seq} đã mở khoá nhưng chưa hoãn được đơn: ${apiMsg(e)} — sửa trên bàn rồi Lưu, hoặc Khôi phục.`) }
+    catch (e) { throw new Error(`Xe #${t.seq} đã mở khóa nhưng chưa hoãn được đơn: ${apiMsg(e)} — sửa trên bàn rồi Lưu, hoặc Khôi phục.`) }
     const still = h.trips.find(x => x.id === t.id)
     if (still && still.ods.length) {
       try { await settle.mutateAsync(t.id) }
@@ -491,25 +491,25 @@ export default function Dispatch() {
   const reopenTrip = async (t: DispatchTrip) => {
     if (!plan) return
     if (await ask({
-      title: `Mở khoá xe #${t.seq} (${t.group_code}) để sửa?`, confirmLabel: 'Mở khoá',
+      title: `Mở khóa xe #${t.seq} (${t.group_code}) để sửa?`, confirmLabel: 'Mở khóa',
       body: 'Xe về nháp trên bàn để sửa. Kế hoạch xuất, chuyến bên Xuất kho và khung giờ GIỮ NGUYÊN cho tới khi bạn bấm Lưu; Khôi phục = bỏ mọi thay đổi, về bản đã lưu.\nLưu xe mà bên Xuất đã quét / đang xuất: kho phải Tạm dừng chuyến trước, và kế hoạch mới không được ít hơn phần kho đã làm.',
     }) === null) return
     setEditDay(plan.plan_date)
     try {
       const r = await reopen.mutateAsync({ plan_id: plan.id, trip_ids: [t.id] })
       toast({
-        title: r.reopened.trips ? `Đã mở khoá xe #${t.seq} — sửa rồi bấm Lưu` : `Không mở khoá được xe #${t.seq}`,
+        title: r.reopened.trips ? `Đã mở khóa xe #${t.seq} — sửa rồi bấm Lưu` : `Không mở khóa được xe #${t.seq}`,
         description: r.reopened.blocked[0]?.reason ?? 'Xe hết tô tím, về nháp. Kế hoạch xuất / bên Xuất chưa đổi gì.',
         variant: r.reopened.trips ? undefined : 'destructive',
       })
-    } catch (e) { err(e, 'Không mở khoá được xe') }
+    } catch (e) { err(e, 'Không mở khóa được xe') }
   }
   // KHÔI PHỤC (23/10, user: "chưa lưu bấm vào thì trở lại bản đã lưu"): xe + đơn trên xe về đúng bản đã lưu, rời chế độ sửa
   const doRestore = async () => {
     if (!plan) return
     if (await ask({
       title: `Khôi phục kế hoạch ngày ${formatDate(plan.plan_date)} về bản đã lưu?`, danger: true, confirmLabel: 'Khôi phục', cancelLabel: 'Không, tiếp tục sửa',
-      body: 'Bỏ MỌI thay đổi chưa Lưu: xe mở khoá khoá lại như cũ, xe mới tạo bị bỏ, đơn kéo lên xe về khung chờ, xe đã xoá dựng lại. Kế hoạch xuất và bên Xuất không bị đụng (chúng chưa từng đổi).',
+      body: 'Bỏ MỌI thay đổi chưa Lưu: xe mở khóa khóa lại như cũ, xe mới tạo bị bỏ, đơn kéo lên xe về khung chờ, xe đã xóa dựng lại. Kế hoạch xuất và bên Xuất không bị đụng (chúng chưa từng đổi).',
     }) === null) return
     editApi.mutateAsync({ plan_id: plan.id, action: 'restore' }).then(r => {
       void afterSaved(plan.id)
@@ -523,7 +523,7 @@ export default function Dispatch() {
     const d = plan ? groupPlanDays(planListAll).find(x => !x.discarded && x.plan_date === plan.plan_date) : null
     if (d) startEdit(d)
   }
-  // `skipId`: mảng vừa Lưu / Khôi phục (bản chụp của nó server đã xoá) — mảng kia chưa đổi gì thì bỏ bản chụp luôn, không thì ở lại Sửa
+  // `skipId`: mảng vừa Lưu / Khôi phục (bản chụp của nó server đã xóa) — mảng kia chưa đổi gì thì bỏ bản chụp luôn, không thì ở lại Sửa
   const endEditDay = async (skipId?: string) => {
     if (!plan) return
     // hai mảng gửi SONG SONG (bản đầu nối tiếp — mỗi mảng chờ một vòng máy chủ)
@@ -535,15 +535,15 @@ export default function Dispatch() {
   const lockView = editing && (dirty || isOpen)
   const modeTip = !editing ? 'Đang XEM — bấm Sửa để nạp đơn chờ và sửa kế hoạch (mọi thay đổi chỉ áp khi bấm Lưu)'
     : dirty ? 'Có thay đổi chưa Lưu — bấm Lưu hoặc Khôi phục rồi mới về Xem được'
-    : isOpen ? 'Kế hoạch còn xe nháp / chờ ĐVVT — Xác nhận hoặc Xoá rồi mới về Xem được'
+    : isOpen ? 'Kế hoạch còn xe nháp / chờ ĐVVT — Xác nhận hoặc Xóa rồi mới về Xem được'
     : 'Đang SỬA, chưa thay đổi gì — bấm Xem để về chế độ chỉ xem'
-  // XOÁ KẾ HOẠCH (23/10, user: "đơn giản chỉ là 1 nút để giải quyết lỡ tay tạo nhầm kế hoạch — xoá nó đi"): thay Bỏ nháp · Bỏ xe chưa chốt ·
-  // Huỷ kế hoạch. Xoá mềm — kế hoạch còn ở tab Kế hoạch (Đã xoá). Bên Xuất đã bắt đầu / quét / nhặt lẻ ở xe nào thì không xoá gì, nêu từng xe.
+  // XOÁ KẾ HOẠCH (23/10, user: "đơn giản chỉ là 1 nút để giải quyết lỡ tay tạo nhầm kế hoạch — xóa nó đi"): thay Bỏ nháp · Bỏ xe chưa chốt ·
+  // Hủy kế hoạch. Xóa mềm — kế hoạch còn ở tab Kế hoạch (Đã xóa). Bên Xuất đã bắt đầu / quét / nhặt lẻ ở xe nào thì không xóa gì, nêu từng xe.
   type DeleteTarget = Pick<DispatchPlanListItem, 'id' | 'plan_date' | 'segment' | 'summary'>
-  const deleteBody = (n: number) => `${n ? `${nf(n)} xe đã vào Kế hoạch xuất sẽ bị gỡ: chuyến bên Xuất kho NGỪNG (giữ lại để tra cứu, không ghi đè — lập lại sẽ ra Số xe mới), lệnh VC nhả khung giờ. ` : ''}Đơn về Chờ điều. Kế hoạch vẫn xem được ở tab Kế hoạch (Đã xoá).\nXe mà bên Xuất đã bắt đầu / đã quét / đang nhặt lẻ / đã hoàn thành: KHÔNG xoá được — kho phải gỡ trước.`
+  const deleteBody = (n: number) => `${n ? `${nf(n)} xe đã vào Kế hoạch xuất sẽ bị gỡ: chuyến bên Xuất kho NGỪNG (giữ lại để tra cứu, không ghi đè — lập lại sẽ ra Số xe mới), lệnh VC nhả khung giờ. ` : ''}Đơn về Chờ điều. Kế hoạch vẫn xem được ở tab Kế hoạch (Đã xóa).\nXe mà bên Xuất đã bắt đầu / đã quét / đang nhặt lẻ / đã hoàn thành: KHÔNG xóa được — kho phải gỡ trước.`
   const deletePlans = async (targets: DeleteTarget[], label: string) => {
     const n = targets.reduce((a, p) => a + (p.summary?.confirmed ?? 0), 0)
-    if (await ask({ title: `Xoá kế hoạch ${label}?`, danger: true, confirmLabel: 'Xoá kế hoạch', cancelLabel: 'Không, giữ kế hoạch', body: deleteBody(n) }) === null) return
+    if (await ask({ title: `Xóa kế hoạch ${label}?`, danger: true, confirmLabel: 'Xóa kế hoạch', cancelLabel: 'Không, giữ kế hoạch', body: deleteBody(n) }) === null) return
     setDiscardingId(targets[0].id)
     try {
       let trips = 0
@@ -553,12 +553,12 @@ export default function Dispatch() {
         if (r.replan_error) failed.push({ id: p.id, error: r.replan_error })
         if (p.id === planId) setF({ planId: '', editDay: '' })
       }
-      toast({ title: `Đã xoá kế hoạch ${label} — ${nf(trips)} xe` })
+      toast({ title: `Đã xóa kế hoạch ${label} — ${nf(trips)} xe` })
       for (const x of failed) await retryOutbound(x.id, x.error)
-    } catch (e) { err(e, 'Chưa xoá được kế hoạch') } finally { setDiscardingId(null) }
+    } catch (e) { err(e, 'Chưa xóa được kế hoạch') } finally { setDiscardingId(null) }
   }
-  // THỬ LẠI dội xuống chuyến Xuất kho + lệnh VC (24/10, rà chuỗi điều vận): Xoá kế hoạch / đổi ngày xong mà bước dội xuống lỗi thì trước đây
-  // màn báo "đã xoá" và im — chuyến Xuất kho còn sống, lệnh VC còn giữ khung giờ, không ai thử lại. Nay hỏi tới khi xong hoặc người bấm Để sau.
+  // THỬ LẠI dội xuống chuyến Xuất kho + lệnh VC (24/10, rà chuỗi điều vận): Xóa kế hoạch / đổi ngày xong mà bước dội xuống lỗi thì trước đây
+  // màn báo "đã xóa" và im — chuyến Xuất kho còn sống, lệnh VC còn giữ khung giờ, không ai thử lại. Nay hỏi tới khi xong hoặc người bấm Để sau.
   const retryOutbound = async (id: string, error: string) => {
     let msg: string | null = error
     while (msg) {
@@ -573,7 +573,7 @@ export default function Dispatch() {
     if (targets.length) void deletePlans(targets, `ngày ${formatDate(d.plan_date)} (${targets.map(p => SEGMENT_VI[p.segment ?? 'SALES']).join(' · ')})`)
   }
   const confirmedN = plan ? plan.trips.filter(t => tripStatus(t) === 'CONFIRMED').length : 0
-  // xe đã từng vào Kế hoạch xuất (kể cả đang mở khoá sửa) — xoá chúng cần quyền xác nhận
+  // xe đã từng vào Kế hoạch xuất (kể cả đang mở khóa sửa) — xóa chúng cần quyền xác nhận
   const savedN = plan ? plan.trips.filter(t => tripStatus(t) !== 'DISCARDED' && (tripStatus(t) === 'CONFIRMED' || !!t.confirmed_at)).length : 0
   const doSettle = async (t: DispatchTrip) => {
     const tender = needsTender(t)
@@ -616,23 +616,23 @@ export default function Dispatch() {
   // MỘT nút chính mỗi cụm (skill table-format 17c): đang có nháp thì việc kế tiếp là XÁC NHẬN; chưa có kế hoạch đang mở thì
   // "Xem đơn" là nút chính. Không tô màu riêng (bản 24/09 để nút xanh lá cạnh nút xanh dương — màn duy nhất của app có hai nút
   // chính hai màu). Kế hoạch vừa "Mở lại" một phần (xe khác vẫn trong Kế hoạch xuất) vẫn Xác nhận được các xe nháp.
-  // 16/10: có xe NHÁP là xác nhận được — kể cả kế hoạch đã xác nhận đang ở chế độ Sửa (xe mới / xe vừa mở khoá); xe đã chốt giữ nguyên
-  // 23/10: đang SỬA (có bản đã lưu) ⇒ nút chính là LƯU, luôn hiện (xoá xe đã chốt cũng là thay đổi cần Lưu) + KHÔI PHỤC
+  // 16/10: có xe NHÁP là xác nhận được — kể cả kế hoạch đã xác nhận đang ở chế độ Sửa (xe mới / xe vừa mở khóa); xe đã chốt giữ nguyên
+  // 23/10: đang SỬA (có bản đã lưu) ⇒ nút chính là LƯU, luôn hiện (xóa xe đã chốt cũng là thay đổi cần Lưu) + KHÔI PHỤC
   const saving = !!plan?.edit && plan.status !== 'DISCARDED'
   const confirmIsNext = canConfirm && !!plan && plan.status !== 'DISCARDED' && (saving || isDraft || plan.trips.some(t => tripStatus(t) === 'DRAFT' && t.ods.length > 0))
   const actionItems: ActionItem[] = []
   // chưa xe nào ⇒ nút Xác nhận kế hoạch KHOÁ kèm lý do
   if (confirmIsNext) actionItems.push(saving
-    ? { key: 'confirm', icon: CheckCircle2, label: 'Lưu', tip: 'Lưu thay đổi: xe đã chốt mở khoá ghi lại cùng Số xe, xe mới vào Kế hoạch xuất, xe đã chốt bị xoá gỡ khỏi Kế hoạch xuất. Bên Xuất đã quét / đang xuất thì kho phải Tạm dừng chuyến và kế hoạch mới không được ít hơn phần kho đã làm', primary: true, variant: 'default', onClick: doConfirm, disabled: confirm.isPending, busy: confirm.isPending }
+    ? { key: 'confirm', icon: CheckCircle2, label: 'Lưu', tip: 'Lưu thay đổi: xe đã chốt mở khóa ghi lại cùng Số xe, xe mới vào Kế hoạch xuất, xe đã chốt bị xóa gỡ khỏi Kế hoạch xuất. Bên Xuất đã quét / đang xuất thì kho phải Tạm dừng chuyến và kế hoạch mới không được ít hơn phần kho đã làm', primary: true, variant: 'default', onClick: doConfirm, disabled: confirm.isPending, busy: confirm.isPending }
     : { key: 'confirm', icon: CheckCircle2, label: 'Xác nhận', tip: noTripYet ? 'Chưa có xe nào — tab Xem đơn: tick đơn rồi bấm "Tạo kế hoạch"; soát xe ở Bàn ghép xe rồi mới xác nhận' : tenderCount ? `Ghi các xe vào Kế hoạch xuất; ${tenderCount} xe của ĐVVT "cần phản hồi" sẽ chờ ĐVVT nhận` : 'Ghi các chuyến vào Kế hoạch xuất — chuyến + lệnh VC tự sinh', primary: true, variant: 'default', onClick: doConfirm, disabled: confirm.isPending || noTripYet, busy: confirm.isPending })
   // Nút "Xem đơn" ở hàng này BỎ 16/10 (user: "có 2 mục Xem đơn — bỏ ở dưới cho gọn"): nó tạo nháp MỚI cho ngày đã có kế hoạch xác nhận; nay
   // thêm đơn vào ngày đó = "Sửa" ở tab Kế hoạch (nạp đơn chờ vào chính kế hoạch ấy). Chưa có kế hoạch nào ⇒ nút giữa màn là lối duy nhất.
-  // Nút "Mở lại" cả kế hoạch BỎ 23/10 — mở khoá từng xe bằng ổ khoá trên xe (thay đổi chỉ áp khi Lưu)
-  if (canPlan && saving) actionItems.push({ key: 'restore', icon: RotateCcw, label: 'Khôi phục', tip: 'Bỏ mọi thay đổi chưa Lưu, về bản đã lưu (xe mở khoá khoá lại, xe mới bị bỏ, đơn về chỗ cũ). Kế hoạch xuất / bên Xuất không đổi', onClick: () => void doRestore(), disabled: editApi.isPending, busy: editApi.isPending })
+  // Nút "Mở lại" cả kế hoạch BỎ 23/10 — mở khóa từng xe bằng ổ khóa trên xe (thay đổi chỉ áp khi Lưu)
+  if (canPlan && saving) actionItems.push({ key: 'restore', icon: RotateCcw, label: 'Khôi phục', tip: 'Bỏ mọi thay đổi chưa Lưu, về bản đã lưu (xe mở khóa khóa lại, xe mới bị bỏ, đơn về chỗ cũ). Kế hoạch xuất / bên Xuất không đổi', onClick: () => void doRestore(), disabled: editApi.isPending, busy: editApi.isPending })
   if (canExport && plan) actionItems.push({ key: 'export', icon: Download, label: 'Xuất Excel', tip: 'Xuất kế hoạch theo cột file KH điều vận', onClick: doExport, mobileHidden: true })
-  // 14/10 (user: "thu gọn action lên trên, icon với tooltip, ưu tiên không gian"): chỉ nút chính có chữ; Xoá = icon đỏ + tooltip
-  // XOÁ KẾ HOẠCH (23/10) — một nút thay Bỏ nháp / Bỏ xe chưa chốt / Huỷ kế hoạch; xe đã vào Kế hoạch xuất cần quyền xác nhận
-  if (plan && plan.status !== 'DISCARDED' && canPlan && (!savedN || canConfirm)) actionItems.push({ key: 'delete', icon: Trash2, label: 'Xoá kế hoạch', tip: 'Xoá kế hoạch làm nhầm — đơn về Chờ điều; xe đã vào Kế hoạch xuất: chuyến bên Xuất ngừng (giữ lại), khung giờ nhả. Bên Xuất đã bắt đầu / quét / nhặt lẻ thì không xoá được', danger: true, variant: 'outline', className: 'text-red-600 border-red-200 hover:bg-red-50', onClick: () => void deletePlans([plan], `${SEGMENT_VI[plan.segment ?? 'SALES']} ngày ${formatDate(plan.plan_date)}`), disabled: discard.isPending })
+  // 14/10 (user: "thu gọn action lên trên, icon với tooltip, ưu tiên không gian"): chỉ nút chính có chữ; Xóa = icon đỏ + tooltip
+  // XOÁ KẾ HOẠCH (23/10) — một nút thay Bỏ nháp / Bỏ xe chưa chốt / Hủy kế hoạch; xe đã vào Kế hoạch xuất cần quyền xác nhận
+  if (plan && plan.status !== 'DISCARDED' && canPlan && (!savedN || canConfirm)) actionItems.push({ key: 'delete', icon: Trash2, label: 'Xóa kế hoạch', tip: 'Xóa kế hoạch làm nhầm — đơn về Chờ điều; xe đã vào Kế hoạch xuất: chuyến bên Xuất ngừng (giữ lại), khung giờ nhả. Bên Xuất đã bắt đầu / quét / nhặt lẻ thì không xóa được', danger: true, variant: 'outline', className: 'text-red-600 border-red-200 hover:bg-red-50', onClick: () => void deletePlans([plan], `${SEGMENT_VI[plan.segment ?? 'SALES']} ngày ${formatDate(plan.plan_date)}`), disabled: discard.isPending })
 
   const all = plan?.trips ?? []
   const todoN = useMemo(() => all.filter(t => needsWork(t, ictx)).length, [all, ictx])
@@ -710,7 +710,7 @@ export default function Dispatch() {
               {plan && s && planTab && (
                 <span className="inline-flex items-center gap-1 shrink-0">
                   <StatusBadge tone={s.tone}>{s.label}</StatusBadge>
-                  {/* công tắc XEM | SỬA (23/10) — chỉ cho kế hoạch đã có bản lưu (nháp nguyên thì luôn sửa); có thay đổi chưa Lưu ⇒ khoá ở Sửa */}
+                  {/* công tắc XEM | SỬA (23/10) — chỉ cho kế hoạch đã có bản lưu (nháp nguyên thì luôn sửa); có thay đổi chưa Lưu ⇒ khóa ở Sửa */}
                   {canPlan && plan.status !== 'DISCARDED' && (plan.status === 'CONFIRMED' || !!plan.edit) && (
                     <span className="inline-flex shrink-0 rounded-md border border-slate-200 p-0.5" role="group" aria-label="Chế độ bàn" title={modeTip} data-edit-dirty={dirty ? '1' : '0'}>
                       {([
@@ -736,7 +736,7 @@ export default function Dispatch() {
                   {/* người khác đang mở kế hoạch này: sửa (hổ phách) / xem (xám) — mọi cửa ghi vẫn thuê kế hoạch, người sau được 409 */}
                   {others.length > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 h-9 sm:h-7 text-[11px] text-amber-900 whitespace-nowrap max-w-[260px] truncate" data-presence={others.length}
-                      title={`Đang mở kế hoạch này: ${others.map(o => `${o.name} (${o.mode === 'edit' ? 'đang sửa' : 'xem'})`).join(', ')}. Hai người cùng ghi thì người sau được báo "đang được người khác cập nhật"; Tối ưu lại sắp mọi xe chưa khoá — khoá xe đã ưng trước.`}>
+                      title={`Đang mở kế hoạch này: ${others.map(o => `${o.name} (${o.mode === 'edit' ? 'đang sửa' : 'xem'})`).join(', ')}. Hai người cùng ghi thì người sau được báo "đang được người khác cập nhật"; Tối ưu lại sắp mọi xe chưa khóa — khóa xe đã ưng trước.`}>
                       <Users className="h-3.5 w-3.5 shrink-0" />
                       {others.filter(o => o.mode === 'edit').length ? <b>{others.filter(o => o.mode === 'edit').map(o => o.name).join(', ')} đang sửa</b> : null}
                       {others.some(o => o.mode === 'view') && <span className="text-slate-500">{others.filter(o => o.mode === 'edit').length ? ' · ' : ''}{others.filter(o => o.mode === 'view').map(o => o.name).join(', ')} xem</span>}
@@ -830,10 +830,10 @@ export default function Dispatch() {
               <p className="text-xs max-w-md">Pool = OD ZSD02 của kho (theo Plant SAP) có ngày giao đó và chưa nằm trong Kế hoạch xuất.</p>
             </div>
           ) : tab === 'history' ? (
-            // tab LỊCH SỬ (20/10): sổ vết điều vận của kho — kế hoạch + mọi Số xe (kể cả xe đã bỏ / xoá), lọc + tìm, phân trang server
+            // tab LỊCH SỬ (20/10): sổ vết điều vận của kho — kế hoạch + mọi Số xe (kể cả xe đã bỏ / xóa), lọc + tìm, phân trang server
             <DispatchHistoryTab warehouseId={f.warehouseId} />
           ) : tab === 'plans' ? (
-            // tab KẾ HOẠCH (16/10): một dòng một NGÀY (cả hai mảng) — bấm dòng mở (giữ mảng đang xem rồi sang bàn); Sửa / Bỏ nháp / Huỷ cho cả ngày
+            // tab KẾ HOẠCH (16/10): một dòng một NGÀY (cả hai mảng) — bấm dòng mở (giữ mảng đang xem rồi sang bàn); Sửa / Bỏ nháp / Hủy cho cả ngày
             <DispatchPlansTable plans={allPlans} loading={allPlansQ.isLoading} error={allPlansQ.isError ? apiMsg(allPlansQ.error) : null} currentPlanId={planId}
               canPlan={canPlan} canConfirm={canConfirm} busyId={discardingId} onOpen={openDay}
               onEdit={startEdit} onDelete={deleteDay}
@@ -899,8 +899,8 @@ export default function Dispatch() {
               onCarrier={v => patchTrip.mutateAsync({ id: openTrip.id, transport_company_id: v || null }).catch(e => err(e, 'Không đổi được ĐVVT'))}
               onMove={(od, to) => moveOd.mutateAsync({ trip_id: openTrip.id, od_number: od, to_trip_id: to || undefined }).then(p => { if (!p.trips.some(t => t.id === openTrip.id)) setOpenTripId(null) }).catch(e => err(e, 'Không chuyển được OD'))}
               onSettle={() => doSettle(openTrip)} onRespond={a => doRespond(openTrip, a)}
-              // THAO TÁC XE (16/10): khoá hỏi trước như bàn ghép xe (`lockAsk`); vượt số khách = công tắc mới của xe
-              onLock={async on => { if (on && await ask(lockAsk(openTrip)) === null) return; patchTrip.mutateAsync({ id: openTrip.id, locked: on }).catch(e => err(e, 'Không đổi được khoá')) }}
+              // THAO TÁC XE (16/10): khóa hỏi trước như bàn ghép xe (`lockAsk`); vượt số khách = công tắc mới của xe
+              onLock={async on => { if (on && await ask(lockAsk(openTrip)) === null) return; patchTrip.mutateAsync({ id: openTrip.id, locked: on }).catch(e => err(e, 'Không đổi được khóa')) }}
               onMix={on => patchTrip.mutateAsync({ id: openTrip.id, allow_mix_categories: on }).catch(e => err(e, 'Không đổi được "Ghép Loại kho khác"'))}
               onExtraDrops={on => patchTrip.mutateAsync({ id: openTrip.id, allow_extra_drops: on }).catch(e => err(e, 'Không đổi được "Cho vượt số khách"'))}
               onRemove={() => delTrip.mutateAsync(openTrip.id).then(() => setOpenTripId(null)).catch(e => err(e, 'Không bỏ được xe'))}
@@ -919,7 +919,7 @@ function KV({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 // PANEL XE (16/10, user: "cải tiến UI detail — chưa phân định được các khu vực thông tin; thêm bản đồ kẻ vạch từ kho tới điểm giao; click vào
-// vận tải thì hiện giá; chưa có action cho xe — khoá xe, cho thêm điểm (vượt số khách), ghép Loại kho…"): nền xám + mỗi khu một KHỐI có băng
+// vận tải thì hiện giá; chưa có action cho xe — khóa xe, cho thêm điểm (vượt số khách), ghép Loại kho…"): nền xám + mỗi khu một KHỐI có băng
 // tiêu đề (khuôn SettingsGroup của app) — Bản đồ tuyến · Xe · ĐVVT · Cước · Thao tác xe (công tắc khuôn AppSheet: tên đậm, diễn giải xám,
 // công tắc bên phải) · Cảnh báo · Đơn trên xe. ĐVVT là ô chọn xếp theo CƯỚC cho đúng xe (cùng danh sách của bàn ghép xe).
 function TripPane({ trip: t, plan, editable, editableVehicle, canConfirm, needsTender, condBy, models, vehModels, flags, onModel, onModels, onCarrier, onMove, onSettle, onRespond, onLock, onMix, onExtraDrops, onRemove, onReopen, onMoveDate, onMoveOdDate, busy }: {
@@ -969,7 +969,7 @@ function TripPane({ trip: t, plan, editable, editableVehicle, canConfirm, needsT
               <span className="rounded bg-sky-700 px-1.5 font-mono text-xs font-bold text-white">#{t.seq}</span>
               <span className="font-mono break-all">{t.group_code}</span>
               <StatusBadge tone={sv.tone} className="font-sans">{sv.label}</StatusBadge>
-              {t.locked && <span className="inline-flex items-center gap-0.5 rounded bg-violet-600 px-1 text-[10px] font-bold text-white"><Lock className="h-2.5 w-2.5" />Khoá</span>}
+              {t.locked && <span className="inline-flex items-center gap-0.5 rounded bg-violet-600 px-1 text-[10px] font-bold text-white"><Lock className="h-2.5 w-2.5" />Khóa</span>}
               {t.allow_extra_drops && <ExtraDropsBadge />}
             </SheetTitle>
             <p className="text-xs text-slate-500 mt-0.5">{d.vehicle_model?.name ?? 'Chưa chọn dòng xe'} · {odNos.length} OD · {t.stops} điểm giao · {nf(t.pallets, 1)} pallet · {nf(t.tons, 2)} tấn · giao {formatDate(plan.plan_date)}</p>
@@ -990,9 +990,9 @@ function TripPane({ trip: t, plan, editable, editableVehicle, canConfirm, needsT
                 <Button size="sm" variant="outline" className="h-8 border-red-200 text-red-700 hover:bg-red-50" disabled={busy} onClick={() => onRespond(false)}><ThumbsDown className="h-3.5 w-3.5 mr-1" /> ĐVVT từ chối</Button>
               </>}
               {canSettle && <Button size="sm" className="h-8 bg-blue-600 hover:bg-blue-700" disabled={busy} onClick={onSettle}><Send className="h-3.5 w-3.5 mr-1" /> {needsTender ? 'Chào xe này' : 'Chốt xe này'}</Button>}
-              {/* 16/10: mở lại RIÊNG xe này (thêm bớt OD, khoá, chở lẫn, vượt số khách, dời ngày) — xe khác của kế hoạch giữ nguyên */}
-              {/* 19/10: một ổ khoá tím cho cả hai nghĩa (khoá tay / đã chốt) — nút mở lại dùng icon Unlock, màu tím cùng họ */}
-              {st === 'CONFIRMED' && onReopen && <Button size="sm" variant="outline" className="h-8 border-violet-300 text-violet-800 hover:bg-violet-100" disabled={busy} onClick={onReopen} title="Xe về nháp để sửa — Kế hoạch xuất / bên Xuất giữ nguyên tới khi bấm Lưu"><Unlock className="h-3.5 w-3.5 mr-1" /> Mở khoá sửa xe này</Button>}
+              {/* 16/10: mở lại RIÊNG xe này (thêm bớt OD, khóa, chở lẫn, vượt số khách, dời ngày) — xe khác của kế hoạch giữ nguyên */}
+              {/* 19/10: một ổ khóa tím cho cả hai nghĩa (khóa tay / đã chốt) — nút mở lại dùng icon Unlock, màu tím cùng họ */}
+              {st === 'CONFIRMED' && onReopen && <Button size="sm" variant="outline" className="h-8 border-violet-300 text-violet-800 hover:bg-violet-100" disabled={busy} onClick={onReopen} title="Xe về nháp để sửa — Kế hoạch xuất / bên Xuất giữ nguyên tới khi bấm Lưu"><Unlock className="h-3.5 w-3.5 mr-1" /> Mở khóa sửa xe này</Button>}
               {/* 18/10 → 19/10 (user chốt "một nút workflow nhỏ, bấm mở popup bảng"): tình trạng xe đã chốt — ai làm, lúc nào, chứng từ, Mở sổ, "Đã giao" */}
               {st === 'CONFIRMED' && <TripFlow code={t.group_code} label className="h-8" />}
             </div>
@@ -1046,9 +1046,9 @@ function TripPane({ trip: t, plan, editable, editableVehicle, canConfirm, needsT
 
         {/* THAO TÁC XE — công tắc khuôn AppSheet (user 16/10: "switch tiêu chuẩn của appsheet"); xe đã chốt / kế hoạch đóng thì chỉ xem */}
         <SettingsGroup title="Thao tác xe">
-          <SettingRow label="Khoá xe" htmlFor={`sw-lock-${t.id}`}
-            desc={(t.locked ? 'Đang khoá — "Tối ưu lại" giữ nguyên xe này (đơn, dòng xe, ĐVVT); kéo thả / đổi tay vẫn làm được.' : 'Khoá để lần "Tối ưu lại" sau máy giữ nguyên xe này. Hỏi lại trước khi khoá.') + offWhy}
-            control={<Switch id={`sw-lock-${t.id}`} checked={t.locked === true} disabled={!editable || busy} onCheckedChange={onLock} aria-label="Khoá xe" />} />
+          <SettingRow label="Khóa xe" htmlFor={`sw-lock-${t.id}`}
+            desc={(t.locked ? 'Đang khóa — "Tối ưu lại" giữ nguyên xe này (đơn, dòng xe, ĐVVT); kéo thả / đổi tay vẫn làm được.' : 'Khóa để lần "Tối ưu lại" sau máy giữ nguyên xe này. Hỏi lại trước khi khóa.') + offWhy}
+            control={<Switch id={`sw-lock-${t.id}`} checked={t.locked === true} disabled={!editable || busy} onCheckedChange={onLock} aria-label="Khóa xe" />} />
           <SettingRow label="Ghép Loại kho khác" htmlFor={`sw-mix-${t.id}`}
             desc={(t.allow_mix_categories == null ? `Theo kế hoạch: ${planMix ? 'cho ghép' : 'không ghép'} — ` : '') + (mixOn ? 'Cho thả OD khác Loại kho chính vào xe này.' : 'Chặn thả OD khác Loại kho chính vào xe này.') + offWhy}
             control={<Switch id={`sw-mix-${t.id}`} checked={mixOn} disabled={!editable || busy} onCheckedChange={onMix} aria-label="Ghép Loại kho khác" />} />

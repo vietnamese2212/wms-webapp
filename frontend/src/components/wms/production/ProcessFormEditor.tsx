@@ -65,7 +65,7 @@ function FieldRow({ f, onChange, onMove, onRemove, first, last, disabled }: {
         {(f.wide || f.prefill || f.required) && <span className="hidden sm:inline mr-1 text-[10px] rounded bg-slate-100 px-1 text-slate-500 whitespace-nowrap">{[f.required && 'bắt buộc', f.wide && 'rộng', f.prefill && 'điền sẵn'].filter(Boolean).join(' · ')}</span>}
         <DropdownMenu>
           <DropdownMenuTrigger asChild disabled={disabled}>
-            <button type="button" className={iconBtn} title="Tuỳ chọn khác"><MoreHorizontal className="h-3.5 w-3.5" /></button>
+            <button type="button" className={iconBtn} title="Tùy chọn khác"><MoreHorizontal className="h-3.5 w-3.5" /></button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="text-xs">
             <DropdownMenuItem onClick={() => onChange({ required: f.required ? undefined : true })}>
@@ -182,7 +182,7 @@ export function ProcessFormEditor({ blocks, onChange, lockedKeys, disabled }: {
             <Input value={b.title} disabled={disabled} maxLength={80} placeholder={b.type === 'grid' ? 'Tên bảng' : 'Tên nhóm ô'} aria-label="Tên khối"
               onChange={e => setBlock(bi, { ...b, title: e.target.value })}
               className={`h-8 text-xs font-semibold flex-1 min-w-0 ${!b.title.trim() ? 'border-amber-400' : ''}`} />
-            <Input value={b.hint ?? ''} disabled={disabled} maxLength={160} placeholder="Ghi chú tiêu chuẩn (tuỳ chọn)" aria-label="Ghi chú khối"
+            <Input value={b.hint ?? ''} disabled={disabled} maxLength={160} placeholder="Ghi chú tiêu chuẩn (tùy chọn)" aria-label="Ghi chú khối"
               onChange={e => setBlock(bi, { ...b, hint: e.target.value || undefined })} className="h-8 text-[11px] flex-1 min-w-0 hidden sm:block" />
             <button type="button" className={iconBtn} disabled={disabled || bi === 0} onClick={() => onChange(move(blocks, bi, -1))} title="Đưa khối lên"><ArrowUp className="h-3.5 w-3.5" /></button>
             <button type="button" className={iconBtn} disabled={disabled || bi === blocks.length - 1} onClick={() => onChange(move(blocks, bi, 1))} title="Đưa khối xuống"><ArrowDown className="h-3.5 w-3.5" /></button>

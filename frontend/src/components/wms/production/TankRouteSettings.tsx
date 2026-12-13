@@ -107,7 +107,7 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
     }
   }
   async function onDelete() {
-    if (!cur || (await ask({ title: `Xoá quy trình "${cur.name}"?`, body: 'Chỉ xoá được quy trình chưa gán cho mã nào và chưa có mẻ nào dùng.', confirmLabel: 'Xoá', danger: true })) === null) return
+    if (!cur || (await ask({ title: `Xóa quy trình "${cur.name}"?`, body: 'Chỉ xóa được quy trình chưa gán cho mã nào và chưa có mẻ nào dùng.', confirmLabel: 'Xóa', danger: true })) === null) return
     setErr('')
     try { await del.mutateAsync(cur.id); setSelId(''); load(null) } catch (e) { setErr(apiMsg(e)) }
   }
@@ -164,7 +164,7 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
             {canConfigure && <>
               {selId !== NEW && cur && <Button type="button" variant="outline" size="sm" className="h-9 sm:h-8 text-xs" title="Tạo quy trình mới từ sơ đồ này"
                 onClick={() => { setSelId(NEW); setName(`${cur.name} (bản sao)`); setDirty(true) }}><Copy className="h-3.5 w-3.5 mr-1" />Nhân bản</Button>}
-              {selId !== NEW && <Button type="button" variant="outline" size="sm" className="h-9 sm:h-8 text-xs text-red-600" disabled={del.isPending} onClick={() => void onDelete()}><Trash2 className="h-3.5 w-3.5 mr-1" />Xoá</Button>}
+              {selId !== NEW && <Button type="button" variant="outline" size="sm" className="h-9 sm:h-8 text-xs text-red-600" disabled={del.isPending} onClick={() => void onDelete()}><Trash2 className="h-3.5 w-3.5 mr-1" />Xóa</Button>}
               <Button type="button" size="sm" className="h-9 sm:h-8 text-xs" disabled={!dirty || !name.trim() || save.isPending} onClick={() => void onSave()}><Save className="h-3.5 w-3.5 mr-1" />{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
             </>}
           </div>
@@ -172,7 +172,7 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
           {cur && (cur.materials ?? 0) > 0 && <p className="text-[11px] text-slate-500">Đang gán cho {cur.materials} mã. Mẻ đang chạy giữ sơ đồ lúc mở mẻ; mẻ mở sau khi lưu theo bản mới.</p>}
           <RouteDesigner graph={graph} onChange={edit} types={types} tanks={tanks} bad={bad} readOnly={!canConfigure} />
           <div><Label className="text-xs">Ghi chú</Label>
-            <Input value={note} disabled={!canConfigure} maxLength={500} placeholder="Tuỳ chọn — vd dùng cho xưởng 2" className="h-9 sm:h-8 text-xs mt-0.5" onChange={e => { setNote(e.target.value); setDirty(true) }} /></div>
+            <Input value={note} disabled={!canConfigure} maxLength={500} placeholder="Tùy chọn — vd dùng cho xưởng 2" className="h-9 sm:h-8 text-xs mt-0.5" onChange={e => { setNote(e.target.value); setDirty(true) }} /></div>
         </div>
       ) : (
         <div className="hidden lg:flex items-center justify-center rounded-md border border-dashed border-slate-300 bg-white p-8 text-xs text-slate-400 min-h-[240px]">

@@ -1,6 +1,6 @@
 // Bấm cò lượt BẢO TRÌ DỮ LIỆU (20/10): lưu trữ sổ lớn quá hạn ra Storage + gỡ bản chép SAP quá hạn theo cờ retention_days (Cài đặt WMS ›
 // Hệ thống). Việc nền không ké GET của người xem ⇒ Header (luôn mount) gọi 30 s sau khi app hiện, tối đa 1 lần/giờ mỗi trình duyệt;
-// máy chủ còn giãn 30 phút giữa hai lượt + ổ khoá chống chạy chồng. Chỉ người có quyền chạy (quản trị hệ thống / xác nhận điều vận).
+// máy chủ còn giãn 30 phút giữa hai lượt + ổ khóa chống chạy chồng. Chỉ người có quyền chạy (quản trị hệ thống / xác nhận điều vận).
 import { useEffect, useRef } from 'react'
 import { useRunDataArchive } from '@/api/hooks'
 import { useAuthStore } from '@/stores/authStore'

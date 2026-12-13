@@ -1,7 +1,7 @@
 // TEM VỊ TRÍ (dán lên kệ/ô) — điều kiện để quét vị trí dùng được thật (user chốt 21/08).
 //
-// QR mã hoá NGUYÊN VĂN `location_code`, KHÔNG thêm tiền tố/hậu tố: mã vị trí có dấu cách và dấu
-// tiếng Việt (`D_RM01_NGOÀI ĐƯỜNG`) nên (a) mã vạch 1D không mã hoá nổi — buộc phải QR, (b) thêm
+// QR mã hóa NGUYÊN VĂN `location_code`, KHÔNG thêm tiền tố/hậu tố: mã vị trí có dấu cách và dấu
+// tiếng Việt (`D_RM01_NGOÀI ĐƯỜNG`) nên (a) mã vạch 1D không mã hóa nổi — buộc phải QR, (b) thêm
 // bất kỳ ký tự nào vào chuỗi là cửa tra ở BE không khớp trọn mã nữa.
 //
 // 8 tem / A4 (2 cột × 4 dòng, mỗi tem 105 × 74,25mm): QR 45mm quét được từ trên xe nâng, mã in cỡ

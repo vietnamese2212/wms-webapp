@@ -267,7 +267,7 @@ export default function StocktakeDashboard() {
     'requires_stocktake', { warehouse_id: warehouseId, category: category || undefined }, !!warehouseId)
   const importantLocIds = flagLocs.map(l => l.id)
   // "Chỉ vị trí cần check" bật (mặc định) → tự chọn hết vị trí quan trọng khi MỞ (1 lần/kho).
-  // Bỏ tick sẽ xoá chọn (requiresOnly=false) nên effect không tự điền lại.
+  // Bỏ tick sẽ xóa chọn (requiresOnly=false) nên effect không tự điền lại.
   const initedWh = useRef<string | null>(null)
   useEffect(() => {
     if (requiresOnly && initedWh.current !== warehouseId && locationIds.length === 0 && importantLocIds.length > 0) {
@@ -402,7 +402,7 @@ export default function StocktakeDashboard() {
             onApply={(fl) => setStocktakeSummary(fl as Partial<typeof viewSnapshot>)} />
           <button type="button" onClick={toggleDense}
             className="hidden sm:inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           {/* Cụm action toolbar (chuẩn ActionCluster) — Export chỉ dùng trên PC */}

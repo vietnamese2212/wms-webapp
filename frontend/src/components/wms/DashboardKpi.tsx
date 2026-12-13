@@ -485,7 +485,7 @@ function KpiTargetSheet({ open, onClose, warehouseId, warehouses, canGlobal, foc
   /** Ghi đè của kho đang chọn (undefined = dòng đó theo mục tiêu chung). */
   const ownOf = (d: KpiDefPublic): number[] | null | undefined => (wh && data?.by_warehouse[wh] && d.id in data.by_warehouse[wh]) ? data.by_warehouse[wh][d.id] : undefined
 
-  // Nạp lại giá trị từ máy chủ — dùng cả lúc mở form lẫn lúc bấm Huỷ giữa chừng
+  // Nạp lại giá trị từ máy chủ — dùng cả lúc mở form lẫn lúc bấm Hủy giữa chừng
   const loadCommon = useCallback(() => {
     if (!data) return
     const c: Record<string, string[]> = {}
@@ -572,7 +572,7 @@ function KpiTargetSheet({ open, onClose, warehouseId, warehouses, canGlobal, foc
     <FormSheet open={open} onClose={onClose} title="Mục tiêu KPI" size="md"
       description="Ngưỡng đèn xanh / vàng cho từng KPI. Mục tiêu dùng chung áp mọi kho; kho nào cần khác thì đặt riêng."
       footer={editing ? (<>
-        <Button variant="outline" onClick={cancelEdit} disabled={save.isPending}>Huỷ</Button>
+        <Button variant="outline" onClick={cancelEdit} disabled={save.isPending}>Hủy</Button>
         <Button onClick={onSave} disabled={save.isPending || q.isLoading}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>) : <Button variant="outline" onClick={onClose}>Đóng</Button>}>
       <div className="space-y-3">
@@ -683,8 +683,8 @@ function KpiTargetSheet({ open, onClose, warehouseId, warehouses, canGlobal, foc
 
 // ── Form DIỄN GIẢI KPI — câu ý nghĩa trong nút ⓘ, SỬA ĐƯỢC TRONG APP (user chốt 09/09:
 //   "phần diễn giải info này cần được sửa trên app khi cần"). Cùng nếp với form Mục tiêu:
-//   mặc định chỉ xem, một nút "Sửa", Huỷ nạp lại từ máy chủ, Lưu xong về chế độ xem.
-//   Xoá trắng một ô = KPI đó quay lại câu gốc trong sổ (không lưu chuỗi rỗng).
+//   mặc định chỉ xem, một nút "Sửa", Hủy nạp lại từ máy chủ, Lưu xong về chế độ xem.
+//   Xóa trắng một ô = KPI đó quay lại câu gốc trong sổ (không lưu chuỗi rỗng).
 function KpiMeaningSheet({ open, onClose, canEdit, focusId }: {
   open: boolean; onClose: () => void; canEdit: boolean; focusId?: string | null
 }) {
@@ -725,7 +725,7 @@ function KpiMeaningSheet({ open, onClose, canEdit, focusId }: {
     <FormSheet open={open} onClose={onClose} title="Diễn giải KPI" size="md"
       description="Câu ý nghĩa hiện trong nút ⓘ trên từng ô KPI. Sửa cho hợp cách gọi của đơn vị mình."
       footer={editing ? (<>
-        <Button variant="outline" onClick={() => { load(); setEditing(false); setErr(null) }} disabled={save.isPending}>Huỷ</Button>
+        <Button variant="outline" onClick={() => { load(); setEditing(false); setErr(null) }} disabled={save.isPending}>Hủy</Button>
         <Button onClick={onSave} disabled={save.isPending || q.isLoading}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>) : <Button variant="outline" onClick={onClose}>Đóng</Button>}>
       <div className="space-y-3">
@@ -741,7 +741,7 @@ function KpiMeaningSheet({ open, onClose, canEdit, focusId }: {
           <InfoTip className="ml-1" tip={
             <div className="space-y-1 text-left">
               <div>Câu này chỉ để NGƯỜI ĐỌC hiểu KPI, không đụng tới phép tính. Dòng "Cách tính" bên dưới mỗi ô là do hệ thống sinh từ công thức đang chạy nên không sửa được.</div>
-              <div>Xoá trắng một ô rồi Lưu = KPI đó quay lại câu gốc của hệ thống.</div>
+              <div>Xóa trắng một ô rồi Lưu = KPI đó quay lại câu gốc của hệ thống.</div>
             </div>
           } />
         </div>

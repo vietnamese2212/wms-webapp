@@ -168,7 +168,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
 
   const [editing, setEditing] = useState(false)
   useEffect(() => { if (!canEdit || !isLg) setEditing(false) }, [canEdit, isLg])
-  // Góc nhìn 3D CHỈ XEM (09/09): dựng từ cùng dữ liệu, chỉ desktop (PDA yếu WebGL); mở 3D là thoát trình vẽ
+  // Góc nhìn 3D CHỈ XEM (09/09): dựng từ cùng dữ liệu, chỉ desktop (PDA yếu WebGL); mở 3D là thóat trình vẽ
   const [view3d, setView3d] = useState(false)
   useEffect(() => { if (!isLg) setView3d(false) }, [isLg])
   const [tool, setTool] = useState<Tool>('select')
@@ -218,7 +218,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
   const selectedMany = useMemo(() => selKeys.map(k => fpByKey.get(k)).filter((f): f is Footprint => !!f), [selKeys, fpByKey])
   const selected = selectedMany.length === 1 ? selectedMany[0] : null
   const selKeySet = useMemo(() => new Set(selectedMany.map(f => f.key)), [selectedMany])
-  // Ô TƯỜNG cũng chọn được (bấm / Ctrl+bấm / quét khung) → kéo dời, Delete xoá — user 08/09 "tường không target được để kéo thả, xoá"
+  // Ô TƯỜNG cũng chọn được (bấm / Ctrl+bấm / quét khung) → kéo dời, Delete xóa — user 08/09 "tường không target được để kéo thả, xóa"
   const [selWalls, setSelWalls] = useState<string[]>([])
   const selWallSet = useMemo(() => new Set(selWalls.filter(k => blockedSet.has(k))), [selWalls, blockedSet])
   const cellKey = (c: GridCell) => `${c.x},${c.y}`
@@ -337,12 +337,12 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
     const items = fs.flatMap(f => f.locs.map(l => ({ location_id: l.id, grid_x: (f.anchor as GridCell).x + dx, grid_y: (f.anchor as GridCell).y + dy, grid_w: f.w, grid_h: f.h })))
     void runAssign(items, `Đã dời ${who}`, `Dời ${who}`, walls.length ? { apply: applyWalls, revert: revertWalls } : undefined)
   }
-  // Delete: gỡ chân kệ đang chọn (RPC) + xoá ô tường đang chọn (nháp)
+  // Delete: gỡ chân kệ đang chọn (RPC) + xóa ô tường đang chọn (nháp)
   function removeSelection() {
     const walls = [...selWallSet]
     if (walls.length) {
       const cur = draft?.blocked ?? []
-      setBlocked(cur.filter(([x, y]) => !selWallSet.has(`${x},${y}`)), `Xoá tường ${walls.length} ô`)
+      setBlocked(cur.filter(([x, y]) => !selWallSet.has(`${x},${y}`)), `Xóa tường ${walls.length} ô`)
       setSelWalls([])
     }
     if (selectedMany.length) unplaceMany(selectedMany)
@@ -386,18 +386,18 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
   function toggleWall(c: GridCell) {
     const cur = draft?.blocked ?? []
     const has = cur.some(([x, y]) => x === c.x && y === c.y)
-    setBlocked(has ? cur.filter(([x, y]) => !(x === c.x && y === c.y)) : [...cur, [c.x, c.y]], has ? `Xoá tường ô (${c.x}, ${c.y})` : `Tô tường ô (${c.x}, ${c.y})`)
+    setBlocked(has ? cur.filter(([x, y]) => !(x === c.x && y === c.y)) : [...cur, [c.x, c.y]], has ? `Xóa tường ô (${c.x}, ${c.y})` : `Tô tường ô (${c.x}, ${c.y})`)
   }
   function paintWallLine(a: GridCell, b: GridCell) {
     const cur = draft?.blocked ?? []
     const has = (c: GridCell) => cur.some(([x, y]) => x === c.x && y === c.y)
-    const erase = has(a)                         // bắt đầu trên tường = vệt xoá; bắt đầu ở ô trống = vệt tô
+    const erase = has(a)                         // bắt đầu trên tường = vệt xóa; bắt đầu ở ô trống = vệt tô
     const cells = lineCells(a, b).filter(c => !cellOwner.has(`${c.x},${c.y}`))
     if (!cells.length) { setErr('Vệt đi qua toàn ô đang có vị trí — gỡ vị trí trước khi tô tường'); return }
     const next: [number, number][] = erase
       ? cur.filter(([x, y]) => !cells.some(c => c.x === x && c.y === y))
       : [...cur, ...cells.filter(c => !has(c)).map(c => [c.x, c.y] as [number, number])]
-    setBlocked(next, erase ? `Xoá tường ${cells.length} ô` : `Tô tường ${cells.length} ô`)
+    setBlocked(next, erase ? `Xóa tường ${cells.length} ô` : `Tô tường ${cells.length} ô`)
   }
   function toggleRack(fs: Footprint[], v: boolean) {
     const ids = fs.flatMap(f => f.kind === 'STORAGE' ? f.locs.map(l => l.id) : [])
@@ -585,13 +585,13 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
       if (blockedSet.has(`${c.x},${c.y}`)) toggleWall(c)
     }
   }
-  // Gỡ kéo vệt = xoá mọi ô tường trên vệt (ô 2 px khó nhắm từng ô — user 08/09 "không target được để xoá")
+  // Gỡ kéo vệt = xóa mọi ô tường trên vệt (ô 2 px khó nhắm từng ô — user 08/09 "không target được để xóa")
   function eraseWallLine(a: GridCell, b: GridCell) {
     const cur = draft?.blocked ?? []
     const cells = lineCells(a, b)
     const next = cur.filter(([x, y]) => !cells.some(c => c.x === x && c.y === y))
-    if (next.length === cur.length) { setErr('Vệt không đi qua ô tường nào. Gỡ kéo vệt chỉ xoá tường; chân kệ thì bấm từng ô, hoặc chọn nhiều rồi Delete.'); return }
-    setBlocked(next, `Xoá tường ${cur.length - next.length} ô`)
+    if (next.length === cur.length) { setErr('Vệt không đi qua ô tường nào. Gỡ kéo vệt chỉ xóa tường; chân kệ thì bấm từng ô, hoặc chọn nhiều rồi Delete.'); return }
+    setBlocked(next, `Xóa tường ${cur.length - next.length} ô`)
   }
   // Đặt lẻ bằng KÉO KHUNG: vị trí nhận đúng hình khung vừa kéo (Kho 3 Lẻ 100 pallet = 4 ngang × 25 dọc — user 08/09 kèm ảnh)
   function placeByRect(a: GridCell, b: GridCell) {
@@ -678,7 +678,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
   const actions: ActionItem[] = []
   if (canEdit && isLg && !view3d) actions.push({
     key: 'edit', icon: editing ? Eye : Pencil, label: editing ? 'Xem' : 'Chỉnh sửa', primary: true,
-    tip: editing ? 'Thoát trình vẽ, về chế độ xem' : 'Mở trình vẽ: khung, rải dãy, tường, cửa/bãi',
+    tip: editing ? 'Thóat trình vẽ, về chế độ xem' : 'Mở trình vẽ: khung, rải dãy, tường, cửa/bãi',
     onClick: () => { setEditing(v => !v); setTool('select'); setPlacingKey(null); setLineZone(null) },
   })
   if (isLg && hasSavedFrame && !editing) actions.push({
@@ -726,7 +726,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
               unplaced={unplaced} placingKey={placingKey} setPlacingKey={setPlacingKey}
               lineZone={lineZone} setLineZone={setLineZone} span={span} setSpan={setSpan} zoneColor={zoneColor}
               byCapacity={byCapacity} setByCapacity={setByCapacity} dir={dir} setDir={setDir} rows={rows} setRows={setRows}
-              onClearWalls={() => setBlocked([], `Xoá hết tường (${draft.blocked.length} ô)`)} />
+              onClearWalls={() => setBlocked([], `Xóa hết tường (${draft.blocked.length} ô)`)} />
           )}
           <div className="flex-1 min-h-[45vh] lg:min-h-0 relative bg-slate-100">
             {err && (
@@ -780,7 +780,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
       <FormSheet open={!!objSheet} onClose={() => setObjSheet(null)} title="Thêm cửa / bãi / điểm đầu dãy"
         description={objSheet ? `Tại ô (${objSheet.at.x}, ${objSheet.at.y}). Cửa và bãi là lối đi, không phải chỗ chứa hàng.` : undefined}
         footer={<>
-          <Button variant="outline" size="sm" onClick={() => setObjSheet(null)}>Huỷ</Button>
+          <Button variant="outline" size="sm" onClick={() => setObjSheet(null)}>Hủy</Button>
           <Button size="sm" disabled={createObj.isPending || !objForm.name.trim()} onClick={() => void submitObject()}>{createObj.isPending ? 'Đang lưu…' : 'Tạo'}</Button>
         </>}>
         <div className="space-y-3 p-1">
@@ -804,7 +804,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
       <FormSheet open={!!dropSuggest} onClose={() => setDropSuggest(null)} title="Gợi ý điểm đầu dãy"
         description="Mỗi dãy kệ đã đặt (≥3 chân kệ liên tiếp) được đề xuất một điểm hạ ở đầu dãy phía cửa xuất. Bỏ tick dòng không muốn, đổi tên nếu cần."
         footer={<>
-          <Button variant="outline" size="sm" onClick={() => setDropSuggest(null)}>Huỷ</Button>
+          <Button variant="outline" size="sm" onClick={() => setDropSuggest(null)}>Hủy</Button>
           <Button size="sm" disabled={createObj.isPending || !(dropSuggest ?? []).some(s => s.pick)} onClick={() => void createDrops()}>
             {createObj.isPending ? 'Đang tạo…' : `Tạo ${(dropSuggest ?? []).filter(s => s.pick).length} điểm`}
           </Button>
@@ -851,9 +851,9 @@ function EditorPanel({ draft, setDraft, tool, setTool, unplaced, placingKey, set
     { t: 'pan',    icon: Hand,          label: 'Rê', tip: 'Kéo để rê bản vẽ. Ở công cụ khác: giữ Space + kéo, hoặc chuột giữa / chuột phải; lăn để thu phóng' },
     { t: 'place',  icon: Grid3x3,       label: 'Đặt lẻ', tip: 'Chọn chân kệ ở danh sách rồi BẤM ô đầu (khối theo sức chứa/N hàng) hoặc KÉO một khung (vị trí nhận đúng hình khung, vd 4×25)' },
     { t: 'line',   icon: Pencil,        label: 'Rải dãy', tip: 'Chọn khu rồi KÉO một vệt dọc lối đi: mỗi ô của vệt là đầu một dãy, dãy kéo dài theo sức chứa' },
-    { t: 'wall',   icon: Brush,         label: 'Tường', tip: 'Bấm ô hoặc kéo một vệt để tô/xoá tường, cột (ô chắn) — nhớ Lưu khung' },
+    { t: 'wall',   icon: Brush,         label: 'Tường', tip: 'Bấm ô hoặc kéo một vệt để tô/xóa tường, cột (ô chắn) — nhớ Lưu khung' },
     { t: 'object', icon: DoorOpen,      label: 'Cửa/bãi', tip: 'Bấm ô trống để tạo cửa xuất, cửa nhập hoặc điểm đầu dãy' },
-    { t: 'erase',  icon: Eraser,        label: 'Gỡ', tip: 'Bấm ô để gỡ vị trí khỏi bản vẽ / xoá tường / gỡ cửa · KÉO một vệt để xoá mọi ô tường trên vệt' },
+    { t: 'erase',  icon: Eraser,        label: 'Gỡ', tip: 'Bấm ô để gỡ vị trí khỏi bản vẽ / xóa tường / gỡ cửa · KÉO một vệt để xóa mọi ô tường trên vệt' },
   ]
   const placingLabel = placingKey ? unplaced.find(u => u.key === placingKey) : null
   return (
@@ -873,7 +873,7 @@ function EditorPanel({ draft, setDraft, tool, setTool, unplaced, placingKey, set
         </div>
         <p className="text-[10px] text-slate-400 flex items-center gap-1.5 flex-wrap">
           <span>Tường đã tô: {draft.blocked.length} ô. Đổi khung xong bấm <b>Lưu khung</b> ở toolbar.</span>
-          {draft.blocked.length > 0 && <button className="text-red-600 hover:underline" onClick={onClearWalls}>Xoá hết tường</button>}
+          {draft.blocked.length > 0 && <button className="text-red-600 hover:underline" onClick={onClearWalls}>Xóa hết tường</button>}
         </p>
       </div>
       <div className="p-2 border-b">
@@ -993,8 +993,8 @@ function SidePane(p: {
       {p.wallCount > 0 && (
         <div className="px-3 py-2 border-b flex items-center gap-2 text-[11px] bg-slate-50">
           <span className="h-3 w-3 rounded-sm bg-slate-400 border-2 border-sky-600 shrink-0" />
-          <span className="flex-1"><b>{nf.format(p.wallCount)} ô tường</b> đang chọn{p.canEdit ? ' · kéo để dời · Delete để xoá' : ''}</span>
-          {p.canEdit && <Button size="sm" variant="ghost" className="h-6 text-[11px] text-red-600 px-1.5" disabled={p.busy} onClick={p.onDeleteWalls}><Trash2 className="h-3 w-3 mr-1" />Xoá</Button>}
+          <span className="flex-1"><b>{nf.format(p.wallCount)} ô tường</b> đang chọn{p.canEdit ? ' · kéo để dời · Delete để xóa' : ''}</span>
+          {p.canEdit && <Button size="sm" variant="ghost" className="h-6 text-[11px] text-red-600 px-1.5" disabled={p.busy} onClick={p.onDeleteWalls}><Trash2 className="h-3 w-3 mr-1" />Xóa</Button>}
         </div>
       )}
 

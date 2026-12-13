@@ -63,7 +63,7 @@ const WASM_WIDTHS = [1280, 1920, 2560, 3840] as const
 const INVALID_MIN_HITS = MIN_HITS_1D
 // Dưới mốc này thì dòng 1D có thể là BẢN ĐỌC SAI của tem bên cạnh (mã thật trong đo thật đạt 10–86
 // lần, rác chỉ 2–5) → gắn nhãn "chưa chắc" NGAY LÚC QUÉT để người quét tự soi. Cố ý BÁO cho người
-// thay vì tự đoán rồi xoá: đoán theo vị trí đã làm mất mã thật 2 lần (xem đầu utils/scanDedupe).
+// thay vì tự đoán rồi xóa: đoán theo vị trí đã làm mất mã thật 2 lần (xem đầu utils/scanDedupe).
 const WEAK_HITS = 6
 
 // ── Setup người dùng (nhớ giữa các lần quét) ──────────────────────────────────
@@ -198,7 +198,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
     const boxes: FrameBox[] = []
     let anyNew = false, anyInvalid = false
     const now = Date.now()
-    // Gom mã: khoá chuẩn hoá (1 tem không thành 2 dòng) — CHỈ gom + đếm, KHÔNG tự xoá dòng nào
+    // Gom mã: khóa chuẩn hóa (1 tem không thành 2 dòng) — CHỈ gom + đếm, KHÔNG tự xóa dòng nào
     // (đã thử đoán bản-đọc-sai theo vị trí và làm MẤT MÃ THẬT 2 lần — xem đầu utils/scanDedupe).
     // Logic thuần nằm ở utils/scanDedupe (gói QA 30 kiểm bằng chuỗi khung mô phỏng).
     const entries = found.map(f => registerHit(codesRef.current, { text: f.text, points: f.points, now }).entry)
@@ -452,7 +452,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
     streamRef.current?.getTracks().forEach(t => t.stop())
   }, [])
 
-  // Một nút về đúng bộ thiết lập ĐÃ ĐO là bắt mã vạch tốt nhất — thoát cảnh loay hoay trong tổ hợp
+  // Một nút về đúng bộ thiết lập ĐÃ ĐO là bắt mã vạch tốt nhất — thóat cảnh loay hoay trong tổ hợp
   // knob xấu mà không biết knob nào đang hại (chính ca 21/08: quét kỹ tắt từ lần bấm thử trước).
   async function resetToBest() {
     await loadWasm().catch(() => {})

@@ -81,7 +81,7 @@ export function GdoScanSheet({ gdo, mode, onClose, pdaMode = false, initialScan 
   const [cartonFor,      setCartonFor]      = useState<{ scanId: string; palletCode: string } | null>(null)
   // Luân chuyển: kết quả do BE tính, FE chỉ hiển thị + hỏi lý do khi kho bắt buộc
   const rotGate = useRotationGate(checkResult?.rotation)
-  // Đặt phần dư vào ô lệch quy tắc cất: kho bắt buộc → khoá Lưu tới khi chọn lý do
+  // Đặt phần dư vào ô lệch quy tắc cất: kho bắt buộc → khóa Lưu tới khi chọn lý do
   const putGate = usePutawayGate(leftoverHint)
   const { mutate: checkScan,     isPending: checking }       = useCheckOutboundScan()
   const { mutate: scanOutbound,  isPending: savingOutbound } = useScanOutboundItem()

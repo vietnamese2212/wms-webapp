@@ -82,7 +82,7 @@ export default function ProductionRecipes() {
   const loadErr = q.isError ? q.error : btp.isError ? btp.error : null
   const actions: ActionItem[] = [
     ...(canManage ? [{ key: 'new', icon: Plus, label: 'Thêm công thức', tip: 'Thêm công thức cho một mã bán thành phẩm / mã dịch (một mã có thể có nhiều công thức)', primary: true, variant: 'default' as const, onClick: () => setForm({ open: true, recipeId: null, preset: null }) },
-      { key: 'import', icon: FileUp, label: 'Nạp Excel', tip: 'Nạp nhiều công thức một lần từ file Excel (mỗi dòng một nguyên liệu) — kiểm file trước, bấm Xác nhận mới ghi', mobileHidden: true, onClick: () => setShowImport(true) }] : []),
+      { key: 'import', icon: FileUp, label: 'Nhập Excel', tip: 'Nhập nhiều công thức một lần từ file Excel (mỗi dòng một nguyên liệu) — kiểm file trước, bấm Xác nhận mới ghi', mobileHidden: true, onClick: () => setShowImport(true) }] : []),
     { key: 'expand', icon: ChevronsUpDown, label: allOpen ? 'Thu gọn' : 'Mở hết', tip: 'Mở / thu gọn công thức của mọi mã đang hiện', onClick: () => setOpenIds(allOpen ? new Set() : new Set(expandable.map(g => g.code.id))) },
   ]
 
@@ -251,7 +251,7 @@ function RecipeSheet({ open, onClose, recipeId, presetMat, canManage, all }: { o
       description={withQty ? 'Số lượng từng nguyên liệu cho MỘT mẻ cỡ chuẩn. Mẻ có lượng kế hoạch khác cỡ chuẩn thì app nhân theo tỷ lệ. Một mã có thể có nhiều công thức.'
         : 'Chỉ danh sách mã nguyên liệu, không số lượng — dùng cho kho chạy không định mức (QA lập mẻ theo phiếu chế biến giấy).'}
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>{canManage ? 'Huỷ' : 'Đóng'}</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>{canManage ? 'Hủy' : 'Đóng'}</Button>
         {canManage && !creating && <Button variant="outline" size="sm" className="h-8" onClick={copyAsNew} disabled={!loaded}><Copy className="h-3.5 w-3.5 mr-1" />Chép thành công thức mới</Button>}
         {canManage && <Button size="sm" className="h-8" disabled={!canSave} onClick={() => void doSave()}>{save.isPending ? 'Đang lưu…' : 'Lưu công thức'}</Button>}
       </>}>
@@ -303,7 +303,7 @@ function RecipeSheet({ open, onClose, recipeId, presetMat, canManage, all }: { o
         </div>
         <div>
           <Label className="text-xs">Ghi chú</Label>
-          <Input value={note} onChange={e => setNote(e.target.value)} disabled={!canManage} maxLength={500} placeholder="Tuỳ chọn" className="h-9 sm:h-8 text-xs mt-0.5" />
+          <Input value={note} onChange={e => setNote(e.target.value)} disabled={!canManage} maxLength={500} placeholder="Tùy chọn" className="h-9 sm:h-8 text-xs mt-0.5" />
         </div>
       </div>
     </FormSheet>

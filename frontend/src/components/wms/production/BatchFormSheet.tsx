@@ -126,7 +126,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const [routeId, setRouteId] = useState('')
   const [ratio, setRatio] = useState(''); const [ratioFor, setRatioFor] = useState('')
   const [hold, setHold] = useState('')
-  // mẻ dịch mở RIÊNG: gắn vào mẻ BTP nào (tuỳ chọn)
+  // mẻ dịch mở RIÊNG: gắn vào mẻ BTP nào (tùy chọn)
   const [parentId, setParentId] = useState('')
   // MỞ KÈM MẺ DỊCH (mẻ BTP của mã có mã dịch)
   const [withDich, setWithDich] = useState(false); const [withDichFor, setWithDichFor] = useState('')
@@ -311,7 +311,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   }, [noNorm, dichOn, dMat, dRecipeId, drd.data, dRecipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
   const cycleNorm = cycle.toUpperCase().replace(/[^A-Z0-9]/g, '')
   const noNum = /^\d{1,4}$/.test(batchNo.trim()) ? Number(batchNo) : null
-  // đã nạp bồn ⇒ mã lô đứng yên: chu kỳ / số mẻ / bồn / quy đổi / hạn lưu khoá (đưa sang bồn khác = Chuyển bồn ở trang Bồn)
+  // đã nạp bồn ⇒ mã lô đứng yên: chu kỳ / số mẻ / bồn / quy đổi / hạn lưu khóa (đưa sang bồn khác = Chuyển bồn ở trang Bồn)
   const filled = !!batch?.movements.length
   const approved = !!batch?.qa_ok_at
   const matLocked = !!batch && (filled || approved || (batch.consumption ?? []).some(c => !c.reversed_at)) || !!batch?.route_id || batch?.part === 'DICH'
@@ -344,7 +344,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const dHoldNum = dHold.trim() ? Number(dHold) : null
   const dHoldBad = dHoldNum != null && (!Number.isInteger(dHoldNum) || dHoldNum < 1 || dHoldNum > 8760)
   const dichOk = !dichOn || (!!dCode && dTankIds.length > 0 && !dPlannedBad && dLiters != null && !dTight && !dHoldBad && !dRecipeNoQty && (!noNorm || dCodes.length > 0))
-  // MỘT danh sách "còn thiếu gì" — nút lưu khoá theo nó và form in nguyên nó ra (không để nút mờ mà không nói lý do)
+  // MỘT danh sách "còn thiếu gì" — nút lưu khóa theo nó và form in nguyên nó ra (không để nút mờ mà không nói lý do)
   const blockers = batchOpenBlockers({
     editing, noNorm, hasWarehouse: !!wh, hasMaterial: !!mat, hasDate: !!date, periodOk: PERIOD_RE.test(period), hasShift: !!shift, cycleOk: !!cycleNorm && cycleNorm.length <= 6, batchNoOk: !!noNum && noNum >= 1,
     plannedBad, ratioBad, holdBad, tankCount: tankIds.length, noTankOption: !!selRoute && !!wh && !tankOpts.length, tightTank: tightTank?.label ?? null,
@@ -425,7 +425,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
           </F>
         </div>
         {!kitchens.length && <p className="text-[11px] text-amber-700 -mt-1.5">Khai kho chế biến là kho phụ nội bộ: Cài đặt WMS → Kho → "Trực thuộc kho".</p>}
-        {matLocked && editing && <p className="text-[11px] text-slate-500 -mt-1.5">{approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới đổi mã' : batch?.part === 'DICH' || batch?.route_id ? 'Mẻ gắn với quy trình bồn của mã lúc mở — muốn đổi mã thì huỷ mẻ, mở mẻ mới' : 'Mẻ đã cấp NVL / đã nạp bồn — không đổi mã'}</p>}
+        {matLocked && editing && <p className="text-[11px] text-slate-500 -mt-1.5">{approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới đổi mã' : batch?.part === 'DICH' || batch?.route_id ? 'Mẻ gắn với quy trình bồn của mã lúc mở — muốn đổi mã thì hủy mẻ, mở mẻ mới' : 'Mẻ đã cấp NVL / đã nạp bồn — không đổi mã'}</p>}
         {noBtp && !mat && !dichFor && (isDich
           ? <p className="text-[11px] text-amber-700 -mt-1.5" data-testid="no-dich-hint">Chưa có mã dịch nào. Mã dịch là mã con của mã BTP — tạo ở Mã hàng: mở mã BTP → khối "Mã dịch".</p>
           : <NoSemiFinishedHint />)}
@@ -585,10 +585,10 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
           <F label="Máy / thiết bị trộn">
             {activeMachines.length
               ? <SingleSelect value={machine} onChange={setMachine} placeholder="Chọn máy" triggerClassName={IN} options={activeMachines.map(m => ({ value: m.code, label: m.code, sub: m.note ?? undefined }))} />
-              : <Input value={machine} onChange={e => setMachine(e.target.value.toUpperCase())} maxLength={20} placeholder="Tuỳ chọn" className={IN} />}
+              : <Input value={machine} onChange={e => setMachine(e.target.value.toUpperCase())} maxLength={20} placeholder="Tùy chọn" className={IN} />}
           </F>
           <F label="Ghi chú" className="sm:col-span-2">
-            <Input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="Tuỳ chọn" className={IN} />
+            <Input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="Tùy chọn" className={IN} />
           </F>
         </div>
         {optForms.length > 0 && (!editing || batch?.status === 'OPEN') && (

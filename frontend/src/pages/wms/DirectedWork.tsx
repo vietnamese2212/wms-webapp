@@ -12,7 +12,7 @@
 // ĐỢT B (rà theo vai 12/09, plan docs/plans/DIRECTED_WORK_2_ROLE_UX_PLAN.md):
 //   • PDA (< sm) = THẺ, không phải bảng: bảng 3 vai rộng 836–874 px trên máy 360 px ⇒ vuốt ngang 2,4
 //     màn mới tới nút ✓. Thẻ đầu = "VIỆC KẾ TIẾP" to, nút ✓ cao 44 px ngay trên thẻ. Bảng giữ cho PC.
-//   • "Nhận" việc chung (khoá mềm 10') — hai xe hạ cùng ca không cùng chạy tới một ô.
+//   • "Nhận" việc chung (khóa mềm 10') — hai xe hạ cùng ca không cùng chạy tới một ô.
 //   • Kho không xe hạ riêng: một nút "Hạ & đưa ra", tab Cần hạ ẩn.
 //   • Tab Sắp quét có nút QUÉT ngay tại chỗ (thủ kho không phải sang Xuất kho → chuyến → Quét).
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -112,19 +112,19 @@ const COLS: Record<Tab, { id: string; label: string; w: number; align?: 'right' 
 
 // Việc BỊ BỎ phải nói lý do (12/09): xe hạ đã hạ pallet xuống rồi mà việc lặng lẽ biến mất thì không
 // ai biết vì sao hàng mình vừa hạ không còn được nhắc. Dòng này gạch xám, không STT, không nút.
-// CHỮ "BỎ" ĐỔI 14/09: trước đó ba việc khác nhau cùng một chữ trên một màn — nút "Bỏ" (xoá dấu ✓) ·
-// "Bỏ nhận" (trả việc) · "Đã bỏ" (hệ thống huỷ) — chính user hỏi "bỏ là gỡ ra hay chỉ hoàn tác?".
-// Nay: "Bỏ dấu ✓" · "Trả việc" · "Hệ thống đã huỷ".
+// CHỮ "BỎ" ĐỔI 14/09: trước đó ba việc khác nhau cùng một chữ trên một màn — nút "Bỏ" (xóa dấu ✓) ·
+// "Bỏ nhận" (trả việc) · "Đã bỏ" (hệ thống hủy) — chính user hỏi "bỏ là gỡ ra hay chỉ hoàn tác?".
+// Nay: "Bỏ dấu ✓" · "Trả việc" · "Hệ thống đã hủy".
 const SKIP_LABEL: Record<string, string> = {
-  OTHER_PALLET: 'hệ thống đã huỷ — thủ kho đã lấy pallet khác',
-  PALLET_TAKEN: 'hệ thống đã huỷ — chuyến khác đã lấy pallet này',
-  DATE_RULE_CHANGED: 'hệ thống đã huỷ — quy định date đã đổi, đã sắp lại',
-  PLAN_CHANGED: 'hệ thống đã huỷ — kế hoạch đổi',
+  OTHER_PALLET: 'hệ thống đã hủy — thủ kho đã lấy pallet khác',
+  PALLET_TAKEN: 'hệ thống đã hủy — chuyến khác đã lấy pallet này',
+  DATE_RULE_CHANGED: 'hệ thống đã hủy — quy định date đã đổi, đã sắp lại',
+  PLAN_CHANGED: 'hệ thống đã hủy — kế hoạch đổi',
 }
 
 /** Trạng thái một dòng — chữ ngắn, đọc lướt được trên PDA. */
 function stateOf(r: DirectedRow, tab: BoardTab, me?: string | null): { text: string; cls: string } {
-  if (r.skipped) return { text: SKIP_LABEL[r.skip_reason ?? ''] ?? `hệ thống đã huỷ — ${r.skip_reason ?? 'kế hoạch đổi'}`, cls: 'text-slate-400' }
+  if (r.skipped) return { text: SKIP_LABEL[r.skip_reason ?? ''] ?? `hệ thống đã hủy — ${r.skip_reason ?? 'kế hoạch đổi'}`, cls: 'text-slate-400' }
   // Dòng fill đóng bằng QUÉT TEM, không bằng nút ✓ — nói thẳng ra để không ai đứng chờ một nút không có.
   // LỆNH ĐÃ GIAO TÊN = việc RIÊNG nằm trong rổ chung: cửa quét trả 409 NOT_YOUR_TASK cho người khác
   // (chỉ ai có `fill.assign` mới nhận lại được) ⇒ phải nói TRƯỚC, đừng để soi xong tem mới biết.
@@ -282,10 +282,10 @@ const ACTION_TIP: Record<string, string> = {
 function actionsFor(r: DirectedRow, tab: BoardTab, me: string | null, canConfirm: boolean, fire: Fire,
   canFill = false): { actions: RowAction[]; heldByOther: string | null } {
   const heldByOther = r.claim_active && r.claimed_by && r.claimed_by !== me ? (r.claimed_by_name ?? 'người khác') : null
-  // DÒNG FILL: một nút QUÉT, không có ✓ Xong. Fill chuyển pallet thật + khoá sức chứa ô đích nên phải
+  // DÒNG FILL: một nút QUÉT, không có ✓ Xong. Fill chuyển pallet thật + khóa sức chứa ô đích nên phải
   // đi qua cửa quét (RPC nguyên tử) — cho bấm "Xong" ở đây là mở một cửa ghi tồn không ai kiểm.
   if (r.kind === 'FILL') {
-    // Giao người khác ⇒ nút MỜ (không khoá — luật 12/09: đừng lấy việc của người này làm điều kiện
+    // Giao người khác ⇒ nút MỜ (không khóa — luật 12/09: đừng lấy việc của người này làm điều kiện
     // cho nút của người kia; ai có `fill.assign` vẫn nhận lại được ngay trong màn quét).
     const other = !!r.fill_assignee_id && r.fill_assignee_id !== me
     return {
@@ -507,9 +507,9 @@ export default function DirectedWork() {
     if (!f.warehouseId && whs?.length === 1) setF({ warehouseId: (whs[0] as { id: string }).id })
   }, [whs, f.warehouseId, setF])
   // Chuông "được giao xe nâng" và các dòng Hộp việc trỏ tới đây kèm ?trip= / ?tab= — mở đúng chuyến, đúng bảng.
-  // ⚠ ÁP ĐÚNG MỘT LẦN CHO MỖI LƯỢT ĐIỀU HƯỚNG — khoá theo `location.key`, KHÔNG theo giá trị tham số.
-  //  · khoá theo giá trị `f.tab`: bấm tab khác là bị kéo NGƯỢC về tab của đường dẫn (user báo 12/09);
-  //  · khoá theo chuỗi tham số: bấm dòng Hộp việc → bấm tab "Hộp việc" → bấm LẠI chính dòng đó thì URL
+  // ⚠ ÁP ĐÚNG MỘT LẦN CHO MỖI LƯỢT ĐIỀU HƯỚNG — khóa theo `location.key`, KHÔNG theo giá trị tham số.
+  //  · khóa theo giá trị `f.tab`: bấm tab khác là bị kéo NGƯỢC về tab của đường dẫn (user báo 12/09);
+  //  · khóa theo chuỗi tham số: bấm dòng Hộp việc → bấm tab "Hộp việc" → bấm LẠI chính dòng đó thì URL
   //    không đổi ⇒ effect bỏ qua ⇒ dòng đó chết cho tới khi bấm dòng khác (user báo 16/09).
   // `location.key` sinh mới ở MỌI lượt điều hướng (kể cả replace về cùng URL) và đứng yên khi bấm tab.
   const [sp] = useSearchParams()
@@ -854,7 +854,7 @@ export default function DirectedWork() {
                 ĐIỆN THOẠI (đo 12/09 ở 360 VÀ 390 px): 4 tab cần 351 px mà khung chỉ còn 248 px ⇒ tab
                 thứ tư "Sắp quét" TRÔI RA NGOÀI MÀN và nằm DƯỚI nút Lọc — thủ kho không bấm nổi vào
                 bảng của chính mình, lại còn không nhìn ra tab nào đang chọn. Đây là lần thứ tư cùng
-                một khuôn "vai này bị khoá khỏi màn của vai kia", nên chữa tận gốc: mobile cho tab
+                một khuôn "vai này bị khóa khỏi màn của vai kia", nên chữa tận gốc: mobile cho tab
                 thành LƯỚI 4 CỘT chiếm trọn bề ngang (bỏ icon lấy chỗ cho chữ), nút Lọc tự xuống
                 hàng dưới. Desktop giữ nguyên một hàng. */}
             <div className="grid grid-cols-4 gap-1 w-full sm:flex sm:w-auto sm:flex-1 sm:items-center sm:min-w-0">
@@ -902,7 +902,7 @@ export default function DirectedWork() {
             ai đó bấm "Nhận" (giữ mềm 10 phút) · dòng lệnh fill đã giao tên (giữ cả ngày).
             Số nằm NGAY trên nút để biết bấm sang có gì mà không phải bấm thử.
             Mặc định "Tất cả" — đảo sang "của tôi" là sai: kho một hai xe nâng thì không ai bấm
-            Nhận, ô đó rỗng và người vào ca tưởng mình hết việc (cùng lớp "khoá tay nhau" lặp 3 lần). */}
+            Nhận, ô đó rỗng và người vào ca tưởng mình hết việc (cùng lớp "khóa tay nhau" lặp 3 lần). */}
         {/* Bảng "Cần đưa ra" dùng CÙNG kiểu switch nhưng chỉ HAI lựa chọn, vì ở đây không có khái niệm
             "chưa ai nhận": mọi việc đều thuộc một chuyến đã gán xe chuyển lúc Bắt đầu. Trước 17/09 nó
             là chip trong nút "Lọc", mặc định "của tôi" — tức người ta không nhìn thấy mình đang xem
@@ -1051,7 +1051,7 @@ export default function DirectedWork() {
                     <span className={`font-semibold uppercase tracking-wide ${first ? 'text-sky-700' : closed ? 'text-slate-400' : 'text-slate-500'}`}>
                       {/* Ở tab Cần hạ, mốc xong là "đã hạ" — band bên trên vẫn đếm "Đã xong 0" (việc chỉ xong khi đưa ra),
                           nên thẻ in "ĐÃ XONG" là hai chữ cho hai mốc khác nhau trên cùng một màn (19/09) */}
-                      {r.skipped ? 'Hệ thống đã huỷ' : r.stage_done ? (tab === 'LOWER' ? 'Đã hạ' : 'Đã xong') : first ? 'Việc kế tiếp' : `#${ord ?? ''}`}
+                      {r.skipped ? 'Hệ thống đã hủy' : r.stage_done ? (tab === 'LOWER' ? 'Đã hạ' : 'Đã xong') : first ? 'Việc kế tiếp' : `#${ord ?? ''}`}
                     </span>
                     <span className="truncate text-slate-500">
                       {r.kind === 'FILL'
@@ -1125,7 +1125,7 @@ export default function DirectedWork() {
                       {closed ? st.text : heldByOther ? (claimNote(r, me)?.text ?? `${heldByOther} đang làm`) : st.text}
                     </div>
                   )}
-                  {/* Việc MÌNH đang cầm: nói rõ nhận lúc nào — khoá mềm 10 phút tự nhả, im lặng thì
+                  {/* Việc MÌNH đang cầm: nói rõ nhận lúc nào — khóa mềm 10 phút tự nhả, im lặng thì
                       việc rời tay mà người đang làm không hiểu vì sao (17/09) */}
                   {!closed && claimNote(r, me)?.mine && (
                     <div className="text-xs text-sky-700">{claimNote(r, me)!.text}</div>
@@ -1334,7 +1334,7 @@ export default function DirectedWork() {
                           {/* KÍNH LÚP — như nút "Xem tồn kho" bên Xuất: soi tem pallet ghim · NSX · %Date · hồ sơ chuyến */}
                           {r.kind === 'FILL' ? (
                             <Link to={`/wms/fill/orders/${r.fill_order_id}`} onClick={e => { e.stopPropagation(); anchorDirected() }}
-                              title="Mở lệnh fill chứa dòng này (đổi vị trí đến, giao người, huỷ dòng)"
+                              title="Mở lệnh fill chứa dòng này (đổi vị trí đến, giao người, hủy dòng)"
                               className="flex items-center justify-center h-7 w-7 rounded text-slate-400 hover:text-sky-600 hover:bg-sky-50 no-underline">
                               <ExternalLink className="h-4 w-4" />
                             </Link>
@@ -1369,7 +1369,7 @@ export default function DirectedWork() {
           {/* `t.pending` là tổng của CẢ KHO (mọi bảng vai), không riêng bảng đang mở — phải nói ra,
               kẻo đứng ở tab "Cần hạ 21" mà chân trang ghi 23 thì đọc thành hai số cho một thứ. */}
           {(t.pending ?? 0) > 0 && <span className="text-slate-400">· cả kho còn {nf(t.pending ?? 0)} việc chưa xong</span>}
-          {(t.skipped ?? 0) > 0 && <span className="text-slate-400">· {nf(t.skipped ?? 0)} việc hệ thống đã huỷ (quét pallet khác / kế hoạch đổi)</span>}
+          {(t.skipped ?? 0) > 0 && <span className="text-slate-400">· {nf(t.skipped ?? 0)} việc hệ thống đã hủy (quét pallet khác / kế hoạch đổi)</span>}
           {confirmTasks.isError && <span className="text-red-600">· {apiErr(confirmTasks.error) ?? 'Không ghi được — thử lại'}</span>}
           {claimTasks.isError && <span className="text-red-600">· {apiErr(claimTasks.error) ?? 'Không nhận được — thử lại'}</span>}
           {claimTasks.data && claimTasks.data.changed === 0 && claimTasks.data.held_by && (

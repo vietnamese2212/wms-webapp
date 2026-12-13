@@ -381,7 +381,7 @@ export default function OutboundScanLog() {
           <ActionCluster className="shrink-0" mobileInline items={[
             // Xuất file = mang dữ liệu ra ngoài → cần quyền RIÊNG scanlog.export (không đi ké 'view')
             ...(can(perms, 'scanlog', 'export') ? [{
-              key: 'export', icon: Download, label: 'Excel', tip: 'Xuất Excel kết quả đang lọc',
+              key: 'export', icon: Download, label: 'Xuất Excel', tip: 'Xuất Excel kết quả đang lọc',
               mobileHidden: true, disabled: !canFetch, busy: exporting,
               onClick: () => { void handleExport() },
             } satisfies ActionItem] : []),

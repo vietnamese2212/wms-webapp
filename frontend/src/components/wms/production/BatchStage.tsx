@@ -21,9 +21,9 @@ export const BATCH_STAGE: Record<BatchStage, { label: string; tone: BadgeTone; r
   // 2/12 (user: "khi xác nhận rót xong hoặc xả thì bồn trống — coi như xong"): dịch của mẻ ở mọi bồn đã về 0
   done:      { label: 'Xong',         tone: 'sky',    row: 'completed',  dot: 'bg-sky-500',    tip: 'Dịch của mẻ đã ra khỏi bồn hết (rót xong / xả bỏ), phiếu đã đóng — mẻ xong' },
   rejected:  { label: 'QA loại',      tone: 'red',    row: 'paused',     dot: 'bg-red-500',    tip: 'QA bồn không đạt — bồn chặn đóng gói tới khi xả bỏ' },
-  cancelled: { label: 'Đã huỷ',       tone: 'slate',  row: 'cancelled',  dot: 'bg-slate-300',  tip: 'Mẻ đã huỷ' },
+  cancelled: { label: 'Đã hủy',       tone: 'slate',  row: 'cancelled',  dot: 'bg-slate-300',  tip: 'Mẻ đã hủy' },
 }
-/** chuỗi từ API / bộ nhớ tab (bản cũ chưa có tình trạng) ⇒ khoá hợp lệ */
+/** chuỗi từ API / bộ nhớ tab (bản cũ chưa có tình trạng) ⇒ khóa hợp lệ */
 export const stageOf = (s: string | null | undefined): BatchStage => (s && s in BATCH_STAGE ? (s as BatchStage) : 'new')
 
 // BƯỚC CỦA MẺ (18/11 d — user: "Tình trạng: thể hiện chính xác đang ở bước nào"): MỘT bộ tên cho dải bước của trang mẻ và cho cột
@@ -44,7 +44,7 @@ export function stageShort(stage: string | null | undefined, step?: string | nul
   const k = stageOf(stage), st = stepOf(step)
   return k === 'working' && st ? BATCH_STEP_SHORT[st] : BATCH_STAGE[k].label
 }
-/** khoá lọc của sơ đồ: mẻ đang làm lọc theo BƯỚC, còn lại theo tình trạng */
+/** khóa lọc của sơ đồ: mẻ đang làm lọc theo BƯỚC, còn lại theo tình trạng */
 export const stageKey = (stage: string | null | undefined, step?: string | null): string => {
   const k = stageOf(stage), st = stepOf(step)
   return k === 'working' && st ? `step:${st}` : k

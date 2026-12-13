@@ -305,7 +305,7 @@ export default function SlottingPlanDetail() {
                   <b>Cách soi từng dòng:</b> dòng có nhãn <span className="font-semibold text-green-700">→trống</span> (cột "PL nơi đi") = làm xong giải phóng được vị trí nguồn — nên làm trước. Đích hợp lý là vị trí trống hoặc đang chứa CÙNG MÃ, date đúng chiều {plan.principle === 'LIFO' ? 'LIFO (đích chứa date NGẮN hơn hàng chuyển đến)' : `${plan.principle ?? 'FEFO'} (đích chứa date DÀI hơn hàng chuyển đến)`}.
                 </p>
                 <p className="text-[10px] text-sky-700 leading-relaxed">
-                  Mỗi pallet chỉ chuyển 1 lần/kế hoạch — vài pallet dạng hoán đổi dây chuyền (chỗ này trống ra thì chỗ kia mới dồn được) sẽ hiện khi <b>Sinh gợi ý lần nữa SAU khi làm xong</b> đợt này; đợt 2 thường rất nhỏ (~1–3%) và đợt 3 = 0.
+                  Mỗi pallet chỉ chuyển 1 lần/kế hoạch — vài pallet dạng hóan đổi dây chuyền (chỗ này trống ra thì chỗ kia mới dồn được) sẽ hiện khi <b>Sinh gợi ý lần nữa SAU khi làm xong</b> đợt này; đợt 2 thường rất nhỏ (~1–3%) và đợt 3 = 0.
                 </p>
               </div>
             )}

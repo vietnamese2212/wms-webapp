@@ -387,7 +387,7 @@ export function SetDateRuleSheet(p: {
   }
 
   async function submit() {
-    // Gộp theo quy tắc GIỐNG NHAU → mỗi nhóm một lời gọi (thường chỉ 1–2 nhóm). Khoá gộp phải mang
+    // Gộp theo quy tắc GIỐNG NHAU → mỗi nhóm một lời gọi (thường chỉ 1–2 nhóm). Khóa gộp phải mang
     // CẢ `parts`, không thì hai dòng chia phần khác nhau bị coi là một và dòng sau ăn quy tắc dòng trước.
     const groups = new Map<string, string[]>()
     for (const t of p.targets) {
@@ -444,7 +444,7 @@ export function SetDateRuleSheet(p: {
             <span className="text-[11px] text-red-600 font-medium">· {blocked.length} dòng không còn hàng đạt mức đã chọn</span>
           )}
           {errMsg && <span className="text-[11px] text-red-600 flex-1 truncate">{errMsg}</span>}
-          <Button variant="outline" size="sm" className="ml-auto h-9 sm:h-8" onClick={p.onClose} disabled={save.isPending}>Huỷ</Button>
+          <Button variant="outline" size="sm" className="ml-auto h-9 sm:h-8" onClick={p.onClose} disabled={save.isPending}>Hủy</Button>
           <Button size="sm" className="h-9 sm:h-8" onClick={submit}
             disabled={save.isPending || nDone === 0 || blocked.length > 0 || (checking && !settled)}>
             {save.isPending ? 'Đang lưu…' : checking && !settled ? 'Đang tra tồn…' : `Lưu ${nDone} dòng`}
@@ -476,7 +476,7 @@ export function SetDateRuleSheet(p: {
           {filtering && (
             <Button variant="ghost" size="sm" className="h-9 sm:h-8 text-[11px] text-slate-500"
               onClick={() => { setQ(''); setFCat(ALL); setFCust(ALL); setFTrip(ALL); setFState('ALL') }}>
-              Xoá lọc
+              Xóa lọc
             </Button>
           )}
           <span className="ml-auto text-[11px] text-slate-500 tabular-nums">

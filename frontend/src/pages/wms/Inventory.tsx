@@ -176,7 +176,7 @@ function QAPanel({ ids, qaStatuses, onClose }: {
       open
       onClose={close}
       size="sm"
-      title="Cập nhật QA Status"
+      title="Cập nhật trạng thái QA"
       description={`${ids.length} pallet`}
       footer={
         <>
@@ -192,7 +192,7 @@ function QAPanel({ ids, qaStatuses, onClose }: {
           <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>
         )}
         <div className="space-y-1.5">
-          <Label className="text-xs">QA Status mới</Label>
+          <Label className="text-xs">Trạng thái QA mới</Label>
           <div className="border rounded-md overflow-hidden">
             {qaOptions.map(opt => (
               <label key={opt.id}
@@ -329,7 +329,7 @@ function LocationPanel({ ids, warehouseId, warehouseName, multiWarehouse, catego
   const [search, setSearch]   = useState('')
   const [locId, setLocId]     = useState('')
   const [error, setError]     = useState('')
-  // Bị QUY TẮC CẤT HÀNG chặn (422) — khác lỗi thường: có 2 lối thoát chứ không phải ngõ cụt
+  // Bị QUY TẮC CẤT HÀNG chặn (422) — khác lỗi thường: có 2 lối thóat chứ không phải ngõ cụt
   const [putawayBlock, setPutawayBlock] = useState<string | null>(null)
   const { mutate, isPending }  = useBulkTransferLocation()
   // TÌM TRÊN SERVER (luật danh mục lớn): trước đây nạp TOÀN BỘ vị trí của kho — đo Bàu Bàng
@@ -341,7 +341,7 @@ function LocationPanel({ ids, warehouseId, warehouseName, multiWarehouse, catego
     warehouseId ? { warehouse_id: warehouseId, category: category || undefined, search: searchDeb || undefined, limit: 300, material_id: materialId, putaway: 1 } : undefined
   )
   const filtered = locRows as LocationLite[]
-  // nhãn cho vị trí ĐANG CHỌN — kết quả tìm chỉ chứa dòng khớp từ khoá hiện tại
+  // nhãn cho vị trí ĐANG CHỌN — kết quả tìm chỉ chứa dòng khớp từ khóa hiện tại
   const { data: pickedLoc = [] } = useLocationsByIds([locId])
   const selectedLoc = useMemo(
     () => filtered.find(l => l.id === locId) ?? pickedLoc.find(l => l.id === locId),
@@ -452,7 +452,7 @@ function LocationPanel({ ids, warehouseId, warehouseName, multiWarehouse, catego
           )}
           </>}
         </div>
-        {/* Kho bật "bắt buộc cất đúng quy tắc" → 2 lối thoát: đổi vị trí (ai cũng làm được) hoặc
+        {/* Kho bật "bắt buộc cất đúng quy tắc" → 2 lối thóat: đổi vị trí (ai cũng làm được) hoặc
             chọn lý do (cần quyền duyệt). KHÔNG có lối "cứ Chuyển đại". */}
         {putawayBlock && (
           <div className="rounded-lg bg-red-50 border border-red-300 px-3 py-2.5 space-y-2">
@@ -728,7 +728,7 @@ export default function Inventory() {
   const nccFilterOpts = (allCompaniesF as { id: string; name: string; type?: string }[]).filter(c => c.type === 'NCC').map(c => ({ value: c.id, label: c.name }))
   const categories = whTypes.map(t => t.value)
   // CHỜ ÁP MẶC ĐỊNH RỒI MỚI GỌI (28/11, đo hạn mức): danh sách + facets từng bắn NGAY lượt vẽ đầu — lúc bộ lọc Loại kho còn rỗng
-  // (= tồn MỌI loại, câu nặng nhất) — rồi effect gán Kho / Loại kho mặc định làm đổi khoá ⇒ gọi LẦN HAI. Mỗi lần mở Tồn kho
+  // (= tồn MỌI loại, câu nặng nhất) — rồi effect gán Kho / Loại kho mặc định làm đổi khóa ⇒ gọi LẦN HAI. Mỗi lần mở Tồn kho
   // tốn gấp đôi (~86 KB + một câu đọc tồn trọn kho trên DB). Hai cờ dưới bật trong CHÍNH effect gán mặc định, nên lần vẽ kế
   // tiếp đã có đủ bộ lọc và chỉ gọi MỘT lần. Danh mục Loại kho lỗi / rỗng thì không chờ (không kẹt trang).
   const [whDefaultDone, setWhDefaultDone] = useState(false)
@@ -792,7 +792,7 @@ export default function Inventory() {
 
   // DEEP-LINK từ cảnh báo "tồn cận date" (/wms/alerts): ?warehouse_id=..&search=<mã hàng>
   // → mở thẳng Tồn kho ĐÃ LỌC sẵn đúng mã + kho, khỏi bắt người dùng tự tìm lại.
-  // Đặt SAU 2 effect gán mặc định ở trên để đè lên chúng; chạy đúng 1 lần rồi xoá param
+  // Đặt SAU 2 effect gán mặc định ở trên để đè lên chúng; chạy đúng 1 lần rồi xóa param
   // (F5 sau đó không áp lại, người dùng đổi filter không bị kéo về).
   const deepLinkApplied = useRef(false)
   useEffect(() => {
@@ -830,7 +830,7 @@ export default function Inventory() {
   // Tổng hợp phân trang SERVER: trước đây nhận HẾT nhóm rồi tự `slice` — 41.107 nhóm = 18MB,
   // vượt trần 4,5MB của Vercel (pager trông đúng nhưng payload vẫn chết).
   const { data: summaryData, isLoading: summaryLoading, error: summaryErr } = useInventorySummary({ ...queryParams, page: f.page, limit }, aggregate && filtersReady)
-  // Tải danh sách lỗi (vd từ khoá quá chung SEARCH_TOO_BROAD, quá tải) phải NÓI ra — bản cũ chỉ hiện "Không tìm thấy pallet nào" (C126)
+  // Tải danh sách lỗi (vd từ khóa quá chung SEARCH_TOO_BROAD, quá tải) phải NÓI ra — bản cũ chỉ hiện "Không tìm thấy pallet nào" (C126)
   const loadErr = aggregate ? summaryErr : listErr
   const loadErrMsg = loadErr ? ((loadErr as AxiosError<{ error?: { message?: string } }>).response?.data?.error?.message ?? 'Không tải được danh sách tồn kho — thử lại') : ''
 
@@ -1078,7 +1078,7 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
       serverSearch: true, onSearchChange: setLocFilterTerm, loading: locFilterLoading,
       selectedOpts: f.filterLocations.map(v => ({ value: v, label: v })),   // value = mã vị trí, tự làm nhãn
       onChange: v => setInventory({ filterLocations: v, page: 1 }) },
-    { key: 'qa', label: 'QA Status', type: 'multi', options: qaOpts, selected: f.qaStatusIds,
+    { key: 'qa', label: 'Trạng thái QA', type: 'multi', options: qaOpts, selected: f.qaStatusIds,
       onChange: v => setInventory({ qaStatusIds: v, page: 1 }) },
     { key: 'cycle', label: cycleFilterLabel, type: 'multi', options: cycleOpts, selected: f.filterCycles, searchable: cycleOpts.length > 5,
       onChange: v => setInventory({ filterCycles: v, page: 1 }) },
@@ -1156,7 +1156,7 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
           />
           <button type="button" onClick={toggleDensity}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           <button type="button" onClick={toggleAggregate}
@@ -1166,14 +1166,14 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
           </button>
           <ActionCluster className="shrink-0" mobileInline items={[
             ...(can(user?.module_permissions, 'inventory', 'export') ? [{
-              key: 'excel', icon: Download, label: 'Excel',
+              key: 'excel', icon: Download, label: 'Xuất Excel',
               tip: `Xuất Excel ${aggregate ? 'bảng tổng hợp' : 'chi tiết pallet'} theo bộ lọc hiện tại`,
               mobileHidden: true, // export Excel không dùng trên điện thoại (giữ hành vi cũ hidden sm:inline-flex)
               busy: exporting,
               onClick: handleExport,
             } satisfies ActionItem] : []),
             ...(can(user?.module_permissions, 'inventory', 'import') ? [{
-              key: 'upload', icon: Upload, label: 'Upload', tip: 'Upload tồn kho đầu kỳ từ Excel',
+              key: 'upload', icon: Upload, label: 'Nhập Excel', tip: 'Nhập tồn kho đầu kỳ từ Excel',
               mobileHidden: true, // upload Excel không dùng trên điện thoại (giữ hành vi cũ hidden sm:inline-flex)
               onClick: () => setShowUpload(true),
             } satisfies ActionItem] : []),
@@ -1336,7 +1336,7 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
               (không lấy w-full mặc định của cluster mobile). Màu tối truyền qua className từng nút. */}
           <ActionCluster className="w-auto shrink-0" items={[
             ...(can(user?.module_permissions, 'inventory', 'qa_update') ? [{
-              key: 'qa', icon: BadgeCheck, label: 'QA Status', tip: 'Đổi QA status các pallet đã chọn',
+              key: 'qa', icon: BadgeCheck, label: 'Trạng thái QA', tip: 'Đổi trạng thái QA các pallet đã chọn',
               className: 'border-slate-600 bg-slate-700 text-slate-100 hover:bg-slate-600 hover:text-white',
               onClick: () => setActionModal('qa'),
             } satisfies ActionItem] : []),
@@ -1776,7 +1776,7 @@ function DetailPanel({ entry: e, onClose, warehouseMap, onQuickAction, onSplit }
           const p = user?.module_permissions
           const actionItems: ActionItem[] = []
           if (can(p, 'inventory', 'qa_update'))
-            actionItems.push({ key: 'qa', icon: BadgeCheck, label: 'QA Status', tip: 'Đổi QA status pallet này', onClick: () => onQuickAction('qa') })
+            actionItems.push({ key: 'qa', icon: BadgeCheck, label: 'Trạng thái QA', tip: 'Đổi trạng thái QA pallet này', onClick: () => onQuickAction('qa') })
           if (can(p, 'inventory', 'update_ncc'))
             actionItems.push({ key: 'ncc', icon: Factory, label: 'NCC', tip: 'Gán NCC cho pallet này (áp HSD ngoại lệ theo NCC)', onClick: () => onQuickAction('ncc') })
           if (can(p, 'inventory', 'move_location'))

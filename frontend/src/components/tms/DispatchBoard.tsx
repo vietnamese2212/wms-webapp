@@ -1,16 +1,16 @@
 // BÀN GHÉP XE — kéo thả OD vào xe (user chốt 25/09: "ngồi xử lý ở table rất mất thời gian và không trực quan").
 //
 // Khuôn lấy từ các TMS đã có người dùng thật (nghiên cứu 25/09): SAP TM Transportation Cockpit (hai khung: đơn chưa xếp ·
-// xe), Oracle OTM Workbench (thả là kiểm lại sức chứa), Routific / OptimoRoute (khoá tuyến rồi "tối ưu lại phần chưa khoá").
+// xe), Oracle OTM Workbench (thả là kiểm lại sức chứa), Routific / OptimoRoute (khóa tuyến rồi "tối ưu lại phần chưa khóa").
 // Onwheel không công bố màn kéo thả — chỉ có "% tải" trên từng xe, cũng là thứ đầu tiên thẻ xe ở đây nói.
-//   • Trái = KHUNG CHỜ: OD trong kế hoạch chưa lên xe nào, gom theo PHƯỜNG (khoá cước — nhìn một cụm là biết đi chung được
+//   • Trái = KHUNG CHỜ: OD trong kế hoạch chưa lên xe nào, gom theo PHƯỜNG (khóa cước — nhìn một cụm là biết đi chung được
 //     không) / vùng / khách. OD mới về ZSD02 (lũy tiến) TỰ vào đây, nhãn "Mới" (28/09 — trang Điều vận tự nạp).
 //   • Phải = LƯỚI THẺ XE: % tải tô màu (Non tải hổ phách · đạt xanh · vượt đỏ), điểm giao, cước, cờ vấn đề.
 //   • Thả = server tính lại cước/tải/điều kiện bảo quản NGAY rồi trả nguyên kế hoạch (dải chỉ số đổi theo).
 //   • Rê qua một xe = XEM TRƯỚC (pallet · % tải · điểm · cước mới) — biết kết quả trước khi thả.
 //   • ~~Vượt tải CHO THẢ, đánh dấu đỏ (25/09)~~ — 14/10 user chốt: MỌI luật ghép xe (tải · số khách · đi xe riêng · kênh · Loại kho ·
 //     bảo quản · dòng xe được vào) CHẶN + hộp thoại ở mọi cửa làm tay (`manualRuleBlocks`); Non tải thì cho.
-//   • Hoàn tác / Làm lại (Ctrl+Z / Ctrl+Y), khoá xe, bỏ xe trống, "Chuyển tới xe…" cho người không kéo được (điện thoại,
+//   • Hoàn tác / Làm lại (Ctrl+Z / Ctrl+Y), khóa xe, bỏ xe trống, "Chuyển tới xe…" cho người không kéo được (điện thoại,
 //     hoặc 80 thẻ xe không kéo chính xác nổi).
 //   • BƯỚC 1 = XEM ĐƠN nằm ở BẢNG riêng (DispatchReviewTable, 27/09 tối). 07/10: khung chờ = đơn THUỘC kế hoạch chưa lên xe
 //     (`boardPlanOf` — đơn Chờ điều nằm ở Xem đơn, không vẽ ở đây); "Trả về Chờ điều" = đơn rời kế hoạch, về lại Xem đơn.
@@ -104,7 +104,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
   work?: { ods: Map<string, DispatchOdWork>; trips: Map<string, DispatchTripWork> }
   onMoveDateTrip?: (t: DispatchTrip) => void   // 19/10: đổi ngày cả xe (giữ Số xe, nhả khung giờ) — quyền xác nhận
   plan: DispatchPlan; editable: boolean; flags: Map<string, DispatchOdFlag>; onOpenTrip: (id: string) => void
-  onReopenTrip?: (t: DispatchTrip) => void   // 16/10: ổ khoá xanh trên xe ĐÃ VÀO KH XUẤT — mở lại riêng xe đó (quyền xác nhận)
+  onReopenTrip?: (t: DispatchTrip) => void   // 16/10: ổ khóa xanh trên xe ĐÃ VÀO KH XUẤT — mở lại riêng xe đó (quyền xác nhận)
   focusTripIds?: string[]; onFocused?: () => void   // xe vừa tạo ở bảng Xem đơn ("Tạo kế hoạch") — bàn mở nhóm của chúng (07/10)
   soat?: ReactNode   // 14/10: dải Soát (chip Tất cả · Cần xử lý…) của trang nằm TRONG thanh công cụ này; dải chỉ số ở hàng đầu trang
 }) {
@@ -130,7 +130,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
   const tripLabel = (id: string) => tripById.get(id)?.detail.vehicle_model?.name ?? ''
   const odLabel = (id: string) => { const o = rowBy.get(id); return o ? `${o.od_number} · ${o.ship_to_name ?? o.ship_to_code ?? ''} · ${nf(o.pallets, 1)} pl` : id }
   const editableTrip = (t: DispatchTrip) => editable && EDITABLE.includes(tripStatus(t))
-  // ĐƠN ĐÃ THỰC THI bên Xuất (23/10, user: "muốn xoá chỉ có thể xoá những đơn chưa thực thi"): đơn trên xe mà chuyến của chính Số xe đó đã
+  // ĐƠN ĐÃ THỰC THI bên Xuất (23/10, user: "muốn xóa chỉ có thể xóa những đơn chưa thực thi"): đơn trên xe mà chuyến của chính Số xe đó đã
   // quét / giữ nhặt lẻ — không tick, không kéo ra (Lưu ở server vẫn kiểm lại, đây chỉ là chặn sớm cho người thấy)
   const workOf = (o: DispatchTripOd, t: DispatchTrip | null): DispatchOdWork | null => { const w = t ? work?.ods.get(o.od_number) : undefined; return w && w.group_code === t?.group_code ? w : null }
   const tripWorkOf = (t: DispatchTrip): DispatchTripWork | null => work?.trips.get(t.group_code) ?? null
@@ -350,7 +350,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
   }, [poolShown, f.boardGroup, underMin, tooBig])
 
   // ── Thẻ xe: cùng bộ lọc "Soát" với bảng Danh sách xe ──
-  // KHÁCH CHÍNH của xe = khách chiếm nhiều pallet nhất — khoá sắp xếp để xe cùng khách ĐỨNG CẠNH NHAU (user 30/09: "sort đơn
+  // KHÁCH CHÍNH của xe = khách chiếm nhiều pallet nhất — khóa sắp xếp để xe cùng khách ĐỨNG CẠNH NHAU (user 30/09: "sort đơn
   // của chung 1 khách hàng gần nhau là bắt buộc — máy tách 17 pallet một xe, 0,5 pallet một xe thì tôi cần nhìn gần nhau để quyết")
   const mainCustOf = (t: DispatchTrip) => {
     const by = new Map<string, number>()
@@ -360,7 +360,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
   const shownTrips = useMemo(() => {
     let l = trips.filter(t => !q || t.group_code.toLowerCase().includes(q) || t.ods.some(o => matches(o, q)))
     if (f.issue === 'todo') l = l.filter(t => needsWork(t, ctx))
-    // khoá lọc không còn (14/10: "drops" gộp vào "rule") ⇒ bỏ lọc, không để bàn trắng mà không chip nào sáng
+    // khóa lọc không còn (14/10: "drops" gộp vào "rule") ⇒ bỏ lọc, không để bàn trắng mà không chip nào sáng
     else if (f.issue && (ISSUE_ORDER as string[]).includes(f.issue)) l = l.filter(t => issuesOf(t, ctx).includes(f.issue as IssueKey))
     // SẮP LẠI SAU MỖI LẦN THẢ (user 25/09: "kéo thả xong thì không sort nữa") — sort ổn định, hoà thì theo số xe
     const regionOf = (t: DispatchTrip) => `${t.ods[0]?.region_code ?? '~'}|${t.wards[0] ?? '~'}|${mainCustOf(t)}`
@@ -417,7 +417,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
     actions.push({ key: 'undo', icon: Undo2, label: 'Hoàn tác', tip: `Hoàn tác lần chuyển OD gần nhất (Ctrl+Z)${undoStack.length ? ` — còn ${undoStack.length} bước` : ''}`, onClick: () => void undo(), disabled: !undoStack.length || busy })
     actions.push({ key: 'redo', icon: Redo2, label: 'Làm lại', tip: 'Làm lại (Ctrl+Y)', onClick: () => void redo(), disabled: !redoStack.length || busy })
     // nút CHÍNH của cụm — hiện chữ (01/10, user: "nút tối ưu lại là nút nào vậy" — bản cũ chỉ là icon ✦ không chữ)
-    actions.push({ key: 'reopt', icon: Sparkles, label: 'Tối ưu lại', tip: 'Mở quy tắc dải % tải rồi máy ghép lại các OD ở khung chờ + các xe chưa khoá; xe đã khoá giữ nguyên. Trong hộp có "Chỉ áp dải %" nếu chỉ muốn đổi quy tắc', primary: true, variant: 'default', onClick: doReopt, disabled: reopt.isPending || busy, busy: reopt.isPending })  }
+    actions.push({ key: 'reopt', icon: Sparkles, label: 'Tối ưu lại', tip: 'Mở quy tắc dải % tải rồi máy ghép lại các OD ở khung chờ + các xe chưa khóa; xe đã khóa giữ nguyên. Trong hộp có "Chỉ áp dải %" nếu chỉ muốn đổi quy tắc', primary: true, variant: 'default', onClick: doReopt, disabled: reopt.isPending || busy, busy: reopt.isPending })  }
 
   // CHỌN NHIỀU XE (06/10 — tab "Danh sách xe" gộp vào đây): tick ô dòng xe = chọn trọn xe ⇒ Gán ĐVVT / Đổi dòng xe cho mọi xe được
   // chọn TRỌN (12/61 xe cùng thiếu ĐVVT thì mở 12 panel là 36 thao tác cho một quyết định duy nhất — lý do có thao tác này từ 24/09)
@@ -614,7 +614,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
     onFocused?.()
   }, [focusTripIds]) // eslint-disable-line react-hooks/exhaustive-deps
   // đang tìm ⇒ mở hết để thấy kết quả. Lọc Soát: MỞ HẾT MỘT LẦN khi đổi chip nhưng vẫn đóng/mở được (user 30/09: "vào các tab
-  // thì không đóng mở được dòng loại xe nữa" — bản cũ khoá nút toggle suốt lúc đang lọc)
+  // thì không đóng mở được dòng loại xe nữa" — bản cũ khóa nút toggle suốt lúc đang lọc)
   const forceOpen = !!q || tripGroups.length === 1
   const allOpen = tripGroups.every(g => openSet.has(g.k))
   const toggleGroup = (k: string) => { if (forceOpen) return; setF({ boardOpen: openSet.has(k) ? f.boardOpen.filter(x => x !== k) : [...f.boardOpen, k] }) }
@@ -657,11 +657,11 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
     )
   }
 
-  // KHOÁ XE (15/10 tối, user: "khoá xe để lần sau tối ưu — phải confirm trước khi khoá; xe đã khoá cả xe nên có màu khác để nổi bật"): hỏi
-  // trước khi khoá — bấm nhầm ổ khoá là "Tối ưu lại" lặng lẽ bỏ qua xe; mở khoá bấm là mở. Xe khoá tô TÍM cả khối ở hai dạng bàn.
+  // KHOÁ XE (15/10 tối, user: "khóa xe để lần sau tối ưu — phải confirm trước khi khóa; xe đã khóa cả xe nên có màu khác để nổi bật"): hỏi
+  // trước khi khóa — bấm nhầm ổ khóa là "Tối ưu lại" lặng lẽ bỏ qua xe; mở khóa bấm là mở. Xe khóa tô TÍM cả khối ở hai dạng bàn.
   const toggleLock = async (t: DispatchTrip) => {
     if (!t.locked && await ask(lockAsk(t)) === null) return
-    patchTrip.mutateAsync({ id: t.id, locked: !t.locked }).catch(e => err(e, 'Không đổi được khoá'))
+    patchTrip.mutateAsync({ id: t.id, locked: !t.locked }).catch(e => err(e, 'Không đổi được khóa'))
   }
 
   const tripCard = (t: DispatchTrip) => {
@@ -669,9 +669,9 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
     const ed = editableTrip(t)
     const iss = ISSUE_ORDER.filter(k => issuesOf(t, ctx).includes(k))
     const isHover = hover?.target === t.id
-    // 16/10 tối (user: "trạng thái khoá còn có layout màu khác"): xe ĐÃ VÀO KH XUẤT cũng là xe khoá ⇒ cùng khối tím (ổ khoá xanh = mở lại)
+    // 16/10 tối (user: "trạng thái khóa còn có layout màu khác"): xe ĐÃ VÀO KH XUẤT cũng là xe khóa ⇒ cùng khối tím (ổ khóa xanh = mở lại)
     const lk = t.locked === true || st === 'CONFIRMED'
-    // viền theo việc cần làm (đỏ / hổ phách) trước; xe khoá còn lại viền tím — nền tím cả thẻ luôn có
+    // viền theo việc cần làm (đỏ / hổ phách) trước; xe khóa còn lại viền tím — nền tím cả thẻ luôn có
     const border = !ed ? 'border-slate-200 opacity-80' : t.oversize ? 'border-red-400' : iss.some(k => TODO_KEYS.has(k)) ? 'border-amber-300' : lk ? 'border-violet-400' : 'border-slate-200'
     // 02/10: không còn trần điểm giao của KHO — trần thật (dòng xe · kênh / khách) xe báo qua cảnh báo "Vượt số khách cùng xe"
     const lim: number | null = null
@@ -708,19 +708,19 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
             {st === 'DRAFT' && t.confirmed_at && <UnsavedChip />}
             <TripWorkChip w={tripWorkOf(t)} />
             {(st === 'DECLINED' || st === 'TENDERED') && <StatusBadge tone={st === 'DECLINED' ? 'red' : 'blue'}>{st === 'DECLINED' ? 'Từ chối' : 'Chờ ĐVVT'}</StatusBadge>}
-            {/* MỘT Ổ KHOÁ (19/10, user: "hai cái khoá bản chất giống nhau — gộp làm một"): tím = xe giữ nguyên. Nháp: bấm khoá / mở khoá
-                (máy không đụng, người vẫn kéo). Đã chốt: luôn khoá; trong chế độ Sửa bấm = Mở lại riêng xe này. Bỏ ổ khoá xanh (LockKeyhole). */}
+            {/* MỘT Ổ KHOÁ (19/10, user: "hai cái khóa bản chất giống nhau — gộp làm một"): tím = xe giữ nguyên. Nháp: bấm khóa / mở khóa
+                (máy không đụng, người vẫn kéo). Đã chốt: luôn khóa; trong chế độ Sửa bấm = Mở lại riêng xe này. Bỏ ổ khóa xanh (LockKeyhole). */}
             {ed && (
               <button type="button" className={`rounded p-1 ${lk ? 'bg-violet-600 text-white hover:bg-violet-700' : 'text-slate-400 hover:bg-white hover:text-slate-700'}`} disabled={patchTrip.isPending}
-                title={lk ? 'Đang khoá — "Tối ưu lại" không đụng vào xe này (kéo tay vẫn được). Bấm để mở khoá' : 'Khoá xe để "Tối ưu lại" giữ nguyên (hỏi lại trước khi khoá)'}
+                title={lk ? 'Đang khóa — "Tối ưu lại" không đụng vào xe này (kéo tay vẫn được). Bấm để mở khóa' : 'Khóa xe để "Tối ưu lại" giữ nguyên (hỏi lại trước khi khóa)'}
                 onClick={() => void toggleLock(t)}>
                 {lk ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
               </button>
             )}
             {!ed && st === 'CONFIRMED' && editable && onReopenTrip
-              ? <button type="button" className="rounded p-1 bg-violet-600 text-white hover:bg-violet-700" title={`Xe #${t.seq} đã chốt — khoá. Bấm để MỞ KHOÁ sửa riêng xe này (Kế hoạch xuất / bên Xuất giữ nguyên tới khi Lưu)`} aria-label={`Mở khoá xe #${t.seq}`}
+              ? <button type="button" className="rounded p-1 bg-violet-600 text-white hover:bg-violet-700" title={`Xe #${t.seq} đã chốt — khóa. Bấm để MỞ KHOÁ sửa riêng xe này (Kế hoạch xuất / bên Xuất giữ nguyên tới khi Lưu)`} aria-label={`Mở khóa xe #${t.seq}`}
                   onClick={() => onReopenTrip(t)}><Lock className="h-3.5 w-3.5" /></button>
-              : !ed && lk && <span title={st === 'CONFIRMED' ? 'Xe đã chốt — khoá. Đang ở chế độ XEM: muốn mở khoá thì bấm Sửa ở tab Kế hoạch (cần quyền Xác nhận điều vận)' : 'Xe đã khoá'}><Lock className="h-3.5 w-3.5 text-violet-700" aria-label={st === 'CONFIRMED' ? 'Xe đã chốt — khoá' : 'Xe đã khoá'} /></span>}
+              : !ed && lk && <span title={st === 'CONFIRMED' ? 'Xe đã chốt — khóa. Đang ở chế độ XEM: muốn mở khóa thì bấm Sửa ở tab Kế hoạch (cần quyền Xác nhận điều vận)' : 'Xe đã khóa'}><Lock className="h-3.5 w-3.5 text-violet-700" aria-label={st === 'CONFIRMED' ? 'Xe đã chốt — khóa' : 'Xe đã khóa'} /></span>}
             {/* 19/10: đổi ngày cả xe (giữ Số xe, nhả khung giờ, chuyến + lệnh VC theo) — cùng nút với dạng Bảng */}
             {onMoveDateTrip && st !== 'DISCARDED' && (
               <button type="button" className="rounded p-1 text-sky-700 hover:bg-sky-100" disabled={patchTrip.isPending} title={`Đổi ngày cả xe #${t.seq} — giữ Số xe; khung giờ đã đặt bị nhả; chuyến Xuất kho + lệnh VC đổi ngày theo`} aria-label={`Đổi ngày xe #${t.seq}`}
@@ -1089,7 +1089,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
             options={[{ value: '__new__', label: '＋ Xe mới (máy chọn dòng xe + ĐVVT)' }, { value: '__pool__', label: 'Khung chờ (bỏ khỏi xe)' }, ...targets]} />
           <p className="text-[11px] text-slate-500">Cước + % tải của xe cũ và xe mới tính lại ngay. Sai quy định ghép xe (vượt tải, số khách, đi xe riêng, trộn kênh…) thì không chuyển — hộp thoại nêu lý do.</p>
           <DialogFooter>
-            <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => setMoveDlg(false)}>Huỷ</Button>
+            <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => setMoveDlg(false)}>Hủy</Button>
             <Button size="sm" className="h-8" disabled={!moveTarget || busy} onClick={() => {
               const to: DispatchMoveTo = moveTarget === '__new__' ? 'new' : moveTarget === '__pool__' ? 'pool' : 'trip'
               void run(selIds, to, to === 'trip' ? moveTarget : undefined).then(() => setMoveDlg(false))
@@ -1112,7 +1112,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
             </p>
           </div>
           <DialogFooter>
-            <Button size="sm" variant="outline" className="h-8" disabled={bulkBusy} onClick={() => { setBulk(null); setBulkVal('') }}>Huỷ</Button>
+            <Button size="sm" variant="outline" className="h-8" disabled={bulkBusy} onClick={() => { setBulk(null); setBulkVal('') }}>Hủy</Button>
             <Button size="sm" className="h-8" disabled={!bulkVal || bulkBusy} onClick={() => void applyBulk()}>{bulkBusy ? 'Đang áp…' : `Áp cho ${fullTrips.length} xe`}</Button>
           </DialogFooter>
         </DialogContent>
@@ -1131,20 +1131,20 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
               ? <label className="block">Điều lại từ ngày <input type="date" className="ml-2 h-8 rounded border border-slate-300 px-2" value={holdUntil} min={(() => { const d = new Date(`${plan.plan_date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10) })()} onChange={e => setHoldUntil(e.target.value)} /></label>
               : <p className="text-slate-500">OD không vào đợt ghép nào — kể cả các ngày sau — tới khi có người chuyển lại Điều (tab Xem đơn).</p>}
             <label className="block">
-              <span className="text-slate-600">Lý do (tuỳ chọn)</span>
-              <textarea className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs" rows={2} maxLength={500} value={holdReason} onChange={e => setHoldReason(e.target.value)} placeholder="vd NPP hẹn giao 10/9 · trả hoá đơn, hàng không đi" />
+              <span className="text-slate-600">Lý do (tùy chọn)</span>
+              <textarea className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs" rows={2} maxLength={500} value={holdReason} onChange={e => setHoldReason(e.target.value)} placeholder="vd NPP hẹn giao 10/9 · trả hóa đơn, hàng không đi" />
             </label>
             <p className="text-[11px] text-slate-500">OD rời kế hoạch này (mọi phần nếu đang tách) và KHÔNG quay lại khi ZSD02 nạp lại / lập lại.</p>
           </div>
           <DialogFooter>
-            <Button size="sm" variant="outline" className="h-8" disabled={hold.isPending} onClick={() => setHoldDlg(false)}>Huỷ</Button>
+            <Button size="sm" variant="outline" className="h-8" disabled={hold.isPending} onClick={() => setHoldDlg(false)}>Hủy</Button>
             <Button size="sm" className="h-8" disabled={hold.isPending || (holdMode === 'date' && !holdUntil)} onClick={doHold}>{hold.isPending ? 'Đang lưu…' : 'Chuyển'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
       {/* 19/10 (user: "xem % và tối ưu lại — chỉ 1 nút"): quy tắc dải % và Tối ưu lại chung MỘT hộp — "Chỉ áp dải %" = đổi quy tắc, xe nháp tính lại, không ghép */}
       <DispatchLoadBandDialog open={reoptDlg} onClose={() => setReoptDlg(false)} title="Quy tắc dải % tải · Tối ưu lại" confirmLabel="Tối ưu lại"
-        intro={`Đang áp: ${bandSummary(bandParents, plan.params.load_bands, plan.params.load_bypass, plan.params.underload_pct)}.\n"Tối ưu lại": máy ghép lại các OD ở khung chờ (${nf(plan.summary.pool_ods ?? 0)} OD) + mọi xe CHƯA KHOÁ còn sửa được theo dải dưới đây. ${lockedN ? `${lockedN} xe đã khoá giữ nguyên.` : 'Chưa khoá xe nào — khoá (🔒) những xe đã ưng trước khi bấm để máy không đụng vào.'} Không hoàn tác được bằng Ctrl+Z.\n"Chỉ áp dải %": đổi quy tắc cho kế hoạch này, xe nháp tính lại Non tải / vượt, máy không ghép lại.`}
+        intro={`Đang áp: ${bandSummary(bandParents, plan.params.load_bands, plan.params.load_bypass, plan.params.underload_pct)}.\n"Tối ưu lại": máy ghép lại các OD ở khung chờ (${nf(plan.summary.pool_ods ?? 0)} OD) + mọi xe CHƯA KHOÁ còn sửa được theo dải dưới đây. ${lockedN ? `${lockedN} xe đã khóa giữ nguyên.` : 'Chưa khóa xe nào — khóa (🔒) những xe đã ưng trước khi bấm để máy không đụng vào.'} Không hoàn tác được bằng Ctrl+Z.\n"Chỉ áp dải %": đổi quy tắc cho kế hoạch này, xe nháp tính lại Non tải / vượt, máy không ghép lại.`}
         parents={bandParents} initial={{ bands: fullBands(bandParents, plan.params.load_bands, plan.params.underload_pct), bypass: plan.params.load_bypass === true }} busy={reopt.isPending}
         secondary={{ label: 'Chỉ áp dải %', busy: bandUpdate.isPending, onClick: d => bandUpdate.mutateAsync({ plan_id: plan.id, load_bands: d.bands, load_bypass: d.bypass })
           .then(p => { setReoptDlg(false); toast({ title: 'Đã áp dải % tải', description: `${p.summary.underload ?? 0} xe Non tải · ${p.summary.oversize ?? 0} xe vượt theo dải mới.` }) })

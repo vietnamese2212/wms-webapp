@@ -15,7 +15,7 @@ import { OSM_TILE, OSM_ATTR, OSM_SUBDOMAINS, VN_CENTER, VN_ZOOM } from './leafle
 import { GEO_SOURCE_VI, type CustomerGeoSource } from '@/api/hooks'
 import { formatDateTime } from '@/utils/formatters'
 
-/** Ứng viên của ô tìm địa điểm (BE /masterdata/geo/search — Goong hay OSM tuỳ máy đang hiệu lực) */
+/** Ứng viên của ô tìm địa điểm (BE /masterdata/geo/search — Goong hay OSM tùy máy đang hiệu lực) */
 interface PlaceHit { label: string; lat: number; lng: number }
 
 export interface GeoValue { lat: number; lng: number }
@@ -77,7 +77,7 @@ export function GeoPicker({ value, meta, address, canEdit, saving, onSave }: {
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
       pos => { setLocating(false); setDraft({ lat: round6(pos.coords.latitude), lng: round6(pos.coords.longitude), source: 'GPS', accuracy_m: pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null }) },
-      e => { setLocating(false); setGpsErr(e.code === 1 ? 'Điện thoại chưa cho phép lấy vị trí — bật quyền Vị trí cho trình duyệt rồi bấm lại' : 'Không lấy được vị trí (mất GPS / hết giờ) — ra chỗ thoáng rồi bấm lại') },
+      e => { setLocating(false); setGpsErr(e.code === 1 ? 'Điện thoại chưa cho phép lấy vị trí — bật quyền Vị trí cho trình duyệt rồi bấm lại' : 'Không lấy được vị trí (mất GPS / hết giờ) — ra chỗ thóang rồi bấm lại') },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     )
   }
@@ -89,7 +89,7 @@ export function GeoPicker({ value, meta, address, canEdit, saving, onSave }: {
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
           <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm địa chỉ, tên công ty, KCN… rồi bấm chọn để đặt ghim"
             className="h-9 sm:h-8 pl-7 pr-7 text-[12px]" autoComplete="off" spellCheck={false} />
-          {q && <button type="button" aria-label="Xoá ô tìm" className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600" onClick={() => { setQ(''); setHits(null) }}><X className="h-3.5 w-3.5" /></button>}
+          {q && <button type="button" aria-label="Xóa ô tìm" className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600" onClick={() => { setQ(''); setHits(null) }}><X className="h-3.5 w-3.5" /></button>}
           {(hits || searching || searchErr) && q.trim().length >= 2 && (
             <div className="absolute z-[900] left-0 right-0 mt-1 rounded-md border border-slate-200 bg-white shadow-md text-[12px] max-h-56 overflow-y-auto">
               {searching && <div className="px-2.5 py-1.5 text-slate-400">Đang tìm…</div>}
@@ -141,7 +141,7 @@ export function GeoPicker({ value, meta, address, canEdit, saving, onSave }: {
           {dirty && <Button type="button" size="sm" variant="ghost" className="h-9 sm:h-8" disabled={saving} onClick={() => setDraft(null)}>Bỏ</Button>}
           {!dirty && value && (
             <Button type="button" size="sm" variant="ghost" className="h-9 sm:h-8 text-red-600" disabled={saving} onClick={() => void onSave(null)}>
-              <Trash2 className="h-3.5 w-3.5 mr-1" />Xoá ghim
+              <Trash2 className="h-3.5 w-3.5 mr-1" />Xóa ghim
             </Button>
           )}
         </div>

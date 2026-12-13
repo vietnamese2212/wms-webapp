@@ -5,7 +5,7 @@
 // nhật ký việc). RPC `pallet_ledger` ghép chúng lại ở máy chủ; màn này chỉ trình bày.
 //
 // HAI NHÓM, KHÔNG TRỘN — đo thật: một pallet ở Ba Vì có 105 dòng nhật ký VIỆC (máy lập kế hoạch
-// rồi huỷ qua nhiều chuyến) mà chỉ 2 dòng hàng thật sự bị động vào. Đổ chung một danh sách thì thứ
+// rồi hủy qua nhiều chuyến) mà chỉ 2 dòng hàng thật sự bị động vào. Đổ chung một danh sách thì thứ
 // người ta cần đọc chìm nghỉm ⇒ mặc định chỉ hiện nhóm HÀNG, nhật ký việc nằm sau một cú bấm.
 // Cũng đúng cách SAP chia: MB51 là chứng từ vật tư, lệnh kho nằm ở LT23/LT24 riêng.
 import { useState } from 'react'
@@ -32,18 +32,18 @@ const KIND: Record<string, { label: string; cls: string }> = {
   FILLED:    { label: 'Hạ xuống kho lẻ',       cls: 'bg-teal-100 text-teal-700' },
   PICKED:    { label: 'Xuất hàng',             cls: 'bg-red-100 text-red-700' },
   CONSUMED:  { label: 'Rút vào mẻ chế biến',   cls: 'bg-orange-100 text-orange-700' },   // MES 14/11 (ref = mã lô mẻ)
-  CONSUME_REVERSED: { label: 'Huỷ rút vào mẻ', cls: 'bg-slate-200 text-slate-600' },
-  // 25/11 hàng chặn: phần NVL hoàn về nhưng không tái dùng được — chặn đúng tem · bỏ chặn · xoá khỏi tồn (điều chỉnh)
+  CONSUME_REVERSED: { label: 'Hủy rút vào mẻ', cls: 'bg-slate-200 text-slate-600' },
+  // 25/11 hàng chặn: phần NVL hoàn về nhưng không tái dùng được — chặn đúng tem · bỏ chặn · xóa khỏi tồn (điều chỉnh)
   BLOCKED:           { label: 'Chặn (không tái dùng)', cls: 'bg-amber-100 text-amber-800' },
   BLOCK_RELEASED:    { label: 'Bỏ chặn',               cls: 'bg-slate-200 text-slate-600' },
-  BLOCK_WRITTEN_OFF: { label: 'Xoá hàng chặn',         cls: 'bg-red-100 text-red-700' },
+  BLOCK_WRITTEN_OFF: { label: 'Xóa hàng chặn',         cls: 'bg-red-100 text-red-700' },
   TASK_PLANNED:   { label: 'Máy giao việc',    cls: 'bg-slate-100 text-slate-500' },
   TASK_CLAIMED:   { label: 'Nhận việc',        cls: 'bg-sky-50 text-sky-700' },
   TASK_UNCLAIMED: { label: 'Trả việc',         cls: 'bg-slate-100 text-slate-500' },
   TASK_LOWERED:   { label: 'Bấm ✓ đã hạ',      cls: 'bg-sky-50 text-sky-700' },
   TASK_MOVED:     { label: 'Bấm ✓ đã đưa ra',  cls: 'bg-sky-50 text-sky-700' },
   TASK_DONE:      { label: 'Quét đủ — việc xong', cls: 'bg-green-50 text-green-700' },
-  TASK_SKIPPED:   { label: 'Hệ thống huỷ việc', cls: 'bg-slate-100 text-slate-500' },
+  TASK_SKIPPED:   { label: 'Hệ thống hủy việc', cls: 'bg-slate-100 text-slate-500' },
   TASK_CANCELLED: { label: 'Việc bị bỏ',       cls: 'bg-slate-100 text-slate-500' },
   TASK_REPLANNED: { label: 'Sắp lại kế hoạch', cls: 'bg-slate-100 text-slate-500' },
 }

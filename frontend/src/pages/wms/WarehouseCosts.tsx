@@ -36,7 +36,7 @@ import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 
 const DEFAULT_BACK = 14    // 15 kỳ tính cả tháng này
 const DEFAULT_AHEAD = 3    // khai trước kỳ tới
-// key = khoá cấu hình điện thoại ('/wms/warehouse-costs#<key>' — config/mobileSurface.ts) = giá trị `view` trong store
+// key = khóa cấu hình điện thoại ('/wms/warehouse-costs#<key>' — config/mobileSurface.ts) = giá trị `view` trong store
 const VIEW_TABS: readonly { key: 'voucher' | 'line'; label: string }[] = [
   { key: 'voucher', label: 'Phiếu' },
   { key: 'line',    label: 'Dòng chi phí' },
@@ -114,14 +114,14 @@ export default function WarehouseCosts() {
   ]
   // ⚠️ Chỉ coi là ĐANG LỌC khi người dùng THỰC SỰ chọn (store có giá trị). Nếu suy từ from/to
   // đã-đổ-mặc-định thì chip "Khoảng: Tháng này" hiện ngay lúc mới mở và bấm ✕ KHÔNG TẮT ĐƯỢC —
-  // xoá xong lại suy ra đúng giá trị cũ (user 27/08: "Ko xóa đc Khoảng Tháng này à??").
+  // xóa xong lại suy ra đúng giá trị cũ (user 27/08: "Ko xóa đc Khoảng Tháng này à??").
   const presetValue = (f.periodFrom || f.periodTo)
     ? PRESETS.find(p => p.from === from && p.to === to)?.value ?? ''
     : ''
 
   // ⚠️ Hai ô Từ/Đến ràng buộc nhau nên PHẢI đọc state MỚI NHẤT lúc chạy, không dùng `f` chụp lại
   // lúc render: "Xóa tất cả" gọi liên tiếp clear(Từ) rồi clear(Đến) TRONG CÙNG một render, ô Đến
-  // sẽ ghi lại `periodFrom` bằng giá trị CŨ ⇒ chip "Từ kỳ" xoá xong lại hiện (đo thật 27/08).
+  // sẽ ghi lại `periodFrom` bằng giá trị CŨ ⇒ chip "Từ kỳ" xóa xong lại hiện (đo thật 27/08).
   const nowF = () => useWmsFilterStore.getState().warehouseCost
   // Chọn một đầu thì KÉO đầu kia vào chỗ hợp lệ (đảo ngược → bằng nhau; quá 24 tháng → cắt còn
   // đúng 24 tháng tính từ đầu vừa chọn). Kẹp chứ không báo lỗi: ô chọn trải 5 năm nên "Từ kỳ
@@ -207,12 +207,12 @@ export default function WarehouseCosts() {
         primary: true, variant: 'default', onClick: () => setShowOpen(true), disabled: busy },
       { key: 'copy', icon: Copy, label: 'Chép tháng trước', tip: `Đắp các dòng CÒN THIẾU của kỳ ${focusPeriod} từ tháng liền trước (không đè số đã khai)`,
         onClick: onCopyPrev, busy: copyPrev.isPending, disabled: busy },
-      { key: 'up', icon: Upload, label: 'Upload Excel', tip: 'Nạp nhiều dòng từ file Excel (xem trước rồi mới ghi)',
+      { key: 'up', icon: Upload, label: 'Nhập Excel', tip: 'Nhập nhiều dòng chi phí từ file Excel (xem trước rồi mới ghi)',
         onClick: () => setShowUpload(true), disabled: busy, mobileHidden: true },
     ] satisfies ActionItem[] : []),
     ...(canItems ? [{ key: 'items', icon: Tags, label: 'Khoản mục', tip: 'Danh mục khoản mục chi phí — thêm "Thuê pallet", "Thuê xe nâng"…',
       onClick: () => setShowItems(true), disabled: busy } satisfies ActionItem] : []),
-    ...(canLock ? [{ key: 'lock', icon: Lock, label: 'Chốt kỳ', tip: 'Chốt/mở lại kỳ theo từng kho — kỳ đã chốt thì khoá ghi',
+    ...(canLock ? [{ key: 'lock', icon: Lock, label: 'Chốt kỳ', tip: 'Chốt/mở lại kỳ theo từng kho — kỳ đã chốt thì khóa ghi',
       onClick: () => setShowLocks(true), disabled: busy } satisfies ActionItem] : []),
   ]
 
@@ -512,7 +512,7 @@ function OpenVoucherDialog({ whOpts, period, onClose, onGo }: {
       title="Tạo phiếu chi phí"
       description="Một phiếu = một kho trong một kỳ tháng. Mở ra rồi thêm/sửa các khoản chi phí bên trong (dán được cả bảng từ Excel). Chọn được cả kỳ tháng tới để khai trước."
       footer={<>
-        <Button variant="outline" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose}>Hủy</Button>
         <Button disabled={!wh || !p} onClick={() => onGo(wh, p)}>Tạo / mở phiếu</Button>
       </>}
     >
@@ -582,7 +582,7 @@ function CostItemsDialog({ items, onClose }: { items: CostItem[]; onClose: () =>
               </span>
               <button type="button" title="Đổi tên" onClick={() => { setEditCode(i.code); setLabel(i.label); setIsLabor(i.is_labor) }}
                 className="px-1.5 py-1 rounded text-slate-500 hover:bg-slate-100 hover:text-sky-600"><Pencil className="h-3.5 w-3.5" /></button>
-              <button type="button" title="Xoá khoản mục (chỉ khi chưa dòng nào dùng)" disabled={del.isPending}
+              <button type="button" title="Xóa khoản mục (chỉ khi chưa dòng nào dùng)" disabled={del.isPending}
                 onClick={async () => { setErr(null); try { await del.mutateAsync(i.code) } catch (e) { setErr(apiErr(e)) } }}
                 className="px-1.5 py-1 rounded text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
             </div>

@@ -6,7 +6,7 @@
 // PHÂN LOẠI (18/11 — user: "cái nào liên quan tới VẬN HÀNH đưa ra ngoài theo tuần tự công việc, cái nào liên quan tới QUẢN TRỊ (sửa,
 // đóng, duplicate…) thì để trong 3 chấm — áp nguyên tắc này cho các tình huống tương tự"):
 //   ops   = bước công việc / nút xem phục vụ việc đang làm ⇒ luôn NGOÀI ⋮ ở mọi cỡ màn, có chữ; thứ tự trong mảng = thứ tự công việc
-//   admin = sửa · đóng · nhân bản · huỷ · gỡ / bỏ duyệt ⇒ luôn TRONG ⋮ ở mọi cỡ màn (máy tính cũng có ⋮)
+//   admin = sửa · đóng · nhân bản · hủy · gỡ / bỏ duyệt ⇒ luôn TRONG ⋮ ở mọi cỡ màn (máy tính cũng có ⋮)
 //   không gắn = như cũ (máy tính nút icon, điện thoại vào ⋮) — trang chưa phân loại không đổi.
 // Ghi đè sàn touch-target 44px của Button bằng !min-h-0/!min-w-0 để size đồng nhất.
 import { forwardRef } from 'react'
@@ -90,14 +90,14 @@ export interface ActionItem {
   admin?: boolean
 }
 
-/** Menu ⋮ — một khuôn cho máy tính (h-7) và điện thoại (h-9): dòng = icon + nhãn đầy đủ, dòng khoá kèm lý do */
+/** Menu ⋮ — một khuôn cho máy tính (h-7) và điện thoại (h-9): dòng = icon + nhãn đầy đủ, dòng khóa kèm lý do */
 function MoreMenu({ items, desktop }: { items: ActionItem[]; desktop?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {/* text-foreground TƯỜNG MINH: cụm đặt trong pill tối (thanh bulk Tồn kho `text-white`) kế thừa
             màu chữ trắng ⇒ icon ⋮ trắng trên nền trắng = ô trống không ai bấm (đo 390 px, 21/09) */}
-        <Button variant="outline" size="sm" aria-label="Thao tác khác" title={desktop ? 'Thao tác khác: sửa · huỷ · …' : undefined}
+        <Button variant="outline" size="sm" aria-label="Thao tác khác" title={desktop ? 'Thao tác khác: sửa · hủy · …' : undefined}
           className={cn('!min-h-0 !min-w-0 p-0 rounded-md shrink-0 ml-auto text-foreground', desktop ? 'h-7 w-7' : 'h-9 w-9')}>
           <MoreVertical className={desktop ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
         </Button>

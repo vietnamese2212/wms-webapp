@@ -4,7 +4,7 @@
 //   • Bảng cước   — (kho xuất × ĐVVT × dòng xe CON × phường) → đơn giá; xe pallet = đơn giá × pallet làm tròn LÊN.
 //   • Phụ phí     — rớt điểm (theo THỰC TẾ chuyến: 1 điểm không có, ≥2 điểm mỗi điểm một khoản), bốc xếp, chờ, khác.
 //   • Phân tuyến  — ưu tiên ĐVVT theo khu vực + tỷ trọng %/tháng: engine chọn ĐVVT theo thứ tự này rồi mới tới rẻ nhất.
-// Vì sao khoá theo KHO XUẤT ở mọi bảng: "bảng cước mỗi ĐVVT ở mỗi kho có sự khác nhau, bao gồm cả rớt điểm, một số còn có bốc xếp".
+// Vì sao khóa theo KHO XUẤT ở mọi bảng: "bảng cước mỗi ĐVVT ở mỗi kho có sự khác nhau, bao gồm cả rớt điểm, một số còn có bốc xếp".
 import { useMemo, useState } from 'react'
 import { Plus, Upload, Pencil, Trash2, Banknote, MapPinned, Percent } from 'lucide-react'
 import type { AxiosError } from 'axios'
@@ -93,7 +93,7 @@ async function downloadTariffTemplate() {
     file: 'mau_bang_cuoc.xlsx', sheet: 'Cuoc', header: [header], title: 'NẠP BẢNG CƯỚC TỪ EXCEL',
     notes: [
       'Bắt buộc: Phường/Xã (Mới), DVVT, Cước (VND), Mã xe SAP. Kho xuất trống = kho đang chọn ở bộ lọc.',
-      'Dòng trùng khoá sẽ đè giá cũ. File còn một lỗi thì KHÔNG ghi gì.',
+      'Dòng trùng khóa sẽ đè giá cũ. File còn một lỗi thì KHÔNG ghi gì.',
     ],
     examples: [['Hà Nội', 'Long Biên', 'Thành phố Hà Nội', 'HN-Phúc Lợi', 35, 'Đông Á', 'Xe 16 Pallet', 250000, '910000030', '20000016', todayVN()]],
   })
@@ -136,10 +136,10 @@ function TariffForm({ row, whs, companies, models, defaultWh, onClose }: {
   }
   return (
     <FormSheet open onClose={onClose} title={row ? 'Sửa dòng cước' : 'Thêm dòng cước'}
-      description="Cước khoá theo kho xuất × ĐVVT × dòng xe con × phường (Tên Phường của SAP). Xe pallet: đơn giá × số pallet làm tròn lên."
+      description="Cước khóa theo kho xuất × ĐVVT × dòng xe con × phường (Tên Phường của SAP). Xe pallet: đơn giá × số pallet làm tròn lên."
       footer={<>
         {err && <span className="text-[11px] text-red-600 flex-1 truncate">{err}</span>}
-        <Button variant="outline" onClick={onClose} disabled={save.isPending}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose} disabled={save.isPending}>Hủy</Button>
         <Button onClick={submit} disabled={save.isPending || !canSave}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>}>
       <div className="space-y-3">
@@ -163,7 +163,7 @@ function TariffForm({ row, whs, companies, models, defaultWh, onClose }: {
         <div className="grid grid-cols-2 gap-2">
           <div><Label className="text-xs">Hiệu lực từ *</Label><Input type="date" value={from} onChange={e => setFrom(e.target.value)} className="h-9" /></div>
           <div><Label className="text-xs">Hiệu lực đến</Label><Input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} className="h-9" />
-            <p className="mt-1 text-[10px] text-slate-400">Để trống = còn hiệu lực. Muốn ngừng một dòng cước thì đặt ngày kết thúc thay vì xoá.</p></div>
+            <p className="mt-1 text-[10px] text-slate-400">Để trống = còn hiệu lực. Muốn ngừng một dòng cước thì đặt ngày kết thúc thay vì xóa.</p></div>
         </div>
         {row && <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} className="h-4 w-4 accent-sky-600" />Đang hoạt động</label>}
         <div><Label className="text-xs">Ghi chú</Label><Input value={note} onChange={e => setNote(e.target.value)} className="h-9" /></div>
@@ -213,7 +213,7 @@ function SurchargeForm({ row, whs, companies, models, kinds, defaultWh, onClose 
       description="Mỗi ĐVVT ở mỗi kho một hợp đồng — rớt điểm, bốc xếp, chờ… khai riêng theo kho × ĐVVT; để trống dòng xe = áp cho mọi dòng xe của ĐVVT đó."
       footer={<>
         {err && <span className="text-[11px] text-red-600 flex-1 truncate">{err}</span>}
-        <Button variant="outline" onClick={onClose} disabled={save.isPending}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose} disabled={save.isPending}>Hủy</Button>
         <Button onClick={submit} disabled={save.isPending || !canSave}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>}>
       <div className="space-y-3">
@@ -281,7 +281,7 @@ function AllocationForm({ row, whs, companies, defaultWh, onClose }: {
       description="Khu vực A ưu tiên ĐVVT này, khu vực B ưu tiên ĐVVT kia. Nhiều ĐVVT cho một khu vực = thứ tự dự phòng theo số ưu tiên."
       footer={<>
         {err && <span className="text-[11px] text-red-600 flex-1 truncate">{err}</span>}
-        <Button variant="outline" onClick={onClose} disabled={save.isPending}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose} disabled={save.isPending}>Hủy</Button>
         <Button onClick={submit} disabled={save.isPending || !wh || !co || !area.trim() || !from}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>}>
       <div className="space-y-3">
@@ -331,7 +331,7 @@ function ShareForm({ row, whs, companies, defaultWh, onClose }: {
       description="Tỷ trọng cố định trước cho ĐVVT trên tổng của kho trong tháng (vd ĐVVT 1 = 30 %, ĐVVT 2 = 25 %). Tổng ≤ 100 %; phần còn lại là tự do chọn theo cước."
       footer={<>
         {err && <span className="text-[11px] text-red-600 flex-1 truncate">{err}</span>}
-        <Button variant="outline" onClick={onClose} disabled={save.isPending}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose} disabled={save.isPending}>Hủy</Button>
         <Button onClick={submit} disabled={save.isPending || !wh || !co || !(Number(pct) > 0 && Number(pct) <= 100) || !from}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>}>
       <div className="space-y-3">
@@ -353,12 +353,12 @@ function ShareForm({ row, whs, companies, defaultWh, onClose }: {
   )
 }
 
-/** Cặp nút Sửa / Xoá cuối dòng — mức module để không remount theo state của trang. */
+/** Cặp nút Sửa / Xóa cuối dòng — mức module để không remount theo state của trang. */
 function ActBtns({ onEdit, onDel }: { onEdit: () => void; onDel: () => void }) {
   return (
     <div className="flex items-center gap-0.5">
       <button className="text-slate-400 hover:text-blue-500 p-1" onClick={e => { e.stopPropagation(); onEdit() }} title="Sửa"><Pencil className="h-3.5 w-3.5" /></button>
-      <button className="text-slate-400 hover:text-red-500 p-1" onClick={e => { e.stopPropagation(); onDel() }} title="Xoá"><Trash2 className="h-3.5 w-3.5" /></button>
+      <button className="text-slate-400 hover:text-red-500 p-1" onClick={e => { e.stopPropagation(); onDel() }} title="Xóa"><Trash2 className="h-3.5 w-3.5" /></button>
     </div>
   )
 }
@@ -402,13 +402,13 @@ export default function Freight() {
   ]
   const [ask, confirmNode] = useConfirmDialog()
   const confirmDel = async (msg: string, run: () => Promise<unknown>) => {
-    if (await ask({ title: msg, danger: true, confirmLabel: 'Xoá' }) === null) return
-    run().catch(e => toast({ variant: 'destructive', title: 'Không xoá được', description: apiMsg(e) }))
+    if (await ask({ title: msg, danger: true, confirmLabel: 'Xóa' }) === null) return
+    run().catch(e => toast({ variant: 'destructive', title: 'Không xóa được', description: apiMsg(e) }))
   }
 
   const actionItems: ActionItem[] = []
   if (canManage && f.tab === 'tariffs') {
-    actionItems.push({ key: 'upload', icon: Upload, label: 'Upload cước', tip: 'Upload bảng cước Excel đúng cột file thật (kiểm trước, chưa ghi)', onClick: () => setShowUpload(true), mobileHidden: true })
+    actionItems.push({ key: 'upload', icon: Upload, label: 'Nhập Excel cước', tip: 'Nhập bảng cước Excel đúng cột file thật (kiểm trước, chưa ghi)', onClick: () => setShowUpload(true), mobileHidden: true })
     actionItems.push({ key: 'add', icon: Plus, label: 'Thêm dòng cước', tip: 'Thêm một dòng cước', primary: true, variant: 'default', onClick: () => setForm({ kind: 'tariff', row: null }) })
   }
   if (canManage && f.tab === 'surcharges') actionItems.push({ key: 'add', icon: Plus, label: 'Thêm phụ phí', tip: 'Thêm phụ phí (rớt điểm, bốc xếp…)', primary: true, variant: 'default', onClick: () => setForm({ kind: 'surcharge', row: null }) })
@@ -482,7 +482,7 @@ export default function Freight() {
                     <TableCell className={TD}>{effText(r)}</TableCell>
                     <TableCell className={TD}><StatusBadge tone={r.is_active ? 'green' : 'slate'}>{r.is_active ? 'Hoạt động' : 'Tạm dừng'}</StatusBadge></TableCell>
                     <TableCell className={TD}><div className="leading-tight"><div className="text-slate-600">{r.updated_by ?? <span className="text-slate-300">—</span>}</div><div className="text-[10px] text-slate-400">{formatTimestampDate(r.updated_at, true)}</div></div></TableCell>
-                    {canManage && <TableCell className={TDR}><ActBtns onEdit={() => setForm({ kind: 'tariff', row: r })} onDel={() => confirmDel(`Xoá dòng cước ${r.ward_code} (${r.company?.code})?`, () => delTariff.mutateAsync(r.id))} /></TableCell>}
+                    {canManage && <TableCell className={TDR}><ActBtns onEdit={() => setForm({ kind: 'tariff', row: r })} onDel={() => confirmDel(`Xóa dòng cước ${r.ward_code} (${r.company?.code})?`, () => delTariff.mutateAsync(r.id))} /></TableCell>}
                   </TableRow>
                 ))}
               </TableBody>
@@ -516,7 +516,7 @@ export default function Freight() {
                     <TableCell className={TD}>{effText(r)}</TableCell>
                     <TableCell className={TD}><StatusBadge tone={r.is_active ? 'green' : 'slate'}>{r.is_active ? 'Hoạt động' : 'Tạm dừng'}</StatusBadge></TableCell>
                     <TableCell className={`${TD} truncate`} title={r.note ?? undefined}>{r.note ?? <span className="text-slate-300">—</span>}</TableCell>
-                    {canManage && <TableCell className={TDR}><ActBtns onEdit={() => setForm({ kind: 'surcharge', row: r })} onDel={() => confirmDel(`Xoá phụ phí ${kindLabel(r.kind)} của ${r.company?.code}?`, () => delSur.mutateAsync(r.id))} /></TableCell>}
+                    {canManage && <TableCell className={TDR}><ActBtns onEdit={() => setForm({ kind: 'surcharge', row: r })} onDel={() => confirmDel(`Xóa phụ phí ${kindLabel(r.kind)} của ${r.company?.code}?`, () => delSur.mutateAsync(r.id))} /></TableCell>}
                   </TableRow>
                 ))}
               </TableBody>
@@ -550,7 +550,7 @@ export default function Freight() {
                     <TableCell className={`${TD} text-center tabular-nums`}>{r.priority}</TableCell>
                     <TableCell className={TD}>{effText(r)}</TableCell>
                     <TableCell className={TD}><StatusBadge tone={r.is_active && r.effective_now ? 'green' : 'slate'}>{!r.is_active ? 'Tạm dừng' : r.effective_now ? 'Hiệu lực' : 'Ngoài hiệu lực'}</StatusBadge></TableCell>
-                    {canManage && <TableCell className={TDR}><ActBtns onEdit={() => setForm({ kind: 'alloc', row: r })} onDel={() => confirmDel(`Xoá ưu tiên ${r.area_code} → ${r.company?.code}?`, () => delAlloc.mutateAsync(r.id))} /></TableCell>}
+                    {canManage && <TableCell className={TDR}><ActBtns onEdit={() => setForm({ kind: 'alloc', row: r })} onDel={() => confirmDel(`Xóa ưu tiên ${r.area_code} → ${r.company?.code}?`, () => delAlloc.mutateAsync(r.id))} /></TableCell>}
                   </TableRow>
                 ))}
               </TableBody>
@@ -570,7 +570,7 @@ export default function Freight() {
                     <TableCell className={TD}>{r.basis === 'TRIPS' ? 'Số chuyến' : r.basis === 'PALLETS' ? 'Pallet' : 'Tấn'} / tháng</TableCell>
                     <TableCell className={TD}>{effText(r)}</TableCell>
                     <TableCell className={TD}><StatusBadge tone={r.is_active && r.effective_now ? 'green' : 'slate'}>{!r.is_active ? 'Tạm dừng' : r.effective_now ? 'Hiệu lực' : 'Ngoài hiệu lực'}</StatusBadge></TableCell>
-                    {canManage && <TableCell className={TDR}><ActBtns onEdit={() => setForm({ kind: 'share', row: r })} onDel={() => confirmDel(`Xoá tỷ trọng ${r.company?.code} ${r.share_pct} %?`, () => delShare.mutateAsync(r.id))} /></TableCell>}
+                    {canManage && <TableCell className={TDR}><ActBtns onEdit={() => setForm({ kind: 'share', row: r })} onDel={() => confirmDel(`Xóa tỷ trọng ${r.company?.code} ${r.share_pct} %?`, () => delShare.mutateAsync(r.id))} /></TableCell>}
                   </TableRow>
                 ))}
               </TableBody>
@@ -587,7 +587,7 @@ export default function Freight() {
       {showUpload && (
         <UploadExcelDialog
           title="Upload bảng cước"
-          hint={`Cột như file bảng cước thật: Tỉnh/TP (Cũ) · Quận/Huyện (Cũ) · Tỉnh/TP (Mới) · Phường/Xã (Mới) · Cự ly (Km) · DVVT · Loại xe · Cước (VND) · Mã xe SAP; thêm "Kho xuất" nếu file gồm nhiều kho${f.warehouseId ? ` (không có cột này thì lấy kho đang lọc: ${whs.find(w => w.id === f.warehouseId)?.name ?? ''})` : ' — hoặc chọn Kho xuất ở bộ lọc trước khi upload'}. Còn 1 dòng lỗi (ĐVVT lạ, mã xe SAP không có, cước không phải số) là KHÔNG ghi gì. Dòng trùng khoá = đè giá.`}
+          hint={`Cột như file bảng cước thật: Tỉnh/TP (Cũ) · Quận/Huyện (Cũ) · Tỉnh/TP (Mới) · Phường/Xã (Mới) · Cự ly (Km) · DVVT · Loại xe · Cước (VND) · Mã xe SAP; thêm "Kho xuất" nếu file gồm nhiều kho${f.warehouseId ? ` (không có cột này thì lấy kho đang lọc: ${whs.find(w => w.id === f.warehouseId)?.name ?? ''})` : ' — hoặc chọn Kho xuất ở bộ lọc trước khi upload'}. Còn 1 dòng lỗi (ĐVVT lạ, mã xe SAP không có, cước không phải số) là KHÔNG ghi gì. Dòng trùng khóa = đè giá.`}
           onClose={() => setShowUpload(false)}
           onDownloadTemplate={downloadTariffTemplate}
           onUpload={(file, preflight) => upload.mutateAsync({ file, preflight, warehouse_id: f.warehouseId || undefined })}

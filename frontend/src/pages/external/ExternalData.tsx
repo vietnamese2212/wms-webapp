@@ -99,7 +99,7 @@ const COLS: { id: string; label: string; align?: 'right' }[] = [
   { id: 'shipto',     label: 'Ship-to' },
   { id: 'plant',      label: 'Plant' },
   { id: 'storage',    label: 'Kho' },
-  // Cột ZSD02 (22/09) — VL06O để trống. Phường = khoá cước; ĐP xe = SAP đã gắn biển hay chưa (đối soát với kế hoạch app)
+  // Cột ZSD02 (22/09) — VL06O để trống. Phường = khóa cước; ĐP xe = SAP đã gắn biển hay chưa (đối soát với kế hoạch app)
   { id: 'flow',       label: 'Phân loại' },
   { id: 'ddate',      label: 'Ngày giao' },
   { id: 'ward',       label: 'Phường' },
@@ -131,7 +131,7 @@ const COLS: { id: string; label: string; align?: 'right' }[] = [
   { id: 'm3',         label: 'm³ SAP', align: 'right' },
   { id: 'issued',     label: 'SL đã xuất', align: 'right' },
   { id: 'matdoc',     label: 'Mat.doc' },
-  { id: 'billing',    label: 'Hoá đơn' },
+  { id: 'billing',    label: 'Hóa đơn' },
   { id: 'approval',   label: 'Duyệt' },
 ]
 const COL_DEFAULTS = [40, 110, 55, 100, 110, 160, 90, 90, 95, 135, 70, 90, 90, 80, 110, 150, 75, 85, 75, 75, 100, 70, 160, 90, 65, 150, 95, 80, 110,
@@ -175,7 +175,7 @@ export default function ExternalData() {
   const urlTabDef = urlTab ? TABS.find(t => t.key === urlTab) : null
   const initialTab = urlTabDef && can(perms, urlTabDef.module, urlTabDef.action ?? 'view') ? urlTabDef.key : firstTab
   const [tab, setTab] = useState<TabKey>(initialTab)
-  // key = khoá cấu hình điện thoại ('/external/do-sap#<key>' — config/mobileSurface.ts)
+  // key = khóa cấu hình điện thoại ('/external/do-sap#<key>' — config/mobileSurface.ts)
   const permTabs = useMemo(() => TABS.filter(t => can(perms, t.module, t.action ?? 'view')), [perms])
   // Lớp thứ hai sau quyền: superadmin ẩn tab khỏi điện thoại (cờ mobile_surface, 21/09)
   const tabs = useMobileTabs('/external/do-sap', permTabs, tab, setTab)
@@ -374,7 +374,7 @@ function DoSapTab({ tabBar }: { tabBar: ReactNode }) {
         'Batch': x.batch ?? x.batch_so ?? '',
         '%Date': x.pct_date_req ?? '',
         'Ghi chú giao hàng': x.note_delivery ?? '',
-        'Ghi chú hoá đơn': x.note_invoice ?? '',
+        'Ghi chú hóa đơn': x.note_invoice ?? '',
         'Nguồn': SOURCE_VI[(x.source ?? '').toUpperCase()] ?? x.source ?? '',
         'Tình trạng': x.sync_status === 'OBSOLETE' ? 'SAP đã bỏ' : x.used ? 'Đã dùng' : 'Chưa dùng',
         'Cập nhật': x.updated_at ? formatTimestampDate(x.updated_at, true) : '',
@@ -407,7 +407,7 @@ function DoSapTab({ tabBar }: { tabBar: ReactNode }) {
           <div className="flex items-center gap-1.5 flex-wrap w-full min-w-0 sm:contents">
           <button type="button" onClick={() => { localStorage.setItem('dosap_density', dense ? 'comfortable' : 'compact'); setDense(d => !d) }}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           {/* NẠP NGUỒN đặt tại trang nguồn (user chốt 02/08 — chuyển từ trang Xuất kho về đây) */}
@@ -624,7 +624,7 @@ function DoSapTab({ tabBar }: { tabBar: ReactNode }) {
 }
 
 // ─── Tab "Chưa có OD" — sổ SO từ ZSD02 (22/09) ────────────────────────────────
-// Dòng SO mà SAP CHƯA tạo OD: KHÔNG lên xe được (không có khoá OD ⇒ không có dòng hàng, không có tem để quét).
+// Dòng SO mà SAP CHƯA tạo OD: KHÔNG lên xe được (không có khóa OD ⇒ không có dòng hàng, không có tem để quét).
 // Việc của tab: nhìn trước tải ngày mai theo kho × tuyến để đặt xe với ĐVVT. Số base ở đây là DẪN XUẤT
 // (SAP để "OD Qty (Base Unit)" = 0 cho dòng này) — nhãn "quy đổi" nói rõ; SL bán giữ nguyên số SAP.
 const SO_COLS: { id: string; label: string; align?: 'right' }[] = [
@@ -699,7 +699,7 @@ function SoLinesTab({ tabBar }: { tabBar: ReactNode }) {
           <FilterSheetButton defs={filterDefs} className="sm:hidden" />
           <button type="button" onClick={() => { localStorage.setItem('solines_density', dense ? 'comfortable' : 'compact'); setDense(d => !d) }}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
         </div>
@@ -750,7 +750,7 @@ function SoLinesTab({ tabBar }: { tabBar: ReactNode }) {
               {items.length === 0 && (
                 <TableEmptyRow colSpan={SO_COLS.length}>
                   {status.length === 1 && status[0] === 'OPEN'
-                    ? 'Không có dòng SO nào chưa có OD trong khoảng ngày này — mở bộ lọc Trạng thái để xem cả dòng đã có OD / SAP huỷ.'
+                    ? 'Không có dòng SO nào chưa có OD trong khoảng ngày này — mở bộ lọc Trạng thái để xem cả dòng đã có OD / SAP hủy.'
                     : 'Không có dòng SO nào khớp bộ lọc.'}
                 </TableEmptyRow>
               )}
@@ -1073,7 +1073,7 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
             wipesAll ? `⚠ Lưu sẽ XÓA CẢ ${multi ? `${dos.length} DO` : 'DO'} (đã xóa hết dòng)` :
             hasOps ? `${changed.length} sửa · ${validAdded.length} thêm · ${removed.size} xóa` : 'Chưa có thay đổi'}
         </span>
-        <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>Hủy</Button>
         <Button size="sm" className={`min-w-[90px] ${wipesAll ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'}`} onClick={save} disabled={saving || !hasOps || incomplete}>
           {saving ? 'Đang lưu…' : wipesAll ? 'Xóa cả DO' : 'Lưu'}
         </Button>
@@ -1388,7 +1388,7 @@ function KhvcTab({ tabBar }: { tabBar: ReactNode }) {
           <div className="flex items-center gap-1.5 flex-wrap w-full min-w-0 sm:contents">
           <button type="button" onClick={() => { localStorage.setItem('khvc_density', dense ? 'comfortable' : 'compact'); setDense(d => !d) }}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           {/* Action theo selection đặt NGAY TRÊN HEADER (user 22/07) — không chèn bar hiện/ẩn làm bảng nhảy layout */}
@@ -1612,7 +1612,7 @@ function KhvcBulkDateDialog({ ids, groups, onClose }: { ids: string[]; groups: s
             <Button size="sm" onClick={() => onClose(true)}>Đóng</Button>
           ) : (
             <>
-              <Button variant="outline" size="sm" onClick={() => onClose(false)} disabled={bulkDate.isPending}>Huỷ</Button>
+              <Button variant="outline" size="sm" onClick={() => onClose(false)} disabled={bulkDate.isPending}>Hủy</Button>
               <Button size="sm" className="bg-blue-600 hover:bg-blue-700" onClick={submit} disabled={bulkDate.isPending || !date}>
                 {bulkDate.isPending ? 'Đang đổi…' : 'Đổi ngày'}
               </Button>
@@ -1891,7 +1891,7 @@ function KhvcGroupEditor({ groupCodes, canEdit, canCreate, canDelete, onClose }:
             wipesAll ? `⚠ Lưu sẽ XÓA CẢ ${multi ? `${groups.length} Số xe` : 'Số xe'} (đã xóa hết dòng)` :
             hasOps ? `${changed.length} sửa · ${validAdded.length} thêm · ${removed.size} xóa` : 'Chưa có thay đổi'}
         </span>
-        <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>Hủy</Button>
         <Button size="sm" className={`min-w-[90px] ${wipesAll ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'}`} onClick={save} disabled={saving || !hasOps || incomplete}>
           {saving ? 'Đang lưu…' : wipesAll ? 'Xóa cả Số xe' : 'Lưu'}
         </Button>
@@ -1911,7 +1911,7 @@ function KhvcGroupEditor({ groupCodes, canEdit, canCreate, canDelete, onClose }:
       {lockedGroups.size > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">
           <span className="min-w-0 flex-1">
-            <b>{multi ? `${lockedGroups.size} Số xe` : 'Số xe này'} do bàn ghép xe ghi</b> — ĐVVT / dòng xe đổi ngay trên bàn (xe đã chốt vẫn đổi được); thêm bớt DO hay dời ngày thì &quot;Mở lại&quot; xe trên bàn. Các dòng đó khoá ở đây.
+            <b>{multi ? `${lockedGroups.size} Số xe` : 'Số xe này'} do bàn ghép xe ghi</b> — ĐVVT / dòng xe đổi ngay trên bàn (xe đã chốt vẫn đổi được); thêm bớt DO hay dời ngày thì &quot;Mở lại&quot; xe trên bàn. Các dòng đó khóa ở đây.
           </span>
           {canBoard && lockedRef?.dispatch && (
             <Button size="sm" variant="outline" className="h-7 shrink-0" onClick={goBoard}><LayoutGrid className="h-3.5 w-3.5 mr-1" /> Sửa ở bàn ghép xe</Button>
@@ -1940,7 +1940,7 @@ function KhvcGroupEditor({ groupCodes, canEdit, canCreate, canDelete, onClose }:
         </div>
       )}
       {/* DÒNG XE CON (mã SAP) = thuộc tính CẤP XE thứ hai (23/09): kho booking theo dòng CHA ("Loại xe"), điều vận chọn
-          dòng CON để app tính cước (bảng cước khoá theo dòng con) và % tải (Non tải). Cùng luật 1 ô cho cả xe. */}
+          dòng CON để app tính cước (bảng cước khóa theo dòng con) và % tải (Non tải). Cùng luật 1 ô cho cả xe. */}
       {!multi && !isLoading && (rows.length > 0 || added.length > 0) && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
           <span className="text-xs font-medium text-slate-600">Dòng xe con (mã SAP)</span>
@@ -2103,7 +2103,7 @@ const CHANGE_LABEL: Record<string, { label: string; cls: string }> = {
   MATERIAL_CHANGED: { label: 'SAP đổi mã',      cls: 'bg-red-100 text-red-700' },
   ATTR_CHANGED:     { label: 'Đổi batch/%Date', cls: 'bg-slate-100 text-slate-600' },
   SHIPTO_CHANGED:   { label: 'SAP đổi khách',   cls: 'bg-red-100 text-red-700' },
-  PLAN_PULLED:      { label: 'Điều vận rút xe', cls: 'bg-red-100 text-red-700' },   // 17/10: bàn mở lại / huỷ xe khi chuyến đã quét / đang xuất
+  PLAN_PULLED:      { label: 'Điều vận rút xe', cls: 'bg-red-100 text-red-700' },   // 17/10: bàn mở lại / hủy xe khi chuyến đã quét / đang xuất
 }
 const ZONE_LABEL: Record<string, string> = { Z1: 'Chưa BĐ · chưa quét', Z2: 'Đang xuất · chưa quét', Z3: 'ĐÃ QUÉT', Z4: 'Đã đóng (GI)' }
 const ACTION_BADGE: Record<string, { label: string; cls: string }> = {
@@ -2165,7 +2165,7 @@ function ReconcileTab({ tabBar }: { tabBar: ReactNode }) {
           <FilterSheetButton defs={filterDefs} className="sm:hidden" />
           <button type="button" onClick={() => { localStorage.setItem('reconcile_density', dense ? 'comfortable' : 'compact'); setDense(d => !d) }}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
         </div>
@@ -2273,7 +2273,7 @@ function ReconcileTab({ tabBar }: { tabBar: ReactNode }) {
           </div>
           {resolve.isError && <p className="text-xs text-red-500">{apiError(resolve.error, 'Không xử lý được.')}</p>}
           <DialogFooter className="gap-2">
-            <Button variant="outline" size="sm" onClick={() => setResolveTarget(null)} disabled={resolve.isPending}>Huỷ</Button>
+            <Button variant="outline" size="sm" onClick={() => setResolveTarget(null)} disabled={resolve.isPending}>Hủy</Button>
             <Button size="sm" className="bg-blue-600 hover:bg-blue-700" onClick={doResolve} disabled={resolve.isPending}>
               {resolve.isPending ? 'Đang xử lý…' : 'Xác nhận'}
             </Button>

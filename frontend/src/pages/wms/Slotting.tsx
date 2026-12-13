@@ -440,7 +440,7 @@ function PlanCreateSheet({ open, onClose, warehouseId, categories, days, level, 
 
   return (
     <FormSheet open={open} onClose={onClose} title={`Tạo kế hoạch sắp xếp — ${LEVEL_LABEL[level]} · ${principle}`} size="lg" footer={<>
-      <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+      <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
       <Button size="sm" onClick={handleSave} disabled={creating || nSel === 0}>
         {creating ? 'Đang lưu…' : `Lưu kế hoạch (${nSel} dòng · ${nPallets} pallet)`}
       </Button>
@@ -503,7 +503,7 @@ function PlanCreateSheet({ open, onClose, warehouseId, categories, days, level, 
               Cách soi đúng/sai từng dòng: nhìn cột <b>"Đích đang chứa"</b> — đích hợp lý phải là vị trí trống hoặc đang chứa CÙNG MÃ với date đúng chiều {principle === 'LIFO' ? 'LIFO (đích chứa date ngắn hơn hàng chuyển đến)' : `${principle} (đích chứa date dài hơn hàng chuyển đến)`}; <b>"Trống sau"</b> = số chỗ còn dư ở đích sau khi thực hiện (0 = vừa khít, không âm).
             </p>
             <p className="text-[10px] text-sky-700">
-              Mỗi pallet chỉ chuyển 1 lần/kế hoạch — vài pallet dạng hoán đổi dây chuyền (chỗ này trống ra thì chỗ kia mới dồn được) sẽ hiện khi <b>Sinh gợi ý lần nữa SAU khi làm xong</b> đợt này; đợt 2 thường rất nhỏ (~1–3%) và đợt 3 = 0.
+              Mỗi pallet chỉ chuyển 1 lần/kế hoạch — vài pallet dạng hóan đổi dây chuyền (chỗ này trống ra thì chỗ kia mới dồn được) sẽ hiện khi <b>Sinh gợi ý lần nữa SAU khi làm xong</b> đợt này; đợt 2 thường rất nhỏ (~1–3%) và đợt 3 = 0.
             </p>
           </div>
         )}
@@ -663,7 +663,7 @@ function ConfigTab({ warehouseId }: { warehouseId: string }) {
 // giao diện tối ưu vị trí à — cái tôi cần là chuyển đúng vị trí"). Hồi 19/07 nó bị bỏ vì "ở ngoài
 // không có tác dụng gì"; khác biệt bây giờ: nút đứng TRÊN TỪNG DÒNG kế hoạch nên quét là quét cho
 // đúng kế hoạch đó, và người đi chuyển hàng không phải mở trang chi tiết mới bắt đầu làm được.
-// Quét tem → BE tự chuyển sang ĐÚNG vị trí đích của lệnh (khoá sức chứa), không ai chọn vị trí tay.
+// Quét tem → BE tự chuyển sang ĐÚNG vị trí đích của lệnh (khóa sức chứa), không ai chọn vị trí tay.
 function PlansTab({ warehouseId, canPlan, canDelete, onOpen }: {
   warehouseId: string; canPlan: boolean; canDelete: boolean; onOpen: (id: string) => void
 }) {

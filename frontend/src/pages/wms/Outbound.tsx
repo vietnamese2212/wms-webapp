@@ -330,7 +330,7 @@ export default function Outbound() {
   const [moveErrs, setMoveErrs] = useState<string[]>([])
   const [moveOk, setMoveOk] = useState<string | null>(null)
   const isDesktop = useIsDesktop()
-  // v2 (23/09): thêm 3 cột giữa bảng — độ rộng lưu theo CHỈ SỐ nên phải đổi khoá, kẻo cột cũ đội nhãn cột mới
+  // v2 (23/09): thêm 3 cột giữa bảng — độ rộng lưu theo CHỈ SỐ nên phải đổi khóa, kẻo cột cũ đội nhãn cột mới
   const { widths: colW, startResize, totalWidth } = useColumnResize('outbound_col_widths_v2', OUTBOUND_COL_DEFAULTS)
   function toggleDensity() {
     setDense(d => { localStorage.setItem('outbound_density', d ? 'comfortable' : 'compact'); return !d })
@@ -715,7 +715,7 @@ export default function Outbound() {
           />
           <button type="button" onClick={toggleDensity}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           {/* Action theo selection = pill NỔI giữa đáy như Tồn kho (user 29/09: "chọn multi hiện action phải đồng bộ — action ở giữa");
@@ -740,7 +740,7 @@ export default function Outbound() {
               onClick: () => setShowCreate(true),
             } satisfies ActionItem] : []),
             ...(can(perms, 'outbound', 'import') ? [{
-              key: 'upload', icon: Upload, label: 'Upload Excel', tip: 'Upload kế hoạch xuất từ file Excel',
+              key: 'upload', icon: Upload, label: 'Nhập Excel', tip: 'Nhập kế hoạch xuất từ file Excel',
               mobileHidden: true, // upload Excel không dùng trên điện thoại (giữ hành vi cũ max-sm:hidden)
               onClick: () => { setUploadErr(null); setUploadOk(null); setUploadWarn(null); setShowUpload(true) },
             } satisfies ActionItem] : []),
@@ -1024,7 +1024,7 @@ export default function Outbound() {
       )}
 
       {/* BÁO CÁO KIỂM TRƯỚC (KH xuất), 80% màn hình — chưa ghi gì cho tới khi bấm Xác nhận;
-          Huỷ = bỏ file, DB nguyên vẹn. (VL06O/KH điều vận có báo cáo riêng ở Dữ liệu bên ngoài.) */}
+          Hủy = bỏ file, DB nguyên vẹn. (VL06O/KH điều vận có báo cáo riêng ở Dữ liệu bên ngoài.) */}
       {pf && (
         <ModalOverlay onClose={() => setPf(null)}
           className="sm:w-[80vw] sm:max-w-[80vw] sm:!h-[80vh] sm:max-h-[80vh]">

@@ -59,7 +59,7 @@ export function TankFormSheet({ open, onClose, tank, defaultWarehouseId }: { ope
     <FormSheet open={open} onClose={onClose} title={tank ? `Sửa bồn ${tank.code}` : 'Khai bồn'}
       description="Bồn tính theo lít. Mã bán thành phẩm tính KG được quy đổi theo tỷ lệ 1 KG = ? L của mẻ."
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Hủy</Button>
         <Button size="sm" className="h-8" disabled={saving || !wh || !code.trim() || !capN || capN <= 0 || !type} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Lưu'}</Button>
       </>}>
       <div className="space-y-3">
@@ -72,7 +72,7 @@ export function TankFormSheet({ open, onClose, tank, defaultWarehouseId }: { ope
           <div><Label className="text-xs">Mã bồn <span className="text-red-500">*</span></Label>
             <Input value={code} disabled={!!tank} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={20} placeholder="BON-01" className="h-8 text-xs mt-0.5 font-mono" /></div>
           <div><Label className="text-xs">Tên</Label>
-            <Input value={name} onChange={e => setName(e.target.value)} maxLength={100} placeholder="Tuỳ chọn" className="h-8 text-xs mt-0.5" /></div>
+            <Input value={name} onChange={e => setName(e.target.value)} maxLength={100} placeholder="Tùy chọn" className="h-8 text-xs mt-0.5" /></div>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div><Label className="text-xs">Sức chứa (L) <span className="text-red-500">*</span></Label>
@@ -83,7 +83,7 @@ export function TankFormSheet({ open, onClose, tank, defaultWarehouseId }: { ope
             options={types.filter(t => t.is_active || t.code === type).map(t => ({ value: t.code, label: t.name }))} />
           <TipNote className="mt-0.5" label="Bắt buộc" tip="Mẻ của mã có quy trình bồn chỉ chọn được bồn đúng loại ở từng chặng (Trộn → Đệm → Asep…). Thêm loại ở Cài đặt MES → Quy trình bồn." /></div>
         <div><Label className="text-xs">Ghi chú</Label>
-          <Input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="Tuỳ chọn" className="h-8 text-xs mt-0.5" /></div>
+          <Input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="Tùy chọn" className="h-8 text-xs mt-0.5" /></div>
         {tank && (
           <label htmlFor="tank-active" className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2">
             <span className="text-xs"><span className="font-semibold">Đang dùng</span><br /><span className="text-slate-500">Tắt khi bồn ngừng dùng — bồn phải trống.</span></span>
@@ -111,7 +111,7 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
   const canOff = can(perms, 'production', 'off_route')
   const fill = useTankFill(); const transfer = useTankTransfer(); const adjust = useTankAdjust(); const discard = useTankDiscard()
   useEffect(() => { if (open) { setBatchId(presetBatchId ?? ''); setToTank(''); setMachine(''); setOffRoute(false); setQty((op === 'ADJUST' || op === 'TRANSFER') && tank ? vnNumberInput(tank.content) : ''); setReason(''); setErr('') } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  // mẻ nạp được: mẻ chưa huỷ, chưa bị QA loại, CÙNG kho, cùng đơn vị, cùng mã với hàng đang trong bồn (đúng luật BE — khỏi chọn rồi mới bị từ chối)
+  // mẻ nạp được: mẻ chưa hủy, chưa bị QA loại, CÙNG kho, cùng đơn vị, cùng mã với hàng đang trong bồn (đúng luật BE — khỏi chọn rồi mới bị từ chối)
   const tankMat = tank?.lots[0]?.batch?.material?.material_code ?? null
   const batches = useProductionBatches({ warehouse_id: tank?.warehouse_id, page: 1, pageSize: 200 }, open && op === 'FILL' && !!tank?.warehouse_id)
   const batchOpts = useMemo(() => (open && op === 'FILL' ? (batches.data?.rows ?? []) : [])
@@ -167,7 +167,7 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
     <FormSheet open={open} onClose={onClose} title={`${op === 'TRANSFER' && routed && !src?.final ? 'Chuyển sang chặng kế' : OP_TITLE[op]} — bồn ${tank?.code ?? ''}`}
       description={tank ? `Đang chứa ${nfQty(tank.content)} / ${nfQty(tank.capacity)} ${u}${op !== 'FILL' && tank.lots.length > 1 ? ' · bồn có nhiều mẻ: lượng lấy ra chia theo tỷ lệ còn lại của từng mẻ' : ''}` : undefined}
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Hủy</Button>
         <Button size="sm" className="h-8" disabled={!ok || saving} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Xác nhận'}</Button>
       </>}>
       <div className="space-y-3">
@@ -221,7 +221,7 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
         </div>
         {(needReason || op === 'TRANSFER') && (
           <div><Label className="text-xs">Lý do {(needReason || offNow) && <span className="text-red-500">*</span>}</Label>
-            <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder={offNow ? 'Vì sao chuyển ngoài quy trình (bồn hỏng, sự cố…)' : needReason ? (op === 'DISCARD' ? 'QA loại · quá hạn lưu · nhiễm…' : 'Đọc đồng hồ mức cuối ca…') : 'Tuỳ chọn'} className="h-8 text-xs mt-0.5" /></div>
+            <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder={offNow ? 'Vì sao chuyển ngoài quy trình (bồn hỏng, sự cố…)' : needReason ? (op === 'DISCARD' ? 'QA loại · quá hạn lưu · nhiễm…' : 'Đọc đồng hồ mức cuối ca…') : 'Tùy chọn'} className="h-8 text-xs mt-0.5" /></div>
         )}
         <ErrBox msg={err} />
       </div>
@@ -312,7 +312,7 @@ export function BatchFillSheet({ open, onClose, batchId, batchCode, warehouseId,
     <FormSheet open={open} onClose={onClose} title={`Nạp BTP vào bồn — mẻ ${batchCode}`}
       description="Một bồn chỉ chứa một mã bán thành phẩm; nhiều mẻ cùng mã được nạp chung một bồn."
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Hủy</Button>
         <Button size="sm" className="h-8" disabled={!tank || !qtyN || qtyN <= 0 || over || fill.isPending || blockers.length > 0} onClick={() => void save()}>{fill.isPending ? 'Đang nạp…' : 'Nạp'}</Button>
       </>}>
       <div className="space-y-3">

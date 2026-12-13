@@ -9,7 +9,7 @@ import { formatTimestampDate } from '@/utils/formatters'
 import { ROTATION_REASONS, ROTATION_SHORT, type RotationCheck } from '@/utils/rotation'
 
 export interface RotationGate {
-  blocked: boolean                       // kho bắt buộc + quét sai thứ tự → khoá nút Lưu tới khi có lý do
+  blocked: boolean                       // kho bắt buộc + quét sai thứ tự → khóa nút Lưu tới khi có lý do
   warn:    boolean                       // sai thứ tự nhưng kho chỉ cảnh báo
   ok:      boolean                       // đủ điều kiện Lưu (đã chọn lý do nếu cần)
   arg:     { rotation_override_reason?: string }   // spread thẳng vào body scan

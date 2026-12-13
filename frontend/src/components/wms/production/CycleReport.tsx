@@ -61,7 +61,7 @@ const MOBILE_NVL: NumCol[] = [{ label: 'Định mức', title: 'Định mức g�
 const PEOPLE_TIP: Record<string, string> = {
   batches: 'Số mẻ người này có làm ít nhất một việc', open: 'Số mẻ đã mở', lead: 'Trưởng ca duyệt phiếu (duyệt 1)', qaok: 'QA duyệt phiếu (duyệt 2)',
   rm: 'Số lần cấp NVL còn hiệu lực', rm_batches: 'Số mẻ đã cấp NVL', rm_bad: 'Lần cấp không theo thứ tự luân chuyển của kho (FEFO / FIFO) — có lý do vượt',
-  rm_exp: 'Lần cấp NVL hết hạn có QA duyệt', rm_rev: 'Lần cấp sau đó phải huỷ (cấp nhầm)', log: 'Số mốc / ô đã ghi trên phiếu theo dõi',
+  rm_exp: 'Lần cấp NVL hết hạn có QA duyệt', rm_rev: 'Lần cấp sau đó phải hủy (cấp nhầm)', log: 'Số mốc / ô đã ghi trên phiếu theo dõi',
   logok: 'Phiếu theo dõi đã xác nhận (QA)', label: 'Bộ tem pallet đã in', pour: 'Số tem quét khi Check trước khi đổ bồn trộn', fill: 'Lần nạp BTP vào bồn',
   tankqa: 'Mẻ đã kết luận QA ở bồn', span: 'Việc đầu tiên → việc cuối cùng trong chu kỳ',
 }
@@ -144,7 +144,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
       const wb = XLSX.utils.book_new()
       const head = [
         [`BÁO CÁO SỬ DỤNG NGUYÊN VẬT LIỆU — CHU KỲ ${cycle}${period ? ` · THÁNG SX ${periodLabel(period)}` : ''}`],
-        [`Kho chế biến: ${whName}`, '', `Ngày SX: ${dateText}`, '', `${running ? 'ĐANG CHẠY' : 'ĐÃ XONG'} · ${filled}/${live.length} mẻ đã nạp bồn${cancelled ? ` · ${cancelled} mẻ huỷ` : ''}`, '', `Xuất lúc ${formatDateTime(new Date().toISOString())}`],
+        [`Kho chế biến: ${whName}`, '', `Ngày SX: ${dateText}`, '', `${running ? 'ĐANG CHẠY' : 'ĐÃ XONG'} · ${filled}/${live.length} mẻ đã nạp bồn${cancelled ? ` · ${cancelled} mẻ hủy` : ''}`, '', `Xuất lúc ${formatDateTime(new Date().toISOString())}`],
         [],
       ]
       // 0) LỆCH THEO CA · MẺ (21/11 — giống Tổng quan): mỗi ca một dòng tổng rồi từng mẻ, cuối là cả chu kỳ. KG = chỉ NVL tính KG, chỉ dòng
@@ -199,7 +199,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
       // 2) Ca · Mẻ
       const kpiRow = (k: ShiftKpi) => [k.shift, `${k.batches} mẻ`, '', '', '', units(k.planned), units(k.filledQty), `${k.stats.ok}/${k.stats.lines}`, k.stats.short, k.stats.over, k.stats.extra, '', '', '', '', '', '', '', durLabel(k.avgMin)]
       const cm: unknown[][] = [...head,
-        ['Ca', 'Mẻ', 'Mã lô', 'BTP', 'Bồn', 'Kế hoạch', 'Nạp bồn', 'NVL đủ', 'Thiếu', 'Vượt', 'Ngoài định mức', 'Sai thứ tự', 'Hết hạn QA duyệt', 'Cấp phải huỷ',
+        ['Ca', 'Mẻ', 'Mã lô', 'BTP', 'Bồn', 'Kế hoạch', 'Nạp bồn', 'NVL đủ', 'Thiếu', 'Vượt', 'Ngoài định mức', 'Sai thứ tự', 'Hết hạn QA duyệt', 'Cấp phải hủy',
           'Tình trạng', 'Mở mẻ', 'Cấp NVL', 'Nạp bồn lúc', 'Mở → nạp', 'TC duyệt', 'QA duyệt', 'In tem', 'QA bồn'],
         ...groups.flatMap(g => [
           ...g.batches.map(b => {
@@ -220,7 +220,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
       XLSX.utils.book_append_sheet(wb, ws2, 'Ca · Mẻ')
       // 3) Nhân sự
       const ppl: unknown[][] = [...head,
-        ['Người', 'Ca', 'Mẻ', 'Mở mẻ', 'TC duyệt', 'QA duyệt', 'Lần cấp NVL', 'Mẻ đã cấp', 'Sai thứ tự', 'Hết hạn QA duyệt', 'Cấp phải huỷ', 'Ghi phiếu', 'Xác nhận phiếu',
+        ['Người', 'Ca', 'Mẻ', 'Mở mẻ', 'TC duyệt', 'QA duyệt', 'Lần cấp NVL', 'Mẻ đã cấp', 'Sai thứ tự', 'Hết hạn QA duyệt', 'Cấp phải hủy', 'Ghi phiếu', 'Xác nhận phiếu',
           'In tem', 'Quét đổ bồn', 'Nạp bồn', 'QA bồn', 'Việc đầu', 'Việc cuối'],
         ...people.map(p => [p.name, p.shifts.join(', '), p.batches, p.open, p.lead, p.qaok, p.rm, p.rm_batches, p.rm_bad, p.rm_exp, p.rm_rev, p.log, p.logok,
           p.label, p.pour, p.fill, p.tankqa, p.first_at ? formatDateTime(p.first_at) : '', p.last_at ? formatDateTime(p.last_at) : '']),
@@ -315,7 +315,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
   const PEOPLE_COLS: RtColDef[] = [
     { id: 'name', label: 'Người', w: 150 }, pcol('shifts', 'Ca', 90), pcol('batches', 'Mẻ', 46, 'right'), pcol('open', 'Mở mẻ', 58, 'right'),
     pcol('lead', 'TC duyệt', 62, 'right'), pcol('qaok', 'QA duyệt', 62, 'right'), pcol('rm', 'Lần cấp', 62, 'right'), pcol('rm_batches', 'Mẻ đã cấp', 70, 'right'),
-    pcol('rm_bad', 'Sai thứ tự', 70, 'right'), pcol('rm_exp', 'Hết hạn', 60, 'right'), pcol('rm_rev', 'Cấp phải huỷ', 80, 'right'), pcol('log', 'Ghi phiếu', 64, 'right'),
+    pcol('rm_bad', 'Sai thứ tự', 70, 'right'), pcol('rm_exp', 'Hết hạn', 60, 'right'), pcol('rm_rev', 'Cấp phải hủy', 80, 'right'), pcol('log', 'Ghi phiếu', 64, 'right'),
     pcol('logok', 'Xác nhận phiếu', 90, 'right'), pcol('label', 'In tem', 54, 'right'), pcol('pour', 'Quét đổ bồn', 78, 'right'), pcol('fill', 'Nạp bồn', 60, 'right'),
     pcol('tankqa', 'QA bồn', 60, 'right'), pcol('span', 'Từ → đến', 200),
   ]
@@ -341,7 +341,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
           {rep && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600" data-testid="cycle-head">
               <StatusBadge tone={running ? 'amber' : 'green'}>{running ? 'Đang chạy' : 'Đã xong'}</StatusBadge>
-              <span><b className="tabular-nums">{filled}/{live.length}</b> mẻ đã nạp bồn{cancelled ? ` · ${cancelled} mẻ huỷ` : ''}</span>
+              <span><b className="tabular-nums">{filled}/{live.length}</b> mẻ đã nạp bồn{cancelled ? ` · ${cancelled} mẻ hủy` : ''}</span>
               {dateText && <span>Ngày SX <b className="tabular-nums">{dateText}</b></span>}
               {kitchens.length === 1 && <span>{whName}</span>}
               <span className="inline-flex items-center gap-1 text-green-700" title="Số tự cập nhật khi có người cấp NVL, ghi phiếu, nạp bồn — không cần tải lại trang">
@@ -362,7 +362,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
         </div>
         {/* dải số (21/11): LỆCH SO ĐỊNH MỨC GỐC của cả chu kỳ — cùng hàm devAgg với Tổng quan + Excel. Thời gian TB / BTP nạp nay ở dòng ca của "Ca · Mẻ". */}
         <SummaryBand mobilePairs tiles={([
-          { label: 'Đã nạp bồn', value: `${filled}/${live.length}`, accent: running, tip: 'Số mẻ đã nạp BTP vào bồn / số mẻ của chu kỳ (không tính mẻ huỷ)' },
+          { label: 'Đã nạp bồn', value: `${filled}/${live.length}`, accent: running, tip: 'Số mẻ đã nạp BTP vào bồn / số mẻ của chu kỳ (không tính mẻ hủy)' },
           { label: 'Định mức (KG)', value: dev.kg.std ? nf(dev.kg.std) : '—', tip: 'Định mức gốc theo công thức × kế hoạch — NVL tính KG, dòng đã cấp xong (đủ theo phiếu, vượt, hoặc mẻ đã nạp bồn)' },
           { label: 'Thực cấp (KG)', value: dev.kg.iss ? nf(dev.kg.iss) : '—', tip: 'Thực cấp của cùng các dòng đó' },
           { label: 'Lệch (KG)', value: dev.kg.std || dev.kg.iss ? `${sgn(dev.kg.total)}${dev.kg.pct != null ? ` · ${devLabel(dev.kg.pct)}` : ''}` : '—',
@@ -371,7 +371,7 @@ export function CycleReport({ tabBar }: { tabBar: ReactNode }) {
           { label: 'Cấp lệch', value: sgn(dev.kg.exec), tip: 'KG — thực cấp khác phiếu của mẻ' },
           { label: 'NVL lệch', value: devLines(dev).toLocaleString('vi-VN'), danger: devLines(dev) > 0, tip: `Dòng NVL (mẻ × mã, mọi đơn vị) lệch định mức ngoài mức cho phép: vượt ${dev.over} · dưới định mức ${dev.under} · ngoài định mức ${dev.extra}` },
           { label: 'Chưa xong', value: dev.pending.toLocaleString('vi-VN'), tip: 'Dòng NVL đang cấp dở / chưa cấp — chưa tính vào số lệch' },
-          { label: 'Sai thứ tự', value: bad.toLocaleString('vi-VN'), danger: bad > 0, tip: `Lần cấp không theo thứ tự luân chuyển của kho (FEFO / FIFO). Cùng chu kỳ: ${exp} lần cấp NVL hết hạn có QA duyệt · ${rev} lần cấp phải huỷ` },
+          { label: 'Sai thứ tự', value: bad.toLocaleString('vi-VN'), danger: bad > 0, tip: `Lần cấp không theo thứ tự luân chuyển của kho (FEFO / FIFO). Cùng chu kỳ: ${exp} lần cấp NVL hết hạn có QA duyệt · ${rev} lần cấp phải hủy` },
         ]).filter(t => !hidden || t.label === 'Đã nạp bồn' || t.label === 'Sai thứ tự')} />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
           {!kitchens.length && <p className="p-3 text-xs text-amber-700">Chưa có kho chế biến trong phạm vi — khai kho phụ nội bộ ở Cài đặt WMS → Kho.</p>}

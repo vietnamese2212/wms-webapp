@@ -1,6 +1,6 @@
 // CHI TIẾT MẺ CHẾ BIẾN (MES giai đoạn 1, 14/11/2026). Header: mã lô + TÌNH TRẠNG theo bước (18/11 — hàm DB mes_batch_stage) + nút.
 // 17/11 — LUỒNG CỦA MẺ: dải bước dưới header; kho bật "chặn theo từng bước" thì NÚT CHÍNH là đúng bước đang tới (bước trước xong mới tới bước sau).
-// Khối NGUYÊN LIỆU ĐÃ RÚT (sổ tiêu hao: tem · NSX · lượng · cách ghi · huỷ dòng hoàn tồn) · khối RA BỒN (lô của mẻ trong từng bồn +
+// Khối NGUYÊN LIỆU ĐÃ RÚT (sổ tiêu hao: tem · NSX · lượng · cách ghi · hủy dòng hoàn tồn) · khối RA BỒN (lô của mẻ trong từng bồn +
 // sổ nạp / rút). Số lượng NVL in CON SỐ TRẦN + cột ĐVT bằng mã danh mục (utils/unitCode — user 17/11 "hạn chế văn viết"), số bồn in theo đơn vị bồn.
 // 27/11 — MẺ KHÔNG ĐỊNH MỨC (b.no_norm): QA lập (không hai bước duyệt) · bảng NVL chỉ "Đã cấp" + tồn (không Cần / Thiếu) · "Sửa danh sách
 // NVL" (chỉ mã) · đủ / thiếu đối chiếu tay với phiếu chế biến giấy. Server chặn mã ngoài danh sách và nạp bồn khi còn mã chưa cấp.
@@ -157,7 +157,7 @@ function ProductionBatchDetail() {
     if (q.isError && (q.error as AxiosError | null)?.response?.status === 404 && id) unpinBatch(id)
   }, [q.isError]) // eslint-disable-line react-hooks/exhaustive-deps
   const [err, setErr] = useState('')
-  // 25/11 (NVL đã mất): huỷ dòng cấp có ô "Chặn" (phần không tái dùng) · huỷ mẻ đã cấp NVL = hoàn / chặn từng dòng trong một lần
+  // 25/11 (NVL đã mất): hủy dòng cấp có ô "Chặn" (phần không tái dùng) · hủy mẻ đã cấp NVL = hoàn / chặn từng dòng trong một lần
   const [revLine, setRevLine] = useState<ConsumptionRow | null>(null)
   const [cancelOpen, setCancelOpen] = useState(false)
   // 2/12 DỊCH CỦA MẺ (user: "thao tác trên mẻ làm được mọi việc"): bồn đang giữ dịch của mẻ + mọi thao tác bồn ngay trên trang mẻ —
@@ -254,7 +254,7 @@ function ProductionBatchDetail() {
   async function doCancel() {
     // mẻ đã cấp NVL (mẻ hỏng trước khi nạp bồn) ⇒ form hoàn / chặn từng dòng (25/11)
     if (live.length) { setCancelOpen(true); return }
-    const ok = await ask({ title: `Huỷ mẻ ${b!.batch_code}?`, danger: true, body: 'Mẻ chưa cấp nguyên liệu, chưa nạp bồn.' })
+    const ok = await ask({ title: `Hủy mẻ ${b!.batch_code}?`, danger: true, body: 'Mẻ chưa cấp nguyên liệu, chưa nạp bồn.' })
     if (ok === null) return
     await run(() => cancelMut.mutateAsync({ id: b!.id }))
   }
@@ -319,10 +319,10 @@ function ProductionBatchDetail() {
   }
   // luồng chặt: chỉ BƯỚC ĐANG TỚI là nút chính (bước trước xong mới tới bước sau); không chặt: như trước (Cấp NVL + Nạp bồn)
   const prim = (k: string) => (strict ? curKey === k : k === 'rm' || k === 'fill')
-  // mẻ đã nạp BTP vào bồn ⇒ sổ nguyên liệu KHOÁ (user 18/11 "ok" khoá cấp / huỷ sau khi nạp — BE: mes_open_batch_wh, 409 MES_BATCH_FILLED)
+  // mẻ đã nạp BTP vào bồn ⇒ sổ nguyên liệu KHOÁ (user 18/11 "ok" khóa cấp / hủy sau khi nạp — BE: mes_open_batch_wh, 409 MES_BATCH_FILLED)
   const canConsume = open && !hasFill && P('consume') && (g?.can_consume ?? true)
   const canFill = b.status !== 'CANCELLED' && b.qa_status !== 'REJECTED' && P('tank_ops')
-  // mẻ không định mức: QA (người lập) sửa / huỷ được — cùng luật server (batchEditPermError)
+  // mẻ không định mức: QA (người lập) sửa / hủy được — cùng luật server (batchEditPermError)
   const canEditBatch = P('open_batch') || (nn && P('approve_qa'))
   const canEditTank = open && canEditBatch && !b.movements.length
   const canEditForms = open && (P('open_batch') || P('approve_lead') || P('approve_qa'))
@@ -336,7 +336,7 @@ function ProductionBatchDetail() {
   //    (sửa, đóng, duplicate…) thì để trong 3 chấm"). Vận hành (`ops`) xếp ĐÚNG thứ tự dải bước, luôn ngoài ⋮ kể cả điện thoại, có chữ;
   //    nút nền xanh = bước đang tới (luồng chặt) / Cấp NVL + Nạp bồn (không chặt). Quản trị (`admin`) luôn trong ⋮, kể cả máy tính.
   const opsOf = (k: string) => ({ ops: true, primary: prim(k), variant: prim(k) ? 'default' as const : undefined })
-  // 1/12 BỒN CÁC CHẶNG SAU: chọn ngay trên mẻ, phải xong trước khi in tem; đã đổ vào bồn thì khoá
+  // 1/12 BỒN CÁC CHẶNG SAU: chọn ngay trên mẻ, phải xong trước khi in tem; đã đổ vào bồn thì khóa
   const stagePlan = b.stage_plan ?? []
   const stageMiss = g?.stage_missing ?? stagePlan.filter(x => !x.tanks.length).map(x => x.name)
   const canStage = open && !b.stage_locked && (P('open_batch') || P('approve_qa'))
@@ -349,7 +349,7 @@ function ProductionBatchDetail() {
   if (open && !nn && !b.lead_ok_at && P('approve_lead'))
     actions.push({ key: 'ok-lead', icon: ShieldCheck, label: 'Duyệt phiếu', tip: 'Trưởng ca duyệt phiếu nguyên liệu của mẻ (duyệt 1)', ...opsOf('lead'), onClick: () => void doApprove('lead', true), disabled: busy })
   if (open && !nn && !!b.lead_ok_at && !b.qa_ok_at && P('approve_qa'))
-    actions.push({ key: 'ok-qa', icon: ShieldCheck, label: 'QA duyệt', tip: 'QA duyệt phiếu của mẻ (duyệt 2) — duyệt xong phiếu khoá, mới cấp nguyên liệu', ...opsOf('qa'), onClick: () => void doApprove('qa', true), disabled: busy })
+    actions.push({ key: 'ok-qa', icon: ShieldCheck, label: 'QA duyệt', tip: 'QA duyệt phiếu của mẻ (duyệt 2) — duyệt xong phiếu khóa, mới cấp nguyên liệu', ...opsOf('qa'), onClick: () => void doApprove('qa', true), disabled: busy })
   // phiếu theo dõi (26/11: MỞ phiếu trước khi cấp NVL): phiếu chưa ghi gì ⇒ "Bắt đầu phiếu" (ghi giờ bắt đầu); đã mở ⇒ "Phiếu theo dõi"
   //   — ghi suốt quá trình; tới bước Đóng phiếu thì QA có nút riêng ở cuối
   if (open && firstForm && P('process_log') && !(closeForm && P('qa_release'))) {
@@ -396,7 +396,7 @@ function ProductionBatchDetail() {
   if (closeForm && P('qa_release')) {
     const short = processForms.find(d => d.code === closeForm)?.short ?? closeForm
     actions.push({ key: 'close', icon: FileCheck, label: 'Đóng phiếu', ...opsOf('close'),
-      tip: `Mở phiếu ${short}: kiểm đủ ô bắt buộc rồi bấm "Đóng phiếu" — phiếu khoá, mẻ xong`, onClick: () => setLogForm(closeForm) })
+      tip: `Mở phiếu ${short}: kiểm đủ ô bắt buộc rồi bấm "Đóng phiếu" — phiếu khóa, mẻ xong`, onClick: () => setLogForm(closeForm) })
   }
   // ── QUẢN TRỊ (⋮) ──
   if (canEditBatch && b.status !== 'CANCELLED')
@@ -409,12 +409,12 @@ function ProductionBatchDetail() {
   if (open && !nn && !!b.qa_ok_at && !hasFill && P('approve_qa'))
     actions.push({ key: 'no-qa', icon: RotateCcw, label: 'Bỏ duyệt QA', tip: 'QA bỏ duyệt để sửa phiếu của mẻ — chưa duyệt lại thì chưa làm tiếp được', admin: true, onClick: () => void doApprove('qa', false), disabled: busy })
   // HUỶ NẠP BỒN (1/12): chỉ khi dịch còn nguyên — mẻ chỉ có dòng nạp, lô còn đủ, QA bồn chưa kết luận (server kiểm lại: mes_batch_unfill)
-  const unfillWhy = b.movements.some(m => m.kind !== 'FILL') || b.lots.some(l => l.status !== 'ACTIVE' || Number(l.qty_remaining) !== Number(l.qty_in)) ? 'dịch đã chuyển / rút / điều chỉnh / xả — huỷ chuyển trước (nếu vừa chuyển)'
+  const unfillWhy = b.movements.some(m => m.kind !== 'FILL') || b.lots.some(l => l.status !== 'ACTIVE' || Number(l.qty_remaining) !== Number(l.qty_in)) ? 'dịch đã chuyển / rút / điều chỉnh / xả — hủy chuyển trước (nếu vừa chuyển)'
     : b.qa_status !== 'HOLD' || b.lots.some(l => (l.qa_status ?? 'HOLD') !== 'HOLD') ? 'QA bồn đã kết luận — gỡ QA bồn trước' : ''
   if (open && hasFill && P('unfill')) {
     const why = unfillWhy
-    actions.push({ key: 'unfill', icon: Undo2, label: 'Huỷ nạp bồn', admin: true, disabled: !!why, onClick: () => setUnfillOpen(true),
-      tip: why ? `Không huỷ nạp được: ${why}` : 'Nạp nhầm / sai bồn: huỷ ghi nhận nạp khi dịch còn nguyên trong bồn — mẻ quay về bước trước (sửa bồn, cấp lại NVL, quét lại tem). Không phải đổ dịch đi.' })
+    actions.push({ key: 'unfill', icon: Undo2, label: 'Hủy nạp bồn', admin: true, disabled: !!why, onClick: () => setUnfillOpen(true),
+      tip: why ? `Không hủy nạp được: ${why}` : 'Nạp nhầm / sai bồn: hủy ghi nhận nạp khi dịch còn nguyên trong bồn — mẻ quay về bước trước (sửa bồn, cấp lại NVL, quét lại tem). Không phải đổ dịch đi.' })
   }
   // GẮN / GỠ MẺ DỊCH ↔ MẺ BTP — trong ⋮ (1/12, user: "muốn gỡ liên kết thì dùng action, không để hiện lên như vậy")
   if (isDichBatch && open && P('open_batch')) {
@@ -425,10 +425,10 @@ function ProductionBatchDetail() {
   }
   if (canEditBatch) {
     actions.push({ key: 'clone', icon: Copy, label: 'Mở mẻ giống', tip: 'Mở mẻ mới cùng kho · mã bán thành phẩm · chu kỳ · bồn · máy · ca · kế hoạch (số mẻ kế tiếp)', admin: true, onClick: () => setCloneOpen(true) })
-    // mẻ đã cấp NVL: huỷ mẻ = huỷ từng dòng cấp (hoàn / chặn) ⇒ cần thêm quyền Huỷ dòng cấp (BE cũng chặn)
+    // mẻ đã cấp NVL: hủy mẻ = hủy từng dòng cấp (hoàn / chặn) ⇒ cần thêm quyền Hủy dòng cấp (BE cũng chặn)
     const needRev = live.length > 0 && !P('reverse')
-    if (b.status !== 'CANCELLED') actions.push({ key: 'cancel', icon: XCircle, label: 'Huỷ mẻ', admin: true, danger: true, onClick: () => void doCancel(), disabled: busy || needRev,
-      tip: needRev ? 'Mẻ đã cấp nguyên liệu — huỷ mẻ cần thêm quyền "Huỷ dòng cấp"' : live.length ? 'Huỷ mẻ chưa nạp bồn: hoàn từng dòng NVL về đúng tem / lô, phần không tái dùng được thì chặn (kèm lý do)' : 'Huỷ mẻ mở nhầm (chưa cấp, chưa nạp)' })
+    if (b.status !== 'CANCELLED') actions.push({ key: 'cancel', icon: XCircle, label: 'Hủy mẻ', admin: true, danger: true, onClick: () => void doCancel(), disabled: busy || needRev,
+      tip: needRev ? 'Mẻ đã cấp nguyên liệu — hủy mẻ cần thêm quyền "Hủy dòng cấp"' : live.length ? 'Hủy mẻ chưa nạp bồn: hoàn từng dòng NVL về đúng tem / lô, phần không tái dùng được thì chặn (kèm lý do)' : 'Hủy mẻ mở nhầm (chưa cấp, chưa nạp)' })
   }
   // XEM TEM ĐÃ CẤP của CẢ MẺ — nút ở thanh "Nguyên liệu của mẻ", không nằm trong ⋮ (user 18/11: "cho nút mở rộng này ra khỏi ba chấm")
   const anyOpen = [...openMats].some(m => consByMat.has(m))
@@ -498,15 +498,15 @@ function ProductionBatchDetail() {
   for (const r of [...liquidRows].reverse()) for (const a of r.acts) if (a.group === 'back')
     backItems.push({ key: `${a.key}-${r.tank.id}`, label: a.key === 'undo-qa' ? `${a.label} ${r.tank.code}` : a.label, detail: a.tip, onClick: a.onClick })
   if (open && hasFill && P('unfill'))
-    backItems.push({ key: 'unfill', label: 'Huỷ nạp bồn', detail: 'Mẻ về trước bước nạp: sửa được bồn, cấp lại nguyên liệu, quét lại tem', blocked: unfillWhy || undefined, onClick: () => setUnfillOpen(true) })
+    backItems.push({ key: 'unfill', label: 'Hủy nạp bồn', detail: 'Mẻ về trước bước nạp: sửa được bồn, cấp lại nguyên liệu, quét lại tem', blocked: unfillWhy || undefined, onClick: () => setUnfillOpen(true) })
   if (open && !nn && !!b.qa_ok_at && P('approve_qa'))
-    backItems.push({ key: 'no-qa', label: 'Bỏ duyệt QA', detail: 'Phiếu của mẻ mở lại để sửa — chưa duyệt lại thì chưa làm tiếp được', blocked: hasFill ? 'mẻ đã nạp bồn — huỷ nạp bồn trước' : undefined, onClick: () => void doApprove('qa', false) })
+    backItems.push({ key: 'no-qa', label: 'Bỏ duyệt QA', detail: 'Phiếu của mẻ mở lại để sửa — chưa duyệt lại thì chưa làm tiếp được', blocked: hasFill ? 'mẻ đã nạp bồn — hủy nạp bồn trước' : undefined, onClick: () => void doApprove('qa', false) })
   if (open && !nn && !!b.lead_ok_at && P('approve_lead'))
     backItems.push({ key: 'no-lead', label: 'Bỏ duyệt (trưởng ca)', detail: 'Trưởng ca bỏ duyệt để sửa phiếu của mẻ', blocked: b.qa_ok_at ? 'QA đã duyệt — bỏ duyệt QA trước' : undefined, onClick: () => void doApprove('lead', false) })
   if (open && live.length > 0 && P('reverse'))
-    backItems.push({ key: 'rm', label: 'Huỷ dòng cấp nguyên liệu', detail: 'Mở "Nhật ký cấp nguyên liệu" bên dưới, bấm ↶ trên dòng cần huỷ', blocked: hasFill ? 'mẻ đã nạp bồn — sổ nguyên liệu khoá, huỷ nạp bồn trước' : undefined })
+    backItems.push({ key: 'rm', label: 'Hủy dòng cấp nguyên liệu', detail: 'Mở "Nhật ký cấp nguyên liệu" bên dưới, bấm ↶ trên dòng cần hủy', blocked: hasFill ? 'mẻ đã nạp bồn — sổ nguyên liệu khóa, hủy nạp bồn trước' : undefined })
   if (backItems.length && b.status !== 'CANCELLED')
-    actions.push({ key: 'back', icon: Undo2, label: 'Quay lại', tip: 'Quay lại bước trước: xem mọi bước gỡ được của mẻ (gỡ QA bồn · huỷ chuyển bồn · huỷ nạp bồn · bỏ duyệt…)', ops: true, onClick: () => setBackOpen(true) })
+    actions.push({ key: 'back', icon: Undo2, label: 'Quay lại', tip: 'Quay lại bước trước: xem mọi bước gỡ được của mẻ (gỡ QA bồn · hủy chuyển bồn · hủy nạp bồn · bỏ duyệt…)', ops: true, onClick: () => setBackOpen(true) })
 
   return (
     <div className="flex flex-col h-full sm:p-3">
@@ -557,7 +557,7 @@ function ProductionBatchDetail() {
               </Fact>
             </dl>
             {b.status === 'CANCELLED' && (b.cancel_reason || b.cancelled_by_name) && (
-              <p className="mt-1 text-[11px] text-red-700" data-testid="cancel-reason"><span className="text-slate-500">Huỷ mẻ:</span> {b.cancel_reason ?? ''}{b.cancelled_by_name ? ` · ${b.cancelled_by_name}` : ''}{b.cancelled_at ? ` · ${formatDateTime(b.cancelled_at)}` : ''}</p>
+              <p className="mt-1 text-[11px] text-red-700" data-testid="cancel-reason"><span className="text-slate-500">Hủy mẻ:</span> {b.cancel_reason ?? ''}{b.cancelled_by_name ? ` · ${b.cancelled_by_name}` : ''}{b.cancelled_at ? ` · ${formatDateTime(b.cancelled_at)}` : ''}</p>
             )}
           </div>
           <div className="2xl:hidden empty:hidden" data-testid="batch-dich-row">{dichLine}</div>
@@ -592,7 +592,7 @@ function ProductionBatchDetail() {
           : { label: 'NVL đã đủ', value: reqRows.length ? `${reqDone}/${reqRows.length}` : '—', accent: reqRows.length > 0 && reqDone < reqRows.length,
             tip: reqRows.length ? 'Số nguyên liệu đã cấp đủ (trong mức lệch cho phép) / tổng số nguyên liệu trên phiếu của mẻ' : 'Mẻ chưa có phiếu nguyên liệu (mã bán thành phẩm chưa có công thức)' },
           ...(offTol ? [{ label: 'Lệch mức', value: offTol.toLocaleString('vi-VN'), accent: true, tip: 'Số nguyên liệu cấp ngoài mức lệch cho phép (tô đỏ — vẫn cho cấp)' }] : []),
-          { label: 'Lần cấp', value: live.length.toLocaleString('vi-VN'), tip: `${rmMats} mã nguyên liệu đã cấp vào mẻ (không tính dòng đã huỷ)` },
+          { label: 'Lần cấp', value: live.length.toLocaleString('vi-VN'), tip: `${rmMats} mã nguyên liệu đã cấp vào mẻ (không tính dòng đã hủy)` },
           { label: `${nn ? 'Lượng mẻ' : 'Kế hoạch'} (${u})`, value: b.planned_qty != null ? nfQty(b.planned_qty) : '—' },
           ...(u !== 'L' ? [{ label: 'Vào bồn (L)', value: plannedL != null ? nfQty(plannedL) : '—', tip: 'Lượng kế hoạch × quy đổi 1 KG = ? L của mẻ' }] : []),
           { label: 'Đã nạp (L)', value: nfQty(filled) },
@@ -604,7 +604,7 @@ function ProductionBatchDetail() {
             <span className="h-3.5 w-1 rounded-full bg-sky-500" />
             {/* điện thoại: tiêu đề + hai nút trên MỘT hàng (27/11 — "xem được càng nhiều thông tin table càng tốt") ⇒ chữ ngắn, không xuống dòng */}
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600 whitespace-nowrap"><span className="sm:hidden">Nguyên liệu</span><span className="hidden sm:inline">Nguyên liệu của mẻ</span></h2>
-            {open && hasFill && (P('consume') || P('reverse')) && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap" data-testid="nvl-locked" title="Mẻ đã nạp BTP vào bồn — sổ nguyên liệu khoá: không cấp thêm, không huỷ dòng cấp">Đã khoá</span>}
+            {open && hasFill && (P('consume') || P('reverse')) && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap" data-testid="nvl-locked" title="Mẻ đã nạp BTP vào bồn — sổ nguyên liệu khóa: không cấp thêm, không hủy dòng cấp">Đã khóa</span>}
             {/* như "Xem pallet" của Xuất kho: mở / thu MỌI dòng đã cấp — nút ở ngay thanh của khối, không nằm trong ⋮ (user 18/11) */}
             <div className="ml-auto flex items-center gap-1.5 shrink-0">
             {consByMat.size > 0 && (
@@ -817,12 +817,12 @@ function ProductionBatchDetail() {
             ))}
           </div>
           </CollapseSection>
-          <CollapseSection defaultOpen={false} testid="sec-rm-log" title="Nhật ký cấp nguyên liệu" badge={`${live.length} dòng${b.consumption.length > live.length ? ` · ${b.consumption.length - live.length} đã huỷ` : ''}`}>
+          <CollapseSection defaultOpen={false} testid="sec-rm-log" title="Nhật ký cấp nguyên liệu" badge={`${live.length} dòng${b.consumption.length > live.length ? ` · ${b.consumption.length - live.length} đã hủy` : ''}`}>
 
           <div className="px-3 py-1.5 sm:px-4 sm:py-2 bg-slate-100 border-y border-slate-200 flex items-center gap-1.5">
             <span className="h-3.5 w-1 rounded-full bg-sky-500" />
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Nhật ký cấp nguyên liệu</h2>
-            <span className="text-[11px] text-slate-400">{live.length} dòng{b.consumption.length > live.length ? ` · ${b.consumption.length - live.length} dòng đã huỷ` : ''}</span>
+            <span className="text-[11px] text-slate-400">{live.length} dòng{b.consumption.length > live.length ? ` · ${b.consumption.length - live.length} dòng đã hủy` : ''}</span>
           </div>
           <ResizableTable storageKey="production_batch_rm_cols_v3" cols={RM_COLS}>
             <TableBody>
@@ -830,25 +830,25 @@ function ProductionBatchDetail() {
               {b.consumption.map(c => {
                 const gone = !!c.reversed_at
                 return (
-                  <TableRow key={c.id} className={gone ? `${rowText('completed')} opacity-70` : ''} title={gone ? `Huỷ: ${c.reversed_by_name ?? ''} · ${c.reverse_reason ?? ''}` : undefined}>
+                  <TableRow key={c.id} className={gone ? `${rowText('completed')} opacity-70` : ''} title={gone ? `Hủy: ${c.reversed_by_name ?? ''} · ${c.reverse_reason ?? ''}` : undefined}>
                     <TableCell className={`${TD} sticky left-0 z-10 bg-white truncate`} title={c.material?.short_name ?? ''}><span className="font-mono font-semibold">{c.material?.material_code}</span> {c.material?.short_name ?? ''}</TableCell>
                     <TableCell className={NUM}><MesQty qty={Number(c.qty)} mat={c.material} /></TableCell>
                     <TableCell className={`${TD} font-mono text-slate-500`}>{matUnitCode(c.material)}</TableCell>
                     <TableCell className={`${TD} font-mono truncate`} title={c.pallet_code}>{c.pallet_code}</TableCell>
                     <TableCell className={`${TD} tabular-nums`}>{c.production_date ? formatDate(c.production_date) : <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className={`${TD} font-mono`}>{c.batch_lot ?? <span className="text-slate-300">—</span>}</TableCell>
-                    <TableCell className={TD}>{gone ? <StatusBadge tone="slate">Đã huỷ</StatusBadge> : <StatusBadge tone={c.source === 'SCAN' ? 'sky' : 'purple'}>{c.source === 'SCAN' ? 'Quét tem' : 'Theo lô'}</StatusBadge>}
+                    <TableCell className={TD}>{gone ? <StatusBadge tone="slate">Đã hủy</StatusBadge> : <StatusBadge tone={c.source === 'SCAN' ? 'sky' : 'purple'}>{c.source === 'SCAN' ? 'Quét tem' : 'Theo lô'}</StatusBadge>}
                       {/* lấy khác thứ tự luân chuyển (17/11) — như cột "Thứ tự lấy" của Lịch sử quét xuất */}
                       {!gone && c.expiry_approval_id && <span className="ml-1"><StatusBadge tone="red" title="Nguyên liệu quá HSD — QA đã duyệt cho dùng vào mẻ này (xem mục NVL hết hạn)">Hết hạn · QA duyệt</StatusBadge></span>}
-                      {gone && c.block && <span className="ml-1"><StatusBadge tone="amber" title={c.block.open > 0 ? `Phần không tái dùng được — vẫn trong tồn sổ, chặn không cấp / xuất được; còn ${qtyCode(c.block.open, c.material)} chờ điều chỉnh` : 'Phần chặn đã xử lý (xoá khỏi tồn / bỏ chặn)'}>Chặn {qtyCode(c.block.qty, c.material)}</StatusBadge></span>}
+                      {gone && c.block && <span className="ml-1"><StatusBadge tone="amber" title={c.block.open > 0 ? `Phần không tái dùng được — vẫn trong tồn sổ, chặn không cấp / xuất được; còn ${qtyCode(c.block.open, c.material)} chờ điều chỉnh` : 'Phần chặn đã xử lý (xóa khỏi tồn / bỏ chặn)'}>Chặn {qtyCode(c.block.qty, c.material)}</StatusBadge></span>}
                       {!gone && c.rotation_violation && <span className="ml-1"><StatusBadge tone="amber" title={`Còn ${c.rotation_principle ?? ''} ${c.rotation_best_date ? formatDate(c.rotation_best_date) : ''} phải dùng trước${c.rotation_override_reason ? ` · lý do: ${rotationReasonLabel(c.rotation_override_reason)}` : ''}`}>Sai thứ tự</StatusBadge></span>}
                     </TableCell>
                     <TableCell className={`${TD} tabular-nums`}>{formatDateTime(c.created_at)}</TableCell>
                     <TableCell className={`${TD} truncate`}>{c.created_by_name ?? '—'}</TableCell>
                     <TableCell className={`${TD} sticky right-0 z-10 bg-white text-right`}>
                       {canReverse && !gone && (
-                        <button type="button" onClick={e => { e.stopPropagation(); setRevLine(c) }} aria-label={`Huỷ dòng cấp ${c.pallet_code}`}
-                          className="touch-target px-1.5 py-1 rounded text-slate-500 hover:text-red-600 hover:bg-red-50" title="Huỷ dòng cấp: hoàn về đúng tem / lô (phần không tái dùng được thì chặn)">
+                        <button type="button" onClick={e => { e.stopPropagation(); setRevLine(c) }} aria-label={`Hủy dòng cấp ${c.pallet_code}`}
+                          className="touch-target px-1.5 py-1 rounded text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hủy dòng cấp: hoàn về đúng tem / lô (phần không tái dùng được thì chặn)">
                           <Undo2 className="h-3.5 w-3.5" />
                         </button>
                       )}
@@ -883,10 +883,10 @@ function ProductionBatchDetail() {
           </ResizableTable>
           </CollapseSection>
           <div>
-            <CollapseSection defaultOpen={false} testid="sec-moves" title="Sổ nạp / rút của mẻ" badge={`${b.movements.length} dòng${b.fill_voids?.length ? ` · ${b.fill_voids.length} lần huỷ` : ''}`}>
+            <CollapseSection defaultOpen={false} testid="sec-moves" title="Sổ nạp / rút của mẻ" badge={`${b.movements.length} dòng${b.fill_voids?.length ? ` · ${b.fill_voids.length} lần hủy` : ''}`}>
               {!!b.fill_voids?.length && (
                 <ul className="px-3 sm:px-4 py-1.5 space-y-0.5 text-[11px] text-slate-600" data-testid="fill-voids">
-                  {b.fill_voids.map(v => <li key={v.id}><span className="font-semibold text-red-700">{v.kind === 'TRANSFER' ? 'Huỷ chuyển' : 'Huỷ nạp'}</span> <span className="font-mono font-semibold">{v.kind === 'TRANSFER' ? `${v.from_tank?.code ?? '—'} → ` : ''}{v.tank?.code ?? '—'}</span> <span className="tabular-nums">{nfQty(v.qty)} L</span> · nạp {formatDateTime(v.filled_at)} {v.filled_by_name ?? ''} · huỷ {formatDateTime(v.created_at)} {v.voided_by_name ?? ''} · {v.reason}</li>)}
+                  {b.fill_voids.map(v => <li key={v.id}><span className="font-semibold text-red-700">{v.kind === 'TRANSFER' ? 'Hủy chuyển' : 'Hủy nạp'}</span> <span className="font-mono font-semibold">{v.kind === 'TRANSFER' ? `${v.from_tank?.code ?? '—'} → ` : ''}{v.tank?.code ?? '—'}</span> <span className="tabular-nums">{nfQty(v.qty)} L</span> · nạp {formatDateTime(v.filled_at)} {v.filled_by_name ?? ''} · hủy {formatDateTime(v.created_at)} {v.voided_by_name ?? ''} · {v.reason}</li>)}
                 </ul>
               )}
               <ResizableTable storageKey="production_batch_move_cols_v1" cols={MOVE_COLS}>
@@ -949,17 +949,17 @@ function UnfillSheet({ open, onClose, batchId, batchCode, qty }: { open: boolean
   useEffect(() => { if (open) { setReason(''); setErr('') } }, [open])
   async function go() { setErr(''); try { await mut.mutateAsync({ id: batchId, reason: reason.trim() }); onClose() } catch (e) { setErr(apiMsg(e)) } }
   return (
-    <FormSheet open={open} onClose={onClose} title={`Huỷ nạp bồn — mẻ ${batchCode}`}
-      description="Huỷ ghi nhận nạp khi nạp nhầm / sai bồn và dịch còn nguyên trong bồn. Mẻ quay về bước trước: sửa được bồn, sổ nguyên liệu mở lại, tem pallet phải quét lại. Dịch đổ bỏ thật thì dùng Xả bỏ ở trang Bồn."
+    <FormSheet open={open} onClose={onClose} title={`Hủy nạp bồn — mẻ ${batchCode}`}
+      description="Hủy ghi nhận nạp khi nạp nhầm / sai bồn và dịch còn nguyên trong bồn. Mẻ quay về bước trước: sửa được bồn, sổ nguyên liệu mở lại, tem pallet phải quét lại. Dịch đổ bỏ thật thì dùng Xả bỏ ở trang Bồn."
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
-        <Button size="sm" variant="destructive" className="h-8" disabled={reason.trim().length < 3 || mut.isPending} onClick={() => void go()} data-testid="unfill-save">{mut.isPending ? 'Đang huỷ…' : 'Huỷ nạp bồn'}</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Hủy</Button>
+        <Button size="sm" variant="destructive" className="h-8" disabled={reason.trim().length < 3 || mut.isPending} onClick={() => void go()} data-testid="unfill-save">{mut.isPending ? 'Đang hủy…' : 'Hủy nạp bồn'}</Button>
       </>}>
       <div className="space-y-3" data-testid="unfill-sheet">
         {err && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" data-testid="unfill-error">{err}</div>}
         <p className="text-xs text-slate-700">Gỡ <b className="tabular-nums">{nfQty(qty)} L</b> đã nạp khỏi sổ bồn.</p>
         <div><Label className="text-xs">Lý do <span className="text-red-500">*</span></Label>
-          <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="vd nạp nhầm bồn" aria-label="Lý do huỷ nạp" className="h-9 sm:h-8 text-xs mt-0.5" data-testid="unfill-reason" /></div>
+          <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="vd nạp nhầm bồn" aria-label="Lý do hủy nạp" className="h-9 sm:h-8 text-xs mt-0.5" data-testid="unfill-reason" /></div>
       </div>
     </FormSheet>
   )

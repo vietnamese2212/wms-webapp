@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { blockLabel, PUTAWAY_OVERRIDE_REASONS, type PutawayHint } from '@/utils/putaway'
 
 export interface PutawayGate {
-  blocked: boolean                                  // kho BẮT BUỘC + ô vi phạm → khoá Lưu tới khi có lý do
+  blocked: boolean                                  // kho BẮT BUỘC + ô vi phạm → khóa Lưu tới khi có lý do
   ok:      boolean                                  // đủ điều kiện Lưu
   arg:     { putaway_override_reason?: string }     // spread thẳng vào body scan
   reset:   () => void                               // gọi khi quét tem mới / đổi vị trí

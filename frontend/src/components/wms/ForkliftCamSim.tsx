@@ -31,7 +31,7 @@ export default function ForkliftCamSim({ placements }: { placements: CamPlacemen
   const liveKeys = new Set(ready.map(x => x.key))
   const shown = rows.filter(r => r.src === 'tay' || liveKeys.has(r.key))
   const readyRef = useRef(ready); readyRef.current = ready
-  // mảng `placements` được camStep ghi THÊM tại chỗ (cùng một mảng) ⇒ theo dõi chuỗi khoá, không theo dõi mảng (bản 425ebece theo dõi mảng nên lượt camera không bao giờ được hỏi)
+  // mảng `placements` được camStep ghi THÊM tại chỗ (cùng một mảng) ⇒ theo dõi chuỗi khóa, không theo dõi mảng (bản 425ebece theo dõi mảng nên lượt camera không bao giờ được hỏi)
   const readySig = ready.map(x => x.key).join('\n')
 
   // lượt đặt camera vừa suy ra ⇒ tự hỏi máy chủ (mỗi lượt một lần)

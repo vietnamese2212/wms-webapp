@@ -305,13 +305,13 @@ export function RouteDesigner({ graph, onChange, types, tanks, bad, readOnly = f
               })}
             </div>
           </div>
-          <div className="flex justify-end"><Button type="button" variant="outline" size="sm" className="h-9 sm:h-7 text-xs text-red-600" onClick={() => removeNode(selNode.id)}><Trash2 className="h-3.5 w-3.5 mr-1" />Xoá ô</Button></div>
+          <div className="flex justify-end"><Button type="button" variant="outline" size="sm" className="h-9 sm:h-7 text-xs text-red-600" onClick={() => removeNode(selNode.id)}><Trash2 className="h-3.5 w-3.5 mr-1" />Xóa ô</Button></div>
         </div>
       )}
       {selNode && selNode.kind === 'fill' && !readOnly && (
         <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex items-center justify-between gap-2" onClick={e => e.stopPropagation()}>
           <span className="text-xs text-slate-600">Ô <b>Rót</b> = máy rót (Sổ đóng gói). Chặng nối vào ô này là <b>chặng cuối</b> — máy rót chỉ rút từ bồn ở chặng đó.</span>
-          <Button type="button" variant="outline" size="sm" className="h-9 sm:h-7 text-xs text-red-600 shrink-0" onClick={() => removeNode(selNode.id)}><Trash2 className="h-3.5 w-3.5 mr-1" />Xoá ô</Button>
+          <Button type="button" variant="outline" size="sm" className="h-9 sm:h-7 text-xs text-red-600 shrink-0" onClick={() => removeNode(selNode.id)}><Trash2 className="h-3.5 w-3.5 mr-1" />Xóa ô</Button>
         </div>
       )}
       {selEdge && !readOnly && (
@@ -321,7 +321,7 @@ export function RouteDesigner({ graph, onChange, types, tanks, bad, readOnly = f
             <Input value={selEdge.machine ?? ''} maxLength={20} placeholder="vd UHT — để trống nếu chuyển thẳng" className="h-9 sm:h-8 text-xs mt-0.5" aria-label="Máy trên đường chuyển"
               onChange={e => onChange({ ...graph, edges: graph.edges.map(x => (x === selEdge ? { ...x, machine: e.target.value.toUpperCase() || null } : x)) })} />
             <TipNote className="mt-0.5" label="Có máy ⇒ phải khai máy lúc chuyển" tip="Lúc chuyển chặng người làm phải khai máy đã dùng (vd UHT-01); máy ghi vào sổ bồn để truy xuất." /></div>
-          <div className="flex justify-end"><Button type="button" variant="outline" size="sm" className="h-9 sm:h-7 text-xs text-red-600" onClick={() => removeEdge(`${selEdge.from}>${selEdge.to}`)}><Trash2 className="h-3.5 w-3.5 mr-1" />Xoá mũi tên</Button></div>
+          <div className="flex justify-end"><Button type="button" variant="outline" size="sm" className="h-9 sm:h-7 text-xs text-red-600" onClick={() => removeEdge(`${selEdge.from}>${selEdge.to}`)}><Trash2 className="h-3.5 w-3.5 mr-1" />Xóa mũi tên</Button></div>
         </div>
       )}
     </div>

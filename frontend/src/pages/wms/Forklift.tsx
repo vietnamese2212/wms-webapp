@@ -73,7 +73,7 @@ async function compressPhoto(file: File): Promise<string> {
 const fmtH = (n: number | null | undefined) =>
   n === null || n === undefined ? null : Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 1 })
 
-// Xem ảnh FULL MÀN HÌNH — portal ra body (thoát overflow/transform của Sheet/Dialog);
+// Xem ảnh FULL MÀN HÌNH — portal ra body (thóat overflow/transform của Sheet/Dialog);
 // pointer-events-auto BẮT BUỘC (Radix modal set pointer-events:none lên body);
 // Escape bắt ở capture-phase + stopPropagation để KHÔNG đóng luôn Sheet/Dialog phía dưới.
 function PhotoLightbox({ url, onClose }: { url: string; onClose: () => void }) {
@@ -119,7 +119,7 @@ const boardBadge = (v: ForkliftBoardVehicle) =>
 
 // Key = đúng giá trị `forklift.tab` trong store (khớp PAGE_TABS['/wms/forklift'])
 const FORKLIFT_TABS = [
-  { key: 'board',    label: 'Check list ngày',  icon: ClipboardCheck },
+  { key: 'board',    label: 'Checklist ngày',  icon: ClipboardCheck },
   { key: 'report',   label: 'Báo cáo vận hành', icon: BarChart2 },
   { key: 'matrix',   label: 'Ma trận check',    icon: Grid3X3 },
   { key: 'summary',  label: 'Tổng hợp xe',      icon: TableIcon },
@@ -186,7 +186,7 @@ export default function Forklift() {
   )
 }
 
-// ─── Tab 1: Board check list ngày — kiểm soát xe nào CHƯA check ───────────────
+// ─── Tab 1: Board checklist ngày — kiểm soát xe nào CHƯA check ───────────────
 
 function BoardTab({ canCheck, whOpts }: { canCheck: boolean; whOpts: { value: string; label: string; sub?: string }[] }) {
   const f = useWmsFilterStore(s => s.forklift)
@@ -228,7 +228,7 @@ function BoardTab({ canCheck, whOpts }: { canCheck: boolean; whOpts: { value: st
       <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
         <FilterBar defs={filterDefs} />
         <FilterSheetButton defs={filterDefs} className="sm:hidden" />
-        <p className="text-xs text-slate-500 ml-auto hidden sm:block">Bấm dòng xe để check list · xe nghỉ cũng ghi nhận vào đây</p>
+        <p className="text-xs text-slate-500 ml-auto hidden sm:block">Bấm dòng xe để checklist · xe nghỉ cũng ghi nhận vào đây</p>
       </div>
       <SummaryBand tiles={tiles} />
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
@@ -283,14 +283,14 @@ function BoardTab({ canCheck, whOpts }: { canCheck: boolean; whOpts: { value: st
                       <TableCell className="px-2 py-1 whitespace-nowrap">
                         <div className="flex items-center gap-0.5">
                           {v.log && (
-                            <button className="text-slate-400 hover:text-sky-600 px-1.5 py-1 rounded" title="Xem chi tiết check list + ảnh"
+                            <button className="text-slate-400 hover:text-sky-600 px-1.5 py-1 rounded" title="Xem chi tiết checklist + ảnh"
                               onClick={e => { e.stopPropagation(); setViewLogId(v.log!.id) }}>
                               <Eye className="h-3.5 w-3.5" />
                             </button>
                           )}
                           {canCheck && (
                             <button className="text-sky-600 hover:text-sky-800 px-1.5 py-1 rounded text-[10px] font-medium inline-flex items-center gap-1"
-                              title={v.log ? 'Sửa check list hôm nay' : 'Check list xe này'}
+                              title={v.log ? 'Sửa checklist hôm nay' : 'Checklist xe này'}
                               onClick={e => { e.stopPropagation(); setChecking(v) }}>
                               {v.log ? <><Pencil className="h-3.5 w-3.5" /> Sửa</> : <><ClipboardCheck className="h-3.5 w-3.5" /> Check</>}
                             </button>
@@ -311,7 +311,7 @@ function BoardTab({ canCheck, whOpts }: { canCheck: boolean; whOpts: { value: st
   )
 }
 
-// ─── FormSheet check list 1 xe / 1 ngày ───────────────────────────────────────
+// ─── FormSheet checklist 1 xe / 1 ngày ───────────────────────────────────────
 
 function CheckSheet({ vehicle, date, onClose }: { vehicle: ForkliftBoardVehicle; date: string; onClose: () => void }) {
   // Hạng mục = bộ DÙNG CHUNG + bộ RIÊNG của kho xe này (user chốt 31/07: cài đặt theo kho)
@@ -337,7 +337,7 @@ function CheckSheet({ vehicle, date, onClose }: { vehicle: ForkliftBoardVehicle;
     finally { setPhotoBusy(false) }
   }
 
-  // Khởi tạo check list: hạng mục active hiện hành, prefill từ log đã có (khớp item_id);
+  // Khởi tạo checklist: hạng mục active hiện hành, prefill từ log đã có (khớp item_id);
   // hạng mục đã bị xóa khỏi danh mục nhưng có trong log cũ → vẫn giữ (label snapshot).
   useEffect(() => {
     const prev = new Map((vehicle.log?.checklist ?? []).map(c => [c.item_id, c]))
@@ -373,7 +373,7 @@ function CheckSheet({ vehicle, date, onClose }: { vehicle: ForkliftBoardVehicle;
       note: note.trim() || null,
       photo_data: idle ? null : photoData,
     }, {
-      onSuccess: () => { toast({ title: `Đã ghi check list ${vehicle.code} — ${formatDate(date)}` }); onClose() },
+      onSuccess: () => { toast({ title: `Đã ghi checklist ${vehicle.code} — ${formatDate(date)}` }); onClose() },
       onError: e => setError(errMsg(e)),
     })
   }
@@ -381,12 +381,12 @@ function CheckSheet({ vehicle, date, onClose }: { vehicle: ForkliftBoardVehicle;
   const failCount = results.filter(r => !r.ok).length
   return (
     <FormSheet open onClose={onClose}
-      title={<span className="flex items-center gap-2"><ClipboardCheck className="h-4 w-4 text-sky-600" /> Check list {vehicle.code} · {formatDate(date)}</span>}
+      title={<span className="flex items-center gap-2"><ClipboardCheck className="h-4 w-4 text-sky-600" /> Checklist {vehicle.code} · {formatDate(date)}</span>}
       description={vehicle.name || vehicle.warehouse?.name}
       footer={<>
         <Button variant="outline" onClick={onClose}>Hủy</Button>
         <Button onClick={handleSave} disabled={save.isPending} className="bg-blue-600 hover:bg-blue-700">
-          {save.isPending ? 'Đang lưu…' : vehicle.log ? 'Cập nhật' : 'Lưu check list'}
+          {save.isPending ? 'Đang lưu…' : vehicle.log ? 'Cập nhật' : 'Lưu checklist'}
         </Button>
       </>}>
       <div className="space-y-4">
@@ -456,7 +456,7 @@ function CheckSheet({ vehicle, date, onClose }: { vehicle: ForkliftBoardVehicle;
             {failCount > 0 && <span className="text-[10px] text-red-600 font-medium">{failCount} hạng mục KHÔNG đạt</span>}
           </div>
           {results.length === 0 ? (
-            <p className="text-xs text-slate-400 py-2">Chưa khai báo hạng mục check list (tab Cài đặt)</p>
+            <p className="text-xs text-slate-400 py-2">Chưa khai báo hạng mục checklist (tab Cài đặt)</p>
           ) : (
             <div className="rounded-lg border border-slate-200 divide-y divide-slate-100">
               {results.map((r, i) => (
@@ -597,7 +597,7 @@ function ReportTab({ whOpts, active }: { whOpts: { value: string; label: string;
         rows.length === 0 ? (
           <div className="p-12 text-center text-slate-400 space-y-2">
             <BarChart2 className="h-10 w-10 mx-auto opacity-30" />
-            <p className="text-sm">Không có dữ liệu check list trong khoảng ngày này</p>
+            <p className="text-sm">Không có dữ liệu checklist trong khoảng ngày này</p>
           </div>
         ) : (
           <div className="space-y-3 p-3">
@@ -650,8 +650,8 @@ function ReportTab({ whOpts, active }: { whOpts: { value: string; label: string;
                 )}
               </DashBlock>
 
-              {/* 3. Tuân thủ check list theo xe */}
-              <DashBlock title="Tuân thủ check list theo xe" sub={`% ngày đã check / ${days.length} ngày · xe kém nhất lên đầu — đủ mọi xe`}>
+              {/* 3. Tuân thủ checklist theo xe */}
+              <DashBlock title="Tuân thủ checklist theo xe" sub={`% ngày đã check / ${days.length} ngày · xe kém nhất lên đầu — đủ mọi xe`}>
                 {complianceRows.length === 0 ? <p className="text-xs text-slate-400 py-4 text-center">Chưa có xe nào</p> : (
                   <div className="space-y-1">
                     {complianceRows.map(c => (
@@ -948,7 +948,7 @@ function DetailTab({ canDelete, whOpts, active }: { canDelete: boolean; whOpts: 
                   <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap max-w-[200px] truncate" title={r.note ?? ''}>{r.note || <span className="text-slate-300">—</span>}</TableCell>
                   <TableCell className="px-2 py-1 whitespace-nowrap">
                     <div className="flex items-center gap-0.5">
-                      <button className="text-slate-400 hover:text-sky-600 p-1" title="Xem chi tiết check list"
+                      <button className="text-slate-400 hover:text-sky-600 p-1" title="Xem chi tiết checklist"
                         onClick={e => { e.stopPropagation(); setViewLogId(r.id) }}>
                         <Eye className="h-3.5 w-3.5" />
                       </button>
@@ -980,7 +980,7 @@ function LogDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="text-sm">
-            Check list {log?.forklift?.code ?? ''}{log?.log_date ? ` · ${formatDate(log.log_date)}` : ''}
+            Checklist {log?.forklift?.code ?? ''}{log?.log_date ? ` · ${formatDate(log.log_date)}` : ''}
           </DialogTitle>
         </DialogHeader>
         {isLoading || !log ? <div className="py-6 text-center text-sm text-slate-400">Đang tải…</div> : (
@@ -1025,7 +1025,7 @@ function LogDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   )
 }
 
-// ─── Tab 3: Cài đặt (danh mục Xe nâng + Hạng mục check list) ─────────────────
+// ─── Tab 3: Cài đặt (danh mục Xe nâng + Hạng mục checklist) ─────────────────
 
 function SettingsTab({ canVehicle, canItem, whOpts }: { canVehicle: boolean; canItem: boolean; whOpts: { value: string; label: string; sub?: string }[] }) {
   const f = useWmsFilterStore(s => s.forklift)
@@ -1058,7 +1058,7 @@ function VehicleSection({ whOpts, warehouseId }: { whOpts: { value: string; labe
   const [showForm, setShowForm] = useState(false)
 
   async function handleDelete(v: ForkliftVehicle) {
-    if (await confirmDialog({ title: `Xóa xe nâng "${v.code}"?`, body: 'Xe đã có check list sẽ bị chặn — hãy dùng Ngừng dùng.', danger: true }) === null) return
+    if (await confirmDialog({ title: `Xóa xe nâng "${v.code}"?`, body: 'Xe đã có checklist sẽ bị chặn — hãy dùng Ngừng dùng.', danger: true }) === null) return
     del.mutate(v.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được', description: errMsg(e) }) })
   }
 
@@ -1198,7 +1198,7 @@ function ItemSection({ whOpts, warehouseId }: { whOpts: { value: string; label: 
   return (
     <div>
       <div className="bg-slate-100 border-b border-l-2 border-l-sky-500 px-2 py-1 flex items-center gap-2">
-        <span className="text-[10px] font-semibold uppercase text-slate-600 flex-1 min-w-0">Hạng mục check list ({items.length}) — theo kho hoặc dùng chung</span>
+        <span className="text-[10px] font-semibold uppercase text-slate-600 flex-1 min-w-0">Hạng mục checklist ({items.length}) — theo kho hoặc dùng chung</span>
         <ActionCluster className="w-auto shrink-0" items={[{
           key: 'add', icon: Plus, label: 'Thêm hạng mục', tip: 'Thêm nội dung kiểm tra mới',
           primary: true, variant: 'default', onClick: () => { setEditing(null); setShowForm(true) },
@@ -1284,7 +1284,7 @@ function ItemSheet({ item, whOpts, defaultWarehouseId, onClose }: {
 
   return (
     <FormSheet open onClose={onClose}
-      title={item ? 'Sửa hạng mục check list' : 'Thêm hạng mục check list'}
+      title={item ? 'Sửa hạng mục checklist' : 'Thêm hạng mục checklist'}
       footer={<>
         <Button variant="outline" onClick={onClose}>Hủy</Button>
         <Button onClick={handleSave} disabled={saving} className="bg-blue-600 hover:bg-blue-700">{saving ? 'Đang lưu…' : 'Lưu'}</Button>
@@ -1307,7 +1307,7 @@ function ItemSheet({ item, whOpts, defaultWarehouseId, onClose }: {
         {item && (
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
             <Switch checked={active} onCheckedChange={setActive} />
-            Đang dùng <span className="font-normal text-slate-500">(tắt = không hiện trong check list mới — lịch sử giữ nguyên)</span>
+            Đang dùng <span className="font-normal text-slate-500">(tắt = không hiện trong checklist mới — lịch sử giữ nguyên)</span>
           </label>
         )}
       </div>

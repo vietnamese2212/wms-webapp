@@ -281,7 +281,7 @@ export function RingMeter({ pct, size = 64, stroke = 8, color = 'var(--k-data)',
   )
 }
 
-/** Thanh xếp hạng hiện đại: số thứ tự · thanh mượt · số đậm · % tỷ trọng (tuỳ chọn). */
+/** Thanh xếp hạng hiện đại: số thứ tự · thanh mượt · số đậm · % tỷ trọng (tùy chọn). */
 export type RankRow = { key: string; label: string; value: number | null; text: string; sub?: string; color?: string; title?: string }
 export function RankBars({ rows, max, empty, note, showShare }: {
   rows: RankRow[]; max?: number; empty: string; note?: ReactNode; showShare?: boolean

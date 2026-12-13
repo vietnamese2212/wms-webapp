@@ -191,7 +191,7 @@ function ComboField({
   freeTextValue?: string
   onFreeText?: (text: string) => void
   /** Có ⇒ TÌM TRÊN SERVER: báo chữ đang gõ lên cha, `options` là kết quả server — không lọc lại tại máy (chữ gõ "51C-123"
-   *  không nằm trong nhãn đã chuẩn hoá "51C123" nên lọc tại máy sẽ giấu mất kết quả đúng). */
+   *  không nằm trong nhãn đã chuẩn hóa "51C123" nên lọc tại máy sẽ giấu mất kết quả đúng). */
   onSearchChange?: (text: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -748,21 +748,21 @@ export default function GateRegistration() {
     mutationFn: (id: string) => apiClient.patch(`/tms/gate-registrations/${id}/revert-call`).then(r => r.data),
     onSuccess: (d: { data: GateRegistration }) => { invalidate(); syncSelected(d.data) },
     onError: (e: { response?: { data?: { error?: { message?: string } } } }) =>
-      toast({ variant: 'destructive', title: e.response?.data?.error?.message ?? 'Lỗi huỷ gọi xe' }),
+      toast({ variant: 'destructive', title: e.response?.data?.error?.message ?? 'Lỗi hủy gọi xe' }),
   })
 
   const revertEntryMut = useMutation({
     mutationFn: (id: string) => apiClient.patch(`/tms/gate-registrations/${id}/revert-entry`).then(r => r.data),
     onSuccess: (d: { data: GateRegistration }) => { invalidate(); syncSelected(d.data) },
     onError: (e: { response?: { data?: { error?: { message?: string } } } }) =>
-      toast({ variant: 'destructive', title: e.response?.data?.error?.message ?? 'Lỗi huỷ xác nhận vào' }),
+      toast({ variant: 'destructive', title: e.response?.data?.error?.message ?? 'Lỗi hủy xác nhận vào' }),
   })
 
   const revertExitMut = useMutation({
     mutationFn: (id: string) => apiClient.patch(`/tms/gate-registrations/${id}/revert-exit`).then(r => r.data),
     onSuccess: (d: { data: GateRegistration }) => { invalidate(); syncSelected(d.data) },
     onError: (e: { response?: { data?: { error?: { message?: string } } } }) =>
-      toast({ variant: 'destructive', title: e.response?.data?.error?.message ?? 'Lỗi huỷ xác nhận ra' }),
+      toast({ variant: 'destructive', title: e.response?.data?.error?.message ?? 'Lỗi hủy xác nhận ra' }),
   })
 
   const deleteMut = useMutation({
@@ -932,12 +932,12 @@ export default function GateRegistration() {
             <PhoneCall className="h-3 w-3 mr-1" />Gọi xe
           </Button>
         )}
-        {/* Huỷ gọi xe */}
+        {/* Hủy gọi xe */}
         {reg.status === 'CALLED' && can(perms, 'gate_registration', 'call') && (
           <Button size="sm" variant="ghost"
             className={`${btnCls} text-slate-400 hover:text-red-500`}
             disabled={revertCallMut.isPending}
-            title="Huỷ gọi xe"
+            title="Hủy gọi xe"
             onClick={e => { e.stopPropagation(); revertCallMut.mutate(reg.id) }}
           >
             <RotateCcw className="h-3 w-3" />
@@ -954,12 +954,12 @@ export default function GateRegistration() {
             <LogIn className="h-3 w-3 mr-1" />Vào
           </Button>
         )}
-        {/* Huỷ xác nhận vào */}
+        {/* Hủy xác nhận vào */}
         {reg.status === 'IN' && can(perms, 'gate_registration', 'entry') && (
           <Button size="sm" variant="ghost"
             className={`${btnCls} text-slate-400 hover:text-red-500`}
             disabled={revertEntryMut.isPending}
-            title="Huỷ xác nhận vào"
+            title="Hủy xác nhận vào"
             onClick={e => { e.stopPropagation(); revertEntryMut.mutate(reg.id) }}
           >
             <RotateCcw className="h-3 w-3" />
@@ -974,12 +974,12 @@ export default function GateRegistration() {
             <LogOut className="h-3 w-3 mr-1" />Ra
           </Button>
         )}
-        {/* Huỷ xác nhận ra */}
+        {/* Hủy xác nhận ra */}
         {reg.status === 'COMPLETED' && can(perms, 'gate_registration', 'exit') && (
           <Button size="sm" variant="ghost"
             className={`${btnCls} text-slate-400 hover:text-red-500`}
             disabled={revertExitMut.isPending || blockInRevertExit}
-            title={blockInRevertExit ? 'Phải hoàn tác thao tác chân Xuất trước (gỡ Gọi xe / Đã vào)' : 'Huỷ xác nhận ra'}
+            title={blockInRevertExit ? 'Phải hoàn tác thao tác chân Xuất trước (gỡ Gọi xe / Đã vào)' : 'Hủy xác nhận ra'}
             onClick={e => { e.stopPropagation(); revertExitMut.mutate(reg.id) }}
           >
             <RotateCcw className="h-3 w-3" />
@@ -1006,7 +1006,7 @@ export default function GateRegistration() {
       })
     if (reg.status === 'CALLED' && can(perms, 'gate_registration', 'call'))
       items.push({
-        key: 'revert-call', icon: RotateCcw, label: 'Huỷ gọi xe', tip: 'Huỷ gọi xe (quay về Đã đăng ký)',
+        key: 'revert-call', icon: RotateCcw, label: 'Hủy gọi xe', tip: 'Hủy gọi xe (quay về Đã đăng ký)',
         variant: 'ghost', className: 'text-slate-400 hover:text-red-500',
         busy: revertCallMut.isPending,
         onClick: () => revertCallMut.mutate(reg.id),
@@ -1021,7 +1021,7 @@ export default function GateRegistration() {
       })
     if (reg.status === 'IN' && can(perms, 'gate_registration', 'entry'))
       items.push({
-        key: 'revert-entry', icon: RotateCcw, label: 'Huỷ vào', tip: 'Huỷ xác nhận vào (quay về trạng thái trước)',
+        key: 'revert-entry', icon: RotateCcw, label: 'Hủy vào', tip: 'Hủy xác nhận vào (quay về trạng thái trước)',
         variant: 'ghost', className: 'text-slate-400 hover:text-red-500',
         busy: revertEntryMut.isPending,
         onClick: () => revertEntryMut.mutate(reg.id),
@@ -1034,8 +1034,8 @@ export default function GateRegistration() {
       })
     if (reg.status === 'COMPLETED' && can(perms, 'gate_registration', 'exit'))
       items.push({
-        key: 'revert-exit', icon: RotateCcw, label: 'Huỷ ra',
-        tip: blockInRevertExit ? 'Phải hoàn tác thao tác chân Xuất trước (gỡ Gọi xe / Đã vào)' : 'Huỷ xác nhận ra',
+        key: 'revert-exit', icon: RotateCcw, label: 'Hủy ra',
+        tip: blockInRevertExit ? 'Phải hoàn tác thao tác chân Xuất trước (gỡ Gọi xe / Đã vào)' : 'Hủy xác nhận ra',
         variant: 'ghost', className: 'text-slate-400 hover:text-red-500',
         disabled: blockInRevertExit,
         busy: revertExitMut.isPending,
@@ -1214,7 +1214,7 @@ export default function GateRegistration() {
           </button>
           <button type="button" onClick={toggleDensity}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           <ActionCluster className="shrink-0" mobileInline items={[
@@ -1541,8 +1541,8 @@ export default function GateRegistration() {
                 <SingleSelect
                   options={[
                     { value: '', label: 'Chưa xác định' },
-                    { value: 'OUTBOUND', label: 'Xuất (OUTBOUND)' },
-                    { value: 'INBOUND', label: 'Nhập (INBOUND)' },
+                    { value: 'OUTBOUND', label: 'Xuất hàng' },
+                    { value: 'INBOUND', label: 'Nhập hàng' },
                     ...(!editReg ? [{ value: 'BOTH', label: 'Nhập + Xuất (kết hợp)' }] : []),
                   ]}
                   value={form.direction}
@@ -1897,7 +1897,7 @@ export default function GateRegistration() {
               <Input type="datetime-local" value={exitTime} onChange={e => setExitTime(e.target.value)} className="text-xs h-8" />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-slate-500">Tải trọng (tấn) — tuỳ chọn</label>
+              <label className="text-xs text-slate-500">Tải trọng (tấn) — tùy chọn</label>
               <Input
                 type="number" step="0.001"
                 className="text-xs h-8"

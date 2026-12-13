@@ -36,7 +36,7 @@ import { formatDate, formatTimestampDate, formatTimestampTime } from '@/utils/fo
 import { unlockAudio } from '@/utils/audio'
 import { useWedgeScanner } from '@/hooks/useWedgeScanner'
 
-// Cột hai bảng (kéo giãn được, lưu theo khoá) — bảng nghiệp vụ dùng ResizableTable như mọi trang (luật C40)
+// Cột hai bảng (kéo giãn được, lưu theo khóa) — bảng nghiệp vụ dùng ResizableTable như mọi trang (luật C40)
 const LINE_COLS: RtColDef[] = [
   // Tiến độ + Chênh ngay sau Tên hàng: điện thoại 390 px thấy đủ / thiếu / thừa luôn mà không cần kéo ngang
   { id: 'code', label: 'Mã hàng', w: 76 }, { id: 'name', label: 'Tên hàng', w: 116 },
@@ -115,7 +115,7 @@ export default function InboundReceipt() {
     }
   }, [sp, canScan]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Phiếu không còn (huỷ hết dòng) ⇒ về danh sách
+  // Phiếu không còn (hủy hết dòng) ⇒ về danh sách
   useEffect(() => {
     if (!isLoading && error && (error as { response?: { status?: number } }).response?.status === 404) navigate('/wms/inbound', { replace: true })
   }, [isLoading, error, navigate])
@@ -171,8 +171,8 @@ export default function InboundReceipt() {
     onClick: () => setEditing(true),
   })
   if (openLines.length > 0 && can(perms, 'inbound', 'cancel')) headerItems.push({
-    key: 'cancel', icon: XCircle, label: 'Huỷ phiếu', admin: true, danger: true,
-    tip: 'Huỷ mọi mã CHƯA nhận hàng — mã đã có pallet giữ lại (không hoàn tác được)',
+    key: 'cancel', icon: XCircle, label: 'Hủy phiếu', admin: true, danger: true,
+    tip: 'Hủy mọi mã CHƯA nhận hàng — mã đã có pallet giữ lại (không hoàn tác được)',
     className: 'border-red-200 text-red-600 hover:bg-red-50', busy: acts.busy === 'cancel',
     onClick: () => { void acts.runCancel(group!) },
   })

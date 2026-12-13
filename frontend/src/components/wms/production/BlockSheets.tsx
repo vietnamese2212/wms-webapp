@@ -1,10 +1,10 @@
 // HÀNG CHẶN — "NVL đã mất" (rà soát MES 25/11, user chốt: "Về nguyên lý tồn phải về làm tồn ảo trước, nhưng nếu nó đã sử dụng hoặc không tái dùng
-// được phần nào thì phải được ghi nhận (block toàn bộ hoặc phần nào, có lý do)" · "Huỷ lô nào thì tồn lô đó hồi về, block đúng lô. Điều chỉnh thì
+// được phần nào thì phải được ghi nhận (block toàn bộ hoặc phần nào, có lý do)" · "Hủy lô nào thì tồn lô đó hồi về, block đúng lô. Điều chỉnh thì
 // làm đúng lô block"). Các form ở đây:
-//   • ReverseLineSheet — huỷ một dòng cấp: hoàn ĐỦ về đúng tem / lô; phần không tái dùng được nhập ở ô "Chặn" (kèm lý do)
-//   • CancelBatchSheet — huỷ mẻ đã cấp NVL (mẻ hỏng trước khi nạp bồn): mỗi dòng cấp một ô Chặn, một lý do, MỘT giao dịch
-//   • ShiftAdjustSheet — "Điều chỉnh tồn theo số đếm" ở ca đã chốt mới nhất: xoá đúng các lô chặn của mã đếm thiếu (quyền Điều chỉnh tồn)
-//   • BlockActSheet   — xoá khỏi tồn / bỏ chặn MỘT lô chặn (tab Chênh lệch tồn)
+//   • ReverseLineSheet — hủy một dòng cấp: hoàn ĐỦ về đúng tem / lô; phần không tái dùng được nhập ở ô "Chặn" (kèm lý do)
+//   • CancelBatchSheet — hủy mẻ đã cấp NVL (mẻ hỏng trước khi nạp bồn): mỗi dòng cấp một ô Chặn, một lý do, MỘT giao dịch
+//   • ShiftAdjustSheet — "Điều chỉnh tồn theo số đếm" ở ca đã chốt mới nhất: xóa đúng các lô chặn của mã đếm thiếu (quyền Điều chỉnh tồn)
+//   • BlockActSheet   — xóa khỏi tồn / bỏ chặn MỘT lô chặn (tab Chênh lệch tồn)
 // Phần chặn vẫn nằm trong TỒN SỔ của kho (báo cáo ca: sổ = dùng được + đang chặn) nhưng không cấp / xuất được — chờ điều chỉnh.
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
@@ -25,10 +25,10 @@ import { formatDate, formatDateTime } from '@/utils/formatters'
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const r3 = (n: number) => Math.round(n * 1000) / 1000
 const ErrBox = ({ msg }: { msg: string }) => msg ? <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{msg}</div> : null
-const BLOCK_HINT = 'Phần chặn vẫn nằm trong tồn sổ của kho nhưng không cấp / xuất được. Người có quyền Điều chỉnh tồn xoá nó khỏi tồn (theo số đếm cuối ca) hoặc bỏ chặn nếu dùng lại được.'
+const BLOCK_HINT = 'Phần chặn vẫn nằm trong tồn sổ của kho nhưng không cấp / xuất được. Người có quyền Điều chỉnh tồn xóa nó khỏi tồn (theo số đếm cuối ca) hoặc bỏ chặn nếu dùng lại được.'
 
-/** XÁC NHẬN "Hoàn hết" / "Chặn hết" (user 25/11: "cần phải được confirm, trên confirm có diễn giải") — MỘT nội dung cho form huỷ mẻ
- *  và form huỷ một dòng: liệt kê dòng bị áp + hệ quả lên tồn. Nút chỉ điền sẵn ô Chặn; ghi thật khi bấm Huỷ. */
+/** XÁC NHẬN "Hoàn hết" / "Chặn hết" (user 25/11: "cần phải được confirm, trên confirm có diễn giải") — MỘT nội dung cho form hủy mẻ
+ *  và form hủy một dòng: liệt kê dòng bị áp + hệ quả lên tồn. Nút chỉ điền sẵn ô Chặn; ghi thật khi bấm Hủy. */
 function fillConfirm(full: boolean, lines: ConsumptionRow[], what: string, submit: string): ConfirmOptions {
   const shown = lines.slice(0, 6)
   const list = (
@@ -50,8 +50,8 @@ function fillConfirm(full: boolean, lines: ConsumptionRow[], what: string, submi
         <p className="mt-2 font-semibold text-slate-700">Khi bấm nút đỏ <b>{submit}</b> ở cuối form:</p>
         <ul className="space-y-0.5">
           <li>• Tồn dùng được của các tem này <b>không tăng</b> — không ai cấp / xuất lại được.</li>
-          <li>• Toàn bộ lượng trên thành <b>hàng chặn</b> của đúng tem đó: vẫn nằm trong tồn sổ, kèm lý do huỷ.</li>
-          <li>• Cuối ca đếm thấy thiếu ⇒ người có quyền Điều chỉnh tồn bấm <b>Điều chỉnh tồn theo số đếm</b> để xoá khỏi tồn. Dòng nào thật ra còn dùng được ⇒ <b>Bỏ chặn</b> ở Báo cáo NVL › Chênh lệch tồn.</li>
+          <li>• Toàn bộ lượng trên thành <b>hàng chặn</b> của đúng tem đó: vẫn nằm trong tồn sổ, kèm lý do hủy.</li>
+          <li>• Cuối ca đếm thấy thiếu ⇒ người có quyền Điều chỉnh tồn bấm <b>Điều chỉnh tồn theo số đếm</b> để xóa khỏi tồn. Dòng nào thật ra còn dùng được ⇒ <b>Bỏ chặn</b> ở Báo cáo NVL › Chênh lệch tồn.</li>
         </ul>
         {tail}
       </div>
@@ -90,7 +90,7 @@ function LineHead({ c }: { c: ConsumptionRow }) {
   )
 }
 
-// ── Huỷ MỘT dòng cấp ──────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Hủy MỘT dòng cấp ──────────────────────────────────────────────────────────────────────────────────────────────────
 export function ReverseLineSheet({ line, onClose }: { line: ConsumptionRow | null; onClose: () => void }) {
   const reverse = useReverseConsumption()
   const [ask, confirmNode] = useConfirmDialog()
@@ -107,12 +107,12 @@ export function ReverseLineSheet({ line, onClose }: { line: ConsumptionRow | nul
     catch (e) { setErr(apiMsg(e)) }
   }
   return (
-    <FormSheet open={!!line} onClose={onClose} title="Huỷ dòng cấp"
+    <FormSheet open={!!line} onClose={onClose} title="Hủy dòng cấp"
       description="Lượng đã cấp hoàn về đúng tem / lô đó. Phần đã đổ vào mẻ hoặc hỏng, không dùng lại được, nhập ở ô Chặn."
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>
         <Button size="sm" variant="destructive" className="h-8" disabled={reverse.isPending || bad || !reason.trim()} onClick={() => void go()} data-testid="reverse-confirm">
-          {reverse.isPending ? 'Đang huỷ…' : 'Huỷ dòng cấp'}
+          {reverse.isPending ? 'Đang hủy…' : 'Hủy dòng cấp'}
         </Button>
       </>}>
       {line && (
@@ -124,9 +124,9 @@ export function ReverseLineSheet({ line, onClose }: { line: ConsumptionRow | nul
             <div className="mt-1 flex items-center gap-2 flex-wrap">
               <QtyInput value={block} mat={line.material} onChange={setBlock} className={bad ? '[&_input]:border-red-400' : ''} />
               <button type="button" className="text-[11px] text-blue-600 hover:underline"
-                onClick={async () => { if (await ask(fillConfirm(true, [line], 'dòng cấp này', 'Huỷ dòng cấp')) !== null) setBlock(qty) }}>Chặn hết</button>
+                onClick={async () => { if (await ask(fillConfirm(true, [line], 'dòng cấp này', 'Hủy dòng cấp')) !== null) setBlock(qty) }}>Chặn hết</button>
               {block > 0 && <button type="button" className="text-[11px] text-slate-500 hover:underline"
-                onClick={async () => { if (await ask(fillConfirm(false, [line], 'dòng cấp này', 'Huỷ dòng cấp')) !== null) setBlock(0) }}>Hoàn hết</button>}
+                onClick={async () => { if (await ask(fillConfirm(false, [line], 'dòng cấp này', 'Hủy dòng cấp')) !== null) setBlock(0) }}>Hoàn hết</button>}
             </div>
             <p className="mt-1 text-[11px] text-slate-600">
               Hoàn về dùng được: <b>{qtyCode(Math.max(0, r3(qty - block)), line.material)}</b>
@@ -135,9 +135,9 @@ export function ReverseLineSheet({ line, onClose }: { line: ConsumptionRow | nul
             {block > 0 && <p className="mt-1 text-[11px] text-slate-500">{BLOCK_HINT}</p>}
           </div>
           <div>
-            <Label className="text-xs">Lý do huỷ <span className="text-red-500">*</span></Label>
+            <Label className="text-xs">Lý do hủy <span className="text-red-500">*</span></Label>
             <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} className="h-9 sm:h-8 text-xs mt-0.5"
-              placeholder={block > 0 ? 'Đã đổ vào mẻ hỏng · bao rách, ướt…' : 'Quét nhầm tem · nhập sai số…'} aria-label="Lý do huỷ" />
+              placeholder={block > 0 ? 'Đã đổ vào mẻ hỏng · bao rách, ướt…' : 'Quét nhầm tem · nhập sai số…'} aria-label="Lý do hủy" />
           </div>
         </div>
       )}
@@ -146,7 +146,7 @@ export function ReverseLineSheet({ line, onClose }: { line: ConsumptionRow | nul
   )
 }
 
-// ── Huỷ mẻ đã cấp NVL ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Hủy mẻ đã cấp NVL ─────────────────────────────────────────────────────────────────────────────────────────────────
 export function CancelBatchSheet({ open, onClose, batchId, batchCode, lines, onDone }: {
   open: boolean; onClose: () => void; batchId: string; batchCode: string; lines: ConsumptionRow[]; onDone?: () => void
 }) {
@@ -162,7 +162,7 @@ export function CancelBatchSheet({ open, onClose, batchId, batchCode, lines, onD
   const nBlocked = lines.filter(c => bOf(c) > 0).length
   const setAll = (full: boolean) => setBlock(Object.fromEntries(lines.map(c => [c.id, full ? Number(c.qty) : 0])))
   const askAll = async (full: boolean) => {
-    if (await ask(fillConfirm(full, lines, `${lines.length} dòng NVL của mẻ ${batchCode}`, 'Huỷ mẻ')) !== null) setAll(full)
+    if (await ask(fillConfirm(full, lines, `${lines.length} dòng NVL của mẻ ${batchCode}`, 'Hủy mẻ')) !== null) setAll(full)
   }
   async function go() {
     setErr('')
@@ -172,12 +172,12 @@ export function CancelBatchSheet({ open, onClose, batchId, batchCode, lines, onD
     } catch (e) { setErr(apiMsg(e)) }
   }
   return (
-    <FormSheet open={open} onClose={onClose} size="md" title={`Huỷ mẻ ${batchCode}`}
+    <FormSheet open={open} onClose={onClose} size="md" title={`Hủy mẻ ${batchCode}`}
       description="Mẻ đã cấp nguyên liệu. Mỗi dòng hoàn về đúng tem / lô đã cấp; phần không dùng lại được (đã đổ vào mẻ, hỏng…) nhập ở cột Chặn."
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>
         <Button size="sm" variant="destructive" className="h-8" disabled={cancel.isPending || bad || !reason.trim()} onClick={() => void go()} data-testid="cancel-batch-confirm">
-          {cancel.isPending ? 'Đang huỷ…' : 'Huỷ mẻ'}
+          {cancel.isPending ? 'Đang hủy…' : 'Hủy mẻ'}
         </Button>
       </>}>
       <div className="space-y-3 text-xs">
@@ -206,8 +206,8 @@ export function CancelBatchSheet({ open, onClose, batchId, batchCode, lines, onD
         </div>
         {nBlocked > 0 && <p className="text-[11px] text-slate-500">{BLOCK_HINT}</p>}
         <div>
-          <Label className="text-xs">Lý do huỷ mẻ <span className="text-red-500">*</span></Label>
-          <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} className="h-9 sm:h-8 text-xs mt-0.5" placeholder="VD: mẻ hỏng do quá nhiệt, phải bỏ" aria-label="Lý do huỷ mẻ" />
+          <Label className="text-xs">Lý do hủy mẻ <span className="text-red-500">*</span></Label>
+          <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} className="h-9 sm:h-8 text-xs mt-0.5" placeholder="VD: mẻ hỏng do quá nhiệt, phải bỏ" aria-label="Lý do hủy mẻ" />
         </div>
       </div>
       {confirmNode}
@@ -236,7 +236,7 @@ export function ShiftAdjustSheet({ open, onClose, reportId, title }: { open: boo
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>
         <Button size="sm" className="h-8" disabled={adjust.isPending || !plan?.ok || !chosen.length} onClick={() => void go()} data-testid="shift-adjust-confirm">
-          {adjust.isPending ? 'Đang điều chỉnh…' : `Xoá hàng chặn của ${chosen.length} mã`}
+          {adjust.isPending ? 'Đang điều chỉnh…' : `Xóa hàng chặn của ${chosen.length} mã`}
         </Button>
       </>}>
       <div className="space-y-3 text-xs">
@@ -246,7 +246,7 @@ export function ShiftAdjustSheet({ open, onClose, reportId, title }: { open: boo
         {plan && !plan.ok && <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800">{plan.reason}</div>}
         {plan && (
           <p className="text-slate-600">
-            Mã đếm <b>thiếu</b> so với tồn sổ: app xoá khỏi tồn các <b>lô đang chặn</b> của mã đó (lô chặn cũ trước, tối đa bằng phần thiếu) — đúng lô đã chặn khi huỷ cấp.
+            Mã đếm <b>thiếu</b> so với tồn sổ: app xóa khỏi tồn các <b>lô đang chặn</b> của mã đó (lô chặn cũ trước, tối đa bằng phần thiếu) — đúng lô đã chặn khi hủy cấp.
             Phần thiếu không có lô chặn, hoặc đếm thừa, không tự trừ / cộng: điều chỉnh từng lô ở Tồn kho.
           </p>
         )}
@@ -266,11 +266,11 @@ export function ShiftAdjustSheet({ open, onClose, reportId, title }: { open: boo
                       <b className={Number(m.diff) < 0 ? 'text-red-600' : 'text-amber-700'}>{Number(m.diff) > 0 ? 'thừa +' : 'thiếu '}{qtyNum(Math.abs(Number(m.diff)), m)}</b>
                     </span>
                   </span>
-                  {m.write_off > 0 && <StatusBadge tone="red">Xoá {qtyCode(Number(m.write_off), m)}</StatusBadge>}
+                  {m.write_off > 0 && <StatusBadge tone="red">Xóa {qtyCode(Number(m.write_off), m)}</StatusBadge>}
                 </label>
                 {m.blocks.filter(k => k.take > 0).map(k => (
                   <p key={k.block_id} className="pl-6 text-[11px] text-slate-600 truncate" title={k.reason}>
-                    Tem <span className="font-mono">{k.pallet_code}</span> · chặn {qtyNum(Number(k.open), m)} · xoá <b>{qtyNum(Number(k.take), m)}</b> · {k.reason}
+                    Tem <span className="font-mono">{k.pallet_code}</span> · chặn {qtyNum(Number(k.open), m)} · xóa <b>{qtyNum(Number(k.take), m)}</b> · {k.reason}
                     <span className="text-slate-400"> · {k.created_by_name ?? ''} {formatDateTime(k.created_at)}</span>
                   </p>
                 ))}
@@ -287,7 +287,7 @@ export function ShiftAdjustSheet({ open, onClose, reportId, title }: { open: boo
   )
 }
 
-// ── Xoá khỏi tồn / bỏ chặn MỘT lô chặn ──────────────────────────────────────────────────────────────────────────────────
+// ── Xóa khỏi tồn / bỏ chặn MỘT lô chặn ──────────────────────────────────────────────────────────────────────────────────
 export function BlockActSheet({ block, kind, onClose }: { block: BlockRow | null; kind: 'WRITE_OFF' | 'RELEASE'; onClose: () => void }) {
   const act = useBlockAct()
   const [qty, setQty] = useState(0)
@@ -304,12 +304,12 @@ export function BlockActSheet({ block, kind, onClose }: { block: BlockRow | null
     catch (e) { setErr(apiMsg(e)) }
   }
   return (
-    <FormSheet open={!!block} onClose={onClose} title={wo ? 'Xoá hàng chặn khỏi tồn' : 'Bỏ chặn — trả về dùng được'}
+    <FormSheet open={!!block} onClose={onClose} title={wo ? 'Xóa hàng chặn khỏi tồn' : 'Bỏ chặn — trả về dùng được'}
       description={wo ? 'Trừ hẳn phần chặn khỏi tồn sổ của đúng lô này (điều chỉnh tồn). Ghi vào sổ chênh lệch để đối chiếu SAP.' : 'Phần chặn dùng lại được: trả về tồn dùng được của đúng lô này.'}
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Đóng</Button>
         <Button size="sm" variant={wo ? 'destructive' : 'default'} className="h-8" disabled={act.isPending || bad} onClick={() => void go()} data-testid="block-act-confirm">
-          {act.isPending ? 'Đang ghi…' : wo ? 'Xoá khỏi tồn' : 'Bỏ chặn'}
+          {act.isPending ? 'Đang ghi…' : wo ? 'Xóa khỏi tồn' : 'Bỏ chặn'}
         </Button>
       </>}>
       {block && (

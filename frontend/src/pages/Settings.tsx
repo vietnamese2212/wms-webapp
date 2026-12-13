@@ -80,7 +80,7 @@ export default function Settings() {
 
   return (
     <div className="flex flex-col h-full">
-      <PageHeader title="Cài đặt" description="Quản lý tài khoản và tuỳ chỉnh hệ thống" />
+      <PageHeader title="Cài đặt" description="Quản lý tài khoản và tùy chỉnh hệ thống" />
 
       {/* Cuộn BÊN TRONG (fit màn hình như các module chuẩn); max-w-2xl = form hẹp chủ ý */}
       <div className="flex-1 min-h-0 overflow-auto p-6 space-y-6 max-w-2xl">
@@ -309,7 +309,7 @@ export default function Settings() {
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm font-medium">Đăng xuất tất cả thiết bị</p>
-                <p className="text-xs text-muted-foreground">Huỷ tất cả phiên đăng nhập hiện tại</p>
+                <p className="text-xs text-muted-foreground">Hủy tất cả phiên đăng nhập hiện tại</p>
               </div>
               <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10">
                 Đăng xuất

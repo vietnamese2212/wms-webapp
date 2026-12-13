@@ -166,7 +166,7 @@ function ModelForm({ row, parents, parentMulti, parentDetour, conditions, onClos
       description="Bản CHUNG cho mọi kho: mã SAP, tên, cha, điều kiện bảo quản, thước đo và cách tính cước. Kho chỉ chỉnh riêng dùng/không, sức chứa, điểm giao, ghép nhiều xe, xe tuyến (chọn kho ở đầu tab)."
       footer={<>
         {err && <span className="text-[11px] text-red-600 flex-1 truncate">{err}</span>}
-        <Button variant="outline" size="sm" onClick={onClose} disabled={pending}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose} disabled={pending}>Hủy</Button>
         <Button size="sm" onClick={submit} disabled={pending || !ready}>{pending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>}>
       <div className="space-y-3">
@@ -258,7 +258,7 @@ function WarehouseModelForm({ row, whId, whName, onClose }: { row: VehicleModel;
       footer={<>
         {err && <span className="text-[11px] text-red-600 flex-1 truncate">{err}</span>}
         {row.wh_override && <Button variant="outline" size="sm" className="gap-1" onClick={reset} disabled={pending}><Undo2 className="h-3.5 w-3.5" />Về theo chung</Button>}
-        <Button variant="outline" size="sm" onClick={onClose} disabled={pending}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose} disabled={pending}>Hủy</Button>
         <Button size="sm" onClick={submit} disabled={pending}>{pending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>}>
       <div className="space-y-3">
@@ -440,7 +440,7 @@ export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreat
       case 'ops':    return (canEdit || canDelete) ? (
         <div className="flex items-center gap-0.5">
           {canEdit && <button className="text-slate-400 hover:text-blue-500 p-1" title={whId ? `Cấu hình riêng tại ${whName}` : 'Sửa'} onClick={e => { e.stopPropagation(); if (whId) setWhForm(m); else setForm({ row: m }) }}><Pencil className="h-3.5 w-3.5" /></button>}
-          {canDelete && !whId && <button className="text-slate-400 hover:text-red-500 p-1" title="Xoá" onClick={async e => { e.stopPropagation(); if (await ask({ title: `Xoá dòng xe "${m.sap_code} · ${m.name}"?`, body: 'Cấu hình riêng của các kho cho dòng xe này cũng mất theo.', danger: true, confirmLabel: 'Xoá' }) !== null) del.mutate(m.id, { onError: er => toast({ variant: 'destructive', title: 'Không xoá được', description: apiMsg(er) }) }) }}><Trash2 className="h-3.5 w-3.5" /></button>}
+          {canDelete && !whId && <button className="text-slate-400 hover:text-red-500 p-1" title="Xóa" onClick={async e => { e.stopPropagation(); if (await ask({ title: `Xóa dòng xe "${m.sap_code} · ${m.name}"?`, body: 'Cấu hình riêng của các kho cho dòng xe này cũng mất theo.', danger: true, confirmLabel: 'Xóa' }) !== null) del.mutate(m.id, { onError: er => toast({ variant: 'destructive', title: 'Không xóa được', description: apiMsg(er) }) }) }}><Trash2 className="h-3.5 w-3.5" /></button>}
         </div>) : null
       default: return null
     }
@@ -459,7 +459,7 @@ export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreat
       </div>
       <SummaryBand tiles={tiles} />
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-        {/* _v6: ResizableTable (03/10, luật C40); hai chế độ hai bộ cột ⇒ hai khoá nhớ độ rộng, key remount khi đổi chế độ */}
+        {/* _v6: ResizableTable (03/10, luật C40); hai chế độ hai bộ cột ⇒ hai khóa nhớ độ rộng, key remount khi đổi chế độ */}
         <ResizableTable key={whId ? 'wh' : 'shared'} storageKey={whId ? 'vehicle_models_cols_v8_wh' : 'vehicle_models_cols_v8'} cols={COLS}>
           <TableBody>
             {isLoading && <TableEmptyRow colSpan={COLS.length}>Đang tải…</TableEmptyRow>}
@@ -504,7 +504,7 @@ export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreat
             <ConditionPicker all={conditions} value={condPick} onChange={setCondPick} />
             <p className="text-[11px] text-slate-500">Ghi ĐÈ danh sách hiện có của các dòng xe đã chọn.</p>
             <DialogFooter>
-              <Button variant="outline" size="sm" onClick={() => setCondDlg(false)}>Huỷ</Button>
+              <Button variant="outline" size="sm" onClick={() => setCondDlg(false)}>Hủy</Button>
               <Button size="sm" onClick={doAssignCond} disabled={assignCond.isPending || !condPick.length}>{assignCond.isPending ? 'Đang lưu…' : 'Khai'}</Button>
             </DialogFooter>
           </DialogContent>
@@ -517,7 +517,7 @@ export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreat
             <SingleSelect options={parents} value={assignTo} onChange={setAssignTo} placeholder="Chọn dòng xe cha…" searchable={false} />
             <p className="text-[11px] text-slate-500">Kho sẽ booking khung giờ / đăng ký cổng theo dòng cha này khi điều vận chọn dòng con.</p>
             <DialogFooter>
-              <Button variant="outline" size="sm" onClick={() => setAssignDlg(false)} disabled={assign.isPending}>Huỷ</Button>
+              <Button variant="outline" size="sm" onClick={() => setAssignDlg(false)} disabled={assign.isPending}>Hủy</Button>
               <Button size="sm" onClick={doAssign} disabled={assign.isPending || !assignTo}>{assign.isPending ? 'Đang gán…' : 'Gán'}</Button>
             </DialogFooter>
           </DialogContent>

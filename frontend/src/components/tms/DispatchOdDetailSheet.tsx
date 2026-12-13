@@ -1,5 +1,5 @@
 // Panel CHI TIẾT MỘT OD của bảng Xem đơn (27/09 khuya, user: "cần xem được detail"). Trượt từ lề phải: thông tin đơn (SO ·
-// người tạo · ship-to · tuyến · ngày) · MỌI ghi chú (giao hàng · hoá đơn · tham chiếu khách · lần Không điều trước · OD bị thay)
+// người tạo · ship-to · tuyến · ngày) · MỌI ghi chú (giao hàng · hóa đơn · tham chiếu khách · lần Không điều trước · OD bị thay)
 // · từng dòng hàng theo THÙNG + lẻ. Bấm một dòng hàng = mở đủ 79 cột ZSD02 (dùng chung panel của tab DO SAP).
 // 22/10 (user: "detail DO không thấy Pallet, tấn, ngày tạo SO, người tạo DO, ngày tạo DO… thông tin đã lấy về thì thể hiện lên detail"):
 // thêm khối Số lượng (pallet · tấn của KẾ HOẠCH + số SAP) · Vận chuyển SAP · Kho / chứng từ; ngày tạo SO đỏ khi SAU ngày đi hàng.
@@ -32,7 +32,7 @@ function DRow({ label, value, cls }: { label: string; value: ReactNode; cls?: st
 const Title = ({ children }: { children: ReactNode }) => <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-1 mt-3 first:mt-0">{children}</p>
 const nf = (n: number, d = 0) => n.toLocaleString('vi-VN', { maximumFractionDigits: d })
 const numOrNull = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
-const GDO_STATUS_VI: Record<string, string> = { PENDING: 'chưa bắt đầu', IN_PROGRESS: 'đang xuất', PAUSED: 'tạm dừng', COMPLETED: 'đã hoàn thành', CANCELLED: 'đã huỷ' }
+const GDO_STATUS_VI: Record<string, string> = { PENDING: 'chưa bắt đầu', IN_PROGRESS: 'đang xuất', PAUSED: 'tạm dừng', COMPLETED: 'đã hoàn thành', CANCELLED: 'đã hủy' }
 
 export function DispatchOdDetailSheet({ planId, sum, info, onClose }: { planId: string; sum: OdSummary | null; info: DispatchReviewInfo | undefined; onClose: () => void }) {
   const q = useDispatchPlanOd(planId, sum?.od ?? null)
@@ -95,13 +95,13 @@ export function DispatchOdDetailSheet({ planId, sum, info, onClose }: { planId: 
             <DRow label="Kế hoạch xuất" value={k ? `Số xe ${k.group_code}${k.export_date ? ` · xuất ${formatDate(k.export_date)}` : ''}${k.gdo_status ? ` · chuyến ${GDO_STATUS_VI[k.gdo_status] ?? k.gdo_status}` : ''}${k.plan_dropped ? ' · NGỪNG (kế hoạch đã bỏ xe)' : ''}` : (info ? 'Chưa vào Kế hoạch xuất' : null)}
               cls={k?.plan_dropped ? 'text-amber-700' : undefined} />
             <DRow label="Mat doc" value={info?.mat_doc} />
-            <DRow label="Hoá đơn SAP" value={info?.billing_no} />
+            <DRow label="Hóa đơn SAP" value={info?.billing_no} />
             <DRow label="Duyệt" value={info?.approval_status} />
             <DRow label="ZSD02 cập nhật" value={info?.last_synced_at ? formatDateTime(info.last_synced_at) : null} />
 
             <Title>Ghi chú</Title>
             <DRow label="Giao hàng" value={info?.note_delivery} />
-            <DRow label="Hoá đơn" value={info?.note_invoice} />
+            <DRow label="Hóa đơn" value={info?.note_invoice} />
             <DRow label="Tham chiếu khách" value={info?.customer_ref} />
             <DRow label="Đã không điều" value={info?.held_before ? `Không điều tới ${formatDate(info.held_before.until)} — ${info.held_before.reason}${info.held_before.by ? ` (${info.held_before.by})` : ''}` : null} />
             <DRow label="Thay cho OD" value={info?.replaces.length ? info.replaces.map(r => `${r.od}${r.group_code ? ` — OD cũ ĐÃ ĐIỀU ở xe ${r.group_code}` : ''}`).join('\n') : null} />

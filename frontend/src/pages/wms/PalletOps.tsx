@@ -56,7 +56,7 @@ export default function PalletOps() {
     if (initTab === 'history') return 'history'
     return canMergeTab ? 'merge' : canSplit ? 'split' : 'history'   // tab đầu tiên có quyền
   })
-  // key = khoá cấu hình điện thoại ('/wms/pallet-ops#<key>' — config/mobileSurface.ts)
+  // key = khóa cấu hình điện thoại ('/wms/pallet-ops#<key>' — config/mobileSurface.ts)
   const permTabs = useMemo(() => ([
     canMergeTab && { key: 'merge' as const,   label: 'Dồn (gom nhóm)', icon: Layers },
     canSplit    && { key: 'split' as const,   label: 'Tách số lượng',  icon: Scissors },
@@ -141,7 +141,7 @@ export default function PalletOps() {
     warehouse_id: opWh || undefined, category: opCat || undefined,
     search: splitLocDeb || undefined, limit: 50,
   })
-  // nhãn cho vị trí ĐANG CHỌN (không nằm trong 50 dòng khớp từ khoá hiện tại)
+  // nhãn cho vị trí ĐANG CHỌN (không nằm trong 50 dòng khớp từ khóa hiện tại)
   const { data: splitLocPicked = [] } = useLocationsByIds([splitLoc])
   useEffect(() => { if (srcEntry?.location_id) setSplitLoc(srcEntry.location_id) }, [srcEntry?.location_id])
   // Các pallet con ĐÃ tách trước đó từ chính pallet gốc này (để user biết lịch sử tách của nó)
@@ -208,9 +208,9 @@ export default function PalletOps() {
     printTems(labels, 'REPRINT')
   }
   async function doUndo(o: PalletOpRow) {
-    // Hoàn tác xoá pallet con / gỡ nhóm ngay — trước 19/11 bấm là chạy, không hỏi lại (C128)
+    // Hoàn tác xóa pallet con / gỡ nhóm ngay — trước 19/11 bấm là chạy, không hỏi lại (C128)
     const what = o.type === 'SPLIT'
-      ? `Xoá ${(o.target_codes ?? []).length} pallet con và cộng lại số lượng vào pallet gốc ${(o.source_codes ?? [])[0] ?? ''}.`
+      ? `Xóa ${(o.target_codes ?? []).length} pallet con và cộng lại số lượng vào pallet gốc ${(o.source_codes ?? [])[0] ?? ''}.`
       : o.type === 'MERGE' ? 'Các pallet con trở lại như trước khi dồn (vị trí cũ, không còn trong nhóm).' : 'Trả các pallet về như trước thao tác.'
     const go = await askUndo({ title: `Hoàn tác thao tác ${opLabel(o.type)}?`, body: what, confirmLabel: 'Hoàn tác', danger: true })
     if (go === null) return

@@ -39,7 +39,7 @@ export function GlobalScopePicker({ variant = 'inline' }: { variant?: 'inline' |
   const current = warehouses.find(w => w.id === warehouseId)
 
   // Giá trị đã lưu rơi khỏi scope (bị thu quyền kho / loại) → tự về "Tất cả".
-  // Chỉ sửa store, KHÔNG quét — tránh xoá filter các trang lúc mở app.
+  // Chỉ sửa store, KHÔNG quét — tránh xóa filter các trang lúc mở app.
   useEffect(() => {
     const badWh = warehouseId !== '' && warehouses.length > 0 && !warehouses.some(w => w.id === warehouseId)
     const badWt = whType !== '' && whTypes.length > 0 && !whTypes.some(t => t.value === whType)
@@ -54,7 +54,7 @@ export function GlobalScopePicker({ variant = 'inline' }: { variant?: 'inline' |
 
   // 09/10 (đóng vai Thủ kho TP — ASSIGNED một kho, là đa số nhân sự): phạm vi chỉ MỘT kho thì "Tất cả kho" không có nghĩa,
   // mà các trang đòi chọn kho (Kế hoạch VC · Hộp việc · Fill · Khung giờ · Khu vực…) đứng trống "Chọn kho để xem…" tới khi
-  // người dùng tự mở bối cảnh. Tự lấy kho duy nhất làm bối cảnh; quét force=false = chỉ điền kho, không xoá lọc đã nhớ.
+  // người dùng tự mở bối cảnh. Tự lấy kho duy nhất làm bối cảnh; quét force=false = chỉ điền kho, không xóa lọc đã nhớ.
   useEffect(() => {
     if (warehouseId !== '' || warehouses.length !== 1) return
     const w = warehouses[0]

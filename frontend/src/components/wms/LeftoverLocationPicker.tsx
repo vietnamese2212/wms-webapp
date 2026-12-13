@@ -65,7 +65,7 @@ export function LeftoverLocationPicker({
     picking && !!warehouseId,
   )
   const pick = (id: string, hint: PutawayHint | null) => { onChange(id); onHintChange?.(hint); setPicking(false) }
-  // Ô quét được KHÔNG nằm trong `locs` (danh sách chỉ 30 dòng khớp từ khoá) ⇒ phải giữ nhãn riêng,
+  // Ô quét được KHÔNG nằm trong `locs` (danh sách chỉ 30 dòng khớp từ khóa) ⇒ phải giữ nhãn riêng,
   // không thì nút hiện "đã chọn" và người quét không biết mình vừa chỉ vào ô nào.
   const [scanned, setScanned] = useState<{ id: string; location_code: string } | null>(null)
   const chosen = (locs as { id: string; location_code: string }[]).find(l => l.id === value)

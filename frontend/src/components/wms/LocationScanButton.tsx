@@ -2,7 +2,7 @@
 //
 // Vì sao 1 component: 13 chỗ chọn vị trí đang có 4 hình dạng khác nhau (SingleSelect serverSearch,
 // pill có ô tìm, ô "hàng dư" khi xuất, bộ lọc list). Nếu mỗi chỗ tự dựng camera + tự tra mã thì
-// cùng một tem sẽ ra kết quả khác nhau tuỳ màn — đúng lớp lỗi "luật chép tay nhiều bản" đã trả giá
+// cùng một tem sẽ ra kết quả khác nhau tùy màn — đúng lớp lỗi "luật chép tay nhiều bản" đã trả giá
 // ở %Date và ở luật luân chuyển. Ở đây: 1 cửa tra (BE resolve), 1 bộ nhãn (PutawayOption), 1 luật
 // chặn (putawayFull).
 //

@@ -231,7 +231,7 @@ function DailyTab({ canCreate, perms }: { canCreate: boolean; perms: ModulePermi
           <SavedViews module="assignment" currentFilters={viewSnapshot} activeId={activeViewId} onApply={f => setAssignment(f as Partial<typeof af>)} />
           <button type="button" onClick={toggleDensity}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           {canCreate && (
@@ -773,7 +773,7 @@ function ImagePreview({ onClose, ...props }: DocProps & { onClose: () => void })
       const file = new File([blob], fileName, { type: 'image/png' })
       if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Lịch phân công' })
       else saveFile(blob)
-    } catch { /* user huỷ */ } finally { setSaving(false) }
+    } catch { /* user hủy */ } finally { setSaving(false) }
   }
   async function download() { setSaving(true); try { const b = await getBlob(); if (b) saveFile(b) } finally { setSaving(false) } }
   return (

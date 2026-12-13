@@ -30,7 +30,7 @@ const PREF_LABEL: { key: string; label: string; desc: string }[] = [
   { key: 'WEIGH_DIFF', label: 'Lệch cân',            desc: 'Phiếu cân lệch KL tính vượt ngưỡng' },
   { key: 'BE_ERRORS',  label: 'Lỗi hệ thống',        desc: 'Backend có lỗi 5xx trong 24h' },
   { key: 'PACKING_UNRECEIVED', label: 'Sổ đóng gói — kho chưa nhận', desc: 'Pallet SX ghi sổ quá ngưỡng giờ mà kho chưa quét nhập' },
-  { key: 'AUTH_LOCKOUT', label: 'Bảo mật — nhiều tài khoản bị khoá', desc: 'Từ 3 tài khoản khác nhau bị khoá đăng nhập trong 1 giờ (dấu hiệu dò mật khẩu)' },
+  { key: 'AUTH_LOCKOUT', label: 'Bảo mật — nhiều tài khoản bị khóa', desc: 'Từ 3 tài khoản khác nhau bị khóa đăng nhập trong 1 giờ (dấu hiệu dò mật khẩu)' },
   { key: 'ADMIN_NEW_IP', label: 'Bảo mật — admin đăng nhập IP mới', desc: 'Tài khoản quản trị đăng nhập từ địa chỉ IP chưa thấy trong 30 ngày' },
 ]
 const SEV_DOT: Record<string, string> = { CRITICAL: 'bg-red-500', WARNING: 'bg-amber-500' }
@@ -57,7 +57,7 @@ export function NotificationBell() {
   // Chuông luôn mount trong Shell ⇒ đây là chỗ hợp lý nhất để KÍCH HOẠT lượt quét cảnh báo mà
   // không ai phải chờ (21/08 — trước đây GET /wms/alerts tự quét, người mở trang chịu ~1,9s).
   // 10/12: chỉ quét khi mở app / F5, không hỏi định kỳ — tab bỏ quên cả đêm từng gọi máy chủ 10 phút một lần (~2 giây CPU
-  // mỗi lượt) và góp phần làm Vercel gói Hobby khoá cả nhóm dự án. useRef chặn gọi 2 lần do StrictMode double-mount lúc dev.
+  // mỗi lượt) và góp phần làm Vercel gói Hobby khóa cả nhóm dự án. useRef chặn gọi 2 lần do StrictMode double-mount lúc dev.
   const scan = useScanAlerts()
   const scanRef = useRef(scan)
   scanRef.current = scan

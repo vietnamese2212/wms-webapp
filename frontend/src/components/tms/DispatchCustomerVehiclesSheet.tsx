@@ -1,7 +1,7 @@
 // "Dòng xe được vào" của khách — NGOẠI LỆ CHỈ MỘT XE (15/10, user: "icon xe tải chỉ để thay đổi cho chuyến đó hay thay đổi luôn setting —
 // tôi muốn chỉ thay đổi cho chuyến đó thôi", chọn "Ngoại lệ chỉ xe đó"). Bản 27/09 ghi CẤU HÌNH GỐC của khách từ bàn — nay cấu hình gốc chỉ
 // sửa ở trang Khách hàng; ở đây chỉ sửa BẢN CHỤP trên các đơn của khách trên ĐÚNG xe của dòng được bấm (đơn ở khung chờ: chỉ đơn đó).
-// Luật "dòng xe khách được vào" (kéo thả · đổi dòng xe · Xác nhận) đọc bản chụp nên xe đó qua luật; "Tối ưu lại" dựng lại xe (không khoá)
+// Luật "dòng xe khách được vào" (kéo thả · đổi dòng xe · Xác nhận) đọc bản chụp nên xe đó qua luật; "Tối ưu lại" dựng lại xe (không khóa)
 // thì về theo cấu hình khách.
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
@@ -47,7 +47,7 @@ export function DispatchCustomerVehiclesSheet({ planId, rowId, canEdit, onClose 
       title={data ? `Dòng xe được vào — ${data.ship_to_name ?? data.ship_to_code ?? data.od_number}` : 'Dòng xe được vào'}
       description={data ? `Ngoại lệ chỉ cho ${where} · ${data.ods.length} đơn: ${data.ods.join(', ')}` : undefined}
       footer={<>
-        <Button variant="outline" className="h-9 sm:h-8" onClick={onClose} disabled={save.isPending}>{ed ? 'Huỷ' : 'Đóng'}</Button>
+        <Button variant="outline" className="h-9 sm:h-8" onClick={onClose} disabled={save.isPending}>{ed ? 'Hủy' : 'Đóng'}</Button>
         {ed && data?.exception && <Button variant="outline" className="h-9 sm:h-8" onClick={() => doSave(null)} disabled={save.isPending}>Về theo cấu hình khách</Button>}
         {ed && <Button className="h-9 sm:h-8" onClick={() => doSave([...sel])} disabled={!dirty || !sel.size || save.isPending}>{save.isPending ? 'Đang lưu…' : `Lưu cho ${where}`}</Button>}
       </>}>
@@ -78,7 +78,7 @@ export function DispatchCustomerVehiclesSheet({ planId, rowId, canEdit, onClose 
           </div>
           <p className="text-[11px] leading-snug text-slate-500">
             Chỉ đổi {data.ods.length} đơn của khách trên {where} — xe khác, ngày khác vẫn theo cấu hình khách. Muốn đổi hẳn (mọi kế hoạch sau) thì
-            sửa ở <b>Cấu hình → Khách hàng → Dòng xe được vào</b>. "Tối ưu lại" dựng lại xe (xe không khoá) thì về theo cấu hình khách.
+            sửa ở <b>Cấu hình → Khách hàng → Dòng xe được vào</b>. "Tối ưu lại" dựng lại xe (xe không khóa) thì về theo cấu hình khách.
           </p>
           {!canEdit && <p className="text-[11px] text-amber-700">Bạn chỉ xem được — cần quyền "Điều vận → Ngoại lệ dòng xe được vào của khách".</p>}
           {canEdit && !data.editable && <p className="text-[11px] text-amber-700">Xe đã gửi ĐVVT / đã chốt, hoặc kế hoạch đã xác nhận — không sửa được.</p>}

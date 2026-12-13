@@ -135,7 +135,7 @@ function SlotPicker({ warehouseId, date, selectedSlotId, onSelect, cargoType, bo
     // cửa — cửa đó KHAI ở Kế hoạch xuất (`booking_category`), KHÔNG suy diễn (có xe giữ nốt FG02
     // dù chở cả FG01). ⇒ chỉ hiện khung của ĐÚNG cửa đó + khung 'ALL'. Gộp khung của mọi loại xe
     // đang chở (bản vá sáng 03/08) là nguy cơ ĐẶT SAI CỬA. BE gác 422 BOOKING_CATEGORY_MISMATCH.
-    // Lệnh CHƯA chốt cửa (dữ liệu nạp trước khi có cột) → fallback giao ≥1 như cũ, không khoá chết.
+    // Lệnh CHƯA chốt cửa (dữ liệu nạp trước khi có cột) → fallback giao ≥1 như cũ, không khóa chết.
     if (bookingCategory) {
       if (slot.cargo_type !== 'ALL' && slot.cargo_type !== bookingCategory) return false
     } else {
@@ -1390,11 +1390,11 @@ function ExcelUploadDialog({ open, onClose, warehouses, warehouseTypes, vehicleT
       <DialogContent className={rows.length > 0
         ? 'w-[95vw] max-w-[95vw] h-[90dvh] max-h-[90dvh] sm:w-[80vw] sm:max-w-[80vw] sm:!h-[80vh] sm:max-h-[80vh] flex flex-col'
         : 'max-w-2xl'}>
-        <DialogHeader className="shrink-0"><DialogTitle>{rows.length > 0 ? 'Kiểm file trước khi nhập — Kế hoạch điều vận' : 'Upload kế hoạch từ Excel'}</DialogTitle></DialogHeader>
+        <DialogHeader className="shrink-0"><DialogTitle>{rows.length > 0 ? 'Kiểm file trước khi nhập — Kế hoạch điều vận' : 'Nhập kế hoạch từ Excel'}</DialogTitle></DialogHeader>
         <div className="space-y-3 py-2 flex-1 min-h-0 flex flex-col">
           {result ? (
             <div className="bg-green-50 border border-green-200 rounded p-4 text-sm text-green-800">
-              <p className="font-medium">Import thành công!</p>
+              <p className="font-medium">Nhập dữ liệu thành công!</p>
               <p>Đã thêm <strong>{result.inserted}</strong> đơn hàng.</p>
             </div>
           ) : (
@@ -1418,14 +1418,14 @@ function ExcelUploadDialog({ open, onClose, warehouses, warehouseTypes, vehicleT
                       <b>Kiểu nhập: TẤT CẢ HOẶC KHÔNG GÌ.</b> File còn {errorCount} dòng lỗi nên chưa nhập được — sửa file rồi chọn lại.
                     </p>
                   : <p className="text-xs text-green-800 bg-green-50 border border-green-200 rounded-lg px-3 py-2 shrink-0">
-                      File hợp lệ. Bấm <b>Import {rows.length} đơn</b> mới ghi dữ liệu — chưa có gì được ghi.
+                      File hợp lệ. Bấm <b>Nhập {rows.length} đơn</b> mới ghi dữ liệu — chưa có gì được ghi.
                     </p>
               )}
               {rows.length > 0 && errorCount === 0 && warnCount > 0 && (
                 <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 shrink-0">
                   ⚠ <b>{warnCount} dòng Pallet/Tấn bị mất dấu thập phân</b> (vd <span className="font-mono">19112</span> thay
                   vì <span className="font-mono">19,112</span>) — <b>app đã tự sửa</b>, giá trị SAU SỬA đang hiển thị trên
-                  bảng và sẽ được import. Soát cột Lỗi (⚠ gốc → sửa) trước khi bấm Import.
+                  bảng và sẽ được nhập. Soát cột Lỗi (⚠ gốc → sửa) trước khi bấm Nhập.
                 </p>
               )}
               {rows.length > 0 && (
@@ -1479,7 +1479,7 @@ function ExcelUploadDialog({ open, onClose, warehouses, warehouseTypes, vehicleT
           {!result && rows.length > 0 && errorCount === 0 && (
             <Button size="sm" onClick={handleImport} disabled={importing}>
               {importing && <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />}
-              {importing ? 'Đang import...' : `Import ${rows.length} đơn`}
+              {importing ? 'Đang nhập…' : `Nhập ${rows.length} đơn`}
             </Button>
           )}
           {result && <Button size="sm" onClick={onClose}>Xong</Button>}
@@ -1827,7 +1827,7 @@ function InboundPlanBulkUploadDialog({ open, warehouseId, onClose }: {
         : 'max-w-3xl'}>
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2 text-sm">
-            <FileSpreadsheet className="h-4 w-4" /> Upload kế hoạch nhập
+            <FileSpreadsheet className="h-4 w-4" /> Nhập kế hoạch nhập từ Excel
           </DialogTitle>
         </DialogHeader>
 
@@ -1835,7 +1835,7 @@ function InboundPlanBulkUploadDialog({ open, warehouseId, onClose }: {
           <div className="space-y-3 py-2 text-xs">
             <p className="text-slate-500">
               Cột bắt buộc: <strong>Ngày</strong> (dd/mm/yyyy), <strong>Mã NCC</strong> (nhận mã hoặc tên), <strong>Mã hàng</strong>, <strong>Số thùng</strong>.
-              Tuỳ chọn: Mã kho (mã hoặc tên; trống = kho đang chọn), Loại xe, Số PO, Số pallet.
+              Tùy chọn: Mã kho (mã hoặc tên; trống = kho đang chọn), Loại xe, Số PO, Số pallet.
               Loại kho tự suy từ Mã hàng.
             </p>
             <p className="text-slate-500">
@@ -3290,7 +3290,7 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
   }, [orders, accessibleIds])
 
   // Tên kho: seed ĐỒNG BỘ từ cache localStorage (có tên ngay frame đầu, kể cả hard reload) + cập nhật từ useWarehouses.
-  // KHÔNG chờ transfer orders (~2s), không lộ UUID. Lần đầu tiên (chưa có cache) mới thoáng '…'.
+  // KHÔNG chờ transfer orders (~2s), không lộ UUID. Lần đầu tiên (chưa có cache) mới thóang '…'.
   const { data: allWarehouses = [] } = useWarehouses(true)
   const cachedWhNames = React.useMemo<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem('wms-wh-names') || '{}') } catch { return {} }
@@ -3445,7 +3445,7 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
                         const dvvt = o.ncc?.name ?? o.transfer_gdo?.dvvt
                         // Màu HÀNG theo chuẩn rowStatus (rowText) — đồng bộ Inbound/Outbound (statusText §10).
                         // Đã giao = completed (xanh #4A90D9 + STRIKE-THROUGH); Đang nhận = inProgress (cam #D8891C); còn lại = pending (xám).
-                        // STRIKE-THROUGH (gạch ngang giữa) áp lên cả TableRow → mọi cell kế thừa đồng nhất; badge GN inline-block tự thoát.
+                        // STRIKE-THROUGH (gạch ngang giữa) áp lên cả TableRow → mọi cell kế thừa đồng nhất; badge GN inline-block tự thóat.
                         const rkey: RowStatusKey = tStatus === 'DELIVERED' ? 'completed' : tStatus === 'RECEIVING' ? 'inProgress' : 'pending'
                         return (
                           <TableRow key={o.id} className={`cursor-pointer ${rowText(rkey)}`}
@@ -3668,7 +3668,7 @@ function OrderDetailDialog({ order, onClose, warehouses, canUploadInbound, canEd
   const headerActions: ActionItem[] = []
   if (isInbound && canUploadInbound)
     headerActions.push({
-      key: 'upload', icon: Upload, label: 'Upload', tip: 'Upload danh sách hàng kế hoạch nhập từ Excel',
+      key: 'upload', icon: Upload, label: 'Nhập Excel', tip: 'Nhập danh sách hàng kế hoạch nhập từ Excel',
       mobileHidden: true, // upload Excel không dùng trên điện thoại (giữ hành vi cũ hidden sm:inline-flex)
       onClick: () => setShowUpload(true),
     })
@@ -3905,7 +3905,7 @@ function OrderDetailDialog({ order, onClose, warehouses, canUploadInbound, canEd
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
-// key = khoá cấu hình điện thoại ('/tms/bookings#<key>' — config/mobileSurface.ts) = giá trị `tab` trong store
+// key = khóa cấu hình điện thoại ('/tms/bookings#<key>' — config/mobileSurface.ts) = giá trị `tab` trong store
 const BOOKING_TABS: readonly { key: 'main' | 'transfer'; label: string }[] = [
   { key: 'main',     label: 'Kế hoạch' },
   { key: 'transfer', label: 'Chuyển kho' },
@@ -4327,18 +4327,18 @@ export default function TMSBookings() {
               onClick: () => setSlotOverviewOpen(true),
             } satisfies ActionItem] : []),
             ...(can(perms, 'tms_plan', 'upload_outbound') ? [{
-              key: 'upload-outbound', icon: Upload, label: 'Upload xuất', tip: 'Upload kế hoạch xuất từ file Excel',
+              key: 'upload-outbound', icon: Upload, label: 'Nhập KH xuất', tip: 'Nhập kế hoạch xuất từ file Excel',
               mobileHidden: true, // upload Excel không dùng trên điện thoại (giữ hành vi cũ hidden sm:inline-flex)
               onClick: () => setUploadOpen(true),
             } satisfies ActionItem] : []),
             ...(canUploadInbound ? [{
-              key: 'upload-inbound', icon: FileSpreadsheet, label: 'Upload KH nhập', tip: 'Upload kế hoạch nhập từ file Excel',
+              key: 'upload-inbound', icon: FileSpreadsheet, label: 'Nhập KH nhập', tip: 'Nhập kế hoạch nhập từ file Excel',
               mobileHidden: true, // upload Excel không dùng trên điện thoại (giữ hành vi cũ hidden sm:inline-flex)
               onClick: () => setInboundPlanUploadOpen(true),
             } satisfies ActionItem] : []),
             ...(canCreate ? [{
-              key: 'create', icon: Plus, label: 'Thêm đơn',
-              tip: !warehouseId ? 'Chọn kho trước khi thêm đơn' : 'Tạo đơn kế hoạch vận chuyển mới',
+              key: 'create', icon: Plus, label: 'Tạo đơn',
+              tip: !warehouseId ? 'Chọn kho trước khi tạo đơn' : 'Tạo đơn kế hoạch vận chuyển mới',
               primary: true, variant: 'default', disabled: !warehouseId,
               onClick: () => setCreateOpen(true),
             } satisfies ActionItem] : []),

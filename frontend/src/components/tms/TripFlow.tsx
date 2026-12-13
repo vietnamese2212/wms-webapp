@@ -67,7 +67,7 @@ function DeliverButton({ flow }: { flow: Flow }) {
       m.mutateAsync({ slot_id: d.slot_id!, undo: true }).then(() => toast({ title: `Đã hoàn tác "Đã giao" — xe ${flow.group_code}` })).catch(e => toast({ variant: 'destructive', title: 'Không hoàn tác được', description: apiMsg(e) }))
       return
     }
-    const note = await ask({ title: `Xe ${flow.group_code} đã giao hàng cho khách?`, body: 'Ghi mốc "Đã giao" vào dòng xe — bước cuối của chuỗi tình trạng xe. Bấm nhầm thì "Hoàn tác" ngay tại đây.', confirmLabel: 'Đã giao', input: { label: 'Ghi chú (tuỳ chọn)', placeholder: 'Người nhận, giờ giao…' } })
+    const note = await ask({ title: `Xe ${flow.group_code} đã giao hàng cho khách?`, body: 'Ghi mốc "Đã giao" vào dòng xe — bước cuối của chuỗi tình trạng xe. Bấm nhầm thì "Hoàn tác" ngay tại đây.', confirmLabel: 'Đã giao', input: { label: 'Ghi chú (tùy chọn)', placeholder: 'Người nhận, giờ giao…' } })
     if (note === null) return
     m.mutateAsync({ slot_id: d.slot_id!, note: note.trim() || undefined }).then(() => toast({ title: `Đã ghi "Đã giao" — xe ${flow.group_code}` })).catch(e => toast({ variant: 'destructive', title: 'Không ghi được "Đã giao"', description: apiMsg(e) }))
   }
@@ -126,9 +126,9 @@ export const EVENT_VI: Record<string, string> = {
   PLAN_DATE_CHANGED: 'Đổi ngày', PLAN_OD_HELD: 'Hoãn đơn', PLAN_DO_REMOVED: 'Gỡ DO khỏi xe', PLAN_DO_ADDED: 'Thêm DO vào xe',
   PLAN_VEHICLE_MODEL_CHANGED: 'Đổi dòng xe', PLAN_BOOKING_CATEGORY_CHANGED: 'Đổi cửa đặt lịch', TMS_PLAN_CREATED: 'Sinh lệnh VC', TMS_PLAN_DROPPED: 'Lệnh VC ngừng',
   TMS_PLAN_REOPENED: 'Lệnh VC sống lại', DELIVERED: 'Đã giao', DELIVERY_UNDONE: 'Hoàn tác đã giao', KHVC_CHANGED: 'KH xuất đổi', PLAN_PULLED: 'Bàn rút xe',
-  // 19/10 (user hỏi "lịch sử với xoá chuyến, xoá kế hoạch"): vết mức xe bị bỏ / xoá + vết mức kế hoạch
-  PLAN_TRIP_DISCARDED: 'Bỏ xe', PLAN_TRIP_DELETED: 'Xoá xe trống', DISPATCH_PLAN_CREATED: 'Lập kế hoạch', DISPATCH_PLAN_CONFIRMED: 'Xác nhận KH',
-  DISPATCH_PLAN_REOPENED: 'Mở lại KH', DISPATCH_PLAN_DISCARDED: 'Bỏ / huỷ KH',
+  // 19/10 (user hỏi "lịch sử với xóa chuyến, xóa kế hoạch"): vết mức xe bị bỏ / xóa + vết mức kế hoạch
+  PLAN_TRIP_DISCARDED: 'Bỏ xe', PLAN_TRIP_DELETED: 'Xóa xe trống', DISPATCH_PLAN_CREATED: 'Lập kế hoạch', DISPATCH_PLAN_CONFIRMED: 'Xác nhận KH',
+  DISPATCH_PLAN_REOPENED: 'Mở lại KH', DISPATCH_PLAN_DISCARDED: 'Bỏ / hủy KH',
   // các loại còn lại trong sổ (rà 20/10 — hộp Lịch sử ngày in mã thô "PLAN_VEHICLE_DROPPED")
   PLAN_VEHICLE_DROPPED: 'Chuyến ngừng', PLAN_VEHICLE_REOPENED: 'Chuyến sống lại', PLAN_DVVT_CHANGED: 'Đổi ĐVVT', PLAN_DO_RENUMBERED: 'Đổi số DO',
   TMS_PLAN_ADOPTED: 'Nhận lệnh VC tạo tay', TRANSFER_PUSHED: 'Đẩy cho kho nhận', AWAITING_SET: 'Chờ SAP', AWAITING_CLEARED: 'Hết chờ SAP', AWAITING_KEEP_SCANNED: 'Giữ hàng đã quét',
@@ -226,7 +226,7 @@ export function TripFlowProgressText({ flows }: { flows: Flow[] }) {
   const p = tripFlowProgress(flows)
   if (!p.total) return null
   return (
-    <span className="inline-flex items-center gap-1 text-[10px] tabular-nums" title={`Trong ${p.total} xe đã chốt: ${p.booked} đã đặt khung giờ · ${p.inWh} đang xuất · ${p.shipped} đã xuất xong · ${p.delivered} đã giao${p.stuck ? ` · ${p.stuck} xe có bước ngừng / huỷ` : ''}`}>
+    <span className="inline-flex items-center gap-1 text-[10px] tabular-nums" title={`Trong ${p.total} xe đã chốt: ${p.booked} đã đặt khung giờ · ${p.inWh} đang xuất · ${p.shipped} đã xuất xong · ${p.delivered} đã giao${p.stuck ? ` · ${p.stuck} xe có bước ngừng / hủy` : ''}`}>
       <span className={p.shipped === p.total ? 'text-green-700 font-semibold' : 'text-slate-600'}>{p.shipped}/{p.total} đã xuất</span>
       <span className="text-slate-300">·</span>
       <span className={p.delivered === p.total ? 'text-green-700 font-semibold' : 'text-slate-600'}>{p.delivered} đã giao</span>

@@ -16,7 +16,7 @@ import { useWhTypeMetaMap } from '@/hooks/useWhTypeMeta'
 import { VehicleModelChecklist, splitVehicleIds, vehicleListText } from './DispatchVehiclesEditor'
 
 const nf = (n: number) => n.toLocaleString('vi-VN')
-/** Ô "Số khách tối đa cùng xe" theo khoá: '*' = Chung, còn lại = Loại kho; giá trị là CHUỖI đang gõ ('' = không khai) */
+/** Ô "Số khách tối đa cùng xe" theo khóa: '*' = Chung, còn lại = Loại kho; giá trị là CHUỖI đang gõ ('' = không khai) */
 export type MaxCustDraft = Record<string, string>
 
 /** Chuỗi ô nhập → số 1–50 | null (trống) | 'bad' (sai) — một chỗ cho cả form Khách lẫn Kênh */
@@ -63,7 +63,7 @@ export function DispatchFleetTable({ vehicles, onVehicles, maxCust, onMaxCust, c
   const withMax = !!maxCust && !!onMaxCust
   const chanWord = inherit ? (inherit.label ? `kênh ${inherit.label}` : 'kênh') : ''
 
-  /** Dòng xe máy sẽ áp cho khoá này nếu KHÔNG khai riêng ở đây */
+  /** Dòng xe máy sẽ áp cho khóa này nếu KHÔNG khai riêng ở đây */
   const vehFallback = (key: string): { text: string; none: boolean } => {
     if (key !== '*' && vehicles['*']) return { text: `theo Chung: ${vehicleListText(vehicles['*'], models)}`, none: !vehicles['*'].length }
     if (inherit) {

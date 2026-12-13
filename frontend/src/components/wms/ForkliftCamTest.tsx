@@ -243,7 +243,7 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
                   <p className="text-xs font-semibold text-slate-700">Lượt đặt pallet suy ra ({s.placements.filter(p => !p.voided).length})</p>
                   <div className="ml-auto flex gap-1.5">
                     <Button size="sm" variant="outline" className="h-6 px-2 text-[10px] !min-h-0" onClick={copy} disabled={!s.events.length}><Copy className="h-3 w-3 mr-1" />Copy kết quả</Button>
-                    <Button size="sm" variant="outline" className="h-6 px-2 text-[10px] !min-h-0 text-red-600" onClick={reset} disabled={!s.events.length}><Trash2 className="h-3 w-3 mr-1" />Xoá</Button>
+                    <Button size="sm" variant="outline" className="h-6 px-2 text-[10px] !min-h-0 text-red-600" onClick={reset} disabled={!s.events.length}><Trash2 className="h-3 w-3 mr-1" />Xóa</Button>
                   </div>
                 </div>
                 {s.placements.length === 0 ? <p className="text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg p-4 text-center">Chưa có lượt nào</p> : (

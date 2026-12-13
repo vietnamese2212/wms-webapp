@@ -47,11 +47,11 @@ import { whTypeBadgeCls } from '@/utils/cargoCategory'
 
 // Nhãn hành động sổ quản trị (khớp ADMIN_AUDIT_ACTIONS ở backend/src/services/adminAudit.ts)
 const AUDIT_ACTION_LABEL: Record<string, string> = {
-  EMPLOYEE_CREATE: 'Tạo tài khoản', EMPLOYEE_UPDATE: 'Sửa hồ sơ', PASSWORD_SET: 'Đặt mật khẩu', ACCOUNT_UNLOCK: 'Mở khoá đăng nhập',
-  EMPLOYEE_DELETE: 'Xoá / ẩn tài khoản', EMPLOYEE_RESTORE: 'Khôi phục tài khoản', WAREHOUSE_ACCESS: 'Đổi phạm vi kho', MANAGER_SET: 'Đổi quản lý',
+  EMPLOYEE_CREATE: 'Tạo tài khoản', EMPLOYEE_UPDATE: 'Sửa hồ sơ', PASSWORD_SET: 'Đặt mật khẩu', ACCOUNT_UNLOCK: 'Mở khóa đăng nhập',
+  EMPLOYEE_DELETE: 'Xóa / ẩn tài khoản', EMPLOYEE_RESTORE: 'Khôi phục tài khoản', WAREHOUSE_ACCESS: 'Đổi phạm vi kho', MANAGER_SET: 'Đổi quản lý',
   JOBTITLE_CREATE: 'Tạo chức danh', JOBTITLE_UPDATE: 'Sửa chức danh / QUYỀN', JOBTITLE_PARENT: 'Đổi cấp trên chức danh',
   DEPARTMENT_CREATE: 'Tạo phòng ban', DEPARTMENT_UPDATE: 'Sửa phòng ban', SETTING_UPDATE: 'Đổi cờ hệ thống', VISION_CONFIG: 'Cấu hình AI Vision',
-  APIKEY_CREATE: 'Tạo API key', APIKEY_REVOKE: 'Thu hồi API key', APIKEY_DELETE: 'Xoá API key',
+  APIKEY_CREATE: 'Tạo API key', APIKEY_REVOKE: 'Thu hồi API key', APIKEY_DELETE: 'Xóa API key',
   // 27/11 bảo mật công thức MES: mở công thức có số lượng · xuất file có số định mức
   RECIPE_VIEW: 'Xem công thức (MES)', RECIPE_EXPORT: 'Xuất dữ liệu định mức (MES)',
 }
@@ -125,7 +125,7 @@ function SetPasswordDialog({ emp, open, onClose }: { emp: EmployeeRecord; open: 
               <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1.5">{error}</p>
             )}
             <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={() => { reset(); onClose() }}>Huỷ</Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => { reset(); onClose() }}>Hủy</Button>
               <Button type="submit" size="sm" disabled={saving || !password || !confirm}>
                 {saving ? 'Đang lưu…' : 'Đặt mật khẩu'}
               </Button>
@@ -402,7 +402,7 @@ function EmployeeFormDialog({ emp, open, onClose }: { emp: EmployeeRecord | null
       open={open} onClose={onClose}
       title={isEdit ? 'Sửa nhân viên' : 'Thêm nhân viên'}
       footer={<>
-        <Button variant="outline" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose}>Hủy</Button>
         {/* Phạm vi "kho được gán" mà không gán kho nào thì BE từ chối (422) — tài khoản đó vừa không
             thao tác được gì, vừa đọc được dữ liệu của mọi kho. Chặn ngay tại nút để người quản trị
             biết phải làm gì, thay vì bấm Lưu rồi mới nhận banner đỏ. */}
@@ -432,7 +432,7 @@ function EmployeeFormDialog({ emp, open, onClose }: { emp: EmployeeRecord | null
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Chức danh (template)</Label>
+              <Label className="text-xs">Chức danh (mẫu)</Label>
               <SingleSelect
                 value={jobTitleId || '__none__'}
                 onChange={v => setJobTitleId(v === '__none__' ? '' : v)}
@@ -616,7 +616,7 @@ function DepartmentFormDialog({ dept, open, onClose }: { dept: Department | null
       open={open} onClose={onClose}
       title={isEdit ? 'Sửa phòng ban' : 'Thêm phòng ban'}
       footer={<>
-        <Button variant="outline" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose}>Hủy</Button>
         <Button onClick={handleSubmit} disabled={isPending || !name || !code}>
           {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
         </Button>
@@ -757,7 +757,7 @@ function JobTitleFormDialog({ jt, open, onClose }: { jt: JobTitle | null; open: 
       open={open} onClose={onClose}
       title={isEdit ? 'Sửa chức danh' : 'Thêm chức danh'}
       footer={<>
-        <Button variant="outline" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose}>Hủy</Button>
         <Button onClick={handleSubmit} disabled={isPending || !name || !deptId}>
           {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
         </Button>
@@ -954,11 +954,11 @@ export default function UserManagement() {
   const canUnlock    = can(perms, 'user_admin', 'unlock')
   const canDeleteEmp = can(perms, 'user_admin', 'delete')
   const { mutate: unlockAccount, isPending: unlocking } = useUnlockAccount()
-  // Khoá đăng nhập (gõ sai 10 lần/15') — chỉ tính khi locked_until còn ở tương lai
+  // Khóa đăng nhập (gõ sai 10 lần/15') — chỉ tính khi locked_until còn ở tương lai
   const isLocked = (emp: EmployeeRecord) => !!emp.locked_until && new Date(emp.locked_until).getTime() > Date.now()
   const doUnlock = (emp: EmployeeRecord) => unlockAccount(emp.id, {
-    onSuccess: () => toast({ title: 'Đã mở khoá đăng nhập', description: `${emp.name} có thể đăng nhập lại ngay.`, variant: 'success' }),
-    onError: (err) => toast({ title: 'Không mở khoá được', description: (err as AxiosError<{ error: { message: string } }>)?.response?.data?.error?.message ?? String(err), variant: 'destructive' }),
+    onSuccess: () => toast({ title: 'Đã mở khóa đăng nhập', description: `${emp.name} có thể đăng nhập lại ngay.`, variant: 'success' }),
+    onError: (err) => toast({ title: 'Không mở khóa được', description: (err as AxiosError<{ error: { message: string } }>)?.response?.data?.error?.message ?? String(err), variant: 'destructive' }),
   })
   // Cấu trúc phòng ban/chức danh & phân quyền: chỉ Admin. Danh mục Vị trí/Skill: Admin hoặc người có
   // work_skill.manage cho chức danh CẤP DƯỚI mình (theo sơ đồ chức danh).
@@ -1121,7 +1121,7 @@ export default function UserManagement() {
               onApply={(fl) => setUserAdmin(fl as Partial<typeof ua>)} />
             <button type="button" onClick={toggleDense}
               className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 shrink-0"
-              title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+              title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
               {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
             </button>
             <ActionCluster className="shrink-0" mobileInline items={[
@@ -1224,8 +1224,8 @@ export default function UserManagement() {
                             {isDeleted ? (
                               <Badge variant="secondary" className="text-[10px] text-amber-700 bg-amber-50">Đã ẩn</Badge>
                             ) : isLocked(emp) ? (
-                              <StatusBadge tone="red" title={`Khoá đăng nhập do gõ sai mật khẩu nhiều lần — tự mở lúc ${formatDateTime(emp.locked_until as string)}`}>
-                                Khoá tới {formatDateTime(emp.locked_until as string).slice(-5)}
+                              <StatusBadge tone="red" title={`Khóa đăng nhập do gõ sai mật khẩu nhiều lần — tự mở lúc ${formatDateTime(emp.locked_until as string)}`}>
+                                Khóa tới {formatDateTime(emp.locked_until as string).slice(-5)}
                               </StatusBadge>
                             ) : (
                               <StatusBadge tone={emp.is_active ? 'green' : 'slate'}>
@@ -1246,7 +1246,7 @@ export default function UserManagement() {
                             ) : (
                               <div className="flex items-center gap-1">
                                 {canUnlock && isLocked(emp) && (
-                                  <button title="Mở khoá đăng nhập"
+                                  <button title="Mở khóa đăng nhập"
                                     disabled={unlocking}
                                     className="text-red-500 hover:text-green-600 transition-colors p-1 disabled:opacity-50"
                                     onClick={e => { e.stopPropagation(); doUnlock(emp) }}>
@@ -1313,7 +1313,7 @@ export default function UserManagement() {
                             onClick: () => { setEditingEmp(selectedEmp); setShowEmpDlg(true) },
                           } satisfies ActionItem] : []),
                           ...(canUnlock && isLocked(selectedEmp) ? [{
-                            key: 'unlock', icon: Unlock, label: 'Mở khoá', tip: 'Mở khoá đăng nhập (đang khoá do gõ sai mật khẩu nhiều lần)',
+                            key: 'unlock', icon: Unlock, label: 'Mở khóa', tip: 'Mở khóa đăng nhập (đang khóa do gõ sai mật khẩu nhiều lần)',
                             primary: true, busy: unlocking, className: 'border-green-300 text-green-700 hover:bg-green-50',
                             onClick: () => doUnlock(selectedEmp),
                           } satisfies ActionItem] : []),
@@ -1337,7 +1337,7 @@ export default function UserManagement() {
                 <div><span className="text-slate-400">Chức danh:</span> <span className="font-medium">{selectedEmp.job_title?.name ?? '—'}</span></div>
                 <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{selectedEmp.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
                 {isLocked(selectedEmp) && (
-                  <div className="text-red-600">Khoá đăng nhập tới {formatDateTime(selectedEmp.locked_until as string)} (gõ sai mật khẩu nhiều lần)</div>
+                  <div className="text-red-600">Khóa đăng nhập tới {formatDateTime(selectedEmp.locked_until as string)} (gõ sai mật khẩu nhiều lần)</div>
                 )}
                 <div className="border-t pt-2 space-y-1.5">
                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>

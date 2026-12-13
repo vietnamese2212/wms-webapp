@@ -4,7 +4,7 @@
 // 18/11 — GHI TỪNG Ô (user: "cho nút ở các input, bấm vào sẽ hiện lên yêu cầu Input, nếu thời gian thì tự lấy thời gian"): mỗi ô là MỘT
 // NÚT — ô Giờ còn trống bấm là ghi GIỜ MÁY CHỦ; ô khác (hoặc ô giờ muốn sửa) bấm hiện khung nhập. Mỗi lần ghi lưu NGAY một ô (hàm DB
 // mes_log_cell) ⇒ không còn nút "Lưu phiếu", nhiều người ghi các ô khác nhau không đè nhau. Ô số vượt ngưỡng tô đỏ nhưng VẪN lưu.
-// QA ĐÓNG phiếu (xác nhận) ⇒ phiếu khoá (và chụp mẫu đang áp vào phiếu); QA mở lại thì sửa lại được.
+// QA ĐÓNG phiếu (xác nhận) ⇒ phiếu khóa (và chụp mẫu đang áp vào phiếu); QA mở lại thì sửa lại được.
 // 26/11 (user chốt): kho chặn theo bước ⇒ đóng phiếu SAU QA bồn và khi đã ghi đủ ô bắt buộc (máy chủ chặn — ở đây chỉ báo trước lý do).
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
@@ -68,13 +68,13 @@ function QuickAddField({ onAdd }: { onAdd: (label: string, kind: FieldKind) => v
         className="h-8 text-xs flex-1 min-w-[9rem] bg-white" />
       <KindSeg value={kind} onChange={setKind} />
       <Button size="sm" className="h-8" disabled={!label.trim()} onClick={done} title="Thêm ô"><Check className="h-3.5 w-3.5" /></Button>
-      <Button size="sm" variant="outline" className="h-8" onClick={() => setOpen(false)} title="Huỷ"><X className="h-3.5 w-3.5" /></Button>
+      <Button size="sm" variant="outline" className="h-8" onClick={() => setOpen(false)} title="Hủy"><X className="h-3.5 w-3.5" /></Button>
     </div>
   )
 }
 
 /** KHUNG NHẬP MỘT Ô (bấm ô số / chữ, hoặc ô giờ đã có giờ muốn sửa). Ô giờ có "Giờ hiện tại"; ô số sai dạng chặn lưu, vượt ngưỡng
- *  tô đỏ nhưng vẫn lưu được (phiếu ghi đúng thực tế); ô đang có giá trị thì có "Xoá ô". */
+ *  tô đỏ nhưng vẫn lưu được (phiếu ghi đúng thực tế); ô đang có giá trị thì có "Xóa ô". */
 export function CellPrompt({ cell, value, stamp, busy, err, onSave, onClose }: {
   cell: CellReq | null; value: string; stamp?: Stamp; busy?: boolean; err?: string
   onSave: (v: string) => void; onClose: () => void
@@ -109,8 +109,8 @@ export function CellPrompt({ cell, value, stamp, busy, err, onSave, onClose }: {
         {stamp && <p className="text-[10px] text-slate-400">{stampTip(stamp)}</p>}
         {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
         <DialogFooter className="gap-2 flex-row justify-end">
-          {!!value && <Button type="button" variant="outline" size="sm" className="h-9 sm:h-8 mr-auto text-red-600 border-red-200" disabled={busy} onClick={() => onSave('')}>Xoá ô</Button>}
-          <Button type="button" variant="outline" size="sm" className="h-9 sm:h-8" onClick={onClose}>Huỷ</Button>
+          {!!value && <Button type="button" variant="outline" size="sm" className="h-9 sm:h-8 mr-auto text-red-600 border-red-200" disabled={busy} onClick={() => onSave('')}>Xóa ô</Button>}
+          <Button type="button" variant="outline" size="sm" className="h-9 sm:h-8" onClick={onClose}>Hủy</Button>
           <Button type="button" size="sm" className="h-9 sm:h-8" disabled={busy || bad || same || (!v.trim() && !value)} onClick={save}>{busy ? 'Đang lưu…' : 'Lưu'}</Button>
         </DialogFooter>
       </DialogContent>
@@ -312,9 +312,9 @@ export function ProcessLogSheet({ open, onClose, batch, def, canWrite, canConfir
         {canExport && log && mode === 'fill' && <Button variant="outline" size="sm" className="h-8 hidden sm:inline-flex" onClick={exportExcel}><FileDown className="h-3.5 w-3.5 mr-1" />Excel</Button>}
         {canConfirm && log && mode === 'fill' && (locked
           ? <Button variant="outline" size="sm" className="h-8" disabled={busy} onClick={() => void doConfirm(false)} title="QA mở lại phiếu để sửa">Mở lại phiếu</Button>
-          : <Button size="sm" className="h-8" disabled={busy || !!closeWhy} title={closeWhy || 'QA đóng phiếu — phiếu khoá, không sửa được nữa'}
+          : <Button size="sm" className="h-8" disabled={busy || !!closeWhy} title={closeWhy || 'QA đóng phiếu — phiếu khóa, không sửa được nữa'}
               onClick={() => void doConfirm(true)} data-testid="close-log"><ShieldCheck className="h-3.5 w-3.5 mr-1" />Đóng phiếu</Button>)}
-        {editable && mode === 'structure' && <Button variant="outline" size="sm" className="h-8" onClick={() => { setDraft(undefined); setMode('fill') }}>Huỷ sửa</Button>}
+        {editable && mode === 'structure' && <Button variant="outline" size="sm" className="h-8" onClick={() => { setDraft(undefined); setMode('fill') }}>Hủy sửa</Button>}
         {editable && mode === 'structure' && <Button size="sm" className="h-8" disabled={!structDirty || busy || !!structErr} onClick={() => void saveStructure()}>{save.isPending ? 'Đang lưu…' : 'Lưu cấu trúc'}</Button>}
       </>}>
       <div className="space-y-3">

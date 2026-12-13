@@ -92,8 +92,8 @@ export default function FillOrderDetail() {
   // VIỆC XONG THÌ LÙI RA SAU (user chốt 16/09: "cái nào xong rồi thì mặc định ẩn đi để tập trung cái khác").
   // Lệnh của NGÀY sống suốt ca nên dòng đã hạ + dòng máy thu hồi/người bác dồn lại rất nhanh — đo F260916-01:
   // 7 dòng mà chỉ 2 còn làm được, 5 dòng kia là nhiễu che đúng thứ người đi hạ cần nhìn.
-  // Ẩn chứ KHÔNG bỏ: chip nói rõ còn bao nhiêu và mở lại được (lý do huỷ là thứ phải tra cứu được).
-  // Lệnh đã chốt/huỷ thì không còn dòng nào "còn làm" ⇒ hiện tất cả, kẻo mở ra thấy bảng trắng.
+  // Ẩn chứ KHÔNG bỏ: chip nói rõ còn bao nhiêu và mở lại được (lý do hủy là thứ phải tra cứu được).
+  // Lệnh đã chốt/hủy thì không còn dòng nào "còn làm" ⇒ hiện tất cả, kẻo mở ra thấy bảng trắng.
   const [showDone, setShowDone] = useState(false)
   const nPending = lines.filter(l => l.status === 'PENDING').length
   const hideMode = !showDone && nPending > 0
@@ -226,7 +226,7 @@ export default function FillOrderDetail() {
             <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${FILL_STATUS_BADGE[order.status]}`}>
               {FILL_ORDER_STATUS_LABEL[order.status]}
             </span>
-            {/* LỆNH CỦA NGÀY (15/09): khoá là (kho, ngày, LOẠI KHO) — nói ra để người mở không đi
+            {/* LỆNH CỦA NGÀY (15/09): khóa là (kho, ngày, LOẠI KHO) — nói ra để người mở không đi
                 tìm "lệnh còn lại" của cùng ngày; và nói AI đang giữ kế hoạch cả ngày này. */}
             {order.warehouse_type && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">

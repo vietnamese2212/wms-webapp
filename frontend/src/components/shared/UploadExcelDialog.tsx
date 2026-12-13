@@ -19,7 +19,7 @@ export function UploadExcelDialog({ title, hint, onClose, onDownloadTemplate, on
   title: string
   hint?: string
   onClose: () => void
-  /** trả Promise (vd file mẫu cần tải danh mục từ server) ⇒ nút khoá + quay trong lúc chờ, lỗi hiện băng đỏ */
+  /** trả Promise (vd file mẫu cần tải danh mục từ server) ⇒ nút khóa + quay trong lúc chờ, lỗi hiện băng đỏ */
   onDownloadTemplate: () => void | Promise<void>
   onUpload: (file: File, preflight: boolean) => Promise<UploadResult & Partial<UploadPreflight>>
 }) {
@@ -121,7 +121,7 @@ export function UploadExcelDialog({ title, hint, onClose, onDownloadTemplate, on
                   <Info className="h-4 w-4 shrink-0" />
                   {/* nạp theo từng dòng có thể chỉ CẬP NHẬT (inserted 0, updated > 0) — đó không phải "chưa nhập gì" */}
                   {result!.inserted + (result!.updated ?? 0) === 0
-                    ? `${result!.errors.length} dòng lỗi — CHƯA NHẬP GÌ, sửa rồi upload lại:`
+                    ? `${result!.errors.length} dòng lỗi — CHƯA NHẬP GÌ, sửa rồi tải lên lại:`
                     : `${result!.errors.length} dòng lỗi (đã nhập các dòng hợp lệ):`}
                 </div>
                 <pre className="whitespace-pre-wrap font-sans overflow-auto max-h-60">

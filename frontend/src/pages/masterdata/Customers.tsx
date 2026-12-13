@@ -1,6 +1,6 @@
 // KHÁCH HÀNG / NƠI NHẬN — danh mục nuôi %Date tự động + luật Chuyển kho (user chốt 11/09).
 //
-// Vì sao là trang riêng chứ không phải một tab trong Cài đặt Kho: khoá của danh mục này là MÃ
+// Vì sao là trang riêng chứ không phải một tab trong Cài đặt Kho: khóa của danh mục này là MÃ
 // SHIP-TO của SAP, và nó quyết định hai thứ khác nhau — (1) %Date lấy hàng mặc định của khách,
 // (2) ai xác nhận hàng khi chuyển kho. Kho là nơi HÀNG NẰM; khách là nơi HÀNG ĐẾN.
 //
@@ -117,7 +117,7 @@ function RuleTable({ drafts, onChange, cats, inheritNote }: {
     const lo = c.min_shelf_life, hi = c.max_shelf_life
     if (d.kind === 'MIN_PCT')
       return `≈ còn ${Math.round(lo * n / 100)}–${Math.round(hi * n / 100)} ngày (mã ${d.category} hạn ${lo}–${hi} ngày)`
-    return `≈ ${Math.round(n / hi * 100)}–${Math.round(n / lo * 100)} % tuỳ mã (${d.category} hạn ${lo}–${hi} ngày)`
+    return `≈ ${Math.round(n / hi * 100)}–${Math.round(n / lo * 100)} % tùy mã (${d.category} hạn ${lo}–${hi} ngày)`
   }
 
   return (
@@ -339,7 +339,7 @@ export default function Customers() {
 
   const toolbarItems: ActionItem[] = [
     ...(canEdit ? [{
-      key: 'add', icon: Plus, label: 'Thêm', tip: 'Thêm khách hàng / nơi nhận mới', primary: true,
+      key: 'add', icon: Plus, label: 'Thêm khách hàng', tip: 'Thêm khách hàng / nơi nhận mới', primary: true,
       onClick: () => setForm({ row: null }),
     } satisfies ActionItem] : []),
     // DANH MỤC RỖNG THÌ ĐÂY LÀ VIỆC DUY NHẤT PHẢI LÀM (user bắt 11/09: mở trang thấy trống trơn,
@@ -351,7 +351,7 @@ export default function Customers() {
       tip: 'Nạp mã ship-to đã thấy trong VL06O / trên chuyến vào danh mục (khách mới chưa có mức nào)',
       onClick: () => setSeedOpen(true),
     } satisfies ActionItem] : []),
-    // Máy định vị từ địa chỉ (01/10) — nói thẳng số còn trống + lý do chưa sẵn sàng (chưa có khoá / đang tắt) thay vì bấm rồi lỗi
+    // Máy định vị từ địa chỉ (01/10) — nói thẳng số còn trống + lý do chưa sẵn sàng (chưa có khóa / đang tắt) thay vì bấm rồi lỗi
     ...(canGeocode ? [{
       // đếm khách máy CHƯA THỬ — khách máy đã thử mà không ra thì bấm nữa cũng vậy, phải mở form tìm địa chỉ / chấm tay
       key: 'geocode', icon: MapPin, label: `Định vị tự động${geoStatus.data ? ` (${nf(geoStatus.data.untried)})` : ''}`,
@@ -698,10 +698,10 @@ function CustomerForm({ row, channels, warehouses, cats, models, chanVeh, chanRu
   return (
     <FormSheet open onClose={onClose}
       title={row ? `Sửa khách hàng · ${row.ship_to_code}` : 'Thêm khách hàng / nơi nhận'}
-      description="Mã ship-to của SAP là khoá — quy định date tự động và luật Chuyển kho đều tra theo mã này."
+      description="Mã ship-to của SAP là khóa — quy định date tự động và luật Chuyển kho đều tra theo mã này."
       footer={<>
         {err && <span className="text-[11px] text-red-600 flex-1 truncate">{err}</span>}
-        <Button variant="outline" onClick={onClose} disabled={saving || saveRules.isPending}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose} disabled={saving || saveRules.isPending}>Hủy</Button>
         <Button onClick={submit} disabled={saving || saveRules.isPending || !name.trim() || (!row && !code.trim())}>
           {saving || saveRules.isPending ? 'Đang lưu…' : 'Lưu'}
         </Button>
@@ -711,7 +711,7 @@ function CustomerForm({ row, channels, warehouses, cats, models, chanVeh, chanRu
           <label className="mb-1 block text-xs font-medium text-slate-600">Mã ship-to (SAP) *</label>
           <Input value={code} disabled={!!row} onChange={e => setCode(e.target.value.toUpperCase())}
             placeholder="30000344" className="h-9 font-mono" />
-          {row && <p className="mt-1 text-[11px] text-slate-400">Mã là khoá của khách — không sửa được sau khi tạo.</p>}
+          {row && <p className="mt-1 text-[11px] text-slate-400">Mã là khóa của khách — không sửa được sau khi tạo.</p>}
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-600">Tên khách hàng *</label>
@@ -821,7 +821,7 @@ function BulkDialog({ kind, count, byFilter, channels, warehouses, cats, models,
   const [rKind, setRKind] = useState<'MIN_PCT' | 'MIN_DAYS' | 'FEFO' | ''>('MIN_PCT')
   const [rVal, setRVal] = useState('60')
   const measurable = (cats ?? []).filter(c => c.measurable)
-  // Dòng xe được vào cho MỘT khoá Loại kho (27/09) — Thay / Thêm / Bớt / Về theo kênh
+  // Dòng xe được vào cho MỘT khóa Loại kho (27/09) — Thay / Thêm / Bớt / Về theo kênh
   const [vCat, setVCat] = useState('')
   const [vMode, setVMode] = useState<'SET' | 'ADD' | 'REMOVE' | 'CLEAR'>('SET')
   const [vIds, setVIds] = useState<string[]>([])
@@ -881,7 +881,7 @@ function BulkDialog({ kind, count, byFilter, channels, warehouses, cats, models,
                       { value: 'MIN_PCT', label: '≥ % hạn dùng' },
                       { value: 'MIN_DAYS', label: '≥ số ngày còn lại' },
                       { value: 'FEFO', label: 'Theo quy định date của kho' },
-                      { value: '', label: '— Xoá mức của loại này —' },
+                      { value: '', label: '— Xóa mức của loại này —' },
                     ]}
                   />
                 </div>
@@ -905,7 +905,7 @@ function BulkDialog({ kind, count, byFilter, channels, warehouses, cats, models,
                     {rKind === 'MIN_PCT'
                       ? `≈ còn ${Math.round(c.min_shelf_life * n / 100)}–${Math.round(c.max_shelf_life * n / 100)} ngày (mã ${c.value} hạn ${c.min_shelf_life}–${c.max_shelf_life} ngày)`
                       : rKind === 'MIN_DAYS'
-                        ? `≈ ${Math.round(n / c.max_shelf_life * 100)}–${Math.round(n / c.min_shelf_life * 100)} % tuỳ mã (${c.value} hạn ${c.min_shelf_life}–${c.max_shelf_life} ngày)`
+                        ? `≈ ${Math.round(n / c.max_shelf_life * 100)}–${Math.round(n / c.min_shelf_life * 100)} % tùy mã (${c.value} hạn ${c.min_shelf_life}–${c.max_shelf_life} ngày)`
                         : null}
                   </p>
                 )
@@ -980,7 +980,7 @@ function BulkDialog({ kind, count, byFilter, channels, warehouses, cats, models,
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>Huỷ</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving}>Hủy</Button>
           <Button disabled={saving || (kind === 'vehicles' && vBad) || (kind === 'dispatch' && dBad)} onClick={() => {
             if (kind === 'dispatch') return onApply(dPatch)
             if (kind === 'vehicles') return onApply({ dispatch_vehicles: { category: vCat || null, mode: vMode, vehicle_model_ids: vMode === 'CLEAR' ? [] : vIds } })
@@ -1132,10 +1132,10 @@ function SeedDialog({ onClose }: { onClose: () => void }) {
             </Table>
           </div>
         )}
-        {/* Bảng kiểm-trước tự mang nút Huỷ / Xác nhận của nó (chuẩn upload 2 pha) */}
+        {/* Bảng kiểm-trước tự mang nút Hủy / Xác nhận của nó (chuẩn upload 2 pha) */}
         {!pre && (
           <DialogFooter>
-            <Button variant="outline" onClick={onClose}>{done ? 'Đóng' : 'Huỷ'}</Button>
+            <Button variant="outline" onClick={onClose}>{done ? 'Đóng' : 'Hủy'}</Button>
             {!done && (
               <Button disabled={seed.isPending || !chosen.length} onClick={() => run(true)}>
                 {seed.isPending ? 'Đang kiểm…' : `Kiểm trước (${nf(chosen.length)})`}
@@ -1166,7 +1166,7 @@ function ChannelsTab({ canEdit, canCreate, onEdit, onCreate, models }: {
         <p className="flex-1 min-w-[200px] text-[11px] text-slate-500">
           Mức mặc định của kênh. Lưu xong áp NGAY cho đơn đang mở của mọi kho đã bật "Áp %Date tự động";
           dòng đã chốt tay không bao giờ bị đè, và mỗi dòng đổi đều có vết trong sổ chuyến.
-          Kênh có <b>mã SAP</b> được tự điền cho khách chưa có kênh lúc nạp ZSD02; kênh không có mã (vd Bách hoá xanh) thì gán tay.
+          Kênh có <b>mã SAP</b> được tự điền cho khách chưa có kênh lúc nạp ZSD02; kênh không có mã (vd Bách hóa xanh) thì gán tay.
         </p>
         {canCreate && <Button size="sm" className="h-9 sm:h-7 text-xs shrink-0" onClick={onCreate}><Plus className="h-3.5 w-3.5 mr-1" />Thêm kênh</Button>}
       </div>
@@ -1233,7 +1233,7 @@ function ChannelsTab({ canEdit, canCreate, onEdit, onCreate, models }: {
 function SapChannelField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-slate-600">Mã kênh SAP (tuỳ chọn)</label>
+      <label className="mb-1 block text-xs font-medium text-slate-600">Mã kênh SAP (tùy chọn)</label>
       <Input value={value} onChange={e => onChange(e.target.value.replace(/\D/g, '').slice(0, 3))} inputMode="numeric" placeholder="vd 10" className="h-9 font-mono" />
       <p className="mt-1 text-[11px] text-slate-400">Mã đầu cột Distribution Channel của SAP: 10 General Trade · 20 Modern Trade · 30 Key Account · 40 Export · 80 Internal · 99 Others. Khách CHƯA có kênh mà ZSD02 ghi kênh SAP này ⇒ tự điền kênh này lúc nạp. Để trống = kênh gán tay (khách đã có kênh không bao giờ bị đè).</p>
     </div>
@@ -1249,9 +1249,9 @@ function ChannelCreateForm({ onClose }: { onClose: () => void }) {
   const create = useCreateCustomerChannel()
   const okCode = /^[A-Z0-9_]{2,20}$/.test(value)
   return (
-    <FormSheet open onClose={onClose} title="Thêm kênh" description="Kênh là nơi khai mức %Date + dòng xe mặc định cho nhóm khách — có thể là kênh SAP hoặc kênh riêng (vd Bách hoá xanh)."
+    <FormSheet open onClose={onClose} title="Thêm kênh" description="Kênh là nơi khai mức %Date + dòng xe mặc định cho nhóm khách — có thể là kênh SAP hoặc kênh riêng (vd Bách hóa xanh)."
       footer={<>
-        <Button variant="outline" onClick={onClose} disabled={create.isPending}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose} disabled={create.isPending}>Hủy</Button>
         <Button disabled={create.isPending || !okCode || !label.trim()} onClick={async () => {
           setErr('')
           try { await create.mutateAsync({ value, label: label.trim(), sap_dist_channel: sap.trim() || null }); onClose() }
@@ -1267,7 +1267,7 @@ function ChannelCreateForm({ onClose }: { onClose: () => void }) {
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-600">Tên kênh *</label>
-          <Input value={label} onChange={e => setLabel(e.target.value)} placeholder="vd Bách hoá xanh" className="h-9" />
+          <Input value={label} onChange={e => setLabel(e.target.value)} placeholder="vd Bách hóa xanh" className="h-9" />
         </div>
         <SapChannelField value={sap} onChange={setSap} />
       </div>
@@ -1295,14 +1295,14 @@ function ChannelForm({ row, cats, models, onClose }: {
     <FormSheet open onClose={onClose} title={`Kênh · ${row.label}`}
       description="Mức mặc định của kênh — khách chưa khai mức riêng thì dùng mức này."
       footer={<>
-        <Button variant="outline" onClick={onClose} disabled={busy}>Huỷ</Button>
+        <Button variant="outline" onClick={onClose} disabled={busy}>Hủy</Button>
         <Button disabled={busy || !label.trim()} onClick={async () => {
           setErr('')
           const mc = maxCustPayload(maxCust)
           if (mc === 'bad') { setErr('Số khách tối đa cùng xe phải là số nguyên 1–50 (ô viền đỏ), hoặc để trống'); return }
           try {
             await save.mutateAsync({ id: row.id, label: label.trim(), dispatch_vehicles: vehicles, sap_dist_channel: sap.trim() || null, ...mc, dispatch_transfer: transfer })
-            // Mức đi bằng khoá NGHIỆP VỤ của kênh (`value`), không phải id dòng LookupValue
+            // Mức đi bằng khóa NGHIỆP VỤ của kênh (`value`), không phải id dòng LookupValue
             await saveRules.mutateAsync({ scope: 'CHANNEL', key: row.value, rules: toPayload(drafts) })
             onClose()
           } catch (e) { setErr((e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? 'Không lưu được') }

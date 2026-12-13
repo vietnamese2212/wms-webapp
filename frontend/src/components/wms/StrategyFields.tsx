@@ -116,7 +116,7 @@ function EnforceChip({ id, on, onToggle }: { id: string; on: boolean; onToggle: 
 
 // Tầng LOẠI: mức xử lý của TỪNG luật có 3 trạng thái độc lập (đồng bộ với các cờ tri-state khác của
 // tầng này). Không khai = theo kho — chứ KHÔNG phải "tắt", vì trước 25/08 khai 1 luật là lặng lẽ
-// gỡ mọi luật bắt buộc còn lại của kho (đo thật: PM01 khai [Vị trí đầy] làm POSM thoát luật số mã).
+// gỡ mọi luật bắt buộc còn lại của kho (đo thật: PM01 khai [Vị trí đầy] làm POSM thóat luật số mã).
 type EnfState = 'INHERIT' | 'ON' | 'OFF'
 function EnforceTri({ state, whOn, onCycle }: { state: EnfState; whOn: boolean; onCycle: () => void }) {
   const label = state === 'ON' ? 'Bắt buộc'
@@ -269,7 +269,7 @@ export function OutboundStrategyFields(props: StrategyProps & { guidedExtra?: Re
           tip={<>
             Chỉ chạy ở kho <b>đã khai vị trí nhặt lẻ</b>. Dòng đơn <b>chưa khai quy định date</b> thì
             máy KHÔNG tự chọn lô hộ (chưa chốt thì chưa được lấy) — khai xong lệnh tự có.
-            Nhu cầu hết (đơn huỷ / đổi ngày / hàng đã đủ đúng lô) thì lệnh máy đặt mà <b>chưa ai đụng</b> tự thu hồi.
+            Nhu cầu hết (đơn hủy / đổi ngày / hàng đã đủ đúng lô) thì lệnh máy đặt mà <b>chưa ai đụng</b> tự thu hồi.
           </>}
           htmlFor={isType ? undefined : `${idPrefix}-autofill`}
           control={boolCtl('auto_fill', `${idPrefix}-autofill`)} />

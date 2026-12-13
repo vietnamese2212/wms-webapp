@@ -3,7 +3,7 @@
 // cho đơn ĐÃ VÀO Kế hoạch xuất (cờ trên bàn chỉ nói về đơn còn trên nháp). Theo KHO, không theo ngày kế hoạch — SAP đổi đơn của ngày
 // mai thì hôm nay phải thấy. Mỗi dòng: DO cũ · việc · chuyến bị ảnh hưởng (tiến độ kho) · DO mới · nút đúng ô ma trận:
 //   • chưa bắt đầu (B): SAP bỏ → Gỡ khỏi kế hoạch · SAP thay → Đổi số DO (khi DO mới còn trống) / Gỡ khỏi kế hoạch
-//   • kho đang xuất (C): không có nút "giữ và chạy tiếp" (user chốt (c)) — in đường gỡ: xoá QR đã quét → Bỏ bắt đầu → gỡ Số xe → ghép lại
+//   • kho đang xuất (C): không có nút "giữ và chạy tiếp" (user chốt (c)) — in đường gỡ: xóa QR đã quét → Bỏ bắt đầu → gỡ Số xe → ghép lại
 //   • đã đi (D): DO mới = hàng đã đi dưới số cũ → Ngoài app; DO mới cùng dòng SO với DO ĐÃ XUẤT (KIN) → quyết TỪNG DO: "Phần đã đi" /
 //     "Giao thêm", gợi ý theo số kho đã quét (24/10 — "đã xuất" theo app, không theo post SAP)
 //   • SAP đổi số lượng sau khi kho quét (QTY): việc của kho ở Dữ liệu bên ngoài → Cần xử lý — chỉ dẫn link, không nhân đôi nút.
@@ -45,7 +45,7 @@ const fromReconcile = (k: DispatchDecision['kind']) => k === 'QTY' || k === 'SHI
 export function gdoStage(status: string | null | undefined): { col: 'B' | 'C' | 'D'; label: string; tone: BadgeTone } {
   if (status === 'COMPLETED') return { col: 'D', label: 'Đã đi', tone: 'blue' }
   if (status === 'IN_PROGRESS' || status === 'PAUSED') return { col: 'C', label: status === 'PAUSED' ? 'Kho tạm dừng' : 'Kho đang xuất', tone: 'amber' }
-  if (status === 'CANCELLED') return { col: 'B', label: 'Chuyến đã huỷ', tone: 'slate' }
+  if (status === 'CANCELLED') return { col: 'B', label: 'Chuyến đã hủy', tone: 'slate' }
   return { col: 'B', label: status ? 'Chờ xuất' : 'Chưa có chuyến', tone: 'slate' }
 }
 
@@ -94,7 +94,7 @@ export function DispatchDecisionQueue({ warehouseId, planId, canAct, canPlan }: 
   }
   const doOutside = async (r: DispatchDecision, ods: string[]) => {
     if (!planId) return
-    const why = r.kind === 'GONE' ? `SAP xoá DO ${r.od_number} sau khi đã đi — đã báo SAP` : `Hàng đã đi dưới DO ${r.od_number} (SAP thay số sau khi đi)`
+    const why = r.kind === 'GONE' ? `SAP xóa DO ${r.od_number} sau khi đã đi — đã báo SAP` : `Hàng đã đi dưới DO ${r.od_number} (SAP thay số sau khi đi)`
     if (await ask({ title: `Ngoài app: ${ods.join(', ')}`, confirmLabel: 'Ngoài app', body: `${why}. Đơn rời tab Điều, không tính vào "ngày tạo cần phủ"; phả hệ ghi đã giải quyết. Bỏ dấu ở tab Ngoài app.` }) === null) return
     try { await outside.mutateAsync({ plan_id: planId, od_numbers: ods, reason: why }); toast({ title: `${ods.length} OD → Ngoài app` }) } catch (e) { err(e, 'Không đánh dấu được') }
   }
@@ -124,7 +124,7 @@ export function DispatchDecisionQueue({ warehouseId, planId, canAct, canPlan }: 
     { id: 'new', label: 'DO mới', w: 260 },
     { id: 'at', label: 'Phát hiện', w: 120 },
   ]
-  const path = 'xoá các QR đã quét (hoàn tồn) → Bỏ bắt đầu → rồi gỡ Số xe ở đây → ghép DO mới trên bàn'
+  const path = 'xóa các QR đã quét (hoàn tồn) → Bỏ bắt đầu → rồi gỡ Số xe ở đây → ghép DO mới trên bàn'
 
   return (
     <div className="flex flex-col min-h-0 h-full">
@@ -164,7 +164,7 @@ export function DispatchDecisionQueue({ warehouseId, planId, canAct, canPlan }: 
                     )}
                     {(r.kind === 'GONE' || r.kind === 'REPLACED') && st.col === 'D' && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-slate-600">{r.kind === 'GONE' ? 'SAP xoá DO đã đi — sai bên SAP, báo kế toán/SAP.' : 'Hàng đã đi dưới số DO cũ.'}</span>
+                        <span className="text-slate-600">{r.kind === 'GONE' ? 'SAP xóa DO đã đi — sai bên SAP, báo kế toán/SAP.' : 'Hàng đã đi dưới số DO cũ.'}</span>
                         {canPlan && planId && (r.kind === 'GONE' ? <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={busy} onClick={() => void doOutside(r, [r.od_number])}>Đã ghi nhận (báo SAP)</Button>
                           : freeNew.length > 0 && <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={busy} onClick={() => void doOutside(r, freeNew)}>Ngoài app DO mới</Button>)}
                       </div>
@@ -218,7 +218,7 @@ export function DispatchDecisionQueue({ warehouseId, planId, canAct, canPlan }: 
         </ResizableTable>
       </div>
       <ListFooter page={1} pageSize={Math.max(1, rows.length)} total={rows.length} unit="việc" onPageSize={() => { }} options={[]}
-        right={`Chưa bắt đầu: gỡ / đổi số tại đây · Đang xuất: huỷ rồi điều lại (kho làm) · Đã đi: Ngoài app / đơn bổ sung · Số lượng đổi sau khi quét: Dữ liệu bên ngoài → Cần xử lý`} />
+        right={`Chưa bắt đầu: gỡ / đổi số tại đây · Đang xuất: hủy rồi điều lại (kho làm) · Đã đi: Ngoài app / đơn bổ sung · Số lượng đổi sau khi quét: Dữ liệu bên ngoài → Cần xử lý`} />
       <Dialog open={!!dlg} onOpenChange={o => { if (!o && !remove.isPending) setDlg(null) }}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle className="text-sm">Gỡ DO {dlg?.od_number} khỏi Số xe {dlg?.group_code}</DialogTitle></DialogHeader>
@@ -229,7 +229,7 @@ export function DispatchDecisionQueue({ warehouseId, planId, canAct, canPlan }: 
             </label>
           </div>
           <DialogFooter>
-            <Button size="sm" variant="outline" className="h-8" disabled={remove.isPending} onClick={() => setDlg(null)}>Huỷ</Button>
+            <Button size="sm" variant="outline" className="h-8" disabled={remove.isPending} onClick={() => setDlg(null)}>Hủy</Button>
             <Button size="sm" className="h-8" disabled={remove.isPending} onClick={() => void doRemove()}>{remove.isPending ? 'Đang gỡ…' : 'Gỡ khỏi kế hoạch'}</Button>
           </DialogFooter>
         </DialogContent>
@@ -254,7 +254,7 @@ export function DispatchDecisionQueue({ warehouseId, planId, canAct, canPlan }: 
             })}
           </div>
           <DialogFooter>
-            <Button size="sm" variant="outline" className="h-8" disabled={renumber.isPending} onClick={() => setRen(null)}>Huỷ</Button>
+            <Button size="sm" variant="outline" className="h-8" disabled={renumber.isPending} onClick={() => setRen(null)}>Hủy</Button>
             <Button size="sm" className="h-8" disabled={renumber.isPending || !pick.size} onClick={() => { if (ren) void runRenumber(ren, [...pick]) }}>{renumber.isPending ? 'Đang đổi…' : `Đổi số — ${pick.size} DO ở lại xe`}</Button>
           </DialogFooter>
         </DialogContent>

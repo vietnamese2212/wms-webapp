@@ -122,7 +122,7 @@ export default function InboundReturns() {
               onApply={v => setF({ ...(v as Partial<typeof f>), page: 1 })} />
             <button type="button" onClick={toggleDensity}
               className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-              title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+              title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
               {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
             </button>
             <ActionCluster className="shrink-0" mobileInline items={[
@@ -240,7 +240,7 @@ function RecallSheet({ open, onClose, onFilter }: { open: boolean; onClose: () =
             <div><Label className="text-xs">Ghi chú (số văn bản duyệt…)</Label><Input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} maxLength={500} className="h-8 mt-0.5 text-xs" /></div>
             <div className="flex gap-1.5">
               <Button size="sm" className="h-8" disabled={!form.code.trim() || save.isPending} onClick={() => void create()}>{save.isPending ? 'Đang lưu…' : 'Tạo'}</Button>
-              <Button size="sm" variant="outline" className="h-8" onClick={() => setForm(null)}>Huỷ</Button>
+              <Button size="sm" variant="outline" className="h-8" onClick={() => setForm(null)}>Hủy</Button>
             </div>
           </div>
         )}

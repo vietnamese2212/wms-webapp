@@ -78,7 +78,7 @@ function VehicleTypeDialog({ vt, open, onClose }: { vt: TmsVehicleType | null; o
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa loại xe' : 'Thêm loại xe'} size="sm"
       footer={<>
-        <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending || !code || !name}>
           {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
         </Button>
@@ -201,7 +201,7 @@ function SlotBatchDialog({ open, onClose, preset, warehouseId, warehouseName, ve
       title={preset ? 'Sửa cả cụm khung giờ' : 'Thêm khung giờ'}
       size="xl"
       footer={<>
-        <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending}>
           {isPending ? 'Đang lưu…' : 'Lưu'}
         </Button>
@@ -315,7 +315,7 @@ function SlotRowEditDialog({ st, open, onClose, cargoOptions }: {
   return (
     <FormSheet open={open} onClose={onClose} title={<>Sửa khung giờ · {DOW_LABEL[st.day_of_week] ?? st.day_of_week}</>} size="sm"
       footer={<>
-        <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending}>
           {isPending ? 'Đang lưu…' : 'Lưu'}
         </Button>
@@ -383,7 +383,7 @@ function TransportCompanyDialog({ co, open, onClose }: { co: TransportCompany | 
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa ĐVVT/NCC' : 'Thêm ĐVVT/NCC'} size="sm"
       footer={<>
-        <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending || !code || !name}>
           {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
         </Button>
@@ -447,7 +447,7 @@ function VehicleDialog({ v, open, onClose, companies, vehicleTypes, lockedNccId 
   const [plate,    setPlate]    = useState(v?.license_plate    ?? '')
   const [vtId,     setVtId]     = useState(v?.vehicle_type_id  ?? '')
   const [isActive, setIsActive] = useState(v?.is_active ?? true)
-  // Lòng thùng THẬT của chiếc xe (mm, 26/08) — sơ đồ xếp xe tự điền khi chọn biển số. Tuỳ chọn:
+  // Lòng thùng THẬT của chiếc xe (mm, 26/08) — sơ đồ xếp xe tự điền khi chọn biển số. Tùy chọn:
   // để trống = chưa khai (952 xe hiện có đều vậy), sơ đồ sẽ rơi về nhập tay như cũ.
   const [dimL, setDimL] = useState(v?.box_length_mm != null ? String(v.box_length_mm) : '')
   const [dimW, setDimW] = useState(v?.box_width_mm  != null ? String(v.box_width_mm)  : '')
@@ -461,7 +461,7 @@ function VehicleDialog({ v, open, onClose, companies, vehicleTypes, lockedNccId 
   function handleSubmit() {
     setErr('')
     if (!nccId || !plate || !vtId) { setErr('Vui lòng điền đủ thông tin'); return }
-    // Ô trống gửi null TƯỜNG MINH = xoá số cũ (cùng quy ước max_materials của Vị trí kho)
+    // Ô trống gửi null TƯỜNG MINH = xóa số cũ (cùng quy ước max_materials của Vị trí kho)
     const dims = {
       box_length_mm: dimL.trim() ? Number(dimL) : null,
       box_width_mm:  dimW.trim() ? Number(dimW) : null,
@@ -479,7 +479,7 @@ function VehicleDialog({ v, open, onClose, companies, vehicleTypes, lockedNccId 
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa xe' : 'Thêm xe'} size="sm"
       footer={<>
-        <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending || !nccId || !plate || !vtId}>
           {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Thêm xe'}
         </Button>
@@ -508,7 +508,7 @@ function VehicleDialog({ v, open, onClose, companies, vehicleTypes, lockedNccId 
             triggerClassName="w-full h-9" />
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Lòng thùng xe D×R×C (mm) — tuỳ chọn</Label>
+          <Label className="text-xs">Lòng thùng xe D×R×C (mm) — tùy chọn</Label>
           <div className="flex items-center gap-1.5">
             <Input type="number" min={0} className="h-9 text-sm" value={dimL} onChange={e => setDimL(e.target.value)} placeholder="Dài" />
             <span className="text-slate-400 text-xs">×</span>
@@ -565,7 +565,7 @@ export default function TMSSettings() {
     : showCompaniesTab ? 'companies'
     : 'vehicles'
   const [tab, setTab] = useState(defaultTab)
-  // key = khoá cấu hình điện thoại ('/tms/settings#<key>' — config/mobileSurface.ts) = value của TabsTrigger
+  // key = khóa cấu hình điện thoại ('/tms/settings#<key>' — config/mobileSurface.ts) = value của TabsTrigger
   const permTabs = useMemo(() => ([
     showVtTab        && { key: 'vehicle-types' as const,  label: 'Loại xe',    icon: Truck },
     // Dòng xe CON mang mã SAP (user 23/09: "cho dòng xe con mở 1 tab là Mã dòng xe") — cùng quyền với cha

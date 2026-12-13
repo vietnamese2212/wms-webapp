@@ -108,7 +108,7 @@ export function DispatchLoadBandDialog({ open, onClose, title, confirmLabel, int
           {!bypass && parsed.errs.length > 0 && <ul className="list-disc pl-4 text-red-600">{parsed.errs.slice(0, 4).map(e => <li key={e}>{e}</li>)}</ul>}
         </div>
         <DialogFooter>
-          <Button size="sm" variant="outline" className="h-8" disabled={busy || secondary?.busy} onClick={onClose}>{readOnly ? 'Đóng' : 'Huỷ'}</Button>
+          <Button size="sm" variant="outline" className="h-8" disabled={busy || secondary?.busy} onClick={onClose}>{readOnly ? 'Đóng' : 'Hủy'}</Button>
           {!readOnly && secondary && <Button size="sm" variant="outline" className="h-8" disabled={busy || secondary.busy || !ok} title="Chỉ đổi dải % cho kế hoạch đang mở — xe nháp tính lại Non tải / vượt, máy KHÔNG ghép lại"
             onClick={() => void secondary.onClick({ bands: bypass ? fullBands(parents, initial.bands, null) : parsed.out, bypass })}>{secondary.busy ? 'Đang áp…' : secondary.label}</Button>}
           {!readOnly && <Button size="sm" className="h-8" disabled={busy || secondary?.busy || !ok} onClick={() => void onConfirm({ bands: bypass ? fullBands(parents, initial.bands, null) : parsed.out, bypass })}>{busy ? 'Đang chạy…' : confirmLabel}</Button>}

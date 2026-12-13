@@ -28,7 +28,7 @@ export function UploadPreflightPanel({ report, fileName, busy, onCancel, onConfi
   const blocked = report.will_write === 0
   const allOrNothing = report.mode === 'all_or_nothing'
 
-  // Dòng vấn đề: BE trả chuỗi "<khoá> — <lý do>" ở mọi controller (vd "dòng dữ liệu #14 — thiếu: kho").
+  // Dòng vấn đề: BE trả chuỗi "<khóa> — <lý do>" ở mọi controller (vd "dòng dữ liệu #14 — thiếu: kho").
   // Tách ở dấu " — " ĐẦU TIÊN để ra 2 cột; không khớp thì để nguyên 1 cột (không bao giờ mất chữ).
   const split = (s: string): [string, string] => {
     const i = s.indexOf(' — ')
@@ -158,7 +158,7 @@ export function UploadPreflightPanel({ report, fileName, busy, onCancel, onConfi
       {/* Footer nút — luôn thấy */}
       <div className="flex items-center gap-2 shrink-0 pt-1 border-t">
         <span className="text-[10px] text-slate-400 truncate">{fileName}</span>
-        <Button size="sm" variant="outline" onClick={onCancel} disabled={busy} className="h-8 text-xs ml-auto">Huỷ</Button>
+        <Button size="sm" variant="outline" onClick={onCancel} disabled={busy} className="h-8 text-xs ml-auto">Hủy</Button>
         <Button size="sm" onClick={onConfirm} disabled={busy || blocked} className="h-8 text-xs gap-1.5">
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {busy ? 'Đang ghi…' : blocked ? (nErr === 0 ? 'Không có gì mới' : 'Không thể nhập') : `Xác nhận nhập ${report.will_write.toLocaleString('vi-VN')} ${report.unit}`}

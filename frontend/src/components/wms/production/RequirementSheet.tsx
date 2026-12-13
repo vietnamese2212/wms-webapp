@@ -74,7 +74,7 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
       description={nn ? 'Mẻ không định mức: chỉ mã, không số lượng — đối chiếu với phiếu chế biến giấy. Cấp mã ngoài danh sách bị chặn; mã đã cấp không bỏ được.'
         : `Chỉ áp cho mẻ này, không đổi công thức. Định mức gốc theo công thức${batch.recipe ? ` "${batch.recipe.name}"` : ''} luôn được giữ để đối chiếu.`}
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Hủy</Button>
         <Button size="sm" className="h-8" disabled={bad || busy || !dirty || needReason} onClick={() => void doSave()}>{save.isPending ? 'Đang lưu…' : nn ? 'Lưu danh sách' : 'Lưu định mức'}</Button>
       </>}>
       <div className="space-y-3">

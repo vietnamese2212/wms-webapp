@@ -52,7 +52,7 @@ const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
 const dmy = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '')
 const nextDay = (d: string) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10) }
 
-// 03/10 tối (user: tab "Đã điều" ghi 283 đơn "nằm ở nháp ngày khác" là sai nghĩa; không biết nháp nào, của ai; phải thấy nút xoá):
+// 03/10 tối (user: tab "Đã điều" ghi 283 đơn "nằm ở nháp ngày khác" là sai nghĩa; không biết nháp nào, của ai; phải thấy nút xóa):
 //   • ELSEWHERE "Đang xếp nơi khác" = đơn đang trên XE của một nháp khác (nháp nào · ai · xe số mấy) — Mở nháp đó / Kéo về đây.
 //   • OUTSIDE "Ngoài app" = dấu tay: đơn đã xử lý ngoài bàn (SAP tự gắn xe · điều tay · trước khi dùng app). Cờ SAP post / gắn xe KHÔNG
 //     còn tự đưa đơn sang Đã điều — chúng là cờ vàng ở tab Điều, người bấm "Ngoài app" (hàng loạt) nếu đúng là đã đi.
@@ -93,7 +93,7 @@ const SOFT_FLAG = SOFT_FLAG_KINDS
 export function NewOdChip() {
   return <span className="rounded bg-sky-100 px-1 text-[10px] font-semibold text-sky-800" title="OD mới về ZSD02 sau khi lập kế hoạch — tự vào tab Điều, chưa lên xe">Mới</span>
 }
-/** SO TẠO SAU NGÀY ĐI HÀNG (20/10, user: "khoá tự động đưa vào kế hoạch SO có ngày tạo sau ngày đi hàng — chỉ đưa tay; có dấu hiệu nhận biết"):
+/** SO TẠO SAU NGÀY ĐI HÀNG (20/10, user: "khóa tự động đưa vào kế hoạch SO có ngày tạo sau ngày đi hàng — chỉ đưa tay; có dấu hiệu nhận biết"):
  *  Sửa / Tối ưu lại không đụng, "Chọn N đơn" không tick; chỉ tick tay ở Xem đơn hoặc kéo tay trên bàn (đơn bù để tính cước). Mirror BE `lateSo`. */
 export const isLateSo = (o: { so_created_date?: string | null }, planDate: string | null | undefined) => !!o.so_created_date && !!planDate && o.so_created_date > planDate
 export function LateSoChip({ date }: { date?: string | null }) {
@@ -163,7 +163,7 @@ export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct =
   const whMeta = useWhTypeMetaMap()
   const [detail, setDetail] = useState<string | null>(null)   // key dòng đang mở panel chi tiết
   const scrollRef = useRef<HTMLDivElement>(null)   // khung cuộn của bảng — WindowedRows chỉ vẽ dòng nằm trong đó
-  // `prog` giữ nút khoá cả khoảng hở giữa hai lô (isPending tắt một nhịp giữa hai lần gọi)
+  // `prog` giữ nút khóa cả khoảng hở giữa hai lô (isPending tắt một nhịp giữa hai lần gọi)
   const busy = !!prog || hold.isPending || unhold.isPending || reopt.isPending || unplan.isPending || outside.isPending || unoutside.isPending || pull.isPending || sup.isPending || take.isPending || hide.isPending
   const err = (e: unknown, title: string) => toast({ variant: 'destructive', title, description: apiMsg(e) })
   const qc = useQueryClient()
@@ -527,7 +527,7 @@ export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct =
     { id: 'm3', label: 'm³ SAP', w: 72, align: 'right' },
     { id: 'issued', label: 'SL đã xuất', w: 90, align: 'right' },
     { id: 'matdoc', label: 'Mat.doc', w: 110 },
-    { id: 'billing', label: 'Hoá đơn', w: 110 },
+    { id: 'billing', label: 'Hóa đơn', w: 110 },
     { id: 'approval', label: 'Duyệt', w: 100 },
   ]
   const dmyY = (d: string | null | undefined) => (d ? `${dmy(d)}/${d.slice(2, 4)}` : '')
@@ -575,7 +575,7 @@ export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct =
             </button>
           ) })}
         </div>
-          {/* MỘT nút chính của bảng: chỉ ở tab Chờ điều, khoá tới khi có đơn được tick ("buộc phải tích") — chữ trên nút nói lý do khoá */}
+          {/* MỘT nút chính của bảng: chỉ ở tab Chờ điều, khóa tới khi có đơn được tick ("buộc phải tích") — chữ trên nút nói lý do khóa */}
           {editable && st === 'GO' && (
             <Button size="sm" className="sm:ml-auto w-full sm:w-auto shrink-0 h-9 sm:h-7 text-[11px]" disabled={busy || !pickIds.length} onClick={doCreate}>
               <Sparkles className="h-3.5 w-3.5 mr-1" />
@@ -678,7 +678,7 @@ export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct =
                 <TableCell className={TD}>{r.date ? `${dmy(r.date)}/${r.date.slice(2, 4)}` : <span className="text-slate-300">—</span>}</TableCell>
                 <TableCell className={TD} title={i?.od_created_at ?? ''}>{i?.od_created_at ? `${dmy(i.od_created_at)}/${i.od_created_at.slice(2, 4)}` : <span className="text-slate-300">—</span>}</TableCell>
                 <TableCell className={`${TD} truncate`} title={i?.created_by.join(', ')}>{i?.created_by.length ? i.created_by.join(', ') : <span className="text-slate-300">—</span>}</TableCell>
-                <TableCell className={`${TD} truncate ${r.note ? 'text-amber-900' : ''}`} title={[r.note, i?.note_invoice ? `Hoá đơn: ${i.note_invoice}` : ''].filter(Boolean).join('\n')}>
+                <TableCell className={`${TD} truncate ${r.note ? 'text-amber-900' : ''}`} title={[r.note, i?.note_invoice ? `Hóa đơn: ${i.note_invoice}` : ''].filter(Boolean).join('\n')}>
                   {r.note || <span className="text-slate-300">—</span>}{i?.note_invoice && <span className="ml-1 text-slate-500">· HĐ: {i.note_invoice}</span>}
                 </TableCell>
                 <TableCell className={`${TD} truncate ${r.noVeh || i?.replaces.some(x => x.group_code) ? 'text-red-600 font-medium' : 'text-amber-800'}`} title={[outOf(r).length ? `Ngoài phạm vi Loại kho bạn được giao (${outOf(r).join(', ')}) — Xác nhận sẽ bị chặn nếu đơn này lên xe; "Chọn N đơn đang hiện" không tick đơn này` : '', warn].filter(Boolean).join(' · ')}>
@@ -745,13 +745,13 @@ export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct =
                 ? <p className="text-slate-500">Xác nhận đơn đã được xử lý <b>ngoài app</b> (SAP tự gắn xe · điều tay · trước khi dùng app). Đơn rời tab Điều, không tính vào "ngày tạo cần phủ" khi nạp ZSD02. Bỏ dấu ở tab Ngoài app → Điều lại.{selPosted ? ` ${selPosted}/${selRows.length} đơn đang chọn SAP đã post.` : ''}</p>
                 : <p className="text-slate-500">Đơn không vào đợt ghép nào — kể cả các ngày sau — tới khi có người chuyển lại <b>Điều</b>.</p>}
             <label className="block">
-              <span className="text-slate-600">Lý do{dlg === 'OUTSIDE' ? ' (bắt buộc — ghi vào nhật ký)' : ' (tuỳ chọn)'}</span>
+              <span className="text-slate-600">Lý do{dlg === 'OUTSIDE' ? ' (bắt buộc — ghi vào nhật ký)' : ' (tùy chọn)'}</span>
               <textarea className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs" rows={2} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} placeholder={dlg === 'OUTSIDE' ? 'vd SAP đã post Mat Doc · điều tay qua Zalo · hàng đi trước khi dùng app' : 'vd NPP hẹn giao 10/9 · hàng không đi'} />
             </label>
             {selRows.some(r => !r.held && !r.outside && r.where.startsWith('Xe')) && <p className="text-[11px] text-amber-700">Có đơn đang nằm trên xe nháp — đơn rời xe, tải + cước của xe tính lại.</p>}
           </div>
           <DialogFooter>
-            <Button size="sm" variant="outline" className="h-8" disabled={!!prog || hold.isPending || outside.isPending} onClick={() => setDlg(null)}>Huỷ</Button>
+            <Button size="sm" variant="outline" className="h-8" disabled={!!prog || hold.isPending || outside.isPending} onClick={() => setDlg(null)}>Hủy</Button>
             <Button size="sm" className="h-8" disabled={!!prog || hold.isPending || outside.isPending || (dlg === 'DAY' && !until) || (dlg === 'OUTSIDE' && !reason.trim())} onClick={dlg === 'OUTSIDE' ? doOutside : doHold}>{prog ? `Đang lưu ${prog} đơn…` : hold.isPending || outside.isPending ? 'Đang lưu…' : 'Chuyển'}</Button>
           </DialogFooter>
         </DialogContent>

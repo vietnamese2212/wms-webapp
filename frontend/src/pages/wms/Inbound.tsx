@@ -231,7 +231,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
   // Sửa nhóm "Nhập nhiều mã": NCC / vị trí lúc mở — đổi thì áp cho MỌI phiếu chưa quét của nhóm (user chốt 26/11)
   const origGroupLoc = useRef('')
   const origGroupNcc = useRef('')
-  // Số chứng từ của phiếu chung (26/11, tuỳ chọn — số trên giấy / phiếu nội bộ); Sửa phiếu đổi được
+  // Số chứng từ của phiếu chung (26/11, tùy chọn — số trên giấy / phiếu nội bộ); Sửa phiếu đổi được
   const [docNo, setDocNo] = useState('')
   const origDocNo = useRef('')
   const isTableMode = sourceType === 'NCC' || sourceType === 'MULTI'
@@ -300,7 +300,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
       }
     }
     // CHỈ chạy khi mở form (C139): bản cũ phụ thuộc cả user.warehouse_ids — /me làm mới 5' một lần + mỗi lần quay lại cửa sổ
-    // ⇒ form đang khai tự xoá về tab đầu, mất hết dòng. Kho mặc định khi user nạp muộn đã có effect riêng bên dưới.
+    // ⇒ form đang khai tự xóa về tab đầu, mất hết dòng. Kho mặc định khi user nạp muộn đã có effect riêng bên dưới.
   }, [open]) // eslint-disable-line
 
   const { data: warehouses = [] } = useWarehouses(true)
@@ -491,7 +491,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
     return new Set([...seen.entries()].filter(([, n]) => n > 1).map(([c]) => c))
   }, [nccRows, editRows])
 
-  // Mã (đã tra) → dòng bảng; mã phi hàng hoá / khác loại kho đang chọn = không nhận (dòng đỏ "Không tìm thấy")
+  // Mã (đã tra) → dòng bảng; mã phi hàng hóa / khác loại kho đang chọn = không nhận (dòng đỏ "Không tìm thấy")
   const nccRowOf = useCallback((code: string, found: MaterialLite | null | undefined): NccMatRow => {
     const valid = found && !found.is_non_stock && (!subType || found.category === subType) ? found : null
     return { material_code: code, material_id: valid?.id ?? '', mat_name: valid?.short_name ?? '', mat_unit: unitCodeOf(valid), unit_input: unitCodeOf(valid), planned_qty: '', mat_units: matUnitsOf(valid) }
@@ -638,7 +638,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
   }
 
   // ── NHẬP NHIỀU MÃ (26/11): MỘT request tạo cả nhóm (kiểm hết rồi ghi một lô — một dòng lỗi là không tạo gì);
-  // Sửa nhóm = cập nhật / huỷ dòng sẵn có như nhóm NCC + thêm mã mới vào CÙNG nhóm qua cửa nhóm.
+  // Sửa nhóm = cập nhật / hủy dòng sẵn có như nhóm NCC + thêm mã mới vào CÙNG nhóm qua cửa nhóm.
   async function handleMultiSubmit() {
     const editing = !!editGroup?.length
     const group = editing ? (editGroup![0].receipt_group ?? null) : null
@@ -1003,7 +1003,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
 
               <div>
                 <Label className="text-xs">Ghi chú</Label>
-                <Input placeholder="Tuỳ chọn" value={notes} onChange={e => setNotes(e.target.value)} className="text-xs mt-0.5" />
+                <Input placeholder="Tùy chọn" value={notes} onChange={e => setNotes(e.target.value)} className="text-xs mt-0.5" />
               </div>
 
               {/* NCC tùy chọn — chỉ khi cần khai HSD ngoại lệ theo NCC cho hàng SX */}
@@ -1223,7 +1223,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
               <div>
                 <Label className="text-xs">Nhà cung cấp (NCC) {sourceType === 'NCC'
                   ? <span className="text-red-500">*</span>
-                  : <span className="font-normal text-slate-400">(tuỳ chọn — để trống thì app đọc mã NCC trên tem)</span>}
+                  : <span className="font-normal text-slate-400">(tùy chọn — để trống thì app đọc mã NCC trên tem)</span>}
                   {sourceType === 'MULTI' && nccId && (
                     <button type="button" onClick={() => setNccId('')} className="ml-2 text-[10px] font-normal text-red-400 hover:text-red-600">Bỏ NCC</button>
                   )}
@@ -1268,13 +1268,13 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
               <div className={!editGroup?.length || editGroup[0].receipt_group ? 'grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2' : ''}>
                 {(!editGroup?.length || !!editGroup[0].receipt_group) && (
                   <div>
-                    <Label className="text-xs">Số chứng từ <span className="font-normal text-slate-400">(tuỳ chọn — số trên giấy / phiếu nội bộ)</span></Label>
+                    <Label className="text-xs">Số chứng từ <span className="font-normal text-slate-400">(tùy chọn — số trên giấy / phiếu nội bộ)</span></Label>
                     <Input placeholder="VD: PNK-0123" value={docNo} maxLength={60} onChange={e => setDocNo(e.target.value)} className="h-8 text-xs mt-0.5" data-testid="receipt-doc-no" />
                   </div>
                 )}
                 <div>
                   <Label className="text-xs">Ghi chú</Label>
-                  <Input placeholder="Tuỳ chọn" value={notes} onChange={e => setNotes(e.target.value)} className="h-8 text-xs mt-0.5" />
+                  <Input placeholder="Tùy chọn" value={notes} onChange={e => setNotes(e.target.value)} className="h-8 text-xs mt-0.5" />
                 </div>
               </div>
             </div>
@@ -1365,7 +1365,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
                       onClick={() => setShowGroupUpload(true)}
                       className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-40 disabled:cursor-not-allowed"
                       data-testid="group-upload-btn">
-                      <Upload className="h-3 w-3" /> Nạp Excel
+                      <Upload className="h-3 w-3" /> Nhập Excel
                     </button>
                   )}
                 </div>
@@ -1810,7 +1810,7 @@ export default function Inbound() {
           />
           <button type="button" onClick={toggleDensity}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           {/* Cụm action toolbar — ActionCluster chuẩn (desktop inline, mobile icon+chữ / menu ⋮) */}
@@ -2083,7 +2083,7 @@ export const INBOUND_BADGE: Record<RowStatusKey, StatusInfo> = {
   scanDone:   { label: 'Đang nhập',  variant: 'warning' },
   assigned:   { label: 'Đang nhập',  variant: 'warning' },
   paused:     { label: 'Đang nhập',  variant: 'warning' },
-  // hai khoá thêm cho tình trạng mẻ MES (18/11) — phiếu nhập không bao giờ ra hai khoá này
+  // hai khóa thêm cho tình trạng mẻ MES (18/11) — phiếu nhập không bao giờ ra hai khóa này
   review:     { label: 'Chưa nhập',  variant: 'slate' },
   cancelled:  { label: 'Chưa nhập',  variant: 'slate' },
 }

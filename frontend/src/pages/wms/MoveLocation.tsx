@@ -66,7 +66,7 @@ type ResultState =
 
 interface MovedRow { pallet: string; from: string; to: string; at: string }
 
-// key = khoá cấu hình điện thoại ('/wms/move-location#<key>' — config/mobileSurface.ts)
+// key = khóa cấu hình điện thoại ('/wms/move-location#<key>' — config/mobileSurface.ts)
 const TABS = [
   { key: 'scan',    label: 'Chuyển vị trí', icon: Move },
   { key: 'history', label: 'Lịch sử',       icon: History },
@@ -77,7 +77,7 @@ export default function MoveLocation() {
   // Lớp thứ hai sau quyền: superadmin ẩn tab khỏi điện thoại (cờ mobile_surface, 21/09)
   const tabs = useMobileTabs('/wms/move-location', TABS, tab, setTab)
   // Link sâu "xem lịch sử chuyển của pallet này" (17/09) — từ panel chi tiết việc ở Việc cần làm:
-  // `?tab=history&pallet=<tem>`. Áp MỘT lần cho mỗi LƯỢT ĐIỀU HƯỚNG (khoá theo `location.key`, không
+  // `?tab=history&pallet=<tem>`. Áp MỘT lần cho mỗi LƯỢT ĐIỀU HƯỚNG (khóa theo `location.key`, không
   // theo giá trị tham số — lớp lỗi C29: bấm lại chính link đó thì URL không đổi và link chết).
   const [sp] = useSearchParams()
   const navKey = useLocation().key
@@ -194,7 +194,7 @@ function ScanTab() {
   }
   useEffect(() => { if (warehouseId) focusInput(true) }, [warehouseId])
 
-  // Quay lại app (mở khoá máy, chuyển từ app khác về) → lấy lại focus nếu KHÔNG có ô/nút nào đang
+  // Quay lại app (mở khóa máy, chuyển từ app khác về) → lấy lại focus nếu KHÔNG có ô/nút nào đang
   // giữ, để súng bắn được ngay mà không phải chạm lại.
   useEffect(() => {
     const back = () => {

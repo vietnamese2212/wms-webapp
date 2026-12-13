@@ -217,7 +217,7 @@ export default function Locations() {
   // Dialog gắn/bỏ cờ HÀNG LOẠT — 3 cờ dùng chung 1 dialog: 'stocktake' (cần kiểm kê) | 'pickface'
   // (vị trí nhặt lẻ) | 'noin' (không đưa hàng vào — kho tạm/ngoài đường, dùng cho quy tắc cất hàng)
   // 'maxmat' KHÔNG nằm trong BULK_MODES: 4 chế độ kia là cờ boolean (bật/tắt), còn đây là
-  // khai một CON SỐ (hoặc xoá số = không giới hạn) nên dialog + payload đi nhánh riêng.
+  // khai một CON SỐ (hoặc xóa số = không giới hạn) nên dialog + payload đi nhánh riêng.
   const [bulkMode,      setBulkMode]      = useState<BulkMode | 'maxmat' | 'cond' | null>(null)
   const [condInput,     setCondInput]     = useState('')   // khai ĐK bảo quản hàng loạt ('' = về theo Loại kho)
   const [maxMatInput,   setMaxMatInput]   = useState('')
@@ -362,7 +362,7 @@ export default function Locations() {
     ? [(selectedWh.nmsx_code?.trim() || selectedWh.code), form.sub_code, form.row, form.shelf].filter(Boolean).join('_')
     : null
 
-  // Ô TRỐNG thì đổi được Khu / Dãy / Tầng (mã ghép lại, giữ id) — có hàng thì khoá và NÓI lý do (14/09)
+  // Ô TRỐNG thì đổi được Khu / Dãy / Tầng (mã ghép lại, giữ id) — có hàng thì khóa và NÓI lý do (14/09)
   const canRename = dialogMode === 'edit' && !!editing && editing.used_slots === 0
 
   // ── Handlers: location ───────────────────────────────────────
@@ -432,7 +432,7 @@ export default function Locations() {
           sub_name:           form.sub_name.trim() || undefined,
           max_pallets:        form.max_pallets ? Number(form.max_pallets) : undefined,
           // Ô trống phải gửi `null` TƯỜNG MINH = "gỡ giới hạn". Gửi `undefined` thì BE hiểu là
-          // "đừng đụng cột này" ⇒ xoá số trong ô rồi bấm Lưu sẽ không có tác dụng gì.
+          // "đừng đụng cột này" ⇒ xóa số trong ô rồi bấm Lưu sẽ không có tác dụng gì.
           max_materials:      form.max_materials.trim() ? Number(form.max_materials) : null,
           storage_condition:  form.storage_condition || null,   // '' = về theo Loại kho — gửi null TƯỜNG MINH
           is_active:          editIsActive,
@@ -455,10 +455,10 @@ export default function Locations() {
       await deleteLocation.mutateAsync(deleteTarget.id)
       setDeleteTarget(null)
     } catch (e) {
-      // Bản cũ nuốt lỗi rồi đóng dialog ⇒ xoá hỏng (ô còn hàng / còn việc treo → 409) nhìn y hệt xoá xong (rà 21/09).
+      // Bản cũ nuốt lỗi rồi đóng dialog ⇒ xóa hỏng (ô còn hàng / còn việc treo → 409) nhìn y hệt xóa xong (rà 21/09).
       // Dialog GIỮ MỞ, lý do hiện bằng toast (dialog xác nhận không có ô lỗi riêng).
       const msg = (e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
-      toast({ title: msg ?? 'Không xoá được vị trí', variant: 'destructive' })
+      toast({ title: msg ?? 'Không xóa được vị trí', variant: 'destructive' })
     }
   }
 
@@ -620,13 +620,13 @@ export default function Locations() {
             onApply={(fl) => setLocationsFilter(fl as Partial<typeof viewSnapshot>)} />
           <button type="button" onClick={toggleDensity}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           <ActionCluster className="shrink-0" mobileInline items={[
             // Xuất file = mang dữ liệu ra ngoài → quyền RIÊNG locations.export (không đi ké 'view')
             ...(can(perms, 'locations', 'export') ? [{
-              key: 'excel', icon: Download, label: 'Excel',
+              key: 'excel', icon: Download, label: 'Xuất Excel',
               tip: 'Xuất Excel TOÀN BỘ vị trí đang lọc (không chỉ trang đang xem)',
               mobileHidden: true, // export Excel không dùng trên điện thoại (giữ hành vi cũ hidden sm:inline-flex)
               disabled: !totalRows || exporting, busy: exporting,
@@ -641,7 +641,7 @@ export default function Locations() {
               onClick: printLabels,
             } satisfies ActionItem] : []),
             ...(can(perms, 'locations', 'import') ? [{
-              key: 'upload', icon: Upload, label: 'Upload', tip: 'Upload Excel tạo vị trí hàng loạt (dựng kho mới)',
+              key: 'upload', icon: Upload, label: 'Nhập Excel', tip: 'Nhập Excel tạo vị trí hàng loạt (dựng kho mới)',
               mobileHidden: true, // upload file là việc trên PC
               onClick: () => setShowUpload(true),
             } satisfies ActionItem] : []),
@@ -918,14 +918,14 @@ export default function Locations() {
         }
       >
           <div className="space-y-3">
-            {/* ── Edit: mã hiện tại + vì sao đổi được / không (user 14/09: khoá im lặng là không hợp lý) ── */}
+            {/* ── Edit: mã hiện tại + vì sao đổi được / không (user 14/09: khóa im lặng là không hợp lý) ── */}
             {dialogMode === 'edit' && editing && (
               <div className="bg-slate-50 rounded px-3 py-2 space-y-0.5">
                 <p className="text-[10px] text-slate-500">Vị trí · {editing.warehouse.name} <span className="text-slate-400">(kho không đổi được — pallet thuộc kho)</span></p>
                 <p className="font-mono font-semibold text-sm">{editing.location_code}</p>
                 {canRename
                   ? <p className="text-[10px] text-slate-500">Ô đang trống — đổi được Khu vực / Vị trí / Tầng bên dưới; mã sẽ ghép lại, giữ nguyên toạ độ Sơ đồ kho và các cờ.</p>
-                  : <p className="text-[10px] text-amber-700">Đang có {editing.used_slots} pallet nên Khu vực / Vị trí / Tầng khoá — chuyển hết hàng đi rồi mới đổi mã (tem QR dán kệ sẽ hết hiệu lực).</p>}
+                  : <p className="text-[10px] text-amber-700">Đang có {editing.used_slots} pallet nên Khu vực / Vị trí / Tầng khóa — chuyển hết hàng đi rồi mới đổi mã (tem QR dán kệ sẽ hết hiệu lực).</p>}
               </div>
             )}
 
@@ -988,7 +988,7 @@ export default function Locations() {
             {/* ── Tên khu vực (edit) ── */}
             {dialogMode === 'edit' && (
               <div>
-                <Label className="text-xs">Tên khu vực <span className="text-slate-400">(tuỳ chọn)</span></Label>
+                <Label className="text-xs">Tên khu vực <span className="text-slate-400">(tùy chọn)</span></Label>
                 <Input className="text-xs mt-1" placeholder="VD: Nguyên liệu 1"
                   value={form.sub_name} onChange={e => setField('sub_name', e.target.value)} />
                 <p className="text-[10px] text-slate-400 mt-0.5">Tên hiển thị — không thay đổi mã vị trí</p>
@@ -1004,7 +1004,7 @@ export default function Locations() {
                     value={form.row} onChange={e => setField('row', e.target.value)} />
                 </div>
                 <div className="flex-1">
-                  <Label className="text-xs">Tầng <span className="text-slate-400">(tuỳ chọn)</span></Label>
+                  <Label className="text-xs">Tầng <span className="text-slate-400">(tùy chọn)</span></Label>
                   <Input className="text-xs mt-1" placeholder="VD: T1"
                     value={form.shelf} onChange={e => setField('shelf', e.target.value)} />
                 </div>
@@ -1079,7 +1079,7 @@ export default function Locations() {
                         ? 'bg-green-100 text-green-700 hover:bg-red-50 hover:text-red-600'
                         : 'bg-slate-100 text-slate-500 hover:bg-green-50 hover:text-green-600'
                     }`}>
-                    {editIsActive ? 'Đang hoạt động — nhấn để vô hiệu hoá' : 'Đã vô hiệu hoá — nhấn để kích hoạt lại'}
+                    {editIsActive ? 'Đang hoạt động — nhấn để vô hiệu hóa' : 'Đã vô hiệu hóa — nhấn để kích hoạt lại'}
                   </button>
                 </div>
                 {/* Diễn giải nằm trong ⓘ (user chốt 17/08) — chữ xám dài dưới mỗi ô đẩy nút Lưu

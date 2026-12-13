@@ -43,7 +43,7 @@ export function useInboundReturnForm({ active, onCreated }: {
   const [term, setTerm] = useState('')
   const debTerm = useDebouncedValue(term, 300)
   const [gdoId, setGdoId] = useState<string | null>(null)
-  const [qty, setQty] = useState<Record<string, number>>({})   // khoá `${od}||${material_id}` → base
+  const [qty, setQty] = useState<Record<string, number>>({})   // khóa `${od}||${material_id}` → base
   const [shipToName, setShipToName] = useState('')
   const [manualRows, setManualRows] = useState<ManualRow[]>([])
   const [matTerm, setMatTerm] = useState('')   // SingleSelect serverSearch tự giãn nhịp 250 ms
@@ -127,7 +127,7 @@ export function useInboundReturnForm({ active, onCreated }: {
                     <th className={TH}>Số xe</th><th className={TH}>Ngày xuất</th><th className={TH}>Biển số</th><th className={TH}>Khách</th><th className={TH}>DO</th><th className={TH}>Đã nhập trả</th>
                   </tr></thead>
                   <tbody>
-                    {!(tripsQ.data ?? []).length && <tr><td colSpan={6} className={`${TD} text-slate-400`}>{tripsQ.isLoading ? 'Đang tìm…' : 'Không có chuyến đã hoàn thành khớp — thử từ khoá khác, hoặc chọn "Lập tay".'}</td></tr>}
+                    {!(tripsQ.data ?? []).length && <tr><td colSpan={6} className={`${TD} text-slate-400`}>{tripsQ.isLoading ? 'Đang tìm…' : 'Không có chuyến đã hoàn thành khớp — thử từ khóa khác, hoặc chọn "Lập tay".'}</td></tr>}
                     {(tripsQ.data ?? []).map(t => (
                       <tr key={t.gdo_id} className="border-t border-slate-100 cursor-pointer hover:bg-sky-50" onClick={() => { setGdoId(t.gdo_id); setQty({}) }}>
                         <td className={`${TD} font-mono font-semibold`}>{t.group_code ?? '—'}</td>
@@ -154,7 +154,7 @@ export function useInboundReturnForm({ active, onCreated }: {
               <button type="button" className="text-sky-700 hover:underline" onClick={() => { setGdoId(null); setQty({}) }}>Đổi chuyến</button>
               <span className="flex-1" />
               <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={fillAll} disabled={!lines.length} title="Điền số trả = toàn bộ phần còn trả được của chuyến">Cả xe quay về</Button>
-              <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setQty({})} disabled={!Object.keys(qty).length}>Xoá số</Button>
+              <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setQty({})} disabled={!Object.keys(qty).length}>Xóa số</Button>
             </div>
             <div className="overflow-auto border rounded-lg max-h-[50vh]">
               <table className="w-full">
@@ -242,7 +242,7 @@ export function useInboundReturnForm({ active, onCreated }: {
         <div>
           <Label className="text-xs">Ghi chú</Label>
           <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500}
-            placeholder="Tuỳ chọn — vd hàng móp góc, khách hẹn giao lại" className="text-xs mt-0.5" />
+            placeholder="Tùy chọn — vd hàng móp góc, khách hẹn giao lại" className="text-xs mt-0.5" />
         </div>
 
         <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 cursor-pointer">

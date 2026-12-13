@@ -60,7 +60,7 @@ export default function ProductionSettings() {
   const [flow, setFlow] = useState(false)
   // 27/11: kho chạy KHÔNG định mức (công thức chỉ danh sách mã; QA lập mẻ; cấp chỉ chặn mã lạ) — mẻ nhớ chế độ lúc lập
   const [noNorm, setNoNorm] = useState(false)
-  const [blockRev, setBlockRev] = useState(false)   // 25/11: chặn huỷ cấp NVL của ca đã chốt
+  const [blockRev, setBlockRev] = useState(false)   // 25/11: chặn hủy cấp NVL của ca đã chốt
   // mục tiêu dashboard Báo cáo NVL ('' = về mặc định 0,5 % / 95 %)
   const [devT, setDevT] = useState('')
   const [passT, setPassT] = useState('')
@@ -222,9 +222,9 @@ export default function ProductionSettings() {
                 <SettingRow label="Chặn theo từng bước"
                   tip={<>Bật: phiếu của mẻ chưa đủ hai bước duyệt (mẻ không định mức: QA lập là đã duyệt) hoặc chưa mở phiếu theo dõi thì <b>chưa cấp nguyên liệu</b>; <b>chưa nạp bồn</b> khi còn nguyên liệu cấp thiếu (mẻ không định mức: còn mã chưa cấp lần nào) hoặc chưa quét đủ tem pallet của mẻ tại đúng bồn; phiếu theo dõi đóng sau QA bồn khi đã ghi đủ ô bắt buộc.</>}
                   control={<Switch checked={flow} onCheckedChange={setFlow} disabled={!canConfigure} aria-label="Chặn theo từng bước" />} />
-                <SettingRow label="Chặn huỷ cấp của ca đã chốt"
-                  tip={<>Bật: lần cấp NVL thuộc một ca <b>đã chốt</b> thì không huỷ cấp được nữa — lúc đó NVL thường đã dùng / mất, hoàn về tồn là tồn ảo; chênh lệch xử lý bằng kiểm kê / điều chỉnh tồn. Tắt: vẫn huỷ được, lượng hoàn hiện ở cột <b>Hoàn từ ca trước</b> của ca đang mở.</>}
-                  control={<Switch checked={blockRev} onCheckedChange={setBlockRev} disabled={!canConfigure} aria-label="Chặn huỷ cấp của ca đã chốt" />} />
+                <SettingRow label="Chặn hủy cấp của ca đã chốt"
+                  tip={<>Bật: lần cấp NVL thuộc một ca <b>đã chốt</b> thì không hủy cấp được nữa — lúc đó NVL thường đã dùng / mất, hoàn về tồn là tồn ảo; chênh lệch xử lý bằng kiểm kê / điều chỉnh tồn. Tắt: vẫn hủy được, lượng hoàn hiện ở cột <b>Hoàn từ ca trước</b> của ca đang mở.</>}
+                  control={<Switch checked={blockRev} onCheckedChange={setBlockRev} disabled={!canConfigure} aria-label="Chặn hủy cấp của ca đã chốt" />} />
               </SettingsGroup>
             )}
 

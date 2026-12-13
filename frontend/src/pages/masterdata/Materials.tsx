@@ -339,10 +339,10 @@ export default function Materials() {
     // 30/11 — MES: chỉ người có quyền "Khai mã dịch" mới nạp được 4 cột này nên mẫu của người khác không có
     if (canDich) { labels.push('1 KG = ? L', 'Mã dịch của mã BTP', 'Mã dịch mặc định (1/0)', 'Yêu cầu mẻ dịch (1/0)'); keys.push('liters_per_kg', 'dich_parent_code', 'dich_default', 'dich_required') }
     // 19/11 (C125): sheet dữ liệu CHỈ có 2 dòng tên cột — ví dụ cũ nằm ngay dòng 3 (mã thật 210000262, loại "Thành phẩm")
-    // nên quên xoá là cả file bị chặn "ngoài phạm vi" hoặc ghi đè mã thật. Ví dụ + giải thích chuyển sang sheet "Hướng dẫn".
+    // nên quên xóa là cả file bị chặn "ngoài phạm vi" hoặc ghi đè mã thật. Ví dụ + giải thích chuyển sang sheet "Hướng dẫn".
     // Loại hàng của ví dụ = loại trong phạm vi người tải (ưu tiên loại bắt Pallet/EA — kiểu nguyên liệu), không viết cứng mã loại
     const exCat = warehouseTypes.find(t => needsPalletPerEa(t.value, whTypeMeta))?.value ?? warehouseTypes[0]?.value ?? ''
-    const exNvl = keys.map(k => ({ material_code: '210009999', material_description: 'Bột cacao kiềm hoá 10-12% (ví dụ)', category: exCat,
+    const exNvl = keys.map(k => ({ material_code: '210009999', material_description: 'Bột cacao kiềm hóa 10-12% (ví dụ)', category: exCat,
       cartons_per_pallet: 1000, pallet_per_ea: '0,001', shelf_life_days: 720, base_unit: 'KG', no_qr_tracking: 0, is_non_stock: 0,
       is_pallet_carrier: 0, is_semi_finished: 0 } as Record<string, string | number>)[k] ?? '')
     void downloadTemplate({
@@ -523,8 +523,8 @@ export default function Materials() {
     }
   }
 
-  // Lỗi xoá/sửa hàng loạt PHẢI NÓI RA: bản cũ `try/finally` không `catch` nên xoá hỏng (23503 đang được
-  // dùng, 403…) nhìn y hệt xoá xong — dialog đóng, dòng vẫn còn (rà 21/09). Dialog GIỮ MỞ khi lỗi.
+  // Lỗi xóa/sửa hàng loạt PHẢI NÓI RA: bản cũ `try/finally` không `catch` nên xóa hỏng (23503 đang được
+  // dùng, 403…) nhìn y hệt xóa xong — dialog đóng, dòng vẫn còn (rà 21/09). Dialog GIỮ MỞ khi lỗi.
   const failToast = (e: unknown, fallback: string) => {
     const msg = (e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
     toast({ title: msg ?? fallback, variant: 'destructive' })
@@ -538,7 +538,7 @@ export default function Materials() {
       setSelected(s => { const n = new Set(s); n.delete(deleteTarget.id); return n })
       if (detailMat?.id === deleteTarget.id) setDetailMat(null)
       setDeleteTarget(null)
-    } catch (e) { failToast(e, 'Không xoá được mã hàng') }
+    } catch (e) { failToast(e, 'Không xóa được mã hàng') }
     finally { setDeleting(false) }
   }
 
@@ -548,7 +548,7 @@ export default function Materials() {
       await Promise.all([...selected].map(id => deleteMaterial.mutateAsync(id)))
       setSelected(new Set())
       setBulkDeleteOpen(false)
-    } catch (e) { failToast(e, 'Có mã không xoá được — danh sách đã tải lại, kiểm tra mã còn lại') }
+    } catch (e) { failToast(e, 'Có mã không xóa được — danh sách đã tải lại, kiểm tra mã còn lại') }
     finally { setBulkDeleting(false) }
   }
 
@@ -724,12 +724,12 @@ export default function Materials() {
           />
           <button type="button" onClick={toggleDensity}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-            title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
+            title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
             {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
           </button>
           <ActionCluster className="shrink-0" mobileInline items={[
             ...(can(perms, 'materials', 'import') ? [{
-              key: 'upload', icon: Upload, label: 'Upload Excel', tip: 'Upload mã hàng từ file Excel (mã mới thêm, mã đã có cập nhật)',
+              key: 'upload', icon: Upload, label: 'Nhập Excel', tip: 'Nhập mã hàng từ file Excel (mã mới thêm, mã đã có cập nhật)',
               mobileHidden: true, // upload Excel không dùng trên điện thoại (giữ hành vi cũ hidden sm:inline-flex)
               onClick: () => setShowUpload(true),
             } satisfies ActionItem] : []),
@@ -1015,7 +1015,7 @@ export default function Materials() {
                         {detailMat.tank_hold_hours != null && <DRow label="Hạn lưu bồn" value={`${detailMat.tank_hold_hours} giờ`} />}
                         {isDich && <DRow label="Mã dịch mặc định" value={detailMat.dich_default ? 'Có' : 'Không'} />}
                         <DRow label={isDich ? 'Quy trình (nhánh Dịch)' : 'Quy trình bồn'} value={!canMesView ? <span className="text-slate-400">xem ở Sản xuất (MES)</span> : routesOf.length
-                          ? <span className="flex flex-col items-start gap-0.5">{routesOf.map(r => <span key={r.route_id}>{r.is_default ? '★ ' : ''}{r.row?.name ?? '(quy trình đã xoá)'}</span>)}</span>
+                          ? <span className="flex flex-col items-start gap-0.5">{routesOf.map(r => <span key={r.route_id}>{r.is_default ? '★ ' : ''}{r.row?.name ?? '(quy trình đã xóa)'}</span>)}</span>
                           : <span className="text-red-600">{isDich ? 'mã cha chưa có quy trình nào vẽ nhánh Dịch' : 'chưa khai'}</span>} />
                         {!isDich && <DRow label="Mã dịch" value={!canMesView ? <span className="text-slate-400">xem ở Sản xuất (MES)</span> : owner?.dich_codes.length
                           ? <span className="flex flex-col items-start gap-0.5" data-testid="detail-dich-codes">{owner.dich_codes.map(d => <span key={d.id}><span className="font-mono font-semibold">{d.is_default && owner.dich_codes.length > 1 ? '★ ' : ''}{d.material_code}</span> {d.short_name ?? ''}{d.liters_per_kg != null ? ` · 1 KG = ${nfL(Number(d.liters_per_kg))} L` : ''}</span>)}</span>

@@ -20,9 +20,9 @@ export interface DetailSheetProps {
   size?: keyof typeof DETAIL_SIZE_CLASS
   /** Nội dung chính (tự cuộn dọc). */
   children: ReactNode
-  /** Thanh chân cố định (tuỳ chọn). */
+  /** Thanh chân cố định (tùy chọn). */
   footer?: ReactNode
-  /** Class tuỳ biến cho vùng thân cuộn (mặc định px-4 py-3). */
+  /** Class tùy biến cho vùng thân cuộn (mặc định px-4 py-3). */
   bodyClassName?: string
   /** Khi component con tự quản header + vùng cuộn riêng (vd TripPane). */
   rawLayout?: boolean

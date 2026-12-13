@@ -17,7 +17,7 @@ const linkCls = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700',
   )
 
-// key = khoá cấu hình điện thoại (config/mobileSurface.ts '/wms/stocktake#<key>') — superadmin ẩn được từng tab
+// key = khóa cấu hình điện thoại (config/mobileSurface.ts '/wms/stocktake#<key>') — superadmin ẩn được từng tab
 const TABS = [
   { key: 'check',   to: '/wms/stocktake',         end: true,  icon: ClipboardCheck, label: 'Check vị trí' },
   { key: 'summary', to: '/wms/stocktake/summary', end: false, icon: BarChart2,      label: 'Tổng hợp KK' },

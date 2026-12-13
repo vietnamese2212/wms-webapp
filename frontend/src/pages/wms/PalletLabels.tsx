@@ -367,7 +367,7 @@ export default function PalletLabels() {
   // BASE UNIT: định mức cartons_per_pallet = THÙNG VẬT LÝ → nhân units_per_carton ra BASE, y như màn
   // quét nhập (InboundScanSheet). Cột PalletLabelPrint.qty là BASE — tab "In lại từ tồn kho" điền
   // cartons_imported (base) và Sổ đóng gói kế thừa số này, nên điền thùng ở đây là trộn 2 đơn vị
-  // trong cùng một cột: tem của cùng một pallet in ra 2 số khác nhau tuỳ tab, và sổ đóng gói ghi
+  // trong cùng một cột: tem của cùng một pallet in ra 2 số khác nhau tùy tab, và sổ đóng gói ghi
   // sai 48 lần → cờ "lệch SL sổ ↔ kho" báo oan.
   useEffect(() => {
     if (!mat) return
@@ -748,7 +748,7 @@ export default function PalletLabels() {
   const histRows = histData?.rows ?? []
   const histTotalBatches = histData?.total ?? 0
   const histTotalPages   = Math.max(1, Math.ceil(histTotalBatches / histPageSize))
-  // Ô chọn bộ lọc lấy trên TOÀN BỘ khoảng ngày/từ khoá (không phải trang đang xem)
+  // Ô chọn bộ lọc lấy trên TOÀN BỘ khoảng ngày/từ khóa (không phải trang đang xem)
   const { data: histFacets } = usePalletPrintFacets(
     { date_from: histFrom || undefined, date_to: histTo || undefined, search: histSearchOk ? histSearchDeb : undefined },
     tab === 'history' && histReady,

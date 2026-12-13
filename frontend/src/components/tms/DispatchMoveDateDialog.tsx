@@ -99,7 +99,7 @@ export function DispatchMoveDateDialog({ plan, target, onClose, onMoveOds, onOut
           </div>
         )}
         <DialogFooter>
-          <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={onClose}>Huỷ</Button>
+          <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={onClose}>Hủy</Button>
           <Button size="sm" className="h-8" disabled={busy || !date || date === plan.plan_date} onClick={() => void go()}>{busy ? 'Đang đổi…' : 'Đổi ngày'}</Button>
         </DialogFooter>
       </DialogContent>

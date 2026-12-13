@@ -93,7 +93,7 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
     const pinned = n.pinned ?? []
     const opts = live.filter(t => (!n.type || (t.tank_type ?? null) === n.type) && (!pinned.length || pinned.includes(t.id)))
       .map(t => {
-        // 1/12 (d): bồn đang ĐẶT làm bồn chặng đầu cho mẻ chưa nạp mang mã khác ⇒ khoá sẵn (server chặn cùng luật: mes_batch_set_stage_tanks)
+        // 1/12 (d): bồn đang ĐẶT làm bồn chặng đầu cho mẻ chưa nạp mang mã khác ⇒ khóa sẵn (server chặn cùng luật: mes_batch_set_stage_tanks)
         const taken = isStart ? undefined : t.incoming.find(x => x.batch_id !== owner?.id && !!x.material_code && x.material_code !== owner?.material?.material_code)
         return taken ? { value: t.id, label: t.code, sub: `đã đặt cho mã ${taken.material_code}`, disabled: true }
           : { value: t.id, label: t.code, sub: `còn chỗ ${nf(Number(t.capacity) - Number(t.content))} ${t.unit}${t.lots.length ? ' · đang chứa' : ' · trống'}` }
@@ -139,7 +139,7 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
     <FormSheet open={open} onClose={onClose} size={twoCols ? 'md' : 'sm'} title={`Bồn của mẻ ${batch.batch_code}`}
       description="Gắn bồn ngay trên quy trình, đọc từ trên xuống. Chọn đủ bồn trước khi in tem; lúc chuyển bồn chỉ chuyển được tới bồn đã chọn ở đây. Bồn đầu tiên của chặng đầu nuôi mã lô: đổi bồn đó thì mã lô đổi, tem đã in phải in lại. Một chặng chọn được nhiều bồn; bồn chặng sau không giữ chỗ. Mẻ đã đổ vào bồn thì chỉ xem."
       footer={<>
-        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>{canWrite ? 'Huỷ' : 'Đóng'}</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={onClose}>{canWrite ? 'Hủy' : 'Đóng'}</Button>
         {canWrite && <Button size="sm" className="h-8" disabled={!anyDirty || blockEmpty || busy} onClick={() => void doSave()} data-testid="stage-save">{busy ? 'Đang lưu…' : 'Lưu'}</Button>}
       </>}>
       <div className="space-y-2" data-testid="stage-sheet">

@@ -7,7 +7,7 @@ export interface SingleSelectOption {
   value: string
   label: string            // hiển thị ở trigger khi được chọn + để search
   sub?: string             // mã phụ (hiện bên phải, mờ)
-  node?: ReactNode         // render tuỳ biến cho dòng option (vd ★ + màu); fallback = label + sub
+  node?: ReactNode         // render tùy biến cho dòng option (vd ★ + màu); fallback = label + sub
   disabled?: boolean
 }
 

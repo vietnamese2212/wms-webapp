@@ -12,7 +12,7 @@ import { InfoTip } from '@/components/shared/InfoTip'
  */
 /**
  * KHU VỰC của một nhóm cấu hình (user chốt 16/09: "đưa các hạng mục setting giống nhau về 1 khu vực —
- * rule phải là theo khu vực kể cả khi xoá, thêm mới"). Nhóm nào thuộc khu vực nào khai bằng `area`,
+ * rule phải là theo khu vực kể cả khi xóa, thêm mới"). Nhóm nào thuộc khu vực nào khai bằng `area`,
  * nhãn tiền tố ("XUẤT — ") in TỪ ĐÂY chứ không gõ tay trong `title` — một chỗ đổi chữ, và cổng tĩnh
  * `settings_area_interleaved` đọc đúng thuộc tính này để bắt nhóm XUẤT lạc xuống giữa/sau nhóm NHẬP
  * (đo 16/09: "Quy định date theo khách hàng" của XUẤT nằm cuối form Kho, sau hai nhóm NHẬP).
@@ -26,7 +26,7 @@ export function SettingsGroup({ title, tip, children, className, area }: {
   tip?: React.ReactNode
   children: React.ReactNode
   className?: string
-  /** Khu vực nghiệp vụ — in tiền tố "XUẤT — " / "NHẬP — " và là khoá để cổng tĩnh giữ các nhóm cùng khu đứng liền nhau */
+  /** Khu vực nghiệp vụ — in tiền tố "XUẤT — " / "NHẬP — " và là khóa để cổng tĩnh giữ các nhóm cùng khu đứng liền nhau */
   area?: SettingsArea
 }) {
   return (

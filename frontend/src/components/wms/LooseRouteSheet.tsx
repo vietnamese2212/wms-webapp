@@ -6,7 +6,7 @@
 //   • Dòng đã lấy đủ → GẠCH NGANG, tụt xuống cuối, vẫn ở lại bảng (luật Việc cần làm "phòng bị quên").
 //   • Nút "Quét QR" (header) + "Quét" từng dòng = CÙNG `GdoScanSheet` mode `loose` của trang Nhặt lẻ; hàng
 //     không tem → "Lưu SL" đi đường của trang mã hàng. Bóp cò súng ngay trên bảng cũng mở màn quét (chế độ súng).
-//   • Bám realtime: `useLooseRoute` nằm dưới khoá `['gdo', …]` — quét ở đâu (màn này, trang chuyến, Xuất kho)
+//   • Bám realtime: `useLooseRoute` nằm dưới khóa `['gdo', …]` — quét ở đâu (màn này, trang chuyến, Xuất kho)
 //     bảng cũng đổi; xe nâng hạ pallet khác về ô nhặt lẻ ⇒ gợi ý ô đổi ⇒ bảng đổi.
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'

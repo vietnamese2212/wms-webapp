@@ -106,7 +106,7 @@ function AttentionStrip({ data, dwellAvg, dwellTh, tv }: {
     alerts.push({ key: 'fl-issue', tone: 'bad', label: `${nf.format(r.forklift.issues)} hạng mục xe nâng lỗi`, to: '/wms/forklift' })
   }
   if (r && r.forklift.unchecked > 0) {
-    alerts.push({ key: 'fl-uncheck', tone: 'warn', label: `${nf.format(r.forklift.unchecked)}/${nf.format(r.forklift.total)} xe nâng chưa check list`, to: '/wms/forklift' })
+    alerts.push({ key: 'fl-uncheck', tone: 'warn', label: `${nf.format(r.forklift.unchecked)}/${nf.format(r.forklift.total)} xe nâng chưa checklist`, to: '/wms/forklift' })
   }
   if (data.weigh.pending2 > 0) {
     alerts.push({ key: 'weigh2', tone: 'warn', label: `${nf.format(data.weigh.pending2)} xe chờ cân lần 2`, to: '/wms/weigh-tickets' })
@@ -226,7 +226,7 @@ function ResourceRail({ r }: { r: ControlTowerResources }) {
           <span className="text-right tabular-nums font-semibold text-[var(--k-ok)]">{nf.format(r.forklift.active)}</span>
           <span className="text-[var(--k-muted)]">Xe nghỉ</span>
           <span className="text-right tabular-nums font-semibold text-[var(--k-ink)]">{nf.format(r.forklift.idle)}</span>
-          <span className="text-[var(--k-muted)]">Chưa check list</span>
+          <span className="text-[var(--k-muted)]">Chưa checklist</span>
           <span className={`text-right tabular-nums font-semibold ${r.forklift.unchecked > 0 ? 'text-[var(--k-warn)]' : 'text-[var(--k-ink)]'}`}>{nf.format(r.forklift.unchecked)}</span>
           <span className="text-[var(--k-muted)]">Hạng mục lỗi</span>
           <span className={`text-right tabular-nums font-semibold ${r.forklift.issues > 0 ? 'text-[var(--k-bad)]' : 'text-[var(--k-ink)]'}`}>{nf.format(r.forklift.issues)}</span>
@@ -577,7 +577,7 @@ function ConsoleBody({ data, now, tv = false }: { data: ControlTowerData; now: D
 
       {/* 2. Dải 4 KPI chu trình (không lặp Tiến độ xuất / Xe nâng) */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <StatCard label="Dwell xe trong cổng" value={fmtHM(dwellAvg)}
+        <StatCard label="Thời gian xe trong cổng" value={fmtHM(dwellAvg)}
           icon={<Clock className="h-4 w-4" />}
           sub={`giờ:phút · ${nf.format(data.gate.inside)} xe đang trong cổng`}
           tone={dwellAvg == null ? undefined : dwellAvg > dwellTh.crit ? 'bad' : dwellAvg > dwellTh.warn ? 'warn' : 'ok'} />
@@ -804,7 +804,7 @@ export default function ControlTower() {
               </button>
             )}
             <span className="ml-auto text-4xl font-mono font-bold tabular-nums text-sky-300 leading-none">{clock}</span>
-            <button type="button" onClick={exitTv} className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-white/10" title="Thoát chế độ TV">
+            <button type="button" onClick={exitTv} className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-white/10" title="Thóat chế độ TV">
               <X className="h-6 w-6" />
             </button>
           </div>

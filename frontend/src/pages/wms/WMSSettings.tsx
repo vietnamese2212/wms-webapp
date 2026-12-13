@@ -527,7 +527,7 @@ function SystemTab({ canManage, superadmin }: { canManage: boolean; superadmin: 
             </SettingField>
             <SettingField label="Nguồn DO SAP"
               tip={<>Báo cáo SAP nào nuôi sổ DO (Dữ liệu bên ngoài → DO SAP). <b>ZSD02</b> mang đủ tuyến, phường, ĐVVT, biển số, khối lượng, pallet và cả dòng SO chưa có OD (tab "Chưa có OD"); <b>VL06O</b> chỉ có dòng OD.<br />
-                Hai nguồn ghi CÙNG sổ theo khoá (DO, Item). Giai đoạn chuyển: để <b>VL06O + ZSD02</b>, nạp cả hai cùng ngày để đối chiếu; đủ 5 ngày không lệch thì chuyển <b>Chỉ ZSD02</b> — cửa VL06O trả 409 để không ai nạp nhầm.</>}>
+                Hai nguồn ghi CÙNG sổ theo khóa (DO, Item). Giai đoạn chuyển: để <b>VL06O + ZSD02</b>, nạp cả hai cùng ngày để đối chiếu; đủ 5 ngày không lệch thì chuyển <b>Chỉ ZSD02</b> — cửa VL06O trả 409 để không ai nạp nhầm.</>}>
               <SingleSelect options={SAP_SRC_OPTS} value={draftSapSrc}
                 onChange={setDraftSapSrc} searchable={false} triggerClassName="w-full" />
             </SettingField>
@@ -567,7 +567,7 @@ function SystemTab({ canManage, superadmin }: { canManage: boolean; superadmin: 
 
           <SettingGroup readOnly={!canManage} title="Thời gian lưu dữ liệu" meta={retRow}>
             <div>
-              <SettingLabel text="Xoá hẳn sau" tip="Ảnh = ảnh check xe nâng + ảnh chữ in phun Sổ đóng gói (số liệu và người check GIỮ NGUYÊN, chỉ gỡ ảnh) · Thông báo = feed Cá nhân ở nút chuông · Log lỗi = bảng error_logs phục vụ digest hằng ngày." />
+              <SettingLabel text="Xóa hẳn sau" tip="Ảnh = ảnh check xe nâng + ảnh chữ in phun Sổ đóng gói (số liệu và người check GIỮ NGUYÊN, chỉ gỡ ảnh) · Thông báo = feed Cá nhân ở nút chuông · Log lỗi = bảng error_logs phục vụ digest hằng ngày." />
               <div className="grid grid-cols-3 gap-1.5">
                 <SettingNum label="Ảnh" unit="ngày" value={draftRet.photos} onChange={v => setDraftRet(d => ({ ...d, photos: v }))} />
                 <SettingNum label="Thông báo" unit="ngày" value={draftRet.feed} onChange={v => setDraftRet(d => ({ ...d, feed: v }))} />
@@ -575,7 +575,7 @@ function SystemTab({ canManage, superadmin }: { canManage: boolean; superadmin: 
               </div>
             </div>
             <div>
-              <SettingLabel text="Lưu trữ ra tệp sau (0 = giữ mãi)" tip="Quá hạn thì tháng cũ được ghi thành tệp CSV nén trong Storage (nhỏ hơn ~10 lần, tải lại được ở danh sách bên dưới) rồi xoá khỏi DB. Sổ vết = lịch sử điều vận (180–3650) · Nhật ký = nhật ký quản trị + cảnh báo đã đóng (180–3650) · Dòng đơn SAP = dòng ZSD02 / VL06O (365–3650) · Bản chép SAP = bản chép nguyên dòng SAP (76 % dung lượng của dòng; 7–365): quá hạn chỉ giữ các cột đã tách, panel chi tiết dòng không còn ~26 cột phụ (doanh số, hoá đơn, còn lại…). Pallet · nhập · quét · đơn xuất KHÔNG lưu trữ: Truy xuất lô cần tra trong suốt hạn dùng của hàng." />
+              <SettingLabel text="Lưu trữ ra tệp sau (0 = giữ mãi)" tip="Quá hạn thì tháng cũ được ghi thành tệp CSV nén trong Storage (nhỏ hơn ~10 lần, tải lại được ở danh sách bên dưới) rồi xóa khỏi DB. Sổ vết = lịch sử điều vận (180–3650) · Nhật ký = nhật ký quản trị + cảnh báo đã đóng (180–3650) · Dòng đơn SAP = dòng ZSD02 / VL06O (365–3650) · Bản chép SAP = bản chép nguyên dòng SAP (76 % dung lượng của dòng; 7–365): quá hạn chỉ giữ các cột đã tách, panel chi tiết dòng không còn ~26 cột phụ (doanh số, hóa đơn, còn lại…). Pallet · nhập · quét · đơn xuất KHÔNG lưu trữ: Truy xuất lô cần tra trong suốt hạn dùng của hàng." />
               {/* 2 cột: ô nhận tới 4 chữ số (3650) — 4 cột trong thẻ 1/3 màn 1280 cắt "365" còn "36" */}
               <div className="grid grid-cols-2 gap-1.5">
                 <SettingNum label="Sổ vết" unit="ngày" value={draftRet.ledger} onChange={v => setDraftRet(d => ({ ...d, ledger: v }))} />
@@ -804,10 +804,10 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
   const [requireGate,   setRequireGate]   = useState(wh?.require_gate_on_start === true)
   // Kho có xe nâng HẠ riêng? (12/09) — mặc định CÓ = hành vi cũ; kho một xe vừa hạ vừa chuyển tắt đi
   const [sepLower,      setSepLower]      = useState(wh?.separate_lowering_forklift !== false)
-  // NHẶT DỌC ĐƯỜNG (13/09) — bán kính theo Ô LƯỚI, 0 = tắt. Giữ dạng CHUỖI để xoá trắng ô được.
+  // NHẶT DỌC ĐƯỜNG (13/09) — bán kính theo Ô LƯỚI, 0 = tắt. Giữ dạng CHUỖI để xóa trắng ô được.
   const [pickRadius,    setPickRadius]    = useState(String(wh?.cross_trip_pick_radius ?? 0))
   // ĐIỀU VẬN (24/09) — tham số CẤP KHO cho engine ghép chuyến (chỉ theo kho: một chuyến chở lẫn loại, không có bản theo Loại kho).
-  // Ô số giữ dạng CHUỖI để xoá trắng được; ngưỡng Non tải rỗng = theo dòng xe.
+  // Ô số giữ dạng CHUỖI để xóa trắng được; ngưỡng Non tải rỗng = theo dòng xe.
   const [dispMix,       setDispMix]       = useState(wh?.dispatch_allow_mix_channels === true)
   const [dispMixCat,    setDispMixCat]    = useState(wh?.dispatch_allow_mix_categories === true)   // 26/09: ghép nhiều Loại kho trên một chuyến
   const [dispUnderload, setDispUnderload] = useState(wh?.dispatch_underload_pct == null ? '' : String(wh.dispatch_underload_pct))
@@ -978,10 +978,10 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
                 saving={setLoc.isPending}
                 onSave={p => setLoc.mutateAsync(p ? { id: liveWh.id, ...p } : { id: liveWh.id, lat: null, lng: null }).catch(e => { setErr(apiMsg(e)); throw e })} />
               <div className="flex flex-wrap items-center gap-2">
-                {/* máy định vị theo địa chỉ kho (02/10) — không đè ghim do người; muốn máy làm lại thì Xoá ghim trước */}
+                {/* máy định vị theo địa chỉ kho (02/10) — không đè ghim do người; muốn máy làm lại thì Xóa ghim trước */}
                 {(liveWh.geo_lat == null || liveWh.geo_source === 'GOONG' || liveWh.geo_source === 'OSM') && (
                   <Button type="button" size="sm" variant="outline" className="h-8 text-xs" disabled={geocodeWh.isPending || !liveWh.address}
-                    title={!liveWh.address ? 'Kho chưa có địa chỉ' : 'Máy định vị theo địa chỉ kho (Goong tới số nhà; không khoá thì OpenStreetMap tới phường/xã)'}
+                    title={!liveWh.address ? 'Kho chưa có địa chỉ' : 'Máy định vị theo địa chỉ kho (Goong tới số nhà; không khóa thì OpenStreetMap tới phường/xã)'}
                     onClick={() => { setErr(''); geocodeWh.mutate(liveWh.id, { onError: e => setErr(apiMsg(e)) }) }}>
                     <MapPin className="h-3.5 w-3.5 mr-1" />{geocodeWh.isPending ? 'Đang định vị…' : 'Định vị theo địa chỉ'}
                   </Button>
@@ -1068,7 +1068,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
             </div>
           </SettingsGroup>
           {/* KHU VỰC XUẤT — MỌI nhóm XUẤT đứng liền nhau, rồi mới tới khu NHẬP (user chốt 16/09: "đưa các hạng
-              mục setting giống nhau về 1 khu vực — rule theo khu vực kể cả khi xoá, thêm mới"; cổng tĩnh
+              mục setting giống nhau về 1 khu vực — rule theo khu vực kể cả khi xóa, thêm mới"; cổng tĩnh
               `settings_area_interleaved` gác). Nhóm DÙNG CHUNG hai tầng lấy từ StrategyFields (khu XUẤT), nhóm
               riêng tầng kho khai ngay đây. Thêm nhóm XUẤT mới → đặt TRONG lưới này, đừng nối vào cuối form. */}
           <div className="grid gap-3 xl:grid-cols-2 items-start [&>*]:min-w-0">
@@ -1135,7 +1135,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
           <OutboundStrategyFields mode="warehouse" idPrefix="wh" value={strat} inherited={strat} onPatch={patchStrat}
             guidedExtra={<>
               {/* XE HẠ RIÊNG — kho một xe vừa hạ vừa chuyển mà để mặc định thì người đó phải đổi tab hai lần +
-                  bấm hai lần cho MỘT pallet, và dòng bị khoá "chờ xe hạ" bởi chính mình (rà theo vai 12/09). */}
+                  bấm hai lần cho MỘT pallet, và dòng bị khóa "chờ xe hạ" bởi chính mình (rà theo vai 12/09). */}
               <SettingRow label={<>Kho có xe nâng <b>hạ</b> riêng</>}
                 desc={<>Bật (mặc định): xe chuyển chờ xe hạ, hai bảng riêng. Tắt: một xe vừa hạ vừa chuyển — bảng
                   “Cần đưa ra” gộp hai chặng thành một nút <b>Hạ &amp; đưa ra</b>, tab “Cần hạ” ẩn.</>}
@@ -1276,7 +1276,7 @@ function ZoneDialog({ zone, warehouseId, warehouses, warehouseTypes, open, onClo
 
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa khu vực' : 'Thêm khu vực kho'} size="sm" footer={<>
-          <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+          <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
           <Button size="sm" onClick={handleSubmit} disabled={isPending || !name.trim() || (!isEdit && !selectedWhId)}>
             {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
           </Button>
@@ -1499,7 +1499,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
         ? <>Bên trái áp cho <b>mọi kho</b> · bên phải chỉ áp cho <b>{whName}</b></>
         : <>Tạo xong <b>mọi kho đều có</b> loại này — setting bên phải khai riêng cho {whName}</>}
       size="xl" footer={<>
-          <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+          <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
           <Button size="sm" onClick={handleSubmit} disabled={isPending || !value.trim()}>
             {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
           </Button>
@@ -1640,7 +1640,7 @@ function MetaDialog({ kind, row, open, onClose }: {
 
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? `Sửa ${noun}` : `Thêm ${noun}`} size="sm" footer={<>
-          <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+          <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
           <Button size="sm" onClick={handleSubmit} disabled={isPending || !code.trim() || !name.trim()}>
             {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
           </Button>
@@ -1844,7 +1844,7 @@ function UnitDialog({ unit, open, onClose }: { unit: UnitRow | null; open: boole
 
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa đơn vị tính' : 'Thêm đơn vị tính'} size="sm" footer={<>
-          <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+          <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
           <Button size="sm" onClick={handleSubmit} disabled={isPending || !value.trim() || blocked} data-testid="unit-save">
             {isPending ? 'Đang lưu…' : moving > 0 ? `Lưu và chuyển ${moving} mã` : isEdit ? 'Lưu' : 'Tạo'}
           </Button>
@@ -1998,7 +1998,7 @@ function StorageConditionDialog({ row, open, onClose }: { row: StorageConditionR
 
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa điều kiện bảo quản' : 'Thêm điều kiện bảo quản'} size="sm" footer={<>
-      <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+      <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
       <Button size="sm" onClick={handleSubmit} disabled={isPending || !value.trim()}>{isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}</Button>
     </>}>
       <div className="space-y-3">
@@ -2046,7 +2046,7 @@ function StorageConditionTab({ canManage }: { canManage: boolean }) {
   }
   async function handleDelete(r: StorageConditionRow) {
     if (await confirmDialog({ title: `Xóa điều kiện bảo quản "${conditionLabel(r)}"?`, danger: true }) === null) return
-    del(r.id, { onError: e => toast({ variant: 'destructive', title: 'Không xoá được', description: apiMsg(e) }) })
+    del(r.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được', description: apiMsg(e) }) })
   }
 
   return (
@@ -2117,7 +2117,7 @@ function StorageConditionTab({ canManage }: { canManage: boolean }) {
 }
 
 // ─── LÝ DO TRẢ HÀNG (return_reason) — user chốt 26/10: danh sách chọn + ghi chú, để thống kê theo lý do ──
-// Mã = khoá lưu trên phiếu (không đổi sau khi tạo); Tên = chữ người dùng đọc; "Bắt chọn đợt thu hồi" = phiếu trả lý do này phải
+// Mã = khóa lưu trên phiếu (không đổi sau khi tạo); Tên = chữ người dùng đọc; "Bắt chọn đợt thu hồi" = phiếu trả lý do này phải
 // chọn MÃ ĐỢT (đợt duyệt ngoài app, người có quyền tạo mã ở trang Hàng trả về).
 function ReturnReasonDialog({ row, open, onClose }: { row: ReturnReasonRow | null; open: boolean; onClose: () => void }) {
   const isEdit = !!row
@@ -2136,7 +2136,7 @@ function ReturnReasonDialog({ row, open, onClose }: { row: ReturnReasonRow | nul
   }
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa lý do trả hàng' : 'Thêm lý do trả hàng'} size="sm" footer={<>
-      <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+      <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
       <Button size="sm" onClick={handleSubmit} disabled={save.isPending || !value.trim() || !label.trim()}>{save.isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}</Button>
     </>}>
       <div className="space-y-3">
@@ -2167,8 +2167,8 @@ function ReturnReasonTab({ canManage }: { canManage: boolean }) {
   const [editing, setEditing] = useState<ReturnReasonRow | null>(null)
   const [showDlg, setShowDlg] = useState(false)
   async function handleDelete(r: ReturnReasonRow) {
-    if (await ask({ title: `Xoá lý do "${r.meta?.label ?? r.value}"? Phiếu cũ vẫn giữ mã ${r.value}.`, danger: true, confirmLabel: 'Xoá' }) === null) return
-    del.mutate(r.id, { onError: e => toast({ variant: 'destructive', title: 'Không xoá được', description: apiMsg(e) }) })
+    if (await ask({ title: `Xóa lý do "${r.meta?.label ?? r.value}"? Phiếu cũ vẫn giữ mã ${r.value}.`, danger: true, confirmLabel: 'Xóa' }) === null) return
+    del.mutate(r.id, { onError: e => toast({ variant: 'destructive', title: 'Không xóa được', description: apiMsg(e) }) })
   }
   return (
     <>
@@ -2198,7 +2198,7 @@ function ReturnReasonTab({ canManage }: { canManage: boolean }) {
                     <TableCell className="px-2 py-1 whitespace-nowrap">
                       <div className="flex items-center justify-end gap-0.5">
                         <button className="text-slate-400 hover:text-blue-500 p-1 transition-colors" title="Sửa" onClick={() => { setEditing(r); setShowDlg(true) }}><Pencil className="h-3.5 w-3.5" /></button>
-                        <button className="text-slate-400 hover:text-red-500 p-1 transition-colors" title="Xoá" disabled={del.isPending} onClick={() => void handleDelete(r)}><Trash2 className="h-3.5 w-3.5" /></button>
+                        <button className="text-slate-400 hover:text-red-500 p-1 transition-colors" title="Xóa" disabled={del.isPending} onClick={() => void handleDelete(r)}><Trash2 className="h-3.5 w-3.5" /></button>
                       </div>
                     </TableCell>
                   )}
@@ -2229,7 +2229,7 @@ export default function WMSSettings() {
   const canManageQA        = admin || can(perms, 'wms_settings', 'manage_qa')
   const canManageMachine   = admin || can(perms, 'wms_settings', 'manage_machine')
   const canManageSystem    = admin || can(perms, 'wms_settings', 'manage_system')
-  // key = khoá cấu hình điện thoại ('/wms/settings#<key>' — config/mobileSurface.ts)
+  // key = khóa cấu hình điện thoại ('/wms/settings#<key>' — config/mobileSurface.ts)
   const permTabs = useMemo(() => ([
     canManageWarehouse && { key: 'warehouses', label: 'Kho',          icon: Warehouse },
     canManageType      && { key: 'types',      label: 'Loại kho',     icon: Tag },
@@ -2317,7 +2317,7 @@ export default function WMSSettings() {
     })
   }
 
-  // Xoá loại kho = xoá khỏi DANH MỤC ⇒ mọi kho mất loại này (BE chặn 409 nếu còn dữ liệu dùng,
+  // Xóa loại kho = xóa khỏi DANH MỤC ⇒ mọi kho mất loại này (BE chặn 409 nếu còn dữ liệu dùng,
   // và tự dọn setting riêng của mọi kho).
   async function removeType(t: { id: string; value: string }) {
     if (await confirmDialog({
@@ -2327,7 +2327,7 @@ export default function WMSSettings() {
     }) === null) return
     deleteType(t.id, {
       onSuccess: () => setDetailType(prev => prev?.id === t.id ? null : prev),
-      onError: e => toast({ variant: 'destructive', title: 'Không xoá được loại kho', description: apiMsg(e) }),
+      onError: e => toast({ variant: 'destructive', title: 'Không xóa được loại kho', description: apiMsg(e) }),
     })
   }
 
@@ -2744,10 +2744,10 @@ export default function WMSSettings() {
                                     onClick={e => { e.stopPropagation(); setEditingType({ id: t.id, value: t.value, meta: t.meta }); setShowTypeDlg(true) }}>
                                     <Pencil className="h-3.5 w-3.5" />
                                   </button>
-                                  {/* Gỡ khỏi KHO NÀY (dữ liệu cũ giữ nguyên) — không phải xoá loại khỏi hệ thống */}
+                                  {/* Gỡ khỏi KHO NÀY (dữ liệu cũ giữ nguyên) — không phải xóa loại khỏi hệ thống */}
                                   <button className="text-slate-400 hover:text-red-500 p-1 transition-colors"
                                     disabled={deletingType}
-                                    title={`Xoá loại kho ${t.value} (áp cho mọi kho)`}
+                                    title={`Xóa loại kho ${t.value} (áp cho mọi kho)`}
                                     onClick={e => { e.stopPropagation(); removeType(t) }}>
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
@@ -3103,7 +3103,7 @@ function MachineDialog({ machine, warehouseId, warehouses, open, onClose }: {
 
   return (
     <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa máy' : 'Thêm máy'} size="sm" footer={<>
-        <Button variant="outline" size="sm" onClick={onClose}>Huỷ</Button>
+        <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
         <Button size="sm" onClick={handleSubmit} disabled={isPending || !code.trim() || (!isEdit && !selectedWhId)}>
           {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
         </Button>

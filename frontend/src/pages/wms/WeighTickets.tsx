@@ -27,7 +27,7 @@ import { TripFlow } from '@/components/tms/TripFlow'
  * PM cân in ra "89G-00451" còn Đăng ký cổng / Xuất kho / danh mục Xe đều là "89G00451";
  * để hai kiểu cạnh nhau thì mắt đọc ra hai xe khác nhau, đối chiếu bằng mắt rất dễ sai.
  * `license_plate_norm` do BE tính sẵn khi nhận từ trạm cân (đã dùng để khớp chuyến + tìm kiếm);
- * fallback tự chuẩn hoá phòng dòng cũ chưa có cột norm. Giá trị NGUYÊN VĂN vẫn giữ ở
+ * fallback tự chuẩn hóa phòng dòng cũ chưa có cột norm. Giá trị NGUYÊN VĂN vẫn giữ ở
  * `license_plate` để đối chiếu với phiếu cân giấy — chỉ đổi chỗ NHÌN, không đụng dữ liệu gốc.
  */
 const plateOf = (t: { license_plate?: string | null; license_plate_norm?: string | null }): string =>
@@ -254,7 +254,7 @@ function MatchDialog({ ticket, onClose }: { ticket: WeighTicket; onClose: () => 
   const { mutate: doMatch, isPending } = useMatchWeighTicket()
   const day = ticket.weigh_date ?? undefined
   const { data: gdos = [], isLoading } = useGDOs(day ? { date_from: day, date_to: day } : undefined)
-  // Chuẩn hoá biển số dùng CHUNG hàm của app (trước đây chép lại luật ngay tại đây — 2 bản
+  // Chuẩn hóa biển số dùng CHUNG hàm của app (trước đây chép lại luật ngay tại đây — 2 bản
   // rời nhau thì sửa 1 chỗ là lệch chỗ kia; nay chỉ còn utils/formatters là nguồn duy nhất).
   const plateNorm = normalizeLicensePlate(ticket.license_plate ?? '')
   const sorted = useMemo(() => {

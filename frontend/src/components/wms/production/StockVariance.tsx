@@ -1,10 +1,10 @@
 // TAB "CHÊNH LỆCH TỒN" của Báo cáo NVL (25/11 — user: "phần mềm này chạy riêng biệt, nhưng khi kiểm kê thực tế thì sẽ đối chiếu với SAP ⇒ khi đó
 // cần show ra được phần chênh lệch là gì"; chốt: tab riêng, chỉ kho chế biến). SAP nhận Cấp / Huỷ cấp qua tab Dữ liệu thô; phần app có mà SAP
-// không có là các tác động ĐỔI TỒN SỔ ngoài cấp: xoá hàng chặn (NVL hoàn về khi huỷ cấp nhưng không tái dùng được) + điều chỉnh tay / kiểm kê /
+// không có là các tác động ĐỔI TỒN SỔ ngoài cấp: xóa hàng chặn (NVL hoàn về khi hủy cấp nhưng không tái dùng được) + điều chỉnh tay / kiểm kê /
 // nạp Excel. Ba khung xem:
-//   • Theo mã — mỗi mã: tồn sổ hiện tại · đang chặn (chưa điều chỉnh) · trong kỳ: chặn / bỏ chặn / xoá hàng chặn / điều chỉnh khác · chênh lệch so SAP
-//   • Đang chặn — từng lô chặn còn mở; người có quyền Điều chỉnh tồn xoá khỏi tồn hoặc bỏ chặn ĐÚNG lô đó
-//   • Từng tác động — mỗi dòng một lần chặn / bỏ chặn / xoá / điều chỉnh (lúc · tem · lượng · lý do · người · ca / mẻ)
+//   • Theo mã — mỗi mã: tồn sổ hiện tại · đang chặn (chưa điều chỉnh) · trong kỳ: chặn / bỏ chặn / xóa hàng chặn / điều chỉnh khác · chênh lệch so SAP
+//   • Đang chặn — từng lô chặn còn mở; người có quyền Điều chỉnh tồn xóa khỏi tồn hoặc bỏ chặn ĐÚNG lô đó
+//   • Từng tác động — mỗi dòng một lần chặn / bỏ chặn / xóa / điều chỉnh (lúc · tem · lượng · lý do · người · ca / mẻ)
 // Xuất Excel (quyền export): ba khung + sheet Thông tin. Số tự cập nhật qua sổ hàng chặn + sổ điều chỉnh (realtime). Hàm DB mes_stock_variance.
 import { useState, type ReactNode } from 'react'
 import type { AxiosError } from 'axios'
@@ -38,7 +38,7 @@ const NUM = `${TD} text-right font-semibold tabular-nums`
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const vnToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const dash = <span className="text-slate-300 font-normal">—</span>
-const KIND_VI: Record<VarianceKind, string> = { BLOCK: 'Chặn (huỷ cấp)', RELEASE: 'Bỏ chặn', WRITE_OFF: 'Xoá hàng chặn', ADJUST: 'Điều chỉnh tồn' }
+const KIND_VI: Record<VarianceKind, string> = { BLOCK: 'Chặn (hủy cấp)', RELEASE: 'Bỏ chặn', WRITE_OFF: 'Xóa hàng chặn', ADJUST: 'Điều chỉnh tồn' }
 const KIND_TONE: Record<VarianceKind, 'amber' | 'slate' | 'red' | 'sky'> = { BLOCK: 'amber', RELEASE: 'slate', WRITE_OFF: 'red', ADJUST: 'sky' }
 const SRC_VI: Record<BlockRow['source'], string> = { REVERSE: 'Huỷ cấp', BATCH_CANCEL: 'Huỷ mẻ' }
 const EV_SIZE = 200
@@ -46,7 +46,7 @@ const EV_SIZE = 200
 const MAT_COLS: RtColDef[] = [
   { id: 'mat', label: 'Nguyên liệu', w: 180 }, { id: 'unit', label: 'ĐVT', w: 56 },
   // số cần đọc trước (chênh lệch so SAP) đứng ngay sau tên — điện thoại không phải cuộn ngang mới thấy
-  { id: 'var', label: 'Chênh lệch so SAP', w: 125, align: 'right' }, { id: 'wo', label: 'Xoá hàng chặn', w: 105, align: 'right' },
+  { id: 'var', label: 'Chênh lệch so SAP', w: 125, align: 'right' }, { id: 'wo', label: 'Xóa hàng chặn', w: 105, align: 'right' },
   { id: 'adj', label: 'Điều chỉnh khác', w: 110, align: 'right' }, { id: 'open', label: 'Đang chặn', w: 100, align: 'right' },
   { id: 'blk', label: 'Chặn trong kỳ', w: 100, align: 'right' }, { id: 'rel', label: 'Bỏ chặn', w: 90, align: 'right' },
   { id: 'book', label: 'Tồn sổ hiện tại', w: 110, align: 'right' },
@@ -114,14 +114,14 @@ export function StockVariance({ tabBar }: { tabBar: ReactNode }) {
         if (aoa.length > 1) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: aoa[0].length - 1 } }) }
         XLSX.utils.book_append_sheet(wb, ws, name)
       }
-      add([['Mã NVL', 'Tên', 'ĐVT', 'Tồn sổ hiện tại', 'Đang chặn (chưa điều chỉnh)', 'Chặn trong kỳ', 'Bỏ chặn trong kỳ', 'Xoá hàng chặn trong kỳ', 'Điều chỉnh khác trong kỳ', 'Số lần điều chỉnh khác', 'Chênh lệch so SAP trong kỳ'],
+      add([['Mã NVL', 'Tên', 'ĐVT', 'Tồn sổ hiện tại', 'Đang chặn (chưa điều chỉnh)', 'Chặn trong kỳ', 'Bỏ chặn trong kỳ', 'Xóa hàng chặn trong kỳ', 'Điều chỉnh khác trong kỳ', 'Số lần điều chỉnh khác', 'Chênh lệch so SAP trong kỳ'],
         ...rows.map(r => [r.material_code, r.material_name ?? '', unitCode(r.base_unit), Number(r.book), Number(r.blocked_open), Number(r.blocked), Number(r.released), -Number(r.written_off), Number(r.adjusted), Number(r.adjust_count), Number(r.variance)])],
         [14, 30, 7, 14, 16, 12, 12, 16, 16, 10, 18], 'Chênh lệch theo mã')
       add([['Lúc', 'Tác động', 'Mã NVL', 'Tên', 'ĐVT', 'Tem / pallet', 'NSX', 'Lô NCC', 'Lượng', 'Đổi tồn sổ', 'Lý do / ghi chú', 'Người', 'Ca / mẻ'],
         ...evs.map(e => [formatDateTime(e.at), KIND_VI[e.kind], e.material_code, e.material_name ?? '', unitCode(e.base_unit), e.pallet_code, e.production_date ?? '', e.batch_lot ?? '',
           Number(e.qty), Number(e.effect), e.note ?? '', e.actor ?? '', e.ref ?? ''])],
         [17, 15, 14, 28, 7, 18, 11, 12, 10, 11, 50, 18, 16], 'Từng tác động')
-      add([['Tem / pallet', 'Mã NVL', 'Tên', 'ĐVT', 'NSX', 'Lô NCC', 'Chặn', 'Đã xoá', 'Đã bỏ chặn', 'Còn chặn', 'Lý do', 'Nguồn', 'Mẻ', 'Lúc chặn', 'Người chặn'],
+      add([['Tem / pallet', 'Mã NVL', 'Tên', 'ĐVT', 'NSX', 'Lô NCC', 'Chặn', 'Đã xóa', 'Đã bỏ chặn', 'Còn chặn', 'Lý do', 'Nguồn', 'Mẻ', 'Lúc chặn', 'Người chặn'],
         ...blocks.map(b => [b.pallet_code, b.material_code, b.material_name ?? '', unitCode(b.base_unit), b.production_date ?? '', b.batch_lot ?? '', Number(b.qty), Number(b.written_off),
           Number(b.released), Number(b.open), b.reason, SRC_VI[b.source], b.batch_code ?? '', formatDateTime(b.created_at), b.created_by_name ?? ''])],
         [18, 14, 28, 7, 11, 12, 10, 10, 10, 10, 40, 10, 22, 17, 18], 'Hàng đang chặn')
@@ -129,8 +129,8 @@ export function StockVariance({ tabBar }: { tabBar: ReactNode }) {
         ['Xuất lúc', formatDateTime(new Date().toISOString())], [],
         ['Ghi chú', 'Số lượng theo ĐƠN VỊ GỐC của mã (cột ĐVT).'],
         ['', 'Cấp / Huỷ cấp NVL cho mẻ: SAP nhận qua file Dữ liệu thô — không tính ở đây.'],
-        ['', 'Chặn = NVL hoàn về đúng tem khi huỷ cấp nhưng không tái dùng được: vẫn trong tồn sổ, không cấp / xuất được. Bỏ chặn = trả về dùng được.'],
-        ['', 'Chênh lệch so SAP = điều chỉnh khác (tay / kiểm kê / nạp Excel, có dấu) − xoá hàng chặn, trong kỳ.']],
+        ['', 'Chặn = NVL hoàn về đúng tem khi hủy cấp nhưng không tái dùng được: vẫn trong tồn sổ, không cấp / xuất được. Bỏ chặn = trả về dùng được.'],
+        ['', 'Chênh lệch so SAP = điều chỉnh khác (tay / kiểm kê / nạp Excel, có dấu) − xóa hàng chặn, trong kỳ.']],
         [24, 110], 'Thông tin')
       await saveWorkbook(wb, `chenh_lech_ton_${from}_${to}.xlsx`)
     } catch (e) { setErr(apiMsg(e)) } finally { setBusy('') }
@@ -189,7 +189,7 @@ export function StockVariance({ tabBar }: { tabBar: ReactNode }) {
             <ResizableTable storageKey="production_variance_mat_v3" cols={MAT_COLS}>
               <TableBody data-testid="variance-mat">
                 {sumQ.isLoading && <TableEmptyRow colSpan={MAT_COLS.length}>Đang tải…</TableEmptyRow>}
-                {!sumQ.isLoading && !sumQ.isError && !rows.length && <TableEmptyRow colSpan={MAT_COLS.length}>Không có chặn / điều chỉnh nào trong kỳ — tồn app khớp sổ SAP (phần cấp / huỷ cấp).</TableEmptyRow>}
+                {!sumQ.isLoading && !sumQ.isError && !rows.length && <TableEmptyRow colSpan={MAT_COLS.length}>Không có chặn / điều chỉnh nào trong kỳ — tồn app khớp sổ SAP (phần cấp / hủy cấp).</TableEmptyRow>}
                 {rows.map(r => (
                   <TableRow key={r.material_id} className="cursor-pointer hover:bg-sky-50" onClick={() => openEvents(r.material_id)} title="Xem từng tác động của mã này" data-mat={r.material_code}>
                     <TableCell className={`${TD} sticky left-0 z-10 bg-white truncate`} title={r.material_name ?? ''}><span className="font-mono font-semibold">{r.material_code}</span> {r.material_name ?? ''}</TableCell>
@@ -227,7 +227,7 @@ export function StockVariance({ tabBar }: { tabBar: ReactNode }) {
                     <TableCell className={`${TD} text-right`}>
                       {canAdjust && (
                         <span className="inline-flex gap-1">
-                          <button type="button" className="touch-target rounded border border-red-200 px-2 py-0.5 text-[10px] text-red-700 hover:bg-red-50" onClick={() => setAct({ block: b, kind: 'WRITE_OFF' })} aria-label={`Xoá hàng chặn ${b.pallet_code}`}>Xoá khỏi tồn</button>
+                          <button type="button" className="touch-target rounded border border-red-200 px-2 py-0.5 text-[10px] text-red-700 hover:bg-red-50" onClick={() => setAct({ block: b, kind: 'WRITE_OFF' })} aria-label={`Xóa hàng chặn ${b.pallet_code}`}>Xóa khỏi tồn</button>
                           <button type="button" className="touch-target rounded border border-slate-200 px-2 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50" onClick={() => setAct({ block: b, kind: 'RELEASE' })} aria-label={`Bỏ chặn ${b.pallet_code}`}>Bỏ chặn</button>
                         </span>
                       )}

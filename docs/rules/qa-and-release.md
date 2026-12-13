@@ -23,6 +23,10 @@
   (`00-invariant`, "bộ kiểm không ghi vào cấu hình THẬT dùng chung") đỏ đúng như thiết kế. Cấu hình người dùng duyệt: ghi bằng tài khoản người
   thật, hoặc sửa `updated_by` thành "Theo yêu cầu người dùng <ngày>" ngay sau khi ghi — đừng nới lưới.
 
+## DB tại máy cho test tải / dữ liệu lớn (chuyển từ CLAUDE.md 13/12)
+
+**DB tại máy cho test tải / dữ liệu lớn** (`scripts/localdb/`, chương trình + dữ liệu ở `.localdb/`, git bỏ qua): Postgres 17 + PostgREST (1.000 dòng / phản hồi, 10 khe) + cổng giả Supabase đếm lượt gọi và MB. `start.mjs` → `backend.mjs` (cổng 4100, bật chốt 4,5 MB / 60 giây của Vercel) → `qa.mjs <gói>`; giao diện: `frontend.mjs` (cổng 5180, tắt realtime) + `QA_BASE_URL=http://localhost:5180`. Ở chế độ này (`QA_LOCALDB=1`) bộ QA chặn mọi lời gọi ra máy ngoài (`target-guard.mjs`). Dựng lại: `pull-schema.mjs` → `setup-db.mjs` → `pull-data.mjs` (bảng < 2 MB + tồn mốc của bộ QA) → `seed-big.mjs` (200.000 pallet, chuyến, sổ quét). Đo quy mô: `api-probe.mjs` (22 thao tác đọc nặng), `page-probe.mjs` (từng màn). Gói tải 03 / 05 / 06 chạy tự do ở chế độ này. Không có realtime và Storage: hai phần này nghiệm thu nhẹ trên staging. Test nhiều luồng / dữ liệu lớn chạy ở đây, không chạy trên staging.
+
 ## Chuyển từ CLAUDE.md cũ (16/11/2026)
 
 > Luật còn hiệu lực mà bản CLAUDE.md rút gọn ngày 16/11 không nhắc lại. Chép nguyên văn từ `docs/rules/claude-md-full-2026-11-16.md`.

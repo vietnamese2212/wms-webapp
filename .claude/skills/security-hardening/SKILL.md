@@ -1,6 +1,6 @@
 ---
 name: security-hardening
-description: BẮT BUỘC mở khi thêm/sửa route, bảng, RPC, form đăng nhập/mật khẩu, upload, hoặc khi user hỏi "bảo mật / rủi ro / pentest / IT chủ đầu tư hỏi". Checklist các cửa đã đóng trong đợt kiểm định 02–03/09/2026 và LƯỚI MÁY gác từng cửa (gói QA 40–44, ratchet 09) — để tính năng mới KHÔNG mở lại cửa cũ, và để trả lời IT bằng bằng chứng đo được thay vì lời hứa.
+description: Mở khi thêm/sửa route, bảng, RPC, form đăng nhập/mật khẩu, upload, hoặc khi user hỏi "bảo mật / rủi ro / pentest / IT chủ đầu tư hỏi". Checklist các cửa đã đóng trong đợt kiểm định 02–03/09/2026 và LƯỚI MÁY gác từng cửa (gói QA 40–44, ratchet 09) — để tính năng mới KHÔNG mở lại cửa cũ, và để trả lời IT bằng bằng chứng đo được thay vì lời hứa.
 ---
 
 # Security Hardening — cửa đã đóng, lưới đang gác, việc còn mở

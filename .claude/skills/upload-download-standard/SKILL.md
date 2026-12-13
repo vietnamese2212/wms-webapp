@@ -1,11 +1,11 @@
 # Chuẩn Upload / Download (Excel & bulk data)
 
-> BẮT BUỘC theo khi thêm/sửa BẤT KỲ tính năng upload file (Excel/bulk) hoặc download/export dữ liệu.
+> Theo khi thêm/sửa BẤT KỲ tính năng upload file (Excel/bulk) hoặc download/export dữ liệu.
 > Sinh từ sự cố thật 25/07: file KH nhập 8.6k dòng / 3.7k nhóm timeout 60s Vercel (ghi tuần tự),
 > + yêu cầu user: "nhiều người cùng upload các kế hoạch của các kho họ" + dữ liệu lớn.
 > Mẫu chuẩn ĐẦY ĐỦ NHẤT: `inboundPlanController.bulkCreatePlanLines` (parse→validate→upsert→race-safe→recalc lô).
 
-## 0. KIỂM TRƯỚC KHI GHI — 2 PHA (BẮT BUỘC mọi upload, user chốt 29/07)
+## 0. KIỂM TRƯỚC KHI GHI — 2 PHA (mọi upload, user chốt 29/07)
 > "Upload xong file thì hiện lên các vấn đề của file đó với view 80% màn hình, và cho nút xác nhận
 > trước khi upload dữ liệu lên." KHÔNG được ghi thẳng rồi mới báo kết quả.
 
@@ -13,7 +13,7 @@
 80% màn hình → bấm "Xác nhận nhập N …" → FE gửi **LẠI CÙNG File** để ghi thật.
 - **BE**: `backend/src/utils/uploadPreflight.ts` — `isPreflight(req)` + `buildPreflight({unit,total,toInsert,toUpdate,skipped,errors,warnings,mode,extra})`.
   Chèn **ĐÚNG 1 dòng** `if (isPreflight(req)) return ok(res, buildPreflight(...))` vào **GIỮA pha kiểm và pha ghi** —
-  **TUYỆT ĐỐI KHÔNG viết logic kiểm riêng cho preflight** (báo cáo phải sinh từ chính code lúc ghi, kẻo lệch).
+  **Không viết logic kiểm riêng cho preflight** (báo cáo phải sinh từ chính code lúc ghi, kẻo lệch).
   Đếm `toInsert/toUpdate` lấy từ **chính mảng sắp ghi** (không đoán).
 - **Gửi file 2 lần** là chủ đích: serverless không có chỗ lưu file tạm giữa 2 request.
 - **FE**: `components/shared/UploadPreflightPanel.tsx` (dải ô đếm + chip lọc Lỗi/Cảnh báo + bảng dòng có
@@ -23,7 +23,7 @@
 - **Chỉ hiện DÒNG CÓ VẤN ĐỀ + số đếm phần hợp lệ** (không dump mọi dòng) → file 8.600 dòng vẫn không chạm trần 4,5MB.
 - **Nói RÕ ngữ nghĩa trên dialog**: all-or-nothing → "File còn N lỗi nên sẽ KHÔNG ghi gì" + `will_write=0` (nút tắt);
   per-row → "N dòng lỗi sẽ bị BỎ QUA".
-- ⚠️ **RÀ TỪNG NHÁNH GHI TRƯỚC ĐIỂM RETURN** — 29/07 tìm được 2 chỗ "kiểm trước mà vẫn ghi": nhánh chuyến TẠM DỪNG
+- **RÀ TỪNG NHÁNH GHI TRƯỚC ĐIỂM RETURN** — 29/07 tìm được 2 chỗ "kiểm trước mà vẫn ghi": nhánh chuyến TẠM DỪNG
   gọi `mergePausedGDO` (ghi ngay trong pha build → preflight phải `continue` + chỉ đếm) và `khvc_lines` upsert tầng raw
   (bọc `if (!isPreflight(req))`). Cách rà: `grep -nE "\.insert\(|\.update\(|\.upsert\(|\.delete\(|\.rpc\("` trong
   KHOẢNG từ đầu hàm tới điểm return preflight — phải RỖNG.
@@ -42,14 +42,14 @@
 
 ## B. VALIDATE
 - Số lượng theo BASE UNIT: cột "Thùng" = entry (mã có entry → SỐ NGUYÊN; mã không entry = base, thập phân OK); cột "Hộp"/lẻ = base. Convert 1 lần tại rìa bằng `qtyFromEntryBase`; BE chốt `qtyIntegerError` (422 theo dòng kèm gợi ý quy đổi).
-- Chọn ngữ nghĩa rõ: **all-or-nothing** (Tồn kho · Mã hàng · Vị trí kho — 1 dòng lỗi là KHÔNG ghi gì) hoặc **per-row** (KH nhập — dòng lỗi bị loại, trả list lỗi). Ghi rõ trong response VÀ trong hint dialog. ⚠️ **Mặc định nên all-or-nothing với UPLOAD DANH MỤC** (Mã hàng/Vị trí/Tồn): per-row để lại DB NỬA VỜI — sự cố thật 27/07: file Mã hàng có vài dòng khai Entry Unit mà thiếu Đv/Thùng, per-row ghi 2.662 mã rồi liệt kê lỗi ⇒ user phải xoá tay 2.662 mã mới up lại được. Per-row chỉ hợp khi mỗi dòng là 1 GIAO DỊCH độc lập (KH nhập), không phải khi cả file là 1 bộ danh mục.
+- Chọn ngữ nghĩa rõ: **all-or-nothing** (Tồn kho · Mã hàng · Vị trí kho — 1 dòng lỗi là KHÔNG ghi gì) hoặc **per-row** (KH nhập — dòng lỗi bị loại, trả list lỗi). Ghi rõ trong response VÀ trong hint dialog. **Mặc định nên all-or-nothing với UPLOAD DANH MỤC** (Mã hàng/Vị trí/Tồn): per-row để lại DB NỬA VỜI — sự cố thật 27/07: file Mã hàng có vài dòng khai Entry Unit mà thiếu Đv/Thùng, per-row ghi 2.662 mã rồi liệt kê lỗi ⇒ user phải xoá tay 2.662 mã mới up lại được. Per-row chỉ hợp khi mỗi dòng là 1 GIAO DỊCH độc lập (KH nhập), không phải khi cả file là 1 bộ danh mục.
 - Scope kho + loại hàng: guard TRƯỚC khi ghi (all-or-nothing với scope).
 
 ## C. GHI — theo LÔ, idempotent, chống đua
-1. **KHÔNG BAO GIỜ ghi tuần tự từng dòng/nhóm** (`for...await` per-row): file 8.6k dòng / 3.7k nhóm = hàng nghìn roundtrip nối tiếp → quá `maxDuration=60s`. Mọi thao tác phải LÔ:
+1. **Không ghi tuần tự từng dòng/nhóm** (`for...await` per-row): file 8.6k dòng / 3.7k nhóm = hàng nghìn roundtrip nối tiếp → quá `maxDuration=60s`. Mọi thao tác phải LÔ:
    - INSERT: `insert(chunk 500)`.
-   - UPDATE nhiều dòng giá trị khác nhau: `upsert(chunk 500, { onConflict: 'id' })` với **FULL RECORD merge trong JS** — ⚠️ upsert thiếu cột NOT NULL bị **23502: Postgres kiểm NOT NULL trên tuple insert TRƯỚC khi xét conflict** (mẫu: materialController).
-   - ⚠️⚠️ **"FULL RECORD" nghĩa là ĐỦ MỌI CỘT file có thể đắp — không phải chỉ cột thường dùng.** PostgREST dựng INSERT từ **HỢP các key của CẢ LÔ**, nên cột chỉ có mặt ở VÀI dòng sẽ bị **ghi NULL đè** ở những dòng còn lại → **mất dữ liệu ÂM THẦM** (không lỗi, không warning), phá đúng cam kết "ô trống giữ giá trị cũ". Tái hiện thật 27/07: 1 file sửa `entry_unit` cho 3 mã + `category` cho 25 mã → 25 mã kia MẤT `entry_unit='CAR'`. **Luật: mỗi field trong `FieldDef[]` phải có mặt trong (a) select nạp record cũ, (b) type, (c) bản ghi `base` khởi tạo từ record cũ.** Thêm cột mới vào mẫu upload = phải sửa đủ 3 chỗ đó. An toàn hơn nữa: nạp bằng `select('*')` rồi `{...ex, ...ô_có_giá_trị}` (mẫu: `inventoryController.uploadExcel` — không dính lỗi này).
+   - UPDATE nhiều dòng giá trị khác nhau: `upsert(chunk 500, { onConflict: 'id' })` với **FULL RECORD merge trong JS** — upsert thiếu cột NOT NULL bị **23502: Postgres kiểm NOT NULL trên tuple insert TRƯỚC khi xét conflict** (mẫu: materialController).
+   - **"FULL RECORD" nghĩa là ĐỦ MỌI CỘT file có thể đắp — không phải chỉ cột thường dùng.** PostgREST dựng INSERT từ **HỢP các key của CẢ LÔ**, nên cột chỉ có mặt ở VÀI dòng sẽ bị **ghi NULL đè** ở những dòng còn lại → **mất dữ liệu ÂM THẦM** (không lỗi, không warning), phá đúng cam kết "ô trống giữ giá trị cũ". Tái hiện thật 27/07: 1 file sửa `entry_unit` cho 3 mã + `category` cho 25 mã → 25 mã kia MẤT `entry_unit='CAR'`. **Luật: mỗi field trong `FieldDef[]` phải có mặt trong (a) select nạp record cũ, (b) type, (c) bản ghi `base` khởi tạo từ record cũ.** Thêm cột mới vào mẫu upload = phải sửa đủ 3 chỗ đó. An toàn hơn nữa: nạp bằng `select('*')` rồi `{...ex, ...ô_có_giá_trị}` (mẫu: `inventoryController.uploadExcel` — không dính lỗi này).
    - Find-or-create hàng loạt: fetch ứng viên 1 lượt (phân trang) → khớp trong JS → insert lô phần thiếu. KHÔNG gọi helper find-or-create per-item.
    - Recalc/cache: fetch dòng liên quan 1 lượt (`fetchAllByIdChunks`) → tính trong JS → upsert lô. KHÔNG `Promise.all(ids.map(recalcX))` không giới hạn.
 2. **Idempotent theo KEY nghiệp vụ** (user chốt: KH nhập = Ngày+Kho+NCC+Mã hàng): trùng key → UPDATE (last-write-wins), key mới → INSERT, trùng trong file → tự GỘP + warning. Re-upload sau timeout/lỗi mạng = tự vá, không double.

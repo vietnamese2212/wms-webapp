@@ -15,7 +15,7 @@
 ## Bước 1 — Liệt kê bề mặt module TỪ CODE (bắt buộc, làm đủ 6 ý)
 1. **Routes**: grep `backend/src/routes/*.ts` theo prefix module → liệt kê MỌI `GET/POST/PATCH/DELETE` + quyền gate (`requirePerm`/`requireAnyPerm`).
 2. **Controller**: đọc tất cả hàm `export` trong controller của module.
-3. ⭐ **CROSS-MODULE WRITES (HAY SÓT NHẤT)**: grep controller tìm **tên BẢNG KHÁC module** trong `.insert/.update/.delete`. Mỗi bảng "lạ" = 1 điểm nối phải review + test 2 chiều.
+3. **CROSS-MODULE WRITES (HAY SÓT NHẤT)**: grep controller tìm **tên BẢNG KHÁC module** trong `.insert/.update/.delete`. Mỗi bảng "lạ" = 1 điểm nối phải review + test 2 chiều.
    - VD Outbound: `grep -E "TmsOrder|inbound_plan_lines|ProductionImport|TmsVehicleSlot"` trong `outboundController.ts`.
    - Cách tổng quát: grep `from\('([A-Z]\w+)'` rồi loại bỏ các bảng thuộc chính module → còn lại là cross-module.
 4. **FE page**: mọi nút gọi API write + gate `can(perms, module, action)`; mọi nút điều hướng/gọi API của module khác.

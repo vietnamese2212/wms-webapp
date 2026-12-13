@@ -7,6 +7,10 @@
 
 **Quyền (BE `ALL_PERMISSIONS`):** view · create · edit · import · delete
 
+## Luật thùng / đơn vị đo (chuyển từ CLAUDE.md 13/12)
+
+Mã có đơn vị thùng thì số gốc phải nguyên (`baseAllowsDecimal` / `qtyIntegerError`, DB `qty_whole_required`). App phân biệt bằng ĐƠN VỊ GỐC: đơn vị đếm (hộp, chai…) + thùng ⇒ entry unit thật ("60 hộp = 1 thùng + 12 hộp"); đơn vị đo (kg, lít…) + bao ⇒ chỉ là quy cách GỢI Ý ở `pack_unit` / `pack_size` ("1.000 kg (50 bao)"), mọi phép tính thấy mã như không có bao. Đơn vị nào là đơn vị đo là CẤU HÌNH: cờ "Đơn vị đo" ở Cài đặt WMS → Đơn vị tính (`LookupValue.meta.measure`), không có danh sách trong code; DB `qty_is_measure_unit` đọc cùng cờ, đổi cờ thì DB tự chuyển các mã đang dùng (`material_units_reclassify`). Cửa ghi Mã hàng tách qua `splitEntryPack` + `loadMeasureUnitCodes`; trigger DB `trg_material_unit_kind` chặn mã đơn vị đo mang entry unit. Thêm hoặc bỏ thùng thì số / pallet đổi theo (`palletQtyOnUnitChange`). Tổng nhiều mã khác đơn vị cộng theo từng đơn vị (`qtyTotalsByUnit`: "10 thùng · 1.000 kg"); ô gộp một số thì dùng nhãn `QTY_CONVERTED_LABEL`.
+
 ## Khoá đổi đơn vị gốc khi mã đang dùng (25/11 — rà soát MES, user chốt)
 
 Đổi `base_unit` (form sửa mã hoặc nạp Excel) bị chặn 409 `BASE_UNIT_IN_USE` / lỗi dòng khi mã còn tồn > 0, có mẻ đang mở chưa nạp, nằm trong phiếu của mẻ đang mở, hoặc bồn còn hàng — MỘT hàm DB `material_base_unit_in_use`. Mã đã hết dùng vẫn đổi được.

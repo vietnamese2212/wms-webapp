@@ -1,15 +1,15 @@
 ---
 name: add-permission
-description: BẮT BUỘC làm theo khi thêm/sửa BẤT KỲ nút hay route gọi API write nào (tạo/sửa/xóa/quét/giao/duyệt/phát hành…). Mỗi action = 1 permission riêng, phải khai báo ĐỦ 4 nơi: FE config, BE config (nguồn ALL_PERMISSIONS — thiếu thì admin mất quyền dù superadmin), gate nút FE bằng can(), và requirePerm trên route BE. Chống lỗi "đã gate nút nhưng quên backend" / "admin không bấm được nút".
+description: Làm theo khi thêm/sửa BẤT KỲ nút hay route gọi API write nào (tạo/sửa/xóa/quét/giao/duyệt/phát hành…). Mỗi action = 1 permission riêng, phải khai báo ĐỦ 4 nơi: FE config, BE config (nguồn ALL_PERMISSIONS — thiếu thì admin mất quyền dù superadmin), gate nút FE bằng can(), và requirePerm trên route BE. Chống lỗi "đã gate nút nhưng quên backend" / "admin không bấm được nút".
 ---
 
 # Thêm permission cho 1 action
 
 Mỗi nút write = **1 permission riêng** — KHÔNG gộp `manage` cho nhiều loại action. "Thêm/Sửa/Xóa" cùng module = 3 permission `create`/`edit`/`delete` riêng.
 
-## 4 nơi BẮT BUỘC (đủ cả 4 mới đúng)
+## 4 nơi (đủ cả 4 mới đúng)
 1. **FE config** — thêm key action vào `MODULES` trong `frontend/src/config/permissions.ts`.
-2. **BE config** — thêm vào `backend/src/config/permissions.ts`. **BẮT BUỘC**: đây là nguồn `ALL_PERMISSIONS` mà superadmin (cột `Employee.is_superadmin`) nhận lúc login (xem `authController.ts`). Thiếu → admin **không có** quyền đó dù là superadmin.
+2. **BE config** — thêm vào `backend/src/config/permissions.ts`. Đây là nguồn `ALL_PERMISSIONS` mà superadmin (cột `Employee.is_superadmin`) nhận lúc login (xem `authController.ts`). Thiếu → admin **không có** quyền đó dù là superadmin.
 3. **Gate nút FE**:
    ```tsx
    const perms = user?.module_permissions as ModulePermissions | null ?? null   // user từ useAuthStore(s => s.user)

@@ -1,6 +1,6 @@
 ---
 name: debug-systematic
-description: DÙNG khi gặp bug / lỗi / hành vi sai mà chưa rõ nguyên nhân (lỗi runtime, số liệu sai, UI hỏng, API trả lỗi, realtime không cập nhật…). Quy trình tìm nguyên nhân gốc 4 bước thay vì đoán-rồi-vá: tái hiện → khoanh vùng bằng bằng chứng (đọc code + soi DB Postgres MCP + log) → giả thuyết & kiểm chứng → sửa tối thiểu rồi verify. Chống sửa mò làm hỏng thêm.
+description: Dùng khi gặp bug / lỗi / hành vi sai mà chưa rõ nguyên nhân (lỗi runtime, số liệu sai, UI hỏng, API trả lỗi, realtime không cập nhật…). Quy trình tìm nguyên nhân gốc 4 bước thay vì đoán-rồi-vá: tái hiện → khoanh vùng bằng bằng chứng (đọc code + soi DB Postgres MCP + log) → giả thuyết & kiểm chứng → sửa tối thiểu rồi verify. Chống sửa mò làm hỏng thêm.
 ---
 
 # Debug có hệ thống — tìm nguyên nhân gốc

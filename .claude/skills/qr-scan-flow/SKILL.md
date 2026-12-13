@@ -1,6 +1,6 @@
 ---
 name: qr-scan-flow
-description: BẮT BUỘC áp dụng khi làm/ sửa BẤT KỲ tính năng quét QR (scan camera) nào — Inbound, Outbound, Inventory, Attendance. Gồm (A) quét ĐƠN 1 mã/lần (flow confirm vs instant, camera keep-alive, unlockAudio/playBeep, auto-resume 1.5s, parse QR); (B) quét HÀNG LOẠT nhiều QR trong 1 khung hình kiểu Scandit MatrixScan (BarcodeDetector native + fallback zxing-wasm, dedupe client, khung màu overlay, ống kính/zoom/torch, giới hạn quang học tem nhỏ).
+description: Áp dụng khi làm/ sửa BẤT KỲ tính năng quét QR (scan camera) nào — Inbound, Outbound, Inventory, Attendance. Gồm (A) quét ĐƠN 1 mã/lần (flow confirm vs instant, camera keep-alive, unlockAudio/playBeep, auto-resume 1.5s, parse QR); (B) quét HÀNG LOẠT nhiều QR trong 1 khung hình kiểu Scandit MatrixScan (BarcodeDetector native + fallback zxing-wasm, dedupe client, khung màu overlay, ống kính/zoom/torch, giới hạn quang học tem nhỏ).
 ---
 
 # QR Scan Flow
@@ -24,7 +24,7 @@ Mount một lần, dùng CSS `hidden` thay vì unmount (giữ state phiên quét
 ```
 Khi re-open: `useEffect([open]) → setTimeout(() => scannerRef.current?.resume(), 50)`
 **Flow KHÔNG auto-resume (vd Fill — quét xong còn thao tác dài) → thêm `stopOnScan`:** bắt được mã = chụp khung cuối làm ảnh đóng băng rồi TẮT HẲN camera (đèn tắt, 0 pin); `resume()` tự bật lại (~0,5s, không hỏi quyền). Flow auto-resume 1,5s (Xuất/Nhập) ĐỪNG bật cờ này — tắt/bật liên tục chỉ thêm trễ.
-**⚠️ BẮT BUỘC `<QRScanner active={open} />` khi overlay keep-mounted** — không truyền là camera CHẠY NGẦM sau khi user đóng (đèn sáng, tốn pin — user bắt 05/08 ở màn quét Fill). `active=false` tắt hẳn stream; mở lại tự bật, KHÔNG hỏi quyền lại (trình duyệt nhớ quyền theo origin). Ratchet `qrscanner_keepmounted_without_active` gác. Màn quét unmount khi đóng thì không cần `active`.
+**Truyền `<QRScanner active={open} />` khi overlay keep-mounted** — không truyền là camera CHẠY NGẦM sau khi user đóng (đèn sáng, tốn pin — user bắt 05/08 ở màn quét Fill). `active=false` tắt hẳn stream; mở lại tự bật, KHÔNG hỏi quyền lại (trình duyệt nhớ quyền theo origin). Ratchet `qrscanner_keepmounted_without_active` gác. Màn quét unmount khi đóng thì không cần `active`.
 
 ## Confirm Flow — state cốt lõi
 ```tsx

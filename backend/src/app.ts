@@ -17,6 +17,7 @@ import { recordServerError } from './utils/response'
 import { searchLooksLikeInjection } from './utils/search'
 import { isDay } from './utils/dates'
 import { catchAsyncErrors } from './middlewares/asyncErrors'
+import { vercelLimits } from './middlewares/vercelLimits'
 
 dotenv.config()
 
@@ -44,6 +45,7 @@ app.use(cors({
 }))
 // Limit mặc định 100kb làm upload bulk JSON (KH xuất/nhập hàng nghìn dòng) chết 413.
 // Trần thực tế là 4.5MB của Vercel serverless — 8mb để express không bao giờ chặn trước.
+app.use(vercelLimits)   // chỉ bật khi LOCAL_VERCEL_LIMITS=1 (test tại máy) — mô phỏng 4,5 MB / 60 giây của Vercel
 app.use(express.json({ limit: '8mb' }))
 
 // CI đọc để biết Preview đã build tới commit nào (poll sau khi push rồi mới bắn QA smoke).

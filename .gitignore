@@ -79,3 +79,6 @@ TVTDB.mdb
 /*.xlsm
 /*.pdf
 /pane-adjust.yml
+
+# DB + PostgREST chạy tại máy để test tải / dữ liệu lớn (scripts/localdb) — chương trình + dữ liệu, không commit
+/.localdb/

@@ -32,6 +32,8 @@ const MAX_AGE_MS = CI_ACCOUNT_STALE_MS  // rác của lượt bị huỷ giữa 
 
 // ── Kết nối PostgREST bằng khoá dịch vụ (bước trước trong workflow đã ghi backend/.env) ──
 function env() {
+  // DB tại máy (scripts/localdb/qa.mjs) truyền URL + khoá qua biến môi trường
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) return { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY }
   const raw = readFileSync(new URL('../../backend/.env', import.meta.url), 'utf8')
   const get = (k) => (raw.match(new RegExp(`^${k}=(.*)$`, 'm'))?.[1] ?? '').trim()
   const url = get('SUPABASE_URL'), key = get('SUPABASE_SERVICE_ROLE_KEY')

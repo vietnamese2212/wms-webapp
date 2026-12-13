@@ -208,6 +208,9 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
     // migration 20260915e — gói 18 [24b2] bắt: dòng ngày 21/12 trừ hết nhu cầu ngày mai ⇒ "thiếu 0").
     supabase.from('wms_tasks').select('material_id, qty_base, gdo:GroupDeliveryOrder!gdo_id!inner()')
       .eq('warehouse_id', warehouseId).eq('kind', 'LOOSE_FEED').eq('status', 'PENDING')
+      // ST-09 (14/12): việc đã ✓ CHUYỂN vẫn giữ PENDING tới khi xe lấy, nhưng pallet ĐÃ nằm ở ô lẻ và
+      // đã được đếm vào `ok` bên dưới ⇒ chỉ trừ việc CHƯA chuyển (đã hạ mà chưa tới ô lẻ vẫn tính).
+      .is('moved_at', null)
       .eq('gdo.delivery_date', day),
   ])
   type OpenLine = {

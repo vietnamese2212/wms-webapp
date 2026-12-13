@@ -824,6 +824,13 @@ try {
     Number(withFeed.row?.short_base ?? -1) === Math.max(0, shortNow - feedQty)
       && Number(withFeed.row?.pending_base ?? 0) >= feedQty,
     `thiếu ${shortNow}→${withFeed.row?.short_base} (kỳ vọng ${Math.max(0, shortNow - feedQty)}) · đang-có-lệnh=${withFeed.row?.pending_base}`)
+  // 22e2. ST-09 (14/12): việc đã ✓ CHUYỂN (moved_at có giá trị) vẫn giữ status PENDING tới khi xe lấy,
+  // nhưng pallet ĐÃ nằm ở ô lẻ (đã tính vào "đang có ở ô lẻ") ⇒ không được trừ thêm lần nữa.
+  await restWrite('wms_tasks', 'PATCH', `gdo_id=eq.${created.gdo}&kind=eq.LOOSE_FEED`, { moved_at: nowIso(), updated_at: nowIso() })
+  const movedFeed = await demandOf()
+  check('22e2. Việc LOOSE_FEED đã ✓ chuyển (còn PENDING) KHÔNG bị trừ lần hai vào "đang có lệnh"',
+    Number(movedFeed.row?.feed_pending_base ?? -1) === 0 && Number(movedFeed.row?.short_base ?? -1) === shortNow,
+    `feed=${movedFeed.row?.feed_pending_base} thiếu=${movedFeed.row?.short_base} (kỳ vọng ${shortNow})`)
   await restWrite('wms_tasks', 'DELETE', `gdo_id=eq.${created.gdo}`).catch(() => {})
 
   // 22f. Công tắc theo LOẠI KHO TẮT được cái kho đang bật (2 tầng, user chốt 15/09)

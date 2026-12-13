@@ -2018,21 +2018,21 @@ RULES.unshift(
   },
   {
     key: 'responsive_hidden_table_col',
-    label: 'cột bảng dùng `hidden sm/md/lg/xl:table-cell` — cấm giấu cột trên mobile (skill ui-ux-standard §3.3); phải giữ đủ cột và cuộn ngang',
+    label: 'cột bảng dùng `hidden sm/md/lg/xl:table-cell` — cấm giấu cột trên mobile (skill wms-ui-standard §3.3); phải giữ đủ cột và cuộn ngang',
     count: (s) => countMatches(['frontend/src'], ['.tsx'],
       (line) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)
         && /\bhidden\s+(sm|md|lg|xl):table-cell\b/.test(line), s),
   },
   {
     key: 'formsheet_custom_width',
-    label: '<FormSheet> truyền `widthClass=` tự chế — phải dùng đúng 4 bậc rộng chuẩn `size="sm" | "md" | "lg" | "xl"` (skill ui-ux-standard §5.1)',
+    label: '<FormSheet> truyền `widthClass=` tự chế — phải dùng đúng 4 bậc rộng chuẩn `size="sm" | "md" | "lg" | "xl"` (skill wms-ui-standard §5.1)',
     count: (s) => countMatches(['frontend/src'], ['.tsx'],
       (line, f) => !/FormSheet\.tsx$/.test(f) && !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)
         && /\bwidthClass=/.test(line), s),
   },
   {
     key: 'raw_detail_sheet',
-    label: 'dùng `<SheetContent>` thô ngoài Header/FormSheet/DetailSheet — panel xem chi tiết phải dùng `<DetailSheet size="sm|md|lg">` đồng bộ kích thước & nhịp trượt (skill ui-ux-standard §4)',
+    label: 'dùng `<SheetContent>` thô ngoài Header/FormSheet/DetailSheet — panel xem chi tiết phải dùng `<DetailSheet size="sm|md|lg">` đồng bộ kích thước & nhịp trượt (skill wms-ui-standard §4)',
     count: (s) => countMatches(['frontend/src'], ['.tsx'],
       (line, f) => !/(sheet|FormSheet|DetailSheet|Header)\.tsx$/.test(f)
         && !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)

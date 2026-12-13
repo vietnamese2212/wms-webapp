@@ -1,5 +1,5 @@
 ---
-name: ui-ux-standard
+name: wms-ui-standard
 description: Nguồn sự thật về chuẩn UI/UX toàn app WMS (Hiến pháp UI v2). Nạp trước khi tạo, sửa, hoặc rà soát BẤT KỲ giao diện nào: trang danh sách (list/table), trang chi tiết (detail 70:30), form & hộp thoại (FormSheet/Dialog/ConfirmDialog), trang cài đặt (SettingsGroup), dashboard, thanh điều hướng, mobile 360px và bố cục máy tính ≥ 1280px. Thay thế hoàn toàn skill `table-format` và gom toàn bộ luật từ `docs/rules/ui.md`.
 ---
 

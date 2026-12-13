@@ -1,6 +1,6 @@
 ---
 name: verify-feature
-description: Chạy trước khi báo "đã xong" cho bất kỳ tính năng/sửa lỗi nào. Quy trình kiểm chứng chuẩn của dự án: compile (tsc + build) + `cd backend && npm test` (vitest — bất biến helper thuần + mirror BE⇄FE, từ 11/09) → soi DB thật bằng Postgres MCP → realtime 4 case (tạo/sửa/xóa/làm lại) → UI flow thật bằng Playwright → TẢI ĐỒNG THỜI vài trăm nhân sự (không treo/đá user + không sai dữ liệu) → báo cáo trung thực kèm bằng chứng. Chống thói tuyên bố xong khi chưa chạy thử.
+description: Chạy trước khi báo "đã xong" cho bất kỳ tính năng/sửa lỗi nào. Quy trình kiểm chứng chuẩn của dự án: compile (tsc + build) + `cd backend && npm test` (vitest — bất biến helper thuần + mirror BE⇄FE, từ 11/09) → soi DB thật bằng Postgres MCP → realtime 4 case (tạo/sửa/xóa/làm lại) → UI flow thật bằng Playwright → tải đồng thời vài trăm nhân sự khi tính năng ghi vào bộ đếm / tồn / sức chứa dùng chung (chạy trên DB tại máy) → báo cáo trung thực kèm bằng chứng. Chống thói tuyên bố xong khi chưa chạy thử.
 ---
 
 # Verify Feature — kiểm chứng trước khi báo xong
@@ -38,7 +38,7 @@ Kiểm đủ: **1) Bắt đầu làm** (tạo mới → số liệu cập nhật
 
 ## Cổng 5 — TẢI ĐỒNG THỜI: vài trăm nhân sự cùng thao tác
 > **Khi nào cần (chốt 11/09 — cổng nặng bắt buộc cho MỌI thứ thì bị bỏ qua âm thầm, tệ hơn không có):** tính năng ghi vào **bộ đếm / tổng / tồn / sức chứa / khung giờ DÙNG CHUNG** (InventoryEntry.cartons_*, booked_count, dock_capacity, OutboundItem.cartons_scanned, FillTask, wms_tasks…), hoặc thêm đường ghi có thể chạy song song trên cùng bản ghi. Còn lại (CRUD danh mục, cấu hình, báo cáo đọc, UI) → **ghi rõ "⊘ Cổng 5: không đụng bộ đếm dùng chung"** và bỏ qua có chủ đích; gói race 02/17/27/46/56 trong bậc `full` vẫn gác các bộ đếm đã biết.
-> **Luôn đặt app vào tình huống VÀI TRĂM người cùng làm việc.** App thật chạy cao điểm hàng trăm nhân sự xuất/nhập/booking đồng thời — phải chứng minh 2 điều người dùng sợ nhất KHÔNG xảy ra:
+> Với các tính năng trên, đặt app vào tình huống vài trăm người cùng làm việc (app thật chạy cao điểm hàng trăm nhân sự xuất / nhập / booking đồng thời) và chứng minh hai điều người dùng sợ nhất không xảy ra:
 > **(1) App treo / đá user ra đăng nhập.** **(2) Dữ liệu chạy sai khi nhiều người cùng làm.**
 
 Chạy trên DB tại máy (`scripts/localdb/`, xem `docs/rules/qa-and-release.md`), không chạy trên staging. Cách mô phỏng:
@@ -69,6 +69,6 @@ Liệt kê từng cổng: ✅ pass (bằng chứng: số liệu DB / screenshot)
 - [ ] Postgres MCP: row đúng, id+updated_at đủ
 - [ ] Realtime 4 case + invalidateQueries + TABLE_QUERY_MAP
 - [ ] Playwright: luồng UI thật, chụp CẢ desktop (1280) VÀ mobile (390 + 360) + phân quyền
-- [ ] **TẢI ĐỒNG THỜI vài trăm user** (tính năng ghi số liệu): API thật + dữ liệu bám DB + rải & tranh chấp + đa-module đồng thời → (1) refresh giữa tải KHÔNG văng + console sạch · (2) bất biến số liệu 0 lệch · dọn sạch
+- [ ] Tải đồng thời vài trăm user (chỉ khi ghi vào bộ đếm / tồn / sức chứa dùng chung; còn lại ghi "⊘ Cổng 5"): API thật + dữ liệu bám DB + rải & tranh chấp + đa-module đồng thời → (1) refresh giữa tải KHÔNG văng + console sạch · (2) bất biến số liệu 0 lệch · dọn sạch
 - [ ] **Regression**: `node scripts/qa/run-all.mjs` xanh (FULL trước merge `dev`→`main`; `invariant`+`smoke` sau sửa nhỏ)
 - [ ] Báo cáo pass/fail/skip kèm bằng chứng

@@ -100,7 +100,7 @@ Mỗi dòng là một luật đã từng gây lỗi thật. Chi tiết và số 
 
 ## Giao diện
 
-- **Nguồn sự thật duy nhất về UI/UX:** skill **`ui-ux-standard`** (`.claude/skills/ui-ux-standard/SKILL.md`) — nạp trước khi tạo, sửa hoặc rà bất kỳ trang/form/component nào (luồng phần cứng quét mã xem thêm skill `qr-scan-flow`).
+- **Nguồn sự thật duy nhất về UI/UX:** skill **`wms-ui-standard`** (`.claude/skills/wms-ui-standard/SKILL.md`). Skill `ui-ux-standard` ở cấp người dùng là chuẩn cho các app khác; ở WMS, `wms-ui-standard` thắng. Nạp trước khi tạo, sửa hoặc rà bất kỳ trang/form/component nào (luồng phần cứng quét mã xem thêm skill `qr-scan-flow`).
 - **Tóm tắt cốt lõi (Hiến pháp UI v2):** 1 họ font `Inter` · Light Mode duy nhất · 1 CTA chính `bg-primary` (`blue-600`) · `StatusBadge` (`COMPLETED = blue`) · control form đồng cao `h-11 sm:h-9` · dùng component chung (`FormSheet`, `ActionCluster`, `FloatingActionBar`, `ResizableTable`, `ListPager`, `SummaryBand`, `TableEmptyRow`, `InfoTip`, `SingleSelect`, `FactGrid`, `CollapseSection`, `PinnedTabsBar`, `ConfirmDialog`).
 - **Đối chiếu & kiểm chứng:** màn mới so cạnh màn chuẩn cùng loại (`Inbound.tsx` cho list, `ProductionBatchDetail.tsx` cho detail 70:30, `WMSSettings.tsx` cho cấu hình); kiểm điện thoại 360 px (không tràn, không đè) và máy tính ≥ 1280 (đồng nhất bố cục).
 - **Trạng thái & phạm vi:** filter list lưu `useWmsFilterStore` (slice có Kho/Loại kho nối `sweepGlobalScope`), tab mới khai `PAGE_TABS` + `useMobileTabs`, lỗi API hiện băng đỏ inline và khoá nút khi đang gửi.
@@ -188,7 +188,7 @@ Skill chứa chuẩn chi tiết của từng loại việc. Nạp skill khi vi�
 | Việc lớn: module mới, đổi schema, yêu cầu còn mơ hồ | `brainstorm-plan` |
 | Rà một module | `review-module` |
 | Kiểm app, tìm lỗi | `check-app` |
-| UI/UX: list, bảng, trang chi tiết, form, cài đặt, mobile | `ui-ux-standard` |
+| UI/UX: list, bảng, trang chi tiết, form, cài đặt, mobile | `wms-ui-standard` |
 | Quét QR | `qr-scan-flow` |
 | Upload, export | `upload-download-standard` |
 | Nút hoặc route ghi | `add-permission` |

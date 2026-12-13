@@ -46,6 +46,8 @@ export const FIX = {
 // run-all, nhưng "nằm ngoài lịch" không ngăn được một lần gõ tay. Rào này bắt phải khai chủ đích.
 export function requireLoadApproval(pack) {
   if (process.env.QA_ALLOW_LOAD === '1') return
+  // DB tại máy (scripts/localdb): tải không chạm staging — chốt target-guard chặn mọi lời gọi ra ngoài.
+  if (LOCAL_MODE) return
   console.error(`\n⛔ ${pack} là GÓI TẢI — không tự chạy được.`)
   console.error('   Staging là máy NANO gói miễn phí: bắn tải có thể đốt cạn quỹ Disk IO và làm')
   console.error('   CẢ môi trường dev chết nhiều giờ (đã xảy ra 11/09/2026).')

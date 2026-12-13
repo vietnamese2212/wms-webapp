@@ -2077,22 +2077,32 @@ export async function fetchAllInventorySummary(
 export async function fetchInventoryExport(params?: Parameters<typeof useInventoryEntries>[0]): Promise<InventoryEntry[]> {
   const { warehouse_ids, categories, filter_locations, filter_material_ids, qa_status_ids, filter_cycles, filter_machines, filter_nmsx, ncc_ids, date_pct_ranges, page, limit, ...rest } = params ?? {}
   void page; void limit
-  const { data } = await apiClient.get('/wms/inventory/export', {
-    params: {
-      ...rest,
-      ...(warehouse_ids?.length       ? { warehouse_ids:      warehouse_ids.join(',')       } : {}),
-      ...(categories?.length          ? { categories:         categories.join(',')          } : {}),
-      ...(filter_locations?.length    ? { filter_locations:   filter_locations.join(',')    } : {}),
-      ...(filter_material_ids?.length ? { filter_material_ids:filter_material_ids.join(',') } : {}),
-      ...(qa_status_ids?.length       ? { qa_status_ids:      qa_status_ids.join(',')       } : {}),
-      ...(filter_cycles?.length       ? { filter_cycles:      filter_cycles.join(',')       } : {}),
-      ...(filter_machines?.length     ? { filter_machines:    filter_machines.join(',')     } : {}),
-      ...(filter_nmsx?.length         ? { filter_nmsx:        filter_nmsx.join(',')         } : {}),
-      ...(ncc_ids?.length             ? { ncc_ids:            ncc_ids.join(',')             } : {}),
-      ...(date_pct_ranges?.length     ? { date_pct_ranges:    date_pct_ranges.join(',')     } : {}),
-    },
-  })
-  return (data.data?.entries ?? []) as InventoryEntry[]
+  // BE trả TỪNG LÔ 1.500 dòng + next_after (phản hồi Vercel tối đa 4,5 MB) — gọi lặp rồi ghép (C166).
+  const out: InventoryEntry[] = []
+  let after: string | null = null
+  for (let guard = 0; guard < 1000; guard++) {
+    const { data }: { data: { data?: { entries?: InventoryEntry[]; next_after?: string | null } } } =
+      await apiClient.get('/wms/inventory/export', {
+      params: {
+        ...rest,
+        ...(after ? { after_id: after } : {}),
+        ...(warehouse_ids?.length       ? { warehouse_ids:      warehouse_ids.join(',')       } : {}),
+        ...(categories?.length          ? { categories:         categories.join(',')          } : {}),
+        ...(filter_locations?.length    ? { filter_locations:   filter_locations.join(',')    } : {}),
+        ...(filter_material_ids?.length ? { filter_material_ids:filter_material_ids.join(',') } : {}),
+        ...(qa_status_ids?.length       ? { qa_status_ids:      qa_status_ids.join(',')       } : {}),
+        ...(filter_cycles?.length       ? { filter_cycles:      filter_cycles.join(',')       } : {}),
+        ...(filter_machines?.length     ? { filter_machines:    filter_machines.join(',')     } : {}),
+        ...(filter_nmsx?.length         ? { filter_nmsx:        filter_nmsx.join(',')         } : {}),
+        ...(ncc_ids?.length             ? { ncc_ids:            ncc_ids.join(',')             } : {}),
+        ...(date_pct_ranges?.length     ? { date_pct_ranges:    date_pct_ranges.join(',')     } : {}),
+      },
+    })
+    out.push(...(data.data?.entries ?? []))
+    after = data.data?.next_after ?? null
+    if (!after) break
+  }
+  return out
 }
 
 export function useInventoryFacets(params?: { warehouse_ids?: string[]; categories?: string[] }, enabled = true) {

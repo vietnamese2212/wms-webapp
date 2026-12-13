@@ -22,3 +22,6 @@ const r = run('psql.exe', ['-v', 'ON_ERROR_STOP=1', '-q', '-f', out], pgEnvLocal
 if (r.status !== 0) { console.error(r.stderr.slice(-3000)); process.exit(1) }
 psqlLocal('ANALYZE')
 console.log('đã nạp vào DB tại máy')
+
+// Tồn mốc của bộ QA (kho nhỏ) — xem pull-fixtures.mjs
+await import('./pull-fixtures.mjs')

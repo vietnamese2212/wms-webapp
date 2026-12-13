@@ -125,10 +125,23 @@ try {
   // ═══ [3] GET /wms/inventory/export — xuất Excel tồn ═══════════════════════════
   {
     const dbActive = (await restAll('InventoryEntry', `select=id&warehouse_id=eq.${FIX.WH_QR.id}&cartons_remaining=gt.0&status=in.(IN_STOCK,PARTIAL)`)).length
+    // Xuất TỪNG LÔ (C166): mỗi phản hồi ≤ 1.500 dòng + next_after, gọi lặp như FE fetchInventoryExport.
     const t0 = Date.now()
-    const r = await api(`/wms/inventory/export?warehouse_ids=${FIX.WH_QR.id}`)
-    const n = r.j?.data?.entries?.length ?? -1
-    check(`[3a] Xuất tồn kho Ba Vì → 200 (${Date.now() - t0}ms, ${(r.bytes / 1024).toFixed(0)}KB)`, r.s === 200 && Array.isArray(r.j?.data?.entries), `http=${r.s} ${err(r)}`)
+    let r, n = 0, after = null, pages = 0, maxRows = 0, maxBytes = 0, ok = true
+    do {
+      r = await api(`/wms/inventory/export?warehouse_ids=${FIX.WH_QR.id}${after ? `&after_id=${after}` : ''}`)
+      if (r.s !== 200 || !Array.isArray(r.j?.data?.entries)) { ok = false; break }
+      pages++; n += r.j.data.entries.length
+      maxRows = Math.max(maxRows, r.j.data.entries.length); maxBytes = Math.max(maxBytes, r.bytes)
+      after = r.j.data.next_after ?? null
+    } while (after && pages < 500)
+    if (!ok) n = -1
+    check(`[3a] Xuất tồn kho Ba Vì → 200 (${Date.now() - t0}ms, ${pages} lô)`, ok, `http=${r.s} ${err(r)}`)
+    check('[3f] Mỗi lô xuất ≤ 1.500 dòng và ≤ 4,5 MB (trần phản hồi Vercel), có mốc next_after',
+      ok && maxRows <= 1500 && maxBytes <= 4.5 * 1024 * 1024 && r.j?.data && 'next_after' in r.j.data,
+      `lô lớn nhất ${maxRows} dòng · ${(maxBytes / 1048576).toFixed(2)} MB`)
+    const bad = await api(`/wms/inventory/export?warehouse_ids=${FIX.WH_QR.id}&after_id=x'or'1`)
+    check('[3g] after_id rác → 400', bad.s === 400, `http=${bad.s} ${err(bad)}`)
     check(`[3b] Xuất tồn KHÔNG bị cắt ở trần 1.000 dòng (DB còn tồn=${dbActive})`, r.s !== 200 || dbActive <= 1000 || n > 1000, `trả ${n} dòng`)
     check('[3c] Xuất tồn trả ≥ số dòng còn tồn của kho', r.s !== 200 || n >= dbActive, `trả ${n} · DB ${dbActive}`)
     const b = await api('/wms/inventory/export?warehouse_ids=abc')

@@ -223,13 +223,16 @@ function matchDatePct(pct: number, range: string): boolean {
 // sum()/.limit(N) lớn. Helper lấy TẤT CẢ dòng khớp filter bằng cách phân trang 1000 (song song theo
 // count đã biết) rồi gộp ở Node. Dùng cho summary (gom nhóm) và tổng thùng tồn. Throw nếu lỗi.
 // (Tối ưu sau: chuyển sang RPC để gom phía DB trong 1 call.)
-async function fetchAllInventory(select: string, params: FilterParams, datePctIds: string[] | null): Promise<any[]> {
+// `afterId` + `maxRows`: lấy MỘT LÔ theo khoá id (xuất Excel từng lô — xem exportInventory). Mặc định lấy hết.
+async function fetchAllInventory(select: string, params: FilterParams, datePctIds: string[] | null,
+  afterId: string | null = null, maxRows = Infinity): Promise<any[]> {
   // Lọc %Date: datePctIds ĐÃ là kết quả áp đủ filter (tính ở resolveInventoryFilter). Chỉ cần nạp
   // entry theo id — CHUNK 300 (né URL 414 khi vài chục nghìn id) thay vì nhồi cả tập vào 1 `.in()`.
   if (datePctIds !== null) {
-    if (!datePctIds.length) return []
+    const ids = [...datePctIds].sort().filter(id => afterId === null || id > afterId).slice(0, maxRows)
+    if (!ids.length) return []
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const results = await Promise.all(chunkArray(datePctIds, IN_CHUNK).map(c =>
+    const results = await Promise.all(chunkArray(ids, IN_CHUNK).map(c =>
       supabase.from('InventoryEntry').select(select).in('id', c)))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rows: any[] = []
@@ -239,7 +242,7 @@ async function fetchAllInventory(select: string, params: FilterParams, datePctId
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows.push(...((r as any).data ?? []))
     }
-    return rows
+    return rows.sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1))
   }
 
   // PHÂN TRANG THEO KHOÁ (keyset), TUẦN TỰ — không đếm trước, không OFFSET, không bắn 10 câu song song.
@@ -251,18 +254,20 @@ async function fetchAllInventory(select: string, params: FilterParams, datePctId
   const PAGE = 1000
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: any[] = []
-  let lastId: string | null = null
+  let lastId: string | null = afterId
   for (;;) {
+    const want = Math.min(PAGE, maxRows - rows.length)
+    if (want <= 0) break
     let q = applyInventoryFilters(supabase.from('InventoryEntry').select(select), params)
       .order('id', { ascending: true })
-      .limit(PAGE)
+      .limit(want)
     if (lastId !== null) q = q.gt('id', lastId)
     const { data, error } = await q
     if (error) throw new Error(error.message)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const batch = (data ?? []) as any[]
     rows.push(...batch)
-    if (batch.length < PAGE) break
+    if (batch.length < want) break
     lastId = String(batch[batch.length - 1].id)
   }
   return rows
@@ -759,19 +764,27 @@ export async function summaryInventory(req: Request, res: Response) {
 
 // Export chi tiết pallet: trả TOÀN BỘ entry khớp filter (phân trang 1000) để FE dựng Excel.
 // Cùng resolveInventoryFilter → khớp tuyệt đối view pallet. (Summary export dùng dữ liệu /summary sẵn có ở FE.)
+// 1.500 dòng ≈ 2,3 MB JSON (đo 13/12: ~1,55 KB / dòng) — chừa gần nửa trần 4,5 MB của Vercel cho dòng dài thêm
+export const EXPORT_PAGE = 1500
 export async function exportInventory(req: Request, res: Response) {
   const r = await resolveInventoryFilter(req)
   if (r.tooBroad) return fail(res, 400, 'SEARCH_TOO_BROAD', r.tooBroad)
   if (r.badParam) return fail(res, 400, 'INVALID_ID', r.badParam)
   if (r.error && isQueryTimeout(r.error)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG)
   if (r.error) return fail(res, 500, 'DB_ERROR', r.error)
-  if (r.empty) return ok(res, { entries: [] })
+  if (r.empty) return ok(res, { entries: [], next_after: null })
 
+  // XUẤT TỪNG LÔ (13/12, C166): trả tối đa EXPORT_PAGE dòng + `next_after`; FE gọi lặp tới khi null rồi ghép
+  // file. Trước đây trả CẢ KHO một lần: ~1,3 KB / pallet ⇒ kho 10.000 pallet ≈ 13 MB, quá trần 4,5 MB của
+  // phản hồi Vercel (đo trên DB tại máy: kho 25.000 pallet = 31 MB → FUNCTION_PAYLOAD_TOO_LARGE).
+  const afterId = typeof req.query.after_id === 'string' && req.query.after_id ? req.query.after_id : null
+  if (afterId && nonUuidEntries([afterId]).length) return fail(res, 400, 'INVALID_ID', 'Tham số after_id không hợp lệ')
   const catActive = !!(r.params.categoryFilter && r.params.categoryFilter.length)
   const sel = catActive ? ENTRY_SELECT.replace('material:Material(', 'material:Material!inner(') : ENTRY_SELECT
   try {
-    const entries = await fetchAllInventory(sel, r.params, r.datePctIds)
-    return ok(res, { entries })
+    const entries = await fetchAllInventory(sel, r.params, r.datePctIds, afterId, EXPORT_PAGE)
+    const next_after = entries.length >= EXPORT_PAGE ? String(entries[entries.length - 1].id) : null
+    return ok(res, { entries, next_after })
   } catch (e) {
     if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG)
     return fail(res, 500, 'DB_ERROR', (e as Error).message)

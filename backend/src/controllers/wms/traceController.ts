@@ -344,10 +344,14 @@ async function runInvestigation(req: Request, input: InvestigateInput): Promise<
   // Hành trình TOÀN CÔNG TY: lot_trace không cắt scope (pallet đi qua nhiều kho — cắt theo kho
   // người tra là đứt khúc giữa hành trình) + lịch sử NHẬP mọi kho (kể cả dòng đã xuất hết).
   const trace: Record<string, unknown> = { run }
-  const codes = [...new Set(matched.map(r => r.pallet_code))].slice(0, 200)
+  // ST-21 (14/12): mẻ ra hơn 200 tem thì truy 200 đầu VÀ NÓI RA (summary.truncated) — bản cũ cắt ngầm nên hồ sơ /
+  // file thu hồi thiếu khách mà không ai biết. lot_trace kiểu 'codes' tự báo khi nhận > 200 mã.
+  const allCodes = [...new Set(matched.map(r => r.pallet_code))]
+  const codes = allCodes.slice(0, 200)
+  trace.pallets_total = allCodes.length
   if (codes.length) {
     const { data, error } = await supabase.rpc('lot_trace', {
-      p_kind: 'codes', p_value: '', p_codes: codes,
+      p_kind: 'codes', p_value: '', p_codes: allCodes,
       p_wh_ids: null, p_categories: null, p_limit: 500,
     })
     if (error) return { err: error.message, code: 'TRACE_ERROR', status: 500 }

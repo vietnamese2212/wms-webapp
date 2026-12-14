@@ -3,7 +3,7 @@
 // → GỢI Ý SỔ ĐÓNG GÓI theo Máy+Chu kỳ cửa sổ ±3 ngày, user BUỘC CHỌN 1 sổ → hành trình TOÀN
 // CÔNG TY (lot_trace kind='codes' + lịch sử nhập mọi kho) → HỒ SƠ lưu vết.
 // Gói tự dựng trang sổ + dòng sổ riêng (tag SIMTRC) nên không phụ thuộc dữ liệu nền, tự dọn 0 sót.
-import { login, api, check, finish, restWrite, FIX, ENV } from './lib.mjs'
+import { login, api, check, finish, restWrite, restAll, FIX, ENV } from './lib.mjs'
 import { randomUUID } from 'crypto'
 
 console.log('── GÓI TRACE-INVESTIGATE (truy xuất theo thùng · chọn sổ · hành trình) ──')
@@ -165,6 +165,31 @@ try {
   const g3 = await api('/wms/trace/runs/undefined')
   check('[7] :id rác 400 · uuid ma 404 (cả hồ sơ lẫn sổ)', g1.s === 400 && g2.s === 404 && g3.s === 400,
     `s=${g1.s}/${g2.s}/${g3.s}`)
+
+  // [10] ST-22 (14/12): lọc Ngày SX theo CỘT production_date. Bản cũ (khoảng ≤ 92 ngày) chỉ dò tiền tố ddmmyy_
+  // của mã tem ⇒ tem V2 (`;`) và pallet đã sửa NSX (tem giữ ngày cũ) không bao giờ ra. Ngày xa trong quá khứ
+  // (07/03/2019, 09/03/2019) để không lẫn dữ liệu thật.
+  {
+    const mat = (await restAll('Material', `select=id&material_code=eq.${FIX.MAT_POOL}`))[0]
+    const V2 = `${FIX.MAT_POOL};      1;SIMTRC${PAL.slice(-6)};07/03/2019;07/03/2020;      1;05:26`
+    const V1E = `070319_${FIX.MAT_POOL}_${PAL.slice(-6)}_QA1_1_B`   // tem ngày 07/03 nhưng NSX đã sửa thành 09/03
+    const ids10 = []
+    const mk = (code, prod) => { const id = randomUUID(); ids10.push(id); return restWrite('InventoryEntry', 'POST', null, {
+      id, pallet_code: code, material_id: mat?.id, warehouse_id: FIX.WH_QR.id,
+      cartons_imported: 5, cartons_remaining: 5, cartons_reserved: 0, status: 'IN_STOCK',
+      production_date: prod, import_date: '2019-03-10', created_at: NOW, updated_at: NOW,
+    }) }
+    await mk(V2, '2019-03-07T00:00:00')
+    await mk(V1E, '2019-03-09T00:00:00')
+    const codesOf = r => (r.j?.data?.stock ?? []).map(x => x.pallet_code)
+    const d7 = await api('/wms/trace?kind=fwd&prod_from=2019-03-07&prod_to=2019-03-07')
+    const d9 = await api('/wms/trace?kind=fwd&prod_from=2019-03-09&prod_to=2019-03-09')
+    check('[10] Lọc Ngày SX theo NSX thật: tem V2 (;) ra đúng ngày · pallet đã sửa NSX ra theo NSX MỚI, không theo ngày in trên tem',
+      d7.s === 200 && codesOf(d7).includes(V2) && !codesOf(d7).includes(V1E)
+        && d9.s === 200 && codesOf(d9).includes(V1E),
+      `07/03: http=${d7.s} V2=${codesOf(d7).includes(V2)} tem-cũ=${codesOf(d7).includes(V1E)} · 09/03: http=${d9.s} sửa-NSX=${codesOf(d9).includes(V1E)}`)
+    for (const id of ids10) await restWrite('InventoryEntry', 'DELETE', `id=eq.${id}`).catch(() => {})
+  }
 } finally {
   // Dọn 0 sót: ảnh storage → hồ sơ → dòng sổ → trang sổ (ảnh trước, kẻo orphan trong bucket)
   if (invId) {

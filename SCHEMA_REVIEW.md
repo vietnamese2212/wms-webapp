@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Truy xuất lô lọc Ngày SX theo NSX thật, báo khi cắt bớt (`20261214h_lot_trace_prod_date.sql`)
+- Index mới `idx_ie_production_date` trên `InventoryEntry(production_date)`. `lot_trace` (chữ ký giữ nguyên): Ngày SX lọc theo khoảng timestamp trên `production_date` thay cho dò tiền tố `ddmmyy_` của mã tem; tập tem gom từ tiêu chí lấy 5.001 để biết vượt, cắt còn 5.000 và trả `summary.truncated` + `codes_truncated`; kiểu `codes` nhận > 200 mã cũng báo. Lý do: rà Gemini ST-22 (tem V2, hàng không tem, pallet sửa NSX ra 0 kết quả) và ST-21 (cắt ngầm 5.000 làm file thu hồi thiếu khách).
+- **Production:** áp bất cứ lúc nào (code cũ vẫn chạy). Tạo index trên bảng tồn: đo thời gian trên production trước; nếu bảng lớn thì tách `CREATE INDEX CONCURRENTLY` ra ngoài giao dịch. Không đổi dữ liệu.
+
 ## 14/12/2026 — Tách pallet trừ gốc dưới khoá dòng (`20261214g_inventory_take_free.sql`)
 - Hàm mới `inventory_take_free(p_entry_id, p_qty, p_now)`: khoá dòng, chỉ lấy khi trạng thái còn lấy được (IN_STOCK / PARTIAL / LOOSE_PICKING / QUARANTINE) và tồn − đang giữ ≥ số lấy; trừ tồn, status qua `inventory_entry_status`. Tách pallet gọi hàm này TRƯỚC khi chèn pallet con (chèn hỏng thì cộng trả qua `outbound_adjust_entry`). Lý do: rà Gemini ST-05 — CAS tự viết đè LOOSE_PICKING, để gốc tách hết thành PARTIAL, và chèn con trước khi trừ gốc sinh tồn ma.
 - **Production:** áp TRƯỚC bản code (thiếu hàm thì nút Tách trả 503). Không đổi dữ liệu.

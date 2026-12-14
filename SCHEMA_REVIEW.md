@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Truy xuất theo cả họ pallet ".N" (`20261214k_pallet_family_trace.sql`)
+- Hàm mới `pallet_root` (bỏ đuôi ".N" ở đoạn STT V1 / mã lô V2), `pallet_child_prefix`, `pallet_family_codes(text[])` (gốc + mọi tem con / cháu trong tồn, quét khoảng byte ăn index `idx_inventory_pallet_prefix`). `lot_trace` mở rộng tập tem thành cả họ; `mes_genealogy` tìm theo cả họ. Luật bóc mã khớp `utils/palletChild.ts`. Lý do: rà Gemini ST-20 — truy tem gốc không thấy tem tách / trả lẻ và ngược lại.
+- **Production:** áp bất cứ lúc nào (code không đổi). Không đổi dữ liệu. Staging 14/12: tem tách `…_98266.1_B` ra họ 2 tem.
+
 ## 14/12/2026 — Một luật "pallet chiếm ô" (`20261214j_slot_occupancy_one_rule.sql`)
 - Hàm mới `inventory_in_slot(status, remaining, stack_layer)` (IMMUTABLE): còn hàng + tầng 1 + trạng thái IN_STOCK / PARTIAL / QUARANTINE / LOOSE_PICKING. Viết lại (chữ ký giữ nguyên) `move_pallets_to_location`, `scan_insert_pallet`, `putaway_slot_facts`, `locations_summary`, `slotting_stats` để gọi hàm này cho phần đếm ô và đếm mã trong ô. Hằng TS cùng luật: `backend/src/utils/slotOccupancy.ts` (test `slotOccupancy.test.ts` so với SQL). Lý do: rà Gemini ST-03 — 4 định nghĩa khác nhau; ô sức chứa 1 có pallet đang nhặt lẻ vẫn nhận thêm (đo trên DB tại máy: ô chứa 2/1).
 - **Đổi hành vi:** chuyển vị trí không còn đếm pallet chồng tầng 2 trở lên vào sức chứa (giống quét nhập); pallet đang nhặt lẻ / cách ly được đếm ở mọi cửa. Staging 14/12: 0 ô vượt sức chứa theo luật mới.

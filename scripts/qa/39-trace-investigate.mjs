@@ -190,6 +190,31 @@ try {
       `07/03: http=${d7.s} V2=${codesOf(d7).includes(V2)} tem-cũ=${codesOf(d7).includes(V1E)} · 09/03: http=${d9.s} sửa-NSX=${codesOf(d9).includes(V1E)}`)
     for (const id of ids10) await restWrite('InventoryEntry', 'DELETE', `id=eq.${id}`).catch(() => {})
   }
+
+  // [11] ST-20 (14/12): pallet con ".N" (tách / trả lẻ) cùng lô với tem gốc. Truy tem GỐC phải thấy tem con, truy tem CON phải
+  // thấy tem gốc — bản cũ so mã chính xác (tiền tố "…_901_B" không khớp "…_901.1_B") nên chuỗi đứt ở mỗi lần tách.
+  {
+    const mat = (await restAll('Material', `select=id&material_code=eq.${FIX.MAT_POOL}`))[0]
+    const PARENT = `080319_${FIX.MAT_POOL}_${PAL.slice(-6)}_QA1_7_B`
+    const CHILD = `080319_${FIX.MAT_POOL}_${PAL.slice(-6)}_QA1_7.1_B`
+    const ids11 = []
+    for (const code of [PARENT, CHILD]) {
+      const id = randomUUID(); ids11.push(id)
+      await restWrite('InventoryEntry', 'POST', null, {
+        id, pallet_code: code, material_id: mat?.id, warehouse_id: FIX.WH_QR.id,
+        cartons_imported: 5, cartons_remaining: 5, cartons_reserved: 0, status: 'IN_STOCK',
+        production_date: '2019-03-08T00:00:00', import_date: '2019-03-10', created_at: NOW, updated_at: NOW,
+        ...(code === CHILD ? { origin: 'SPLIT' } : {}),
+      })
+    }
+    const codesOf = r => (r.j?.data?.stock ?? []).map(x => x.pallet_code)
+    const fromParent = await api(`/wms/trace?kind=fwd&pallet=${encodeURIComponent(PARENT)}`)
+    const fromChild = await api(`/wms/trace?kind=fwd&pallet=${encodeURIComponent(CHILD)}`)
+    check('[11] Truy tem gốc thấy cả tem con ".1" (tách / trả lẻ); truy tem con thấy cả tem gốc',
+      fromParent.s === 200 && codesOf(fromParent).includes(CHILD) && fromChild.s === 200 && codesOf(fromChild).includes(PARENT),
+      `gốc→con: http=${fromParent.s} ${codesOf(fromParent).includes(CHILD)} · con→gốc: http=${fromChild.s} ${codesOf(fromChild).includes(PARENT)}`)
+    for (const id of ids11) await restWrite('InventoryEntry', 'DELETE', `id=eq.${id}`).catch(() => {})
+  }
 } finally {
   // Dọn 0 sót: ảnh storage → hồ sơ → dòng sổ → trang sổ (ảnh trước, kẻo orphan trong bucket)
   if (invId) {

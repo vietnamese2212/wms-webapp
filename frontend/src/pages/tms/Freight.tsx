@@ -210,7 +210,7 @@ function SurchargeForm({ row, whs, companies, models, kinds, defaultWh, onClose 
   }
   return (
     <FormSheet open onClose={onClose} title={row ? 'Sửa phụ phí' : 'Thêm phụ phí'}
-      description="Mỗi ĐVVT ở mỗi kho một hợp đồng — rớt điểm, bốc xếp, chờ… khai riêng theo kho × ĐVVT; để trống dòng xe = áp cho mọi dòng xe của ĐVVT đó."
+      description="Mỗi ĐVVT ở mỗi kho một hợp đồng — rớt điểm, bốc xếp, chờ… khai riêng theo kho × ĐVVT; để trống dòng xe = áp cho mọi dòng xe của ĐVVT đó. Khai riêng cho một dòng xe thì mức đó THAY mức chung cùng loại phụ phí (không cộng thêm)."
       footer={<>
         {err && <span className="text-[11px] text-red-600 flex-1 truncate">{err}</span>}
         <Button variant="outline" onClick={onClose} disabled={save.isPending}>Hủy</Button>

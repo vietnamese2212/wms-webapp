@@ -1,6 +1,6 @@
 // Cước một chuyến — bất biến theo 4 điều user chốt 23/09 (plan TMS_DISPATCH 6.0/6.3).
 import { describe, it, expect } from 'vitest'
-import { computeFreight, stopFeeQty, billedPallets, pickTariff, routeTariff, loadUtilization, peakShareSum, type TariffLike, type SurchargeLike } from '../../src/services/freight'
+import { computeFreight, stopFeeQty, billedPallets, pickTariff, routeTariff, loadUtilization, peakShareSum, surchargesForModel, type TariffLike, type SurchargeLike } from '../../src/services/freight'
 
 describe('tải / Non tải — % tải so sức chứa dòng xe con (đợt 1 mục 15)', () => {
   const pal16 = { capacity_mode: 'PALLET', max_pallets: 16, max_tons: null, underload_pct: 70 }
@@ -118,5 +118,19 @@ describe('Σ tỷ trọng ĐVVT xét trên CẢ khoảng hiệu lực (gói 60 [
     const ended = { effective_from: '2026-11-01', effective_to: '2026-12-10', is_active: true, share_pct: 50 }
     const later = { effective_from: '2027-01-01', effective_to: null, is_active: true, share_pct: 30 }
     expect(peakShareSum([c1, off, ended, later], '2026-12-01', null)).toEqual({ sum: 90, day: '2027-01-01' })
+  })
+})
+
+// 14/12 (rà Gemini TMS-06, user để Claude quyết): phụ phí riêng của dòng xe THAY phụ phí chung CÙNG loại — không cộng dồn
+describe('surchargesForModel — dòng riêng thay dòng chung cùng loại', () => {
+  const s = (id: string, kind: string, vm: string | null) => ({ id, kind, vehicle_model_id: vm })
+  it('chung DROP_POINT + riêng DROP_POINT của xe ⇒ chỉ dòng riêng (250.000, không 450.000)', () => {
+    expect(surchargesForModel([s('g', 'DROP_POINT', null), s('r', 'DROP_POINT', 'vm1')], 'vm1').map(x => x.id)).toEqual(['r'])
+  })
+  it('loại xe không khai riêng vẫn dùng dòng chung; dòng riêng của xe khác không áp', () => {
+    const rows = [s('g1', 'DROP_POINT', null), s('g2', 'LOADING', null), s('r1', 'DROP_POINT', 'vm1'), s('r2', 'LOADING', 'vm2')]
+    expect(surchargesForModel(rows, 'vm1').map(x => x.id).sort()).toEqual(['g2', 'r1'])
+    expect(surchargesForModel(rows, 'vm2').map(x => x.id).sort()).toEqual(['g1', 'r2'])
+    expect(surchargesForModel(rows, 'vm3').map(x => x.id).sort()).toEqual(['g1', 'g2'])
   })
 })

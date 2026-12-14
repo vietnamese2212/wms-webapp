@@ -18,7 +18,7 @@ import { loadOf, sumLoads, type LoadMat, type LoadRef } from '../utils/loadCalc'
 import { normDvvt } from '../utils/sapUnits'
 import { makeDvvtResolver } from './sapFlow'
 import {
-  computeFreight, routeTariff, effectiveAt, loadUtilization,
+  computeFreight, routeTariff, effectiveAt, surchargesForModel, loadUtilization,
   type TariffLike, type SurchargeLike, type TariffUnit, type SurchargePer, type StopCountMode, type LoadUtil,
 } from './freight'
 import { splitLoad, comboModel, basisOf, bigFirst, type EngineModel } from './dispatchEngine'
@@ -234,7 +234,7 @@ export async function estimateFreightForGdos(gdoIds: string[], opts: { basis?: F
     // 08/10: cùng luật với máy ghép — phường GIÁ CAO NHẤT của xe (`routeTariff`)
     const { tariff, missing } = routeTariff(mine, p.wards, day)
     const ward = tariff?.ward_code ?? null
-    const sur = effectiveAt(surcharges.filter(s => s.from_warehouse_id === p.g.warehouse_id && s.transport_company_id === p.coId && (s.vehicle_model_id == null || s.vehicle_model_id === vm.id)), day)
+    const sur = surchargesForModel(effectiveAt(surcharges.filter(s => s.from_warehouse_id === p.g.warehouse_id && s.transport_company_id === p.coId && (s.vehicle_model_id == null || s.vehicle_model_id === vm.id)), day), vm.id)
       .map(s => ({ ...s, amount: Number(s.amount), min_stops: Number(s.min_stops ?? 2) }))
     if (!tariff) return { ...none, reason: `Chưa có bảng cước cho (${vm.name} · phường ${p.wards.join(', ')}) của ĐVVT này tại kho xuất` }
     if (unit === 'PER_PALLET' && pallets == null) return { ...none, reason: `Không đo được số pallet của chuyến (${p.incomplete} dòng hàng thiếu quy cách thùng/pallet trong master)` }

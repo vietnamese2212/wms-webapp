@@ -2,6 +2,7 @@
 // [1] G6-01: sửa giảm lượng rút của trang đã đóng KHÔNG trả dịch về bồn đã ngừng sử dụng
 // [2] MES-05: mở dòng sổ đóng gói đua với đóng trang ⇒ số chốt trang (pallet / thùng) khớp dòng thật, không dòng nào lọt vào trang đã đóng
 // [3] MES-07: phần "Nạp bồn" của báo cáo NVL ghi ĐVT của sổ bồn (L) cạnh số lít, ĐVT kế hoạch mẻ ở cột riêng
+// [4] MES-03 (user 15/12 "làm theo bạn"): mẻ nạp nhiều bồn ⇒ kết luận QA của mẻ = kết luận xấu nhất trong các bồn còn dịch
 // Kho / mã / bồn dựng riêng (tiền tố QA70), dọn 0 sót.
 import { login, api, check, finish, restAll, restWrite } from './lib.mjs'
 
@@ -102,6 +103,28 @@ await login()
     const row = (rExp.j?.data?.rows ?? []).find(r => r.batch_id === B?.id)
     check('[3a] "Nạp bồn": 300 ghi ĐVT L (sổ bồn), kế hoạch mẻ ghi ĐVT KG ở cột riêng (cũ: 300 ghi KG)',
       rF.s === 200 && Number(row?.qty) === 300 && row?.unit === 'L' && row?.btp_unit === 'KG', `nạp=${rF.s} qty=${row?.qty} unit=${row?.unit} btp_unit=${row?.btp_unit}`)
+  } finally { await cleanup(site.WP, site.WC, site.MAT) }
+}
+
+// ── [4] MES-03 ──
+{
+  const site = await mkSite('M3', 'L')
+  try {
+    const rT1 = await api('/wms/production/tanks', 'POST', { warehouse_id: site.WC, code: 'QA70-T31', capacity: 1000, unit: 'L', tank_type: 'ASEP' })
+    const rT2 = await api('/wms/production/tanks', 'POST', { warehouse_id: site.WC, code: 'QA70-T32', capacity: 1000, unit: 'L', tank_type: 'ASEP' })
+    const T1 = rT1.j?.data, T2 = rT2.j?.data
+    const rB = await api('/wms/production/batches', 'POST', { warehouse_id: site.WC, material_id: site.MAT, tank_ids: [T1?.id, T2?.id], prod_date: todayVN, cycle: 'G3', shift: 'Ca 1', planned_qty: 400 })
+    const B = rB.j?.data
+    const f1 = await api(`/wms/production/tanks/${T1?.id}/fill`, 'POST', { batch_id: B?.id, qty: 200 })
+    const f2 = await api(`/wms/production/tanks/${T2?.id}/fill`, 'POST', { batch_id: B?.id, qty: 200 })
+    const q2 = await api(`/wms/production/tanks/${T2?.id}/qa`, 'POST', { qa_status: 'REJECTED', note: 'QA70 bồn 2 không đạt' })
+    const q1 = await api(`/wms/production/tanks/${T1?.id}/qa`, 'POST', { qa_status: 'RELEASED' })
+    const [b] = await restAll('production_batch', `select=qa_status,qa_note&id=eq.${B?.id}`)
+    const lots = await restAll('tank_lot', `select=tank_id,qa_status&batch_id=eq.${B?.id}&status=eq.ACTIVE`)
+    const t1 = lots.find(l => l.tank_id === T1?.id)?.qa_status
+    check('[4a] Mẻ 2 bồn: bồn 2 Không đạt rồi bồn 1 Đạt ⇒ mẻ Không đạt, giữ lý do; bồn 1 vẫn Đạt (cũ: mẻ hiện Đạt, mất lý do)',
+      [rT1.s, rT2.s, rB.s].every(s => s === 201) && [f1.s, f2.s, q1.s, q2.s].every(s => s === 200) && b?.qa_status === 'REJECTED' && b?.qa_note === 'QA70 bồn 2 không đạt' && t1 === 'RELEASED',
+      `mẻ=${b?.qa_status} lý do=${b?.qa_note} bồn1=${t1} (T=${rT1.s}/${rT2.s} B=${rB.s} nạp=${f1.s}/${f2.s} QA=${q2.s}/${q1.s})`)
   } finally { await cleanup(site.WP, site.WC, site.MAT) }
 }
 

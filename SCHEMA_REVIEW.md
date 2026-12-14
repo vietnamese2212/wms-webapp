@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 — QA mẻ nạp nhiều bồn = kết luận xấu nhất (`20261215_mes_tank_qa_batch_worst.sql`)
+- Sửa thân `mes_tank_qa` (chữ ký giữ nguyên): `production_batch.qa_status` = kết luận xấu nhất (REJECTED > HOLD > RELEASED) trong các `tank_lot` còn dịch của mẻ; `qa_note` chỉ thay khi kết luận của mẻ đi theo lần bấm. Lý do: rà Gemini MES-03, user 15/12 "làm theo bạn". Mẻ một bồn không đổi hành vi.
+- **Đổi hành vi:** mẻ có một bồn Không đạt hiện "Không đạt" (bước `rejected`) dù bồn khác Đạt; bồn Đạt vẫn rót; đóng phiếu theo dõi vẫn được. Mẻ có bồn còn Chờ QA thì mẻ Chờ QA tới khi mọi bồn có kết luận. **Production:** áp cùng bản code. Không đổi dữ liệu cũ (chỉ áp từ lần bấm QA kế tiếp).
+
 ## 14/12/2026 — Giám sát vận hành: khối nguồn lực cắt loại kho (`20261214o_control_tower_resources_categories.sql`)
 - `control_tower_resources` thêm `p_categories text[] DEFAULT NULL`, `control_tower_resources_cached` thêm `p_categories` cuối (sau `p_ttl_seconds`) và đưa vào khoá cache. Lọc tồn sạch / người nhập / người quét xuất theo `Material.category`, chu trình cổng theo `wt_cats(warehouse_type)` — đúng luật null-inclusive của `control_tower_stats`. DROP chữ ký cũ rồi tạo lại; lời gọi cũ (không gửi `p_categories`) vẫn chạy. Lý do: rà Gemini G8-02.
 - **Production:** áp TRƯỚC hoặc cùng bản code. Không đổi dữ liệu. Cache cũ (khoá không có loại kho) tự hết hạn theo `monitor_cache_seconds`.

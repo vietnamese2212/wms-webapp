@@ -49,7 +49,7 @@
  * Cước dùng chính `computeFreight`/`routeTariff` của services/freight.ts — KHÔNG chép luật tính tiền.
  */
 import {
-  computeFreight, routeTariff, effectiveAt, loadUtilization, billedPallets,
+  computeFreight, routeTariff, effectiveAt, surchargesForModel, loadUtilization, billedPallets,
   type TariffLike, type SurchargeLike, type TariffUnit, type SurchargePer, type StopCountMode, type LoadUtil,
 } from './freight'
 import { estimateRoadKm, kmLookup, routeKm, detourOk } from '../utils/geoMath'
@@ -699,7 +699,7 @@ export function priceFor(ctx: Ctx, model: EngineModel, carrierId: string, wards:
   const unit = model.tariff_unit
   if (!tariff) return { total: null, base: null, billed_pallets: null, unit, tariff_id: null, ward: null, surcharges: [], reason: `Chưa có bảng cước (${model.name} · phường ${wards.join(', ') || '?'})` }
   if (unit === 'PER_PALLET' && pallets == null) return { total: null, base: null, billed_pallets: null, unit, tariff_id: null, ward, surcharges: [], reason: 'Không đo được số pallet' }
-  const sur = effectiveAt((ctx.surBy.get(carrierId) ?? []).filter(s => s.vehicle_model_id == null || s.vehicle_model_id === model.id), day)
+  const sur = surchargesForModel(effectiveAt((ctx.surBy.get(carrierId) ?? []).filter(s => s.vehicle_model_id == null || s.vehicle_model_id === model.id), day), model.id)
     .map(s => ({ ...s, amount: Number(s.amount), min_stops: Number(s.min_stops ?? 2) }))
   const r = computeFreight({ unit, tariff, surcharges: sur, pallets: pallets ?? 0, tons: tons ?? 0, stops })
   return { total: r.total, base: r.base, billed_pallets: r.billed_pallets, unit, tariff_id: r.tariff_id, ward, surcharges: r.surcharges, reason: r.reason, ...(missing.length ? { missing_wards: missing } : {}) }

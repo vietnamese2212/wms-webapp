@@ -96,6 +96,18 @@ export function effectiveAt<T extends { effective_from: string; effective_to: st
   return rows.filter(r => (r.is_active ?? true) && r.effective_from <= day && (r.effective_to == null || r.effective_to >= day))
 }
 
+/**
+ * Phụ phí áp cho MỘT dòng xe (14/12 — rà Gemini TMS-06, user để Claude quyết): dòng khai RIÊNG cho dòng xe THAY dòng chung
+ * (`vehicle_model_id` trống) CÙNG loại phụ phí; loại nào dòng xe không khai riêng thì dùng dòng chung. Bản cũ CỘNG cả hai
+ * (chung 200.000 + riêng 250.000 = 450.000). Gọi SAU `effectiveAt` — dòng riêng hết hiệu lực thì dòng chung áp lại.
+ * Một nguồn cho máy ghép xe (`priceFor`) và ước tính cước của Xuất kho (`freightEstimate`).
+ */
+export function surchargesForModel<T extends { vehicle_model_id: string | null; kind: string }>(rows: T[], modelId: string): T[] {
+  const own = rows.filter(r => r.vehicle_model_id === modelId)
+  const ownKinds = new Set(own.map(r => r.kind))
+  return [...own, ...rows.filter(r => r.vehicle_model_id == null && !ownKinds.has(r.kind))]
+}
+
 /** Σ tỷ trọng ĐVVT CAO NHẤT trên cả khoảng hiệu lực [from, to] (to null = không hạn) của một dòng đang thêm / sửa.
  *  Σ chỉ TĂNG ở ngày một dòng khác bắt đầu hiệu lực ⇒ đủ xét `from` và mọi `effective_from` rơi trong khoảng.
  *  Bản cũ chỉ cộng tại `from`: dòng thêm với ngày hiệu lực ĐÃ QUA bỏ sót mọi dòng bắt đầu sau ngày đó ⇒ Σ vượt 100 % từ

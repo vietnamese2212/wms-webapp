@@ -977,6 +977,18 @@ try {
       const t = lf[0]
       const locOf = async id => (await restAll('InventoryEntry', `select=location_id&id=eq.${id}`))[0]?.location_id ?? null
       const truoc = await locOf(t.entry_id)
+      // [21a2] ST-12 (14/12): chặng HẠ chưa ghi tồn — pallet mới xuống sàn cạnh kệ, chưa tới ô nhặt lẻ.
+      // Bản cũ lọc việc LOOSE_FEED không theo chặng ⇒ bấm "đã hạ" đã ghi pallet sang ô nhặt lẻ, và "Hạ & đưa
+      // ra" chuyển hai lần. Oracle: location_id của chính pallet sau khi chỉ xác nhận HẠ.
+      {
+        const rl = await api('/wms/directed/tasks/confirm', 'POST', { task_ids: [t.id], stage: 'LOWER' })
+        const sauHa = await locOf(t.entry_id)
+        check('[21a2] Xác nhận chặng HẠ của việc nhặt lẻ → pallet CHƯA đổi ô (chỉ chặng ĐƯA RA mới ghi tồn)',
+          t.needs_lower === true && rl.s === 200 && sauHa === truoc,
+          `cần hạ=${t.needs_lower} http=${rl.s} ${err(rl)} · pallet ${truoc} → ${sauHa} · báo moved=${rl.j?.data?.moved_pallets}`)
+        await api('/wms/directed/tasks/confirm', 'POST', { task_ids: [t.id], stage: 'LOWER', undo: true })
+        if (sauHa !== truoc) await restWrite('InventoryEntry', 'PATCH', `id=eq.${t.entry_id}`, { location_id: truoc, updated_at: nowIso() })
+      }
       r = await api('/wms/directed/tasks/confirm', 'POST', { task_ids: [t.id], stage: 'BOTH' })
       const sau = await locOf(t.entry_id)
       check('[21b] "✓ Xong" của LOOSE_FEED CHUYỂN THẬT pallet về vị trí nhặt lẻ (đọc lại tồn, không tin số API báo)',

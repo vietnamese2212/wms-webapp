@@ -1183,13 +1183,21 @@ export async function confirmTasks(
   // xuất phát — cùng RPC, cùng luật sức chứa, ô cũ đầy thì KHÔNG bỏ dấu (không tạo trạng thái
   // "dấu đã bỏ mà hàng ghi lửng lơ"). Ở đường BOTH cờ restore chỉ đi vào lượt MOVE (lượt LOWER
   // kế tiếp nhận mặc định false) nên pallet chỉ được ghi lại MỘT lần.
-  const looseMoves = todo.filter(x => x.kind === 'LOOSE_FEED' && x.entry_id
+  // CHỈ chặng MOVE ghi tồn (ST-12, 14/12): bản cũ lọc không theo chặng nên bấm "đã hạ" đã ghi pallet sang ô
+  // nhặt lẻ (pallet mới nằm dưới sàn cạnh kệ), "Hạ & đưa ra" chuyển HAI lần, và Fill đếm pallet vừa hạ cả
+  // "đang có ở ô lẻ" lẫn "đang có lệnh" (moved_at còn trống — xem ST-09).
+  const looseMoves = stage !== 'MOVE' ? [] : todo.filter(x => x.kind === 'LOOSE_FEED' && x.entry_id
     && (undo ? restore && x.from_location_id : x.to_location_id))
   // Vết cho SỔ CHUYỂN VỊ TRÍ (17/09) — gom theo ô ĐÍCH rồi ghi một lượt sau vòng lặp. Xem
   // `services/palletMoveLog.ts`: nút ✓ Xong là cửa DUY NHẤT trong app đổi chỗ pallet chỉ bằng một
   // nhát bấm (không quét tem), nên nó càng phải để lại dòng tra cứu được.
   const logByDest = new Map<string, MovedPallet[]>()
+  // Hỏng giữa lô (ô đầy ở pallet thứ 3…): bản cũ return NGAY ⇒ pallet 1–2 đã đổi ô mà việc chưa đánh dấu và
+  // Sổ chuyển vị trí không có dòng nào (ST-12). Nay dừng vòng, vẫn ghi sổ + đánh dấu phần ĐÃ chuyển, rồi báo lỗi.
+  let failure: { ok: false; status: number; code: string; message: string } | null = null
+  const notMoved = new Set<string>()
   for (const r of looseMoves) {
+    if (failure) { notMoved.add(r.id); continue }
     const dest = undo ? r.from_location_id : r.to_location_id
     const { data: mv, error: mvErr } = await supabase.rpc('move_pallets_to_location', {
       p_ids: [r.entry_id], p_location_id: dest,
@@ -1198,19 +1206,23 @@ export async function confirmTasks(
     })
     const msg = String(mv ?? '')
     if (msg.startsWith('FULL')) {
-      return undo
+      notMoved.add(r.id)
+      failure = undo
         ? { ok: false, status: 409, code: 'LOCATION_FULL', message: `Ô cũ ${r.from_location_code ?? ''} đã đầy — chưa ghi lại được. Dấu ✓ vẫn giữ; chuyển pallet ở trang Tồn kho nếu hàng chưa đưa xuống.` }
         : { ok: false, status: 409, code: 'LOCATION_FULL', message: `Vị trí nhặt lẻ đã đầy — đổi vị trí đến rồi bấm lại (pallet ${r.from_location_code ?? ''}).` }
+      continue
     }
     if (mvErr || !msg.startsWith('OK')) {
       recordServerError('be', `LOOSE_FEED chuyển pallet hỏng (${undo ? 'hoàn tác' : 'xác nhận'}): ${mvErr?.message ?? `RPC trả "${msg}"`}`,
         409, 'MOVE_FAILED', '/wms/directed/tasks/confirm')
-      return {
+      notMoved.add(r.id)
+      failure = {
         ok: false, status: 409, code: 'MOVE_FAILED',
         message: undo
           ? `Chưa ghi lại được pallet về ô ${r.from_location_code ?? ''} — dấu ✓ vẫn giữ, thử lại.`
           : `Chưa chuyển được pallet ${r.from_location_code ?? ''} về vị trí nhặt lẻ — việc vẫn còn đó, thử lại hoặc đổi vị trí đến.`,
       }
+      continue
     }
     movedPallets++
     if (dest) {
@@ -1233,9 +1245,11 @@ export async function confirmTasks(
 
   // CAS trên chính cột mốc giờ: hai người bấm cùng lúc thì chỉ một lượt khớp `is null`, lượt kia
   // trả 0 dòng ⇒ không ghi đè mốc, không ghi sổ lần hai.
+  const confirmIds = todo.map(r => r.id).filter(id => !notMoved.has(id))
+  if (!confirmIds.length) return failure ?? { ok: true, changed: 0, moved_pallets: movedPallets }
   let q = supabase.from('wms_tasks')
     .update({ ...patch, confirm_source: undo ? null : 'MANUAL', updated_at: at })
-    .in('id', todo.map(r => r.id)).eq('status', 'PENDING').limit(MAX_CONFIRM)
+    .in('id', confirmIds).eq('status', 'PENDING').limit(MAX_CONFIRM)
   const col = stage === 'LOWER' ? 'lowered_at' : 'moved_at'
   q = undo ? q.not(col, 'is', null) : q.is(col, null)
   const { data: upd } = await q.select('id')
@@ -1244,6 +1258,7 @@ export async function confirmTasks(
     task_id: r.id, event: undo ? 'REPLANNED' : (stage === 'LOWER' ? 'LOWERED' : 'MOVED'), actor,
     note: undo ? `bỏ đánh dấu ${stage}${restore ? ' — pallet ghi lại về ô cũ' : ''}` : null,
   })))
+  if (failure) return { ...failure, message: movedPallets ? `Đã chuyển ${movedPallets} pallet. ${failure.message}` : failure.message }
   return { ok: true, changed, moved_pallets: movedPallets }
 }
 

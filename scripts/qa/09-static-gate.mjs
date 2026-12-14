@@ -963,6 +963,8 @@ const RULES = [
     count: (s) => countMatches(['backend/src'], ['.ts'],
       (line) => /\.in\('[^']+',\s*[A-Za-z_$][\w$.]*/.test(line)
         && !/\.in\('[^']+',\s*(chunk|c)\b/.test(line)
+        // cột `status` với HẰNG trạng thái viết hoa (IN_SLOT_STATUSES, ACTIVE_PALLET_STATUSES…) là bộ lọc, không phải danh sách khoá
+        && !/\.in\('status',\s*[A-Z][A-Z0-9_]*\b/.test(line)
         && !/\.(limit|range|single|maybeSingle)\(/.test(line)
         && !/\.slice\(/.test(line)
         && !/^\s*(\/\/|\*)/.test(line), s),

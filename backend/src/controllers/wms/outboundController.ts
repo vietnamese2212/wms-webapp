@@ -121,6 +121,15 @@ export async function guardGdoScope(req: Request, res: Response, gdoId: string):
   if (!categoryAllowed(req, row?.warehouse_type)) { fail(res, CATEGORY_FORBIDDEN_MSG, 403); return false }
   return true
 }
+// Phạm vi của MỘT chuyến đã đọc sẵn: kho + loại kho (giao ≥ 1 loại là thấy; chuyến chưa gán loại cho qua) — cùng luật guardGdoScope.
+// OUT-06 (14/12): 11 cửa đọc chuyến rồi chỉ kiểm kho ⇒ tài khoản được giao kho mà KHÔNG được giao loại kho vẫn quét / ghi số /
+// xem tồn trên chuyến loại đó. Trả câu lỗi hoặc null.
+type GdoScopeRow = { warehouse_id?: string | null; warehouse_type?: string | null }
+function gdoScopeError(req: Request, g: GdoScopeRow | null | undefined): string | null {
+  if (!inScope(req, g?.warehouse_id)) return 'Chuyến xe không thuộc kho trong phạm vi của bạn'
+  if (!categoryAllowed(req, g?.warehouse_type)) return CATEGORY_FORBIDDEN_MSG
+  return null
+}
 // Chặn 403 nếu tạo/chuyển dữ liệu sang kho ngoài phạm vi user.
 function guardWhCreate(req: Request, res: Response, whId: string | null | undefined): boolean {
   if (!inScope(req, whId)) {
@@ -1371,9 +1380,9 @@ export async function attachCartonScans(req: Request, res: Response) {
     // Chuỗi scan → item → DO → GDO để kiểm phạm vi kho (chống IDOR)
     const { data: item } = await supabase.from('OutboundItem').select('do_id').eq('id', (scan as { item_id: string }).item_id).maybeSingle()
     const { data: doRow } = item ? await supabase.from('OutboundDelivery').select('gdo_id').eq('id', (item as { do_id: string }).do_id).maybeSingle() : { data: null }
-    const { data: gdo } = doRow ? await supabase.from('GroupDeliveryOrder').select('status, warehouse_id').eq('id', (doRow as { gdo_id: string }).gdo_id).maybeSingle() : { data: null }
+    const { data: gdo } = doRow ? await supabase.from('GroupDeliveryOrder').select('status, warehouse_id, warehouse_type').eq('id', (doRow as { gdo_id: string }).gdo_id).maybeSingle() : { data: null }
     const g = gdo as { status?: string; warehouse_id?: string | null } | null
-    if (!inScope(req, g?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, g as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     if (g?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể lưu', 400)
 
     // Chuẩn hóa + loại trùng theo mã (giữ lần quét đầu)
@@ -2361,10 +2370,10 @@ export async function pushTransferOrder(req: Request, res: Response) {
   try {
     const gdoId = String(req.params.id)
     const { data: gdo } = await supabase.from('GroupDeliveryOrder')
-      .select('id, group_code, status, shipto_party, warehouse_id, transfer_status').eq('id', gdoId).maybeSingle()
-    const g = gdo as { id: string; group_code: string; status: string; shipto_party: string | null; warehouse_id: string | null; transfer_status: string | null } | null
+      .select('id, group_code, status, shipto_party, warehouse_id, warehouse_type, transfer_status').eq('id', gdoId).maybeSingle()
+    const g = gdo as { id: string; group_code: string; status: string; shipto_party: string | null; warehouse_id: string | null; warehouse_type?: string | null; transfer_status: string | null } | null
     if (!g) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy chuyến')
-    if (!inScope(req, g.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, g as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     if (g.status !== 'COMPLETED') return fail(res, 409, 'NOT_COMPLETED', 'Chỉ đẩy lại được chuyến ĐÃ HOÀN THÀNH')
     if (!String(g.shipto_party ?? '').trim()) return fail(res, 422, 'SHIPTO_UNLINKED', 'Chuyến không có ship-to — không biết kho nhận nào')
     const dest = await warehouseByShipto(g.shipto_party)
@@ -5690,9 +5699,9 @@ export async function getItemInventory(req: Request, res: Response) {
     const { gdoId, itemId } = req.params
     const [itemRes, gdoRes] = await Promise.all([
       itemOfGdo(itemId, gdoId, 'material_id'),
-      supabase.from('GroupDeliveryOrder').select('warehouse_id').eq('id', gdoId).single(),
+      supabase.from('GroupDeliveryOrder').select('warehouse_id, warehouse_type').eq('id', gdoId).single(),
     ])
-    if (!inScope(req, gdoRes.data?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, gdoRes.data as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     if (!itemRes.data) return fail(res, 'Không tìm thấy mặt hàng', 404)
     return ok(res, await fetchMaterialInventory(itemRes.data.material_id, gdoRes.data?.warehouse_id ?? null))
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
@@ -5990,9 +5999,9 @@ function rotationBlockMessage(r: RotationCheck): string {
 export async function getGdoPickSuggestions(req: Request, res: Response) {
   try {
     const { id } = req.params
-    const { data: gdo } = await supabase.from('GroupDeliveryOrder').select('warehouse_id').eq('id', id).single()
+    const { data: gdo } = await supabase.from('GroupDeliveryOrder').select('warehouse_id, warehouse_type').eq('id', id).single()
     if (!gdo) return fail(res, 'Không tìm thấy chuyến xe', 404)
-    if (!inScope(req, gdo.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     const dos = await fetchAllByIdChunks([id], chunk => supabase.from('OutboundDelivery')
       .select('id').in('gdo_id', chunk).order('id'))
     const doIds = (dos ?? []).map((d: { id: string }) => d.id)
@@ -6031,12 +6040,12 @@ export async function getPrepareBoard(req: Request, res: Response) {
     if (!gdoIds.length) return ok(res, { rows: [], total_cartons: 0, total_pallets: 0 })
 
     const { data: gdos } = await supabase.from('GroupDeliveryOrder')
-      .select('id, warehouse_id, warehouse:Warehouse(inventory_mode)').in('id', gdoIds)
+      .select('id, warehouse_id, warehouse_type, warehouse:Warehouse(inventory_mode)').in('id', gdoIds)
     const warehouseIds = [...new Set((gdos ?? []).map((g: any) => g.warehouse_id).filter(Boolean))] as string[]
-    // Scope kho: board chỉ xem được chuyến thuộc kho được giao
-    const boardScope = req.user?.warehouse_scope !== 'NATIONAL' ? (req.user?.warehouse_ids ?? []) : null
-    if (boardScope && warehouseIds.some(id => !boardScope.includes(id))) {
-      return fail(res, 'Ngoài phạm vi kho được giao — không thể xem board chuẩn bị của kho này', 403)
+    // Scope kho + loại kho (OUT-06): board chỉ xem được chuyến thuộc kho / loại được giao
+    const offScope = ((gdos ?? []) as GdoScopeRow[]).map(g => gdoScopeError(req, g)).find(Boolean)
+    if (offScope) {
+      return fail(res, `Ngoài phạm vi được giao — không thể xem board chuẩn bị của chuyến này (${offScope})`, 403)
     }
     // Ngoại lệ Thùng/Pallet theo kho — chỉ áp khi board gom đúng 1 kho (trường hợp thường);
     // gom nhiều kho khác override → fallback định mức chung (hiếm).
@@ -6271,13 +6280,13 @@ export async function checkItemsDateRule(req: Request, res: Response) {
     if (!reqs.length) return ok(res, [])
 
     // PHẠM VI KHO: không cho dò tồn của kho ngoài phạm vi bằng cách đoán id dòng hàng
-    const myWhs = scopeWhIds(req)
-    if (myWhs) {
+    // + LOẠI KHO (OUT-06, 14/12): cùng luật gdoScopeError với các cửa chuyến
+    if (scopeWhIds(req) || scopeCategoriesOf(req)) {
       const rows = await fetchAllByIdChunks(reqs.map(r => r.item_id), chunk => supabase.from('OutboundItem')
-        .select('id, delivery:OutboundDelivery!do_id(gdo:GroupDeliveryOrder!gdo_id(warehouse_id))')
-        .in('id', chunk).order('id')) as unknown as Array<{ id: string; delivery: { gdo: { warehouse_id: string | null } | null } | null }>
-      const outside = rows.filter(r => { const w = r.delivery?.gdo?.warehouse_id ?? null; return w && !myWhs.includes(w) })
-      if (outside.length) return fail(res, `${outside.length} dòng thuộc kho ngoài phạm vi được giao`, 403)
+        .select('id, delivery:OutboundDelivery!do_id(gdo:GroupDeliveryOrder!gdo_id(warehouse_id, warehouse_type))')
+        .in('id', chunk).order('id')) as unknown as Array<{ id: string; delivery: { gdo: GdoScopeRow | null } | null }>
+      const outside = rows.filter(r => r.delivery?.gdo && gdoScopeError(req, r.delivery.gdo))
+      if (outside.length) return fail(res, `${outside.length} dòng thuộc kho / loại kho ngoài phạm vi được giao`, 403)
     }
 
     return ok(res, await checkDateRuleStock(reqs))
@@ -6307,21 +6316,18 @@ export async function setItemsDateRule(req: Request, res: Response) {
     // Chuỗi tra ngược item → DO → chuyến; chunk 300 vì id đi trên URL của PostgREST.
     const idList = ids as string[]
     const itemRows = await fetchAllByIdChunks(idList, chunk => supabase.from('OutboundItem')
-      .select('id, do_id, material_code_raw, cartons_ordered, cartons_scanned, date_rule, date_required, delivery:OutboundDelivery!do_id(gdo_id, delivery_code, gdo:GroupDeliveryOrder!gdo_id(id, group_code, warehouse_id))')
+      .select('id, do_id, material_code_raw, cartons_ordered, cartons_scanned, date_rule, date_required, delivery:OutboundDelivery!do_id(gdo_id, delivery_code, gdo:GroupDeliveryOrder!gdo_id(id, group_code, warehouse_id, warehouse_type))')
       .in('id', chunk).order('id')) as unknown as Array<{
         id: string; do_id: string; material_code_raw: string | null
         cartons_ordered: number | null; cartons_scanned: number | null
         date_rule: unknown; date_required: number | null
-        delivery: { gdo_id: string | null; delivery_code: string | null; gdo: { id: string; group_code: string; warehouse_id: string | null } | null } | null
+        delivery: { gdo_id: string | null; delivery_code: string | null; gdo: { id: string; group_code: string; warehouse_id: string | null; warehouse_type?: string | null } | null } | null
       }>
     if (!itemRows.length) return fail(res, 'Không tìm thấy dòng hàng nào (có thể đã bị xoá)', 404)
-    const myWhs = scopeWhIds(req)
-    if (myWhs) {
-      const outside = itemRows.filter(r => {
-        const w = r.delivery?.gdo?.warehouse_id ?? null
-        return w && !myWhs.includes(w)
-      })
-      if (outside.length) return fail(res, `${outside.length} dòng thuộc kho ngoài phạm vi được giao`, 403)
+    // + LOẠI KHO (OUT-06, 14/12): cùng luật gdoScopeError với các cửa chuyến
+    {
+      const outside = itemRows.filter(r => r.delivery?.gdo && gdoScopeError(req, r.delivery.gdo))
+      if (outside.length) return fail(res, `${outside.length} dòng thuộc kho / loại kho ngoài phạm vi được giao`, 403)
     }
 
     // CHIA PHẦN: tổng SL các phần không được vượt SL đặt của dòng — vượt là người khai nhầm đơn vị
@@ -6573,12 +6579,12 @@ export async function checkScanItem(req: Request, res: Response) {
       { data: invList },
       { data: dupCheck },
     ] = await Promise.all([
-      supabase.from('GroupDeliveryOrder').select(`status, started_at, warehouse_id, delivery_date, ${INERT_COLS}, ${GDO_WORK_MODE}`).eq('id', gdoId).single(),
+      supabase.from('GroupDeliveryOrder').select(`status, started_at, warehouse_id, warehouse_type, delivery_date, ${INERT_COLS}, ${GDO_WORK_MODE}`).eq('id', gdoId).single(),
       itemOfGdo(itemId, gdoId),
       supabase.from('InventoryEntry').select('*, qa_status:QAStatus(code,name), location:Location!location_id(id, location_code, warehouse_id)').eq('pallet_code', qr).in('status', ['IN_STOCK', 'PARTIAL', 'QUARANTINE', 'LOOSE_PICKING']),
       dupScanQuery(itemId, qr, !!loose_picking_mode),
     ])
-    if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     const inv = ((invList ?? []) as any[]).find((e: any) => e.location?.warehouse_id === gdo?.warehouse_id) ?? null
 
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể quét', 400)
@@ -6685,7 +6691,7 @@ export async function scanItem(req: Request, res: Response) {
       { data: dupCheck },
       { data: empCheck },
     ] = await Promise.all([
-      supabase.from('GroupDeliveryOrder').select(`status, started_at, warehouse_id, delivery_date, ${INERT_COLS}, ${GDO_WORK_MODE}`).eq('id', gdoId).single(),
+      supabase.from('GroupDeliveryOrder').select(`status, started_at, warehouse_id, warehouse_type, delivery_date, ${INERT_COLS}, ${GDO_WORK_MODE}`).eq('id', gdoId).single(),
       itemOfGdo(itemId, gdoId),
       supabase.from('InventoryEntry').select('*, qa_status:QAStatus(code,name), location:Location!location_id(warehouse_id, is_pick_face)').eq('pallet_code', qr).in('status', ['IN_STOCK', 'PARTIAL', 'QUARANTINE', 'LOOSE_PICKING']),
       dupScanQuery(itemId, qr, !!loose_picking_mode),
@@ -6693,7 +6699,7 @@ export async function scanItem(req: Request, res: Response) {
         ? supabase.from('Employee').select('id').eq('id', employee_id).maybeSingle()
         : Promise.resolve({ data: null }),
     ])
-    if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     const inv = ((invList ?? []) as any[]).find((e: any) => e.location?.warehouse_id === gdo?.warehouse_id) ?? null
     const resolved_employee_id = empCheck ? employee_id : null
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể quét', 400)
@@ -7051,10 +7057,10 @@ export async function deleteScanEntry(req: Request, res: Response) {
     const { gdoId, itemId, scanId } = req.params
 
     const [{ data: gdo }, { data: itemRef }] = await Promise.all([
-      supabase.from('GroupDeliveryOrder').select('status, warehouse_id').eq('id', gdoId).single(),
+      supabase.from('GroupDeliveryOrder').select('status, warehouse_id, warehouse_type').eq('id', gdoId).single(),
       itemOfGdo(itemId, gdoId, 'id'),
     ])
-    if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể xóa QR', 400)
     { const closedErr = closedTripError(gdo?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     if (!itemRef) return fail(res, 'Không tìm thấy mặt hàng', 404)
@@ -7137,7 +7143,7 @@ export async function confirmLoosePickingItem(req: Request, res: Response) {
 
     const [{ data: gdo }, { data: item }, { data: empCheck }] =
       await Promise.all([
-        supabase.from('GroupDeliveryOrder').select(`status, started_at, warehouse_id, delivery_date, ${INERT_COLS}, ${GDO_WORK_MODE}`).eq('id', gdoId).single(),
+        supabase.from('GroupDeliveryOrder').select(`status, started_at, warehouse_id, warehouse_type, delivery_date, ${INERT_COLS}, ${GDO_WORK_MODE}`).eq('id', gdoId).single(),
         itemOfGdo(itemId, gdoId),
         employee_id
           ? supabase.from('Employee').select('id').eq('id', employee_id).maybeSingle()
@@ -7145,7 +7151,7 @@ export async function confirmLoosePickingItem(req: Request, res: Response) {
       ])
     const confirmed_by = empCheck ? employee_id : null
 
-    if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng', 400)
     { const closedErr = closedTripError(gdo?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     { const inertErr = inertError(gdo as GdoInertState | null)
@@ -7236,10 +7242,10 @@ export async function manualLooseItem(req: Request, res: Response) {
     if (cartons == null || !Number.isFinite(Number(cartons)) || Number(cartons) < 0) return fail(res, 'Số thùng không hợp lệ', 400)
 
     const [{ data: gdo }, { data: item }] = await Promise.all([
-      supabase.from('GroupDeliveryOrder').select(`status, warehouse_id, ${INERT_COLS}, warehouse:Warehouse(inventory_mode, work_mode)`).eq('id', gdoId).single(),
+      supabase.from('GroupDeliveryOrder').select(`status, warehouse_id, warehouse_type, ${INERT_COLS}, warehouse:Warehouse(inventory_mode, work_mode)`).eq('id', gdoId).single(),
       itemOfGdo(itemId, gdoId, 'id, do_id, material_id, material_code_raw, cartons_ordered, cartons_scanned, loose_picking, date_rule, date_required, material:Material!material_id(material_code, no_qr_tracking, base_unit, entry_unit, units_per_carton)'),
     ])
-    if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể cập nhật', 400)
     { const closedErr = closedTripError(gdo?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     { const inertErr = inertError(gdo as GdoInertState | null)
@@ -7577,10 +7583,10 @@ export async function getManualItemStock(req: Request, res: Response) {
   try {
     const { gdoId, itemId } = req.params
     const [{ data: gdo }, { data: item }] = await Promise.all([
-      supabase.from('GroupDeliveryOrder').select('warehouse_id, warehouse:Warehouse(inventory_mode)').eq('id', gdoId).single(),
+      supabase.from('GroupDeliveryOrder').select('warehouse_id, warehouse_type, warehouse:Warehouse(inventory_mode)').eq('id', gdoId).single(),
       itemOfGdo(itemId, gdoId, 'material_code_raw, cartons_ordered, cartons_scanned, material:Material!material_id(material_code, category)'),
     ])
-    if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     if (!gdo || !item) return fail(res, 'Không tìm thấy', 404)
     const itemMat = item.material as unknown as { material_code?: string | null; category?: string | null } | null
     const materialCode = itemMat?.material_code ?? item.material_code_raw
@@ -7708,10 +7714,10 @@ export async function manualCompleteItem(req: Request, res: Response) {
     }
 
     const [{ data: gdo }, { data: item }] = await Promise.all([
-      supabase.from('GroupDeliveryOrder').select(`status, started_at, warehouse_id, delivery_date, ${INERT_COLS}, warehouse:Warehouse(inventory_mode, work_mode)`).eq('id', gdoId).single(),
+      supabase.from('GroupDeliveryOrder').select(`status, started_at, warehouse_id, warehouse_type, delivery_date, ${INERT_COLS}, warehouse:Warehouse(inventory_mode, work_mode)`).eq('id', gdoId).single(),
       itemOfGdo(itemId, gdoId, 'id, do_id, material_id, material_type, material_code_raw, cartons_ordered, cartons_scanned, date_rule, date_required, material:Material!material_id(material_code, category, no_qr_tracking, base_unit, entry_unit, units_per_carton)'),
     ])
-    if (!inScope(req, gdo?.warehouse_id)) return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403)
+    { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể cập nhật', 400)
     { const closedErr = closedTripError(gdo?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     { const inertErr = inertError(gdo as GdoInertState | null)

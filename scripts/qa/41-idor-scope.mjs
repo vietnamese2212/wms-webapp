@@ -234,4 +234,51 @@ else {
     } else check('Fixture tầng 3: cần 2 ĐVVT trong danh mục TransportCompany', false, `tìm được ${cos.length}`)
   } finally { await cleanExtra() }
 }
+// ── OUT-06 (14/12): ĐÚNG KHO nhưng SAI LOẠI KHO. 11 cửa chuyến của Xuất kho (quét, ghi số, xem tồn, xoá quét, nhặt lẻ…) + bàn Soạn hàng
+// + chốt %Date hàng loạt chỉ kiểm kho ⇒ tài khoản được giao kho Bluestar mà chỉ được giao loại khác vẫn đọc / ghi chuyến loại này.
+{
+  let bc = null
+  try { bc = await import('../../backend/node_modules/bcrypt/bcrypt.js').then(m => m.default ?? m) } catch { /* chưa npm i backend */ }
+  const C = await mk(FIX.WH_QTY, FIX.EXEC_DATE)
+  const itemC = C?.delivery_orders?.[0]?.items?.[0]?.id
+  if (!bc || !C?.id || !itemC) check('[OUT-06] dựng fixture (bcrypt + chuyến)', false, `bcrypt=${!!bc} chuyến=${!!C?.id}`)
+  else {
+    const now = () => new Date().toISOString()
+    const jid = randomUUID(), eid = randomUUID(), pw = 'Qa' + randomUUID().slice(0, 10) + '!'
+    try {
+      await api(`/wms/outbound/${C.id}/start`, 'POST', { license_plate: 'QAIDOR06' })
+      await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${C.id}`, { warehouse_type: 'QA41LOAI', updated_at: now() })
+      await restWrite('JobTitle', 'POST', '', [{ id: jid, name: `${TAG} loai kho`, updated_at: now(),
+        module_permissions: { outbound: ['view', 'scan', 'prepare', 'set_date'] } }])
+      await restWrite('Employee', 'POST', '', [{ id: eid, employee_code: `${TAG}06`, name: `${TAG} nv loai`, email: `${TAG.toLowerCase()}06@test.local`,
+        password: await bc.hash(pw, 10), is_active: true, job_title_id: jid, warehouse_id: FIX.WH_QTY.id, warehouse_scope: 'ASSIGNED',
+        allowed_categories: ['QA41KHAC'], updated_at: now() }])
+      await restWrite('UserWarehouseAccess', 'POST', '', [{ id: randomUUID(), employee_id: eid, warehouse_id: FIX.WH_QTY.id }])
+      const lr = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: `${TAG.toLowerCase()}06@test.local`, password: pw }) })
+      const tk = (await lr.json().catch(() => null))?.data?.token
+      const call = async (path, method = 'GET', body) => {
+        const r = await fetch(`${BASE}/api${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` },
+          body: body ? JSON.stringify({ qty_semantics: 'base', ...body }) : undefined })
+        let j = null; try { j = JSON.parse(await r.text()) } catch { /* không phải JSON */ }
+        return { s: r.status, j }
+      }
+      const X = `/wms/outbound/${C.id}/items/${itemC}`
+      const st = await call(`${X}/manual-stock`)
+      const mc = await call(`${X}/manual-complete`, 'POST', { cartons: 1 })
+      const pb = await call(`/wms/outbound/prepare?gdo_ids=${C.id}`)
+      const sd = await call('/wms/outbound/items/date-rule', 'PATCH', { item_ids: [itemC], rule: null })
+      const itC = (await restAll('OutboundItem', `select=cartons_scanned&id=eq.${itemC}`))[0]
+      check('[OUT-06] Đúng kho, SAI loại kho: xem tồn / ghi số / bàn Soạn hàng / chốt %Date trên chuyến loại khác → 403, không ghi gì',
+        !!tk && st.s === 403 && mc.s === 403 && pb.s === 403 && sd.s === 403 && Number(itC?.cartons_scanned ?? 0) === 0,
+        `login=${!!tk} tồn=${st.s} ghi=${mc.s} soạn=${pb.s} %Date=${sd.s} scanned=${itC?.cartons_scanned}`)
+      await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${C.id}`, { warehouse_type: null, updated_at: now() })
+      const st2 = await call(`${X}/manual-stock`)
+      check('[OUT-06] Chuyến chưa gán loại kho → cùng tài khoản xem được (luật null cho qua)', st2.s === 200, `http=${st2.s} ${st2.j?.error?.message ?? ''}`)
+    } finally {
+      await teardownGdo(C.id, 'IN_PROGRESS').catch(() => {})
+      await cleanExtra()
+    }
+  }
+}
 finish('IDOR-SCOPE')

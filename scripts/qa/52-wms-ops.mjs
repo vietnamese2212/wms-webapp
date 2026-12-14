@@ -850,6 +850,21 @@ console.log('\n── J. Upload Tồn kho ──')
   check('[78] File Tồn kho có Ô GỘP cột "Kho" → cả 2 dòng phải vào kho, không dòng nào bị mất/báo lỗi oan',
     r.s === 200 && (r.j?.data?.errors ?? []).length === 0 && co3 === 1 && co4 === 1,
     `s=${r.s} · lỗi=${JSON.stringify((r.j?.data?.errors ?? []).slice(0, 2))} · dòng đầu ghi=${co3} dòng gộp ghi=${co4}`)
+
+  // [78b] ST-02 (14/12): upload hạ số pallet đã có (nhập 2 → còn 1) ⇒ trạng thái tính lại qua MỘT luật (PARTIAL), không giữ
+  // IN_STOCK cũ; phần đang giữ chỗ KHÔNG bị lô upsert ghi đè (cột bỏ khỏi payload). Ghi giữ chỗ 1 qua REST trước khi upload.
+  {
+    const e4 = (await restAll('InventoryEntry', `select=id&pallet_code=eq.${P(4)}`))[0]
+    if (e4) await restWrite('InventoryEntry', 'PATCH', `id=eq.${e4.id}`, { cartons_reserved: 1, updated_at: now() })
+    r = await upload('/wms/inventory/upload', xbuf([HEAD, rowOf(3, 1), rowOf(4, 2)]))
+    const s3 = (await restAll('InventoryEntry', `select=status,cartons_remaining&pallet_code=eq.${P(3)}`))[0]
+    const s4 = (await restAll('InventoryEntry', `select=status,cartons_reserved&pallet_code=eq.${P(4)}`))[0]
+    check('[78b] Upload hạ số pallet đã có ⇒ trạng thái PARTIAL theo luật chung; phần đang giữ chỗ của pallet khác giữ nguyên',
+      r.s === 200 && num(r.j?.data?.updated) === 2 && s3?.status === 'PARTIAL' && num(s3?.cartons_remaining) === baseOf(1, 0)
+        && num(s4?.cartons_reserved) === 1,
+      `s=${r.s} sửa=${r.j?.data?.updated} lỗi=${JSON.stringify((r.j?.data?.errors ?? []).slice(0, 1))} · P3 ${s3?.status} còn ${s3?.cartons_remaining} · P4 giữ ${s4?.cartons_reserved}`)
+    if (e4) await restWrite('InventoryEntry', 'PATCH', `id=eq.${e4.id}`, { cartons_reserved: 0, updated_at: now() })
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

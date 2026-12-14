@@ -1,4 +1,5 @@
 import { Request, Response } from 'express'
+import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
@@ -1902,10 +1903,19 @@ export async function uploadExcel(req: Request, res: Response) {
           continue
         }
         const before = Number(ex.cartons_remaining) || 0
+        // ST-02 (14/12): KHÔNG mang cartons_reserved vào lô upsert — bản cũ chép `...ex` (đọc lúc kiểm) nên một lượt giữ chỗ
+        // nhặt lẻ xen giữa lúc đọc và lúc ghi bị ghi đè về số cũ (mất phần giữ ⇒ xuất lố). Cột có mặc định 0 nên bỏ khỏi
+        // payload thì ON CONFLICT DO UPDATE không đụng tới. Trạng thái tính lại qua MỘT luật (inventoryEntryStatus = SQL);
+        // số 0 giữ trạng thái cũ (pallet 0 thùng "giữ chỗ" — user chốt 05/07).
+        const { cartons_reserved: _keepReserved, ...exNoReserved } = ex
+        void _keepReserved
         updates.push({
-          ...ex,
+          ...exNoReserved,
           material_id: matId, location_id: locId,
           cartons_remaining: qtyBase,
+          status: qtyBase > 0
+            ? inventoryEntryStatus(String(ex.status ?? ''), qtyBase, Number(ex.cartons_imported) || 0, reserved)
+            : ex.status,
           production_date: `${prodIso}T00:00:00`,
           // NCC / HSD / QA: ô trống GIỮ giá trị cũ (20/11 — trước đây ghi NULL đè: mất NCC, mất HSD riêng, NHẢ cờ QA giữ hàng).
           // QA ghi "OK" mới là nhả cờ.

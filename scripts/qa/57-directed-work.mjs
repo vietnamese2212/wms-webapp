@@ -1827,6 +1827,54 @@ try {
     check('[28a] Mã KHÔNG có hạn dùng (POSM) vẫn SINH VIỆC hạ — không bị loại khỏi Việc cần làm',
       rSt.s === 200 && bNS.s === 200 && !!rowNS && Number(rowNS.n_pallets) > 0,
       `start=${rSt.s} ${err(rSt)} dòng=${rowNS ? `${rowNS.n_pallets} pallet ở ${rowNS.from_code}` : 'KHÔNG CÓ'}`)
+    // [28s] ST-16 (14/12): tắt / xoá / gỡ vị trí chỉ khi rảnh — MỘT luật (services/locationInUse) cho
+    // form Sửa, nút Xoá và nút gỡ cửa trên Sơ đồ kho. Trước đây: tắt không kiểm gì, xoá bỏ sót pallet
+    // QUARANTINE, gỡ cửa không nhìn việc xe nâng lẫn chuyến đang đậu.
+    {
+      const actOf = async id => (await restAll('Location', `select=is_active&id=eq.${id}`))[0]?.is_active
+      // (1) tắt ô còn hàng (far.T3 đang chứa pallet fixture)
+      let r1 = await api(`/masterdata/locations/${far.T3}`, 'PUT', { is_active: false })
+      const a1 = await actOf(far.T3)
+      // (2) xoá ô chỉ còn pallet QUARANTINE
+      const locQ = await mkLoc('KQ', '01', 'T1', 30, 30)
+      await restWrite('InventoryEntry', 'POST', null, {
+        id: randomUUID(), pallet_code: `${T}-QUAR`, material_id: mat.id, warehouse_id: whId,
+        location_id: locQ, cartons_imported: 10, cartons_remaining: 10, cartons_reserved: 0,
+        status: 'QUARANTINE', production_date: dPlus(-10), expiry_date: dPlus(300),
+        import_date: vnDate(), created_at: nowIso(), updated_at: nowIso(),
+      })
+      const r2 = await api(`/masterdata/locations/${locQ}`, 'DELETE')
+      const a2 = await actOf(locQ)
+      // (3) tắt ô trống nhưng còn việc xe nâng PENDING đổ về
+      const locT = await mkLoc('KQ', '02', 'T1', 31, 30)
+      const taskId = randomUUID()
+      await restWrite('wms_tasks', 'POST', null, {
+        id: taskId, warehouse_id: whId, gdo_id: tNS.gdo, item_id: itNS.id, material_id: matNS.id,
+        pallet_code: `${T}-POSM_T3`, qty_base: 1, kind: 'PICK', to_location_id: locT,
+        needs_lower: true, seq: 99, status: 'PENDING', plan_version: 1, created_at: nowIso(), updated_at: nowIso(),
+      })
+      const r3 = await api(`/masterdata/locations/${locT}`, 'PUT', { is_active: false })
+      const a3 = await actOf(locT)
+      await restWrite('wms_tasks', 'DELETE', `id=eq.${taskId}`).catch(() => {})
+      const r3b = await api(`/masterdata/locations/${locT}`, 'PUT', { is_active: false })   // rảnh ⇒ tắt được
+      // (4) gỡ cửa đang có chuyến IN_PROGRESS đậu. dockA còn việc xe nâng hạ về (drop) nên sẽ bị chặn vì
+      // việc trước — dựng cửa RIÊNG chỉ có chuyến (dời chuyến TPOSM sang đó tạm) để đo đúng nhánh chuyến.
+      const dockD = await mkLoc('CUAXUAT', 'CUAD', '', 40, 0, { kind: 'DOCK_OUT' })
+      await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${tNS.gdo}`, { dock_location_id: dockD, updated_at: nowIso() })
+      const r4 = await api(`/wms/warehouse-map/${whId}/objects/${dockD}`, 'DELETE')
+      const a4 = await actOf(dockD)
+      await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${tNS.gdo}`, { dock_location_id: dockA, updated_at: nowIso() })
+      const r4b = await api(`/wms/warehouse-map/${whId}/objects/${dockD}`, 'DELETE')   // hết chuyến ⇒ gỡ được
+      check('[28s] Vị trí đang dùng: tắt ô còn hàng / xoá ô còn pallet cách ly / tắt ô còn việc xe nâng / gỡ cửa có chuyến → 409, giữ nguyên; ô rảnh tắt được',
+        r1.s === 409 && r1.j?.error?.code === 'LOCATION_NOT_EMPTY' && a1 === true
+          && r2.s === 409 && r2.j?.error?.code === 'LOCATION_NOT_EMPTY' && a2 === true
+          && r3.s === 409 && r3.j?.error?.code === 'LOCATION_HAS_TASKS' && a3 === true
+          && r3b.s === 200
+          && r4.s === 409 && r4.j?.error?.code === 'DOCK_HAS_TRIPS' && a4 === true && r4b.s === 200,
+        `tắt-có-hàng=${r1.s} ${err(r1)} act=${a1} · xoá-cách-ly=${r2.s} ${err(r2)} act=${a2} · tắt-có-việc=${r3.s} ${err(r3)} act=${a3} · tắt-rảnh=${r3b.s} · gỡ-cửa-có-chuyến=${r4.s} ${err(r4)} act=${a4} · gỡ-cửa-rảnh=${r4b.s} ${err(r4b)}`)
+      if (a1 === false) await restWrite('Location', 'PATCH', `id=eq.${far.T3}`, { is_active: true, updated_at: nowIso() }).catch(() => {})
+      await restWrite('InventoryEntry', 'DELETE', `pallet_code=eq.${T}-QUAR`).catch(() => {})
+    }
     // Pallet KHÔNG có HSD: mọi phép so date đều phải "đạt", không được âm thầm loại pallet ra khỏi
     // tập chọn (bộ chọn pallet dùng chung `palletMeetsDateRule` — nó là chỗ dễ loại nhầm nhất)
     check('[28b] …và pallet KHÔNG có HSD vẫn được chọn để hạ (không bị loại vì thiếu ngày để so)',

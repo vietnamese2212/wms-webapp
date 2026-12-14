@@ -8,6 +8,7 @@ import { fetchAllRowsParallel, fetchAllByIdChunks, isQueryTimeout, QUERY_TIMEOUT
 import { safeFilterValue, safeSearch, searchLooksLikeInjection, normalizeSearchTerm, SEARCH_INVALID_MSG } from '../../utils/search'
 import { parseSheetByHeader, expandMergedCells, readWorkbookSafe, BAD_EXCEL_MSG, type FieldDef } from '../../utils/excelHeader'
 import { parseListParam } from '../../utils/httpQuery'
+import { countLocationInUse, locationInUseError } from '../../services/locationInUse'
 import { normalizeLocScan } from '../../utils/locationScan'
 import { isPreflight, buildPreflight } from '../../utils/uploadPreflight'
 import { loadPutawayContext, loadSlotFactsRaw, putawayTargetZones } from '../../services/putawayContext'
@@ -680,15 +681,9 @@ export async function updateLocation(req: Request, res: Response) {
       if (sub !== cur.sub_code || row !== cur.row || shelf !== (cur.shelf ?? '')) {
         if (cur.kind && cur.kind !== 'STORAGE')
           return fail(res, 400, 'VALIDATION_ERROR', 'Cửa / điểm đầu dãy đổi tên ở trang Sơ đồ kho')
-        const { count: nPal } = await supabase.from('InventoryEntry')
-          .select('id', { count: 'exact', head: true }).eq('location_id', cur.id).gt('cartons_remaining', 0)
-        if ((nPal ?? 0) > 0)
-          return fail(res, 409, 'LOCATION_NOT_EMPTY', `Vị trí đang có ${nPal} pallet — chuyển hết hàng đi rồi mới đổi mã (tem QR dán kệ sẽ hết hiệu lực)`)
-        const { count: nTask } = await supabase.from('wms_tasks')
-          .select('id', { count: 'exact', head: true }).eq('status', 'PENDING')
-          .or(`from_location_id.eq.${cur.id},to_location_id.eq.${cur.id},drop_location_id.eq.${cur.id}`)
-        if ((nTask ?? 0) > 0)
-          return fail(res, 409, 'LOCATION_HAS_TASKS', `Còn ${nTask} việc xe nâng đang trỏ tới vị trí này — chờ xong hoặc sắp lại kế hoạch rồi đổi`)
+        // Tem QR dán kệ mang mã cũ ⇒ ô phải rảnh (cùng luật với tắt / xoá vị trí — services/locationInUse)
+        const busy = locationInUseError(await countLocationInUse(cur.id), 'đổi mã')
+        if (busy) return fail(res, busy.status, busy.code, busy.message)
         // Khu mới phải có trong Khu vực của kho + loại của khu trong phạm vi người sửa — cùng luật lúc tạo
         const { data: zone } = await supabase.from('WarehouseZone')
           .select('name, categories').eq('warehouse_id', cur.warehouse_id).eq('code', sub).maybeSingle()
@@ -721,7 +716,14 @@ export async function updateLocation(req: Request, res: Response) {
         return fail(res, 400, 'VALIDATION_ERROR', 'Sức chứa phải là số không âm (0 = không giới hạn)')
       patch.max_pallets = n
     }
-    if (is_active !== undefined)         patch.is_active         = Boolean(is_active)
+    if (is_active !== undefined) {
+      patch.is_active = Boolean(is_active)
+      // Tắt ô còn hàng / còn việc xe nâng = tồn mồ côi trên ô ẩn (ST-16) — cùng luật với Xoá
+      if (!patch.is_active) {
+        const busy = locationInUseError(await countLocationInUse(req.params.id), 'tắt vị trí')
+        if (busy) return fail(res, busy.status, busy.code, busy.message)
+      }
+    }
     if (requires_stocktake !== undefined) patch.requires_stocktake = Boolean(requires_stocktake)
     if (is_pick_face !== undefined)      patch.is_pick_face       = Boolean(is_pick_face)
     // Trần số mã của ô (26/08) — để trống = không giới hạn. CÙNG parser với khai hàng loạt + upload.
@@ -1026,13 +1028,9 @@ export async function uploadExcel(req: Request, res: Response) {
 export async function deleteLocation(req: Request, res: Response) {
   try {
     if (!(await guardLocScope(req, res, req.params.id))) return
-    // Chặn xóa vị trí đang chứa hàng → tránh tồn kho mồ côi trên location inactive
-    const { count } = await supabase
-      .from('InventoryEntry')
-      .select('id', { count: 'exact', head: true })
-      .eq('location_id', req.params.id)
-      .in('status', ['IN_STOCK', 'PARTIAL', 'LOOSE_PICKING'])
-    if ((count ?? 0) > 0) return fail(res, 409, 'IN_USE', `Vị trí đang chứa ${count} pallet tồn — không thể xóa`)
+    // Chặn xoá vị trí còn hàng (mọi status, kể cả QUARANTINE) hoặc còn việc xe nâng → tránh tồn mồ côi
+    const busy = locationInUseError(await countLocationInUse(req.params.id), 'xoá')
+    if (busy) return fail(res, busy.status, busy.code, busy.message)
 
     const { data, error } = await supabase
       .from('Location').update({ is_active: false, updated_at: new Date().toISOString() }).eq('id', req.params.id).select().maybeSingle()

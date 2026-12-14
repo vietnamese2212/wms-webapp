@@ -16,6 +16,7 @@ import { fetchAllRowsParallel, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../u
 import { categoriesAnyAllowed } from '../../utils/categoryScope'
 import { safeSearch, searchLooksLikeInjection, SEARCH_INVALID_MSG } from '../../utils/search'
 import type { GridKind } from '../../utils/warehouseGrid'
+import { countLocationInUse, locationInUseError } from '../../services/locationInUse'
 
 const KINDS: ReadonlyArray<GridKind> = ['STORAGE', 'DOCK_IN', 'DOCK_OUT', 'DROP']
 const OBJECT_KINDS: ReadonlyArray<GridKind> = ['DOCK_IN', 'DOCK_OUT', 'DROP']
@@ -322,10 +323,9 @@ export async function deleteMapObject(req: Request, res: Response) {
     if (error) return fail(res, error)
     if (!loc) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy cửa/bãi/điểm hạ này trong kho')
     if (!OBJECT_KINDS.includes(loc.kind as GridKind)) return fail(res, 400, 'NOT_OBJECT', 'Đây là ô chứa hàng — xoá ở trang Vị trí kho')
-    // Đang có pallet nằm ở đó (đợt 1: xe hạ đặt xuống đầu dãy) → không gỡ
-    const { count } = await supabase.from('InventoryEntry').select('id', { count: 'exact', head: true })
-      .eq('location_id', id).gt('cartons_remaining', 0)
-    if ((count ?? 0) > 0) return fail(res, 409, 'IN_USE', `Đang có ${count} pallet nằm tại ${loc.location_code} — dời hàng đi trước`)
+    // Còn pallet (xe hạ đặt xuống đầu dãy), việc xe nâng trỏ tới, hoặc chuyến đang chiếm cửa → không gỡ (ST-16)
+    const busy = locationInUseError(await countLocationInUse(id, { trips: true }), `gỡ ${loc.location_code}`)
+    if (busy) return fail(res, busy.status, busy.code, busy.message)
     const { error: e2 } = await supabase.from('Location')
       .update({ is_active: false, grid_x: null, grid_y: null, updated_at: new Date().toISOString(), updated_by: req.user?.name ?? null })
       .eq('id', id)

@@ -54,6 +54,28 @@ try {
   const adj = await api(`/wms/inventory/${seeded[0]}/adjust`, 'PATCH', { adjustment: -8, note: TAG })
   check('[3] Điều chỉnh tồn xuống dưới phần đang giữ (10 − 8 = 2 < 4) ⇒ 409 RESERVED', adj.s === 409 && adj.j?.error?.code === 'RESERVED',
     `s=${adj.s} ${adj.j?.error?.code}`)
+
+  // [4] OUT-05 (14/12): trừ qua HAI dòng tồn rồi hoàn ⇒ mỗi dòng lấy lại đúng phần đã trừ, sổ quét có một dòng cho mỗi dòng tồn.
+  // Bản cũ: sổ một dòng (trỏ dòng đầu, số tổng), hoàn cộng TRỌN vào "dòng còn tồn đầu tiên" ⇒ C hụt 5, D thừa 5 (vượt số nhập).
+  // C, D mang NSX / ngày nhập năm 2000 để đứng đầu mọi thứ tự luân chuyển (trước A, B và tồn thật của mã).
+  {
+    const cd = [row({ cartons_imported: 5, cartons_remaining: 5, cartons_reserved: 0, status: 'IN_STOCK', qa_status_id: null, production_date: '2000-01-01', import_date: '2000-01-01' }),
+                row({ cartons_imported: 5, cartons_remaining: 5, cartons_reserved: 0, status: 'IN_STOCK', qa_status_id: null, production_date: '2000-01-02', import_date: '2000-01-02' })]
+    const insCd = await restWrite('InventoryEntry', 'POST', null, cd)
+    const [cId, dId] = (insCd ?? []).map(r => r.id)
+    for (const r of insCd ?? []) seeded.push(r.id)
+    const remOf = async () => Object.fromEntries((await restAll('InventoryEntry', `select=id,cartons_remaining&id=in.(${cId},${dId})`)).map(r => [r.id, num(r.cartons_remaining)]))
+    const m8 = await api(`/wms/outbound/${gdoId}/items/${item?.id}/manual-complete`, 'POST', { cartons: 8, qty_semantics: 'base' })
+    const r8 = await remOf()
+    const ledger = await restAll('OutboundScanEntry', `select=inventory_entry_id,cartons_scanned&item_id=eq.${item?.id}`)
+    const ledOf = id => ledger.filter(l => l.inventory_entry_id === id).reduce((a, l) => a + num(l.cartons_scanned), 0)
+    const m0 = await api(`/wms/outbound/${gdoId}/items/${item?.id}/manual-complete`, 'POST', { cartons: 0, qty_semantics: 'base' })
+    const r0 = await remOf()
+    check('[4] Lưu 8 qua hai dòng tồn (5 + 3) rồi hoàn về 0 ⇒ sổ quét ghi đúng từng dòng; hoàn trả mỗi dòng đúng phần đã trừ (C 5, D 5)',
+      m8.s === 200 && r8[cId] === 0 && r8[dId] === 2 && ledOf(cId) === 5 && ledOf(dId) === 3
+        && m0.s === 200 && r0[cId] === 5 && r0[dId] === 5,
+      `lưu 8: http=${m8.s} ${m8.j?.error?.code ?? ''} C=${r8[cId]} D=${r8[dId]} sổ C=${ledOf(cId)} D=${ledOf(dId)} · hoàn 0: http=${m0.s} C=${r0[cId]} D=${r0[dId]}`)
+  }
 } finally {
   if (gdoId) {
     const [g] = await restAll('GroupDeliveryOrder', `select=status&id=eq.${gdoId}`)

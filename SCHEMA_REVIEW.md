@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Tồn gộp: sổ quét theo từng dòng tồn, hoàn trả đúng dòng đã trừ (`20261214i_outbound_pool_apply_ledger.sql`)
+- Viết lại `outbound_pool_apply` (chữ ký, kết quả giữ nguyên): sổ quét (`OutboundScanEntry`) một dòng cho mỗi (mặt hàng × dòng tồn đã trừ); hoàn trả ngược theo sổ (dòng ghi sau trả trước) về đúng dòng tồn, dòng sổ về 0 thì xoá; sổ cũ một dòng tổng vẫn trả về dòng nó trỏ, phần không truy được rơi về luật cũ. Lý do: rà Gemini OUT-05 — trừ qua 2 dòng rồi hoàn thì dòng NSX cũ hụt, dòng sau thừa vượt số nhập (đo trên DB tại máy: C 0 / D 10 thay vì 5 / 5).
+- **Production:** áp bất cứ lúc nào (code không đổi). Dữ liệu cũ không chuyển đổi: các mặt hàng đang dở giữ một dòng sổ tổng, hoàn trả theo dòng đó như trước.
+
 ## 14/12/2026 — Truy xuất lô lọc Ngày SX theo NSX thật, báo khi cắt bớt (`20261214h_lot_trace_prod_date.sql`)
 - Index mới `idx_ie_production_date` trên `InventoryEntry(production_date)`. `lot_trace` (chữ ký giữ nguyên): Ngày SX lọc theo khoảng timestamp trên `production_date` thay cho dò tiền tố `ddmmyy_` của mã tem; tập tem gom từ tiêu chí lấy 5.001 để biết vượt, cắt còn 5.000 và trả `summary.truncated` + `codes_truncated`; kiểu `codes` nhận > 200 mã cũng báo. Lý do: rà Gemini ST-22 (tem V2, hàng không tem, pallet sửa NSX ra 0 kết quả) và ST-21 (cắt ngầm 5.000 làm file thu hồi thiếu khách).
 - **Production:** áp bất cứ lúc nào (code cũ vẫn chạy). Tạo index trên bảng tồn: đo thời gian trên production trước; nếu bảng lớn thì tách `CREATE INDEX CONCURRENTLY` ra ngoài giao dịch. Không đổi dữ liệu.

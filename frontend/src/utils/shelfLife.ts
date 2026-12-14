@@ -2,6 +2,8 @@
 // Nếu material có supplier_shelf_life_overrides cho NCC đang xét → dùng giá trị đó;
 // không có NCC (SX/chuyển kho/pallet cũ) hoặc không khai override → dùng shelf_life_days mặc định.
 
+import { utcMs } from './formatters'
+
 interface SupplierOverride {
   transport_company_id: string
   shelf_life_days: number
@@ -44,9 +46,11 @@ export interface PctDateEntry {
 
 export const DAY_MS = 86_400_000
 
+// Mốc DB không offset (`production_date` là timestamp without time zone) = UTC — `new Date()` đọc theo GIỜ MÁY, máy / trình
+// duyệt ở VN lệch 7 giờ (C45 lặp 14/12: %Date trên màn thấp hơn số backend chặn, "còn N ngày" thiếu 1 ngày 00:00–07:00).
 const msOf = (v: string | Date | null | undefined): number | null => {
   if (!v) return null
-  const t = new Date(v).getTime()
+  const t = utcMs(v)
   return isNaN(t) ? null : t
 }
 
@@ -84,10 +88,10 @@ export function computePctDate(
   material: MaterialShelfInfo | null | undefined,
   nowMs: number = Date.now(),
 ): number | null {
-  const prodMs = entry.production_date ? new Date(entry.production_date).getTime() : NaN
+  const prodMs = msOf(entry.production_date) ?? NaN
 
   if (entry.expiry_date) {
-    const expMs = new Date(entry.expiry_date).getTime()
+    const expMs = msOf(entry.expiry_date) ?? NaN
     if (!isNaN(expMs)) {
       const shelfDays = resolveShelfLife(entry.shelf_life_days, material, entry.ncc_id)
       const totalMs = (!isNaN(prodMs) && expMs > prodMs)

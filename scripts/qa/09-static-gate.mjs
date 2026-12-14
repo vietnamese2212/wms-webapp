@@ -697,7 +697,7 @@ const RULES = [
     // không lặng lẽ sửa. Ratchet chặn ĐẺ THÊM; dọn dần khi đụng vào từng file.
     count: (s) => countMatches(['backend/src', 'scripts/qa', 'frontend/src'], ['.ts', '.tsx', '.mjs'],
       (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !/utcMs\(/.test(line)
-        && /new Date\(\s*[^)]*\.(created_at|updated_at|started_at|import_date|entry_at|exit_at|claimed_at|checked_at|scanned_at|lowered_at|moved_at|done_at)\b/.test(line), s),
+        && /new Date\(\s*[^)]*\.(created_at|updated_at|started_at|import_date|entry_at|exit_at|claimed_at|checked_at|scanned_at|lowered_at|moved_at|done_at|production_date)\b/.test(line), s),
   },
   {
     key: 'utc_slice_as_vn_day',

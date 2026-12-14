@@ -30,7 +30,7 @@ import { useScopedWhTypes } from '@/hooks/useUserScope'
 import { useIsNccAt } from '@/hooks/useWhTypeMeta'
 import { temSegLabels } from '@/utils/cargoCategory'
 import { parseCodeFields } from '@/components/shared/palletLabel'
-import { formatDate, formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
+import { formatDate, formatTimestampDate, formatTimestampTime, utcMs } from '@/utils/formatters'
 import { useWmsFilterStore, type ScanLogFilters } from '@/stores/wmsFilterStore'
 import { useSavedViewsStore } from '@/stores/savedViewsStore'
 import { useAuthStore } from '@/stores/authStore'
@@ -93,7 +93,7 @@ type PctRow = {
   supplier_shelf_life_overrides?: { transport_company_id: string; shelf_life_days: number }[] | null
 }
 function rowPctAtScan(row: PctRow): number | null {
-  const scanMs = new Date(row.scanned_at).getTime()
+  const scanMs = utcMs(row.scanned_at)   // scanned_at / production_date: timestamp không offset ⇒ đọc như UTC (C45)
   if (isNaN(scanMs)) return null
   return computePctDate(
     { production_date: row.production_date, expiry_date: row.expiry_date, shelf_life_days: row.entry_shelf_life_days, ncc_id: row.ncc_id },
@@ -105,11 +105,11 @@ function rowPctAtScan(row: PctRow): number | null {
 function rowExpiry(row: PctRow): string | null {
   if (row.expiry_date) return row.expiry_date
   if (!row.production_date) return null
-  const prod = new Date(row.production_date)
+  const prodMs = utcMs(row.production_date)
   const shelf = resolveShelfLife(row.entry_shelf_life_days,
     { shelf_life_days: row.shelf_life_days, supplier_shelf_life_overrides: row.supplier_shelf_life_overrides }, row.ncc_id)
-  if (isNaN(prod.getTime()) || shelf <= 0) return null
-  return new Date(prod.getTime() + shelf * 86_400_000)
+  if (isNaN(prodMs) || shelf <= 0) return null
+  return new Date(prodMs + shelf * 86_400_000)
     .toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 }
 

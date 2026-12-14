@@ -71,6 +71,7 @@ describe('FIFO / LIFO theo ngày nhập kho', () => {
     expect(fifo.keyMin).toBe(Date.UTC(2026, 2, 1))
     expect(fifo.keyMax).toBe(Date.UTC(2026, 2, 10))
     const fefo = slotFactsOf(raw, 'FEFO', mats)
-    expect(fefo.keyMin).toBe(Date.parse('2026-01-01T00:00:00') + 365 * 86_400_000)
+    // mốc DB không offset = UTC (C45 lặp 14/12) — Date.parse(chuỗi không offset) đọc theo giờ máy, máy VN lệch 7 giờ
+    expect(fefo.keyMin).toBe(Date.UTC(2026, 0, 1) + 365 * 86_400_000)
   })
 })

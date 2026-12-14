@@ -882,9 +882,9 @@ async function fetchGDOFull(id: string) {
       const shelfDays = itemShelfMap.get(s.item_id) ?? 0
       pct_date = null
       if (shelfDays > 0 && s.production_date) {
-        const totalMs = shelfDays * 86_400_000
-        const remaining = new Date(s.production_date).getTime() + totalMs - nowMs
-        pct_date = Math.max(0, Math.round((remaining / totalMs) * 100))
+        // qua helper chung (đọc mốc DB như UTC — C45 lặp 14/12), không tự chép công thức %Date
+        const p = computePctDate({ production_date: s.production_date, shelf_life_days: shelfDays }, null, nowMs)
+        pct_date = p == null ? null : Math.round(p)
       }
     }
     const list = scansByItem.get(s.item_id) ?? []

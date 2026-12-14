@@ -14,6 +14,20 @@ function toUtcDate(isoStr: string): Date {
   return new Date(isoStr)
 }
 
+/**
+ * MỐC DB → ms (UTC), khớp `utcMs()` của backend (utils/dates.ts). Chuỗi không offset là UTC (nghĩa đã ghi); ngày thuần
+ * 'YYYY-MM-DD' theo chuẩn ES cũng là UTC nên đọc nguyên văn — KHÔNG đắp 'Z' (Safari / iOS trả NaN với "2026-12-07Z").
+ * Dùng cho mọi phép TÍNH trên cột thời gian của DB (`production_date`, `import_date`, `*_at`); `new Date(chuỗi)` đọc theo
+ * giờ máy ⇒ trình duyệt ở VN lệch 7 giờ (C45). NaN khi không đọc được.
+ */
+export function utcMs(v: string | Date | null | undefined): number {
+  if (v instanceof Date) return v.getTime()
+  if (!v) return NaN
+  const s = String(v).trim().replace(' ', 'T')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return Date.parse(s)
+  return toUtcDate(s).getTime()
+}
+
 // ⚠️ WebKit/Safari (iOS: cả Safari LẪN Chrome iOS) NÉM `RangeError: date value is not finite`
 // khi Intl.DateTimeFormat.format/formatToParts nhận Date NaN — Chromium thì trả "Invalid Date" im lặng.
 // → MỌI formatter ngày PHẢI chặn ngày không hợp lệ trước khi gọi Intl/date-fns, nếu không 1 ô ngày

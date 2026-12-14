@@ -35,7 +35,7 @@ import { inboundKey, inboundGroupKey } from './Inbound'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { PinnedTabsBar, PinnedTab } from '@/components/shared/PinnedTabs'
-import { inboundOrderStatusLabel, formatDate, formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
+import { inboundOrderStatusLabel, formatDate, formatTimestampDate, formatTimestampTime, utcMs } from '@/utils/formatters'
 import { unlockAudio }             from '@/utils/audio'
 import { useWedgeScanner }         from '@/hooks/useWedgeScanner'
 import { LocationScanButton }      from '@/components/wms/LocationScanButton'
@@ -350,8 +350,13 @@ export default function InboundDetail() {
     if (can(perms, 'inbound', 'force_delete_pallet')) return true
     if (!can(perms, 'inbound', 'delete_pallet')) return false
     if (!user?.id || entry.created_by_emp?.id !== user.id) return false
-    const importDate = new Date(entry.import_date ?? entry.created_at)
-    return (Date.now() - importDate.getTime()) / 86_400_000 <= editWindowDays
+    return withinEditWindow(entry)
+  }
+
+  // import_date / created_at là timestamp không offset ⇒ đọc như UTC. `new Date()` ở trình duyệt VN đóng cửa sổ sửa / xoá
+  // sớm hơn số ngày cấu hình 7 giờ (C45 lặp 14/12).
+  function withinEditWindow(entry: PalletEntry): boolean {
+    return (Date.now() - utcMs(entry.import_date ?? entry.created_at)) / 86_400_000 <= editWindowDays
   }
 
   function canEditEntry(entry: PalletEntry): boolean {
@@ -360,8 +365,7 @@ export default function InboundDetail() {
     if (can(perms, 'inbound', 'force_edit_pallet')) return true
     if (!can(perms, 'inbound', 'edit_pallet')) return false
     if (!user?.id || entry.created_by_emp?.id !== user.id) return false
-    const importDate = new Date(entry.import_date ?? entry.created_at)
-    return (Date.now() - importDate.getTime()) / 86_400_000 <= editWindowDays
+    return withinEditWindow(entry)
   }
 
   function toggleAll() {

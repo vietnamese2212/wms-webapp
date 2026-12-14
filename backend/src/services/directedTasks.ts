@@ -665,7 +665,8 @@ function matchesRule(c: DateRulePallet, mat: MaterialShelfInfo | null, rule: Dat
   // EXACT: khớp NSX (yyyy-mm-dd) · HSD · mã lô · hoặc tem pallet
   const v = String(rule.value ?? '').trim()
   if (!v) return false
-  const d = (x: string | Date | null | undefined) => (x ? new Date(x).toISOString().slice(0, 10) : '')
+  // utcMs: mốc DB không offset là UTC — `new Date(x)` hiểu theo GIỜ MÁY, máy chủ giờ VN lệch một ngày (C45 lặp 14/12)
+  const d = (x: string | Date | null | undefined) => { const ms = x ? utcMs(x) : NaN; return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : '' }
   return d(c.production_date) === v || d(c.expiry_date) === v || (c.batch ?? '') === v || c.pallet_code === v
 }
 

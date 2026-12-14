@@ -249,10 +249,12 @@ for (const [path, want] of VOUCHER_FUZZ) {
 }
 
 // ── 3) Danh sách id DÀI (300+) — không đứt kết nối, không 500 (chunk .in() phía BE) ──
-const longIds = Array.from({ length: 350 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`).join(',')
+// 301 = vượt đúng một id để buộc BE chia lô .in(). Bản cũ gửi 350 (≈ 13 KB địa chỉ) + vé đăng nhập vượt trần 16 KB phần đầu
+// yêu cầu của Node ⇒ 431 trước khi tới code (14/12, DB tại máy). FE luôn chia 300 mã / lượt (useMaterialsByIds).
+const longIds = Array.from({ length: 301 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`).join(',')
 {
   const r = await api(`/masterdata/materials?ids=${longIds}&view=lite`)
-  chk(r.s === 200, 'materials ?ids= 350 uuid (vượt chunk 300)', `HTTP ${r.s} · ${rowsOf(r.j)?.length ?? '?'} dòng`)
+  chk(r.s === 200, 'materials ?ids= 301 uuid (vượt chunk 300)', `HTTP ${r.s} · ${rowsOf(r.j)?.length ?? '?'} dòng`)
 }
 
 // ── 4) Ô TỔNG ⇄ DANH SÁCH phải khớp KHI LỌC (bug thật 29/07: `inb_pallets` của RPC

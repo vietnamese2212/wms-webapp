@@ -1,7 +1,7 @@
 import { Request, Response } from 'express'
 import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
-import { ok, fail } from '../../utils/response'
+import { ok, fail, type PgLikeError } from '../../utils/response'
 import { randomUUID } from 'crypto'
 import { computePctDate, type MaterialShelfInfo } from '../../utils/shelfLife'
 import { fetchAllRowsParallel, fetchAllByIdChunks, isRangeNotSatisfiable, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
@@ -1022,24 +1022,14 @@ export async function bulkUpdateNcc(req: Request, res: Response) {
   return ok(res, { updated: up.updated })
 }
 
-export async function bulkTransferLocation(req: Request, res: Response) {
-  const { ids, location_id, employee_id } = req.body as {
-    ids: string[]; location_id: string; employee_id?: string
-  }
-  // Màn "Chuyển vị trí quét QR" (20/08): 1 lần chuyển = 1 lượt kiểm kê của pallet đó —
-  // ghi StocktakeLog (chỉ đánh dấu đã kiểm, không đếm SL) + stocktake_at. Cờ opt-in để
-  // panel Chuyển vị trí hàng loạt ở Tồn kho giữ nguyên hành vi cũ.
-  const countAsStocktake = (req.body as { count_as_stocktake?: unknown }).count_as_stocktake === true
-  if (!Array.isArray(ids) || ids.length === 0)
-    return fail(res, 400, 'INVALID_INPUT', 'Cần ít nhất 1 pallet')
-  if (!location_id)
-    return fail(res, 400, 'INVALID_INPUT', 'Thiếu location_id')
-  if (!(await guardEntriesScope(req, res, ids))) return
-
-  const now    = new Date().toISOString()
-  const vnDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
-  const updatedBy = resolveActorId(req, employee_id)
-
+// CHUYỂN PALLET SANG MỘT Ô — phần KIỂM + CHUYỂN dùng chung cho mọi cửa đổi ô ở trang này (ST-01, 14/12).
+// Trước đây chỉ "Chuyển vị trí hàng loạt" đi qua chặn khác kho / quy tắc cất hàng / RPC khoá sức chứa; cửa KIỂM KÊ
+// đổi vị trí thì ghi thẳng `location_id` + `warehouse_id` (pallet bay sang kho khác, vượt sức chứa, ô cấm nhận hàng).
+// Ghi SỔ chuyển vị trí để ở cửa gọi: kiểm kê tự ghi dòng StocktakeLog của nó (đã mang ô nguồn → ô đích).
+type MoveResult =
+  | { ok: true; location_code: string; putaway_warning: unknown; moving: unknown[] }
+  | { ok: false; status: number; code: string; message: string; pgError?: PgLikeError }
+async function movePalletsChecked(req: Request, ids: string[], location_id: string, updatedBy: string | null, now: string, vnDate: string): Promise<MoveResult> {
   // QUY TẮC CẤT HÀNG — cửa này từng đi thẳng xuống RPC, nên kho bật "bắt buộc" vẫn dồn được pallet
   // vào ô cấm nhận hàng / ô nhặt lẻ / vượt số mã. Lọc ở picker chỉ là gợi ý; chặn thật nằm ở đây.
   // fetchAllByIdChunks (chunk 300) chứ KHÔNG cắt danh sách: luật ở đây tính trên TẬP mã/NCC của cả
@@ -1072,9 +1062,9 @@ export async function bulkTransferLocation(req: Request, res: Response) {
         })
       : []
     if (crossing.length)
-      return fail(res, 422, 'CROSS_WAREHOUSE',
+      return { ok: false, status: 422, code: 'CROSS_WAREHOUSE', message:
         `Vị trí đích thuộc KHO KHÁC với ${crossing.length} pallet đang chọn (vd ${crossing[0].pallet_code}). `
-        + 'Chuyển hàng giữa 2 kho phải đi qua lệnh Chuyển kho, không đổi vị trí trực tiếp.')
+        + 'Chuyển hàng giữa 2 kho phải đi qua lệnh Chuyển kho, không đổi vị trí trực tiếp.' }
   }
   const put = await guardPutawayBatch({
     warehouseId: (destLoc as { warehouse_id?: string | null } | null)?.warehouse_id ?? null,
@@ -1083,7 +1073,7 @@ export async function bulkTransferLocation(req: Request, res: Response) {
     overrideReason: (req.body as { putaway_override_reason?: unknown }).putaway_override_reason,
     canOverride:    canPutawayOverride(req),
   })
-  if (put.error) return fail(res, put.error.code === 'FORBIDDEN' ? 403 : 422, put.error.code, put.error.message)
+  if (put.error) return { ok: false, status: put.error.code === 'FORBIDDEN' ? 403 : 422, code: put.error.code, message: put.error.message }
 
   // Nguyên tử: RPC khóa dòng Location → đếm sức chứa DƯỚI LOCK → move trong cùng transaction.
   // Chống đua quá-tải vị trí khi nhiều người dồn cùng lúc vào CÙNG vị trí.
@@ -1097,61 +1087,78 @@ export async function bulkTransferLocation(req: Request, res: Response) {
     p_putaway_violation:       put.trace.putaway_violation,
     p_putaway_override_reason: put.trace.putaway_override_reason,
   })
-  if (!rpcErr) {
-    const parts = String(result ?? '').split('|')
-    switch (parts[0]) {
-      case 'NO_IDS':    return fail(res, 400, 'INVALID_INPUT', 'Cần ít nhất 1 pallet')
-      case 'NOT_FOUND': return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy vị trí')
-      case 'INACTIVE':  return fail(res, 400, 'LOCATION_INACTIVE', 'Vị trí không hoạt động')
-      case 'FULL':      return fail(res, 400, 'LOCATION_FULL',
-        `Vị trí ${parts[2] ?? ''} không đủ chỗ (còn ${parts[1] ?? 0} slot, cần ${ids.length})`)
-      case 'MAXMAT':    return fail(res, 422, 'PUTAWAY_VIOLATION',
-        `Vị trí sẽ có ${parts[1] ?? ''} mã, kho giới hạn ${parts[2] ?? ''} mã cho một vị trí.`)
-      default: {
-        // SỔ CHUYỂN VỊ TRÍ — MỘT sổ cho mọi cửa đổi ô (17/09, `services/palletMoveLog.ts`). Trước đó
-        // chỉ nhánh QUÉT QR ghi, nên **chuyển vị trí HÀNG LOẠT ở chính trang này không để lại dòng
-        // nào** — tab Lịch sử của màn Chuyển vị trí trống đúng ở cửa người ta dùng nhiều thứ hai.
-        // Khác nhau giữa hai nhánh chỉ còn ở `mark_stocktake`: quét tem = có người nhìn thấy pallet
-        // ⇒ tính một lượt kiểm kê; chọn tay trên màn hình thì KHÔNG (không được xoá hạn kiểm của
-        // pallet bằng một cú bấm).
-        type MovingSnap = {
-          id: string; pallet_code: string; location_id: string | null; cartons_remaining: number | null
-          material_id: string | null
-          material?: { material_code?: string; short_name?: string; base_unit?: string; entry_unit?: string; units_per_carton?: number } | null
-          location?: { location_code?: string } | null
-        }
-        await logPalletMoves({
-          moved: (moving as unknown as MovingSnap[]).map(en => ({
-            entry_id: en.id,
-            from_location_id: en.location_id,
-            from_location_code: en.location?.location_code ?? null,
-            pallet_code: en.pallet_code,
-            material_id: en.material_id,
-            material_code: en.material?.material_code ?? null,
-            short_name: en.material?.short_name ?? null,
-            base_unit: en.material?.base_unit ?? null,
-            entry_unit: en.material?.entry_unit ?? null,
-            units_per_carton: en.material?.units_per_carton ?? null,
-            app_qty: Number(en.cartons_remaining ?? 0),
-          })),
-          to_location_id: location_id,
-          actor_id: updatedBy, actor_name: req.user?.name ?? null,
-          note: countAsStocktake ? 'Kiểm kê qua chuyển vị trí (quét QR)' : 'Chuyển vị trí hàng loạt (trang Tồn kho)',
-          where: '/wms/inventory/bulk-location',
-          mark_stocktake: countAsStocktake, at: now,
-        })
-        // `moving` = các pallet THẬT SỰ tìm thấy theo ids (id lạ không nằm trong đây) — đếm ý định
-        // là nói dối người dùng, xem ghi chú ở `updateEntriesCount`.
-        return ok(res, { updated: (moving as unknown[]).length, location_code: parts[1] ?? '', putaway_warning: put.warning, stocktake_logged: countAsStocktake })
-      }
-    }
+  if (rpcErr) {
+    if (rpcErr.code === 'PGRST202' || /Could not find the function|does not exist/i.test(rpcErr.message ?? ''))
+      return { ok: false, status: 503, code: 'NOT_READY', message: 'Chưa apply RPC move_pallets_to_location' }
+    return { ok: false, status: 500, code: 'SERVER_ERROR', message: rpcErr.message ?? 'Lỗi chuyển vị trí', pgError: rpcErr }
   }
-  // RPC vắng mặt ⇒ BÁO LỖI, KHÔNG tự đi đường vòng. Nhánh dự phòng cũ (đếm sức chứa rồi update)
-  // không nguyên tử VÀ bỏ qua luật "tối đa N mã/vị trí" — cứu được tính năng nhưng lặng lẽ tắt 2
-  // lớp bảo vệ. Cùng cách xử như slottingController.scanMove.
-  if (rpcErr.code === 'PGRST202' || /Could not find the function|does not exist/i.test(rpcErr.message ?? ''))
-    return fail(res, 503, 'NOT_READY', 'Chưa apply RPC move_pallets_to_location')
-  return fail(res, rpcErr)
+  const parts = String(result ?? '').split('|')
+  switch (parts[0]) {
+    case 'NO_IDS':    return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Cần ít nhất 1 pallet' }
+    case 'NOT_FOUND': return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Không tìm thấy vị trí' }
+    case 'INACTIVE':  return { ok: false, status: 400, code: 'LOCATION_INACTIVE', message: 'Vị trí không hoạt động' }
+    case 'FULL':      return { ok: false, status: 400, code: 'LOCATION_FULL', message: `Vị trí ${parts[2] ?? ''} không đủ chỗ (còn ${parts[1] ?? 0} slot, cần ${ids.length})` }
+    case 'MAXMAT':    return { ok: false, status: 422, code: 'PUTAWAY_VIOLATION', message: `Vị trí sẽ có ${parts[1] ?? ''} mã, kho giới hạn ${parts[2] ?? ''} mã cho một vị trí.` }
+  }
+  return { ok: true, location_code: parts[1] ?? '', putaway_warning: put.warning, moving: moving as unknown[] }
+}
+
+export async function bulkTransferLocation(req: Request, res: Response) {
+  const { ids, location_id, employee_id } = req.body as {
+    ids: string[]; location_id: string; employee_id?: string
+  }
+  // Màn "Chuyển vị trí quét QR" (20/08): 1 lần chuyển = 1 lượt kiểm kê của pallet đó —
+  // ghi StocktakeLog (chỉ đánh dấu đã kiểm, không đếm SL) + stocktake_at. Cờ opt-in để
+  // panel Chuyển vị trí hàng loạt ở Tồn kho giữ nguyên hành vi cũ.
+  const countAsStocktake = (req.body as { count_as_stocktake?: unknown }).count_as_stocktake === true
+  if (!Array.isArray(ids) || ids.length === 0)
+    return fail(res, 400, 'INVALID_INPUT', 'Cần ít nhất 1 pallet')
+  if (!location_id)
+    return fail(res, 400, 'INVALID_INPUT', 'Thiếu location_id')
+  if (!(await guardEntriesScope(req, res, ids))) return
+
+  const now    = new Date().toISOString()
+  const vnDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
+  const updatedBy = resolveActorId(req, employee_id)
+
+  const mv = await movePalletsChecked(req, ids, location_id, updatedBy, now, vnDate)
+  if (!mv.ok) return mv.pgError ? fail(res, mv.pgError) : fail(res, mv.status, mv.code, mv.message)
+
+  // SỔ CHUYỂN VỊ TRÍ — MỘT sổ cho mọi cửa đổi ô (17/09, `services/palletMoveLog.ts`). Trước đó
+  // chỉ nhánh QUÉT QR ghi, nên **chuyển vị trí HÀNG LOẠT ở chính trang này không để lại dòng
+  // nào** — tab Lịch sử của màn Chuyển vị trí trống đúng ở cửa người ta dùng nhiều thứ hai.
+  // Khác nhau giữa hai nhánh chỉ còn ở `mark_stocktake`: quét tem = có người nhìn thấy pallet
+  // ⇒ tính một lượt kiểm kê; chọn tay trên màn hình thì KHÔNG (không được xoá hạn kiểm của
+  // pallet bằng một cú bấm).
+  type MovingSnap = {
+    id: string; pallet_code: string; location_id: string | null; cartons_remaining: number | null
+    material_id: string | null
+    material?: { material_code?: string; short_name?: string; base_unit?: string; entry_unit?: string; units_per_carton?: number } | null
+    location?: { location_code?: string } | null
+  }
+  await logPalletMoves({
+    moved: (mv.moving as MovingSnap[]).map(en => ({
+      entry_id: en.id,
+      from_location_id: en.location_id,
+      from_location_code: en.location?.location_code ?? null,
+      pallet_code: en.pallet_code,
+      material_id: en.material_id,
+      material_code: en.material?.material_code ?? null,
+      short_name: en.material?.short_name ?? null,
+      base_unit: en.material?.base_unit ?? null,
+      entry_unit: en.material?.entry_unit ?? null,
+      units_per_carton: en.material?.units_per_carton ?? null,
+      app_qty: Number(en.cartons_remaining ?? 0),
+    })),
+    to_location_id: location_id,
+    actor_id: updatedBy, actor_name: req.user?.name ?? null,
+    note: countAsStocktake ? 'Kiểm kê qua chuyển vị trí (quét QR)' : 'Chuyển vị trí hàng loạt (trang Tồn kho)',
+    where: '/wms/inventory/bulk-location',
+    mark_stocktake: countAsStocktake, at: now,
+  })
+  // `moving` = các pallet THẬT SỰ tìm thấy theo ids (id lạ không nằm trong đây) — đếm ý định
+  // là nói dối người dùng, xem ghi chú ở `updateEntriesCount`.
+  return ok(res, { updated: mv.moving.length, location_code: mv.location_code, putaway_warning: mv.putaway_warning, stocktake_logged: countAsStocktake })
 }
 
 export async function bulkTransferMaterial(req: Request, res: Response) {
@@ -1245,14 +1252,16 @@ export async function stocktakeEntry(req: Request, res: Response) {
   // Đổi vị trí khi kiểm: nạp vị trí mới 1 lần — sync cả warehouse_id (cột lọc theo kho) + dùng lại cho snapshot log
   type SnapLoc = { location_code?: string; warehouse_id?: string; categories?: string[] | null }
   let newLoc: SnapLoc | null = null
-  if (new_location_id) {
-    if (new_location_id !== existing.location_id) {
-      const { data: nl } = await supabase.from('Location')
-        .select('location_code, warehouse_id, categories').eq('id', new_location_id).maybeSingle()
-      newLoc = (nl as SnapLoc | null) ?? null
-    }
-    patch.location_id = new_location_id
-    if (newLoc?.warehouse_id) patch.warehouse_id = newLoc.warehouse_id
+  // ST-01 (14/12): đổi ô khi kiểm đi CÙNG đường với "Chuyển vị trí" — chặn khác kho, quy tắc cất hàng, khoá sức chứa
+  // (`movePalletsChecked`). Trước đây cửa này ghi thẳng location_id + warehouse_id: pallet bay sang kho khác, vượt ô đầy.
+  // Sổ chuyển vị trí: dòng StocktakeLog bên dưới đã mang ô nguồn → ô đích, không ghi thêm dòng thứ hai.
+  if (new_location_id && new_location_id !== existing.location_id) {
+    const { data: nl } = await supabase.from('Location')
+      .select('location_code, warehouse_id, categories').eq('id', new_location_id).maybeSingle()
+    if (!nl) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy vị trí')
+    newLoc = nl as SnapLoc
+    const mv = await movePalletsChecked(req, [id], new_location_id, resolveActorId(req, employee_id), now, vnDate)
+    if (!mv.ok) return mv.pgError ? fail(res, mv.pgError) : fail(res, mv.status, mv.code, mv.message)
   }
 
   if (physical_count !== undefined && physical_count !== null) {

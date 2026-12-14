@@ -246,6 +246,23 @@ const entryOf = async c => (await restAll('InventoryEntry',
   const sau = await restAll('StocktakeLog', `select=id&pallet_code=eq.${encodeURIComponent(p)}`)
   check('[18] Gỡ cờ lệch → cờ tắt nhưng GIỮ lịch sử kiểm',
     r.s === 200 && (await entryOf(p)).stocktake_flagged !== true && sau.length === log.length, `s=${r.s}`)
+
+  // [18b] ST-01 (14/12): đổi ô KHI KIỂM đi cùng luật "Chuyển vị trí" — ô kho khác ⇒ 422 CROSS_WAREHOUSE, ô đầy ⇒ chặn,
+  // pallet đứng yên; ô hợp lệ ⇒ chuyển + đúng MỘT dòng sổ chuyển vị trí (không ghi đôi). Bản cũ ghi thẳng location_id.
+  const q = await mkPallet(L1.id)
+  const eq = await entryOf(q)
+  const rOther = await api(`/wms/inventory/${eq.id}/stocktake`, 'POST', { physical_count: BASE, new_location_id: LOTHER.id })
+  const aOther = await entryOf(q)
+  const rFull = await api(`/wms/inventory/${eq.id}/stocktake`, 'POST', { physical_count: BASE, new_location_id: LFULL.id })
+  const aFull = await entryOf(q)
+  const rOk = await api(`/wms/inventory/${eq.id}/stocktake`, 'POST', { physical_count: BASE, new_location_id: L2.id })
+  const aOk = await entryOf(q)
+  const mvRows = await restAll('StocktakeLog', `select=id&entry_id=eq.${eq.id}&location_changed_to=eq.${L2.id}`)
+  check('[18b] Kiểm kê đổi ô: kho khác ⇒ 422 CROSS_WAREHOUSE · ô đầy ⇒ chặn · pallet đứng yên; ô hợp lệ ⇒ chuyển, một dòng sổ',
+    rOther.s === 422 && rOther.j?.error?.code === 'CROSS_WAREHOUSE' && aOther.location_id === L1.id
+      && rFull.s >= 400 && aFull.location_id === L1.id
+      && rOk.s === 200 && aOk.location_id === L2.id && mvRows.length === 1,
+    `khác kho=${rOther.s} ${rOther.j?.error?.code ?? ''} ô=${aOther.location_id === L1.id ? 'yên' : 'ĐỔI'} · đầy=${rFull.s} ${rFull.j?.error?.code ?? ''} ô=${aFull.location_id === L1.id ? 'yên' : 'ĐỔI'} · hợp lệ=${rOk.s} ô=${aOk.location_id === L2.id ? 'L2' : aOk.location_id} sổ=${mvRows.length}`)
 }
 
 // ═══ 8. SỬA / XOÁ PALLET TRONG PHIẾU NHẬP (hồi quy 06/09) ═══════════════════

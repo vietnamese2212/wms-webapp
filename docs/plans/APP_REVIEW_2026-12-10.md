@@ -79,7 +79,7 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | Xuất kho | OUT-N2 | Trung bình | Dữ liệu lịch sử `WeighTicket` có `warehouse_id IS NULL` trên production | ⏳ Chưa kiểm |
 | Xuất kho | OUT-N3 | Trung bình | Hoàn tồn dở dang khi `releaseScansForItems` gặp lỗi giữa chừng | ⏳ Chưa kiểm |
 | Xuất kho | OUT-N4 | Cao | Tổng thời gian request `uploadVl06o` / `uploadKhvc` khi gộp đồng bộ `outboundReconcile` + `syncTmsPlanFromKhvc` trên file 10.000 dòng / 4.000 nhóm | ⏳ Chưa kiểm |
-| Tồn kho · Kiểm kê · Dồn/Tách · Fill | ST-01 | Nghiêm trọng | `stocktakeEntry` dịch chuyển pallet XUYÊN KHO và bỏ qua toàn bộ rào vị trí/sức chứa/cất hàng | ⏳ Chưa kiểm |
+| Tồn kho · Kiểm kê · Dồn/Tách · Fill | ST-01 | Nghiêm trọng | `stocktakeEntry` dịch chuyển pallet XUYÊN KHO và bỏ qua toàn bộ rào vị trí/sức chứa/cất hàng | ✅ Đã sửa (helper movePalletsChecked, gói 47 [18b], C20) |
 | Tồn kho · Kiểm kê · Dồn/Tách · Fill | ST-02 | Nghiêm trọng | `uploadExcel` Tồn kho đua ghi đè `cartons_reserved`, bỏ qua `inventory_entry_status`, cho nhập số âm và vỡ `locMap` trùng mã giữa các kho | ⏳ Chưa kiểm |
 | Tồn kho · Kiểm kê · Dồn/Tách · Fill | ST-03 | Nghiêm trọng | Lệch định nghĩa "pallet đang chiếm ô" giữa 5 cửa/RPC (`move_pallets_to_location` & `putaway_slot_facts` bỏ qua `LOOSE_PICKING` và mất đồng bộ `warehouse_id`) | ⏳ Chưa kiểm |
 | Tồn kho · Kiểm kê · Dồn/Tách · Fill | ST-04 | Nghiêm trọng | Rò rỉ phạm vi kho khi `ASSIGNED` có `warehouse_ids = []` ở 6 cửa + `beforeDemand` xả hàng đợi ngoài phạm vi | ✅ Đã sửa (a8fe4158) |

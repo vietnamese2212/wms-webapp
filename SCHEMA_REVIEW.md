@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Giữ hàng nhặt lẻ kiểm dưới khoá dòng (`20261214e_outbound_reserve_exact.sql`)
+- Hàm mới `outbound_reserve_exact(p_entry_id, p_qty, p_now)`: khoá dòng tồn, chỉ giữ khi trạng thái còn lấy được (IN_STOCK / PARTIAL / LOOSE_PICKING), không QA giữ và tồn − đang giữ ≥ số cần giữ; thiếu thì không ghi, trả `short` + số còn trống. Dùng cho chiều CỘNG giữ ở quét nhặt lẻ và nhập tay hàng không tem. Lý do: rà Gemini OUT-02 — đo trên DB tại máy, 4 chuyến giữ 50 cùng lúc trên dòng 60 thì giữ thành 70 và 200 / 60.
+- **Production:** áp TRƯỚC bản code (code mới gọi hàm này, thiếu hàm thì cửa giữ hàng trả 503). Không đổi dữ liệu.
+
 ## 14/12/2026 — Quét tem nhập chốt trần kế hoạch dưới khoá phiếu (`20261214d_scan_insert_pallet_over_plan.sql`)
 - `scan_insert_pallet` thêm tham số `p_max_total numeric DEFAULT NULL`: khi có giá trị, hàm khoá dòng `ProductionImport` (sau khoá `Location`) rồi cộng Σ `cartons_imported` của phiếu trước khi chèn, vượt thì trả `OVER_PLAN|đã nhận|trần`. DROP bản 4 tham số để PostgREST không gặp hai bản trùng tên. Lý do: rà Gemini IN-04 — đo trên DB tại máy, 4 lượt quét đồng thời vào phiếu còn chỗ 1 pallet thì cả 4 lọt (nhận 12→20, trần 15).
 - **Production:** áp TRƯỚC bản code (code mới gửi `p_max_total`; code cũ gọi 4 tham số vẫn chạy vì tham số mới có mặc định). Không đổi dữ liệu.

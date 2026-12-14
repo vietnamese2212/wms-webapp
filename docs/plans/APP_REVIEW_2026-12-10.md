@@ -51,7 +51,7 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | Nhập kho | IN-N2 | Trung bình | `trg_material_expiry_recalc` khoá hàng loạt dòng `InventoryEntry` lịch sử khi sửa hạn sử dụng của mã hàng lớn trong giờ cao điểm | ⏳ Chưa kiểm |
 | Nhập kho | IN-N3 | Trung bình | `omni_narrow_import_material_ids` có thể bị PostgREST cắt âm thầm ở 1.000 mã khi từ khoá tìm kiếm ngắn trên kho dữ liệu lớn | ⏳ Chưa kiểm |
 | Xuất kho | OUT-01 | Nghiêm trọng | Hoàn thành chuyến không chặn nhặt lẻ chưa xác nhận → xuất hàng mà không trừ tồn | ✅ Đã sửa (a8fe4158) |
-| Xuất kho | OUT-02 | Nghiêm trọng | Đua giữ chỗ nhặt lẻ vượt tồn & thiếu kiểm tra trạng thái/QA trong khóa `FOR UPDATE` | ⏳ Chưa kiểm |
+| Xuất kho | OUT-02 | Nghiêm trọng | Đua giữ chỗ nhặt lẻ vượt tồn & thiếu kiểm tra trạng thái/QA trong khóa `FOR UPDATE` | ✅ Đã sửa (RPC outbound_reserve_exact, migration 20261214e, gói 33 [5f], C8) |
 | Xuất kho | OUT-03 | Nghiêm trọng | Hủy lượt quét có đua hoàn tồn 2 lần và cho phép hủy quét / đảo ngược chuyến đã `COMPLETED` | ✅ Đã sửa (d0e910d4) |
 | Xuất kho | OUT-04 | Nghiêm trọng | `unstartGDO` và các cửa ghi tay không chặn chuyến `COMPLETED`/`CANCELLED` và cho gỡ bắt đầu chuyến đã trừ tồn pool | ✅ Đã sửa (d0e910d4) |
 | Xuất kho | OUT-05 | Nghiêm trọng | `outbound_pool_apply` hỏng sổ tồn & lịch sử khi trừ qua nhiều dòng tồn hoặc hoàn trả | ⏳ Chưa kiểm |

@@ -386,6 +386,25 @@ async function linkWeighTicket(ticketId: string | null, gdoId: string) {
 
 // ─── Helpers ──────────────────────────────────────────────────
 
+// GIỮ hàng (reserve) có kiểm DƯỚI KHOÁ DÒNG (OUT-02, 14/12): còn lấy được, không QA giữ, tồn − đang giữ ≥ qty.
+// `adjustInventoryAtomic(id, 0, +q)` cộng mù rồi kẹp ⇒ hai người giữ cùng pallet cùng lúc đều "đủ" ⇒ giữ vượt tồn.
+// Chỉ dùng cho chiều CỘNG giữ; nhả giữ / trừ tồn vẫn đi `adjustInventoryAtomic`.
+async function reserveInventoryExact(invId: string, qty: number): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const { data, error } = await supabase.rpc('outbound_reserve_exact', { p_entry_id: invId, p_qty: qty, p_now: now() })
+  if (error) {
+    if (error.code === 'PGRST202' || /Could not find the function|does not exist/i.test(error.message ?? ''))
+      return { ok: false, status: 503, message: 'Chưa apply RPC outbound_reserve_exact' }
+    throw error
+  }
+  const d = (data ?? {}) as { ok?: boolean; missing?: boolean; blocked?: string; short?: boolean; available?: number }
+  if (d.ok) return { ok: true }
+  if (d.missing) return { ok: false, status: 404, message: 'Pallet không còn trong tồn kho' }
+  if (d.blocked === 'QA') return { ok: false, status: 400, message: 'Pallet đang bị QA giữ — không được xuất' }
+  if (d.blocked) return { ok: false, status: 409, message: 'Pallet không còn ở trạng thái lấy được — tải lại rồi quét lại' }
+  if (d.short) return { ok: false, status: 409, message: `Tồn còn trống của pallet vừa thay đổi (người khác vừa giữ) — chỉ còn ${Number(d.available ?? 0)}, thử lại` }
+  return { ok: false, status: 409, message: 'Tồn kho mã này vừa thay đổi (thao tác khác) — thử lại' }
+}
+
 // Điều chỉnh remaining/reserved của 1 InventoryEntry AN TOÀN ĐUA (optimistic-lock + retry + JITTER).
 // delta âm = trừ, dương = cộng. Chỉ ghi khi remaining&reserved CHƯA đổi so với lúc đọc → chặn
 // lost-update khi nhiều thao tác (quét / xóa-scan / xác nhận nhặt lẻ) chạm cùng pallet đồng thời.
@@ -6936,11 +6955,11 @@ export async function scanItem(req: Request, res: Response) {
       new_item_status = 'IN_PROGRESS'
       // Giữ hàng (reserve) an toàn đua: chỉ +reserved, KHÔNG đụng remaining.
       // Nếu tồn vừa bị thao tác khác đổi liên tục → rollback scan entry đã insert để không lệch.
-      const reserved_ok = await adjustInventoryAtomic(inv.id, 0, to_take)
-      if (!reserved_ok) {
+      const reserved = await reserveInventoryExact(inv.id, to_take)
+      if (!reserved.ok) {
         await supabase.from('OutboundScanEntry').delete().eq('id', scanId)
         await releaseQuota()
-        return fail(res, 'Tồn kho mã này vừa thay đổi (thao tác khác) — thử lại', 409)
+        return fail(res, reserved.message, reserved.status)
       }
       const moveErr = await applyLeftoverMove(() => adjustInventoryAtomic(inv.id, 0, -to_take))
       if (moveErr) { await releaseQuota(); return fail(res, moveErr, 409) }
@@ -7283,7 +7302,10 @@ export async function manualLooseItem(req: Request, res: Response) {
     const delta = newQty - oldQty
 
     // RESERVE delta nguyên tử (không trừ remaining — trừ khi confirm). delta<0 = nhả bớt.
-    if (delta !== 0) {
+    if (delta > 0) {
+      const r2 = await reserveInventoryExact(invEntry.id, delta)
+      if (!r2.ok) return fail(res, r2.message, r2.status)
+    } else if (delta < 0) {
       const ok2 = await adjustInventoryAtomic(invEntry.id, 0, delta)
       if (!ok2) return fail(res, 'Tồn kho mã này đang bận (nhiều người thao tác) — thử lại', 409)
     }

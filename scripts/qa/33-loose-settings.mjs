@@ -152,6 +152,40 @@ async function looseOf(orderedFg, orderedPm) {
   await restWrite('InventoryEntry', 'DELETE', `pallet_code=eq.${MAT_PM}&warehouse_id=eq.${whId}`)
 }
 
+// [5f] OUT-02 (14/12): 4 chuyến cùng GIỮ 50 trên một dòng pool chỉ còn 60 CÙNG LÚC ⇒ tổng giữ không được vượt tồn.
+// Bản cũ đọc "còn trống" rồi cộng giữ mù (`outbound_adjust_entry`) ⇒ cả 4 đều giữ được 50 = 200 / 60.
+{
+  const pmm = (await restAll('Material', `select=id&material_code=eq.${MAT_PM}`))[0]
+  const poolId = randomUUID()
+  await restWrite('InventoryEntry', 'POST', null, {
+    id: poolId, pallet_code: MAT_PM, material_id: pmm.id, warehouse_id: whId,
+    location_id: null, cartons_imported: 60, cartons_remaining: 60, production_date: '2026-08-01',
+    status: 'IN_STOCK', import_date: FIX.DATE, updated_at: now(),
+  })
+  const targets = []
+  for (let k = 0; k < 4; k++) {
+    await looseOf(127, 50)
+    const gdoId = gdoIds.at(-1)
+    const dos = await restAll('OutboundDelivery', `select=id&gdo_id=eq.${gdoId}`)
+    const it = (await restAll('OutboundItem', `select=id&do_id=eq.${dos[0].id}&material_code_raw=eq.${MAT_PM}`))[0]
+    if (it) targets.push({ gdoId, itemId: it.id })
+  }
+  const rs = await Promise.all(targets.map(t => api(`/wms/outbound/${t.gdoId}/items/${t.itemId}/manual-loose`, 'POST', { cartons: 50, qty_semantics: 'base' })))
+  const [row] = await restAll('InventoryEntry', `select=cartons_reserved,cartons_remaining&id=eq.${poolId}`)
+  const scans = targets.length ? await restAll('OutboundScanEntry', `select=cartons_scanned&inventory_entry_id=eq.${poolId}`) : []
+  const held = scans.reduce((a, s) => a + Number(s.cartons_scanned), 0)
+  check('[5f] 4 chuyến giữ cùng lúc trên pool 60 ⇒ tổng giữ ≤ 60, sổ giữ khớp vết soạn, không lượt nào 500',
+    targets.length === 4 && Number(row?.cartons_reserved) <= 60 && Number(row?.cartons_reserved) === held && rs.every(r => r.s < 500),
+    `http=${rs.map(r => r.s).join('/')} giữ=${row?.cartons_reserved}/${row?.cartons_remaining} vết soạn=${held}`)
+  for (const t of targets) {
+    const scs = await restAll('OutboundScanEntry', `select=id&item_id=eq.${t.itemId}`)
+    for (const sc of scs) await api(`/wms/outbound/${t.gdoId}/items/${t.itemId}/scans/${sc.id}`, 'DELETE')
+  }
+  await restWrite('InventoryEntry', 'DELETE', `id=eq.${poolId}`)
+  // [8] đọc gdoIds.at(-1) = chuyến của [5d] ⇒ dời 4 chuyến thử lên đầu (cleanup vẫn dọn)
+  gdoIds.unshift(...gdoIds.splice(-4))
+}
+
 // [8] NÚT "TÍNH LẠI NHẶT LẺ" (24/08 — setting không hồi tố, đây là đường áp lại có kiểm soát)
 {
   // Trạng thái vào block: kho REMAINDER không trần, PM01=ALL; đơn cuối = (FG 127 → lẻ 27? không —

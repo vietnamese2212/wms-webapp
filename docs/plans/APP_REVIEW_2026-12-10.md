@@ -207,11 +207,11 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | TMS · Cổng · Cước | TMS-Q3 | Thấp | Xoá `VehicleType` / `vehicle_model` chưa đếm đủ tham chiếu sang bảng Điều vận và mảng `extra_vehicle_model_ids` | ⏳ Chưa kiểm |
 | Sản xuất (MES) · Sổ đóng gói | MES-01 | Nghiêm trọng | `PourSheet` (Check trước khi đổ bồn) trộn đơn vị KG và LÍT khi gợi ý và nạp bồn | ✅ Đã sửa (517b8025) |
 | Sản xuất (MES) · Sổ đóng gói | MES-02 | Nghiêm trọng | "Rót xong" (`finish: true`) với lượng rút = 0 vượt mọi cổng `DRAW` và xả trắng bồn đang có máy rót khác chạy | ✅ Đã sửa (517b8025) |
-| Sản xuất (MES) · Sổ đóng gói | MES-03 | Cao | Hai nguồn sự thật QA (`production_batch.qa_status` ↔ `tank_lot.qa_status`) lệch nhau ở mẻ nhiều bồn / nhiều chặng QA / nạp thêm | ⏳ Chưa kiểm |
+| Sản xuất (MES) · Sổ đóng gói | MES-03 | Cao | Hai nguồn sự thật QA (`production_batch.qa_status` ↔ `tank_lot.qa_status`) lệch nhau ở mẻ nhiều bồn / nhiều chặng QA / nạp thêm | ❓ Thật (Gemini đo 14/12 (nhóm 6): mẻ 2 bồn, bồn 2 KHÔNG ĐẠT rồi bồn 1 ĐẠT ⇒ mẻ hiện ĐẠT) — CHỜ USER: `production_batch.qa_status` quyết tình trạng mẻ (`mes_batch_stage`) và chặn nạp thêm (`mes_tank_fill`), nên gộp "xấu nhất" (Không đạt > Chờ > Đạt) đổi cả luồng mẻ nhiều bồn — chưa sửa |
 | Sản xuất (MES) · Sổ đóng gói | MES-04 | Cao | Đua ở `mes_batch_unfill` (không khoá đủ bồn ở mẻ nhiều bồn và không kiểm trang Sổ đóng gói đang mở) | ⏳ Chưa kiểm |
-| Sản xuất (MES) · Sổ đóng gói | MES-05 | Cao | Đua `openLog` ↔ `closeRun` ở Sổ đóng gói gây lệch `pallet_count`/`qty_total` và lọt pallet vào trang đã đóng | ⏳ Chưa kiểm |
+| Sản xuất (MES) · Sổ đóng gói | MES-05 | Cao | Đua `openLog` ↔ `closeRun` ở Sổ đóng gói gây lệch `pallet_count`/`qty_total` và lọt pallet vào trang đã đóng | ✅ Đã sửa 14/12 (Gemini đo 14/12 (nhóm 6): trang đóng chốt 0 pallet, 3 pallet lọt vào sau): trigger `trg_packing_log_run_open` đòi trang còn OPEN dưới khoá chia sẻ + đếm lại sau khi đóng (C8, migration 20261214n, gói 70 [2]) |
 | Sản xuất (MES) · Sổ đóng gói | MES-06 | Cao | `mes_tank_transfer_undo` thiếu kiểm bồn nguồn (ngừng dùng / đã đặt mẻ mã khác) và trang Sổ đóng gói đang mở ở bồn đích | ⏳ Chưa kiểm |
-| Sản xuất (MES) · Sổ đóng gói | MES-07 | Cao | `mes_consumption_raw` (sheet Nạp bồn BTP) xuất lượng LÍT nhưng ghi cột ĐVT là KG | ⏳ Chưa kiểm |
+| Sản xuất (MES) · Sổ đóng gói | MES-07 | Cao | `mes_consumption_raw` (sheet Nạp bồn BTP) xuất lượng LÍT nhưng ghi cột ĐVT là KG | ✅ Đã sửa 14/12 (Gemini đo 14/12 (nhóm 6)): "Nạp bồn" ghi ĐVT của bồn cạnh số lít, ĐVT mã BTP sang cột "ĐVT kế hoạch" (C2, migration 20261214n, gói 70 [3]) |
 | Sản xuất (MES) · Sổ đóng gói | MES-08 | Cao | `updateTank` ghi `tank_type` ngoài RPC và không chặn đổi loại / ngừng bồn đang ghim quy trình hoặc đã chọn ở chặng sau | ⏳ Chưa kiểm |
 | Sản xuất (MES) · Sổ đóng gói | MES-09 | Cao | `updateRun` (Sổ đóng gói) bỏ qua `error` khi đếm pallet/rút bồn và không khoá dòng `packing_runs` | ⏳ Chưa kiểm |
 | Sản xuất (MES) · Sổ đóng gói | MES-10 | Trung bình | `CloseRunSheet` và `RunEditSheet` dán nhãn "(quy đổi)" lên số đơn vị gốc `qty_total` (tái phát lớp C2) | ⏳ Chưa kiểm |
@@ -223,6 +223,7 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | Sản xuất (MES) · Sổ đóng gói | MES-S1 | Trung bình | `StageTanksSheet` mất chọn dở khi mẻ liên quan tải chậm & lệch bồn Hoà chung khi chỉ một trong hai mẻ đã nạp bồn | ⏳ Chưa kiểm |
 | Sản xuất (MES) · Sổ đóng gói | MES-S2 | Trung bình | Deadlock khi mở đồng thời 2 cặp mẻ BTP + Dịch dùng chung tập bồn chặng đầu; `mes_batch_create` chưa chặn mẻ không công thức ở server | ⏳ Chưa kiểm |
 | Sản xuất (MES) · Sổ đóng gói | MES-S3 | Thấp | Gia phả `mes_genealogy` không hiện lần "Xác nhận rót" trực tiếp và tra từ 1 mẻ dịch bỏ sót mẻ dịch anh em | ⏳ Chưa kiểm |
+| Sản xuất (MES) · Sổ đóng gói | G6-01 | Cao | Sửa giảm lượng rút của trang đã đóng (`mes_run_redraw`) trả dịch sống về bồn đã ngừng sử dụng (bồn bị ẩn khỏi mọi cửa rút) | ✅ Đã sửa 14/12 (Gemini phát hiện mới, nhóm 6): chặn như nạp / chuyển bồn (C20, migration 20261214n, gói 70 [1]) |
 
 ## 4. Hướng cải tiến (Gemini đề xuất, chưa kiểm)
 

@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Chốt sổ đóng gói + sổ bồn (`20261214n_mes_packing_tank_guards.sql`)
+- Trigger mới `trg_packing_log_run_open` (BEFORE INSERT ON `packing_logs`, hàm `packing_log_run_must_be_open`): dòng có `run_id` chỉ ghi được khi trang còn OPEN, kiểm dưới khoá CHIA SẺ dòng `packing_runs` (lệnh đóng trang phải chờ lượt mở đang chạy). Sửa thân `mes_run_redraw` (chặn trả dịch về bồn `is_active=false`) và `mes_consumption_raw` (phần fill: `unit` = ĐVT bồn, thêm `btp_unit`). Chữ ký giữ nguyên. Lý do: rà Gemini MES-05 / G6-01 / MES-07.
+- **Production:** áp cùng bản code (code mới đếm lại sau khi đóng + đọc lỗi trigger). Không đổi dữ liệu. Trang đang mở không bị ảnh hưởng.
+
 ## 14/12/2026 — Cửa trừ tồn gộp chỉ lấy dòng đạt mức date (`20261214m_outbound_pool_apply_allow_ids.sql`)
 - `outbound_pool_apply` thêm tham số cuối `p_allow_ids text[] DEFAULT NULL`: khác NULL thì chiều TRỪ chỉ lấy các dòng tồn trong danh sách (`p_order_ids` cũ chỉ để sắp thứ tự). Chiều HOÀN không đổi. DROP bản 10 tham số rồi tạo lại; thân hàm khác `20261214i` đúng một điều kiện (đã so md5 với staging trước khi viết). Cấp lại EXECUTE cho `service_role`. Lý do: rà Gemini OUT-10 — Lưu thủ công / Xuất luôn trừ dòng tồn dưới mức %Date của dòng đơn.
 - **Production:** áp TRƯỚC hoặc cùng bản code (code mới gửi `p_allow_ids`; code cũ không gửi vẫn chạy). Không đổi dữ liệu.

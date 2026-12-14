@@ -36,6 +36,8 @@ export interface RawFill {
   move_id: string; at: string; qty: number; by_name: string | null; warning: string | null; tank_code: string | null
   batch_id: string; batch_code: string; cycle: string | null; batch_no: number | null; shift: string | null; prod_date: string | null
   batch_status: string; batch_qa: string; btp_code: string; btp_name: string | null; btp_desc: string | null; unit: string | null; planned_qty: number | null
+  /** ĐVT của mã BTP (kế hoạch mẻ) — `unit` là ĐVT của SL nạp theo sổ bồn (MES-07, 14/12) */
+  btp_unit?: string | null
   wh_code: string; sap_plant: string | null; sap_sloc: string | null
 }
 
@@ -180,6 +182,7 @@ export const RAW_FILL_COLS: RawCol<RawFill>[] = [
   { key: 'shift', label: 'Ca', w: 60, value: r => s(r.shift) },
   { key: 'prod_date', label: 'Ngày SX', w: 84, value: r => s(r.prod_date) },
   { key: 'planned', label: 'Kế hoạch mẻ', w: 90, num: true, value: r => (r.planned_qty ?? '') },
+  { key: 'planned_unit', label: 'ĐVT kế hoạch', w: 60, value: r => unitCode(r.btp_unit ?? null) },
   { key: 'tank', label: 'Bồn', w: 60, value: r => s(r.tank_code) },
   { key: 'bstatus', label: 'Tình trạng mẻ', w: 88, value: r => STATUS_VI[r.batch_status] ?? r.batch_status },
   { key: 'bqa', label: 'QA mẻ', w: 84, value: r => QA_VI[r.batch_qa] ?? r.batch_qa },

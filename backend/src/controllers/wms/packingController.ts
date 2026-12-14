@@ -353,6 +353,8 @@ export async function openLog(req: Request, res: Response) {
   const { data, error } = await supabase.from('packing_logs').insert(row).select('*').single()
   if (error) {
     if (error.code === '23505') return fail(res, 409, 'ALREADY_LOGGED', 'Tem này vừa được người khác ghi sổ')
+    // MES-05 (14/12): trigger trg_packing_log_run_open — trang vừa đóng / huỷ giữa lúc đọc và lúc ghi
+    if (/MESERR:RUN_NOT_OPEN/.test(error.message ?? '')) return fail(res, 409, 'RUN_NOT_OPEN', 'Trang sổ vừa đóng / huỷ — chọn trang đang mở')
     return fail(res, error.message, 500)
   }
   try { await cleanupOldPhotos() } catch (e) { console.error('[packing] cleanup lỗi:', e) }
@@ -728,7 +730,8 @@ export async function closeRun(req: Request, res: Response) {
       return fail(res, rErr)
     }
     const out = r as { run: Record<string, unknown>; tank: { warnings?: string[] } | null }
-    return ok(res, { ...out.run, pallet_open: a?.pallet_open ?? 0, tank_warnings: out.tank?.warnings ?? [] })
+    const fixed = await recountClosedRun(id, a)
+    return ok(res, { ...out.run, ...(fixed ?? {}), pallet_open: (fixed ? fixed.pallet_open : a?.pallet_open) ?? 0, tank_warnings: out.tank?.warnings ?? [] })
   }
   const now = new Date().toISOString()
   const { data, error } = await supabase.from('packing_runs')
@@ -744,7 +747,19 @@ export async function closeRun(req: Request, res: Response) {
     .eq('id', id).eq('status', 'OPEN').select('*')
   if (error) return fail(res, error.message, 500)
   if (!data?.length) return fail(res, 409, 'RUN_NOT_OPEN', 'Trang sổ vừa được người khác đóng')
-  return ok(res, { ...data[0], pallet_open: a?.pallet_open ?? 0 })
+  const fixed = await recountClosedRun(id, a)
+  return ok(res, { ...data[0], ...(fixed ?? {}), pallet_open: (fixed ? fixed.pallet_open : a?.pallet_open) ?? 0 })
+}
+
+/** MES-05 (14/12, rà Gemini): số chốt trang (pallet_count / qty_total) tính TRƯỚC lệnh đóng, nên pallet mở xen giữa lúc đếm và lúc đóng
+ *  bị bỏ sót. Trigger trg_packing_log_run_open bảo đảm sau khi đóng không còn dòng nào vào được ⇒ đếm lại SAU khi đóng là số đúng;
+ *  lệch thì ghi lại. Trả bản vá (hoặc null nếu khớp). */
+async function recountClosedRun(id: string, before: RunAgg | undefined): Promise<{ qty_total: number; pallet_count: number; pallet_open: number } | null> {
+  const after = (await aggRuns([id])).get(id)
+  const qty = after?.qty_sum ?? 0, cnt = after?.pallet_count ?? 0
+  if (qty === (before?.qty_sum ?? 0) && cnt === (before?.pallet_count ?? 0)) return null
+  await supabase.from('packing_runs').update({ qty_total: qty, pallet_count: cnt, updated_at: new Date().toISOString() }).eq('id', id)
+  return { qty_total: qty, pallet_count: cnt, pallet_open: after?.pallet_open ?? 0 }
 }
 
 // POST /wms/packing-runs/:id/tank-draw — SỬA / KHAI BÙ tổng lượng trang ĐÃ ĐÓNG rút từ bồn (14/11 tối, user: "Sửa được").

@@ -1,6 +1,6 @@
 // Cước một chuyến — bất biến theo 4 điều user chốt 23/09 (plan TMS_DISPATCH 6.0/6.3).
 import { describe, it, expect } from 'vitest'
-import { computeFreight, stopFeeQty, billedPallets, pickTariff, routeTariff, loadUtilization, type TariffLike, type SurchargeLike } from '../../src/services/freight'
+import { computeFreight, stopFeeQty, billedPallets, pickTariff, routeTariff, loadUtilization, peakShareSum, type TariffLike, type SurchargeLike } from '../../src/services/freight'
 
 describe('tải / Non tải — % tải so sức chứa dòng xe con (đợt 1 mục 15)', () => {
   const pal16 = { capacity_mode: 'PALLET', max_pallets: 16, max_tons: null, underload_pct: 70 }
@@ -101,5 +101,22 @@ describe('hiệu lực + phường xa nhất', () => {
     expect(routeTariff(tie, ['A', 'B', 'C'], '2026-09-15').tariff?.id).toBe('b')   // hoà giá ⇒ xa hơn ⇒ theo mã
     expect(routeTariff(rows, [], '2026-09-15')).toEqual({ tariff: null, missing: [] })
     expect(routeTariff(rows, ['X'], '2026-09-15')).toEqual({ tariff: null, missing: ['X'] })
+  })
+})
+
+describe('Σ tỷ trọng ĐVVT xét trên CẢ khoảng hiệu lực (gói 60 [4c5], 14/12)', () => {
+  const c1 = { effective_from: '2026-12-14', effective_to: null, is_active: true, share_pct: '60' }
+  const c2 = { effective_from: '2026-12-14', effective_to: null, is_active: true, share_pct: 39 }
+  it('dòng mới hiệu lực từ ngày ĐÃ QUA vẫn đếm các dòng bắt đầu sau đó (bản cũ chỉ cộng tại ngày bắt đầu ⇒ 0)', () => {
+    expect(peakShareSum([c1, c2], '2026-12-01', null)).toEqual({ sum: 99, day: '2026-12-14' })
+  })
+  it('dòng mới hết hạn TRƯỚC khi dòng khác bắt đầu thì không cộng dòng đó', () => {
+    expect(peakShareSum([c1, c2], '2026-12-01', '2026-12-13')).toEqual({ sum: 0, day: '2026-12-01' })
+  })
+  it('dòng đã tắt / đã hết hạn không cộng; Σ chỉ tăng ở ngày bắt đầu nên lấy đỉnh', () => {
+    const off = { ...c2, is_active: false }
+    const ended = { effective_from: '2026-11-01', effective_to: '2026-12-10', is_active: true, share_pct: 50 }
+    const later = { effective_from: '2027-01-01', effective_to: null, is_active: true, share_pct: 30 }
+    expect(peakShareSum([c1, off, ended, later], '2026-12-01', null)).toEqual({ sum: 90, day: '2027-01-01' })
   })
 })

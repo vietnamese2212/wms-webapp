@@ -20,7 +20,7 @@ import { parseSheetByHeader, readWorkbookSafe, expandMergedCells, BAD_EXCEL_MSG,
 import { parseVnNumber } from '../../utils/vnNumber'
 import { normDvvt } from '../../utils/sapUnits'
 import { makeDvvtResolver } from '../../services/sapFlow'
-import { effectiveAt } from '../../services/freight'
+import { effectiveAt, peakShareSum } from '../../services/freight'
 import { estimateFreightForGdos } from '../../services/freightEstimate'
 import { z, zText, zId, zDay, zBool, zIntFromQuery } from '../../middlewares/validate'
 import { safeSearch } from '../../utils/search'
@@ -538,6 +538,8 @@ export async function deleteAllocation(req: Request, res: Response) {
     return ok(res, { deleted: id })
   } catch (e) { return fail(res, String(e)) }
 }
+/** yyyy-mm-dd → dd/mm/yyyy cho câu báo lỗi. */
+const dmy = (d: string) => d.split('-').reverse().join('/')
 export async function createShare(req: Request, res: Response) {
   try {
     const b = req.body as z.infer<typeof zShareCreate>
@@ -553,9 +555,10 @@ export async function createShare(req: Request, res: Response) {
     // gặp HAI mục tiêu cho một ĐVVT và lấy đại dòng đầu. Cửa PUT vốn đã loại theo ID (đúng: sửa thì
     // thay chính dòng đó) — nay POST không còn nói khác PUT. Muốn đổi mức sang kỳ mới thì đặt
     // `effective_to` cho dòng cũ trước, đúng khuôn của bảng cước.
+    // Σ xét trên CẢ khoảng hiệu lực của dòng mới, không chỉ ngày bắt đầu (`peakShareSum`).
     const { data: others } = await db.from('carrier_share_target').select('transport_company_id, share_pct, effective_from, effective_to, is_active').eq('from_warehouse_id', b.from_warehouse_id)
-    const sum = effectiveAt(others ?? [], from).reduce((a, o) => a + Number(o.share_pct), 0)
-    if (sum + b.share_pct > 100.0001) return fail(res, `Tổng tỷ trọng của kho sẽ là ${(sum + b.share_pct).toFixed(1)} % > 100 % (các ĐVVT khác đang giữ ${sum.toFixed(1)} %)`, 400)
+    const peak = peakShareSum(others ?? [], from, b.effective_to ?? null)
+    if (peak.sum + b.share_pct > 100.0001) return fail(res, `Tổng tỷ trọng của kho ngày ${dmy(peak.day)} sẽ là ${(peak.sum + b.share_pct).toFixed(1)} % > 100 % (các dòng khác đang giữ ${peak.sum.toFixed(1)} %)`, 400)
     const actor = req.user?.name || null
     const rec: ShareInsert = {
       id: randomUUID(), from_warehouse_id: b.from_warehouse_id, transport_company_id: b.transport_company_id, share_pct: b.share_pct, basis: b.basis ?? 'TRIPS', period: 'MONTH',
@@ -575,10 +578,12 @@ export async function updateShare(req: Request, res: Response) {
     if (!whAllowed(req, cur.from_warehouse_id)) return fail(res, 'Kho này ngoài phạm vi được giao', 403)
     const from = b.effective_from ?? cur.effective_from, to = b.effective_to === undefined ? cur.effective_to : b.effective_to
     if (!effOk(from, to)) return fail(res, 'Hiệu lực đến phải ≥ hiệu lực từ', 400)
-    if (b.share_pct != null) {
+    // Đổi tỷ trọng HOẶC đổi khoảng hiệu lực đều có thể làm Σ vượt — cùng một luật với cửa thêm.
+    if (b.share_pct != null || b.effective_from !== undefined || b.effective_to !== undefined) {
+      const share = b.share_pct ?? Number(cur.share_pct)
       const { data: others } = await db.from('carrier_share_target').select('id, share_pct, effective_from, effective_to, is_active').eq('from_warehouse_id', cur.from_warehouse_id).neq('id', id)
-      const sum = effectiveAt(others ?? [], from).reduce((a, o) => a + Number(o.share_pct), 0)
-      if (sum + b.share_pct > 100.0001) return fail(res, `Tổng tỷ trọng của kho sẽ là ${(sum + b.share_pct).toFixed(1)} % > 100 %`, 400)
+      const peak = peakShareSum(others ?? [], from, to ?? null)
+      if (peak.sum + share > 100.0001) return fail(res, `Tổng tỷ trọng của kho ngày ${dmy(peak.day)} sẽ là ${(peak.sum + share).toFixed(1)} % > 100 %`, 400)
     }
     const { data, error } = await db.from('carrier_share_target').update({ ...b, updated_at: now(), updated_by: req.user?.name || null }).eq('id', id).select().maybeSingle()
     if (error) return fail(res, error)

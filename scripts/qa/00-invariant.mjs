@@ -411,6 +411,9 @@ if (process.env.QA_TIER === 'full') {
     'Employee :: trg_employee_password_changed',  // BEFORE … OF password: phải từng dòng mới đặt được NEW.password_changed_at; chỉ nổ khi ĐỔI mật khẩu
                                                   // (một tài khoản một lần, không có cửa đổi mật khẩu theo lô) + tín hiệu đá phiên đi kênh riêng của người đó
     'tank_movement :: trg_mes_batch_first_fill',  // có WHEN (kind = FILL và có mẻ): mỗi lần nạp bồn là MỘT dòng do RPC ghi, chỉ đóng dấu first_filled_at lần đầu
+    // 14/12 (test app tại máy — mọc từ 30/11, migration 20261130_mes_dich_child_liters):
+    'Material :: trg_material_dich',              // BEFORE … OF dich_*: phải từng dòng mới đặt được NEW.dich_default; chỉ UPDATE các mã dịch ANH EM
+                                                  // khi đổi mặc định (vài dòng, có index dich_parent_id); ghi lô Mã hàng không đổi cột dich_* thì nhánh ghi không chạy
   ]
   let rows = null
   try { rows = await restRpc('qa_row_triggers_with_writes') } catch { /* chưa apply migration → báo dưới */ }

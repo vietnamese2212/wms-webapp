@@ -96,6 +96,22 @@ export function effectiveAt<T extends { effective_from: string; effective_to: st
   return rows.filter(r => (r.is_active ?? true) && r.effective_from <= day && (r.effective_to == null || r.effective_to >= day))
 }
 
+/** Σ tỷ trọng ĐVVT CAO NHẤT trên cả khoảng hiệu lực [from, to] (to null = không hạn) của một dòng đang thêm / sửa.
+ *  Σ chỉ TĂNG ở ngày một dòng khác bắt đầu hiệu lực ⇒ đủ xét `from` và mọi `effective_from` rơi trong khoảng.
+ *  Bản cũ chỉ cộng tại `from`: dòng thêm với ngày hiệu lực ĐÃ QUA bỏ sót mọi dòng bắt đầu sau ngày đó ⇒ Σ vượt 100 % từ
+ *  ngày các dòng kia có hiệu lực, engine gặp hai mục tiêu cho một ĐVVT (gói 60 [4c5] lộ ra khi ngày gõ trong ca kiểm trôi qua). */
+export function peakShareSum<T extends { effective_from: string; effective_to: string | null; is_active?: boolean; share_pct: number | string }>(
+  rows: T[], from: string, to: string | null,
+): { sum: number; day: string } {
+  const days = new Set([from, ...rows.map(r => r.effective_from).filter(d => d > from && (to == null || d <= to))])
+  let best = { sum: 0, day: from }
+  for (const d of days) {
+    const sum = effectiveAt(rows, d).reduce((a, o) => a + Number(o.share_pct), 0)
+    if (sum > best.sum) best = { sum, day: d }
+  }
+  return best
+}
+
 /** Trong các dòng cước cùng khoá còn hiệu lực, lấy dòng mới nhất (effective_from lớn nhất). */
 export function pickTariff<T extends TariffLike>(rows: T[], day: string): T | null {
   const eff = effectiveAt(rows, day)

@@ -56,7 +56,7 @@ async function blockIfOutOfScope(req: Request, res: Response, targetId: string):
 
 // Tập employee id được phép thấy: (cùng kho được gán) ∩ (cấp dưới theo sơ đồ chức danh + chính mình).
 // Sơ đồ tổ chức nằm ở JobTitle.parent_id (KHÔNG phải Employee.manager_id). null = thấy tất cả (superadmin).
-async function visibleEmployeeIds(req: Request): Promise<Set<string> | null> {
+export async function visibleEmployeeIds(req: Request): Promise<Set<string> | null> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const u = req.user
   if (!u) return new Set<string>()

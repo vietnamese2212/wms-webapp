@@ -224,6 +224,9 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | Sản xuất (MES) · Sổ đóng gói | MES-S2 | Trung bình | Deadlock khi mở đồng thời 2 cặp mẻ BTP + Dịch dùng chung tập bồn chặng đầu; `mes_batch_create` chưa chặn mẻ không công thức ở server | ⏳ Chưa kiểm |
 | Sản xuất (MES) · Sổ đóng gói | MES-S3 | Thấp | Gia phả `mes_genealogy` không hiện lần "Xác nhận rót" trực tiếp và tra từ 1 mẻ dịch bỏ sót mẻ dịch anh em | ⏳ Chưa kiểm |
 | Sản xuất (MES) · Sổ đóng gói | G6-01 | Cao | Sửa giảm lượng rút của trang đã đóng (`mes_run_redraw`) trả dịch sống về bồn đã ngừng sử dụng (bồn bị ẩn khỏi mọi cửa rút) | ✅ Đã sửa 14/12 (Gemini phát hiện mới, nhóm 6): chặn như nạp / chuyển bồn (C20, migration 20261214n, gói 70 [1]) |
+| Nhân sự · Quyền · Bảo mật | G7-01 | Cao | Skill nhân viên (xem / gán) chỉ so chức danh (gồm cả chức danh của mình), bỏ qua kho: quản lý kho A đọc / ghi đè / xoá skill của cấp dưới và đồng cấp kho B | ✅ Đã sửa 14/12 (Gemini phát hiện mới, nhóm 7): dùng chung `visibleEmployeeIds` của hồ sơ nhân sự (kho được giao ∩ cấp dưới + chính mình) (C3, gói 71) |
+| Nhân sự · Quyền · Bảo mật | G7-02 | Cao | Gán tay vào phiếu phân công chỉ kiểm phiếu thuộc phạm vi người bấm, không kiểm nhân viên được gán thuộc kho phiếu | ✅ Đã sửa 14/12 (Gemini phát hiện mới, nhóm 7): nhân viên phải được giao kho của phiếu — cùng luật pool xếp tự động (C3, gói 72) |
+| Nhân sự · Quyền · Bảo mật | G7-03 | Cao | Chỉ có quyền tự chấm công (`self_log`) mà đọc được bảng công (giờ tăng ca, ghi chú) của mọi người trong kho | ✅ Đã sửa 14/12 (Gemini phát hiện mới, nhóm 7): không có quyền xem / sửa / báo cáo công thì chỉ thấy công của chính mình — cùng luật cửa ghi (C3, gói 73) |
 
 ## 4. Hướng cải tiến (Gemini đề xuất, chưa kiểm)
 

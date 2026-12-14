@@ -1,4 +1,5 @@
 import { Request, Response } from 'express'
+import { visibleEmployeeIds } from '../masterdata/employeeController'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
@@ -168,9 +169,10 @@ export async function getEmployeeSkills(req: Request, res: Response) {
     if (!emp) return fail(res, 'Không tìm thấy nhân viên', 404)
     const jtId = (emp as { job_title_id: string | null }).job_title_id
     if (!jtId) return ok(res, { job_title_id: null, skills: [] })
-    // Giới hạn ngang: chỉ xem skill nhân viên trong phạm vi quản lý (chính mình + cấp dưới)
-    const mgScope = await manageableJobTitleIds(req)
-    if (mgScope !== null && !mgScope.has(jtId)) return fail(res, 'Ngoài phạm vi quản lý — không xem được skill nhân viên này', 403)
+    // G7-01 (14/12, rà Gemini nhóm 7): CÙNG phạm vi của hồ sơ nhân sự (visibleEmployeeIds — kho được giao ∩ cấp dưới + chính mình).
+    // Bản cũ chỉ so chức danh (gồm cả chức danh của mình) và bỏ qua kho ⇒ quản lý kho A sửa / xoá skill của đồng cấp và cấp dưới kho B.
+    const vis = await visibleEmployeeIds(req)
+    if (vis !== null && !vis.has(id)) return fail(res, 'Ngoài phạm vi quản lý — không xem được skill nhân viên này', 403)
 
     // scope = chức danh NV + chức danh cấp dưới (cấp trên được dùng skill cấp dưới)
     const scopeJts = await scopeJobTitleIds(jtId)
@@ -203,9 +205,10 @@ export async function setEmployeeSkills(req: Request, res: Response) {
     if (!emp) return fail(res, 'Không tìm thấy nhân viên — có thể đã bị xoá, hãy tải lại trang', 404)
     const jtId = (emp as { job_title_id: string | null }).job_title_id
     if (!jtId) return fail(res, 'Nhân viên chưa có chức danh', 400)
-    // Giới hạn ngang: chỉ gán skill cho nhân viên trong phạm vi quản lý (chính mình + cấp dưới)
-    const mgScope = await manageableJobTitleIds(req)
-    if (mgScope !== null && !mgScope.has(jtId)) return fail(res, 'Ngoài phạm vi quản lý — không gán được skill nhân viên này', 403)
+    // G7-01 (14/12, rà Gemini nhóm 7): CÙNG phạm vi của hồ sơ nhân sự (visibleEmployeeIds — kho được giao ∩ cấp dưới + chính mình).
+    // Bản cũ chỉ so chức danh (gồm cả chức danh của mình) và bỏ qua kho ⇒ quản lý kho A sửa / xoá skill của đồng cấp và cấp dưới kho B.
+    const vis = await visibleEmployeeIds(req)
+    if (vis !== null && !vis.has(id)) return fail(res, 'Ngoài phạm vi quản lý — không gán được skill nhân viên này', 403)
 
     const scopeJts = await scopeJobTitleIds(jtId)
     const { data: scopeSkills } = await supabase.from('Skill').select('id, is_active').in('job_title_id', scopeJts)

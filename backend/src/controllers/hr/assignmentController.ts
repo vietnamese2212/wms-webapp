@@ -16,6 +16,13 @@ const now = () => new Date().toISOString()
  * Cả controller này trước đây không đọc `warehouse_ids` lần nào: tài khoản chỉ có kho B mở được
  * phiếu của kho A kèm danh sách tên nhân sự kho A (đo 06/09, gói QA 51 phép [65]).
  */
+/** G7-02 (14/12, rà Gemini nhóm 7): người gán TAY vào phiếu phải được giao kho của phiếu — cùng luật pool ứng viên của xếp tự động
+ *  (UserWarehouseAccess của kho phiếu). Bản cũ chỉ kiểm phiếu thuộc phạm vi người bấm, nên gán được nhân sự kho khác. Trả câu lỗi hoặc null. */
+async function employeeNotInSheetWarehouse(employeeId: string, warehouseId: string): Promise<string | null> {
+  const { data } = await supabase.from('UserWarehouseAccess').select('employee_id').eq('employee_id', employeeId).eq('warehouse_id', warehouseId).limit(1)
+  return (data ?? []).length ? null : 'Nhân viên này không được giao kho của phiếu — không gán vào phiếu được'
+}
+
 async function sheetInScope(req: Request, res: Response, id: string): Promise<{ id: string; warehouse_id: string; layout_id: string | null; status: string } | null> {
   const { data } = await supabase.from('WorkAssignmentSheet')
     .select('id, warehouse_id, layout_id, status').eq('id', id).maybeSingle()
@@ -526,6 +533,7 @@ export async function assignOne(req: Request, res: Response) {
     const sh = await sheetInScope(req, res, id)
     if (!sh) return
     if (sh.status === 'PUBLISHED') return fail(res, 'Phiếu đã phát hành — Hoàn tác trước khi sửa', 409)
+    { const notIn = await employeeNotInSheetWarehouse(employee_id, sh.warehouse_id); if (notIn) return fail(res, notIn, 422) }   // G7-02
 
     // KHÔNG dùng `.maybeSingle()` ở đây: một người CÓ THỂ giữ nhiều vị trí trong cùng một phiếu
     // (đo staging 07/09: 11/79 dòng thuộc cặp (phiếu, người) có >1 dòng, do bước xếp tự động).
@@ -560,6 +568,7 @@ export async function setPositions(req: Request, res: Response) {
     const sh = await sheetInScope(req, res, id)
     if (!sh) return
     if (sh.status === 'PUBLISHED') return fail(res, 'Phiếu đã phát hành — Hoàn tác trước khi sửa', 409)
+    { const notIn = await employeeNotInSheetWarehouse(employee_id, sh.warehouse_id); if (notIn) return fail(res, notIn, 422) }   // G7-02
 
     // thay toàn bộ phân công của NV này trong phiếu bằng danh sách vị trí mới (mỗi vị trí 1 dòng)
     await supabase.from('WorkAssignment').delete().eq('sheet_id', id).eq('employee_id', employee_id)

@@ -12,6 +12,9 @@ const userOf = (req: Request): ReqUser => (req as { user?: ReqUser }).user ?? {}
 const now = () => new Date().toISOString()
 const todayVN = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const hasAttEdit = (u: ReqUser) => u.is_superadmin === true || !!u.module_permissions?.attendance?.includes('edit')
+/** G7-03 (14/12, rà Gemini nhóm 7): xem công NGƯỜI KHÁC cần quyền xem / sửa / báo cáo công — chỉ có "tự chấm công" (self_log) thì chỉ
+ *  thấy công của chính mình (cùng luật cửa ghi: không có attendance.edit thì chỉ ghi công hôm nay của chính mình). */
+const canSeeOthersAtt = (u: ReqUser) => u.is_superadmin === true || ['view', 'edit', 'report'].some(a => !!u.module_permissions?.attendance?.includes(a))
 const SEL = 'id, employee_id, warehouse_id, work_date, kind, ot_hours, early_leave_hours, note, created_at, updated_at'
 const KINDS = ['CA1', 'CA2', 'CA3', 'HC', 'LEAVE']
 
@@ -164,7 +167,14 @@ export async function listAttendance(req: Request, res: Response) {
     // Cắt theo scope kho của user (bỏ trống filter Kho ≠ được xem cả công ty)
     const sc = await scopedEmployeeIds(req, warehouse_id)
     if (sc.forbidden) return fail(res, sc.forbidden, 403)
-    const warehouseEmpIds = sc.empIds
+    let warehouseEmpIds = sc.empIds
+    {
+      const u = userOf(req)
+      if (!canSeeOthersAtt(u)) {
+        if (employee_id && employee_id !== u.sub) return fail(res, 'Chỉ xem được công của chính mình — cần quyền "Xem công" để xem người khác', 403)
+        warehouseEmpIds = u.sub ? [u.sub] : []
+      }
+    }
     // Phân trang vượt cap ~1000; kho nhiều NV → CHUNK empIds 300/lô (nhồi 1 .in() = URL quá dài)
     const makeBase = () => {
       let q = supabase.from('Attendance').select(SEL)

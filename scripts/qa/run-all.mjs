@@ -135,6 +135,9 @@ const FULL = [
   qa('68-inbound-side-doors.mjs'),   // Cửa phụ Nhập kho (rà Gemini nhóm 4, 14/12): kế hoạch nhập không gắn lệnh đã huỷ · chi tiết nhà máy cần quyền Mã hàng · phiếu trả về cắt loại kho
   qa('69-tms-side-doors.mjs'),       // Cửa phụ TMS / cân / cước (rà Gemini nhóm 5, 14/12): gắn phiếu cân cùng kho + một chuyến · ĐVVT chỉ lệnh hãng mình · nhận chuyển kho do kho nhận · cước thực xuất theo số quét
   qa('70-mes-packing-guards.mjs'),   // Chốt sổ bồn / sổ đóng gói (rà Gemini nhóm 6, 14/12): không trả dịch về bồn đã ngừng · đua mở dòng ↔ đóng trang · ĐVT Nạp bồn theo sổ bồn
+  qa('71-hr-skill-scope.mjs'),        // Skill nhân viên theo phạm vi hồ sơ nhân sự (rà Gemini nhóm 7, 14/12)
+  qa('72-hr-assign-scope.mjs'),       // Gán tay vào phiếu phân công chỉ người của kho phiếu (rà Gemini nhóm 7)
+  qa('73-hr-attendance-self.mjs'),    // Chỉ quyền tự chấm công thì chỉ xem công của mình (rà Gemini nhóm 7)
   qa('08-perm-coverage.mjs'),       // FE⇄BE config khớp + action không ai được cấp (WARN; --strict mới FAIL)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),

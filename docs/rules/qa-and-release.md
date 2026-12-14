@@ -27,6 +27,8 @@
 
 **DB tại máy cho test tải / dữ liệu lớn** (`scripts/localdb/`, chương trình + dữ liệu ở `.localdb/`, git bỏ qua): Postgres 17 + PostgREST (1.000 dòng / phản hồi, 10 khe) + cổng giả Supabase đếm lượt gọi và MB. `start.mjs` → `backend.mjs` (cổng 4100, bật chốt 4,5 MB / 60 giây của Vercel) → `qa.mjs <gói>`; giao diện: `frontend.mjs` (cổng 5180, tắt realtime) + `QA_BASE_URL=http://localhost:5180`. Ở chế độ này (`QA_LOCALDB=1`) bộ QA chặn mọi lời gọi ra máy ngoài (`target-guard.mjs`). Dựng lại: `pull-schema.mjs` → `setup-db.mjs` → `pull-data.mjs` (bảng < 2 MB + tồn mốc của bộ QA) → `seed-big.mjs` (200.000 pallet, chuyến, sổ quét). Đo quy mô: `api-probe.mjs` (22 thao tác đọc nặng), `page-probe.mjs` (từng màn). Gói tải 03 / 05 / 06 chạy tự do ở chế độ này. Không có realtime và Storage: hai phần này nghiệm thu nhẹ trên staging. Test nhiều luồng / dữ liệu lớn chạy ở đây, không chạy trên staging.
 
+**Gemini (agy) test app:** luật ở `GEMINI.md` (agy tự nạp khi chạy trong repo); hook `.agents/hooks.json` → `scripts/gemini/pre-tool-guard.mjs` chặn cứng lệnh ra Supabase / Vercel / mạng ngoài, đọc `.env`, đổi git, `node` chạy thẳng file; `scripts/localdb/qa.mjs` nạp `net-guard.mjs` chặn mọi kết nối ra ngoài localhost ở tầng socket. Đã thử thật 14/12 với `gemini-4-neon-low`: curl ra ngoài và `node -e` bị chặn, `git log` chạy. Chạy agy trong repo thật (cần `.localdb/`), không chạy trên bản sao `git archive`.
+
 ## Chuyển từ CLAUDE.md cũ (16/11/2026)
 
 > Luật còn hiệu lực mà bản CLAUDE.md rút gọn ngày 16/11 không nhắc lại. Chép nguyên văn từ `docs/rules/claude-md-full-2026-11-16.md`.

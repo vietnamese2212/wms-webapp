@@ -136,12 +136,18 @@ try {
       { id: randomUUID(), od_number: `${TAG}_FD2`, od_item: '10', material_code: mat.material_code, qty_base: cpp, ship_to_code: `${TAG}S2`, ward_code: WB, sync_status: 'ACTIVE', updated_at: now() }])
     await restWrite('OutboundItem', 'POST', '', [
       { id: i1, do_id: d1, material_id: mat.id, material_code_raw: mat.material_code, cartons_ordered: cpp, cartons_scanned: cpp, updated_at: now() },
-      { id: i2, do_id: d2, material_id: mat.id, material_code_raw: mat.material_code, cartons_ordered: cpp, cartons_scanned: 0, updated_at: now() }])
+      { id: i2, do_id: d2, material_id: mat.id, material_code_raw: mat.material_code, cartons_ordered: 10 * cpp, cartons_scanned: 0, updated_at: now() }])   // dòng KHÔNG đi, kế hoạch lớn
     const r = await api('/tms/freight/recompute', 'POST', { warehouse_id: whId, date_from: DAY, date_to: DAY })
     const [gr] = await restAll('GroupDeliveryOrder', `select=freight_detail&id=eq.${g}`)
     const dt = gr?.freight_detail ?? {}
-    check('[4a] Cước thực xuất: dòng quét 0 không tính tải ⇒ tính 1 pallet (cũ: 2 — tính cả hàng không đi)', r.s === 200 && dt.basis === 'ACTUAL' && dt.billed_pallets === 1,
-      `http=${r.s} basis=${dt.basis} pallet tính=${dt.billed_pallets}`)
+    // Oracle tuyến tính: tải tỷ lệ với số thùng. Đúng luật ⇒ nhân đôi số ĐÃ QUÉT của dòng 1 thì tải nhân đôi (p2/p1 = 2).
+    // Bản cũ cộng thêm 10 × cpp của dòng quét 0 vào cả hai lần ⇒ p2/p1 = 12/11.
+    await restWrite('OutboundItem', 'PATCH', `id=eq.${i1}`, { cartons_ordered: 2 * cpp, cartons_scanned: 2 * cpp, updated_at: now() })
+    await api('/tms/freight/recompute', 'POST', { warehouse_id: whId, date_from: DAY, date_to: DAY })
+    const [gr2] = await restAll('GroupDeliveryOrder', `select=freight_detail&id=eq.${g}`)
+    const p1 = Number(dt.pallets), p2 = Number(gr2?.freight_detail?.pallets)
+    check('[4a] Cước thực xuất: dòng quét 0 không góp tải (nhân đôi số quét dòng 1 ⇒ tải nhân đôi; cũ: 12/11)',
+      r.s === 200 && dt.basis === 'ACTUAL' && p1 > 0 && Math.abs(p2 / p1 - 2) < 0.02, `http=${r.s} basis=${dt.basis} p1=${p1} p2=${p2} tỷ lệ=${(p2 / p1).toFixed(3)}`)
     check('[4b] Phường thiếu cước được ghi ở missing_wards (cũ: im lặng)', (dt.missing_wards ?? []).includes(WB), `missing=${JSON.stringify(dt.missing_wards ?? null)}`)
   }
 } finally {

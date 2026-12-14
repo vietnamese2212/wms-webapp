@@ -10,22 +10,24 @@
 
 ## Trần hạn mức của mỗi nhóm (hạn mức Gemini và Claude đều có giới hạn)
 
+- **Không gọi công cụ `update_steps`** (lập danh sách bước): chạy nền nó bị từ chối và cả phiên dừng ngay, không có báo cáo (đã mất một lượt 14/12 vì vậy). Làm thẳng từng bước.
 - Tối đa khoảng 40 phút.
-- Thử tối đa **6 mã ⏳** của sổ rà soát + **3 nghi vấn mới**. Đủ thì dừng, ghi báo cáo, kể cả khi còn thời gian.
-- Tối đa 6 script, mỗi script ngắn (dưới khoảng 150 dòng), mỗi script chạy tối đa 3 lần.
+- Thử tối đa **3 mã ⏳** của sổ rà soát + **1 nghi vấn mới** (nhóm 7, 8: tối đa 3 nghi vấn mới). Đủ thì dừng, ghi báo cáo, kể cả khi còn thời gian.
+- Tối đa 4 script, mỗi script ngắn (dưới khoảng 150 dòng), mỗi script chạy tối đa 3 lần.
 - Không chạy lại gói QA có sẵn trong `scripts/qa/` (Claude đã chạy đủ 64 gói hôm nay; chỉ đọc chúng làm mẫu). Không chạy gói tải 03 / 05 / 06, `api-probe`, `page-probe`, `npm test`, cổng tĩnh.
-- Đọc code có chủ đích: `grep -n` rồi đọc đoạn quanh dòng tìm được; không đọc trọn file dài hay cả thư mục.
+- Đọc code có chủ đích: `Select-String` / `grep -n` trước, rồi đọc đoạn quanh dòng tìm được (tối đa khoảng 120 dòng mỗi lần). **Tối đa 15 lần đọc file mỗi nhóm**; không đọc trọn file controller dài (lượt 14/12 đầu tiên đọc trọn 42 file ⇒ 255.000 token mà chưa test được gì).
+- Ghi báo cáo **sớm**: tạo file báo cáo ngay khi có kết luận đầu tiên, cập nhật dần — hết thời gian giữa chừng vẫn còn kết quả.
 - Báo cáo ngắn: mỗi phát hiện một dòng bảng, không chép đoạn code dài.
 
 ## Việc của mỗi nhóm
 
-1. Mở `docs/plans/APP_REVIEW_2026-12-10.md` mục 3, lấy các mã **⏳ Chưa kiểm** thuộc nhóm (cột đầu bảng là tên nhóm). Chọn tối đa 6 mã, ưu tiên mức "Cao" và mã đụng số liệu tồn / tiền / quyền. Bỏ qua mã đã ✅.
+1. Mở `docs/plans/APP_REVIEW_2026-12-10.md` mục 3 (dùng `Select-String` lọc dòng có "⏳" và tên nhóm, không đọc cả file), lấy các mã **⏳ Chưa kiểm** thuộc nhóm. Chọn tối đa 3 mã, ưu tiên mức "Cao" và mã đụng số liệu tồn / tiền / quyền. Bỏ qua mã đã ✅.
 2. Với mỗi mã:
    - Đọc code **hiện tại**. Nhiều chỗ đã đổi sau ngày 10/12.
    - Đọc luật đã chốt trong `docs/modules/<module>.md` và `CLAUDE.md`.
    - Viết script tái hiện trong `scripts/qa/gemini/g<số nhóm>-<tên ngắn>.mjs`, chạy bằng `node scripts/localdb/qa.mjs gemini/<tên>.mjs`.
    - Kết luận một trong ba: **Thật** (kèm số đo đọc lại từ DB), **Không phải lỗi** (kèm lý do: luật đã chốt, code đã khác…), **Chưa chứng minh**.
-3. Còn trong trần thì tìm tối đa 3 nghi vấn **mới**, đặt mã `G<số nhóm>-01`, `-02`, … Tìm theo các lớp lỗi sau:
+3. Còn trong trần thì tìm tối đa 1 nghi vấn **mới**, đặt mã `G<số nhóm>-01`, `-02`, … Tìm theo các lớp lỗi sau:
    - nhiều cửa cùng ghi một bảng mà khác luật (C20);
    - kiểm rồi mới ghi, không khoá: tái hiện bằng `Promise.all` 4–20 lời gọi;
    - trần 1.000 dòng hoặc cắt ngầm;
@@ -61,8 +63,8 @@ Mức chỉ ghi khi kết luận "Thật":
 | 4 | Nhập kho | inbound, inbound_plan, materials, customers, pallet_print | Nhập kho |
 | 5 | TMS · Cổng · Cước | tms_plan, tms_slots, tms_vehicles, tms_companies, tms_vehicle_types, gate_registration, weigh_station, freight | TMS · Cổng · Cước |
 | 6 | Sản xuất (MES) · Sổ đóng gói | production, packing | Sản xuất (MES) · Sổ đóng gói |
-| 7 | Nhân sự · Quyền · Bảo mật | employees, user_admin, work_skill, schedule, work_assignment, attendance, leave + phân quyền (`docs/rules/rbac.md`) | không có mã — chỉ tìm nghi vấn mới (tối đa 6) |
-| 8 | Nền tảng · Báo cáo | dashboard, control_tower, alerts, warehouse_cost, wms_settings, scanlog, help, `services/dataArchive.ts` | không có mã — chỉ tìm nghi vấn mới (tối đa 6) |
+| 7 | Nhân sự · Quyền · Bảo mật | employees, user_admin, work_skill, schedule, work_assignment, attendance, leave + phân quyền (`docs/rules/rbac.md`) | không có mã — chỉ tìm nghi vấn mới (tối đa 3) |
+| 8 | Nền tảng · Báo cáo | dashboard, control_tower, alerts, warehouse_cost, wms_settings, scanlog, help, `services/dataArchive.ts` | không có mã — chỉ tìm nghi vấn mới (tối đa 3) |
 
 ### Gợi ý riêng cho nhóm 7 và 8
 

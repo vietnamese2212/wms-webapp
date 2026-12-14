@@ -131,6 +131,19 @@ async function cleanup() {
 }
 
 await cleanup()
+// Mẫu phiếu của CHÍNH gói (14/12): mẫu thật MIX / JELLY đã bị xoá trên staging và người dùng chốt không khôi phục ⇒ gói không
+// dựa vào cấu hình thật. QA63MIX = phiếu THƯỜNG (mọi mẻ, mở phiếu trước khi cấp NVL), QA63JELLY = phiếu BỔ SUNG có bảng rửa 8 lần.
+// Mẫu thường áp cho MỌI mẻ trong lúc gói chạy ⇒ chạy trên DB tại máy; cleanup() xoá mọi mẫu QA63*.
+const F_MAIN = 'QA63MIX', F_EXTRA = 'QA63JELLY'
+{
+  const fMain = await api(`/wms/production/process-forms/${F_MAIN}`, 'PUT', { title: 'QA63 phiếu phối trộn (bộ kiểm tự xoá)', short: 'QA63 trộn', is_active: true, optional: false, sort_order: 9001,
+    blocks: [{ type: 'fields', title: 'Nước và chỉ tiêu', fields: [{ key: 'water_l', label: 'Nước cấp', kind: 'num', unit: 'L' }, { key: 'ph_water', label: 'pH nước', kind: 'num' },
+      { key: 'brix', label: 'Brix', kind: 'num' }, { key: 'note', label: 'Ghi chú', kind: 'text' }] }] })
+  const fExtra = await api(`/wms/production/process-forms/${F_EXTRA}`, 'PUT', { title: 'QA63 phiếu dịch thạch (bộ kiểm tự xoá)', short: 'QA63 thạch', is_active: true, optional: true, sort_order: 9002,
+    blocks: [{ type: 'fields', title: 'Bồn khoáng', fields: [{ key: 'mineral_water_l', label: 'Nước khoáng', kind: 'num', unit: 'L' }] },
+      { type: 'grid', key: 'wash', title: 'Rửa thạch', rows: 8, cols: [{ key: 's1', label: 'Lần' }], cells: [{ key: 't', label: 'Giờ', kind: 'time' }] }] })
+  if (fMain.s !== 201 || fExtra.s !== 201) { console.error('Không tạo được mẫu phiếu của gói', fMain.s, fExtra.s, fMain.j?.error?.message, fExtra.j?.error?.message); await cleanup(); process.exit(1) }
+}
 try {
   // ── Fixture ──
   await restWrite('Warehouse', 'POST', null, { id: WP, code: 'QA63PARENT', name: 'QA63 — nhà máy (bộ kiểm tự dùng)', warehouse_type: 'CENTRAL', inventory_mode: 'QR', nmsx_code: 'Q', updated_at: ts() })
@@ -856,19 +869,19 @@ try {
   // ── [12] PHIẾU THEO DÕI của mẻ ──
   const plBadForm = await api(`/wms/production/batches/${B1.id}/process-log/xyz`, 'PUT', { data: { water_l: '1' } })
   const plNoForm = await api(`/wms/production/batches/${B1.id}/process-log/XYZ`, 'PUT', { data: { water_l: '1' } })
-  const plBadKey = await api(`/wms/production/batches/${B1.id}/process-log/MIX`, 'PUT', { data: { 'Bad Key': '1' } })
+  const plBadKey = await api(`/wms/production/batches/${B1.id}/process-log/${F_MAIN}`, 'PUT', { data: { 'Bad Key': '1' } })
   check('12a. Mã phiếu sai dạng ⇒ 400; mẫu phiếu không có ⇒ 404; mã ô sai dạng ⇒ 400', plBadForm.s === 400 && plNoForm.s === 404 && plBadKey.s === 400, `http=${plBadForm.s}/${plNoForm.s}/${plBadKey.s}`)
-  const pl1 = await api(`/wms/production/batches/${B1.id}/process-log/MIX`, 'PUT', { data: { water_l: '1.200', ph_water: '7,1', note: '  ' } })
-  const pl2 = await api(`/wms/production/batches/${B1.id}/process-log/MIX`, 'PUT', { data: { water_l: '1.250', brix: '12,5' } })
-  const plGet = ((await api(`/wms/production/batches/${B1.id}`)).j?.data?.process_logs ?? []).find(l => l.form === 'MIX')
+  const pl1 = await api(`/wms/production/batches/${B1.id}/process-log/${F_MAIN}`, 'PUT', { data: { water_l: '1.200', ph_water: '7,1', note: '  ' } })
+  const pl2 = await api(`/wms/production/batches/${B1.id}/process-log/${F_MAIN}`, 'PUT', { data: { water_l: '1.250', brix: '12,5' } })
+  const plGet = ((await api(`/wms/production/batches/${B1.id}`)).j?.data?.process_logs ?? []).find(l => l.form === F_MAIN)
   check('12b. Ghi phiếu lần đầu ⇒ 201 (bỏ ô trống); ghi lại ⇒ 200 thay trọn nội dung; chi tiết mẻ trả kèm phiếu',
     pl1.s === 201 && Object.keys(pl1.j?.data?.data ?? {}).length === 2 && pl2.s === 200 && plGet?.data?.water_l === '1.250' && plGet?.data?.brix === '12,5' && plGet?.data?.ph_water === undefined,
     `http=${pl1.s}/${pl2.s} ${JSON.stringify(plGet?.data ?? null)}`)
-  const plNone = await api(`/wms/production/batches/${B1.id}/process-log/JELLY/confirm`, 'POST', { confirm: true })
-  const plCf = await api(`/wms/production/batches/${B1.id}/process-log/MIX/confirm`, 'POST', { confirm: true })
-  const plLocked = await api(`/wms/production/batches/${B1.id}/process-log/MIX`, 'PUT', { data: { water_l: '9' } })
-  const plUn = await api(`/wms/production/batches/${B1.id}/process-log/MIX/confirm`, 'POST', { confirm: false })
-  const plAgain = await api(`/wms/production/batches/${B1.id}/process-log/MIX`, 'PUT', { data: { water_l: '1.300' } })
+  const plNone = await api(`/wms/production/batches/${B1.id}/process-log/${F_EXTRA}/confirm`, 'POST', { confirm: true })
+  const plCf = await api(`/wms/production/batches/${B1.id}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: true })
+  const plLocked = await api(`/wms/production/batches/${B1.id}/process-log/${F_MAIN}`, 'PUT', { data: { water_l: '9' } })
+  const plUn = await api(`/wms/production/batches/${B1.id}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: false })
+  const plAgain = await api(`/wms/production/batches/${B1.id}/process-log/${F_MAIN}`, 'PUT', { data: { water_l: '1.300' } })
   check('12c. Xác nhận phiếu chưa ghi ⇒ 404; QA xác nhận ⇒ khoá sửa (409) + chụp mẫu vào phiếu; bỏ xác nhận ⇒ gỡ bản chụp, sửa lại được',
     plNone.s === 404 && plCf.s === 200 && !!plCf.j?.data?.confirmed_at && Array.isArray(plCf.j?.data?.blocks) && plLocked.s === 409 && plLocked.j?.error?.code === 'PROCESS_LOG_CONFIRMED'
       && plUn.s === 200 && plUn.j?.data?.blocks === null && plAgain.s === 200,
@@ -876,8 +889,8 @@ try {
 
   // ── [13] MẪU PHIẾU = CẤU HÌNH · sửa riêng tại bàn ──
   const pfList = await api('/wms/production/process-forms')
-  const pfMix = (pfList.j?.data ?? []).find(x => x.code === 'MIX'), pfJelly = (pfList.j?.data ?? []).find(x => x.code === 'JELLY')
-  check('13a. Danh sách mẫu phiếu có MIX + JELLY kèm khối ô (bảng rửa thạch 8 lần)',
+  const pfMix = (pfList.j?.data ?? []).find(x => x.code === F_MAIN), pfJelly = (pfList.j?.data ?? []).find(x => x.code === F_EXTRA)
+  check(`13a. Danh sách mẫu phiếu có ${F_MAIN} + ${F_EXTRA} kèm khối ô (bảng rửa thạch 8 lần)`,
     pfList.s === 200 && Array.isArray(pfMix?.blocks) && (pfJelly?.blocks ?? []).some(b => b.type === 'grid' && b.key === 'wash' && b.rows === 8),
     `http=${pfList.s} n=${pfList.j?.data?.length}`)
   const pfBody = (blocks, is_active = true) => ({ title: 'QA63 phiếu thử', short: 'QA63', is_active, blocks })
@@ -899,25 +912,25 @@ try {
     `http=${plF1.s}/${pfOff.s}/${plF2.s}/${plF3.s}`)
   // ── [13x] PHIẾU BỔ SUNG theo mã BTP (17/11): JELLY chỉ có ở mẻ được chọn ──
   const jOpt = pfJelly?.optional === true
-  const plJ0 = await api(`/wms/production/batches/${B1.id}/process-log/JELLY`, 'PUT', { data: { nuoc_bu: '1' } })
-  const stJ0 = await api(`/wms/production/batches/${B1.id}/process-log/JELLY/cell`, 'POST', { key: 'abc' })
-  const fBad = await api(`/wms/production/batches/${B1.id}/forms`, 'PUT', { forms: ['MIX'] })
-  const fAdd = await api(`/wms/production/batches/${B1.id}/forms`, 'PUT', { forms: ['JELLY'] })
+  const plJ0 = await api(`/wms/production/batches/${B1.id}/process-log/${F_EXTRA}`, 'PUT', { data: { nuoc_bu: '1' } })
+  const stJ0 = await api(`/wms/production/batches/${B1.id}/process-log/${F_EXTRA}/cell`, 'POST', { key: 'abc' })
+  const fBad = await api(`/wms/production/batches/${B1.id}/forms`, 'PUT', { forms: [F_MAIN] })
+  const fAdd = await api(`/wms/production/batches/${B1.id}/forms`, 'PUT', { forms: [F_EXTRA] })
   const b1Forms = (await api(`/wms/production/batches/${B1.id}`)).j?.data?.extra_forms
   check('13x1. JELLY là phiếu bổ sung; mẻ chưa có phiếu ⇒ ghi / bấm giờ đều 409 FORM_NOT_ON_BATCH; thêm phiếu thường (MIX) ⇒ 422; thêm JELLY ⇒ mẻ có phiếu',
     jOpt && plJ0.s === 409 && plJ0.j?.error?.code === 'MES_FORM_NOT_ON_BATCH' && stJ0.s === 409 && stJ0.j?.error?.code === 'MES_FORM_NOT_ON_BATCH'
-      && fBad.s === 422 && fBad.j?.error?.code === 'MES_FORM_INVALID' && fAdd.s === 200 && Array.isArray(b1Forms) && b1Forms.includes('JELLY'),
+      && fBad.s === 422 && fBad.j?.error?.code === 'MES_FORM_INVALID' && fAdd.s === 200 && Array.isArray(b1Forms) && b1Forms.includes(F_EXTRA),
     `opt=${jOpt} http=${plJ0.s}/${stJ0.s}/${fBad.s}/${fAdd.s} ${plJ0.j?.error?.code}/${stJ0.j?.error?.code}/${fBad.j?.error?.code} forms=${JSON.stringify(b1Forms)}`)
   // sửa riêng cho lần này: bảng rửa thạch thêm lần 9 + một ô mới — mẫu chung không đổi
   const custom = structuredClone(pfJelly?.blocks ?? [])
   for (const b of custom) if (b.type === 'grid' && b.key === 'wash') b.rows = 9
   if (custom[0]?.type === 'fields') custom[0].fields.push({ key: 'nuoc_bu', label: 'Nước bù', kind: 'num', unit: 'L' })
-  const plC1 = await api(`/wms/production/batches/${B1.id}/process-log/JELLY`, 'PUT', { data: { wash_9_s1_t: '10:30', nuoc_bu: '12' }, blocks: custom })
+  const plC1 = await api(`/wms/production/batches/${B1.id}/process-log/${F_EXTRA}`, 'PUT', { data: { wash_9_s1_t: '10:30', nuoc_bu: '12' }, blocks: custom })
   const badCustom = structuredClone(custom); if (badCustom[0]?.type === 'fields') badCustom[0].fields.push({ key: 'nuoc_bu', label: 'Trùng', kind: 'num' })
-  const plC2 = await api(`/wms/production/batches/${B1.id}/process-log/JELLY`, 'PUT', { data: { nuoc_bu: '12' }, blocks: badCustom })
-  const plC3 = await api(`/wms/production/batches/${B1.id}/process-log/JELLY`, 'PUT', { data: { wash_9_s1_t: '10:30', nuoc_bu: '13' } })
-  const pfJ2 = ((await api('/wms/production/process-forms')).j?.data ?? []).find(x => x.code === 'JELLY')
-  const plC4 = await api(`/wms/production/batches/${B1.id}/process-log/JELLY`, 'PUT', { data: { wash_9_s1_t: '10:30' }, blocks: null })
+  const plC2 = await api(`/wms/production/batches/${B1.id}/process-log/${F_EXTRA}`, 'PUT', { data: { nuoc_bu: '12' }, blocks: badCustom })
+  const plC3 = await api(`/wms/production/batches/${B1.id}/process-log/${F_EXTRA}`, 'PUT', { data: { wash_9_s1_t: '10:30', nuoc_bu: '13' } })
+  const pfJ2 = ((await api('/wms/production/process-forms')).j?.data ?? []).find(x => x.code === F_EXTRA)
+  const plC4 = await api(`/wms/production/batches/${B1.id}/process-log/${F_EXTRA}`, 'PUT', { data: { wash_9_s1_t: '10:30' }, blocks: null })
   check('13d. Sửa riêng tại bàn (thêm lần 9, thêm ô) lưu cùng phiếu; trùng mã ô ⇒ 422; ghi tiếp không gửi cấu trúc ⇒ giữ bản riêng; mẫu chung không đổi; blocks:null ⇒ về theo mẫu chung',
     plC1.s === 201 && (plC1.j?.data?.blocks ?? []).some(b => b.key === 'wash' && b.rows === 9) && plC1.j?.data?.data?.wash_9_s1_t === '10:30'
       && plC2.s === 422 && plC3.s === 200 && Array.isArray(plC3.j?.data?.blocks) && plC3.j?.data?.data?.nuoc_bu === '13'
@@ -1007,7 +1020,7 @@ try {
     const cNoLog = await api(`/wms/production/batches/${FB.id}/consume-scan`, 'POST', { entry_id: 'QA63_E16', qty: 10, qty_semantics: 'base' })
     const cNoLogLot = await api(`/wms/production/batches/${FB.id}/consume-lot`, 'POST', { material_id: M_RM, production_date: '2026-11-01', qty: 1, qty_semantics: 'base' })
     const gNoLog = (await api(`/wms/production/batches/${FB.id}`)).j?.data?.gate
-    const logGo = await api(`/wms/production/batches/${FB.id}/process-log/MIX/start`, 'POST', {})
+    const logGo = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/start`, 'POST', {})
     const gLogOn = (await api(`/wms/production/batches/${FB.id}`)).j?.data?.gate
     check('16d2. Đủ hai duyệt mà CHƯA MỞ phiếu theo dõi ⇒ cả hai cửa cấp 409 MES_LOG_NOT_STARTED; bước đang tới "log" (Mở phiếu), can_consume = false; bấm Bắt đầu phiếu ⇒ bước "rm", cấp được',
       cNoLog.s === 409 && cNoLog.j?.error?.code === 'MES_LOG_NOT_STARTED' && cNoLogLot.s === 409 && cNoLogLot.j?.error?.code === 'MES_LOG_NOT_STARTED'
@@ -1056,33 +1069,33 @@ try {
     // ô BẮT BUỘC của phiếu (bản sửa riêng của phiếu này — không đụng mẫu chung) chưa ghi ⇒ 26/11: KHÔNG chặn nạp bồn nữa (điều kiện đóng phiếu)
     const blocks = [{ type: 'fields', title: 'QA63 mốc', fields: [{ key: 'qa63_start', label: 'Bắt đầu đổ', kind: 'time', required: true }, { key: 'qa63_temp', label: 'Nhiệt độ', kind: 'num' },
       { key: 'qa63_end', label: 'Kết thúc QA63', kind: 'time', required: true }] }]
-    const plReq = await api(`/wms/production/batches/${FB.id}/process-log/MIX`, 'PUT', { data: { qa63_temp: '45' }, blocks })
+    const plReq = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}`, 'PUT', { data: { qa63_temp: '45' }, blocks })
     const gate1 = (await api(`/wms/production/batches/${FB.id}`)).j?.data?.gate
     check('16j. Đã quét đủ 3/3, phiếu còn 2 ô bắt buộc ⇒ cổng liệt kê đúng ô thiếu nhưng KHÔNG chặn nạp bồn (fill_blockers rỗng); bước đang tới = "fill"',
       plReq.s < 300 && num(gate1?.scanned) === 3 && (gate1?.missing ?? []).length === 2 && gate1.missing.some(m => m.key === 'qa63_start')
         && (gate1?.fill_blockers ?? ['?']).length === 0 && gate1?.step === 'fill',
       `http=${plReq.s} gate=${JSON.stringify(gate1 && { m: gate1.missing, fb: gate1.fill_blockers, st: gate1.step })}`)
     // (18/11) phiếu ghi TỪNG Ô: bấm ô giờ (không gửi giá trị) = giờ máy chủ + người bấm
-    const st1 = await api(`/wms/production/batches/${FB.id}/process-log/MIX/cell`, 'POST', { key: 'qa63_start' })
-    const st2 = await api(`/wms/production/batches/${FB.id}/process-log/MIX/cell`, 'POST', { key: 'qa63_start' })
-    const stBad = await api(`/wms/production/batches/${FB.id}/process-log/MIX/cell`, 'POST', { key: 'qa63_temp' })
-    const logRow = (await restAll('batch_process_log', `select=data,stamps&batch_id=eq.${FB.id}&form=eq.MIX`))[0]
+    const st1 = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_start' })
+    const st2 = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_start' })
+    const stBad = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_temp' })
+    const logRow = (await restAll('batch_process_log', `select=data,stamps&batch_id=eq.${FB.id}&form=eq.${F_MAIN}`))[0]
     check('16k. Bấm mốc giờ ⇒ ghi HH:MM + người bấm; bấm lần 2 ⇒ 409 MES_ALREADY; ô không phải mốc giờ ⇒ 422',
       st1.s === 200 && /^\d\d:\d\d$/.test(st1.j?.data?.value ?? '') && logRow?.data?.qa63_start === st1.j?.data?.value && !!logRow?.stamps?.qa63_start?.by && logRow?.data?.qa63_temp === '45'
         && st2.s === 409 && st2.j?.error?.code === 'MES_ALREADY' && stBad.s === 422,
       `http=${st1.s}/${st2.s}/${stBad.s} ${JSON.stringify(logRow ?? null)}`)
-    const edit = await api(`/wms/production/batches/${FB.id}/process-log/MIX`, 'PUT', { data: { qa63_temp: '45', qa63_start: '07:30' } })
-    const logRow2 = (await restAll('batch_process_log', `select=data,stamps&batch_id=eq.${FB.id}&form=eq.MIX`))[0]
+    const edit = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}`, 'PUT', { data: { qa63_temp: '45', qa63_start: '07:30' } })
+    const logRow2 = (await restAll('batch_process_log', `select=data,stamps&batch_id=eq.${FB.id}&form=eq.${F_MAIN}`))[0]
     check('16l. Sửa giờ đã bấm tại phiếu ⇒ lưu giờ mới + giữ vết người sửa', edit.s === 200 && logRow2?.data?.qa63_start === '07:30' && !!logRow2?.stamps?.qa63_start?.edited_by && !!logRow2?.stamps?.qa63_start?.by, JSON.stringify(logRow2 ?? null))
     // ghi MỘT ô có giá trị (khung nhập): sửa giờ đúng dạng · giờ sai dạng 422 · ô lạ 422 · xoá ô · ô số; cấu trúc lưu riêng không đè giá trị
-    const cTime = await api(`/wms/production/batches/${FB.id}/process-log/MIX/cell`, 'POST', { key: 'qa63_start', value: '07:45' })
-    const cBadT = await api(`/wms/production/batches/${FB.id}/process-log/MIX/cell`, 'POST', { key: 'qa63_start', value: '7h' })
-    const cKey = await api(`/wms/production/batches/${FB.id}/process-log/MIX/cell`, 'POST', { key: 'khong_co_o', value: '1' })
-    const cNum = await api(`/wms/production/batches/${FB.id}/process-log/MIX/cell`, 'POST', { key: 'qa63_temp', value: '52,5' })
-    const cDel = await api(`/wms/production/batches/${FB.id}/process-log/MIX/cell`, 'POST', { key: 'qa63_temp', value: '' })
-    const cStart = await api(`/wms/production/batches/${FB.id}/process-log/MIX/start`, 'POST', {})
-    const onlyBlocks = await api(`/wms/production/batches/${FB.id}/process-log/MIX`, 'PUT', { blocks })
-    const logRow3 = (await restAll('batch_process_log', `select=data,stamps,blocks&batch_id=eq.${FB.id}&form=eq.MIX`))[0]
+    const cTime = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_start', value: '07:45' })
+    const cBadT = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_start', value: '7h' })
+    const cKey = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'khong_co_o', value: '1' })
+    const cNum = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_temp', value: '52,5' })
+    const cDel = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_temp', value: '' })
+    const cStart = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/start`, 'POST', {})
+    const onlyBlocks = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}`, 'PUT', { blocks })
+    const logRow3 = (await restAll('batch_process_log', `select=data,stamps,blocks&batch_id=eq.${FB.id}&form=eq.${F_MAIN}`))[0]
     check('16l2. Ghi từng ô: sửa giờ ⇒ giờ mới + vết người sửa; giờ sai dạng / ô lạ ⇒ 422; ô số ghi rồi xoá; Bắt đầu lần 2 không ghi đè; lưu cấu trúc không gửi giá trị ⇒ giữ nguyên giá trị',
       cTime.s === 200 && cBadT.s === 422 && cBadT.j?.error?.code === 'MES_TIME' && cKey.s === 422 && cKey.j?.error?.code === 'MES_KEY'
         && cNum.s === 200 && cNum.j?.data?.value === '52,5' && cDel.s === 200 && cStart.s === 200 && cStart.j?.data?.changed === false
@@ -1104,7 +1117,7 @@ try {
     check('16m2. Bước đang tới: thiếu NVL ⇒ "rm" (Cấp nguyên liệu); đủ mọi điều kiện ⇒ "fill" (Nạp BTP vào bồn) — danh sách mẻ cùng "fill" ở dòng đang làm; đã nạp ⇒ "tankqa" (QA bồn)',
       stRm === 'rm' && stFill === 'fill' && lrow?.stage === 'working' && lrow?.step === 'fill' && stAfter === 'tankqa',
       `${stRm}/${stFill}/list=${lrow?.stage}:${lrow?.step}/${stAfter}`)
-    const closeEarly = await api(`/wms/production/batches/${FB.id}/process-log/MIX/confirm`, 'POST', { confirm: true })
+    const closeEarly = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: true })
     check('16m3. Đóng phiếu (QA xác nhận) khi mẻ đã nạp nhưng CHƯA QA bồn ⇒ 409 MES_LOG_CLOSE_EARLY', closeEarly.s === 409 && closeEarly.j?.error?.code === 'MES_LOG_CLOSE_EARLY',
       `http=${closeEarly.s} ${closeEarly.j?.error?.code}`)
     const unQa = await api(`/wms/production/batches/${FB.id}/approve-qa`, 'POST', { approve: false })
@@ -1116,9 +1129,9 @@ try {
       unQa.s === 409 && unQa.j?.error?.code === 'MES_FILLED' && tq.s === 200 && fbNow?.qa_status === 'REJECTED' && fbNow?.qa_note === 'QA63 không đạt'
         && num(t5?.content) === 100 && t5?.qa_state === 'REJECTED' && num(t5?.reserved) === 0 && t3?.qa_state === 'EMPTY' && num(t3?.reserved) === 0,
       `http=${unQa.s}/${tq.s} ${JSON.stringify(fbNow ?? null)} t5=${JSON.stringify(t5 && { c: t5.content, q: t5.qa_state, r: t5.reserved })}`)
-    const closeMiss = await api(`/wms/production/batches/${FB.id}/process-log/MIX/confirm`, 'POST', { confirm: true })
-    const endCell = await api(`/wms/production/batches/${FB.id}/process-log/MIX/cell`, 'POST', { key: 'qa63_end' })
-    const closeOk = await api(`/wms/production/batches/${FB.id}/process-log/MIX/confirm`, 'POST', { confirm: true })
+    const closeMiss = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: true })
+    const endCell = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_end' })
+    const closeOk = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: true })
     const gRej = (await api(`/wms/production/batches/${FB.id}`)).j?.data?.gate
     check('16o. Sau QA bồn (không đạt): phiếu còn ô bắt buộc ⇒ đóng 409 MES_LOG_REQUIRED nêu đúng ô; ghi ô ⇒ đóng 200; mẻ vẫn "rejected", không còn phiếu chưa đóng',
       closeMiss.s === 409 && closeMiss.j?.error?.code === 'MES_LOG_REQUIRED' && /Kết thúc QA63/.test(closeMiss.j?.error?.message ?? '') && endCell.s === 200
@@ -1224,8 +1237,8 @@ try {
       await api(`/wms/production/batches/${FC?.id}/approve-lead`, 'POST', { approve: true })
       await api(`/wms/production/batches/${FC?.id}/approve-qa`, 'POST', { approve: true })
       // phiếu của mẻ = bản sửa riêng không có ô bắt buộc (không phụ thuộc cấu hình mẫu MIX trên staging)
-      const st = await api(`/wms/production/batches/${FC?.id}/process-log/MIX/start`, 'POST', {})
-      await api(`/wms/production/batches/${FC?.id}/process-log/MIX`, 'PUT', { data: { qa63_note: 'ok' }, blocks: [{ type: 'fields', title: 'QA63', fields: [{ key: 'qa63_note', label: 'Ghi chú', kind: 'text' }] }] })
+      const st = await api(`/wms/production/batches/${FC?.id}/process-log/${F_MAIN}/start`, 'POST', {})
+      await api(`/wms/production/batches/${FC?.id}/process-log/${F_MAIN}`, 'PUT', { data: { qa63_note: 'ok' }, blocks: [{ type: 'fields', title: 'QA63', fields: [{ key: 'qa63_note', label: 'Ghi chú', kind: 'text' }] }] })
       const cs = await api(`/wms/production/batches/${FC?.id}/consume-scan`, 'POST', { entry_id: 'QA63_E16', qty: 1, qty_semantics: 'base' })
       const lb = await api(`/wms/production/batches/${FC?.id}/labels`, 'POST', { count: 1 })
       const ps = await api('/wms/production/pour-scan', 'POST', { batch_id: FC?.id, tank_id: T7?.id, code: lb.j?.data?.labels?.[0]?.qr })
@@ -1243,9 +1256,9 @@ try {
           && num(ls.j?.data?.summary?.closing) === 1 && (lsC.j?.data?.rows ?? []).some(r => r.id === FC?.id) && (lsC.j?.data?.rows ?? []).every(r => r.stage === 'closing')
           && cb?.stage === 'closing',
         `http=${st.s}/${cs.s}/${lb.s}/${ps.s}/${fl.s}/${qa.s} gate=${g1?.stage}/${g1?.step}/${g1?.log_pending} list=${lr?.stage} sum=${ls.j?.data?.summary?.closing} cyc=${cb?.stage}`)
-      const cl1 = await api(`/wms/production/batches/${FC?.id}/process-log/MIX/confirm`, 'POST', { confirm: true })
+      const cl1 = await api(`/wms/production/batches/${FC?.id}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: true })
       const g2 = (await api(`/wms/production/batches/${FC?.id}`)).j?.data?.gate
-      const re = await api(`/wms/production/batches/${FC?.id}/process-log/MIX/confirm`, 'POST', { confirm: false })
+      const re = await api(`/wms/production/batches/${FC?.id}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: false })
       const g3 = (await api(`/wms/production/batches/${FC?.id}`)).j?.data?.gate
       check('16q. Đóng phiếu ⇒ "released" (QA đạt), hết bước; mở lại phiếu ⇒ về "closing"',
         cl1.s === 200 && g2?.stage === 'released' && g2?.step === null && g2?.log_pending === false && re.s === 200 && g3?.stage === 'closing' && g3?.step === 'close',
@@ -1840,8 +1853,8 @@ try {
       `thiếu lượng=${noQty.s} lập=${cr.s} ${cr.j?.error?.message ?? ''} no_norm=${NB?.no_norm} mã=${listed.length} gate=${g0?.stage}/${g0?.step} duyệt=${ap.s}/${ap.j?.error?.code}`)
 
     // mở phiếu (bản sửa riêng không ô bắt buộc — không phụ thuộc mẫu MIX của staging) rồi cấp
-    await api(`/wms/production/batches/${NB?.id}/process-log/MIX/start`, 'POST', {})
-    await api(`/wms/production/batches/${NB?.id}/process-log/MIX`, 'PUT', { data: { qa63_note: 'ok' }, blocks: [{ type: 'fields', title: 'QA63', fields: [{ key: 'qa63_note', label: 'Ghi chú', kind: 'text' }] }] })
+    await api(`/wms/production/batches/${NB?.id}/process-log/${F_MAIN}/start`, 'POST', {})
+    await api(`/wms/production/batches/${NB?.id}/process-log/${F_MAIN}`, 'PUT', { data: { qa63_note: 'ok' }, blocks: [{ type: 'fields', title: 'QA63', fields: [{ key: 'qa63_note', label: 'Ghi chú', kind: 'text' }] }] })
     const ok1 = await api(`/wms/production/batches/${NB?.id}/consume-scan`, 'POST', { entry_id: 'QA63_E3A', qty: 3, qty_semantics: 'base' })
     const chkBad = await api(`/wms/production/batches/${NB?.id}/scan-check?code=QA63_P3C`)
     const csBad = await api(`/wms/production/batches/${NB?.id}/consume-scan`, 'POST', { entry_id: 'QA63_E3C', qty: 1, qty_semantics: 'base' })

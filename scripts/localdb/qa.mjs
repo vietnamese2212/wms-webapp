@@ -3,11 +3,14 @@
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { ROOT, API_PORT } from './lib.mjs'
+import { ROOT, API_PORT, psqlLocal } from './lib.mjs'
 import { localEnv, BACKEND_PORT } from './env.mjs'
 const pack = process.argv[2]
 if (!pack) { console.error('usage: node scripts/localdb/qa.mjs <gói>'); process.exit(2) }
 const env = localEnv()
+// DB tại máy phải cùng bảng mã với staging (ICU, UTF-8): locale C làm lower('BẢN') = 'bẢn' ⇒ chỉ mục chống trùng tên tiếng Việt,
+// ILIKE, sắp xếp khác staging ⇒ gói đỏ oan hoặc che lỗi thật (14/12). DB dựng trước 14/12 ⇒ chạy lại setup-db hoặc chuyển bằng dump.
+if (psqlLocal("select lower('BẢN Đ')") !== 'bản đ') { console.error('DB tại máy dùng locale C (lower tiếng Việt sai) — dựng lại bằng scripts/localdb/setup-db.mjs (ICU en-US) rồi mới chạy gói'); process.exit(2) }
 const ci = join(ROOT, 'scripts', 'qa', 'ci-account.mjs')
 const prov = spawnSync(process.execPath, [ci, 'provision'], { cwd: ROOT, env, encoding: 'utf8' })
 const g = (k) => (prov.stdout.match(new RegExp(`^${k}=(.*)$`, 'm')) || [])[1]?.trim()

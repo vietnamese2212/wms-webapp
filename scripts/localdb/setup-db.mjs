@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { LDB, LOCAL_DB, run, pgEnvLocal, psqlLocal } from './lib.mjs'
 
 psqlLocal(`DROP DATABASE IF EXISTS ${LOCAL_DB} WITH (FORCE)`, 'postgres')
-psqlLocal(`CREATE DATABASE ${LOCAL_DB}`, 'postgres')
+// Bảng mã giống staging (Supabase: ICU en-US, UTF-8). initdb mặc định của máy là locale C ⇒ lower('BẢN') = 'bẢn': chỉ mục
+// lower(name) không bắt trùng tên tiếng Việt khác hoa thường (gói 63 [10k] đỏ oan 14/12), ILIKE / sắp xếp khác staging.
+psqlLocal(`CREATE DATABASE ${LOCAL_DB} TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'en-US' LOCALE 'C'`, 'postgres')
+if (psqlLocal("select lower('BẢN Đ')") !== 'bản đ') { console.error('Postgres tại máy không có ICU — không dựng được DB cùng bảng mã staging'); process.exit(1) }
 // Vai giống Supabase: anon / authenticated không có quyền gì; service_role vượt RLS; authenticator là vai PostgREST đăng nhập
 psqlLocal(`DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
@@ -27,6 +30,13 @@ if (r.status !== 0) { console.error(r.stderr.slice(-4000)); process.exit(1) }
 psqlLocal(`GRANT USAGE ON SCHEMA public, realtime TO service_role;
   GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
   GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+  -- Hàm của app không mở cho PUBLIC (staging thu quyền; pull-schema dùng --no-privileges nên mặc định Postgres mở lại cho PUBLIC ⇒
+  -- gói 00 đỏ oan "310 hàm gọi được bằng anon", 14/12). service_role được cấp lại ngay dưới.
+  REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
+  -- hàm TẠO SAU cũng đóng: mặc định TOÀN CỤC (không IN SCHEMA — mặc định theo schema chỉ cộng thêm quyền, không thu được) — như
+  -- migration 20260902d trên staging
+  ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+  ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
   GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO service_role;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;

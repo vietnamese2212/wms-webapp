@@ -20,6 +20,13 @@ const tables = psqlLocal(`select string_agg(format('%I.%I', schemaname, tablenam
 psqlLocal(`TRUNCATE ${tables} CASCADE`)
 const r = run('psql.exe', ['-v', 'ON_ERROR_STOP=1', '-q', '-f', out], pgEnvLocal(), { allowFail: true })
 if (r.status !== 0) { console.error(r.stderr.slice(-3000)); process.exit(1) }
+// Chép MỘT PHẦN làm gãy chuỗi: bảng nhỏ (Kế hoạch xuất) được chép mà bảng lớn nó trỏ tới (chuyến điều vận) thì không ⇒ gói 00
+// đỏ oan "dispatch_khvc_without_trip" (14/12: 64 xe, staging 0 lệch). Dòng kế hoạch do bàn điều vận sinh mà không có chuyến tại
+// máy thì bỏ — bộ kiểm tự dựng chuyến + kế hoạch của nó.
+if (!list.includes('dispatch_trip'))
+  console.log('bỏ dòng Kế hoạch xuất mồ côi (chuyến không được chép):',
+    psqlLocal(`WITH d AS (DELETE FROM public.khvc_lines k WHERE k.source = 'DISPATCH'
+      AND NOT EXISTS (SELECT 1 FROM public.dispatch_trip t WHERE t.group_code = k.group_code) RETURNING 1) SELECT count(*) FROM d`))
 psqlLocal('ANALYZE')
 console.log('đã nạp vào DB tại máy')
 

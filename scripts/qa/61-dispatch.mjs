@@ -461,7 +461,21 @@ try {
   // ── [4] Pool sau khi mọi OD đã vào Kế hoạch xuất ──
   const p3 = await mkPlan(PLAN_BODY)
   check('4a. Lập lại sau khi kế hoạch CONFIRMED → 201, pool trống (in_plan = 3 OD), 0 xe', p3.s === 201 && (p3.j?.data?.trips ?? []).length === 0 && (p3.j?.data?.in_plan ?? []).length === 3, `http=${p3.s} trips=${p3.j?.data?.trips?.length} in_plan=${p3.j?.data?.in_plan?.length}`)
+  // [4b0] SAP-02 (14/12): khvc_lines không mang id kế hoạch, chỉ mang Số xe. Nháp p3 có một xe NHÁP (chưa từng chốt) lỡ mang Số xe của
+  // xe 1 kế hoạch P (đã vào Kế hoạch xuất) — hai người lập cùng lúc tính trùng STT. Xoá nháp p3 trước đây gỡ luôn 2 dòng Kế hoạch xuất
+  // của xe 1 (coi "có dòng mang Số xe này" là "của mình"). Nay chỉ Số xe p3 ĐÃ TỪNG ghi mới bị gỡ.
+  const t1Row = (await restAll('dispatch_trip', `select=*&id=eq.${T1.id}`))[0]
+  const clashId = crypto.randomUUID()
+  let seeded = false
+  if (t1Row && p3.j?.data?.id) seeded = await restWrite('dispatch_trip', 'POST', null, {
+    ...t1Row, id: clashId, plan_id: p3.j.data.id, status: 'DRAFT', confirmed_at: null, tendered_at: null,
+    locked: false, created_at: nowIso(), updated_at: nowIso(),
+  }).then(() => true).catch(e => { console.log('   [4b0] không dựng được xe trùng Số xe:', String(e).slice(0, 160)); return false })
   const dc = await api(`/tms/dispatch/plans/${p3.j?.data?.id}`, 'DELETE')
+  const kh1After = await restAll('khvc_lines', `select=do_no&group_code=eq.${T1.group_code}&sync_status=neq.OBSOLETE`)
+  check('4b0. Xoá nháp có xe NHÁP trùng Số xe của xe đã vào Kế hoạch xuất (kế hoạch khác) → dòng Kế hoạch xuất của xe kia GIỮ NGUYÊN',
+    seeded && dc.s === 200 && kh1After.length === 2 && dc.j?.data?.removed_from_khvc === 0,
+    `dựng=${seeded} http=${dc.s} gỡ=${dc.j?.data?.removed_from_khvc} · dòng xe 1 còn ${kh1After.length}/2`)
   check('4b. Bỏ nháp → DISCARDED', dc.s === 200 && dc.j?.data?.status === 'DISCARDED', `http=${dc.s}`)
   const dc2 = await api(`/tms/dispatch/plans/${p3.j?.data?.id}`, 'DELETE')
   check('4c. Bỏ lần hai → 409', dc2.s === 409, `http=${dc2.s}`)

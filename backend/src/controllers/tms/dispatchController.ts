@@ -2424,6 +2424,16 @@ async function editBaseOf(planId: string): Promise<EditBase | null> {
   if (error) throw error
   return data ? (data.base as unknown as EditBase) : null
 }
+/** SỐ XE CỦA CHÍNH KẾ HOẠCH NÀY trong Kế hoạch xuất (rà Gemini SAP-02, 14/12). `khvc_lines` không mang id kế hoạch, chỉ mang Số xe ⇒
+ *  trước đây "có dòng Kế hoạch xuất mang Số xe này" được coi là "của mình": cổng GROUP_CODE_TAKEN lọc bỏ mọi Số xe của các xe đang chốt
+ *  (thành code chết), còn Xoá kế hoạch / Lưu gỡ dòng của KẾ HOẠCH KHÁC khi hai kế hoạch lỡ trùng STT. Của mình = xe kế hoạch này ĐÃ TỪNG
+ *  ghi (`confirmed_at` — mở khoá vẫn giữ mốc) hoặc nằm trong bản chụp Sửa. Xe nháp chưa từng chốt thì Số xe chưa là của ai. */
+function ownGcsOf(full: FullPlan, base: EditBase | null): Set<string> {
+  return new Set([
+    ...full.trips.filter(t => t.confirmed_at != null).map(t => t.group_code),
+    ...(base?.trips ?? []).filter(t => t.confirmed_at != null).map(t => t.group_code),
+  ])
+}
 async function beginEdit(planId: string, actor: string | null) {
   const { error } = await db.rpc('dispatch_edit_begin', { p_plan_id: planId, p_actor: actor ?? '' })
   if (error) throw error
@@ -2492,7 +2502,8 @@ async function removedSaved(full: FullPlan): Promise<SavedRef[]> {
   for (const t of full.trips) if (statusOf(t) === 'DRAFT' && !t.ods.length && !cands.has(t.group_code)) cands.set(t.group_code, { id: t.id, group_code: t.group_code, seq: t.seq })
   if (!cands.size) return []
   const saved = await savedGcsOf([...cands.keys()])
-  return [...cands.values()].filter(c => saved.has(c.group_code))
+  const own = ownGcsOf(full, base)
+  return [...cands.values()].filter(c => saved.has(c.group_code) && own.has(c.group_code))
 }
 
 /** BÊN XUẤT ĐÃ LÀM GÌ trên chuyến của các xe sắp ghi đè / xoá (23/10, user chốt "đơn kho chưa động chạm thì áp thẳng; kho đã bắt đầu / quét /
@@ -2697,7 +2708,9 @@ async function confirmPlanInner(req: Request, res: Response) {
       : fail(res, 409, 'PLAN_NOT_DRAFT', 'Không có thay đổi nào để Lưu — mở khoá xe cần sửa rồi sửa trên bàn')
     const wh = await loadWarehouse(full.warehouse_id)
     if (!wh) return fail(res, 'Không tìm thấy kho', 404)
-    const own = new Set([...trips.map(t => t.group_code), ...removed.map(r => r.group_code)])
+    // của mình = xe ĐANG lưu (nháp + đã chốt bị bỏ) mà kế hoạch này đã từng ghi — xe đã chốt khác của kế hoạch không tính (giữ cổng OD_ALREADY_PLANNED)
+    const ownAll = ownGcsOf(full, await editBaseOf(full.id))
+    const own = new Set([...trips.map(t => t.group_code), ...removed.map(r => r.group_code)].filter(gc => ownAll.has(gc)))
     step(res, 'gác trước khi ghi (OD đổi ở SAP · mã hàng · Số xe đã dùng)')
     const g = trips.length ? await tripGuards(req, full, trips, own) : null
     if (g) return sendErr(res, g)
@@ -2743,7 +2756,7 @@ async function settleTripInner(req: Request, res: Response) {
     if (!trip.ods.length) return fail(res, 422, 'TRIP_EMPTY', 'Xe không còn OD nào')
     const wh = await loadWarehouse(plan.warehouse_id)
     if (!wh) return fail(res, 'Không tìm thấy kho', 404)
-    const g = await tripGuards(req, full, [trip], new Set([trip.group_code]))
+    const g = await tripGuards(req, full, [trip], new Set([trip.group_code].filter(gc => ownGcsOf(full, null).has(gc))))
     if (g) return sendErr(res, g)
     const saved = (await savedGcsOf([trip.group_code])).has(trip.group_code)
     const flags = await tenderFlags([trip])
@@ -3027,7 +3040,9 @@ async function discardPlanInner(req: Request, res: Response) {
     const liveTrips = full.trips.filter(x => statusOf(x) !== 'DISCARDED')
     const refs = new Map<string, SavedRef>()
     for (const x of [...liveTrips, ...(base?.trips ?? [])]) if (!refs.has(x.group_code)) refs.set(x.group_code, { id: x.id, group_code: x.group_code, seq: x.seq })
-    const saved = await savedGcsOf([...refs.keys()])
+    // Chỉ Số xe kế hoạch này ĐÃ ghi (ownGcsOf) — Số xe nháp lỡ trùng dòng của kế hoạch khác thì không gỡ dòng kia (SAP-02)
+    const own = ownGcsOf(full, base)
+    const saved = new Set([...await savedGcsOf([...refs.keys()])].filter(gc => own.has(gc)))
     const savedRefs = [...refs.values()].filter(r => saved.has(r.group_code))
     // route chỉ đòi dispatch.plan (xoá nháp); gỡ xe đã vào Kế hoạch xuất là việc của quyền XÁC NHẬN — cùng quyền với cửa Mở khoá / Lưu
     if (savedRefs.length && req.user?.is_superadmin !== true && !(req.user?.module_permissions?.dispatch ?? []).includes('confirm'))

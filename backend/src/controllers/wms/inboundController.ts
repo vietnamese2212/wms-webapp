@@ -8,7 +8,7 @@ import { getLabelFormat } from './systemSettingController'
 import { emitInboundChanged } from '../../lib/events'
 import { effectiveNoQr } from '../../lib/inventoryMode'
 import { noQrPoolPolicy, nsxRequiredMessage } from '../../services/noQrPool'
-import { inboundOverPlanMode, inboundOverPlanModes, overPlanError, receivedOfOrder } from '../../services/inboundOverPlan'
+import { inboundOverPlanMode, inboundOverPlanModes, overPlanCap, overPlanError, overPlanMessage, receivedOfOrder } from '../../services/inboundOverPlan'
 import { effCartonsPerPallet } from '../../utils/palletCalc'
 import { fetchAllRowsParallel, fetchAllByIdChunks, fetchUpTo, LIST_TOO_LARGE_MSG, rowCapForBytes, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
@@ -1985,13 +1985,17 @@ export async function scanQR(req: Request, res: Response) {
     if (!(qtyIn > 0))
       return fail(res, 422, 'QTY_REQUIRED', `Mã ${(material as { material_code?: string }).material_code ?? ''} chưa khai quy cách pallet — gõ số lượng của pallet này rồi mới Lưu`)
     // Nhập vượt kế hoạch (26/11, cờ 2 tầng — services/inboundOverPlan): chỉ kho đặt "Chặn"; phiếu trả về có luật hàng THỪA riêng
-    if (!isReturn) {
-      const opErr = await overPlanError({
-        warehouseId: orderWarehouseId, category: (order as { warehouse_type?: string | null }).warehouse_type ?? (material as { category?: string | null }).category,
-        planned: (order as { planned_cartons?: number | null }).planned_cartons, received: () => receivedOfOrder(order_id), qtyIn,
-        materialCode: (material as { material_code?: string }).material_code, mat: material as MatUnits,
-      })
-      if (opErr) return fail(res, 422, 'OVER_PLAN', opErr)
+    // Trần đọc MỘT lần: kiểm sớm ở đây (câu báo rõ) + chốt lại DƯỚI KHOÁ DÒNG phiếu trong `scan_insert_pallet` (IN-04, 14/12 —
+    // hai người quét cùng phiếu cùng lúc đều thấy "còn chỗ" rồi cùng ghi ⇒ vượt).
+    const overCap = isReturn ? null : await overPlanCap({
+      warehouseId: orderWarehouseId, category: (order as { warehouse_type?: string | null }).warehouse_type ?? (material as { category?: string | null }).category,
+      planned: (order as { planned_cartons?: number | null }).planned_cartons,
+    })
+    const overMsg = (received: number) => overPlanMessage({ planned: overCap ?? 0, received, qtyIn,
+      materialCode: (material as { material_code?: string }).material_code, mat: material as MatUnits })
+    if (overCap != null) {
+      const received = await receivedOfOrder(order_id)
+      if (received + qtyIn > overCap + 1e-9) return fail(res, 422, 'OVER_PLAN', overMsg(received))
     }
     // Phiếu trả THEO CHUYẾN (user 26/10): chỉ nhận tem đã đi trên chuyến đó (lập tay thì không ràng); mỗi tem chỉ "trả về"
     // tới số tem đó đã xuất − đã nhận về, phần VƯỢT là HÀNG THỪA ⇒ tự tách TEM CON mang NSX / lô tem gốc (sổ nhận trả ghi
@@ -2254,10 +2258,13 @@ export async function scanQR(req: Request, res: Response) {
       // RPC mà vẫn chặn là mức "cảnh báo" hoá ra chặn cứng.
       p_max_materials: (putawayEnforces(put.rules, 'MAX_MATERIALS') && !put.trace.putaway_override_reason)
         ? put.max_materials : null,
+      // Chỉ pallet MỚI của chính phiếu (cộng dồn tem còn tồn đi nhánh khác) — null = không chặn.
+      p_max_total: overCap,
     })
     if (!rpcErr) {
       const parts = String(rpcRes ?? '').split('|')
       switch (parts[0]) {
+        case 'OVER_PLAN': return fail(res, 422, 'OVER_PLAN', overMsg(Number(parts[1])))
         case 'NOLOC':   return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy vị trí')
         case 'MAXMAT':  return fail(res, 422, 'PUTAWAY_VIOLATION',
           `Vị trí ${location.location_code} đang có ${parts[1]} mã, kho giới hạn ${parts[2]} mã cho một vị trí. Kho yêu cầu cất đúng quy tắc — cần người có quyền duyệt cất khác quy tắc.`)
@@ -2513,7 +2520,7 @@ export async function updateEntry(req: Request, res: Response) {
 
     const [{ data: order }, { data: entry }] = await Promise.all([
       supabase.from('ProductionImport')
-        .select('status, warehouse_id, posm_entry_id, posm_cartons, created_by, imported_by, import_date, created_at')
+        .select('status, warehouse_id, warehouse_type, source_type, planned_cartons, posm_entry_id, posm_cartons, created_by, imported_by, import_date, created_at, material:Material!material_id(material_code, category, base_unit, entry_unit, units_per_carton)')
         .eq('id', order_id).maybeSingle(),
       supabase.from('InventoryEntry')
         .select('id, import_order_id, created_by, import_date, created_at, status, cartons_reserved, adjustment_qty, cartons_imported, cartons_remaining, material:Material!material_id(base_unit, entry_unit, units_per_carton)')
@@ -2545,6 +2552,23 @@ export async function updateEntry(req: Request, res: Response) {
       : [entry]
     const perm = await checkDeletePermission(actorUuid(req), permTarget, hasForceEdit)
     if (!perm.allowed) return fail(res, 403, 'FORBIDDEN', perm.reason!)
+
+    // IN-04 (14/12): sửa TĂNG số nhập cũng là nhận thêm hàng ⇒ cùng luật "Chặn nhập vượt kế hoạch" với
+    // cửa quét tem / nhập tay (services/inboundOverPlan). Phiếu trả về có luật hàng THỪA riêng nên bỏ qua.
+    if (cartons_imported !== undefined && (order as { source_type?: string | null }).source_type !== 'RETURN') {
+      const oldQty = isNoQrShared && (order as { posm_cartons?: number | null }).posm_cartons != null
+        ? Number((order as { posm_cartons?: number | null }).posm_cartons) : Number(entry.cartons_imported ?? 0)
+      const delta = Math.max(0, Number(cartons_imported)) - oldQty
+      if (delta > 0) {
+        const om = (order as { material?: (MatUnits & { material_code?: string | null; category?: string | null }) | null }).material ?? null
+        const opErr = await overPlanError({
+          warehouseId: order.warehouse_id, category: (order as { warehouse_type?: string | null }).warehouse_type ?? om?.category ?? null,
+          planned: (order as { planned_cartons?: number | null }).planned_cartons, received: () => receivedOfOrder(order_id), qtyIn: delta,
+          materialCode: om?.material_code ?? null, mat: om,
+        })
+        if (opErr) return fail(res, 422, 'OVER_PLAN', opErr)
+      }
+    }
 
     const nowTs = new Date().toISOString()
 

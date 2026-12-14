@@ -37,10 +37,22 @@ export async function inboundOverPlanModes(warehouseId: string, categories: (str
   return out
 }
 
-/** Tổng đã nhận (đơn vị gốc) của một phiếu: Σ pallet trỏ về phiếu. */
+/**
+ * Tổng đã nhận (đơn vị gốc) của một phiếu: Σ pallet trỏ về phiếu.
+ * Hàng không tem (IN-04, 14/12): nhiều phiếu cùng cộng vào MỘT dòng tồn chung, dòng đó chỉ mang `import_order_id` của phiếu
+ * tạo ra nó ⇒ đếm theo dòng thì phiếu tạo thấy phần của mọi phiếu khác, phiếu sau thấy 0. Phần của phiếu là `posm_cartons`.
+ */
 export async function receivedOfOrder(orderId: string): Promise<number> {
-  const rows = await fetchAllByIdChunks([orderId], chunk => db.from('InventoryEntry').select('cartons_imported').in('import_order_id', chunk))
-  return (rows as { cartons_imported: number | null }[]).reduce((s, r) => s + (Number(r.cartons_imported) || 0), 0)
+  const [{ data: ord, error: oErr }, rows] = await Promise.all([
+    db.from('ProductionImport').select('posm_entry_id, posm_cartons').eq('id', orderId).maybeSingle(),
+    fetchAllByIdChunks([orderId], chunk => db.from('InventoryEntry').select('id, cartons_imported').in('import_order_id', chunk)),
+  ])
+  if (oErr) throw oErr
+  const pool = ord?.posm_entry_id ?? null
+  const own = (rows as { id: string; cartons_imported: number | null }[])
+    .filter(r => r.id !== pool)
+    .reduce((s, r) => s + (Number(r.cartons_imported) || 0), 0)
+  return own + (pool ? Number(ord?.posm_cartons) || 0 : 0)
 }
 
 /**
@@ -58,7 +70,22 @@ export async function overPlanError(p: {
   if ((await inboundOverPlanMode(p.warehouseId, p.category)) !== 'BLOCK') return null
   const received = await p.received()
   if (received + p.qtyIn <= planned + 1e-9) return null
+  return overPlanMessage({ ...p, planned, received })
+}
+
+/** Câu báo vượt kế hoạch — dùng chung cho phép kiểm ở backend và kết quả `OVER_PLAN|đã nhận|kế hoạch` của RPC. */
+export function overPlanMessage(p: { planned: number; received: number; qtyIn: number; materialCode?: string | null; mat?: MatUnits | null }): string {
   const m = p.mat ?? undefined
-  return `${p.materialCode ? `Mã ${p.materialCode}: ` : ''}nhận thêm ${qtyLabel(p.qtyIn, m)} thì vượt kế hoạch ${qtyLabel(planned, m)}`
-    + ` (đã nhận ${qtyLabel(received, m)}) — kho đang đặt "Chặn nhập vượt kế hoạch". Thực nhận nhiều hơn chứng từ thì sửa số kế hoạch của mã trước.`
+  return `${p.materialCode ? `Mã ${p.materialCode}: ` : ''}nhận thêm ${qtyLabel(p.qtyIn, m)} thì vượt kế hoạch ${qtyLabel(p.planned, m)}`
+    + ` (đã nhận ${qtyLabel(p.received, m)}) — kho đang đặt "Chặn nhập vượt kế hoạch". Thực nhận nhiều hơn chứng từ thì sửa số kế hoạch của mã trước.`
+}
+
+/**
+ * Trần tổng nhận của phiếu để RPC chốt DƯỚI KHOÁ DÒNG phiếu (IN-04, 14/12): `overPlanError` là kiểm-rồi-ghi, hai người
+ * quét cùng lúc đều thấy "còn chỗ" rồi cùng ghi ⇒ vượt. null = không chặn (không kế hoạch, hoặc luật không phải BLOCK).
+ */
+export async function overPlanCap(p: { warehouseId: string | null | undefined; category: string | null | undefined; planned: number | null | undefined }): Promise<number | null> {
+  const planned = Number(p.planned)
+  if (!(planned > 0)) return null
+  return (await inboundOverPlanMode(p.warehouseId, p.category)) === 'BLOCK' ? planned : null
 }

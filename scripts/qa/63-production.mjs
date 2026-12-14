@@ -1525,6 +1525,24 @@ try {
       s1.s === 200 && s2.s === 200 && s3.s === 200 && r3.length === 2 && qOf(r3, D1) === 15 && qOf(r3, D2) === 10,
       `http=${s1.s}/${s2.s}/${s3.s} rows=${show(r3)}`)
 
+    // 21c2. IN-04 (14/12): dòng tồn CHUNG mang import_order_id của phiếu tạo (o1) ⇒ "đã nhận" phải là phần ĐÓNG GÓP
+    // của từng phiếu (o1 = 10, o3 = 5), không phải cả dòng (15) hay 0. Kho Chặn: o3 KH 6 sửa 5→9 ⇒ 422 · o1 KH 12 sửa 10→11 ⇒ 200.
+    const poolD1 = r3.find(r => String(r.production_date ?? '').slice(0, 10) === D1)
+    if (o1 && o3 && poolD1) {
+      await restWrite('Warehouse', 'PATCH', `id=eq.${WC}`, { inbound_over_plan: 'BLOCK', updated_at: ts() })
+      await restWrite('ProductionImport', 'PATCH', `id=eq.${o3}`, { planned_cartons: 6, updated_at: ts() })
+      await restWrite('ProductionImport', 'PATCH', `id=eq.${o1}`, { planned_cartons: 12, updated_at: ts() })
+      const e3 = await api(`/wms/inbound-orders/${o3}/entries/${poolD1.id}`, 'PATCH', { cartons_imported: 9 })
+      const e1 = await api(`/wms/inbound-orders/${o1}/entries/${poolD1.id}`, 'PATCH', { cartons_imported: 11 })
+      if (e1.s === 200) await api(`/wms/inbound-orders/${o1}/entries/${poolD1.id}`, 'PATCH', { cartons_imported: 10 })
+      for (const o of [o1, o3]) await restWrite('ProductionImport', 'PATCH', `id=eq.${o}`, { planned_cartons: 100, updated_at: ts() })
+      await restWrite('Warehouse', 'PATCH', `id=eq.${WC}`, { inbound_over_plan: null, updated_at: ts() })
+      const r3b = await poolRows(M_NT)
+      check('21c2. Hàng không tem, kho Chặn nhập vượt: "đã nhận" tính theo phần đóng góp của từng phiếu trên dòng chung ⇒ phiếu sau vượt KH bị 422 OVER_PLAN · phiếu tạo dòng còn trong KH vẫn sửa được',
+        e3.s === 422 && e3.j?.error?.code === 'OVER_PLAN' && e1.s === 200 && qOf(r3b, D1) === 15,
+        `o3=${e3.s} ${e3.j?.error?.code ?? ''} o1=${e1.s} ${e1.j?.error?.message ?? ''} dòng D1=${qOf(r3b, D1)}`)
+    }
+
     const tcfg = await api(`/masterdata/warehouses/${WC}/type-configs`, 'PUT', { items: [{ type_code: 'PK01', noqr_date_tracking: false }] })
     const o4 = await newOrder(M_NT2); const s4 = o4 ? await save(o4, { cartons: 7 }) : { s: 0 }
     const r4 = await poolRows(M_NT2)
@@ -1746,6 +1764,35 @@ try {
         && Math.abs(num(l2?.diff) - 2) < 1e-9 && l2?.over_plan === 'ALLOW'
         && ov4.s === 422 && ov4.j?.error?.code === 'OVER_PLAN' && ov5.s === 200 && Math.abs(recvG2 - 13) < 1e-9,
       `quét=${[ov1, ov2, ovEq, ov3, ov4, ov5].map(r => r.s).join('/')} ${ov2.j?.error?.message ?? ''} ${ov1.s !== 200 ? ov1.j?.error?.message ?? '' : ''} luật=${ordG2.j?.data?.over_plan} chênh=${l2?.diff} nhận=${recvG2}`)
+
+    // 24c2. IN-04 (14/12): SỬA SỐ một pallet đã nhập cũng là một cửa nhận hàng ⇒ cùng luật "Chặn nhập vượt".
+    // Đang 13 / KH 10: tăng một pallet thêm 1 ⇒ 422 OVER_PLAN, số không đổi · giảm 1 ⇒ vẫn cho (bớt hàng không vượt thêm).
+    const pal6 = lG2 ? (await restAll('InventoryEntry', `select=id,cartons_imported&import_order_id=eq.${lG2.id}&cartons_imported=eq.6&order=created_at.asc&limit=1`))[0] : null
+    await setWh('BLOCK')
+    const upUp = pal6 ? await api(`/wms/inbound-orders/${lG2.id}/entries/${pal6.id}`, 'PATCH', { cartons_imported: 7 }) : { s: 0 }
+    const pal6After = pal6 ? (await restAll('InventoryEntry', `select=cartons_imported&id=eq.${pal6.id}`))[0] : null
+    const upDown = pal6 ? await api(`/wms/inbound-orders/${lG2.id}/entries/${pal6.id}`, 'PATCH', { cartons_imported: 5 }) : { s: 0 }
+    await setWh(null)
+    check('24c2. Sửa số pallet đã nhập: kho Chặn ⇒ tăng làm vượt kế hoạch bị 422 OVER_PLAN, số giữ nguyên · giảm vẫn cho',
+      !!pal6 && upUp.s === 422 && upUp.j?.error?.code === 'OVER_PLAN' && num(pal6After?.cartons_imported) === 6 && upDown.s === 200,
+      `pallet=${pal6?.id ?? '—'} tăng=${upUp.s} ${upUp.j?.error?.code ?? ''} số sau=${pal6After?.cartons_imported} giảm=${upDown.s} ${upDown.j?.error?.message ?? ''}`)
+
+    // 24c3. IN-04 (14/12): 4 người quét CÙNG LÚC vào phiếu chỉ còn chỗ cho MỘT pallet ⇒ đúng 1 lượt qua, tổng không vượt.
+    // Kiểm-rồi-ghi ở backend để lọt nhiều lượt; trần nay chốt dưới khoá dòng phiếu trong `scan_insert_pallet`.
+    if (lG2) {
+      const recvNow = (await restAll('InventoryEntry', `select=cartons_imported&import_order_id=eq.${lG2.id}`)).reduce((a, e) => a + num(e.cartons_imported), 0)
+      const [ordRow] = await restAll('ProductionImport', `select=planned_cartons&id=eq.${lG2.id}`)
+      await restWrite('ProductionImport', 'PATCH', `id=eq.${lG2.id}`, { planned_cartons: recvNow + 3, updated_at: ts() })
+      await setWh('BLOCK')
+      const race = await Promise.all([1, 2, 3, 4].map(() => scanG2(2)))
+      await setWh(null)
+      const recvRace = (await restAll('InventoryEntry', `select=cartons_imported&import_order_id=eq.${lG2.id}`)).reduce((a, e) => a + num(e.cartons_imported), 0)
+      await restWrite('ProductionImport', 'PATCH', `id=eq.${lG2.id}`, { planned_cartons: ordRow?.planned_cartons ?? 10, updated_at: ts() })
+      const okN = race.filter(r => r.s === 200).length
+      check('24c3. 4 lượt quét đồng thời, phiếu chỉ còn chỗ 1 pallet (kho Chặn) ⇒ đúng 1 lượt 200, còn lại 422 OVER_PLAN, tổng không vượt kế hoạch',
+        okN === 1 && race.filter(r => r.s === 422 && r.j?.error?.code === 'OVER_PLAN').length === 3 && recvRace <= recvNow + 3 + 1e-9,
+        `kết quả=${race.map(r => r.s).join('/')} đã nhận ${recvNow}→${recvRace} (trần ${recvNow + 3})`)
+    }
 
     // 24d Sửa phiếu đổi Số chứng từ ⇒ đầu phiếu đổi; 24e huỷ hết mã của phiếu ⇒ xoá luôn đầu phiếu
     const pDoc = gB ? await api(`/wms/inbound-orders/group/${gB}`, 'PATCH', { doc_no: 'QA63-CT-02' }) : { s: 0 }

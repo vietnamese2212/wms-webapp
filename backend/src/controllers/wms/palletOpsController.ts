@@ -16,6 +16,7 @@ import { logPalletMoves } from '../../services/palletMoveLog'
 import { actorUuid } from '../../utils/actor'
 import { movePalletsChecked } from '../../services/palletMove'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
+import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 
 function ok(res: Response, data: unknown) { return res.json({ success: true, data }) }
 function fail(res: Response, message: string, status = 400) {
@@ -56,6 +57,18 @@ function guardEntryWh(req: Request, res: Response, whId: string | null): boolean
   return true
 }
 
+// Gác LOẠI KHO theo mã hàng của pallet (ST-28, 14/12 — Gemini đo): Dồn/Tách từng chỉ gác KHO, người được giao FG01
+// dồn / tách / gỡ / hoàn tác được pallet PM01 cùng kho. Cùng luật guardEntriesScope của Tồn kho (categoryAllowed).
+// rows phải select kèm MAT_CAT. Trả false + đã gửi 403 nếu chặn.
+const MAT_CAT = 'material:Material!material_id(category)'
+function guardEntryCat(req: Request, res: Response, rows: unknown[]): boolean {
+  for (const r of rows as { material?: { category?: string | null } | { category?: string | null }[] | null }[]) {
+    const m = Array.isArray(r?.material) ? r.material[0] : r?.material
+    if (!categoryAllowed(req, m?.category)) { failCode(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG); return false }
+  }
+  return true
+}
+
 // Bản ghi truy vết thao tác
 async function logOp(req: Request, type: string, source_codes: string[], target_codes: string[], detail: unknown, warehouse_id: string | null) {
   const now = new Date().toISOString()
@@ -79,7 +92,7 @@ export async function mergePallets(req: Request, res: Response) {
 
     // Scope theo KHO qua location (warehouse_id cột thường NULL) → tránh trùng mã giữa kho tổng/NPP
     const { data: tRows, error: tErr } = await supabase.from('InventoryEntry')
-      .select(`id, pallet_code, location_id, parent_pallet_code, ${WH_SELECT}`)
+      .select(`id, pallet_code, location_id, parent_pallet_code, ${MAT_CAT}, ${WH_SELECT}`)
       .eq('pallet_code', target).in('status', ACTIVE)
     if (tErr) return fail(res, tErr.message, 500)
     const tMatch = (tRows ?? []).filter((r: any) => matchWh(r, warehouse_id))
@@ -87,15 +100,17 @@ export async function mergePallets(req: Request, res: Response) {
     const tgt = tMatch[0]
     if (!tgt) return fail(res, (await wrongFormatHint(target)) ?? `Không tìm thấy pallet đích "${target}" đang tồn ${warehouse_id ? 'trong kho đã chọn' : 'kho'}`, 404)
     if (!guardEntryWh(req, res, ENTRY_WH(tgt as unknown as Parameters<typeof ENTRY_WH>[0]))) return
+    if (!guardEntryCat(req, res, [tgt])) return
     if (tgt.parent_pallet_code) return fail(res, 'Pallet đích đang là pallet con của nhóm khác — chọn pallet đầu nhóm')
 
     const { data: kRows, error: kErr } = await supabase.from('InventoryEntry')
-      .select(`id, pallet_code, parent_pallet_code, location_id, cartons_remaining, material_id, ncc_id, production_date, import_date, expiry_date, shelf_life_days, ${WH_SELECT}`).in('pallet_code', children).in('status', ACTIVE)
+      .select(`id, pallet_code, parent_pallet_code, location_id, cartons_remaining, material_id, ncc_id, production_date, import_date, expiry_date, shelf_life_days, ${MAT_CAT}, ${WH_SELECT}`).in('pallet_code', children).in('status', ACTIVE)
     if (kErr) return fail(res, kErr.message, 500)
     const kids = (kRows ?? []).filter((k: any) => matchWh(k, warehouse_id))
     const found = kids.map((k: any) => k.pallet_code)
     const missing = children.filter(c => !found.includes(c))
     if (missing.length) return fail(res, (await wrongFormatHint(missing[0])) ?? `Pallet không tồn tại/đã xuất: ${missing.join(', ')}`)
+    if (!guardEntryCat(req, res, kids)) return
     // HÀNG KHÔNG TỰ BAY SANG KHO KHÁC (ST-07, 14/12): body không gửi Kho thì `kids` lấy theo mã ở MỌI kho;
     // dồn kéo tem con về ô của tem đích ⇒ pallet kho B nằm trên ô kho A, cột warehouse_id vẫn ghi kho B.
     // Cùng luật với Chuyển vị trí (services/palletMove): chuyển giữa 2 kho phải đi lệnh Chuyển kho.
@@ -171,11 +186,12 @@ export async function ungroupPallets(req: Request, res: Response) {
     // Scope theo KHO qua location (vd 810000000 ở 2 kho) → tránh gỡ nhầm pallet kho khác
     // Lưu parent cũ để hoàn tác
     const { data: bRows } = await supabase.from('InventoryEntry')
-      .select(`id, pallet_code, parent_pallet_code, ${WH_SELECT}`).in('pallet_code', codes).not('parent_pallet_code', 'is', null)
+      .select(`id, pallet_code, parent_pallet_code, ${MAT_CAT}, ${WH_SELECT}`).in('pallet_code', codes).not('parent_pallet_code', 'is', null)
     const before = (bRows ?? []).filter((b: any) => matchWh(b, warehouse_id))
     for (const b of before) {
       if (!guardEntryWh(req, res, ENTRY_WH(b as unknown as Parameters<typeof ENTRY_WH>[0]))) return
     }
+    if (!guardEntryCat(req, res, before)) return
     const prev = before.map((b: any) => ({ code: b.pallet_code, parent: b.parent_pallet_code }))
     let n = 0
     if (before.length) {
@@ -210,7 +226,7 @@ export async function splitPallet(req: Request, res: Response) {
 
     // Scope theo KHO qua location (cột warehouse_id thường NULL ở pallet nhập SX)
     const { data: sRows, error: sErr } = await supabase.from('InventoryEntry')
-      .select(`id, pallet_code, status, location_id, material_id, manufacturer_id, nmsx, cycle, machine_code, pallet_sequence_no, qa_status_id, stack_layer, cartons_imported, cartons_remaining, cartons_reserved, production_date, batch, expiry_date, import_date, ncc_id, shelf_life_days, material:Material!material_id(base_unit, entry_unit, units_per_carton), ${WH_SELECT}`)
+      .select(`id, pallet_code, status, location_id, material_id, manufacturer_id, nmsx, cycle, machine_code, pallet_sequence_no, qa_status_id, stack_layer, cartons_imported, cartons_remaining, cartons_reserved, production_date, batch, expiry_date, import_date, ncc_id, shelf_life_days, material:Material!material_id(base_unit, entry_unit, units_per_carton, category), ${WH_SELECT}`)
       .eq('pallet_code', src).in('status', ACTIVE)
     if (sErr) return fail(res, sErr.message, 500)
     const sMatch = (sRows ?? []).filter((r: any) => matchWh(r, warehouse_id))
@@ -218,6 +234,7 @@ export async function splitPallet(req: Request, res: Response) {
     const source = sMatch[0]
     if (!source) return fail(res, (await wrongFormatHint(src)) ?? `Không tìm thấy pallet gốc "${src}" đang tồn ${warehouse_id ? 'trong kho đã chọn' : 'kho'}`, 404)
     if (!guardEntryWh(req, res, ENTRY_WH(source as unknown as Parameters<typeof ENTRY_WH>[0]))) return
+    if (!guardEntryCat(req, res, [source])) return
 
     // Ngày hàng vào kho của pallet GỐC — pallet con kế thừa (xem chỗ dựng dòng con bên dưới)
     const srcImportDate = (source as { import_date?: string | null }).import_date ?? null
@@ -402,6 +419,7 @@ async function listOpsPaged(req: Request, res: Response) {
     p_to:       q.date_to   ? new Date(`${q.date_to}T23:59:59+07:00`).toISOString()   : null,
     p_offset:   (pageNum - 1) * pageSize,
     p_limit:    pageSize,
+    p_categories: scopeCategoriesOf(req),   // ST-28: đọc cắt theo loại kho giống 4 cửa ghi
   })
   if (error) return fail(res, error.message, 500)
   const p = (data ?? {}) as { ids?: string[]; total?: number; merge_n?: number; split_n?: number; undone_n?: number }
@@ -467,8 +485,27 @@ export async function listOps(req: Request, res: Response) {
       out.push(...batch)
       if (batch.length < PAGE) break
     }
-    return ok(res, out)
+    return ok(res, await keepOpsInCategoryScope(req, out as { target_codes?: string[] | null; source_codes?: string[] | null }[]))
   } catch (e) { return fail(res, (e as Error).message, 500) }
+}
+
+// Mã hàng suy từ tem của một thao tác — BẢN JS của hàm SQL `pallet_op_material_code` (migration 20260728_pallet_ops_paged_rpc):
+// tem đầu tiên của đích, không có thì của nguồn; tem V2 (`;`) lấy đoạn 1, tem V1 (`_`) lấy đoạn 2. Sửa luật phải sửa CẢ HAI.
+export function palletOpMaterialCode(target: string[] | null | undefined, source: string[] | null | undefined): string | null {
+  const code = target?.[0] ?? source?.[0] ?? null
+  if (!code) return null
+  const part = code.includes(';') ? code.split(';')[0] : (code.split('_')[1] ?? '')
+  return part.trim() || null
+}
+
+// Sổ không phân trang (ô tìm của tab Tách) cắt theo loại kho cùng luật với RPC pallet_ops_page.p_categories (ST-28):
+// chỉ ẩn thao tác khi mã hàng của tem CÓ loại và loại đó ngoài phạm vi; không suy được mã / mã chưa khai loại vẫn hiện.
+async function keepOpsInCategoryScope<T extends { target_codes?: string[] | null; source_codes?: string[] | null }>(req: Request, ops: T[]): Promise<T[]> {
+  if (scopeCategoriesOf(req) === null || !ops.length) return ops
+  const codes = [...new Set(ops.map(o => palletOpMaterialCode(o.target_codes, o.source_codes)).filter((c): c is string => !!c))]
+  const mats = await fetchAllByIdChunks(codes, chunk => supabase.from('Material').select('material_code, category').in('material_code', chunk)) as { material_code: string; category: string | null }[]
+  const catOf = new Map(mats.map(m => [m.material_code, m.category]))
+  return ops.filter(o => { const c = palletOpMaterialCode(o.target_codes, o.source_codes); return !c || categoryAllowed(req, catOf.get(c) ?? null) })
 }
 
 // ── HOÀN TÁC (sửa khi làm sai) — POST /wms/pallet-ops/:id/undo ──
@@ -495,6 +532,21 @@ export async function undoOp(req: Request, res: Response) {
         return fail(res, `Bạn không có quyền hoàn tác thao tác ${op.type}`, 403)
     }
 
+    // Scope theo kho của thao tác (resolve qua location, cột warehouse_id thường NULL) → không hoàn tác nhầm kho khác
+    const opWh: string | null = op.warehouse_id ?? null
+    // Lấy entries khớp kho theo danh sách mã (kèm field tùy chọn)
+    const fetchInWh = async (codes: string[], extra = ''): Promise<any[]> => {
+      if (!codes.length) return []
+      const { data } = await supabase.from('InventoryEntry')
+        .select(`id, pallet_code${extra ? ', ' + extra : ''}, ${WH_SELECT}`).in('pallet_code', codes)
+      return ((data ?? []) as any[]).filter(e => matchWh(e, opWh))
+    }
+    // ST-28: hoàn tác đụng tồn / nhóm của các pallet trong thao tác ⇒ loại hàng của chúng phải trong phạm vi người bấm
+    if (scopeCategoriesOf(req) !== null) {
+      const opCodes = [...new Set([...((op.source_codes ?? []) as string[]), ...((op.target_codes ?? []) as string[])])]
+      if (!guardEntryCat(req, res, await fetchInWh(opCodes, MAT_CAT))) return
+    }
+
     const now = new Date().toISOString()
     // CHIẾM NGUYÊN TỬ quyền hoàn tác (chống 2 lượt undo cùng op — double-click / 2 user — chạy song song
     // → SPLIT cộng `total` về nguồn 2 lần = over-restore). Chỉ lượt set được undone_at (đang NULL) mới chạy;
@@ -508,16 +560,6 @@ export async function undoOp(req: Request, res: Response) {
         .update({ undone_at: null, undone_by: null, undone_by_name: null, updated_at: new Date().toISOString() })
         .eq('id', id)
     }
-    // Scope theo kho của thao tác (resolve qua location, cột warehouse_id thường NULL) → không hoàn tác nhầm kho khác
-    const opWh: string | null = op.warehouse_id ?? null
-    // Lấy entries khớp kho theo danh sách mã (kèm field tùy chọn)
-    const fetchInWh = async (codes: string[], extra = ''): Promise<any[]> => {
-      if (!codes.length) return []
-      const { data } = await supabase.from('InventoryEntry')
-        .select(`id, pallet_code${extra ? ', ' + extra : ''}, ${WH_SELECT}`).in('pallet_code', codes)
-      return ((data ?? []) as any[]).filter(e => matchWh(e, opWh))
-    }
-
     if (op.type === 'MERGE') {
       // Trả parent + vị trí cũ cho từng pallet con. ST-07 (14/12): bản cũ lấy theo MÃ không lọc trạng thái ⇒
       // pallet con đã XUẤT (hoặc đã sang nhóm khác / đã chuyển ô) bị ghi đè parent + ô cũ, và đổi ô thẳng
@@ -566,14 +608,40 @@ export async function undoOp(req: Request, res: Response) {
         ].filter(Boolean).join(' · '),
       })
     } else if (op.type === 'UNGROUP') {
+      // G1-01 (14/12, Gemini đo): bản cũ gắn lại tem đầu nhóm cũ theo MÃ, không lọc ⇒ pallet đã XUẤT bị gắn vào nhóm,
+      // pallet đã DỒN sang nhóm mới bị giật về nhóm cũ (sót khi vá ST-07 ở nhánh MERGE). Cùng chốt với nhánh MERGE:
+      // chỉ gắn lại pallet còn tồn, đang đứng riêng (chưa vào nhóm khác), và tem đầu nhóm cũ còn tồn, đứng riêng, CÙNG Ô
+      // (nhóm dồn = chồng vật lý một chỗ; gắn lại hai pallet đã ở hai ô là dựng nhóm ma).
       const prev: { code: string; parent: string | null }[] = op.detail?.prev ?? []
-      const entries = await fetchInWh(prev.map(p => p.code))
-      const byCode = new Map<string, any>(entries.map(e => [e.pallet_code, e]))
-      for (const p of prev) {
-        const e = byCode.get(p.code); if (!e) continue
-        await supabase.from('InventoryEntry')
-          .update({ parent_pallet_code: p.parent ?? null, update_date: vnDate(), updated_at: now }).eq('id', e.id)
+      const parents = [...new Set(prev.map(p => p.parent).filter((c): c is string => !!c))]
+      const entries = await fetchInWh([...new Set([...prev.map(p => p.code), ...parents])], 'status, cartons_remaining, parent_pallet_code, location_id')
+      // Một mã có thể còn dòng cũ đã xuất bên cạnh dòng đang tồn ⇒ ưu tiên dòng đang tồn
+      const byCode = new Map<string, any>()
+      for (const e of entries) {
+        const cur = byCode.get(e.pallet_code)
+        if (!cur || (!ACTIVE.includes(cur.status) && ACTIVE.includes(e.status))) byCode.set(e.pallet_code, e)
       }
+      const standing = (e: any) => !!e && ACTIVE.includes(e.status) && Number(e.cartons_remaining) > 0 && !e.parent_pallet_code
+      const live = prev.flatMap(p => {
+        const e = byCode.get(p.code), par = p.parent ? byCode.get(p.parent) : null
+        return standing(e) && standing(par) && par.location_id === e.location_id ? [{ p, e }] : []
+      })
+      let n = 0
+      for (const { p, e } of live) {
+        // `.is(parent null)`: người khác vừa dồn pallet này vào nhóm khác giữa lúc đọc và ghi ⇒ không giật về
+        const { data: upd } = await supabase.from('InventoryEntry')
+          .update({ parent_pallet_code: p.parent, update_date: vnDate(), updated_at: now })
+          .eq('id', e.id).is('parent_pallet_code', null).select('id')
+        n += (upd ?? []).length
+      }
+      if (!n) {
+        await release()
+        return failCode(res, 409, 'NOTHING_TO_UNDO', 'Không hoàn tác được: các pallet đã xuất, đã vào nhóm khác hoặc không còn đứng cùng ô với tem đầu nhóm cũ')
+      }
+      if (n < prev.length) return ok(res, {
+        undone: true, type: op.type, partial: true,
+        message: `${prev.length - n} pallet đã xuất / đã vào nhóm khác / đã rời ô của tem đầu nhóm — giữ nguyên`,
+      })
     } else if (op.type === 'SPLIT') {
       const childCodes = (op.target_codes ?? []) as string[]
       const srcCode = (op.source_codes ?? [])[0] as string

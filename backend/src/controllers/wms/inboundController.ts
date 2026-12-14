@@ -3,7 +3,7 @@ import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
-import { ok, fail } from '../../utils/response'
+import { ok, fail, isMissingRpc } from '../../utils/response'
 import { parseInboundQR, type ParsedQR } from '../../utils/qrParser'
 import { getLabelFormat } from './systemSettingController'
 import { emitInboundChanged } from '../../lib/events'
@@ -2281,7 +2281,7 @@ export async function scanQR(req: Request, res: Response) {
       // nguyên tử VÀ không chốt được luật "tối đa N mã/vị trí" dưới row-lock — nó cứu được tính năng
       // nhưng lại lặng lẽ tắt 2 lớp bảo vệ, đúng kiểu lỗi không ai nhìn thấy. Cùng cách xử như
       // slottingController.scanMove.
-      if (rpcErr.code === 'PGRST202' || /Could not find the function|does not exist/i.test(rpcErr.message ?? ''))
+      if (isMissingRpc(rpcErr))
         return fail(res, 503, 'NOT_READY', 'Chưa apply RPC scan_insert_pallet')
       return fail(res, rpcErr)
     }

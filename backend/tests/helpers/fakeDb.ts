@@ -18,7 +18,7 @@ export interface FakeDb {
   rpcs: { name: string; args: unknown }[]
   rpcHandler?: (name: string, args: Record<string, unknown>) => unknown
   from(table: string): Builder
-  rpc(name: string, args?: Record<string, unknown>): Promise<{ data: unknown; error: null }>
+  rpc(name: string, args?: Record<string, unknown>): Promise<{ data: unknown; error: null | { message: string; code: string } }>
 }
 
 class Builder implements PromiseLike<{ data: unknown; error: null | { message: string; code: string }; count?: number }> {
@@ -45,6 +45,8 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
   not(c: string, op: string, v: unknown) {
     this.filters.push(r => (op === 'is' ? (r[c] ?? null) !== v : r[c] !== v)); return this
   }
+  // .or() KHÔNG mô phỏng (bỏ qua điều kiện) — chỉ dùng cho test mà điều kiện or không quyết định kết quả
+  or(_expr: string) { return this }
   ilike(c: string, v: string) { const re = new RegExp('^' + v.replace(/%/g, '.*') + '$', 'i'); this.filters.push(r => re.test(String(r[c] ?? ''))); return this }
   maybeSingle() { this.single_ = 'maybe'; return this }
   single() { this.single_ = 'one'; return this }
@@ -96,7 +98,10 @@ export function fakeDb(tables: Record<string, Row[]> = {}, limits: Partial<FakeD
     from(table: string) { return new Builder(db, table) },
     async rpc(name: string, args: Record<string, unknown> = {}) {
       db.rpcs.push({ name, args })
-      return { data: db.rpcHandler ? db.rpcHandler(name, args) : null, error: null }
+      const out = db.rpcHandler ? db.rpcHandler(name, args) : null
+      // handler trả { __error: {code, message} } ⇒ RPC lỗi như PostgREST (timeout, deadlock, hàm chưa có…)
+      const err = (out as { __error?: { message: string; code: string } } | null)?.__error
+      return err ? { data: null, error: err } : { data: out, error: null }
     },
   }
   return db

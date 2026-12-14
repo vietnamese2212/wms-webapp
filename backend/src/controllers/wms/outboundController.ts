@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import * as XLSX from 'xlsx'
 import { supabase, db } from '../../lib/supabase'
-import { ok, fail, failAny, recordBackgroundFailure } from '../../utils/response'
+import { ok, fail, failAny, recordBackgroundFailure, isMissingRpc } from '../../utils/response'
 import { effectiveNoQr, markItemsNoQrIfQty, isQtyLike } from '../../lib/inventoryMode'
 import { noQrPoolPolicy } from '../../services/noQrPool'
 import { effCartonsPerPallet } from '../../utils/palletCalc'
@@ -401,7 +401,7 @@ async function linkWeighTicket(ticketId: string | null, gdoId: string) {
 async function reserveInventoryExact(invId: string, qty: number): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
   const { data, error } = await supabase.rpc('outbound_reserve_exact', { p_entry_id: invId, p_qty: qty, p_now: now() })
   if (error) {
-    if (error.code === 'PGRST202' || /Could not find the function|does not exist/i.test(error.message ?? ''))
+    if (isMissingRpc(error))
       return { ok: false, status: 503, message: 'Chưa apply RPC outbound_reserve_exact' }
     throw error
   }

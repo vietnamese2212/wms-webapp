@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Sổ Dồn/Tách cắt theo loại kho (`20261214l_pallet_ops_page_category_scope.sql`)
+- `pallet_ops_page` thêm tham số cuối `p_categories text[] DEFAULT NULL` (phạm vi loại kho của người xem; NULL = không giới hạn). DROP bản 8 tham số rồi tạo lại (thêm tham số = chữ ký mới; để cả hai thì PostgREST báo mơ hồ). Lời gọi 8 tham số cũ vẫn chạy nhờ mặc định. Cấp lại EXECUTE cho `service_role`, thu của PUBLIC / anon / authenticated. Lý do: rà Gemini ST-28 — người được giao FG01 đọc được thao tác trên pallet PM01 cùng kho.
+- **Production:** áp TRƯỚC hoặc cùng bản code (code mới gửi `p_categories`; code cũ không gửi vẫn chạy). Không đổi dữ liệu.
+
 ## 14/12/2026 — Truy xuất theo cả họ pallet ".N" (`20261214k_pallet_family_trace.sql`)
 - Hàm mới `pallet_root` (bỏ đuôi ".N" ở đoạn STT V1 / mã lô V2), `pallet_child_prefix`, `pallet_family_codes(text[])` (gốc + mọi tem con / cháu trong tồn, quét khoảng byte ăn index `idx_inventory_pallet_prefix`). `lot_trace` mở rộng tập tem thành cả họ; `mes_genealogy` tìm theo cả họ. Luật bóc mã khớp `utils/palletChild.ts`. Lý do: rà Gemini ST-20 — truy tem gốc không thấy tem tách / trả lẻ và ngược lại.
 - **Production:** áp bất cứ lúc nào (code không đổi). Không đổi dữ liệu. Staging 14/12: tem tách `…_98266.1_B` ra họ 2 tem.

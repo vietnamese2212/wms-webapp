@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
-import { ok, fail } from '../../utils/response'
+import { ok, fail, isMissingRpc } from '../../utils/response'
 import { randomUUID } from 'crypto'
 import { computePctDate, type MaterialShelfInfo } from '../../utils/shelfLife'
 import { fetchAllRowsParallel, fetchAllByIdChunks, isRangeNotSatisfiable, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
@@ -841,12 +841,6 @@ export async function listFacets(req: Request, res: Response) {
   return ok(res, { cycles, machines, nccs })
 }
 
-// Trạng thái mà ĐIỀU CHỈNH TỒN được phép TỰ SUY LẠI status (hết → EXPORTED, đủ → IN_STOCK,
-// còn dở → PARTIAL). KHÁC danh sách "pallet còn sống" của upload bên dưới (`ACTIVE_PALLET_STATUSES`)
-// — hai tập KHÔNG trùng nhau (ở đây có EXPORTED, không có QUARANTINE/LOOSE_PICKING) nên phải mang
-// TÊN RIÊNG; trước 14/08 cả hai đều tên `ACTIVE_STATUSES` trong CÙNG file, rất dễ dùng nhầm.
-const STATUS_RECALC_ON_ADJUST = ['IN_STOCK', 'PARTIAL', 'EXPORTED']
-
 export async function adjustInventory(req: Request, res: Response) {
   const { id } = req.params
   const { adjustment, stocktake_by, employee_id, note, actor_name } = req.body as {
@@ -895,63 +889,11 @@ export async function adjustInventory(req: Request, res: Response) {
     return ok(res, { entry })
   }
 
-  // Fallback (RPC chưa deploy — vd production trước khi apply migration 20260723_adjust_inventory_atomic.sql):
-  // đọc–tính–ghi optimistic-CAS + jitter, log riêng như cũ (không nguyên tử nhưng đúng khi không có 504).
-  for (let attempt = 0; attempt < 15; attempt++) {
-    const { data: entry, error: fetchErr } = await supabase.from('InventoryEntry')
-      .select('id, cartons_remaining, cartons_imported, adjustment_qty, status')
-      .eq('id', id)
-      .maybeSingle()
-    if (fetchErr || !entry) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
-
-    const cartonsBeforeAdjust = Number(entry.cartons_remaining ?? 0)
-    const newRemaining = cartonsBeforeAdjust + adjustment
-    if (newRemaining < 0) return fail(res, 400, 'INVALID_INPUT', 'Tồn kho không thể âm')
-
-    let newStatus = entry.status
-    if (STATUS_RECALC_ON_ADJUST.includes(entry.status)) {
-      if (newRemaining <= 0) newStatus = 'EXPORTED'
-      else if (newRemaining >= Number(entry.cartons_imported)) newStatus = 'IN_STOCK'
-      else newStatus = 'PARTIAL'
-    }
-
-    const patch: Record<string, any> = {
-      cartons_remaining: newRemaining,
-      adjustment_qty:    Number(entry.adjustment_qty ?? 0) + adjustment,
-      status:            newStatus,
-      updated_at:        now,
-      update_date:       vnDate,
-    }
-    if (stocktake_by) { patch.stocktake_by = stocktake_by; patch.stocktake_at = now }
-    if (updatedBy) patch.updated_by = updatedBy
-
-    const { data: updated, error: updateErr } = await supabase.from('InventoryEntry')
-      .update(patch)
-      .eq('id', id)
-      .eq('cartons_remaining', cartonsBeforeAdjust)   // CAS: chỉ ghi nếu tồn VẪN bằng số vừa đọc
-      .select(ENTRY_SELECT)
-    if (updateErr) return fail(res, updateErr)
-
-    if (updated?.length) {
-      // Audit log — KHÔNG nuốt lỗi (mất vết audit âm thầm là tệ). cartons_before/after khớp thật.
-      const { error: logErr } = await supabase.from('InventoryAdjustmentLog' as any).insert({
-        id:             randomUUID(),
-        entry_id:       id,
-        delta:          adjustment,
-        cartons_before: cartonsBeforeAdjust,
-        cartons_after:  newRemaining,
-        note:           note?.trim() || null,
-        actor_name:     actorName,
-        actor_id:       updatedBy,
-        adjusted_at:    now,
-      })
-      if (logErr) console.error('[adjustInventory] Ghi InventoryAdjustmentLog thất bại:', logErr.message)
-      return ok(res, { entry: updated[0] })
-    }
-    // CAS trượt (người khác vừa chỉnh tồn): chờ jitter rồi đọc lại
-    await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
-  }
-  return fail(res, 409, 'STOCK_CHANGED', 'Tồn kho pallet này đang bận (nhiều người chỉnh) — thử lại')
+  // RPC lỗi ⇒ BÁO LỖI, không tự đi đường vòng (ST-24, 14/12). Bản cũ rơi về vòng đọc–tính–ghi CAS trên MỌI lỗi RPC
+  // (timeout, deadlock…): đường đó không có chốt RESERVED (hạ tồn xuống dưới phần đang giữ cho nhặt lẻ), tự tính
+  // status thay vì inventory_entry_status, và nuốt lỗi ghi sổ điều chỉnh. Cùng cách xử với scan_insert_pallet.
+  if (isMissingRpc(rpcErr)) return fail(res, 503, 'NOT_READY', 'Chưa apply RPC adjust_inventory_atomic')
+  return fail(res, rpcErr)
 }
 
 export async function listAdjustmentLog(req: Request, res: Response) {
@@ -1087,8 +1029,26 @@ export async function bulkTransferMaterial(req: Request, res: Response) {
   if (!(await guardEntriesScope(req, res, ids))) return
 
   const { data: mat } = await supabase.from('Material')
-    .select('id, material_code').eq('id', material_id).maybeSingle()
+    .select('id, material_code, category, base_unit, entry_unit, units_per_carton').eq('id', material_id).maybeSingle()
   if (!mat) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy hàng hóa')
+  // ST-26 (14/12, Gemini đo): guardEntriesScope chỉ gác loại của mã CŨ trên pallet. Đổi sang mã thuộc loại kho
+  // ngoài phạm vi = tạo tồn của loại mình không được giao (màn hình vốn chỉ cho chọn mã cùng loại).
+  if (!categoryAllowed(req, (mat as { category?: string | null }).category))
+    return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
+  // Pallet đang GIỮ cho xuất / nhặt lẻ đã được hứa theo mã CŨ: đổi mã giữa chừng thì lượt quét / nhặt trừ nhầm mã.
+  // Mã đích có thùng ⇒ số gốc phải nguyên (qtyIntegerError) — cùng luật mọi cửa ghi tồn.
+  {
+    const rows = await fetchAllByIdChunks(ids, chunk => supabase.from('InventoryEntry')
+      .select('id, pallet_code, status, cartons_imported, cartons_remaining, cartons_reserved').in('id', chunk)) as
+      { pallet_code: string; status: string | null; cartons_imported: number | null; cartons_remaining: number | null; cartons_reserved: number | null }[]
+    const held = rows.find(r => r.status === 'LOOSE_PICKING' || Number(r.cartons_reserved ?? 0) > 0)
+    if (held) return fail(res, 409, 'RESERVED', `Pallet ${held.pallet_code} đang có hàng giữ cho xuất / nhặt lẻ — xử lý xong lượt đó rồi mới đổi mã hàng`)
+    for (const r of rows) {
+      const ie = qtyIntegerError(Number(r.cartons_remaining ?? 0), mat as MatUnits)
+        ?? qtyIntegerError(Number(r.cartons_imported ?? 0), mat as MatUnits)
+      if (ie) return fail(res, 422, 'VALIDATION_ERROR', `Pallet ${r.pallet_code}: ${ie}`)
+    }
+  }
 
   const now    = new Date().toISOString()
   const vnDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -1756,8 +1716,7 @@ export async function uploadExcel(req: Request, res: Response) {
     // Pallet ĐÃ CÓ (active) khớp mã trong file → CẬP NHẬT thay vì báo lỗi (user chốt 05/07).
     // Khóa khớp = (kho, mã pallet) — 1 mã pallet tồn tại hợp lệ ở NHIỀU kho (no-QR pallet_code=mã hàng),
     // khớp unique index uq_inventory_active_wh_pallet. Chỉ fetch entry theo mã trong file (không kéo cả bảng).
-    // Pallet CÒN SỐNG (đang chiếm chỗ trong kho) — KHÔNG gồm EXPORTED. Tên riêng để không lẫn với
-    // `STATUS_RECALC_ON_ADJUST` ở đầu file (tập khác nghĩa, khác phần tử).
+    // Pallet CÒN SỐNG (đang chiếm chỗ trong kho) — KHÔNG gồm EXPORTED.
     const ACTIVE_PALLET_STATUSES = ['IN_STOCK', 'PARTIAL', 'QUARANTINE', 'LOOSE_PICKING']
     const filePallets = [...new Set(rows
       .flatMap(r => { const p = invStr(r.pallet_code); return p ? [p, p.toUpperCase()] : [] }))]

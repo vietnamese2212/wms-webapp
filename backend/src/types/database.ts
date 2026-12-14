@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-14T05:21:37.425Z · 136 bảng/view · 320 hàm · 0 enum
+// Sinh lúc 2026-12-14T11:21:59.864Z · 136 bảng/view · 324 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7925,6 +7925,10 @@ export type Database = {
         Args: { p_warehouse_ids?: unknown | null; p_categories?: unknown | null }
         Returns: Record<string, unknown>[]
       }
+      inventory_in_slot: {
+        Args: { p_status: string | null; p_remaining: number | null; p_stack_layer: number | null }
+        Returns: boolean
+      }
       inventory_summary_page: {
         Args: { p_ids: unknown | null; p_status: string | null; p_wh_ids: unknown | null; p_location_ids: unknown | null; p_material_ids: unknown | null; p_categories: unknown | null; p_qa_ids: unknown | null; p_search: string | null; p_search_mat_ids: unknown | null; p_search_loc_ids: unknown | null; p_manufacturer: string | null; p_cycles: unknown | null; p_machines: unknown | null; p_nmsx: unknown | null; p_ncc_ids: unknown | null; p_import_from: string | null; p_import_to: string | null; p_offset: number | null; p_limit: number | null }
         Returns: Json
@@ -8461,6 +8465,14 @@ export type Database = {
         Args: { p_run_ids: unknown | null }
         Returns: Record<string, unknown>[]
       }
+      pallet_child_prefix: {
+        Args: { p_root: string | null }
+        Returns: string
+      }
+      pallet_family_codes: {
+        Args: { p_codes: unknown | null }
+        Returns: unknown
+      }
       pallet_ledger: {
         Args: { p_pallet_code: string | null; p_warehouse_ids?: unknown | null; p_limit?: number | null }
         Returns: Json
@@ -8470,7 +8482,7 @@ export type Database = {
         Returns: string
       }
       pallet_ops_page: {
-        Args: { p_wh: string | null; p_type: string | null; p_category: string | null; p_search: string | null; p_from: string | null; p_to: string | null; p_offset: number | null; p_limit: number | null }
+        Args: { p_wh: string | null; p_type: string | null; p_category: string | null; p_search: string | null; p_from: string | null; p_to: string | null; p_offset: number | null; p_limit: number | null; p_categories?: unknown | null }
         Returns: Json
       }
       pallet_prints_facets: {
@@ -8480,6 +8492,10 @@ export type Database = {
       pallet_prints_page: {
         Args: { p_wh_scope: unknown | null; p_cat_scope: unknown | null; p_from: string | null; p_to: string | null; p_search: string | null; p_modes: unknown | null; p_materials: unknown | null; p_cycles: unknown | null; p_machines: unknown | null; p_printers: unknown | null; p_offset: number | null; p_limit: number | null }
         Returns: Json
+      }
+      pallet_root: {
+        Args: { p_code: string | null }
+        Returns: string
       }
       purge_sap_raw: {
         Args: { p_before: string | null; p_limit?: number | null }
@@ -8650,7 +8666,7 @@ export type Database = {
         Returns: boolean
       }
       unaccent: {
-        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
+        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
         Returns: string
       }
       unaccent_init: {

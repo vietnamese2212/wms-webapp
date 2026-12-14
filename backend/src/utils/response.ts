@@ -164,6 +164,17 @@ export function maskServerMessage(message: string, status: number, res?: Respons
  */
 export type PgLikeError = { code?: string | null; message?: string; details?: string | null }
 
+/**
+ * Lỗi RPC là "hàm chưa có trên DB" (migration chưa áp), KHÔNG phải lỗi lúc chạy hàm.
+ * Chỉ nhánh này mới được trả 503 NOT_READY; mọi lỗi khác (timeout, deadlock, khoá ngoại…) phải báo lỗi,
+ * không tự rơi về đường ghi cũ — đường cũ không có các chốt mà RPC chốt dưới khoá dòng (ST-24, 14/12).
+ * Một nguồn cho mọi cửa gọi RPC; trước 14/12 điều kiện này được chép tay ở từng controller.
+ */
+export function isMissingRpc(err: PgLikeError | null | undefined): boolean {
+  if (!err) return false
+  return err.code === 'PGRST202' || err.code === '42883' || /Could not find the function|does not exist/i.test(err.message ?? '')
+}
+
 const PG_MAP: Record<string, { status: number; message: string }> = {
   // id/khoá sai định dạng — hay gặp nhất khi màn hình ghép `/${id}` lúc state chưa có
   '22P02': { status: 400, message: 'Mã bản ghi không hợp lệ — màn hình có thể chưa tải xong, thử tải lại trang' },

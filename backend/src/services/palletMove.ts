@@ -4,7 +4,7 @@ import { fetchAllByIdChunks } from '../utils/pagination'
 import { guardPutawayBatch, type IncomingInput } from './putawayContext'
 import { putawayEnforces } from '../utils/putaway'
 import { moveSourceWarehouse } from '../utils/entryWarehouse'
-import type { PgLikeError } from '../utils/response'
+import { isMissingRpc, type PgLikeError } from '../utils/response'
 
 /** Người được duyệt cất khác quy tắc (cùng luật với cửa nhập / xuất). */
 export const canPutawayOverride = (req: Request): boolean =>
@@ -78,7 +78,7 @@ export async function movePalletsChecked(req: Request, ids: string[], location_i
     p_putaway_override_reason: put.trace.putaway_override_reason,
   })
   if (rpcErr) {
-    if (rpcErr.code === 'PGRST202' || /Could not find the function|does not exist/i.test(rpcErr.message ?? ''))
+    if (isMissingRpc(rpcErr))
       return { ok: false, status: 503, code: 'NOT_READY', message: 'Chưa apply RPC move_pallets_to_location' }
     return { ok: false, status: 500, code: 'SERVER_ERROR', message: rpcErr.message ?? 'Lỗi chuyển vị trí', pgError: rpcErr }
   }

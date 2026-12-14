@@ -13,6 +13,7 @@ import { isDay } from '../../utils/dates'
 import { safeFilterValue } from '../../utils/search'
 import { logPalletMoves } from '../../services/palletMoveLog'
 import { actorUuid } from '../../utils/actor'
+import { movePalletsChecked } from '../../services/palletMove'
 
 function ok(res: Response, data: unknown) { return res.json({ success: true, data }) }
 function fail(res: Response, message: string, status = 400) {
@@ -87,12 +88,21 @@ export async function mergePallets(req: Request, res: Response) {
     if (tgt.parent_pallet_code) return fail(res, 'Pallet đích đang là pallet con của nhóm khác — chọn pallet đầu nhóm')
 
     const { data: kRows, error: kErr } = await supabase.from('InventoryEntry')
-      .select(`id, pallet_code, parent_pallet_code, location_id, material_id, ncc_id, production_date, import_date, expiry_date, shelf_life_days, ${WH_SELECT}`).in('pallet_code', children).in('status', ACTIVE)
+      .select(`id, pallet_code, parent_pallet_code, location_id, cartons_remaining, material_id, ncc_id, production_date, import_date, expiry_date, shelf_life_days, ${WH_SELECT}`).in('pallet_code', children).in('status', ACTIVE)
     if (kErr) return fail(res, kErr.message, 500)
     const kids = (kRows ?? []).filter((k: any) => matchWh(k, warehouse_id))
     const found = kids.map((k: any) => k.pallet_code)
     const missing = children.filter(c => !found.includes(c))
     if (missing.length) return fail(res, (await wrongFormatHint(missing[0])) ?? `Pallet không tồn tại/đã xuất: ${missing.join(', ')}`)
+    // HÀNG KHÔNG TỰ BAY SANG KHO KHÁC (ST-07, 14/12): body không gửi Kho thì `kids` lấy theo mã ở MỌI kho;
+    // dồn kéo tem con về ô của tem đích ⇒ pallet kho B nằm trên ô kho A, cột warehouse_id vẫn ghi kho B.
+    // Cùng luật với Chuyển vị trí (services/palletMove): chuyển giữa 2 kho phải đi lệnh Chuyển kho.
+    {
+      const tgtWh = ENTRY_WH(tgt as unknown as Parameters<typeof ENTRY_WH>[0])
+      const cross = kids.filter((k: any) => { const w = ENTRY_WH(k); return !!w && !!tgtWh && w !== tgtWh })
+      if (cross.length)
+        return failCode(res, 422, 'CROSS_WAREHOUSE', `Pallet con ${cross.map((k: any) => k.pallet_code).slice(0, 3).join(', ')} thuộc KHO KHÁC pallet đích — chuyển hàng giữa 2 kho phải đi lệnh Chuyển kho`)
+    }
 
     // Pallet con đang đứng Ô KHÁC bị kéo về ô của pallet đích = hàng MỚI đi vào ô đó ⇒ một lần
     // CẤT HÀNG, phải qua luật cất của kho (bịt lỗ 25/08 — trước đây dồn đi thẳng, kho bật "bắt
@@ -510,16 +520,52 @@ export async function undoOp(req: Request, res: Response) {
     }
 
     if (op.type === 'MERGE') {
-      // Trả parent + vị trí cũ cho từng pallet con
+      // Trả parent + vị trí cũ cho từng pallet con. ST-07 (14/12): bản cũ lấy theo MÃ không lọc trạng thái ⇒
+      // pallet con đã XUẤT (hoặc đã sang nhóm khác / đã chuyển ô) bị ghi đè parent + ô cũ, và đổi ô thẳng
+      // `location_id` không qua luật chuyển vị trí, không vào Sổ chuyển vị trí. Nay chỉ hoàn tác pallet CÒN
+      // trong đúng nhóm đó và còn tồn; trả ô cũ qua cửa chuyển chung (khác kho · luật cất · sức chứa dưới khoá).
+      const target = ((op.target_codes ?? []) as string[])[0] ?? null
       const prev: { code: string; parent: string | null; location_id: string | null }[] = op.detail?.prev ?? (op.source_codes as string[]).map((c: string) => ({ code: c, parent: null, location_id: null }))
-      const entries = await fetchInWh(prev.map(p => p.code))
+      const entries = await fetchInWh(prev.map(p => p.code), 'status, cartons_remaining, parent_pallet_code, location_id, material_id')
       const byCode = new Map<string, any>(entries.map(e => [e.pallet_code, e]))
-      for (const p of prev) {
-        const e = byCode.get(p.code); if (!e) continue
-        const patch: Record<string, unknown> = { parent_pallet_code: p.parent ?? null, update_date: vnDate(), updated_at: now }
-        if (p.location_id) patch.location_id = p.location_id
-        await supabase.from('InventoryEntry').update(patch).eq('id', e.id)
+      const live = prev.map(p => ({ p, e: byCode.get(p.code) }))
+        .filter(x => x.e && ACTIVE.includes(x.e.status) && Number(x.e.cartons_remaining) > 0 && x.e.parent_pallet_code === target)
+      const skipped = prev.length - live.length
+      if (!live.length) {
+        await release()
+        return failCode(res, 409, 'NOTHING_TO_UNDO', 'Không hoàn tác được: các pallet con đã xuất hoặc đã đổi nhóm sau lần dồn này')
       }
+      for (const { p, e } of live) {
+        await supabase.from('InventoryEntry')
+          .update({ parent_pallet_code: p.parent ?? null, update_date: vnDate(), updated_at: now }).eq('id', e.id)
+      }
+      const byLoc = new Map<string, any[]>()
+      for (const { p, e } of live) {
+        if (!p.location_id || p.location_id === e.location_id) continue
+        byLoc.set(p.location_id, [...(byLoc.get(p.location_id) ?? []), e])
+      }
+      const stuck: string[] = []
+      for (const [locId, group] of byLoc) {
+        const mv = await movePalletsChecked(req, group.map(e => e.id), locId, actorUuid(req), now, vnDate())
+        if (!mv.ok) { stuck.push(`${group.map(e => e.pallet_code).join(', ')} (${mv.message})`); continue }
+        await logPalletMoves({
+          moved: group.map(e => ({
+            entry_id: e.id, from_location_id: e.location_id ?? null, pallet_code: e.pallet_code,
+            material_id: e.material_id ?? null, app_qty: Number(e.cartons_remaining ?? 0),
+          })),
+          to_location_id: locId,
+          actor_id: actorUuid(req), actor_name: req.user?.name ?? null,
+          note: `Hoàn tác dồn pallet về tem ${target ?? ''}`,
+          where: '/wms/pallet-ops/undo', at: now,
+        })
+      }
+      if (skipped || stuck.length) return ok(res, {
+        undone: true, type: op.type, partial: true,
+        message: [
+          skipped ? `${skipped} pallet con đã xuất / đổi nhóm — giữ nguyên` : '',
+          stuck.length ? `Đã gỡ nhóm nhưng chưa trả về ô cũ: ${stuck.join('; ')}` : '',
+        ].filter(Boolean).join(' · '),
+      })
     } else if (op.type === 'UNGROUP') {
       const prev: { code: string; parent: string | null }[] = op.detail?.prev ?? []
       const entries = await fetchInWh(prev.map(p => p.code))

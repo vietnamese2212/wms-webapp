@@ -150,6 +150,38 @@ try {
       u2.s === 400, `http=${u2.s}`)
   }
 
+  // ── [3c] ST-07 (14/12): dồn KHÔNG gửi Kho thì pallet con lấy theo mã ở mọi kho — pallet kho khác bị kéo
+  // về ô kho này (cột warehouse_id vẫn kho cũ). Cùng luật Chuyển vị trí: khác kho → 422.
+  {
+    const locX = await mkLoc(FIX.WH_QTY.id, 'XM')
+    const XK = v1('911'); await mkPallet(XK, 10, FIX.WH_QTY.id, locX)
+    const r = await api('/wms/pallet-ops/merge', 'POST', { target_pallet_code: P1, child_pallet_codes: [XK] })
+    const ex = await entryOf(XK, FIX.WH_QTY.id)
+    check('[3c] Dồn pallet của KHO KHÁC vào pallet đích (không gửi Kho) → 422 CROSS_WAREHOUSE, pallet con đứng yên',
+      r.s === 422 && r.j?.error?.code === 'CROSS_WAREHOUSE' && ex?.location_id === locX && !ex?.parent_pallet_code,
+      `http=${r.s} code=${r.j?.error?.code} · con ở ${ex?.location_id === locX ? 'ô cũ' : 'ô KHÁC'} parent=${ex?.parent_pallet_code}`)
+  }
+
+  // ── [3d] ST-07: hoàn tác DỒN sau khi 1 pallet con đã XUẤT → pallet đã xuất giữ nguyên (không bị kéo về ô
+  // cũ, không gắn lại vào sổ), pallet còn lại trả ô cũ QUA cửa chuyển vị trí và có dòng Sổ chuyển vị trí.
+  {
+    await api('/wms/pallet-ops/merge', 'POST', { target_pallet_code: P1, child_pallet_codes: [P2, P3], warehouse_id: WHQ })
+    const op = await findOp('MERGE', P1)
+    const e3 = await entryOf(P3)
+    await restWrite('InventoryEntry', 'PATCH', `id=eq.${e3.id}`, { status: 'EXPORTED', cartons_remaining: 0, updated_at: nowIso() })
+    const t0 = nowIso()
+    const u = await api(`/wms/pallet-ops/${op?.id}/undo`, 'POST')
+    const [a2, a3] = [await entryOf(P2), await entryOf(P3)]
+    const e2 = await entryOf(P2)
+    const logs = await restAll('StocktakeLog', `select=id&entry_id=eq.${e2?.id}&location_changed_to=eq.${locB}&created_at=gte.${encodeURIComponent(t0)}`).catch(() => [])
+    check('[3d] Hoàn tác DỒN khi 1 con đã xuất: con đã xuất GIỮ ô + parent, con còn tồn về ô cũ, có Sổ chuyển vị trí, báo partial',
+      u.s === 200 && u.j?.data?.partial === true
+        && a3?.location_id === locA && a3?.parent_pallet_code === P1
+        && a2?.location_id === locB && !a2?.parent_pallet_code && logs.length >= 1,
+      `http=${u.s} partial=${u.j?.data?.partial} · đã xuất: ô ${a3?.location_id === locA ? 'A (giữ)' : 'ĐỔI'} parent=${a3?.parent_pallet_code} · còn tồn: ô ${a2?.location_id === locB ? 'B' : '?'} parent=${a2?.parent_pallet_code} · sổ=${logs.length}`)
+    await restWrite('InventoryEntry', 'PATCH', `id=eq.${e3.id}`, { status: 'IN_STOCK', cartons_remaining: 30, parent_pallet_code: null, location_id: locB, updated_at: nowIso() })
+  }
+
   // ── [4] TÁCH V1: `.N` vào đoạn SEQ + bảo toàn tổng ────────────────────────
   {
     const r = await api('/wms/pallet-ops/split', 'POST', {

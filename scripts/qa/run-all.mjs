@@ -138,6 +138,9 @@ const FULL = [
   qa('71-hr-skill-scope.mjs'),        // Skill nhân viên theo phạm vi hồ sơ nhân sự (rà Gemini nhóm 7, 14/12)
   qa('72-hr-assign-scope.mjs'),       // Gán tay vào phiếu phân công chỉ người của kho phiếu (rà Gemini nhóm 7)
   qa('73-hr-attendance-self.mjs'),    // Chỉ quyền tự chấm công thì chỉ xem công của mình (rà Gemini nhóm 7)
+  qa('74-alerts-scope.mjs'),          // Cảnh báo: danh sách / ack / bỏ ack cắt kho + loại kho (rà Gemini nhóm 8, 14/12)
+  qa('75-control-tower-categories.mjs'), // Giám sát vận hành: khối nguồn lực cắt loại kho (rà Gemini nhóm 8)
+  qa('76-kpi-targets-race.mjs'),      // Mục tiêu KPI: lưu song song không mất, không lộ kho ngoài phạm vi (rà Gemini nhóm 8)
   qa('08-perm-coverage.mjs'),       // FE⇄BE config khớp + action không ai được cấp (WARN; --strict mới FAIL)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),

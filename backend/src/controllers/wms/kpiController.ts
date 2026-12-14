@@ -283,26 +283,41 @@ export async function putKpiTargets(req: Request, res: Response) {
       if (pErr) return fail(res, pErr, 400, 'INVALID_PARAMS')
     }
 
-    const { data: row } = await supabase.from('SystemSetting').select('value').eq('key', 'kpi_targets').maybeSingle()
-    const before = parseKpiTargets(row?.value) ?? KPI_TARGETS_DEFAULT
-    const next: KpiTargets = {
-      default: wh ? before.default : (body.targets as KpiTargetMap),
-      by_warehouse: wh ? { ...before.by_warehouse, [wh]: body.targets as KpiTargetMap } : before.by_warehouse,
-      params: (!wh && body.params !== undefined) ? body.params as KpiTargets['params'] : before.params,
+    // G8-03 (14/12, rà Gemini nhóm 8): đọc-gộp-ghi TRỌN một khoá JSON dùng chung cho mọi kho ⇒ nhiều kho lưu cùng lúc thì lượt sau
+    // ghi đè lượt trước (đo: 6 kho lưu song song, còn 2). Ghi có điều kiện "khoá vẫn như lúc đọc" (updated_at) + thử lại giãn cách ngẫu nhiên.
+    let before: KpiTargets = KPI_TARGETS_DEFAULT, next: KpiTargets | null = null
+    for (let attempt = 0; attempt < 8 && !next; attempt++) {
+      if (attempt) await new Promise(r => setTimeout(r, 15 + Math.floor(Math.random() * (40 + attempt * 30))))
+      const { data: row } = await supabase.from('SystemSetting').select('value, updated_at').eq('key', 'kpi_targets').maybeSingle()
+      before = parseKpiTargets(row?.value) ?? KPI_TARGETS_DEFAULT
+      const cand: KpiTargets = {
+        default: wh ? before.default : (body.targets as KpiTargetMap),
+        by_warehouse: wh ? { ...before.by_warehouse, [wh]: body.targets as KpiTargetMap } : before.by_warehouse,
+        params: (!wh && body.params !== undefined) ? body.params as KpiTargets['params'] : before.params,
+      }
+      // Ghi đè kho RỖNG {} = "về mặc định" → xoá khoá cho gọn
+      if (wh && Object.keys(cand.by_warehouse[wh]).length === 0) delete cand.by_warehouse[wh]
+      if (!parseKpiTargets(cand)) return fail(res, 'Cấu hình sau khi ghép không hợp lệ', 400, 'INVALID_TARGET')
+      const stamp = { value: cand, updated_by: req.user?.name ?? null, updated_at: new Date().toISOString() }
+      if (row) {
+        const { data: upd, error } = await supabase.from('SystemSetting').update(stamp)
+          .eq('key', 'kpi_targets').eq('updated_at', (row as { updated_at: string }).updated_at).select('key')
+        if (error) return fail(res, error)
+        if (upd?.length) next = cand
+      } else {
+        const { error } = await supabase.from('SystemSetting').insert({ key: 'kpi_targets', ...stamp })
+        if (!error) next = cand
+        else if (error.code !== '23505') return fail(res, error)
+      }
     }
-    // Ghi đè kho RỖNG {} = "về mặc định" → xoá khoá cho gọn
-    if (wh && Object.keys(next.by_warehouse[wh]).length === 0) delete next.by_warehouse[wh]
-    if (!parseKpiTargets(next)) return fail(res, 'Cấu hình sau khi ghép không hợp lệ', 400, 'INVALID_TARGET')
-
-    const { error } = await supabase.from('SystemSetting').upsert({
-      key: 'kpi_targets', value: next, updated_by: req.user?.name ?? null, updated_at: new Date().toISOString(),
-    }, { onConflict: 'key' })
-    if (error) return fail(res, error)
+    if (!next) return fail(res, 'Nhiều người đang lưu mục tiêu cùng lúc — thử lại', 409, 'BUSY')
     invalidateSettingsCache()
     if (JSON.stringify(before) !== JSON.stringify(next))
       await logAdmin(req, { action: 'SETTING_UPDATE', target_type: 'SystemSetting', target_id: 'kpi_targets',
         target_label: wh ? `kpi_targets · kho ${wh}` : 'kpi_targets · mặc định', before: { value: before }, after: { value: next } })
-    return ok(res, next)
+    // G8-03: trả về như GET — người bị giới hạn kho chỉ thấy ghi đè của kho mình (bản cũ trả trọn cấu hình mọi kho)
+    const scopeOut = scopeWhIds(req)
+    return ok(res, scopeOut ? { ...next, by_warehouse: Object.fromEntries(Object.entries(next.by_warehouse).filter(([k]) => scopeOut.includes(k))) } : next)
   } catch (e) { return fail(res, e instanceof Error ? e.message : String(e)) }
 }
 

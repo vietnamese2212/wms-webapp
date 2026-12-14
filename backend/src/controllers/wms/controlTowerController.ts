@@ -56,7 +56,8 @@ export async function getControlTower(req: Request, res: Response) {
       p_today: today,
       p_material_codes: matCodes.length > 0 ? matCodes : null,
     }
-    const argRes = { p_warehouse_ids: whArg, p_today: today }
+    // G8-02 (14/12): khối nguồn lực cắt theo loại kho như khối chính (migration 20261214o)
+    const argRes = { p_warehouse_ids: whArg, p_today: today, p_categories: effCats.length > 0 ? effCats : null }
     let [main, resources] = await Promise.all([
       supabase.rpc('control_tower_stats_cached', { ...argStats, p_ttl_seconds: ttl }),
       supabase.rpc('control_tower_resources_cached', { ...argRes, p_ttl_seconds: ttl }),

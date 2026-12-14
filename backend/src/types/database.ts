@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-14T11:21:59.864Z · 136 bảng/view · 324 hàm · 0 enum
+// Sinh lúc 2026-12-14T12:30:01.884Z · 136 bảng/view · 324 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7542,11 +7542,11 @@ export type Database = {
         Returns: undefined
       }
       control_tower_resources: {
-        Args: { p_warehouse_ids?: unknown | null; p_today?: string | null }
+        Args: { p_warehouse_ids?: unknown | null; p_today?: string | null; p_categories?: unknown | null }
         Returns: Json
       }
       control_tower_resources_cached: {
-        Args: { p_warehouse_ids: unknown | null; p_today: string | null; p_ttl_seconds?: number | null }
+        Args: { p_warehouse_ids: unknown | null; p_today: string | null; p_ttl_seconds?: number | null; p_categories?: unknown | null }
         Returns: Json
       }
       control_tower_stats: {
@@ -8438,7 +8438,7 @@ export type Database = {
         Returns: Json
       }
       outbound_pool_apply: {
-        Args: { p_item_id: string | null; p_material_code: string | null; p_warehouse_id: string | null; p_mode: string | null; p_new_qty: number | null; p_item_status: string | null; p_chosen_date?: string | null; p_claim_only_pending?: boolean | null; p_touch_pool?: boolean | null; p_order_ids?: unknown | null }
+        Args: { p_item_id: string | null; p_material_code: string | null; p_warehouse_id: string | null; p_mode: string | null; p_new_qty: number | null; p_item_status: string | null; p_chosen_date?: string | null; p_claim_only_pending?: boolean | null; p_touch_pool?: boolean | null; p_order_ids?: unknown | null; p_allow_ids?: unknown | null }
         Returns: Json
       }
       outbound_reserve_exact: {

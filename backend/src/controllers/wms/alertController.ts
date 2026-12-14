@@ -2,7 +2,7 @@
 import { Request, Response } from 'express'
 import { supabase } from '../../lib/supabase'
 import { fail, pgUserError } from '../../utils/response'
-import { categoryAllowed } from '../../utils/categoryScope'
+import { categoryAllowed, scopeCategoriesOf, categoryTextOrScopeFilter, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { parseListParam } from '../../utils/httpQuery'
 import { safeFilterValue } from '../../utils/search'
 import { runAlertScan, ALERT_RULES } from '../../services/alertScanner'
@@ -38,6 +38,16 @@ export async function listAlerts(req: Request, res: Response) {
     if (rules.length) q = q.in('rule', rules.slice(0, 10))
     if (sevs.length) q = q.in('severity', sevs.slice(0, 2))
     if (whFilter) q = q.eq('warehouse_id', whFilter)
+    // G8-01 (14/12, rà Gemini nhóm 8): cắt phạm vi TRONG câu hỏi — bản cũ lọc ở JS sau limit nên `total` đếm cả kho / loại ngoài phạm vi
+    // (lộ số cảnh báo kho khác). Cảnh báo toàn hệ thống (warehouse_id null) / không loại vẫn hiện như cũ.
+    const whScopeQ = req.user?.warehouse_scope === 'ASSIGNED' ? (req.user?.warehouse_ids ?? []) : null
+    if (whScopeQ && whFilter && !whScopeQ.includes(whFilter)) return fail(res, 403, 'FORBIDDEN', 'Kho ngoài phạm vi được giao')
+    const catScopeQ = scopeCategoriesOf(req)
+    const whCond = whScopeQ ? `or(warehouse_id.is.null${whScopeQ.length ? `,warehouse_id.in.(${whScopeQ.map(w => JSON.stringify(w)).join(',')})` : ''})` : null
+    const catCond = catScopeQ ? `or(${categoryTextOrScopeFilter('category', catScopeQ)})` : null
+    if (whCond && catCond) q = q.or(`and(${whCond},${catCond})`)
+    else if (whCond) q = q.or(whCond.slice(3, -1))
+    else if (catCond) q = q.or(catCond.slice(3, -1))
     // resolved cũ chỉ giữ để tra 7 ngày gần (list, không phải kho lưu trữ)
     if (status === 'resolved' || status === 'all') {
       q = q.gte('last_seen', new Date(Date.now() - 7 * 86400_000).toISOString())
@@ -73,8 +83,21 @@ export async function scanAlerts(req: Request, res: Response) {
   }
 }
 
+/** G8-01: ack / bỏ ack đổi cảnh báo cho CẢ KHO ⇒ cảnh báo phải thuộc kho + loại kho của người bấm (cùng luật danh sách). Trả false + đã gửi lỗi. */
+async function guardAlertScope(req: Request, res: Response, id: string): Promise<boolean> {
+  const { data, error } = await supabase.from('alert_events').select('warehouse_id, category').eq('id', id).maybeSingle()
+  if (error) { const m = pgUserError(error); fail(res, m?.status ?? 500, error.code ?? 'DB_ERROR', m?.message ?? error.message); return false }
+  if (!data) { fail(res, 404, 'NOT_FOUND', 'Không tìm thấy cảnh báo — có thể đã tự đóng'); return false }
+  const a = data as { warehouse_id: string | null; category: string | null }
+  const whs = req.user?.warehouse_scope === 'ASSIGNED' ? (req.user?.warehouse_ids ?? []) : null
+  if (whs && a.warehouse_id && !whs.includes(a.warehouse_id)) { fail(res, 403, 'FORBIDDEN', 'Cảnh báo của kho ngoài phạm vi được giao'); return false }
+  if (!categoryAllowed(req, a.category)) { fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG); return false }
+  return true
+}
+
 export async function ackAlert(req: Request, res: Response) {
   try {
+    if (!(await guardAlertScope(req, res, req.params.id))) return
     const { data, error } = await supabase.from('alert_events')
       .update({ ack_by: req.user?.name ?? null, ack_at: now(), updated_at: now() })
       .eq('id', req.params.id).is('resolved_at', null).select('id').maybeSingle()
@@ -88,6 +111,7 @@ export async function ackAlert(req: Request, res: Response) {
 // DELETE /wms/alerts/:id/ack — bỏ đánh dấu (đưa lại vào list mặc định)
 export async function unackAlert(req: Request, res: Response) {
   try {
+    if (!(await guardAlertScope(req, res, req.params.id))) return
     const { data, error } = await supabase.from('alert_events')
       .update({ ack_by: null, ack_at: null, updated_at: now() })
       .eq('id', req.params.id).select('id')

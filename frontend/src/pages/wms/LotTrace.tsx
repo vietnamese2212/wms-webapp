@@ -26,7 +26,7 @@ import { saveWorkbook } from '@/utils/saveExcel'
 import { sanitizeRows } from '@/utils/excelSafe'
 import { exportErrorMessage } from '@/api/fetchAllPages'
 import { toast } from '@/components/ui/use-toast'
-import { formatDate, formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
+import { formatDate, formatTimestampDate, formatTimestampTime, utcMs } from '@/utils/formatters'
 import { apiClient } from '@/api/client'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
@@ -785,16 +785,17 @@ function buildJourney(matched: CartonMatch[], trace: InvestigateTrace | null | u
   return matched.map(m => {
     const events: JEvent[] = []
     if (m.prod_start_at) events.push({
-      t: new Date(m.prod_start_at).getTime(), when: m.prod_start_at,
+      // mốc DB: có cột không offset (created_at / scanned_at) lẫn có offset ⇒ đọc chung qua utcMs, không thì sắp sai thứ tự (C45)
+      t: utcMs(m.prod_start_at), when: m.prod_start_at,
       label: `Đóng gói (máy ${m.machine_code ?? '—'})`, place: runWh ?? m.warehouse_id ?? '—', qty: m.qty_cartons,
     })
     for (const i of inbound.filter(x => x.pallet_code === m.pallet_code)) events.push({
-      t: new Date(i.created_at).getTime(), when: i.created_at,
+      t: utcMs(i.created_at), when: i.created_at,
       label: `Nhập kho${i.import_date ? ` (${formatDate(i.import_date)})` : ''}`,
       place: i.warehouse_name ?? '—', qty: i.cartons_imported,
     })
     for (const sp of ships.filter(x => x.pallet_code === m.pallet_code)) events.push({
-      t: sp.scanned_at ? new Date(sp.scanned_at).getTime() : Number.MAX_SAFE_INTEGER - 1, when: sp.scanned_at,
+      t: sp.scanned_at ? utcMs(sp.scanned_at) : Number.MAX_SAFE_INTEGER - 1, when: sp.scanned_at,
       label: `Xuất chuyến ${sp.group_code}${sp.delivery_date ? ` (${formatDate(sp.delivery_date)})` : ''}`,
       place: `${sp.warehouse_name ?? '—'} → ${sp.distributor_name ?? '—'}`, qty: sp.cartons_scanned,
     })

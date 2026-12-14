@@ -3,6 +3,7 @@
 // liền nhau cùng vị trí đích nối bracket [ ở mép trái (user 18/07 — KHÔNG chèn hàng subtotal);
 // ô ☐ cho công nhân tick trên giấy. Chỉ ĐỌC danh sách đang hiển thị (đã lọc + sort), không gọi API.
 import { format } from 'date-fns'
+import { utcMs } from '@/utils/formatters'
 import type { SlottingPlanDetailData, SlottingPlanLineRow } from '@/api/hooks'
 
 function esc(s: string | null | undefined): string {
@@ -105,7 +106,7 @@ export function printSlottingPlan(
       })()}</div>
     </div>
     <div class="meta">
-      <div>Tạo: <b>${esc(plan.created_by ?? '—')}</b> · ${format(new Date(plan.created_at), 'dd-MM-yyyy HH:mm')}</div>
+      <div>Tạo: <b>${esc(plan.created_by ?? '—')}</b> · ${format(new Date(utcMs(plan.created_at)), 'dd-MM-yyyy HH:mm')}</div>
       <div>Tiến độ lúc in: <b>${plan.summary.total_pallets > 0 ? Math.round(((plan.summary.done_pallets + plan.summary.gone_pallets) / plan.summary.total_pallets) * 100) : 0}%</b> (${num(plan.summary.done_pallets + plan.summary.gone_pallets)}/${num(plan.summary.total_pallets)} pallet)</div>
     </div>
   </div>

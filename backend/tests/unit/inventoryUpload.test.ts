@@ -21,9 +21,9 @@ function xlsx(aoa: unknown[][]) {
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'S')
   return Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }))
 }
-type U = { is_superadmin?: boolean; warehouse_scope: string; sub: string; name: string; module_permissions?: Record<string, string[]> }
+type U = { is_superadmin?: boolean; warehouse_scope: string; sub: string; name: string; module_permissions?: Record<string, string[]>; warehouse_ids?: string[]; allowed_categories?: string[] }
 const ADMIN: U = { is_superadmin: true, warehouse_scope: 'NATIONAL', sub: 'emp1', name: 'T' }
-async function upload(aoa: unknown[][], preflight: boolean, user: U = ADMIN) {
+async function upload(aoa: unknown[][], preflight: boolean, user: U = ADMIN, seed?: (t: Record<string, Record<string, unknown>[]>) => void) {
   h.db = fakeDb({
     Material: [MAT_CAR, MAT_KG], Warehouse: [{ id: 'wh1', code: 'K1', name: 'Kho 1', nmsx_code: 'A' }],
     Location: [{ id: 'l1', location_code: 'L1', warehouse_id: 'wh1', categories: ['TP'] }, { id: 'l2', location_code: 'L2', warehouse_id: 'wh1', categories: ['TP'] }],
@@ -33,6 +33,7 @@ async function upload(aoa: unknown[][], preflight: boolean, user: U = ADMIN) {
     LookupValue: [], warehouse_type_configs: [], SystemSetting: [], StocktakeLog: [], InventoryAdjustmentLog: [],
     InventoryEntry: [{ ...OLD }],
   })
+  seed?.(h.db.tables)
   const { uploadExcel } = await import('../../src/controllers/wms/inventoryController')
   const { req, res } = fakeReqRes({ file: { buffer: xlsx(aoa) }, query: preflight ? { preflight: '1' } : {},
     user })
@@ -96,5 +97,31 @@ describe('upload Tồn kho', () => {
     expect(trống.body.data?.errors ?? []).toEqual([])
     await upload([head, ['P-OLD', '200001', 'K1', 'L1', 2, '2026-11-01', 'OK']], false, withQa)
     expect(h.db.tables.InventoryEntry.find(x => x.id === 'e1')).toMatchObject({ qa_status_id: null })
+  })
+  // ST-26 (14/12, rà Gemini): đổi MÃ HÀNG pallet đã có qua file = "Chuyển mã hàng" ⇒ cùng quyền + cùng chốt giữ chỗ / hàng bị chặn
+  it('(f) đổi mã hàng pallet ĐÃ CÓ qua file cần quyền inventory.recode; pallet đang giữ / có hàng bị chặn thì không đổi', async () => {
+    const head = ['Mã pallet', 'Mã hàng', 'Kho', 'Mã vị trí', 'Số thùng', 'Ngày SX']
+    const row = ['P-OLD', '210000308', 'K1', 'L1', 24, '2026-11-01']   // m1 (thùng) → m2 (KG)
+    const importOnly: U = { warehouse_scope: 'NATIONAL', sub: 'emp1', name: 'T', module_permissions: { inventory: ['view', 'import'] } }
+    const withRecode: U = { ...importOnly, module_permissions: { inventory: ['view', 'import', 'recode'] } }
+    const noPerm = await upload([head, row], true, importOnly)
+    expect((noPerm.body.data?.errors ?? []).join(' ')).toMatch(/cần quyền "Chuyển mã hàng"/)
+    expect((await upload([head, row], true, withRecode)).body.data?.errors ?? []).toEqual([])
+    const held = await upload([head, row], true, withRecode, t => { t.InventoryEntry[0].cartons_reserved = 4 })
+    expect((held.body.data?.errors ?? []).join(' ')).toMatch(/đang có hàng giữ/)
+    const blocked = await upload([head, row], true, withRecode, t => { t.inventory_block = [{ id: 'b1', entry_id: 'e1', qty: 5, qty_written_off: 0, qty_released: 0 }] })
+    expect((blocked.body.data?.errors ?? []).join(' ')).toMatch(/hàng bị chặn/)
+    await upload([head, row], false, importOnly)
+    expect(h.db.tables.InventoryEntry.find(x => x.id === 'e1')).toMatchObject({ material_id: 'm1' })
+  })
+  it('(g) pallet ĐÃ CÓ thuộc loại kho ngoài phạm vi ⇒ lỗi, kể cả khi mã ghi trong file thuộc loại được giao', async () => {
+    const head = ['Mã pallet', 'Mã hàng', 'Kho', 'Mã vị trí', 'Số thùng', 'Ngày SX']
+    const scoped: U = { warehouse_scope: 'WAREHOUSE', warehouse_ids: ['wh1'], allowed_categories: ['FG01'], sub: 'emp1', name: 'T',
+      module_permissions: { inventory: ['view', 'import', 'recode'] } }
+    const res = await upload([head, ['P-OLD', '200001', 'K1', 'L1', 24, '2026-11-01']], true, scoped, t => {
+      for (const m of t.Material) m.category = m.id === 'm1' ? 'FG01' : 'PM01'
+      t.InventoryEntry[0].material_id = 'm2'   // pallet đang là mã PM01
+    })
+    expect((res.body.data?.errors ?? []).join(' ')).toMatch(/ngoài phạm vi/)
   })
 })

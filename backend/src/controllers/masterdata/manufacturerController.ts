@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { fetchAllRowsParallel } from '../../utils/pagination'
+import { categoryAllowed } from '../../utils/categoryScope'
 
 /**
  * Ô tên rỗng → NULL, không phải chuỗi "null".
@@ -46,7 +47,8 @@ export async function getManufacturer(req: Request, res: Response) {
     ])
     if (mErr) throw mErr
     if (!mfr) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy nhà máy')
-    ok(res, { ...mfr, materials: mats ?? [] })
+    // IN-08: mã hàng cắt theo loại kho được giao (cùng luật danh sách Mã hàng)
+    ok(res, { ...mfr, materials: (mats ?? []).filter(m => categoryAllowed(req, (m as { category?: string | null }).category)) })
   } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
 }
 

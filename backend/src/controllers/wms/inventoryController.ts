@@ -1018,6 +1018,14 @@ export async function bulkTransferLocation(req: Request, res: Response) {
   return ok(res, { updated: mv.moving.length, location_code: mv.location_code, putaway_warning: mv.putaway_warning, stocktake_logged: countAsStocktake })
 }
 
+/** Pallet còn hàng bị chặn của Sản xuất (inventory_block: qty − đã xoá − đã bỏ chặn > 0). Phần chặn gắn mã hàng của lúc chặn. */
+async function openBlockEntryIds(entryIds: string[]): Promise<Set<string>> {
+  if (!entryIds.length) return new Set()
+  const rows = await fetchAllByIdChunks(entryIds, chunk => supabase.from('inventory_block')
+    .select('entry_id, qty, qty_written_off, qty_released').in('entry_id', chunk).order('id')) as { entry_id: string; qty: number; qty_written_off: number; qty_released: number }[]
+  return new Set(rows.filter(b => Number(b.qty) - Number(b.qty_written_off) - Number(b.qty_released) > 0).map(b => b.entry_id))
+}
+
 export async function bulkTransferMaterial(req: Request, res: Response) {
   const { ids, material_id, employee_id } = req.body as {
     ids: string[]; material_id: string; employee_id?: string
@@ -1043,6 +1051,9 @@ export async function bulkTransferMaterial(req: Request, res: Response) {
       { pallet_code: string; status: string | null; cartons_imported: number | null; cartons_remaining: number | null; cartons_reserved: number | null }[]
     const held = rows.find(r => r.status === 'LOOSE_PICKING' || Number(r.cartons_reserved ?? 0) > 0)
     if (held) return fail(res, 409, 'RESERVED', `Pallet ${held.pallet_code} đang có hàng giữ cho xuất / nhặt lẻ — xử lý xong lượt đó rồi mới đổi mã hàng`)
+    // Hàng bị chặn của Sản xuất (inventory_block) mang mã CŨ — đổi mã thì bỏ chặn trả về nhầm mã
+    const blocked = await openBlockEntryIds(ids)
+    if (blocked.size) return fail(res, 409, 'BLOCKED_STOCK', `${blocked.size} pallet đang có hàng bị chặn (Sản xuất) theo mã cũ — điều chỉnh / bỏ chặn trước khi đổi mã`)
     for (const r of rows) {
       const ie = qtyIntegerError(Number(r.cartons_remaining ?? 0), mat as MatUnits)
         ?? qtyIntegerError(Number(r.cartons_imported ?? 0), mat as MatUnits)
@@ -1694,6 +1705,8 @@ export async function uploadExcel(req: Request, res: Response) {
     const qaNames = qas.map(q => q.name).join(' / ')
     // Pallet ĐÃ CÓ đổi QA qua file cần thêm inventory.qa_update; mã/tên 'OK' coi như không giữ (= NULL)
     const canQa = hasPerm(req, 'inventory', 'qa_update')
+    // ST-26 (14/12): đổi MÃ HÀNG pallet đã có qua file = cùng việc với nút "Chuyển mã hàng" ⇒ cần quyền inventory.recode (như QA ở trên)
+    const canRecode = hasPerm(req, 'inventory', 'recode')
     const qaOkIds = new Set(qas.filter(q => String(q.code ?? q.name).trim().toLowerCase() === 'ok' || String(q.name).trim().toLowerCase() === 'ok').map(q => q.id))
 
     // NGƯỜI NHẬP (cột tùy chọn): `created_by` là FK → Employee.id, KHÔNG phải tên. File khai
@@ -1726,6 +1739,7 @@ export async function uploadExcel(req: Request, res: Response) {
       exRows.push(...await fetchAllRowsParallel(() =>
         supabase.from('InventoryEntry').select('*').in('pallet_code', chunk).in('status', ACTIVE_PALLET_STATUSES).order('id')))
     }
+    const exBlocked = await openBlockEntryIds(exRows.map(e => String(e.id)))
     const exMap = new Map(exRows.map(e =>
       [`${e.warehouse_id}|${String(e.pallet_code ?? '').trim().toLowerCase()}`, e]))
 
@@ -1857,6 +1871,15 @@ export async function uploadExcel(req: Request, res: Response) {
         // Pallet đã có (active) trong ĐÚNG kho này → CẬP NHẬT theo file (user chốt 05/07).
         // Giữ nguyên: id, pallet, kho, cartons_imported, import_date, created_at, origin, status, reserved.
         const reserved = Number(ex.cartons_reserved) || 0
+        // ST-26 (14/12, rà Gemini): loại kho của mã HIỆN TẠI trên pallet cũng phải trong phạm vi — bản cũ chỉ soi mã ghi trong file,
+        // nên tài khoản FG01 ghi được mã FG01 đè lên pallet PM01 cùng kho
+        const exCat = matCatMap.get(String(ex.material_id ?? '')) ?? ''
+        if (!categoryAllowed(req, exCat)) { errors.push(`${at} — pallet ${pallet} đang là hàng loại "${exCat}" ngoài phạm vi của bạn`); continue }
+        if (String(ex.material_id ?? '') !== matId) {
+          if (!canRecode) { errors.push(`${at} — đổi mã hàng pallet ${pallet} cần quyền "Chuyển mã hàng" (Tồn kho) — ghi đúng mã hiện tại của pallet`); continue }
+          if (reserved > 0 || ex.status === 'LOOSE_PICKING') { errors.push(`${at} — pallet ${pallet} đang có hàng giữ cho xuất / nhặt lẻ — xử lý xong lượt đó rồi mới đổi mã hàng`); continue }
+          if (exBlocked.has(String(ex.id))) { errors.push(`${at} — pallet ${pallet} đang có hàng bị chặn (Sản xuất) theo mã cũ — điều chỉnh / bỏ chặn trước khi đổi mã`); continue }
+        }
         if (qtyBase < reserved) {
           errors.push(`${at} — số mới ${qtyLabel(qtyBase, mu)} < đang giữ chỗ ${qtyLabel(reserved, mu)} (kho ${whRaw}) — xử lý đơn xuất đang mở trước`)
           continue

@@ -43,6 +43,9 @@ async function findOrCreateTmsOrder(
     .eq('date', group.date)
     .eq('warehouse_id', group.warehouse_id)
     .eq('direction', 'INBOUND')
+    // IN-11 (14/12, rà Gemini nhóm 4): bỏ lệnh ĐÃ HUỶ — bản cũ gắn dòng kế hoạch mới vào lệnh đã huỷ cùng nhóm (dòng ACTIVE trong lệnh
+    // chết, không ai đặt khung được). Khớp phạm vi chỉ mục duy nhất và cửa nạp hàng loạt (fetchGroupOrders).
+    .neq('status', 'CANCELLED')
 
   if (group.warehouse_type) q = q.eq('warehouse_type', group.warehouse_type)
   else q = q.is('warehouse_type', null)
@@ -529,10 +532,14 @@ export async function bulkCreatePlanLines(req: Request, res: Response) {
       if (error) return fail(res, error)
     }
     const emptyIds = affectedOrderIds.filter(id => !sums.has(id))
+    const cancelledIds: string[] = []
     for (let i = 0; i < emptyIds.length; i += 300) {
-      await supabase.from('TmsOrder').update({ status: 'CANCELLED', updated_at: now })
-        .in('id', emptyIds.slice(i, i + 300)).eq('status', 'PENDING')
+      const { data: cx } = await supabase.from('TmsOrder').update({ status: 'CANCELLED', updated_at: now })
+        .in('id', emptyIds.slice(i, i + 300)).eq('status', 'PENDING').select('id')
+      cancelledIds.push(...((cx ?? []) as { id: string }[]).map(o => o.id))
     }
+    // IN-11: lệnh huỷ thì NHẢ khung giờ đang giữ — cùng luật cửa sửa / xoá từng dòng (releaseSlotsOfOrders)
+    if (cancelledIds.length) await releaseSlotsOfOrders(cancelledIds, req.user?.name ?? null)
 
     return ok(res, { inserted: toInsert.length - raceUpdated, updated: toUpdate.length + raceUpdated, warnings }, 201)
   } catch (e) { return fail(res, String(e)) }

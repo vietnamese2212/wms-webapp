@@ -313,9 +313,11 @@ export async function logReturnScan(r: { return_id: string; import_order_id: str
 // GET /wms/inbound-returns/by-order/:id — đầu phiếu + dòng khai + TEM GỐC của mã (để nhận hàng lẻ) cho màn chi tiết phiếu nhập
 export async function getReturnByOrder(req: Request, res: Response) {
   try {
-    const { data: imp } = await db.from('ProductionImport').select('id, warehouse_id, material_id, return_id, source_type').eq('id', req.params.id).maybeSingle()
+    const { data: imp } = await db.from('ProductionImport').select('id, warehouse_id, material_id, return_id, source_type, material:Material!material_id(category)').eq('id', req.params.id).maybeSingle()
     if (!imp) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy phiếu nhập')
     if (!inScope(req, imp.warehouse_id)) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    // G4-01 (14/12, rà Gemini nhóm 4): loại kho của mã như cửa lập phiếu trả (createReturn) — bản cũ chỉ kiểm kho
+    if (!categoryAllowed(req, (imp.material as { category?: string | null } | null)?.category)) return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
     if (!imp.return_id) return fail(res, 404, 'NOT_RETURN', 'Phiếu nhập này không phải phiếu trả về')
     const { data: head } = await db.from('inbound_return')
       .select('id, return_code, gdo_id, group_code, ship_to_code, ship_to_name, reason, reason_code, recall_id, qa_hold, created_by_name, created_at, recall:recall_campaign!recall_id(code, name)')
@@ -409,6 +411,7 @@ export async function createReturnChild(req: Request, b: ChildIn): Promise<Child
     if (imp.status !== 'OPEN') return no(400, 'ORDER_CLOSED', 'Phiếu nhập không còn ở trạng thái mở')
     const { data: mat } = await db.from('Material').select('*').eq('id', imp.material_id ?? '').maybeSingle()
     if (!mat) return no(400, 'NO_MATERIAL', 'Phiếu nhập chưa có hàng hóa')
+    if (!categoryAllowed(req, mat.category)) return no(403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)   // G4-01: như cửa lập phiếu trả
     const invMode = (imp.warehouse as { inventory_mode?: string | null } | null)?.inventory_mode ?? null
     if (effectiveNoQr(mat.no_qr_tracking, invMode)) return no(422, 'NO_QR_MATERIAL', 'Mã không theo dõi QR — dùng "Lưu thủ công" để nhận')
     const ie = qtyIntegerError(b.qty_base, mat as MatUnits)

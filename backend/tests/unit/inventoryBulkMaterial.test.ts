@@ -50,6 +50,14 @@ describe('bulkTransferMaterial (ST-26)', () => {
     expect(res.statusCode).toBe(200)
     expect(matOf('e1')).toBe('m4')
   })
+  it('pallet có hàng bị chặn của Sản xuất (inventory_block còn mở) ⇒ 409, không đổi mã', async () => {
+    h.db = fakeDb({ Material: [M_OLD, M_FG02, M_CAR, M_KG], InventoryEntry: [ent('e1')],
+      inventory_block: [{ id: 'b1', entry_id: 'e1', qty: 5, qty_written_off: 2, qty_released: 0 }] })
+    const { req, res } = fakeReqRes({ body: { ids: ['e1'], material_id: 'm3' }, user: FG01 })
+    await bulkTransferMaterial(req, res)
+    expect(res.statusCode).toBe(409)
+    expect(matOf('e1')).toBe('m1')
+  })
   it('hợp lệ ⇒ 200 và đổi mã', async () => {
     const res = await transfer([ent('e1'), ent('e2')], 'm3')
     expect(res.statusCode).toBe(200)

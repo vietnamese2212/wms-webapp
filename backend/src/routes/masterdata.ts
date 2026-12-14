@@ -116,7 +116,8 @@ router.delete('/locations/:id',      requirePerm('locations', 'delete'), locatio
 // Manufacturer
 router.get('/manufacturers',         manufacturer.listManufacturers)
 router.post('/manufacturers',        requirePerm('materials', 'create'), manufacturer.createManufacturer)
-router.get('/manufacturers/:id',     manufacturer.getManufacturer)
+// IN-08 (14/12, rà Gemini): chi tiết nhà máy trả kèm danh sách mã hàng ⇒ cùng cổng với chi tiết mã hàng (màn hình không gọi route này)
+router.get('/manufacturers/:id',     requirePerm('materials', 'view'), manufacturer.getManufacturer)
 router.put('/manufacturers/:id',     requirePerm('materials', 'edit'),   manufacturer.updateManufacturer)
 router.delete('/manufacturers/:id',  requirePerm('materials', 'delete'), manufacturer.deleteManufacturer)
 

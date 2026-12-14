@@ -90,6 +90,27 @@ const scopeWhIds = (req: Request) => tmsScopeWhIds(req, { carrierAllWarehouses: 
 function whInScope(scope: string[], ...whs: (string | null | undefined)[]): boolean {
   return (whs.filter(Boolean) as string[]).some(w => scope.includes(w))
 }
+/** TMS-07 (14/12, rà Gemini nhóm 5): tài khoản ĐVVT (theo công ty, không theo kho) — `scopeWhIds` trả null cho họ nên các cửa chỉ cắt
+ *  theo kho để lọt. Trả id ncc của tài khoản ĐVVT, null với người theo kho / toàn quốc. */
+const carrierNccOf = (req: Request): string | null =>
+  req.user?.is_superadmin !== true && req.user?.warehouse_scope !== 'NATIONAL' && req.user?.ncc_id ? String(req.user.ncc_id) : null
+
+/** TMS-08 (14/12): NHẬN hàng chuyển kho = ghi phiếu nhập vào KHO NHẬN ⇒ người theo kho phải được giao kho nhận (hoặc kho cha của kho
+ *  phụ nhận — cùng site), ĐVVT không nhận thay kho. Bản cũ dùng guardOrderScope ("dính kho nguồn HOẶC đích") nên người chỉ thuộc kho
+ *  xuất tạo được phiếu nhập ở kho nhận. Trả false + đã gửi lỗi nếu chặn. */
+async function guardReceiverScope(req: Request, res: Response, destWhId: string | null): Promise<boolean> {
+  if (req.user?.is_superadmin === true || req.user?.warehouse_scope === 'NATIONAL') return true
+  if (req.user?.ncc_id) { fail(res, 'Nhận hàng chuyển kho do kho nhận xác nhận — tài khoản đơn vị vận chuyển không nhận thay', 403); return false }
+  const whs = req.user?.warehouse_ids ?? []
+  if (destWhId && whs.includes(destWhId)) return true
+  if (destWhId) {
+    const { data: w } = await supabase.from('Warehouse').select('parent_warehouse_id').eq('id', destWhId).maybeSingle()
+    const parent = (w as { parent_warehouse_id?: string | null } | null)?.parent_warehouse_id
+    if (parent && whs.includes(parent)) return true
+  }
+  fail(res, 'Kho nhận ngoài phạm vi được giao — chỉ người của kho nhận mới xác nhận nhận hàng', 403); return false
+}
+
 // Gác theo id: lệnh phải dính kho trong phạm vi (nguồn hoặc đích). Trả false + đã gửi lỗi nếu chặn.
 // ĐVVT: lệnh phải của CHÍNH công ty mình (utils/carrierScope — C3 lặp 20/10: bản cũ trả "toàn quyền" cho mọi tài khoản ncc_id ⇒ chức danh
 // "Điều hành ĐVVT" có tms_plan.edit sửa / xem hàng được lệnh của hãng khác).
@@ -431,9 +452,10 @@ export async function listConsolidatable(req: Request, res: Response) {
     const orderId = (req.query.order_id as string) || ''
     if (!uuidList([orderId]).length) return ok(res, [])
     const { data: cur } = await supabase.from('TmsOrder')
-      .select('id, date, ncc_id, direction, warehouse_id').eq('id', orderId).maybeSingle()
+      .select('id, date, ncc_id, direction, warehouse_id, source_type').eq('id', orderId).maybeSingle()
     if (!cur) return ok(res, [])
-    const o = cur as { id: string; date: string; ncc_id: string | null; direction: string | null; warehouse_id: string }
+    const o = cur as { id: string; date: string; ncc_id: string | null; direction: string | null; warehouse_id: string; source_type: string | null }
+    { const cNcc = carrierNccOf(req); if (cNcc && !carrierMayTouch(cNcc, o as CarrierOrderRow)) return ok(res, []) }   // TMS-07
     const scope = scopeWhIds(req)
     if (scope !== null && !scope.includes(o.warehouse_id)) return ok(res, [])
     if (!o.ncc_id) return ok(res, [])
@@ -767,8 +789,11 @@ export async function bulkUpdateOrderDate(req: Request, res: Response) {
     // Chunk ids (300/lượt) + phân trang — ids >1000 mà không chunk thì cap-1000 làm LỌT lệnh khỏi kiểm
     // scope; chunk 500 uuid vẫn cho URL ~18KB → PostgREST từ chối → 500 (verify 26/07 với 1.100 lệnh).
     const ords = await fetchAllByIdChunks(ids, chunk => supabase.from('TmsOrder')
-      .select('id, warehouse_id, destination_warehouse_id, origin, order_code').in('id', chunk).order('id'), 300) as
-      { id: string; warehouse_id: string | null; destination_warehouse_id: string | null; origin: string | null; order_code: string | null }[]
+      .select('id, warehouse_id, destination_warehouse_id, origin, order_code, ncc_id, source_type').in('id', chunk).order('id'), 300) as
+      { id: string; warehouse_id: string | null; destination_warehouse_id: string | null; origin: string | null; order_code: string | null; ncc_id: string | null; source_type: string | null }[]
+    // TMS-07: ĐVVT chỉ đổi ngày lệnh của chính công ty mình (cùng carrierMayTouch của cửa sửa từng lệnh)
+    { const cNcc = carrierNccOf(req)
+      if (cNcc && (ords ?? []).some(o => !carrierMayTouch(cNcc, o as CarrierOrderRow))) return fail(res, 'Có lệnh thuộc đơn vị vận chuyển khác — không thể đổi ngày', 403) }
 
     // Scope-write: mọi lệnh trong lô phải thuộc kho trong phạm vi (ASSIGNED). NATIONAL/ĐVVT → bỏ qua.
     const scope = scopeWhIds(req)
@@ -963,6 +988,14 @@ export async function getMaterialSummary(req: Request, res: Response) {
     // SCOPE KHO: order_ids do CLIENT truyền → phải cắt về lệnh thuộc kho được giao, không thì user kho A
     // đọc được tổng hợp KH/thực nhận của kho B (IDOR — verify 26/07). Chunk 300 (né URL dài + cap-1000).
     let validIds = rawIds
+    // TMS-07: ĐVVT chỉ đọc tổng hợp hàng của lệnh công ty mình
+    { const cNcc = carrierNccOf(req)
+      if (cNcc) {
+        const ords = await fetchAllByIdChunks(rawIds, chunk => supabase.from('TmsOrder').select('id, ncc_id, source_type').in('id', chunk).order('id'), 300) as ({ id: string } & CarrierOrderRow)[]
+        const allow = new Set(ords.filter(o => carrierMayTouch(cNcc, o)).map(o => o.id))
+        validIds = rawIds.filter(id => allow.has(id))
+        if (validIds.length === 0) return ok(res, [])
+      } }
     const msScope = scopeWhIds(req)
     if (msScope !== null) {
       const ords = await fetchAllByIdChunks(rawIds, chunk => supabase.from('TmsOrder')
@@ -1289,6 +1322,7 @@ async function transferNsxBreakdown(
 }
 
 export async function confirmTransferReceipt(req: Request, res: Response) {
+  let claimRelease: (() => PromiseLike<unknown>) | null = null
   try {
     const { id } = req.params
     const t = new Date().toISOString()
@@ -1300,6 +1334,7 @@ export async function confirmTransferReceipt(req: Request, res: Response) {
     if (!tmsOrder) return fail(res, 'Không tìm thấy lệnh chuyển kho', 404)
     if (!tmsOrder.transfer_gdo_id) return fail(res, 'Lệnh này không phải lệnh chuyển kho', 400)
     if (!tmsOrder.destination_warehouse_id) return fail(res, 'Lệnh chưa có kho nhận', 400)
+    if (!(await guardReceiverScope(req, res, tmsOrder.destination_warehouse_id as string))) return
 
     const gdoId = tmsOrder.transfer_gdo_id as string
     const nppWh = tmsOrder.warehouse as unknown as { id: string; code: string; name: string; parent_warehouse_id: string | null; inventory_mode: string | null }
@@ -1334,11 +1369,15 @@ export async function confirmTransferReceipt(req: Request, res: Response) {
       .update({ transfer_status: 'RECEIVING', updated_at: t })
       .eq('id', gdoId).eq('transfer_status', 'IN_TRANSIT').select('id')
     if (!claimed?.length) return fail(res, 'Đã có người khác bắt đầu nhận lô hàng này', 409)
+    // TMS-08 (14/12): mọi lối thoát SAU khi chiếm phải nhả về IN_TRANSIT — bản cũ trả 400 (0 DO / 0 mã) mà chuyến kẹt "Đang nhận"
+    const releaseClaim = () => supabase.from('GroupDeliveryOrder').update({ transfer_status: 'IN_TRANSIT', updated_at: new Date().toISOString() })
+      .eq('id', gdoId).eq('transfer_status', 'RECEIVING')
+    claimRelease = releaseClaim
 
     const dos = await fetchAllPaged(() => supabase.from('OutboundDelivery')
       .select('id').eq('gdo_id', gdoId).order('id'))
     const doIds: string[] = (dos ?? []).map((d: { id: string }) => d.id)
-    if (!doIds.length) return fail(res, 'GDO không có đơn giao hàng', 400)
+    if (!doIds.length) { await releaseClaim(); return fail(res, 'GDO không có đơn giao hàng', 400) }
 
     // Phiếu nhập tách từ list này — thiếu item (cap-1000) = có mã KHÔNG được tạo phiếu nhận → chunk + phân trang
     const items = await fetchAllByIdChunks(doIds, chunk => supabase.from('OutboundItem')
@@ -1352,7 +1391,7 @@ export async function confirmTransferReceipt(req: Request, res: Response) {
         matMap.set(item.material_id, { material_id: item.material_id, cartons: 0, category: item.material?.category ?? null, material_code: item.material?.material_code ?? null })
       matMap.get(item.material_id)!.cartons += item.cartons_ordered || 0
     }
-    if (!matMap.size) return fail(res, 'GDO không có mặt hàng hợp lệ', 400)
+    if (!matMap.size) { await releaseClaim(); return fail(res, 'GDO không có mặt hàng hợp lệ', 400) }
 
     // Kho nhận QTY_DATE: tách phiếu theo (mã × NSX) kế thừa từ tem quét xuất — Σ thùng theo THỰC QUÉT
     // từng NSX; mã không có tem quét (GDO cũ) → giữ 1 phiếu theo KH, NSX gõ tay lúc nhận.
@@ -1411,9 +1450,10 @@ export async function confirmTransferReceipt(req: Request, res: Response) {
         .eq('id', gdoId).eq('transfer_status', 'RECEIVING')
       return fail(res, `Lỗi tạo phiếu nhập: ${lastErr}`, 500)
     }
+    claimRelease = null   // đã có phiếu — lỗi sau đây không được trả chuyến về Đang giao
 
     return ok(res, { created })
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { if (claimRelease) await claimRelease(); return fail(res, String(e)) }
 }
 
 // POST /api/tms/orders/:id/create-one-inbound — tạo phiếu nhập cho 1 mã hàng bị thiếu
@@ -1434,6 +1474,7 @@ export async function createOneInbound(req: Request, res: Response) {
     if (!tmsOrder) return fail(res, 'Không tìm thấy lệnh chuyển kho', 404)
     if (!tmsOrder.transfer_gdo_id) return fail(res, 'Lệnh không phải chuyển kho', 400)
     if (!tmsOrder.destination_warehouse_id) return fail(res, 'Lệnh chưa có kho nhận', 400)
+    if (!(await guardReceiverScope(req, res, tmsOrder.destination_warehouse_id as string))) return
 
     const { data: gdo } = await supabase.from('GroupDeliveryOrder')
       .select('id, transfer_status').eq('id', tmsOrder.transfer_gdo_id).single()
@@ -1442,7 +1483,7 @@ export async function createOneInbound(req: Request, res: Response) {
 
     // Kiểm tra trùng: thêm dòng NSX cụ thể → chặn theo (mã × NSX); tạo lại phiếu mã thiếu → chặn theo mã
     let dupQ = supabase.from('ProductionImport')
-      .select('id').eq('tms_order_id', id).eq('material_id', material_id)
+      .select('id').eq('tms_order_id', id).eq('material_id', material_id).neq('status', 'CANCELLED')   // TMS-08: phiếu đã huỷ không tính trùng
     if (manualNsx) dupQ = dupQ.eq('transfer_production_date', manualNsx)
     const { data: existing } = await dupQ
     if ((existing ?? []).length > 0)
@@ -1518,9 +1559,10 @@ export async function cancelTransferReceipt(req: Request, res: Response) {
     if (!(await guardOrderScope(req, res, id))) return
 
     const { data: tmsOrder } = await supabase.from('TmsOrder')
-      .select('id, transfer_gdo_id').eq('id', id).single()
+      .select('id, transfer_gdo_id, destination_warehouse_id').eq('id', id).single()
     if (!tmsOrder) return fail(res, 'Không tìm thấy lệnh chuyển kho', 404)
     if (!tmsOrder.transfer_gdo_id) return fail(res, 'Lệnh này không phải lệnh chuyển kho', 400)
+    if (!(await guardReceiverScope(req, res, (tmsOrder as { destination_warehouse_id?: string | null }).destination_warehouse_id ?? null))) return
 
     const gdoId = tmsOrder.transfer_gdo_id as string
 

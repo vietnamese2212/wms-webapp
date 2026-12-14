@@ -46,6 +46,8 @@ export interface FreightDetail {
   vehicles?: { id: string; sap_code: string; name: string; pallets: number | null; tons: number | null; freight: number | null }[]
   transport_company_id: string | null
   reason: string | null          // vì sao không có cước
+  /** Phường điểm giao CHƯA có cước cho ĐVVT × dòng xe — cước đang tính theo phường còn lại (TMS-06, cùng `missing_wards` của điều vận) */
+  missing_wards?: string[]
 }
 
 type GdoRow = { id: string; group_code: string; warehouse_id: string | null; dvvt: string | null; vehicle_model_id: string | null; delivery_date: string | null; status: string; shipto_party: string | null }
@@ -179,9 +181,12 @@ export async function estimateFreightForGdos(gdoIds: string[], opts: { basis?: F
   const pres: Pre[] = gdos.map(g => {
     const basis: 'PLAN' | 'ACTUAL' = opts.basis === 'ACTUAL' || (opts.basis !== 'PLAN' && g.status === 'COMPLETED') ? 'ACTUAL' : 'PLAN'
     const gDos = dosByGdo.get(g.id) ?? []
+    // TMS-06 (14/12, rà Gemini nhóm 5): cước THỰC XUẤT tính theo số đã quét của TỪNG dòng, kể cả 0 — bản cũ rơi về số kế hoạch khi một
+    // dòng quét 0 ⇒ tính tiền hàng không đi. Chỉ khi CẢ chuyến không có số quét nào (chuyến cũ / kho không ghi số) mới dùng kế hoạch.
+    const tripScanned = gDos.some(d => (itemsByDo.get(d.id) ?? []).some(i => num(i.cartons_scanned) > 0))
+    const useActual = basis === 'ACTUAL' && tripScanned
     const loads = gDos.flatMap(d => (itemsByDo.get(d.id) ?? []).map(i => {
-      const scanned = num(i.cartons_scanned)
-      const qty = basis === 'ACTUAL' && scanned > 0 ? scanned : num(i.cartons_ordered)
+      const qty = useActual ? num(i.cartons_scanned) : num(i.cartons_ordered)
       // master thiếu quy cách → rơi về số SAP của đúng (OD, mã) — kèm nguồn 'SAP' trong loadOf
       return loadOfWithSap(qty, i.material, g.warehouse_id, refs.get(sapRefKey(d.delivery_code, i.material_code_raw)))
     }))
@@ -219,7 +224,7 @@ export async function estimateFreightForGdos(gdoIds: string[], opts: { basis?: F
 
   const computedAt = new Date().toISOString()
   const updates: { id: string; freight_estimated: number | null; freight_tariff_id: string | null; freight_detail: FreightDetail }[] = []
-  type Priced = { total: number | null; base: number | null; billed_pallets: number | null; tariff_id: string | null; surcharges: FreightDetail['surcharges']; ward: string | null; reason: string | null }
+  type Priced = { total: number | null; base: number | null; billed_pallets: number | null; tariff_id: string | null; surcharges: FreightDetail['surcharges']; ward: string | null; reason: string | null; missing?: string[] }
   /** Cước MỘT xe (một dòng xe con) cho phần tải `pallets`/`tons` của chuyến. */
   const priceOne = (p: Pre, vm: VmRow, pallets: number | null, tons: number | null, day: string): Priced => {
     const unit: TariffUnit = vm.tariff_unit === 'PER_TRIP' ? 'PER_TRIP' : 'PER_PALLET'
@@ -227,14 +232,14 @@ export async function estimateFreightForGdos(gdoIds: string[], opts: { basis?: F
     const mine = tariffs.filter(t => t.from_warehouse_id === p.g.warehouse_id && t.transport_company_id === p.coId && t.vehicle_model_id === vm.id && p.wards.includes(t.ward_code))
       .map(t => ({ ...t, price: Number(t.price), distance_km: t.distance_km == null ? null : Number(t.distance_km) }))
     // 08/10: cùng luật với máy ghép — phường GIÁ CAO NHẤT của xe (`routeTariff`)
-    const { tariff } = routeTariff(mine, p.wards, day)
+    const { tariff, missing } = routeTariff(mine, p.wards, day)
     const ward = tariff?.ward_code ?? null
     const sur = effectiveAt(surcharges.filter(s => s.from_warehouse_id === p.g.warehouse_id && s.transport_company_id === p.coId && (s.vehicle_model_id == null || s.vehicle_model_id === vm.id)), day)
       .map(s => ({ ...s, amount: Number(s.amount), min_stops: Number(s.min_stops ?? 2) }))
     if (!tariff) return { ...none, reason: `Chưa có bảng cước cho (${vm.name} · phường ${p.wards.join(', ')}) của ĐVVT này tại kho xuất` }
     if (unit === 'PER_PALLET' && pallets == null) return { ...none, reason: `Không đo được số pallet của chuyến (${p.incomplete} dòng hàng thiếu quy cách thùng/pallet trong master)` }
     const r = computeFreight({ unit, tariff, surcharges: sur, pallets: pallets ?? 0, tons: tons ?? 0, stops: p.stops })
-    return { total: r.total, base: r.base, billed_pallets: r.billed_pallets, tariff_id: r.tariff_id, surcharges: r.surcharges, ward, reason: r.reason }
+    return { total: r.total, base: r.base, billed_pallets: r.billed_pallets, tariff_id: r.tariff_id, surcharges: r.surcharges, ward, reason: r.reason, missing }
   }
   for (const p of pres) {
     const day = String(p.g.delivery_date ?? '').slice(0, 10) || computedAt.slice(0, 10)
@@ -253,8 +258,9 @@ export async function estimateFreightForGdos(gdoIds: string[], opts: { basis?: F
 
     let result: Omit<Priced, 'reason'> = { total: null, base: null, billed_pallets: null, tariff_id: null, surcharges: [], ward: null }
     let vehicles: FreightDetail['vehicles']
+    let missingWards: string[] = []
     if (!reason && p.vm && p.coId && p.g.warehouse_id && unit) {
-      if (!multi) { const r = priceOne(p, p.vm, p.pallets, p.tons, day); reason = r.reason; result = r }
+      if (!multi) { const r = priceOne(p, p.vm, p.pallets, p.tons, day); reason = r.reason; result = r; missingWards = r.missing ?? [] }
       else {
         // chia tải xe lớn đầy trước — CÙNG `splitLoad` + cách rơi về chia theo sức chứa của `priceCombo` (điều vận), để số trên
         // chuyến Xuất kho khớp số điều vận đã so khi chọn tổ hợp
@@ -264,6 +270,7 @@ export async function estimateFreightForGdos(gdoIds: string[], opts: { basis?: F
         })
         const fs = ems.map((m, i) => priceOne(p, vmAt(p.g.warehouse_id, m.id)!, share[i].pallets, share[i].tons, day))
         vehicles = ems.map((m, i) => ({ id: m.id, sap_code: m.sap_code, name: m.name, pallets: share[i].pallets, tons: share[i].tons, freight: fs[i].total }))
+        missingWards = [...new Set(fs.flatMap(f => f.missing ?? []))]
         const miss = fs.find(f => f.total == null)
         if (miss) reason = miss.reason
         else result = {
@@ -277,6 +284,7 @@ export async function estimateFreightForGdos(gdoIds: string[], opts: { basis?: F
       computed_at: computedAt, basis: p.basis, unit, total: result.total, base: result.base, billed_pallets: result.billed_pallets, surcharges: result.surcharges,
       ward: result.ward, wards: p.wards, stops: p.stops, pallets: p.pallets, tons: p.tons, incomplete: p.incomplete, load,
       vehicle_model: p.vm ? { id: p.vm.id, sap_code: p.vm.sap_code, name: p.vm.name } : null, ...(vehicles ? { vehicles } : {}), transport_company_id: p.coId, reason,
+      ...(result.total != null && missingWards.length ? { missing_wards: missingWards } : {}),
     }
     out.details[p.g.id] = detail
     if (result.total != null) out.priced++; else out.unpriced++

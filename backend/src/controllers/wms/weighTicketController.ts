@@ -354,6 +354,13 @@ export async function matchWeighTicket(req: Request, res: Response) {
     const tkRow = tk as { gdo_id: string | null; warehouse_id: string | null }
     if (scopeIds && tkRow.warehouse_id && !scopeIds.includes(tkRow.warehouse_id))
       return fail(res, 'Phiếu cân không thuộc kho trong phạm vi của bạn', 403, 'FORBIDDEN')
+    // G5-01 (14/12, rà Gemini nhóm 5): GỠ phiếu đang gắn chuyến = sửa chuyến đó ⇒ kho của chuyến đang gắn phải trong phạm vi
+    // (phiếu không mang kho thì bản cũ cho người kho A gỡ phiếu khỏi chuyến kho B)
+    if (scopeIds && tkRow.gdo_id && tkRow.gdo_id !== gdo_id) {
+      const { data: cur } = await supabase.from('GroupDeliveryOrder').select('warehouse_id').eq('id', tkRow.gdo_id).maybeSingle()
+      const cWh = (cur as { warehouse_id?: string | null } | null)?.warehouse_id
+      if (cWh && !scopeIds.includes(cWh)) return fail(res, 'Phiếu cân đang gắn chuyến của kho ngoài phạm vi — không gỡ được', 403, 'FORBIDDEN')
+    }
     if (gdo_id && tkRow.gdo_id && tkRow.gdo_id !== gdo_id)
       return fail(res, 'Phiếu cân đang gắn chuyến khác — gỡ khỏi chuyến đó trước rồi mới gắn lại', 409, 'CONFLICT')
     if (gdo_id) {
@@ -363,6 +370,9 @@ export async function matchWeighTicket(req: Request, res: Response) {
       const gWh = (g as { warehouse_id?: string | null }).warehouse_id
       if (scopeIds && gWh && !scopeIds.includes(gWh))
         return fail(res, 'Chuyến xe không thuộc kho trong phạm vi của bạn', 403, 'FORBIDDEN')
+      // G5-01: phiếu cân của trạm kho A không gắn vào chuyến kho B (xe cân ở đâu thì xuất ở đó)
+      if (tkRow.warehouse_id && gWh && tkRow.warehouse_id !== gWh)
+        return fail(res, 'Phiếu cân thuộc kho khác kho của chuyến xe — không gắn được', 422, 'CROSS_WAREHOUSE')
     }
     const { data, error } = await supabase.from('WeighTicket')
       .update({
@@ -371,9 +381,12 @@ export async function matchWeighTicket(req: Request, res: Response) {
         matched_by: gdo_id ? (req.user?.name ?? null) : null,
         updated_at: t,
       })
-      .eq('id', req.params.id).select('id').maybeSingle()
+      .eq('id', req.params.id)
+      // G5-01 (C8): ghi có điều kiện "phiếu vẫn gắn như lúc đọc" — hai chuyến cùng gắn một phiếu thì lượt sau 409, không cả hai cùng 200
+      .filter('gdo_id', tkRow.gdo_id == null ? 'is' : 'eq', tkRow.gdo_id ?? null)
+      .select('id').maybeSingle()
     if (error) return fail(res, error.message, 500, 'DB_ERROR')
-    if (!data) return fail(res, 'Không tìm thấy phiếu cân', 404, 'NOT_FOUND')
+    if (!data) return fail(res, 'Phiếu cân vừa được gắn / gỡ ở lượt khác — tải lại rồi thao tác lại', 409, 'CONFLICT')
     return ok(res, { id: req.params.id, gdo_id: gdo_id ?? null })
   } catch (e) { return fail(res, String(e)) }
 }

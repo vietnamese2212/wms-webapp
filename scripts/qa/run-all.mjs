@@ -133,6 +133,7 @@ const FULL = [
   qa('66-trip-manual-doors.mjs'),    // Cửa ghi tay trên chuyến (rà Gemini nhóm 2, 14/12): số đo KG không làm tròn · mức %Date + QA giữ ở Lưu thủ công / Ghi nhặt lẻ · Áp SAP so số đã quét hiện tại, chặn chuyến xong · Việc cần làm cắt loại kho
   qa('67-plan-source-doors.mjs'),    // Cửa nguồn Kế hoạch xuất (rà Gemini nhóm 3, 14/12): đọc KHVC / DO SAP / sổ SO / phiên bản DO cắt theo kho · thêm dòng chặn kho khác (chữ thường, cột Kho) · sửa dòng qua chốt Thêm / Xoá · lập kế hoạch / lấy đơn song song
   qa('68-inbound-side-doors.mjs'),   // Cửa phụ Nhập kho (rà Gemini nhóm 4, 14/12): kế hoạch nhập không gắn lệnh đã huỷ · chi tiết nhà máy cần quyền Mã hàng · phiếu trả về cắt loại kho
+  qa('69-tms-side-doors.mjs'),       // Cửa phụ TMS / cân / cước (rà Gemini nhóm 5, 14/12): gắn phiếu cân cùng kho + một chuyến · ĐVVT chỉ lệnh hãng mình · nhận chuyển kho do kho nhận · cước thực xuất theo số quét
   qa('08-perm-coverage.mjs'),       // FE⇄BE config khớp + action không ai được cấp (WARN; --strict mới FAIL)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),

@@ -352,6 +352,22 @@ let PLAN = null
   PLAN = r.j?.data?.id
   check('[14] Tạo kế hoạch sắp xếp 2 dòng chuyển', r.s === 200 && !!PLAN && num(r.j?.data?.n_lines) === 2, `s=${r.s} n_lines=${r.j?.data?.n_lines}`)
 
+  // [14b] ST-14 (14/12): kế hoạch kho A trỏ ô đích của KHO KHÁC ⇒ 422 CROSS_WAREHOUSE, không tạo gì.
+  {
+    const [locOther] = await restAll('Location', `select=id,location_code&warehouse_id=not.is.null&warehouse_id=neq.${FIX.WH_QR.id}&limit=1`)
+    const eX = await mkEntry(`${T}_SLOT_X`, LOC_A.id)
+    const rx = locOther ? await api('/wms/slotting/plans', 'POST', {
+      warehouse_id: FIX.WH_QR.id, name: `${T} ke hoach kho khac`, level: 'NORMAL', principle: 'FEFO',
+      lines: [{ material_id: MAT.id, material_code: MAT.material_code, entry_ids: [eX.id],
+        from_location_id: LOC_A.id, from_location_code: LOC_A.location_code,
+        to_location_id: locOther.id, to_location_code: locOther.location_code }],
+    }) : { s: 0 }
+    if (rx.j?.data?.id) await api(`/wms/slotting/plans/${rx.j.data.id}`, 'DELETE')
+    await restWrite('InventoryEntry', 'DELETE', `id=eq.${eX.id}`).catch(() => {})
+    check('[14b] Kế hoạch trỏ ô đích của KHO KHÁC → 422 CROSS_WAREHOUSE, không tạo kế hoạch',
+      !!locOther && rx.s === 422 && rx.j?.error?.code === 'CROSS_WAREHOUSE' && !rx.j?.data?.id, `s=${rx.s} ${err(rx)}`)
+  }
+
   r = await api(`/wms/slotting/plans?warehouse_id=${FIX.WH_QR.id}`, 'GET')
   const p = (r.j?.data ?? []).find(x => x.id === PLAN)
   check('[15] Kế hoạch hiện trong danh sách với tiến độ 0/3 pallet',

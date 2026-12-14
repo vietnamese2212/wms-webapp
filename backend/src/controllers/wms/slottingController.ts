@@ -10,6 +10,8 @@ import { safeFilterValue } from '../../utils/search'
 import { zoneAccepts, zonesOverlap, eligibleRankedZones, bandOfIndex, type Band } from '../../utils/slottingBands'
 import { invalidatePutawayZones } from '../../services/putawayContext'
 import { logPalletMoves } from '../../services/palletMoveLog'
+import { movePalletsChecked } from '../../services/palletMove'
+import { fetchAllByIdChunks } from '../../utils/pagination'
 import { getMonitorCacheSeconds } from '../../utils/settings'
 
 // ─── Slotting v2 (Tối ưu vị trí) — user chỉnh rule 17/07 ────────────────────
@@ -744,6 +746,21 @@ export async function createPlan(req: Request, res: Response) {
       return fail(res, 400, 'INVALID_INPUT', 'Dòng chuyển thiếu mã hàng / vị trí đích / danh sách pallet')
     if (!guardWarehouse(req, res, warehouse_id)) return
 
+    // ST-14 (14/12): ô đích và pallet của mọi dòng phải thuộc ĐÚNG kho của kế hoạch. Trước đây thân request đặt gì
+    // cũng nhận ⇒ kế hoạch kho A trỏ ô của kho B (người chỉ được giao kho A cũng lập được), quét thực hiện là pallet
+    // nằm kệ kho B mà sổ vẫn ghi kho A.
+    const toIds = [...new Set(lines.map(l => l.to_location_id))]
+    const entryIds = [...new Set(lines.flatMap(l => l.entry_ids))]
+    const [locs, ents] = await Promise.all([
+      fetchAllByIdChunks(toIds, c => supabase.from('Location').select('id, warehouse_id').in('id', c)),
+      fetchAllByIdChunks(entryIds, c => supabase.from('InventoryEntry').select('id, warehouse_id').in('id', c)),
+    ])
+    const badLoc = toIds.filter(id => (locs as { id: string; warehouse_id: string | null }[]).find(l => l.id === id)?.warehouse_id !== warehouse_id)
+    const badEnt = entryIds.filter(id => (ents as { id: string; warehouse_id: string | null }[]).find(e => e.id === id)?.warehouse_id !== warehouse_id)
+    if (badLoc.length || badEnt.length)
+      return fail(res, 422, 'CROSS_WAREHOUSE',
+        `Kế hoạch có ${badLoc.length} vị trí đích và ${badEnt.length} pallet không thuộc kho của kế hoạch (hoặc không tồn tại) — lập lại kế hoạch từ màn Tối ưu vị trí.`)
+
     const now = new Date().toISOString()
     const planId = randomUUID()
     const actor = req.user?.name ?? null
@@ -1042,21 +1059,15 @@ export async function scanMovePlanPallet(req: Request, res: Response) {
     const vnDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
     const updatedBy = (req.user?.sub && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.user.sub))
       ? req.user.sub : null
-    // Nguyên tử như bulkTransferLocation: RPC khóa dòng Location → đếm sức chứa dưới lock → move
-    const { data: result, error: rpcErr } = await supabase.rpc('move_pallets_to_location', {
-      p_ids: [candidate.id], p_location_id: line.to_location_id,
-      p_updated_by: updatedBy, p_update_date: vnDate, p_now: now,
-    })
-    if (rpcErr) {
-      if (rpcErr.code === 'PGRST202' || /Could not find the function|does not exist/i.test(rpcErr.message ?? ''))
-        return fail(res, 503, 'NOT_READY', 'Chưa apply RPC move_pallets_to_location')
-      return fail(res, rpcErr)
+    // ST-14 (14/12): CÙNG đường với Chuyển vị trí (`services/palletMove`) — chặn khác kho, quy tắc cất hàng, RPC khoá
+    // sức chứa. Trước đây gọi thẳng RPC: bỏ qua luật cất hàng bắt buộc và không chặn ô của kho khác.
+    const mv = await movePalletsChecked(req, [candidate.id], line.to_location_id, updatedBy, now, vnDate)
+    if (!mv.ok) {
+      if (mv.pgError) return fail(res, mv.pgError)
+      if (mv.code === 'LOCATION_FULL')
+        return fail(res, 400, 'LOCATION_FULL', `Đích ${line.to_location_code ?? ''} đã đầy — bỏ qua, quét pallet khác`)
+      return fail(res, mv.status, mv.code, mv.message)
     }
-    const parts = String(result ?? '').split('|')
-    if (parts[0] === 'NOT_FOUND') return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy vị trí đích')
-    if (parts[0] === 'INACTIVE')  return fail(res, 400, 'LOCATION_INACTIVE', 'Vị trí đích không hoạt động')
-    if (parts[0] === 'FULL')      return fail(res, 400, 'LOCATION_FULL',
-      `Đích ${parts[2] ?? line.to_location_code ?? ''} đã đầy — bỏ qua, quét pallet khác`)
 
     // Vết vào SỔ CHUYỂN VỊ TRÍ dùng chung (17/09) — trước đó cửa này đổi ô pallet mà tab Lịch sử
     // của màn Chuyển vị trí không có dòng nào: người tra "pallet này ai chuyển, từ đâu" chỉ thấy

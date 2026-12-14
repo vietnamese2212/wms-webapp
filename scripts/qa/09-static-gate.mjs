@@ -227,12 +227,13 @@ function countSettingsAreaInterleaved(sampleOut) {
 // có gọi RPC không" — bắt cả hai hình dạng.
 function countMoveWithoutLedger(sampleOut) {
   let n = 0
-  const MOVE_RPC = /rpc\(\s*['"](move_pallets_to_location|fill_scan_apply)['"]/
+  // `movePalletsChecked(` (services/palletMove, 14/12) cũng là một lần đổi ô: helper chỉ KIỂM + CHUYỂN, sổ do cửa gọi ghi.
+  const MOVE_RPC = /rpc\(\s*['"](move_pallets_to_location|fill_scan_apply)['"]|\bmovePalletsChecked\s*\(/
   // ghi thẳng cột: `.update({ … location_id: … })` trên InventoryEntry
   const RAW_WRITE = /\.update\(\s*\{[^}]*\blocation_id\s*:/
   for (const f of filesOf('backend/src', ['.ts'])) {
     const rel = f.slice(ROOT.length + 1).replace(/\\/g, '/')
-    if (rel === 'backend/src/services/palletMoveLog.ts') continue
+    if (rel === 'backend/src/services/palletMoveLog.ts' || rel === 'backend/src/services/palletMove.ts') continue
     const src = readFileSync(f, 'utf8')
     const lines = src.split(/\r?\n/)
     const hit = lines.findIndex(l => !/^\s*(\/\/|\*|\/\*)/.test(l) && (MOVE_RPC.test(l) || RAW_WRITE.test(l)))
@@ -1087,7 +1088,9 @@ const RULES = [
     //   • outboundController   — chỗ đặt phần dư khi quét xuất: CÓ gác từ 18/08 (guardPutaway).
     //     Mang phần dư sang ô KHÁC là một lần cất hàng thật. Ngõ cụt tránh bằng cách khác: "Giữ
     //     chỗ cũ" KHÔNG bị chấm, nên người quét luôn còn một lối lưu được lượt quét.
-    //   • slottingController   — quét thực hiện kế hoạch: đích do engine chọn, đã loại slot_no_in
+    //   • services/palletMove  — (14/12, ST-01 / ST-14) hàm KIỂM + CHUYỂN dùng chung: chặn khác kho + guardPutawayBatch +
+    //     RPC khoá sức chứa. Chuyển vị trí hàng loạt · đổi ô khi kiểm kê · quét kế hoạch Tối ưu vị trí đều đi qua đây.
+    //   • slottingController   — (trước 14/12 gọi thẳng RPC, bỏ qua luật cất hàng; nay đi services/palletMove)
     //   • fillController       — đích BẮT BUỘC là vị trí nhặt lẻ ⇒ luật block_pick_face mà áp vào
     //     đây thì tự chặn chính mình; Fill có validate riêng
     // Thêm cửa mới = phải trả lời câu hỏi đó rồi mới thêm file vào danh sách. Baseline 0.
@@ -1098,7 +1101,7 @@ const RULES = [
     //     lẻ do CHÍNH bộ sinh việc chọn (đã lọc theo Loại kho phục vụ + còn sức chứa), y hệt Fill ⇒
     //     áp `block_pick_face` vào đây là tự chặn chính mình. Sức chứa vẫn được gác: RPC trả FULL thì
     //     việc VẪN TREO và người bấm được báo đổi chỗ — không có ngõ cụt.
-        && !/(inventoryController|outboundController|slottingController|fillController|directedTasks)\.ts$/.test(file), s),
+        && !/(inventoryController|outboundController|slottingController|fillController|directedTasks|palletMove)\.ts$/.test(file), s),
   },
   // Overlay quét KEEP-MOUNTED (ẩn bằng CSS `${open ? '' : 'hidden'}`) mà <QRScanner> không truyền
   // `active={open}` = camera CHẠY NGẦM sau khi user đóng (đèn camera sáng, tốn pin, lo ngại riêng

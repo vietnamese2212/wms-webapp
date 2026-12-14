@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Tách pallet trừ gốc dưới khoá dòng (`20261214g_inventory_take_free.sql`)
+- Hàm mới `inventory_take_free(p_entry_id, p_qty, p_now)`: khoá dòng, chỉ lấy khi trạng thái còn lấy được (IN_STOCK / PARTIAL / LOOSE_PICKING / QUARANTINE) và tồn − đang giữ ≥ số lấy; trừ tồn, status qua `inventory_entry_status`. Tách pallet gọi hàm này TRƯỚC khi chèn pallet con (chèn hỏng thì cộng trả qua `outbound_adjust_entry`). Lý do: rà Gemini ST-05 — CAS tự viết đè LOOSE_PICKING, để gốc tách hết thành PARTIAL, và chèn con trước khi trừ gốc sinh tồn ma.
+- **Production:** áp TRƯỚC bản code (thiếu hàm thì nút Tách trả 503). Không đổi dữ liệu.
+
 ## 14/12/2026 — Tầng + cờ Kệ của ô tự suy từ mã ở mọi cửa ghi (`20261214f_location_derive_level.sql`)
 - Trigger mới `trg_location_derive_level` (BEFORE INSERT / UPDATE OF shelf trên "Location", hàm `location_derive_level`): ô STORAGE mới hoặc đổi Tầng được tính `level_no` + `is_rack` theo đúng luật backfill 08/09 (T3 / 3 / T03 → tầng 3, kệ; trống → tầng 1, sàn; chữ khác → NULL). INSERT có `level_no` khai sẵn thì giữ; `is_rack` lúc INSERT = khai sẵn HOẶC suy ra. Lý do: rà Gemini ST-17 — ô tạo qua form / Excel sau 08/09 mang level NULL, kệ false ⇒ Việc cần làm không bật "cần xe nâng hạ".
 - **Đổi dữ liệu:** backfill các ô STORAGE đang `level_no` NULL mà mã suy được (staging: 6 ô, gồm 4 ô sàn CBBV → tầng 1). Production: đếm trước `select count(*) from "Location" where kind='STORAGE' and level_no is null`.

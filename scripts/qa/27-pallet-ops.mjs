@@ -235,6 +235,30 @@ try {
       `http=${r.s} ncc=${child?.ncc_id === ncc?.id ? 'giữ' : child?.ncc_id ?? 'MẤT'} nmsx=${child?.nmsx ?? 'MẤT'} hsd=${child?.shelf_life_days ?? 'MẤT'}`)
   }
 
+  // ── [4d] ST-05 (14/12): trạng thái sau khi tách đi MỘT luật (inventory_entry_status) ─────────────
+  //  · gốc CÁCH LY → con cũng cách ly (trước: con cứng IN_STOCK = "rửa" hàng cách ly thành hàng xuất được)
+  //  · gốc đang NHẶT LẺ (có giữ chỗ) → gốc vẫn LOOSE_PICKING (trước: đè thành PARTIAL)
+  //  · tách HẾT gốc → gốc EXPORTED (trước: PARTIAL với tồn 0)
+  {
+    const SQ = v1('921'); await mkPallet(SQ, 40, WHQ, locA, { status: 'QUARANTINE' })
+    const rq = await api('/wms/pallet-ops/split', 'POST', { source_pallet_code: SQ, children: [{ qty: 10 }], warehouse_id: WHQ })
+    const kq = rq.j?.data?.children?.[0]
+    for (const c of rq.j?.data?.children ?? []) allCodes.push(c.pallet_code)
+    const SL = v1('922'); await mkPallet(SL, 100, WHQ, locA, { status: 'LOOSE_PICKING', cartons_reserved: 20 })
+    const rl = await api('/wms/pallet-ops/split', 'POST', { source_pallet_code: SL, children: [{ qty: 30 }], warehouse_id: WHQ })
+    for (const c of rl.j?.data?.children ?? []) allCodes.push(c.pallet_code)
+    const SA = v1('923'); await mkPallet(SA, 25, WHQ, locA)
+    const ra = await api('/wms/pallet-ops/split', 'POST', { source_pallet_code: SA, children: [{ qty: 25 }], warehouse_id: WHQ })
+    for (const c of ra.j?.data?.children ?? []) allCodes.push(c.pallet_code)
+    const [gq, gl, ga] = [await entryOf(SQ), await entryOf(SL), await entryOf(SA)]
+    const kqRow = kq ? (await restAll('InventoryEntry', `select=status&id=eq.${kq.id}`))[0] : null
+    check('[4d] Tách giữ đúng trạng thái: con của hàng cách ly vẫn cách ly · gốc đang nhặt lẻ giữ LOOSE_PICKING · tách hết gốc → EXPORTED',
+      rq.s === 200 && kqRow?.status === 'QUARANTINE' && Number(gq?.cartons_remaining) === 30
+        && rl.s === 200 && gl?.status === 'LOOSE_PICKING' && Number(gl?.cartons_remaining) === 70
+        && ra.s === 200 && ga?.status === 'EXPORTED' && Number(ga?.cartons_remaining) === 0,
+      `cách ly: http=${rq.s} con=${kqRow?.status} gốc còn ${gq?.cartons_remaining} · nhặt lẻ: http=${rl.s} gốc=${gl?.status} còn ${gl?.cartons_remaining} · tách hết: http=${ra.s} gốc=${ga?.status} còn ${ga?.cartons_remaining}`)
+  }
+
   // ── [5] Thiếu qty_semantics → 409 APP_OUTDATED (chặn bundle cũ) ────────────
   {
     // api() tự gắn qty_semantics — gọi fetch trần qua api() với body mảng? Không: gửi cờ SAI giá trị

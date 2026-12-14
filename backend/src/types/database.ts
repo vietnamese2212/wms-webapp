@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-14T00:14:08.800Z · 136 bảng/view · 319 hàm · 0 enum
+// Sinh lúc 2026-12-14T05:21:37.425Z · 136 bảng/view · 320 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7927,6 +7927,10 @@ export type Database = {
       }
       inventory_summary_page: {
         Args: { p_ids: unknown | null; p_status: string | null; p_wh_ids: unknown | null; p_location_ids: unknown | null; p_material_ids: unknown | null; p_categories: unknown | null; p_qa_ids: unknown | null; p_search: string | null; p_search_mat_ids: unknown | null; p_search_loc_ids: unknown | null; p_manufacturer: string | null; p_cycles: unknown | null; p_machines: unknown | null; p_nmsx: unknown | null; p_ncc_ids: unknown | null; p_import_from: string | null; p_import_to: string | null; p_offset: number | null; p_limit: number | null }
+        Returns: Json
+      }
+      inventory_take_free: {
+        Args: { p_entry_id: string | null; p_qty: number | null; p_now: string | null }
         Returns: Json
       }
       jobtitle_set_department: {

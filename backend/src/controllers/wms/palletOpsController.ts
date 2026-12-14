@@ -14,6 +14,7 @@ import { safeFilterValue } from '../../utils/search'
 import { logPalletMoves } from '../../services/palletMoveLog'
 import { actorUuid } from '../../utils/actor'
 import { movePalletsChecked } from '../../services/palletMove'
+import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 
 function ok(res: Response, data: unknown) { return res.json({ success: true, data }) }
 function fail(res: Response, message: string, status = 400) {
@@ -208,7 +209,7 @@ export async function splitPallet(req: Request, res: Response) {
 
     // Scope theo KHO qua location (cột warehouse_id thường NULL ở pallet nhập SX)
     const { data: sRows, error: sErr } = await supabase.from('InventoryEntry')
-      .select(`id, pallet_code, location_id, material_id, manufacturer_id, nmsx, cycle, machine_code, pallet_sequence_no, qa_status_id, stack_layer, cartons_imported, cartons_remaining, cartons_reserved, production_date, batch, expiry_date, import_date, ncc_id, shelf_life_days, material:Material!material_id(base_unit, entry_unit, units_per_carton), ${WH_SELECT}`)
+      .select(`id, pallet_code, status, location_id, material_id, manufacturer_id, nmsx, cycle, machine_code, pallet_sequence_no, qa_status_id, stack_layer, cartons_imported, cartons_remaining, cartons_reserved, production_date, batch, expiry_date, import_date, ncc_id, shelf_life_days, material:Material!material_id(base_unit, entry_unit, units_per_carton), ${WH_SELECT}`)
       .eq('pallet_code', src).in('status', ACTIVE)
     if (sErr) return fail(res, sErr.message, 500)
     const sMatch = (sRows ?? []).filter((r: any) => matchWh(r, warehouse_id))
@@ -300,7 +301,9 @@ export async function splitPallet(req: Request, res: Response) {
         import_order_id: null,          // ⚠️ tách KHÔNG thuộc phiếu nhập → báo cáo nhập không bị thổi phồng
         origin: 'SPLIT',
         parent_pallet_code: null,
-        status: 'IN_STOCK',
+        // Con kế thừa trạng thái giữ của gốc (QUARANTINE…) — trước 14/12 cứng 'IN_STOCK' nên tách là cách
+        // "rửa" hàng cách ly thành hàng xuất được (ST-05). MỘT luật: inventoryEntryStatus (= SQL).
+        status: inventoryEntryStatus((source as { status?: string | null }).status ?? null, qty, qty, 0),
         created_by: req.user?.sub ?? null,
         updated_by: req.user?.sub ?? null,
         // `import_date` = NGÀY HÀNG THỰC TẾ VÀO KHO (user chốt 09/09/2026), KHÔNG phải ngày thao tác.
@@ -315,6 +318,27 @@ export async function splitPallet(req: Request, res: Response) {
       }
     })
 
+    // TRỪ GỐC TRƯỚC, CHÈN CON SAU (ST-05, 14/12). Bản cũ chèn con trước rồi CAS gốc ⇒ giữa hai bước (hoặc
+    // hàm chết giữa chừng) tồn bị thổi phồng bằng hàng ma; CAS tự tính status đè LOOSE_PICKING và để gốc
+    // tách hết thành PARTIAL. Nay: RPC inventory_take_free khoá dòng gốc, kiểm còn trống DƯỚI khoá, status qua
+    // inventory_entry_status. Chèn con thất bại ⇒ cộng trả qua outbound_adjust_entry (cùng khoá dòng).
+    const { data: take, error: takeErr } = await supabase.rpc('inventory_take_free', {
+      p_entry_id: source.id, p_qty: totalSplit, p_now: now,
+    })
+    if (takeErr) {
+      if (/inventory_take_free/.test(takeErr.message ?? '') && /function|schema cache/i.test(takeErr.message ?? ''))
+        return failCode(res, 503, 'NOT_READY', 'Hệ thống chưa cập nhật xong — thử lại sau ít phút')
+      return fail(res, takeErr.message, 500)
+    }
+    const t = (take ?? {}) as { ok?: boolean; remaining?: number; short?: boolean; available?: number; blocked?: string; missing?: boolean }
+    if (!t.ok) return fail(res, t.short
+      ? `Pallet gốc "${src}" vừa bị tách / giữ bớt — chỉ còn ${qtyLabel(Number(t.available ?? 0), (source as any).material as MatUnits)} khả dụng, thử lại`
+      : `Pallet gốc "${src}" đã đổi trạng thái (xuất / đóng) — tải lại rồi thử`, 409)
+    const newRemaining = Number(t.remaining ?? 0)
+    const refund = async () => {
+      await supabase.rpc('outbound_adjust_entry', { p_entry_id: source.id, p_delta_remaining: totalSplit, p_delta_reserved: 0, p_now: new Date().toISOString() })
+    }
+
     // ĐUA ĐẶT TÊN: 2 người tách cùng pallet đồng thời cùng tính ra ".N" → người sau dính unique
     // uq_inventory_active_wh_pallet (23505). Không phải lỗi hệ thống: tính lại maxN + jitter rồi
     // thử lại; hết lượt → 409 sạch (trước 19/08 trả 500 thô — gói QA 27 [8] gác).
@@ -324,36 +348,10 @@ export async function splitPallet(req: Request, res: Response) {
       rows = buildRows(await scanMaxN())
       const { data: ins, error: cErr } = await supabase.from('InventoryEntry').insert(rows).select('*')
       if (!cErr) { created = ins ?? []; break }
-      if ((cErr as { code?: string }).code !== '23505') return fail(res, cErr.message, 500)
+      if ((cErr as { code?: string }).code !== '23505') { await refund(); return fail(res, cErr.message, 500) }
       await new Promise(r => setTimeout(r, 30 + Math.floor(Math.random() * (100 + nameTry * 80))))
     }
-    if (!created) return fail(res, `Pallet gốc "${src}" đang bận (nhiều người cùng tách) — thử lại`, 409)
-
-    // Trừ tồn pallet gốc NGUYÊN TỬ (optimistic-CAS + jitter, GIỮ NGUYÊN cartons_imported để báo cáo nhập bất biến):
-    // chống 2 lượt tách cùng pallet đồng thời over-split (cả 2 trừ từ cùng số đọc cũ). Đọc lại mỗi lần;
-    // nếu khả dụng đã < totalSplit (người khác vừa tách) hoặc CAS trượt → ROLLBACK pallet con đã tạo.
-    let newRemaining = remaining - totalSplit
-    let okDec = false, decErr: 'BUSY' | 'INSUFFICIENT' = 'BUSY'
-    for (let attempt = 0; attempt < 15; attempt++) {
-      const { data: cur } = await supabase.from('InventoryEntry')
-        .select('cartons_remaining, cartons_reserved, cartons_imported').eq('id', source.id).maybeSingle()
-      if (!cur) { decErr = 'BUSY'; break }
-      const curRem = Number(cur.cartons_remaining ?? 0), curRes = Number(cur.cartons_reserved ?? 0)
-      if (curRem - curRes < totalSplit) { decErr = 'INSUFFICIENT'; break }
-      newRemaining = curRem - totalSplit
-      const st = newRemaining < Number(cur.cartons_imported ?? 0) ? 'PARTIAL' : undefined
-      const { data: applied } = await supabase.from('InventoryEntry')
-        .update({ cartons_remaining: newRemaining, ...(st ? { status: st } : {}), update_date: vnDate(), updated_at: now })
-        .eq('id', source.id).eq('cartons_remaining', curRem).eq('cartons_reserved', curRes).select('id')
-      if (applied?.length) { okDec = true; break }
-      await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
-    }
-    if (!okDec) {
-      await supabase.from('InventoryEntry').delete().in('id', rows.map(r => r.id))
-      return fail(res, decErr === 'INSUFFICIENT'
-        ? `Pallet gốc "${src}" vừa bị tách bớt — không đủ ${qtyLabel(totalSplit, (source as any).material as MatUnits)} khả dụng, thử lại`
-        : `Pallet gốc "${src}" đang bận (nhiều người thao tác) — thử lại`, 409)
-    }
+    if (!created) { await refund(); return fail(res, `Pallet gốc "${src}" đang bận (nhiều người cùng tách) — thử lại`, 409) }
 
     const childCodes = rows.map(r => r.pallet_code)
     await logOp(req, 'SPLIT', [src], childCodes, { children: rows.map(r => ({ code: r.pallet_code, qty: r.cartons_remaining })), source_remaining: newRemaining }, ENTRY_WH(source as unknown as Parameters<typeof ENTRY_WH>[0]))

@@ -1,4 +1,5 @@
 import { Request, Response } from 'express'
+import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { randomUUID } from 'crypto'
 import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
@@ -464,7 +465,7 @@ export async function getLocationContents(req: Request, res: Response) {
     const ents = await fetchAllRowsParallel(() => supabase.from('InventoryEntry')
       .select('material_id, pallet_code, status, cartons_remaining, production_date, expiry_date')
       .eq('location_id', id).eq('stack_layer', 1)
-      .in('status', ['IN_STOCK', 'PARTIAL', 'QUARANTINE'])
+      .in('status', IN_SLOT_STATUSES)   // pallet đang nhặt lẻ cũng đang nằm ở ô (ST-03)
       .gt('cartons_remaining', 0).order('material_id')) as unknown as Ent[]
 
     const live = ents.filter(e => e.status !== 'QUARANTINE')

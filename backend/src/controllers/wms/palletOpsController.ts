@@ -1,4 +1,5 @@
 import { Request, Response } from 'express'
+import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { maskServerMessage } from '../../utils/response'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
@@ -250,7 +251,7 @@ export async function splitPallet(req: Request, res: Response) {
       if (cap > 0) {
         const { count } = await supabase.from('InventoryEntry')
           .select('id', { count: 'exact', head: true })
-          .eq('location_id', location_id).gt('cartons_remaining', 0)
+          .eq('location_id', location_id).in('status', IN_SLOT_STATUSES).eq('stack_layer', 1).gt('cartons_remaining', 0)   // một luật chiếm ô (ST-03)
         if ((count ?? 0) + items.length > cap)
           return failCode(res, 400, 'LOCATION_FULL',
             `Vị trí ${dest.location_code} không đủ chỗ (đang ${count ?? 0}/${cap} pallet, cần thêm ${items.length})`)

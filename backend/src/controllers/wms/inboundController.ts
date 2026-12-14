@@ -1,4 +1,5 @@
 import { Request, Response } from 'express'
+import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
@@ -267,7 +268,7 @@ async function attachCount(raw: unknown): Promise<Record<string, unknown>> {
       .eq('import_order_id', order.id as string),
     locationId
       ? supabase.from('InventoryEntry').select('*', { count: 'exact', head: true })
-          .eq('location_id', locationId).eq('stack_layer', 1).in('status', ['IN_STOCK', 'PARTIAL']).gt('cartons_remaining', 0)
+          .eq('location_id', locationId).in('status', IN_SLOT_STATUSES).eq('stack_layer', 1).gt('cartons_remaining', 0)   // một luật chiếm ô (ST-03)
       : Promise.resolve({ count: 0 } as { count: number | null }),
     isTransfer && fromGdoId && order.planned_cartons == null
       ? computeGdoTotalCartons(fromGdoId, order.material_id as string | null)
@@ -1857,7 +1858,7 @@ export async function checkScanQR(req: Request, res: Response) {
       // Loại tồn=0 (bản ghi snapshot upload — pallet không còn trên sàn, đếm vào là báo đầy oan)
       const { count: usedSlots } = await supabase
         .from('InventoryEntry').select('*', { count: 'exact', head: true })
-        .eq('location_id', location_id).eq('stack_layer', 1).in('status', ['IN_STOCK', 'PARTIAL', 'QUARANTINE']).gt('cartons_remaining', 0)
+        .eq('location_id', location_id).in('status', IN_SLOT_STATUSES).eq('stack_layer', 1).gt('cartons_remaining', 0)   // một luật chiếm ô (ST-03)
       if ((usedSlots ?? 0) >= location.max_pallets) {
         return fail(res, 422, 'LOCATION_FULL',
           `Vị trí ${location.location_code} đã đầy (${usedSlots}/${location.max_pallets} pallet). Chọn tầng chồng hoặc vị trí khác.`)

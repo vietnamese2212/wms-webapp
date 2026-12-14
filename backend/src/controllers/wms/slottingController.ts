@@ -1,4 +1,5 @@
 import { Request, Response } from 'express'
+import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { fail } from '../../utils/response'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
@@ -917,7 +918,7 @@ export async function getPlan(req: Request, res: Response) {
     for (const ids of chunk(locIds, 300)) {
       const rows = await fetchAllRowsParallel(() => supabase.from('InventoryEntry')
         .select('id, location_id').in('location_id', ids)
-        .in('status', ['IN_STOCK', 'PARTIAL', 'QUARANTINE']).gt('cartons_remaining', 0).order('id'))
+        .in('status', IN_SLOT_STATUSES).eq('stack_layer', 1).gt('cartons_remaining', 0).order('id'))   // một luật chiếm ô (ST-03)
       for (const r of rows as { location_id: string | null }[])
         if (r.location_id) occ.set(r.location_id, (occ.get(r.location_id) ?? 0) + 1)
     }

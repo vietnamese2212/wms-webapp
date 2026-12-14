@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Một luật "pallet chiếm ô" (`20261214j_slot_occupancy_one_rule.sql`)
+- Hàm mới `inventory_in_slot(status, remaining, stack_layer)` (IMMUTABLE): còn hàng + tầng 1 + trạng thái IN_STOCK / PARTIAL / QUARANTINE / LOOSE_PICKING. Viết lại (chữ ký giữ nguyên) `move_pallets_to_location`, `scan_insert_pallet`, `putaway_slot_facts`, `locations_summary`, `slotting_stats` để gọi hàm này cho phần đếm ô và đếm mã trong ô. Hằng TS cùng luật: `backend/src/utils/slotOccupancy.ts` (test `slotOccupancy.test.ts` so với SQL). Lý do: rà Gemini ST-03 — 4 định nghĩa khác nhau; ô sức chứa 1 có pallet đang nhặt lẻ vẫn nhận thêm (đo trên DB tại máy: ô chứa 2/1).
+- **Đổi hành vi:** chuyển vị trí không còn đếm pallet chồng tầng 2 trở lên vào sức chứa (giống quét nhập); pallet đang nhặt lẻ / cách ly được đếm ở mọi cửa. Staging 14/12: 0 ô vượt sức chứa theo luật mới.
+- **Production:** áp TRƯỚC hoặc cùng bản code (code chỉ đổi bộ lọc đọc). Đếm trước: số ô vượt sức chứa theo luật mới (câu SQL trong mục này). Không đổi dữ liệu.
+
 ## 14/12/2026 — Tồn gộp: sổ quét theo từng dòng tồn, hoàn trả đúng dòng đã trừ (`20261214i_outbound_pool_apply_ledger.sql`)
 - Viết lại `outbound_pool_apply` (chữ ký, kết quả giữ nguyên): sổ quét (`OutboundScanEntry`) một dòng cho mỗi (mặt hàng × dòng tồn đã trừ); hoàn trả ngược theo sổ (dòng ghi sau trả trước) về đúng dòng tồn, dòng sổ về 0 thì xoá; sổ cũ một dòng tổng vẫn trả về dòng nó trỏ, phần không truy được rơi về luật cũ. Lý do: rà Gemini OUT-05 — trừ qua 2 dòng rồi hoàn thì dòng NSX cũ hụt, dòng sau thừa vượt số nhập (đo trên DB tại máy: C 0 / D 10 thay vì 5 / 5).
 - **Production:** áp bất cứ lúc nào (code không đổi). Dữ liệu cũ không chuyển đổi: các mặt hàng đang dở giữ một dòng sổ tổng, hoàn trả theo dòng đó như trước.

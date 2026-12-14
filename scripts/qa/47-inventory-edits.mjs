@@ -132,6 +132,17 @@ const entryOf = async c => (await restAll('InventoryEntry',
   const dem = (await restAll('InventoryEntry', `select=id&location_id=eq.${LFULL.id}&cartons_remaining=gt.0`)).length
   check('[6] Ô sức chứa 1 → nhận 1, chặn pallet thứ 2, ô không quá tải', r.s >= 400 && dem === 1,
     `s=${r.s} ${r.j?.error?.code ?? ''} · ô chứa ${dem}/1`)
+
+  // [6b] ST-03 (14/12): pallet ĐANG NHẶT LẺ vẫn nằm trên kệ ⇒ chiếm ô. Bản cũ chuyển vị trí chỉ đếm
+  // IN_STOCK / PARTIAL / QUARANTINE nên ô sức chứa 1 đang có pallet nhặt lẻ vẫn nhận thêm pallet.
+  const LPF1 = await mkLoc('A4', FIX.WH_QR.id, 1)
+  const pLoose = await mkPallet(LPF1.id, { status: 'LOOSE_PICKING', cartons_reserved: 1 })
+  const pMove = await entryOf(await mkPallet(L1.id))
+  r = await api('/wms/inventory/bulk-location', 'PATCH', { ids: [pMove.id], location_id: LPF1.id })
+  const demL = (await restAll('InventoryEntry', `select=id&location_id=eq.${LPF1.id}&cartons_remaining=gt.0`)).length
+  check('[6b] Ô sức chứa 1 có pallet ĐANG NHẶT LẺ → chuyển thêm bị chặn (LOCATION_FULL), ô vẫn 1 pallet',
+    r.s >= 400 && demL === 1, `s=${r.s} ${r.j?.error?.code ?? ''} · ô chứa ${demL}/1 · nhặt lẻ=${pLoose}`)
+  await restWrite('InventoryEntry', 'PATCH', `pallet_code=eq.${encodeURIComponent(pLoose)}`, { status: 'IN_STOCK', cartons_reserved: 0, updated_at: now() })
 }
 
 // ═══ 4. ĐỔI NCC + HẠN DÙNG RIÊNG CỦA LÔ ═════════════════════════════════════

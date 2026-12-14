@@ -124,8 +124,8 @@ export async function guardGdoScope(req: Request, res: Response, gdoId: string):
 // Phạm vi của MỘT chuyến đã đọc sẵn: kho + loại kho (giao ≥ 1 loại là thấy; chuyến chưa gán loại cho qua) — cùng luật guardGdoScope.
 // OUT-06 (14/12): 11 cửa đọc chuyến rồi chỉ kiểm kho ⇒ tài khoản được giao kho mà KHÔNG được giao loại kho vẫn quét / ghi số /
 // xem tồn trên chuyến loại đó. Trả câu lỗi hoặc null.
-type GdoScopeRow = { warehouse_id?: string | null; warehouse_type?: string | null }
-function gdoScopeError(req: Request, g: GdoScopeRow | null | undefined): string | null {
+export type GdoScopeRow = { warehouse_id?: string | null; warehouse_type?: string | null }
+export function gdoScopeError(req: Request, g: GdoScopeRow | null | undefined): string | null {
   if (!inScope(req, g?.warehouse_id)) return 'Chuyến xe không thuộc kho trong phạm vi của bạn'
   if (!categoryAllowed(req, g?.warehouse_type)) return CATEGORY_FORBIDDEN_MSG
   return null
@@ -1998,12 +1998,12 @@ export async function quickExportGDO(req: Request, res: Response) {
         // là MẤT tồn âm thầm: đã trừ mà không có vết để hoàn)
         const r = await applyPoolAtomic({
           itemId: row.id, materialCode: row.material_code_raw, warehouseId: warehouse_id,
-          mode: whMode, newQty: ctn, itemStatus: 'COMPLETED',
+          mode: whMode, newQty: ctn, itemStatus: 'COMPLETED', dateItem: row as DateRuleGateItem,
         })
         if (r.outcome !== 'OK') {
           failed.push({
             material_code: row.material_code_raw,
-            message: r.outcome === 'INSUFFICIENT' ? `còn ${qtyLabel(r.available ?? 0, matMap.get(row.material_code_raw))}` : 'tồn đang bận (nhiều người thao tác)',
+            message: r.outcome === 'INSUFFICIENT' ? `còn ${qtyLabel(r.available ?? 0, matMap.get(row.material_code_raw))}${belowRuleNote(r)}` : 'tồn đang bận (nhiều người thao tác)',
           })
           continue
         }
@@ -2137,9 +2137,9 @@ export async function quickExportExistingGDO(req: Request, res: Response) {
         // nguồn hoàn đôi, bug #6 10/08).
         const r = await applyPoolAtomic({
           itemId: item.id, materialCode: matCode!, warehouseId: gdo.warehouse_id as string,
-          mode: whMode, newQty: ctn, itemStatus: 'COMPLETED', claimOnlyPending: true,
+          mode: whMode, newQty: ctn, itemStatus: 'COMPLETED', claimOnlyPending: true, dateItem: item as DateRuleGateItem,
         })
-        if (r.outcome === 'INSUFFICIENT') { failed.push({ material_code: matCode!, message: `còn ${qtyLabel(r.available ?? 0, item.material ?? null)}` }); continue }
+        if (r.outcome === 'INSUFFICIENT') { failed.push({ material_code: matCode!, message: `còn ${qtyLabel(r.available ?? 0, item.material ?? null)}${belowRuleNote(r)}` }); continue }
         if (r.outcome === 'CLAIM_LOST' || r.outcome === 'NOT_FOUND') continue   // thua đua — request kia đã xử, không đụng tồn
         successCount++
       } else {
@@ -7243,7 +7243,7 @@ export async function manualLooseItem(req: Request, res: Response) {
 
     const [{ data: gdo }, { data: item }] = await Promise.all([
       supabase.from('GroupDeliveryOrder').select(`status, warehouse_id, warehouse_type, ${INERT_COLS}, warehouse:Warehouse(inventory_mode, work_mode)`).eq('id', gdoId).single(),
-      itemOfGdo(itemId, gdoId, 'id, do_id, material_id, material_code_raw, cartons_ordered, cartons_scanned, loose_picking, date_rule, date_required, material:Material!material_id(material_code, no_qr_tracking, base_unit, entry_unit, units_per_carton)'),
+      itemOfGdo(itemId, gdoId, 'id, do_id, material_id, material_code_raw, cartons_ordered, cartons_scanned, loose_picking, date_rule, date_required, material:Material!material_id(material_code, no_qr_tracking, base_unit, entry_unit, units_per_carton, shelf_life_days, supplier_shelf_life_overrides)'),
     ])
     { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
     if (gdo?.status === 'PAUSED') return fail(res, 'Chuyến xe đang tạm dừng — không thể cập nhật', 400)
@@ -7289,19 +7289,34 @@ export async function manualLooseItem(req: Request, res: Response) {
     // ed92e2a — maybeSingle gặp 2 dòng trả error → 404 "chưa có tồn" OAN dù tồn dư; POSM
     // mode ALL 24/08 đi qua đây hằng ngày). Bản ghi soạn cũ giữ ĐÚNG dòng đã reserve;
     // bản ghi mới chọn dòng khả dụng cao nhất.
-    const { data: invRows } = await supabase.from('InventoryEntry')
-      .select('id, cartons_remaining, cartons_imported, cartons_reserved')
-      .eq('pallet_code', matCode).eq('warehouse_id', gdo.warehouse_id)
-      .gt('cartons_remaining', -1).limit(50)
-    type PoolRow = { id: string; cartons_remaining: number | null; cartons_imported: number | null; cartons_reserved: number | null }
+    const [{ data: invRows }, qaHold] = await Promise.all([
+      supabase.from('InventoryEntry').select(POOL_COLS)
+        .eq('pallet_code', matCode).eq('warehouse_id', gdo.warehouse_id)
+        .gt('cartons_remaining', -1).limit(50),
+      qaHoldIds(),
+    ])
     const pool = ((invRows ?? []) as PoolRow[])
     const availOf = (r: PoolRow) => Number(r.cartons_remaining ?? r.cartons_imported ?? 0) - Number(r.cartons_reserved ?? 0)
+    // OUT-10 (14/12, rà Gemini): dòng MỚI chỉ chọn trong dòng lấy được — cùng luật cửa tồn gộp (isPoolPickable: trạng thái + QA giữ) và
+    // mức date của dòng đơn. Bản cũ chọn dòng nhiều tồn nhất bất kể QA ⇒ dòng QA giữ 50 thắng dòng sạch 20, giữ chỗ báo "QA giữ" oan;
+    // và không xét date ⇒ đơn chốt ≥ 80 % giữ được hàng còn 10 %.
+    const gate = dateGateOf(item as DateRuleGateItem)
+    const shelf = (item.material ?? null) as MaterialShelfInfo | null
+    const pickable = pool.filter(r => isPoolPickable(r, qaHold) && (!gate || poolRowMeetsDate(r, shelf, gate)))
     const existingEntryId = (looseEntries ?? []).find((e: any) => !e.loose_confirmed && e.pallet_code === matCode)?.inventory_entry_id as string | undefined
-    const invEntry = (existingEntryId ? pool.find(r => r.id === existingEntryId) : null)
-      ?? pool.sort((a, b) => availOf(b) - availOf(a))[0]
-    if (!invEntry) return fail(res, `Mã "${matCode}" chưa có tồn trong kho — kiểm tra phiếu nhập`, 404)
+    // Bản ghi soạn cũ giữ ĐÚNG dòng đã giữ chỗ (để sửa giảm / hoàn); ghi THÊM vào dòng cũ thì dòng đó cũng phải còn lấy được
+    const existingRow = existingEntryId ? pool.find(r => r.id === existingEntryId) : undefined
+    if (existingRow && Number(cartons) > oldQty && !pickable.some(r => r.id === existingRow.id))
+      return fail(res, 422, 'DATE_RULE_REQUIRED', `Dòng tồn đang soạn của mã "${matCode}" không còn lấy được (QA giữ hoặc dưới mức date của dòng này) — hạ số về 0 rồi soạn lại`)
+    const invEntry = existingRow ?? [...pickable].sort((a, b) => availOf(b) - availOf(a))[0]
+    if (!invEntry) {
+      if (gate && pool.some(r => isPoolPickable(r, qaHold)))
+        return fail(res, 422, 'DATE_RULE_REQUIRED', `Mã "${matCode}" không còn dòng tồn đạt mức date của dòng này (${describeDateRule(gate)}) — đổi mức ở Quy định date nếu muốn xuất hàng này`)
+      return fail(res, `Mã "${matCode}" chưa có tồn trong kho — kiểm tra phiếu nhập`, 404)
+    }
 
-    let newQty = Math.min(Math.round(Number(cartons)), looseCap)
+    // OUT-07: KHÔNG làm tròn — mã đo (KG / L) nhặt 2,6 là 2,6 (mã có thùng đã bị qtyIntegerError chặn số lẻ ở trên)
+    let newQty = Math.min(Number(cartons), looseCap)
     // Cap theo tồn khả dụng (remaining - reserved) + phần đang giữ của chính bản ghi này (oldQty)
     const availForThis = Number(invEntry.cartons_remaining ?? invEntry.cartons_imported ?? 0) - Number(invEntry.cartons_reserved ?? 0) + oldQty
     if (newQty > availForThis) newQty = Math.max(0, availForThis)
@@ -7629,7 +7644,11 @@ export async function getManualItemStock(req: Request, res: Response) {
 // gộp đa-dòng cùng pallet_code (dòng EXPORTED nhập lại). claimOnlyPending=true thay cú
 // CAS-claim + hoàn-bù của "Xuất luôn" (thua đua = CLAIM_LOST, KHÔNG đụng tồn).
 type PoolApplyOutcome = { outcome: 'OK' | 'INSUFFICIENT' | 'CLAIM_LOST' | 'NOT_FOUND' | 'ROTATION'; inv_entry_id?: string | null; available?: number
-  rotation?: { principle: RotationPrinciple; chosen_date: string | null; best_date: string | null } }
+  rotation?: { principle: RotationPrinciple; chosen_date: string | null; best_date: string | null }
+  /** số dòng tồn bị loại vì dưới mức date của dòng đơn (chỉ khi INSUFFICIENT) */
+  below_rule?: number }
+/** Phần đuôi câu "không đủ tồn" khi có dòng tồn bị loại vì mức date — người đọc biết vì sao tồn có mà không lấy được */
+const belowRuleNote = (r: PoolApplyOutcome): string => r.below_rule ? ` (đã loại ${r.below_rule} dòng tồn dưới mức date của dòng này)` : ''
 
 // ── CỬA TỒN GỘP (Lưu thủ công · Xuất luôn · thêm vào chuyến) — 25/11 rà soát MES, user chốt: theo đúng luật của cửa cấp NVL / cửa quét:
 //   • "lấy được" = trạng thái trong PICKABLE_STATUSES + KHÔNG bị QA giữ + khả dụng = còn − giữ cho nhặt lẻ (isPickEligible / availableOf);
@@ -7637,6 +7656,18 @@ type PoolApplyOutcome = { outcome: 'OK' | 'INSUFFICIENT' | 'CLAIM_LOST' | 'NOT_F
 //   • kho BẮT BUỘC mà người chọn NSX không phải NSX phải lấy trước ⇒ chặn (không bắt buộc ⇒ cho qua, như cửa quét).
 // Trước đây RPC cộng SUM(remaining) mọi dòng ⇒ lấy cả hàng QA giữ + phần đang giữ cho nhặt lẻ (xuất lố không ai biết).
 type PoolRow = RotationEntry & { id: string; status: string | null; production_date?: string | null }
+/** OUT-10 (14/12, rà Gemini nhóm 2): dòng tồn GỘP đạt mức date của dòng đơn? Đo bằng CHÍNH luật của cửa quét (palletMeetsDateRule).
+ *  Khác cửa quét ở MỘT chỗ: dòng không mang ngày nào (kho không theo dõi NSX cho tồn gộp) thì không đo được và KHÔNG chặn — pallet có tem
+ *  luôn có NSX, còn tồn gộp kho QTY có thể không; chặn ở đây là khoá chết mọi lượt xuất tay của dòng có quy định date. */
+function poolRowMeetsDate(r: PoolRow, shelf: MaterialShelfInfo | null, rule: DateRule): boolean {
+  if (!r.production_date && !(r as { expiry_date?: string | null }).expiry_date) return true
+  return palletMeetsDateRule(r as DateRulePallet, shelf, rule)
+}
+/** Mức date mà cửa TRỪ tồn phải chốt cho dòng đơn — null = dòng không đòi mốc (FEFO / không khai). */
+function dateGateOf(item: DateRuleGateItem | null | undefined): DateRule | null {
+  const rule = item ? dateRuleOf(item) : null
+  return rule && rule.kind !== 'FEFO' ? rule : null
+}
 const POOL_COLS = 'id, pallet_code, status, qa_status_id, cartons_remaining, cartons_imported, cartons_reserved, production_date, import_date, expiry_date, ncc_id, shelf_life_days'
 const isPoolPickable = (r: PoolRow, qaHold: ReadonlySet<string>) =>
   (PICKABLE_STATUSES as readonly string[]).includes(String(r.status)) && isPickEligible(r, qaHold)
@@ -7663,7 +7694,7 @@ async function poolAvailable(warehouseId: string, codes: string[]): Promise<Map<
   return out
 }
 /** Thứ tự lấy theo luân chuyển + kiểm NSX chọn tay (kho bắt buộc) — một mã */
-async function poolPickOrder(warehouseId: string, materialCode: string, chosenDate: string | null) {
+async function poolPickOrder(warehouseId: string, materialCode: string, chosenDate: string | null, dateItem?: DateRuleGateItem | null) {
   const [{ data: rows, error }, { data: mat, error: mErr }, qaHold, rot] = await Promise.all([
     supabase.from('InventoryEntry').select(POOL_COLS).eq('warehouse_id', warehouseId).eq('pallet_code', materialCode).order('id').limit(1000),
     supabase.from('Material').select('category, shelf_life_days, supplier_shelf_life_overrides').eq('material_code', materialCode).limit(1).maybeSingle(),
@@ -7673,7 +7704,10 @@ async function poolPickOrder(warehouseId: string, materialCode: string, chosenDa
   if (mErr) throw mErr
   const cfg = rot.of(warehouseId, (mat as { category?: string | null } | null)?.category ?? null)
   const shelf = (mat ?? null) as MaterialShelfInfo | null
-  const keyed = ((rows ?? []) as PoolRow[]).filter(r => isPoolPickable(r, qaHold))
+  const eligible = ((rows ?? []) as PoolRow[]).filter(r => isPoolPickable(r, qaHold))
+  const gate = dateGateOf(dateItem)
+  const pickable = gate ? eligible.filter(r => poolRowMeetsDate(r, shelf, gate)) : eligible
+  const keyed = pickable
     .map(r => ({ r, k: rotationSortKey(r, shelf, cfg.principle) }))
     .sort((a, b) => (a.k ?? Infinity) - (b.k ?? Infinity) || String(a.r.production_date ?? '').localeCompare(String(b.r.production_date ?? '')) || a.r.id.localeCompare(b.r.id))
   let violation: PoolApplyOutcome['rotation'] | null = null
@@ -7682,24 +7716,28 @@ async function poolPickOrder(warehouseId: string, materialCode: string, chosenDa
     if (chosen && isRotationViolation(chosen.k, keyed[0].k))
       violation = { principle: cfg.principle, chosen_date: chosenDate, best_date: String(keyed[0].r.production_date ?? '').slice(0, 10) || null }
   }
-  return { order: keyed.map(x => x.r.id), violation }
+  // allow: có mức date ⇒ RPC CHỈ được trừ các dòng đạt (p_allow_ids); p_order_ids chỉ sắp thứ tự
+  return { order: keyed.map(x => x.r.id), violation, allow: gate ? keyed.map(x => x.r.id) : null, belowRule: eligible.length - pickable.length }
 }
 async function applyPoolAtomic(args: {
   itemId: string; materialCode: string; warehouseId: string; mode?: string | null
   newQty: number; itemStatus: string; chosenDate?: string | null; claimOnlyPending?: boolean
   /** kiểm NSX chọn tay theo luân chuyển (chỉ khi GHI THÊM — sửa giảm / hoàn luôn cho) */
   enforceRotation?: boolean
+  /** dòng đơn (date_rule / date_required) — có mức thì chỉ trừ dòng tồn đạt mức; chiều hoàn không bị ảnh hưởng */
+  dateItem?: DateRuleGateItem | null
 }): Promise<PoolApplyOutcome> {
-  const pick = await poolPickOrder(args.warehouseId, args.materialCode, args.enforceRotation ? (args.chosenDate ?? null) : null)
+  const pick = await poolPickOrder(args.warehouseId, args.materialCode, args.enforceRotation ? (args.chosenDate ?? null) : null, args.dateItem)
   if (pick.violation) return { outcome: 'ROTATION', rotation: pick.violation }
   const { data, error } = await supabase.rpc('outbound_pool_apply', {
     p_item_id: args.itemId, p_material_code: args.materialCode, p_warehouse_id: args.warehouseId,
     p_mode: args.mode ?? null, p_new_qty: args.newQty, p_item_status: args.itemStatus,
     p_chosen_date: args.chosenDate ?? null, p_claim_only_pending: args.claimOnlyPending ?? false,
-    p_touch_pool: true, p_order_ids: pick.order,
+    p_touch_pool: true, p_order_ids: pick.order, p_allow_ids: pick.allow,
   })
   if (error) throw new Error(error.message)
-  return (data ?? { outcome: 'NOT_FOUND' }) as PoolApplyOutcome
+  const out = (data ?? { outcome: 'NOT_FOUND' }) as PoolApplyOutcome
+  return out.outcome === 'INSUFFICIENT' && pick.belowRule > 0 ? { ...out, below_rule: pick.belowRule } : out
 }
 
 export async function manualCompleteItem(req: Request, res: Response) {
@@ -7747,7 +7785,8 @@ export async function manualCompleteItem(req: Request, res: Response) {
       const ie = qtyIntegerError(Number(cartons), (item.material ?? null) as MatUnitsQ | null)
       if (ie) return fail(res, ie, 422)
     }
-    const ctn = (cartons != null && Number(cartons) >= 0) ? Math.round(Number(cartons)) : Number(item.cartons_ordered)
+    // OUT-07 (14/12, rà Gemini): KHÔNG làm tròn — mã đo (KG / L) xuất 12,5 là 12,5; mã có thùng đã bị qtyIntegerError chặn số lẻ ở trên.
+    const ctn = (cartons != null && Number(cartons) >= 0) ? Number(cartons) : Number(item.cartons_ordered)
 
     if (ctn > Number(item.cartons_ordered)) {
       return fail(res, 400, 'EXCEEDS_PLAN', `Số lượng (${qtyLabel(ctn, (item.material ?? null) as MatUnitsQ)}) vượt kế hoạch (${qtyLabel(Number(item.cartons_ordered), (item.material ?? null) as MatUnitsQ)})`)
@@ -7785,6 +7824,7 @@ export async function manualCompleteItem(req: Request, res: Response) {
       const r = await applyPoolAtomic({
         itemId, materialCode: specialMatCode, warehouseId: gdo.warehouse_id as string,
         mode: mcPool.poolMode, newQty: ctn, itemStatus: newItemStatus, chosenDate, enforceRotation: mcAdding,
+        dateItem: item as DateRuleGateItem,
       })
       if (r.outcome === 'ROTATION' && r.rotation) {
         const rt = r.rotation
@@ -7794,7 +7834,7 @@ export async function manualCompleteItem(req: Request, res: Response) {
         const mu = (item.material ?? null) as MatUnitsQ | null
         const oldCartons = Number(item.cartons_scanned) || 0
         return fail(res, 400, 'INSUFFICIENT_STOCK',
-          `Không đủ tồn kho${chosenDate ? ` NSX ${chosenDate}` : ''} — còn ${qtyLabel(r.available ?? 0, mu)}${oldCartons > 0 ? `, cần thêm ${qtyLabel(ctn - oldCartons, mu)}` : ''}`)
+          `Không đủ tồn kho${chosenDate ? ` NSX ${chosenDate}` : ''} — còn ${qtyLabel(r.available ?? 0, mu)}${oldCartons > 0 ? `, cần thêm ${qtyLabel(ctn - oldCartons, mu)}` : ''}${belowRuleNote(r)}`)
       }
       if (r.outcome === 'NOT_FOUND') return fail(res, 'Không tìm thấy mặt hàng', 404)
     } else {

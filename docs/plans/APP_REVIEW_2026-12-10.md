@@ -56,16 +56,16 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | Xuất kho | OUT-04 | Nghiêm trọng | `unstartGDO` và các cửa ghi tay không chặn chuyến `COMPLETED`/`CANCELLED` và cho gỡ bắt đầu chuyến đã trừ tồn pool | ✅ Đã sửa (d0e910d4) |
 | Xuất kho | OUT-05 | Nghiêm trọng | `outbound_pool_apply` hỏng sổ tồn & lịch sử khi trừ qua nhiều dòng tồn hoặc hoàn trả | ✅ Đã sửa (sổ quét theo từng dòng tồn, hoàn ngược theo sổ — migration 20261214i, gói 64 [4], C8) |
 | Xuất kho | OUT-06 | Nghiêm trọng | Lọt phạm vi kho và ngành hàng (IDOR) trên 21 endpoint xuất kho & đối soát | ✅ Đã sửa hết: hàng chờ "Cần xử lý" + 2 cửa đọc (C3, gói 41, migration 20261214b); 11 cửa chuyến + bàn Soạn hàng + hỏi / chốt %Date hàng loạt kiểm thêm loại kho qua gdoScopeError (gói 41 [OUT-06]) |
-| Xuất kho | OUT-07 | Cao | Đơn vị đo thập phân (`KG`, `L`) bị làm tròn, cắt lẻ hoặc nhân 10× ở nhiều cửa xuất | ⏳ Chưa kiểm |
+| Xuất kho | OUT-07 | Cao | Đơn vị đo thập phân (`KG`, `L`) bị làm tròn, cắt lẻ hoặc nhân 10× ở nhiều cửa xuất | ◐ Một phần 14/12: Lưu thủ công / Ghi nhặt lẻ làm tròn THẬT (Gemini đo 14/12 (nhóm 2): 12,5 KG bị chặn vượt kế hoạch, 10,4 → 10, 2,6 → 3) → đã bỏ làm tròn (C2, gói 66 [1]); các cửa xuất khác chưa kiểm |
 | Xuất kho | OUT-08 | Cao | Đếm ĐÔI nhặt lẻ chưa xác nhận trong `keepIssuesForGroups` và `mergePausedGDO` → chặn sai gộp kế hoạch | ✅ Đã sửa (a8fe4158) |
 | Xuất kho | OUT-09 | Cao | Lệch trạng thái hoàn thành / bỏ hoàn thành giữa Xuất kho, Trả hàng NPP, Cửa xuất và Đối soát SAP | ⏳ Chưa kiểm |
-| Xuất kho | OUT-10 | Cao | Cửa ghi tay (`manualCompleteItem`, `manualLooseItem`) bỏ qua luật %Date, QA giữ và trạng thái pallet hợp lệ | ⏳ Chưa kiểm |
+| Xuất kho | OUT-10 | Cao | Cửa ghi tay (`manualCompleteItem`, `manualLooseItem`) bỏ qua luật %Date, QA giữ và trạng thái pallet hợp lệ | ✅ Đã sửa 14/12 (Gemini đo 14/12 (nhóm 2)): hai cửa ghi tay + Xuất luôn chỉ trừ / giữ dòng tồn đạt mức date (cùng palletMeetsDateRule; dòng không mang ngày không chặn), RPC `outbound_pool_apply.p_allow_ids` (migration 20261214m); nhặt lẻ chọn trong dòng lấy được (QA giữ) (C19, gói 66 [2]) |
 | Xuất kho | OUT-11 | Cao | `palletMeetsDateRule` cho phép lách quy định `SPLIT` khi quét và dùng `toISOString()` lệch múi giờ | ⏳ Chưa kiểm |
 | Xuất kho | OUT-12 | Cao | Phiếu cân tự ghép chéo kho / nhầm chiều `Cân Nhập`, và `gdo_weight_estimates` bỏ sót toàn bộ mã đơn vị đo (`KG`/`L`) | ⏳ Chưa kiểm |
 | Xuất kho | OUT-13 | Cao | Lịch sử quét: lọc 1 mã hàng luôn trả 0 dòng, sai tổng phân trang khi lọc luân chuyển, và khóa xuất Excel ở chế độ tìm tổng | ⏳ Chưa kiểm |
 | Xuất kho | OUT-14 | Cao | 6 điểm nóng vỡ quy mô 10× (quét toàn bảng 5 triệu dòng / N+1 chạm trần 60s Vercel & disk IO Supabase Free) | ⏳ Chưa kiểm |
 | Xuất kho | OUT-15 | Cao | `GdoScanSheet` bỏ quên `loose_picking_mode: true` khi gọi `checkScan` → hỏng nhặt lẻ trước giờ bắt đầu & ngày tương lai | ⏳ Chưa kiểm |
-| Xuất kho | OUT-16 | Cao | `resolveReconcileTask` so sánh trên số quét cũ (`task.scanned`), không chặn chuyến `COMPLETED`, và bỏ qua `replanGdoTasks` | ⏳ Chưa kiểm |
+| Xuất kho | OUT-16 | Cao | `resolveReconcileTask` so sánh trên số quét cũ (`task.scanned`), không chặn chuyến `COMPLETED`, và bỏ qua `replanGdoTasks` | ✅ Đã sửa 14/12 (Gemini đo 14/12 (nhóm 2): ghi được kế hoạch 5 < đã quét 8; chuyến xong vẫn sửa): so số đã quét hiện tại + ghi có điều kiện, chặn chuyến xong / huỷ, cập nhật trạng thái dòng + DO, sắp lại việc (C20, gói 66 [3]) |
 | Xuất kho | OUT-17 | Cao | "Áp lại theo master" (`applyMasterToOpenOrders`) không bao giờ xóa cờ `review: 'NO_STOCK'` khi hàng về kho | ⏳ Chưa kiểm |
 | Xuất kho | OUT-18 | Trung bình | `EditTransportDialog` / `updateTransport` quên `isInSiteTrip`, không chặn chuyến `COMPLETED`, và đổi biển số lách sức chứa cửa | ⏳ Chưa kiểm |
 | Xuất kho | OUT-19 | Trung bình | Rò rỉ cửa xuất, phiếu cân, tác vụ kho khi gặp lỗi giữa chừng hoặc sửa/bỏ chuyến | ⏳ Chưa kiểm |
@@ -78,6 +78,7 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | Xuất kho | OUT-N1 | Cao | Hiệu năng chỉ mục `OutboundScanEntry` trên 5 triệu dòng cho ScanLog và tìm tổng | ⏳ Chưa kiểm |
 | Xuất kho | OUT-N2 | Trung bình | Dữ liệu lịch sử `WeighTicket` có `warehouse_id IS NULL` trên production | ⏳ Chưa kiểm |
 | Xuất kho | OUT-N3 | Trung bình | Hoàn tồn dở dang khi `releaseScansForItems` gặp lỗi giữa chừng | ⏳ Chưa kiểm |
+| Xuất kho | G2-01 | Cao | Việc cần làm: đường đi nhặt lẻ + Sắp lại của một chuyến chỉ kiểm kho, không kiểm loại kho; Sắp lại không chặn chuyến đã hoàn thành (sót của OUT-06) | ✅ Đã sửa 14/12 (Gemini phát hiện mới, nhóm 2): dùng chung gdoScopeError + closedTripError (C3, gói 66 [4]). Bảng việc / hộp việc / giám sát vẫn theo kho — việc của một kho gồm mọi loại, chưa đổi |
 | Xuất kho | OUT-N4 | Cao | Tổng thời gian request `uploadVl06o` / `uploadKhvc` khi gộp đồng bộ `outboundReconcile` + `syncTmsPlanFromKhvc` trên file 10.000 dòng / 4.000 nhóm | ⏳ Chưa kiểm |
 | Tồn kho · Kiểm kê · Dồn/Tách · Fill | ST-01 | Nghiêm trọng | `stocktakeEntry` dịch chuyển pallet XUYÊN KHO và bỏ qua toàn bộ rào vị trí/sức chứa/cất hàng | ✅ Đã sửa (helper movePalletsChecked, gói 47 [18b], C20) |
 | Tồn kho · Kiểm kê · Dồn/Tách · Fill | ST-02 | Nghiêm trọng | `uploadExcel` Tồn kho đua ghi đè `cartons_reserved`, bỏ qua `inventory_entry_status`, cho nhập số âm và vỡ `locMap` trùng mã giữa các kho | ✅ Đã sửa phần thật (giữ chỗ không còn bị ghi đè, trạng thái qua inventoryEntryStatus, gói 52 [78b], C8). Không phải lỗi: số âm đã chặn; mã vị trí duy nhất toàn hệ thống |

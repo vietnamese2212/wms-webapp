@@ -743,7 +743,8 @@ const RULES = [
   },
   {
     key: 'gdo_in_progress_written_directly',
-    label: "ghi status:'IN_PROGRESS' ngoài 8 điểm đã biết — Bắt đầu chuyến phải đi qua startGDO (rule cổng/cân/cửa)",
+    // Điểm thứ 9 (14/12, OUT-16): Cần xử lý → Áp SAP mở lại DO (không phải chuyến) khi SAP nâng số trên dòng đã xong — không phải Bắt đầu chuyến.
+    label: "ghi status:'IN_PROGRESS' ngoài 9 điểm đã biết — Bắt đầu chuyến phải đi qua startGDO (rule cổng/cân/cửa)",
     count: (s) => countMatches(['backend/src'], ['.ts'], l => /status:\s*'IN_PROGRESS'/.test(l) && !/^\s*\/\//.test(l), s),
   },
   // Baseline 5 = 5 dòng trong `20260828d_service_level.sql`. File migration ĐÃ APPLY là lịch sử,

@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 14/12/2026 — Cửa trừ tồn gộp chỉ lấy dòng đạt mức date (`20261214m_outbound_pool_apply_allow_ids.sql`)
+- `outbound_pool_apply` thêm tham số cuối `p_allow_ids text[] DEFAULT NULL`: khác NULL thì chiều TRỪ chỉ lấy các dòng tồn trong danh sách (`p_order_ids` cũ chỉ để sắp thứ tự). Chiều HOÀN không đổi. DROP bản 10 tham số rồi tạo lại; thân hàm khác `20261214i` đúng một điều kiện (đã so md5 với staging trước khi viết). Cấp lại EXECUTE cho `service_role`. Lý do: rà Gemini OUT-10 — Lưu thủ công / Xuất luôn trừ dòng tồn dưới mức %Date của dòng đơn.
+- **Production:** áp TRƯỚC hoặc cùng bản code (code mới gửi `p_allow_ids`; code cũ không gửi vẫn chạy). Không đổi dữ liệu.
+
 ## 14/12/2026 — Sổ Dồn/Tách cắt theo loại kho (`20261214l_pallet_ops_page_category_scope.sql`)
 - `pallet_ops_page` thêm tham số cuối `p_categories text[] DEFAULT NULL` (phạm vi loại kho của người xem; NULL = không giới hạn). DROP bản 8 tham số rồi tạo lại (thêm tham số = chữ ký mới; để cả hai thì PostgREST báo mơ hồ). Lời gọi 8 tham số cũ vẫn chạy nhờ mặc định. Cấp lại EXECUTE cho `service_role`, thu của PUBLIC / anon / authenticated. Lý do: rà Gemini ST-28 — người được giao FG01 đọc được thao tác trên pallet PM01 cùng kho.
 - **Production:** áp TRƯỚC hoặc cùng bản code (code mới gửi `p_categories`; code cũ không gửi vẫn chạy). Không đổi dữ liệu.

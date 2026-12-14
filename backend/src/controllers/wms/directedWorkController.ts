@@ -20,7 +20,7 @@ import {
 import { reorderCrossTripPickup, orderLocationsFromDock, type RoutableRow } from '../../services/directedRoute'
 // Gợi ý "Vị trí lấy" của trang chuyến / nhặt lẻ — đường đi nhặt lẻ xếp thứ tự trên CHÍNH gợi ý này,
 // và lọc thêm theo mức %Date đã chốt của TỪNG DÒNG (luật khớp date vẫn nằm ở directedTasks)
-import { rotationSuggestionsFor, rotationConfigOf, type SuggestionGroup } from './outboundController'
+import { rotationSuggestionsFor, rotationConfigOf, gdoScopeError, closedTripError, type SuggestionGroup, type GdoScopeRow } from './outboundController'
 import { pickFaceAcceptor, pickFaceFirst } from '../../services/loosePickFace'
 import { autoFillSafe } from '../../services/autoFill'
 
@@ -389,12 +389,12 @@ export async function getLooseRoute(req: Request, res: Response) {
     const gdoId = String(req.query.gdo_id ?? '')
     if (badId(gdoId)) return fail(res, 400, 'BAD_ID', 'Thiếu hoặc sai mã chuyến')
     const { data: gdo, error: gErr } = await supabase.from('GroupDeliveryOrder')
-      .select('id, warehouse_id, dock_location_id, delivery_date').eq('id', gdoId).maybeSingle()
+      .select('id, warehouse_id, warehouse_type, dock_location_id, delivery_date').eq('id', gdoId).maybeSingle()
     if (gErr) return fail(res, gErr)              // id rác trên cột uuid = 22P02 ⇒ 400, không phải "không tìm thấy"
     if (!gdo) return fail(res, 'Không tìm thấy chuyến', 404)
     const g = gdo as { id: string; warehouse_id: string | null; dock_location_id: string | null; delivery_date: string | null }
-    const myWhs = scopeWhIds(req)
-    if (myWhs && g.warehouse_id && !myWhs.includes(g.warehouse_id)) return fail(res, 'Chuyến thuộc kho ngoài phạm vi được giao', 403)
+    // G2-01 (14/12, rà Gemini nhóm 2 — sót của OUT-06): kho VÀ loại kho, cùng gdoScopeError của các cửa chuyến ở Xuất kho
+    { const se = gdoScopeError(req, gdo as GdoScopeRow); if (se) return fail(res, se, 403) }
     const whId = g.warehouse_id
     if (!whId) return ok(res, { routed: false, start_code: null, cell_m: null, stops: [], unlocated: [], done: [] })
 
@@ -583,11 +583,11 @@ export async function replan(req: Request, res: Response) {
   try {
     if (badId(req.params.id)) return fail(res, 400, 'BAD_ID', 'Mã chuyến không hợp lệ')
     const { data: gdo } = await supabase.from('GroupDeliveryOrder')
-      .select('id, warehouse_id').eq('id', req.params.id).maybeSingle()
+      .select('id, warehouse_id, warehouse_type, status').eq('id', req.params.id).maybeSingle()
     if (!gdo) return fail(res, 'Không tìm thấy chuyến', 404)
-    const myWhs = scopeWhIds(req)
-    const whId = (gdo as { warehouse_id: string | null }).warehouse_id
-    if (myWhs && whId && !myWhs.includes(whId)) return fail(res, 'Chuyến thuộc kho ngoài phạm vi được giao', 403)
+    // G2-01: kho VÀ loại kho; chuyến đã hoàn thành / huỷ không sắp lại việc
+    { const se = gdoScopeError(req, gdo as GdoScopeRow); if (se) return fail(res, se, 403) }
+    { const closedErr = closedTripError((gdo as { status?: string | null }).status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     // Bấm tay "Sắp lại" = bỏ việc chưa ai đụng rồi sinh lại — gọi thẳng planGdoTasks thì ra "0 việc mới" (14/09)
     return ok(res, await replanGdoTasks(req.params.id, req.user?.name ?? null))
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }

@@ -4,7 +4,8 @@ import { Request, Response } from 'express'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { safeFilterValue } from '../../utils/search'
-import { loosePalletRemainder, looseConfigOf, clearSapIssueCache, guardGdoScope, type MatPalletUnits } from './outboundController'
+import { loosePalletRemainder, looseConfigOf, clearSapIssueCache, guardGdoScope, closedTripError, type MatPalletUnits } from './outboundController'
+import { replanGdoTasks } from '../../services/directedTasks'
 import { scopeWarehouseIdsOf, scopeCategoriesOf, categoryTextOrScopeFilter, categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 
 const now = () => new Date().toISOString()
@@ -138,19 +139,24 @@ export async function resolveReconcileTask(req: Request, res: Response) {
       if (task.change_type === 'SHIPTO_CHANGED')
         return fail(res, 'Đổi khách giao phải sửa ở Kế hoạch xuất (NPP của DO) hoặc gỡ DO rồi điều lại — xong bấm "Đã xử lý tay"; giữ khách cũ thì "Giữ WMS" + báo SAP.', 422)
       const newOrdered = Number(task.new_ordered)
-      const scanned = Number(task.scanned)
-      if (newOrdered < scanned)
-        return fail(res, `SAP (${newOrdered}) ít hơn ĐÃ QUÉT (${scanned}) — cần TRẢ HÀNG ${scanned - newOrdered} rồi sửa ở Xuất kho, sau đó "Đã xử lý tay".`, 422)
       if (!task.item_id) return fail(res, 'Việc này không gắn dòng đơn để áp', 422)
 
       const { data: item } = await supabase.from('OutboundItem')
-        .select('id, do_id, material_id, od_refs, cartons_scanned').eq('id', task.item_id).maybeSingle()
+        .select('id, do_id, material_id, od_refs, cartons_scanned, status').eq('id', task.item_id).maybeSingle()
       if (!item) return fail(res, 'Dòng đơn đã không còn tồn tại', 404)
+      // OUT-16 (14/12, rà Gemini nhóm 2): so với số ĐÃ QUÉT HIỆN TẠI của dòng, không phải số chụp lúc tạo việc — kho quét tiếp sau đó
+      // thì bản cũ ghi được "kế hoạch 5, đã quét 8".
+      const scanned = Number(item.cartons_scanned ?? 0)
+      if (newOrdered < scanned)
+        return fail(res, `SAP (${newOrdered}) ít hơn ĐÃ QUÉT (${scanned}) — cần TRẢ HÀNG ${scanned - newOrdered} rồi sửa ở Xuất kho, sau đó "Đã xử lý tay".`, 422)
 
       // Kho (loose theo cpp override kho) + material units
       let whId: string | null = null
       const { data: dlv } = await supabase.from('OutboundDelivery').select('gdo_id').eq('id', item.do_id).maybeSingle()
-      if (dlv?.gdo_id) { const { data: g } = await supabase.from('GroupDeliveryOrder').select('warehouse_id').eq('id', dlv.gdo_id).maybeSingle(); whId = g?.warehouse_id ?? null }
+      let gdoStatus: string | null = null
+      if (dlv?.gdo_id) { const { data: g } = await supabase.from('GroupDeliveryOrder').select('warehouse_id, status').eq('id', dlv.gdo_id).maybeSingle(); whId = g?.warehouse_id ?? null; gdoStatus = (g as { status?: string | null } | null)?.status ?? null }
+      // Chuyến đã hoàn thành / đã huỷ thì số kế hoạch đứng yên — cùng luật các cửa sửa số trên dòng (closedTripError)
+      { const closedErr = closedTripError(gdoStatus); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
       let mu: MatPalletUnits | null = null
       if (item.material_id) {
         const { data: m } = await supabase.from('Material')
@@ -170,12 +176,22 @@ export async function resolveReconcileTask(req: Request, res: Response) {
       }
       const newRefs = refs.map(r => ({ od_number: r.od_number, od_item: r.od_item, qty_base: rawByKey.get(`${r.od_number}__${r.od_item}`) ?? 0 }))
 
-      await supabase.from('OutboundItem').update({
+      // Trạng thái dòng theo số MỚI: SAP nâng 8 → 10 trên dòng đã xong 8/8 thì dòng phải mở lại, nếu không chuyến hoàn thành với 2 thiếu.
+      const status = scanned > 0 && scanned >= newOrdered ? 'COMPLETED' : scanned > 0 ? 'IN_PROGRESS' : String(item.status ?? 'PENDING') === 'COMPLETED' ? 'PENDING' : String(item.status ?? 'PENDING')
+      // Ghi có điều kiện "đã quét vẫn như lúc đọc": kho quét xen giữa thì quyết lại trên số mới, không ghi đè
+      const { data: upd, error: updErr } = await supabase.from('OutboundItem').update({
         cartons_ordered: newOrdered,
         loose_picking: loosePalletRemainder(newOrdered, mu, whId, loosePol.of(whId, mu?.category ?? null)),
         od_refs: newRefs,
+        status,
         updated_at: now(),
-      }).eq('id', item.id)
+      }).eq('id', item.id).eq('cartons_scanned', item.cartons_scanned ?? 0).select('id')
+      if (updErr) return fail(res, updErr)
+      if (!upd?.length) return fail(res, 409, 'STOCK_CHANGED', 'Kho vừa quét thêm dòng này — tải lại rồi quyết lại')
+      if (status !== 'COMPLETED')
+        await supabase.from('OutboundDelivery').update({ status: 'IN_PROGRESS', updated_at: now() }).eq('id', item.do_id).eq('status', 'COMPLETED')
+      // Việc cần làm của chuyến tính theo số kế hoạch ⇒ sắp lại (cùng cách cửa đổi kế hoạch của Xuất kho làm)
+      if (dlv?.gdo_id) await replanGdoTasks(String(dlv.gdo_id), req.user?.name ?? 'Cần xử lý', 'PLAN_CHANGED')
     }
 
     const { data, error } = await supabase.from('reconcile_tasks').update({

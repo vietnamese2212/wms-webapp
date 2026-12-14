@@ -636,7 +636,9 @@ export async function createLocation(req: Request, res: Response) {
         location_code,
         row: String(row).trim(),
         shelf: String(shelf ?? '').trim(),
-        max_pallets: max_pallets ? Number(max_pallets) : 1,
+        // Để trống = 1 (mặc định cũ). 0 = KHÔNG GIỚI HẠN như form Sửa và RPC chuyển / quét (chỉ kiểm khi > 0) —
+        // trước 14/12 `max_pallets ? … : 1` biến 0 thành 1 (ST-18).
+        max_pallets: max_pallets === undefined || max_pallets === null || max_pallets === '' ? 1 : Number(max_pallets),
         max_materials: maxMat.value,          // null = không giới hạn (mặc định)
         storage_condition: cond.value,        // null = theo Loại kho (mặc định)
         created_by: actor, updated_by: actor,
@@ -975,10 +977,19 @@ export async function uploadExcel(req: Request, res: Response) {
     const parsedByCode = new Map(parsed.map(p => [p.code.toLowerCase(), p]))
     const inserts: Record<string, unknown>[] = []
     const updates: Record<string, unknown>[] = []
+    // Mã vị trí là duy nhất TOÀN HỆ THỐNG, còn tiền tố mã = mã NMSX của kho (sửa được) ⇒ hai kho trùng tiền
+    // tố sẽ khớp nhầm ô của kho kia và cập nhật đè (khu, loại, sức chứa) dù kho kia ngoài phạm vi (ST-18).
+    const crossWh: string[] = []
     for (const p of parsed) {
       const ex = exMap.get(p.code.toLowerCase())
-      if (ex) updates.push(buildUpdate(ex, p))
+      if (ex && ex.warehouse_id !== p.wh_id) crossWh.push(p.code)
+      else if (ex) updates.push(buildUpdate(ex, p))
       else inserts.push(buildNew(p))
+    }
+    if (crossWh.length) {
+      const errs = crossWh.slice(0, 50).map(c => `vị trí "${c}" đã có ở KHO KHÁC (hai kho trùng tiền tố mã) — không ghi đè; đổi mã NMSX của kho hoặc đổi khu / dãy`)
+      if (isPreflight(req)) return ok(res, buildPreflight({ unit: 'vị trí', total: rows.length, errors: errs }))
+      return ok(res, { inserted: 0, updated: 0, errors: errs })
     }
 
     // File sạch → báo cáo "sẽ thêm / sẽ cập nhật" rồi DỪNG (chưa ghi gì). Đếm lấy từ chính 2 mảng
@@ -1003,6 +1014,8 @@ export async function uploadExcel(req: Request, res: Response) {
       for (const rec of chunk) {
         const w = winMap.get(String(rec.location_code).toLowerCase())
         if (!w) { retryIns.push(rec); continue }
+        if (w.warehouse_id !== rec.warehouse_id)
+          return fail(res, 409, 'CROSS_WAREHOUSE', `Vị trí "${w.location_code}" vừa được tạo ở kho khác — không ghi đè`)
         // Bản người thắng đã có ⇒ cùng luật cập nhật như nhánh thường (trước đây bỏ sót max_materials)
         updates.push(buildUpdate(w, parsedByCode.get(String(rec.location_code).toLowerCase())!))
       }

@@ -714,6 +714,28 @@ let WH1 = null, ZONE = null
   check('[59] File tải lên bị TỪ CHỐI → kết quả phải tự nói rõ "chưa ghi gì" (0 thêm, 0 sửa, có danh sách lỗi)',
     Number(u.j?.data?.inserted ?? -1) === 0 && Number(u.j?.data?.updated ?? -1) === 0 && e2.length > 0,
     `HTTP ${u.s} · thêm=${u.j?.data?.inserted} sửa=${u.j?.data?.updated} lỗi=${e2.length}`)
+
+  // [59b] ST-17: ô tạo bằng Excel cũng được tính Tầng + Kệ từ mã (A1 tầng T1)
+  const lvA1 = await one('Location', `select=level_no,is_rack&location_code=eq.${maVT('A1', 'T1')}`)
+  check('[59b] Ô tạo bằng Excel được tính Tầng + Kệ từ mã (T1 → tầng 1, ô kệ)',
+    lvA1?.level_no === 1 && lvA1?.is_rack === true, `level=${lvA1?.level_no} kệ=${lvA1?.is_rack}`)
+
+  // [59c] ST-18: mã vị trí duy nhất toàn hệ thống, tiền tố = mã NMSX của kho (sửa được). Kho thứ hai trùng
+  // tiền tố tải file → dòng khớp ô của KHO KIA. Trước đây cập nhật đè ô kho kia (sức chứa, khu, loại).
+  const wh4 = (await api('/masterdata/warehouses', 'POST',
+    { code: `${P}WH4`, name: `${P} Kho trùng tiền tố`, warehouse_type: 'CENTRAL', inventory_mode: 'QR' })).j?.data
+  if (wh4?.id) {
+    await restWrite('Warehouse', 'PATCH', `id=eq.${wh4.id}`, { nmsx_code: WH1.code, updated_at: new Date().toISOString() })
+    await api('/wms/zones', 'POST', { warehouse_id: wh4.id, code: `${P}Z`, name: `${P} Khu kho 4`, categories: [CAT] })
+  }
+  const truocX = await one('Location', `select=warehouse_id,max_pallets,sub_name&location_code=eq.${maVT('A1', 'T1')}`)
+  u = await upload('/masterdata/locations/upload', [HL, [`${P}WH4`, `${P}Z`, 'A1', 'T1', 9, '', '']])
+  const sauX = await one('Location', `select=warehouse_id,max_pallets,sub_name&location_code=eq.${maVT('A1', 'T1')}`)
+  const eX = u.j?.data?.errors ?? []
+  check('[59c] Kho trùng tiền tố mã tải Excel → KHÔNG ghi đè ô của kho khác, báo lỗi rõ',
+    !!wh4?.id && u.s === 200 && Number(u.j?.data?.updated ?? -1) === 0 && eX.some(e => /kho khác/i.test(e))
+      && sauX?.warehouse_id === WH1.id && Number(sauX?.max_pallets) === Number(truocX?.max_pallets) && sauX?.sub_name === truocX?.sub_name,
+    `s=${u.s} · sửa=${u.j?.data?.updated} · lỗi="${(eX[0] ?? '—').slice(0, 70)}" · ô A1: kho ${sauX?.warehouse_id === WH1.id ? 'giữ' : 'ĐỔI'} sức chứa ${truocX?.max_pallets}→${sauX?.max_pallets} khu "${sauX?.sub_name}"`)
 }
 
 // ════════════════════════════════════════════════════════════════════════════

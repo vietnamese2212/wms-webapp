@@ -58,6 +58,19 @@ let LOC1 = null, LOC10 = null
   // ô thứ hai có mã KẾT THÚC BẰNG SỐ 10 — để thử luật "quét tem khớp TRỌN mã"
   r = await api('/masterdata/locations', 'POST', { ...body, shelf: '10' })
   LOC10 = r.j?.data
+  // [1b] ST-17 (14/12): ô tạo qua form phải được tính Tầng + cờ Kệ từ mã (Việc cần làm dựa vào đó để bật
+  // "cần xe nâng hạ"). Trước đây chỉ backfill một lần 08/09 ⇒ ô mới mang level_no NULL, is_rack false.
+  const lv = async id => (await restAll('Location', `select=level_no,is_rack&id=eq.${id}`))[0] ?? {}
+  const l1 = await lv(LOC1?.id), l10 = await lv(LOC10?.id)
+  check('[1b] Ô tạo qua form được tính Tầng + Kệ từ mã (tầng "1" → 1, tầng "10" → 10, cả hai là ô kệ)',
+    l1.level_no === 1 && l1.is_rack === true && l10.level_no === 10 && l10.is_rack === true,
+    `tầng1: level=${l1.level_no} kệ=${l1.is_rack} · tầng10: level=${l10.level_no} kệ=${l10.is_rack}`)
+  // [1c] ST-18: sức chứa 0 = KHÔNG GIỚI HẠN (như form Sửa và RPC) — trước đây thành 1
+  r = await api('/masterdata/locations', 'POST', { ...body, shelf: '11', max_pallets: 0 })
+  const LOC11 = r.j?.data
+  check('[1c] Tạo ô với sức chứa 0 (không giới hạn) → ghi đúng 0, không đổi thành 1',
+    (r.s === 200 || r.s === 201) && num(LOC11?.max_pallets) === 0, `s=${r.s} · sức chứa=${LOC11?.max_pallets}`)
+  if (LOC11?.id) await restWrite('Location', 'DELETE', `id=eq.${LOC11.id}`).catch(() => {})
 
   r = await api(`/masterdata/locations/${LOC1.id}`, 'PUT', { max_pallets: 8, is_pick_face: true, sub_name: `${T} đã sửa` })
   const a = (await restAll('Location', `select=max_pallets,is_pick_face,sub_name&id=eq.${LOC1.id}`))[0]

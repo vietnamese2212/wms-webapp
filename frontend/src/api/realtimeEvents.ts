@@ -268,14 +268,23 @@ function scheduleScanLogRefresh(): void {
 // cửa sổ bị gộp. Bảng cập-nhật-liên-tục → refetch đều ~1 lần/cửa sổ thay vì N lần.
 // (booked_count slot vẫn cập nhật TỨC THÌ qua patchSlotCache, không chờ refetch.)
 const COALESCE_MS = 1000
+// KHOÁ CHUNG CỦA MỌI MÁY (ST-13, 14/12): số "Việc" trên thanh dưới gắn ở MỌI trang điện thoại và nhận tín hiệu từ 8 bảng nóng
+// (quét, nhặt lẻ, chuyến, việc xe nâng…). Gộp 1 giây thì giờ cao điểm mỗi máy gọi lại Hộp việc ~mỗi giây: 300 máy ≈ 345 lượt
+// gọi DB / giây (đo tại máy 14/12: ~1,15 lượt gọi DB / lần). Khoá ở đây gộp dài + LỆCH NGẪU NHIÊN theo máy ⇒ mỗi máy tối đa
+// một lần / 10–30 giây, 300 máy rải đều ≈ 10–30 lượt / giây. Mở Hộp việc / quay lại tab vẫn tải ngay (refetchOnWindowFocus).
+const SLOW_SHARED_KEYS: Record<string, { baseMs: number; jitterMs: number }> = {
+  'work-inbox': { baseMs: 10_000, jitterMs: 20_000 },
+}
 const invalidateTimers = new Map<string, ReturnType<typeof setTimeout>>()
 function coalescedInvalidate(key: string[]): void {
   const id = JSON.stringify(key)
   if (invalidateTimers.has(id)) return
+  const slow = SLOW_SHARED_KEYS[key[0]]
+  const delay = slow ? slow.baseMs + Math.floor(Math.random() * slow.jitterMs) : COALESCE_MS
   invalidateTimers.set(id, setTimeout(() => {
     invalidateTimers.delete(id)
     queryClient.invalidateQueries({ queryKey: key })
-  }, COALESCE_MS))
+  }, delay))
 }
 
 // KẾ HOẠCH ĐIỀU VẬN (06/10): tín hiệu của dispatch_plan / dispatch_trip / dispatch_trip_od chỉ mang {table, op} — trước đây mỗi lần

@@ -594,6 +594,17 @@ const RULES = [
         && /\brefetchInterval\s*:|\bsetInterval\(/.test(line), s),
   },
   {
+    key: 'shared_badge_fast_refetch',
+    label: 'khoá "work-inbox" (số Việc trên thanh dưới, gắn ở MỌI trang) phải nằm trong SLOW_SHARED_KEYS của realtimeEvents.ts — gộp 1 giây là 300 máy gọi lại mỗi giây',
+    // ST-13 (14/12): badge Hộp việc nhận tín hiệu từ 8 bảng nóng; gộp 1 giây ⇒ giờ cao điểm mỗi máy gọi lại ~mỗi giây.
+    // Khoá chung của mọi máy phải gộp dài + lệch ngẫu nhiên (realtimeEvents.ts SLOW_SHARED_KEYS).
+    count: () => {
+      const src = readFileSync(join(ROOT, 'frontend', 'src', 'api', 'realtimeEvents.ts'), 'utf8')
+      const m = src.match(/SLOW_SHARED_KEYS[^=]*=\s*\{([\s\S]*?)\n\}/)
+      return m && /'work-inbox'\s*:/.test(m[1]) ? 0 : 1
+    },
+  },
+  {
     key: 'native_browser_dialog',
     label: 'gọi confirm()/alert()/prompt() của TRÌNH DUYỆT — dùng useConfirmDialog (components/shared/ConfirmDialog.tsx)',
     // Khung xám không theo giao diện app, PWA điện thoại kèm tên miền, và trình duyệt cho tích "chặn hộp

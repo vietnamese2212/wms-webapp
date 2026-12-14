@@ -37,17 +37,33 @@ async function doMissingInRaw(doNo: string): Promise<boolean> {
 // → user kho A ghi được raw kế hoạch kho B (replan may mắn 403 trong processVehicleGroups nhưng
 // raw đã lệch). Kho suy từ ĐOẠN ĐẦU Số xe (Mãkho_X_ddmmyy_stt) — cùng cách uploadKhvc.
 // Trả chuỗi lỗi = chặn 403; null = qua. Mã kho không tồn tại → qua (validation derive sẽ báo).
-async function khvcScopeError(req: Request, groupCodes: (string | null | undefined)[]): Promise<string | null> {
+// G3-01 (14/12, rà Gemini nhóm 3): so mã kho KHÔNG phân biệt hoa / thường (tiền tố "qa61wh_" từng lọt vì không khớp "QA61WH") và gác cả
+// cột Kho (`warehouse_code`) khai riêng — bản cũ chỉ soi tiền tố Số xe nên khai Số xe lạ + Kho của kho khác là ghi được.
+async function khvcScopeError(req: Request, groupCodes: (string | null | undefined)[], whCodesExtra: (string | null | undefined)[] = []): Promise<string | null> {
   if (req.user?.warehouse_scope === 'NATIONAL') return null
   const scope = req.user?.warehouse_ids ?? []
-  const whCodes = [...new Set(groupCodes.map(g => String(g ?? '').split('_')[0]).filter(Boolean))]
+  const whCodes = [...new Set([...groupCodes.map(g => String(g ?? '').split('_')[0]), ...whCodesExtra.map(c => String(c ?? ''))]
+    .map(c => c.trim().toUpperCase()).filter(Boolean))]
   if (!whCodes.length) return null
   const { data } = await supabase.from('Warehouse').select('id, code').in('code', whCodes)
   const outside = whCodes.filter(c => {
-    const w = ((data ?? []) as { id: string; code: string }[]).find(x => x.code === c)
+    const w = ((data ?? []) as { id: string; code: string }[]).find(x => String(x.code).toUpperCase() === c)
     return w && !scope.includes(w.id)
   })
   return outside.length ? `Ngoài phạm vi kho — Số xe thuộc kho: ${outside.join(', ')}` : null
+}
+
+/** SAP-05 (14/12): mã các kho được giao (viết hoa) để cắt ĐỌC Kế hoạch xuất theo `warehouse_code` — null = không giới hạn.
+ *  Cột này luôn = tiền tố Số xe, viết hoa (đo staging 14/12: 168/168 dòng). */
+async function allowedWhCodes(req: Request): Promise<string[] | null> {
+  if (req.user?.is_superadmin === true || req.user?.warehouse_scope === 'NATIONAL') return null
+  const ids = req.user?.warehouse_ids ?? []
+  const out = new Set<string>()
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data } = await supabase.from('Warehouse').select('code').in('id', ids.slice(i, i + 300))
+    for (const w of (data ?? []) as { code: string | null }[]) if (w.code) out.add(String(w.code).trim().toUpperCase())
+  }
+  return [...out]
 }
 
 // SỬA NGÀY XUẤT phụ thuộc TÌNH TRẠNG chuyến (user chốt 02/08): chuyến ĐANG XUẤT / ĐÃ HOÀN THÀNH
@@ -143,7 +159,8 @@ export async function classifyKhvcDelete(rows: KDelRow[]): Promise<{ deletable: 
 
 const STR_FIELDS = [
   'group_code', 'do_no', 'warehouse_code', 'npp', 'veh_type', 'dvvt',
-  'priority', 'cs', 'note', 'source', 'sync_status', 'booking_category',
+  // SAP-10 (14/12): `source` / `sync_status` là cột HỆ THỐNG (DISPATCH = bàn ghép xe ghi, OBSOLETE = SAP đã bỏ) — không nhận từ người gọi
+  'priority', 'cs', 'note', 'booking_category',
 ] as const
 
 // ── 13/10 — ĐẠI PHẪU Kế hoạch xuất (user chốt): kho dùng BÀN GHÉP XE thì bàn là cửa ghi DUY NHẤT của sổ này ─────────────────
@@ -225,6 +242,9 @@ export async function listKhvc(req: Request, res: Response) {
     // timestamp UTC phải quy giờ VN). Điều vận tìm theo ngày xe chạy chứ không theo ngày up file.
     const expFrom = /^\d{4}-\d{2}-\d{2}$/.test(export_from ?? '') ? export_from : ''
     const expTo   = /^\d{4}-\d{2}-\d{2}$/.test(export_to ?? '')   ? export_to   : ''
+    // SAP-05 (14/12, rà Gemini): cắt theo kho được giao — bản cũ trả mọi kho cho tài khoản theo kho
+    const scopeCodes = await allowedWhCodes(req)
+    if (scopeCodes && !scopeCodes.length) return ok(res, { items: [], total: 0, page, page_size: pageSize })
 
     // ── Filter chéo "Trong DO SAP" (in_do_sap: '1'=có / '0'=không) ──
     // DO của cửa sổ đang xem CÓ/KHÔNG có trong erp_outbound_orders (raw VL06O, bất kể ngày nạp).
@@ -242,6 +262,7 @@ export async function listKhvc(req: Request, res: Response) {
         if (group_code)     wq = wq.ilike('group_code', `%${safeFilterValue(group_code)}%`)
         if (do_no)          wq = wq.ilike('do_no', `%${safeFilterValue(do_no)}%`)
         if (warehouse_code) wq = wq.eq('warehouse_code', warehouse_code)
+        if (scopeCodes) wq = wq.in('warehouse_code', scopeCodes)
         if (veh_type)       wq = wq.eq('veh_type', veh_type)
         if (source)         wq = wq.eq('source', source)
         if (sync_status)    wq = wq.eq('sync_status', sync_status)
@@ -282,6 +303,7 @@ export async function listKhvc(req: Request, res: Response) {
         if (group_code)     wq = wq.ilike('group_code', `%${safeFilterValue(group_code)}%`)
         if (do_no)          wq = wq.ilike('do_no', `%${safeFilterValue(do_no)}%`)
         if (warehouse_code) wq = wq.eq('warehouse_code', warehouse_code)
+        if (scopeCodes) wq = wq.in('warehouse_code', scopeCodes)
         if (veh_type)       wq = wq.eq('veh_type', veh_type)
         if (source)         wq = wq.eq('source', source)
         if (sync_status)    wq = wq.eq('sync_status', sync_status)
@@ -318,6 +340,7 @@ export async function listKhvc(req: Request, res: Response) {
     if (group_code_eq)  query = query.eq('group_code', group_code_eq)   // editor gom theo Số xe — khớp CHÍNH XÁC
     if (do_no)          query = query.ilike('do_no', `%${safeFilterValue(do_no)}%`)
     if (warehouse_code) query = query.eq('warehouse_code', warehouse_code)
+    if (scopeCodes) query = query.in('warehouse_code', scopeCodes)
     if (veh_type)       query = query.eq('veh_type', veh_type)
     if (source)         query = query.eq('source', source)
     if (sync_status)    query = query.eq('sync_status', sync_status)
@@ -391,10 +414,17 @@ export async function listKhvc(req: Request, res: Response) {
 }
 
 // GET /external/khvc/facets — giá trị lọc
-export async function khvcFacets(_req: Request, res: Response) {
+export async function khvcFacets(req: Request, res: Response) {
   try {
+    // SAP-05: ô lọc chỉ mang giá trị của kho được giao (bản cũ lộ mã kho + tên NPP của kho khác)
+    const scopeCodes = await allowedWhCodes(req)
+    if (scopeCodes && !scopeCodes.length) return ok(res, { warehouses: [], veh_types: [], sources: [], npps: [] })
     // Phân trang né cap-1000: .limit(5000) KHÔNG vượt cap PostgREST (~1000) → facet thiếu giá trị khi bảng >1000 dòng
-    const data = await fetchAllRowsParallel(() => supabase.from('khvc_lines').select('warehouse_code, veh_type, source, npp').order('id'))
+    const data = await fetchAllRowsParallel(() => {
+      let q = supabase.from('khvc_lines').select('warehouse_code, veh_type, source, npp')
+      if (scopeCodes) q = q.in('warehouse_code', scopeCodes)
+      return q.order('id')
+    })
     const warehouses = [...new Set((data ?? []).map(r => r.warehouse_code).filter(Boolean))].sort()
     const vehTypes = [...new Set((data ?? []).map(r => r.veh_type).filter(Boolean))].sort()
     const sources = [...new Set((data ?? []).map(r => r.source).filter(Boolean))].sort()
@@ -408,7 +438,7 @@ export async function createKhvc(req: Request, res: Response) {
   try {
     const fields = pickFields(req.body as Record<string, unknown>)
     if (!fields.group_code || !fields.do_no) return fail(res, 'Thiếu Số xe hoặc DO', 400)
-    const scopeErr = await khvcScopeError(req, [String(fields.group_code)])
+    const scopeErr = await khvcScopeError(req, [String(fields.group_code)], [fields.warehouse_code as string | null | undefined])
     if (scopeErr) return fail(res, scopeErr, 403)
     const { data: dup } = await supabase.from('khvc_lines').select('id')
       .eq('group_code', fields.group_code).eq('do_no', fields.do_no).maybeSingle()
@@ -478,8 +508,8 @@ export async function createKhvc(req: Request, res: Response) {
     }
     const row = {
       id: randomUUID(), ...fields,
-      warehouse_code: fields.warehouse_code ?? String(fields.group_code).split('_')[0] ?? null,
-      source: fields.source ?? 'MANUAL', sync_status: fields.sync_status ?? 'ACTIVE',
+      warehouse_code: String(fields.warehouse_code ?? String(fields.group_code).split('_')[0] ?? '').trim().toUpperCase() || null,
+      source: 'MANUAL', sync_status: 'ACTIVE',
       uploaded_by: req.user?.name ?? null, updated_at: now(), manual_edited_at: now(),
     }
     const { data, error } = await supabase.from('khvc_lines').insert(row).select().single()
@@ -509,8 +539,9 @@ export async function updateKhvc(req: Request, res: Response) {
     if (!cur) return fail(res, 'Không tìm thấy dòng', 404)
     if (cur.source === 'DISPATCH') return fail(res, 409, FROM_DISPATCH_CODE, fromDispatchMsg(String(cur.group_code ?? '')))
     // Scope kho: gác CẢ dòng đang sửa (kho cũ) lẫn Số xe mới (kho đích nếu đổi xe)
-    const scopeErr = await khvcScopeError(req, [String(cur.group_code ?? ''), String(fields.group_code ?? '')])
+    const scopeErr = await khvcScopeError(req, [String(cur.group_code ?? ''), String(fields.group_code ?? '')], [fields.warehouse_code as string | null | undefined])
     if (scopeErr) return fail(res, scopeErr, 403)
+    if ('warehouse_code' in fields && fields.warehouse_code) fields.warehouse_code = String(fields.warehouse_code).trim().toUpperCase()
     // ĐO THAY ĐỔI BẰNG GIÁ TRỊ, KHÔNG BẰNG "key có mặt trong body" (bug 04/08 — xem chú thích dưới):
     // FE gửi NGUYÊN dòng mỗi lần lưu, nên `'x' in fields` luôn đúng và mọi nhánh dựa vào nó chết lặng.
     const movingVehicle = 'group_code' in fields && String(fields.group_code ?? '') !== String(cur.group_code ?? '')
@@ -519,7 +550,19 @@ export async function updateKhvc(req: Request, res: Response) {
     const changingModel = 'vehicle_model_id' in fields && String(fields.vehicle_model_id ?? '') !== String(cur.vehicle_model_id ?? '')
     // 08/10 — số điểm giao (điều vận ghi lúc Xác nhận) là thứ tự trên XE CŨ / của DO CŨ: đổi xe hay đổi DO thì bỏ, không mang "Điểm 2"
     // sang xe đích đang có Điểm 2 của nó (không đo được thì để trống, không đoán)
-    const staleStop = movingVehicle || ('do_no' in fields && String(fields.do_no ?? '') !== String(cur.do_no ?? ''))
+    const changingDo = 'do_no' in fields && String(fields.do_no ?? '') !== String(cur.do_no ?? '')
+    const staleStop = movingVehicle || changingDo
+    // SAP-10 (14/12, rà Gemini): sửa dòng = rút DO khỏi xe cũ + thêm DO vào xe (mới) — phải qua CÙNG chốt của cửa Xoá và cửa Thêm.
+    // Bản cũ: PUT đổi Số xe rút được dòng khỏi chuyến ĐÃ HOÀN THÀNH (cửa Xoá trả 409), đổi DO sang DO trả hàng (cửa Thêm trả 400).
+    if (movingVehicle || changingDo) {
+      const { blocked } = await classifyKhvcDelete([{ id: req.params.id, group_code: String(cur.group_code ?? '') }])
+      if (blocked.length) return fail(res, 409, 'KHVC_TRIP_LOCKED', blocked[0].reason)
+    }
+    if (changingDo) {
+      const badFlow = await notLoadableDos([String(fields.do_no)])
+      if (badFlow.size) return fail(res,
+        `DO ${fields.do_no} là dòng ${FLOW_LABEL[badFlow.get(String(fields.do_no)) ?? ''] ?? badFlow.get(String(fields.do_no))} theo SAP — không lên xe được (Kế hoạch xuất chỉ nhận dòng bán hàng / chuyển kho / nội bộ / pallet đi cùng)`, 400)
+    }
     if (movingVehicle) {   // chuyển DO sang xe do bàn ghi = thêm DO vào xe đã chốt ⇒ bàn ("Mở lại")
       const { data: tgDispatch } = await supabase.from('khvc_lines').select('id')
         .eq('group_code', String(fields.group_code ?? '')).eq('source', 'DISPATCH').neq('sync_status', 'OBSOLETE').limit(1).maybeSingle()

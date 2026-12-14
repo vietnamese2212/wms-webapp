@@ -131,6 +131,7 @@ const FULL = [
   qa('65-tank-routes.mjs'),         // MES 29/11: loại bồn · quy trình bồn theo mã BTP (sơ đồ) · mẻ nhiều bồn chia đều · phiếu Base / Dịch · chuyển chặng / UHT / hoà chung · máy rót chỉ rút chặng cuối
   qa('64-pool-door.mjs'),           // Cửa tồn gộp (Lưu thủ công / Xuất luôn) theo luật "dòng lấy được": trừ phần giữ cho nhặt lẻ, bỏ hàng QA giữ, điều chỉnh không xuống dưới phần giữ (rà soát MES 25/11)
   qa('66-trip-manual-doors.mjs'),    // Cửa ghi tay trên chuyến (rà Gemini nhóm 2, 14/12): số đo KG không làm tròn · mức %Date + QA giữ ở Lưu thủ công / Ghi nhặt lẻ · Áp SAP so số đã quét hiện tại, chặn chuyến xong · Việc cần làm cắt loại kho
+  qa('67-plan-source-doors.mjs'),    // Cửa nguồn Kế hoạch xuất (rà Gemini nhóm 3, 14/12): đọc KHVC / DO SAP / sổ SO / phiên bản DO cắt theo kho · thêm dòng chặn kho khác (chữ thường, cột Kho) · sửa dòng qua chốt Thêm / Xoá · lập kế hoạch / lấy đơn song song
   qa('08-perm-coverage.mjs'),       // FE⇄BE config khớp + action không ai được cấp (WARN; --strict mới FAIL)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),

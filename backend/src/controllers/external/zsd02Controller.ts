@@ -502,7 +502,9 @@ export async function doSapVersions(req: Request, res: Response) {
     ])
     if (cErr) throw cErr
     if (vErr) throw vErr
-    if (plants && (cur ?? []).some(r => !plantAllowed(plants, r.plant))) return fail(res, 'DO ngoài phạm vi kho được phân quyền', 403)
+    // SAP-05 (14/12): DO đã bị SAP xoá hẳn chỉ còn ở sổ phiên bản ⇒ soi plant trong bản cũ (bản cũ chỉ soi dòng hiện tại — rỗng là qua)
+    const verPlants = (vers ?? []).map(v => (v.old_row as { plant?: string | null } | null)?.plant ?? null)
+    if (plants && [...(cur ?? []).map(r => r.plant), ...verPlants].some(p => !plantAllowed(plants, p))) return fail(res, 'DO ngoài phạm vi kho được phân quyền', 403)
     return ok(res, { od_number, current: cur ?? [], versions: vers ?? [] })
   } catch (e) { return failAny(res, e) }
 }
@@ -522,6 +524,8 @@ export async function listSoLines(req: Request, res: Response) {
     const statuses = (parseListParam(status) ?? ['OPEN']).filter((v): v is SoStatus => (SO_STATUSES as readonly string[]).includes(v))
     const flows = parseListParam(flow)?.filter(isFlow) ?? null
     const plants = await allowedPlants(req)
+    // SAP-05 (14/12): lọc ?plant= ngoài phạm vi ⇒ 403 (bản cũ: danh sách rỗng nhưng ô tổng tính trọn plant đó qua p_plants=[plant])
+    if (plant && !plantAllowed(plants, plant)) return fail(res, 'Nhà máy (plant) ngoài phạm vi kho được phân quyền', 403)
     const s = q && q.trim() ? safeFilterValue(q.trim()) : ''
     const empty = { rows: 0, open: 0, has_od: 0, cancelled: 0, unresolved: 0, not_loadable: 0, so_numbers: 0, ship_tos: 0, sap_pallets: 0, kg: 0 }
     if (!statuses.length || (flows && !flows.length)) return ok(res, { items: [], total: 0, page, page_size: pageSize, summary: empty })

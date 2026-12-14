@@ -310,9 +310,12 @@ export async function doSapCoverage(req: Request, res: Response) {
 export async function doSapFacets(req: Request, res: Response) {
   try {
     // Phân trang né cap-1000: .limit(5000) KHÔNG vượt cap PostgREST (~1000) → facet thiếu giá trị khi bảng >1000 dòng
-    const data = await fetchAllRowsParallel(() => supabase.from('erp_outbound_orders').select('plant, source, ship_to_code, ship_to_name, flow').order('id'))
+    const all = await fetchAllRowsParallel(() => supabase.from('erp_outbound_orders').select('plant, source, ship_to_code, ship_to_name, flow').order('id'))
     const allowed = await allowedPlants(req)
-    const plants = [...new Set((data ?? []).map(r => r.plant).filter(Boolean))].filter(p => plantAllowed(allowed, p)).sort()
+    // SAP-05 (14/12, rà Gemini): cắt DÒNG theo plant trước khi rút mọi ô lọc — bản cũ chỉ cắt danh sách plant, còn khách giao / nguồn / flow
+    // của plant khác vẫn lộ
+    const data = (all ?? []).filter(r => plantAllowed(allowed, r.plant))
+    const plants = [...new Set(data.map(r => r.plant).filter(Boolean))].sort()
     const sources = [...new Set((data ?? []).map(r => r.source).filter(Boolean))].sort()
     const flows = [...new Set((data ?? []).map(r => r.flow).filter(Boolean))].sort()
     const shiptos = [...new Map((data ?? []).filter(r => r.ship_to_code).map(r => [r.ship_to_code, r.ship_to_name])).entries()]

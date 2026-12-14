@@ -883,8 +883,13 @@ export async function createPlan(req: Request, res: Response) {
     const unplannedSet = new Set(unplannedReal.map(u => u.od_number))
 
     // MỘT bản nháp mỗi kho×ngày×MẢNG: nháp cũ (kể cả người đã sửa) bị thay — người bấm "Lập kế hoạch" là chủ ý chạy lại
-    const { error: delErr } = await db.from('dispatch_plan').delete().eq('warehouse_id', wh.id).eq('plan_date', b.plan_date).eq('segment', seg).eq('status', 'DRAFT')
-    if (delErr) throw delErr
+    // SAP-11 (14/12, rà Gemini): xoá ĐÚNG các nháp đã đọc ở trên, không xoá "mọi nháp của ngày" — hai lượt lập cùng lúc thì lượt sau
+    // từng xoá nháp lượt trước vừa ghi (cả hai nhận 201, một bản đã mất). Nay lượt sau vấp chỉ mục một-nháp-mỗi-ngày ⇒ 409 rõ ràng.
+    const oldIds = (oldDrafts ?? []).map(d => (d as { id: string }).id)
+    if (oldIds.length) {
+      const { error: delErr } = await db.from('dispatch_plan').delete().in('id', oldIds).eq('status', 'DRAFT')
+      if (delErr) throw delErr
+    }
     const t = now()
     const planId = randomUUID()
     const { error: pErr } = await db.from('dispatch_plan').insert({
@@ -898,6 +903,8 @@ export async function createPlan(req: Request, res: Response) {
       summary: asJson({}), unplanned: asJson(unplannedReal),
       created_by: req.user?.name ?? null, updated_at: t,
     })
+    if ((pErr as { code?: string } | null)?.code === '23505')
+      return fail(res, 409, 'PLAN_BUSY', 'Kế hoạch ngày này vừa được lập ở một lượt khác (bấm hai lần hoặc người khác cùng lập) — tải lại để xem bản mới nhất.')
     if (pErr) throw pErr
     await insertOdRows(ods.filter(o => !unplannedSet.has(o.od_number)).map(o => odRow(planId, null, wholeOd(o), meta.get(o.od_number), t, null)))
     const full = await readPlan(planId)
@@ -3151,8 +3158,8 @@ async function restoreMarks(m: MarkRestore) {
   if (!m.rows.length) return
   try {
     const { error } = m.table === 'dispatch_od_hold'
-      ? await db.from('dispatch_od_hold').upsert(m.rows, { onConflict: 'id' })
-      : await db.from('dispatch_od_outside').upsert(m.rows, { onConflict: 'id' })
+      ? await db.from('dispatch_od_hold').upsert(m.rows, { onConflict: 'warehouse_id,od_number' })
+      : await db.from('dispatch_od_outside').upsert(m.rows, { onConflict: 'warehouse_id,od_number' })
     if (error) console.error(`[dispatch ${m.table}] ghi lại dấu sau lỗi:`, error)
   } catch (e) { console.error(`[dispatch ${m.table}] ghi lại dấu sau lỗi:`, e) }   // đang trong nhánh lỗi — lỗi gốc mới là thứ trả về
 }
@@ -3211,7 +3218,8 @@ async function holdOdsInner(req: Request, res: Response) {
     }
     const reason = b.reason?.trim() || holdLabel(b.until)
     const rows = ods.map(od => ({ id: idOf.get(od) ?? randomUUID(), warehouse_id: plan.warehouse_id, od_number: od, hold_until: b.until, reason, created_by: actor, updated_at: t }))
-    const { error: hErr } = await db.from('dispatch_od_hold').upsert(rows, { onConflict: 'id' })
+    // SAP-11 (14/12): khoá tự nhiên, không phải id — hai người cùng bấm một OD thì lượt sau ghi đè dấu, không nổ 23505 "đã tồn tại"
+    const { error: hErr } = await db.from('dispatch_od_hold').upsert(rows, { onConflict: 'warehouse_id,od_number' })
     if (hErr) throw hErr
     // một đơn MỘT trạng thái — dấu hoãn thay cho dấu Ngoài app (chiều ngược ở outsideOdsInner; review 03/10: trước chỉ có một chiều)
     for (let i = 0; i < ods.length; i += 300) {
@@ -3469,7 +3477,7 @@ async function outsideOdsInner(req: Request, res: Response) {
     const prev = (await fetchAllByIdChunks(ods, c => db.from('dispatch_od_outside').select('id, od_number').eq('warehouse_id', plan.warehouse_id).in('od_number', c).order('od_number'))) as { id: string; od_number: string }[]
     const idOf = new Map(prev.map(p => [p.od_number, p.id]))
     const rows = ods.map(od => ({ id: idOf.get(od) ?? randomUUID(), warehouse_id: plan.warehouse_id, od_number: od, reason, created_by: actor, updated_at: t }))
-    const { error: xErr } = await db.from('dispatch_od_outside').upsert(rows, { onConflict: 'id' })
+    const { error: xErr } = await db.from('dispatch_od_outside').upsert(rows, { onConflict: 'warehouse_id,od_number' })
     if (xErr) throw xErr
     // dấu Ngoài app thay cho dấu hoãn (một đơn một trạng thái) — ods tới 600 (ids 300 + od_numbers 300) ⇒ chunk 300, không nuốt lỗi
     for (let i = 0; i < ods.length; i += 300) {
@@ -3650,7 +3658,7 @@ export async function takeSegment(req: Request, res: Response) {
     // 1. dấu mảng (kho, OD)
     const prev = (await fetchAllByIdChunks(ods, c => db.from('dispatch_od_segment').select('id, od_number').eq('warehouse_id', wh.id).in('od_number', c).order('od_number'))) as { id: string; od_number: string }[]
     const idOf = new Map(prev.map(p => [p.od_number, p.id]))
-    const { error: sErr } = await db.from('dispatch_od_segment').upsert(ods.map(od => ({ id: idOf.get(od) ?? randomUUID(), warehouse_id: wh.id, od_number: od, segment: b.segment, created_by: actor, updated_at: t })), { onConflict: 'id' })
+    const { error: sErr } = await db.from('dispatch_od_segment').upsert(ods.map(od => ({ id: idOf.get(od) ?? randomUUID(), warehouse_id: wh.id, od_number: od, segment: b.segment, created_by: actor, updated_at: t })), { onConflict: 'warehouse_id,od_number' })
     if (sErr) throw sErr
     // 2. rời kế hoạch mảng cũ (khung chờ + xe nháp); xe rỗng bỏ; tải/cước xe tính lại; vết `params.taken_away`
     const moved_from: { plan_id: string; plan_date: string; segment: string; rows: number; trips_removed: number }[] = []
@@ -3706,7 +3714,7 @@ export async function hideOds(req: Request, res: Response) {
     const ods = uniq(b.od_numbers), uid = userKey(req), t = now()
     const prev = (await fetchAllByIdChunks(ods, c => db.from('dispatch_od_hidden').select('id, od_number').eq('plan_id', plan.id).eq('user_id', uid).in('od_number', c).order('od_number'))) as { id: string; od_number: string }[]
     const idOf = new Map(prev.map(p => [p.od_number, p.id]))
-    const { error } = await db.from('dispatch_od_hidden').upsert(ods.map(od => ({ id: idOf.get(od) ?? randomUUID(), plan_id: plan.id, od_number: od, user_id: uid, updated_at: t })), { onConflict: 'id' })
+    const { error } = await db.from('dispatch_od_hidden').upsert(ods.map(od => ({ id: idOf.get(od) ?? randomUUID(), plan_id: plan.id, od_number: od, user_id: uid, updated_at: t })), { onConflict: 'plan_id,od_number,user_id' })
     if (error) throw error
     const { data } = await db.from('dispatch_od_hidden').select('od_number').eq('plan_id', plan.id).eq('user_id', uid).limit(1000)
     return ok(res, { hidden: uniq((data ?? []).map(x => x.od_number)), added: ods.length })

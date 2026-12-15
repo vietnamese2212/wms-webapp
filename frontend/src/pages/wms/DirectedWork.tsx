@@ -827,7 +827,7 @@ export default function DirectedWork() {
   // Hướng dẫn chưa…" là đúng khi kho thật sự không có việc, nhưng đem nói lúc người ta vừa gạt switch
   // sang "Của tôi" thì nó đẩy người đọc đi kiểm ba thứ không liên quan (đo thật 17/09: kho đang có
   // 16 việc). Nói đúng lý do và mở sẵn lối ra.
-  const scopeOpenTotal = tab === 'MOVE' ? scopeCount.all : scopeCount.mine + scopeCount.free
+  const scopeOpenTotal = scopeCount.all
   const scopeEmpty = rows.length === 0 && scopeOpenTotal > 0
     && ((tab === 'LOWER' && f.scope !== 'all') || (tab === 'MOVE' && f.mine))
   const scopeEmptyBlock = !scopeEmpty ? null : (
@@ -913,7 +913,8 @@ export default function DirectedWork() {
             {tab === 'LOWER' ? (
               <div className="grid grid-cols-3 gap-1 w-full sm:flex sm:w-auto">
                 {([
-                  { k: 'all',  label: 'Tất cả',      n: scopeCount.mine + scopeCount.free, tip: 'Mọi việc hạ của kho' },
+                  // ST-45 (15/12): "Tất cả" hiện MỌI việc (cả việc người khác đang cầm) ⇒ đếm `all`, không phải Của tôi + Chưa ai nhận
+                  { k: 'all',  label: 'Tất cả',      n: scopeCount.all, tip: 'Mọi việc hạ của kho' },
                   { k: 'mine', label: 'Của tôi',     n: scopeCount.mine, tip: 'Việc bạn đã bấm Nhận + dòng lệnh fill giao cho bạn' },
                   { k: 'free', label: 'Chưa ai nhận', n: scopeCount.free, tip: 'Việc chung chưa có ai cầm — cứ làm, không cần xin' },
                 ] as const).map(o => (

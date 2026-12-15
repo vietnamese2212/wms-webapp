@@ -28,6 +28,7 @@ import { qtyLabel, QTY_CONVERTED_LABEL, QTY_CONVERTED_TIP } from '@/utils/qtyUni
 import { qtyEntryDecimal } from '@/utils/qtyUnits'
 import { formatDate, formatDateTime, formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
+import { fillOverhang } from '@/utils/fillWarn'
 
 const nf = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 
@@ -125,10 +126,10 @@ export default function FillOrderDetail() {
       // 15/09 — ĐO CÙNG MỘT THƯỚC VỚI MÁY. Bản cũ trừ `pick_face_base` (mọi thứ đang ở ô lẻ) trong
       // khi bộ đối chiếu trừ `pick_face_ok_base` (chỉ phần ĐÚNG LÔ) ⇒ dải vàng giục hủy đúng những
       // dòng máy cố ý giữ, hủy xong 10 phút sau máy đặt lại — vòng luẩn quẩn không ai thắng.
-      const needLeft = Math.max(0, Number(r.demand_base)
-        - Number(r.pick_face_ok_base ?? r.pick_face_base) - Number(r.feed_pending_base ?? 0))
-      if (Number(r.pending_base) > needLeft) {
-        m.set(l.id, `Cần đã giảm — tổng đang treo (mọi lệnh) ${qtyLabel(Number(r.pending_base), l)}, chỉ còn thiếu ${qtyLabel(needLeft, l)} — cân nhắc hủy bớt`)
+      // ST-45 (15/12): `pending_base` đã gồm việc hạ hàng xe nâng — so qua `fillOverhang` (utils/fillWarn.ts) để không trừ hai lần.
+      const ov = fillOverhang(r)
+      if (ov.over) {
+        m.set(l.id, `Cần đã giảm — tổng đang treo (mọi lệnh) ${qtyLabel(ov.fillPending, l)}, chỉ còn thiếu ${qtyLabel(ov.needLeft, l)} — cân nhắc hủy bớt`)
       }
     }
     return m

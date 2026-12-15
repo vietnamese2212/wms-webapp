@@ -36,6 +36,7 @@ import { enqueueScan, isConnectivityError, useScanQueue } from '@/offline/scanQu
 import { isOffline } from '@/offline/useOnline'
 import { OfflineError } from '@/api/client'
 import { normalizeQR } from '@/utils/qr'
+import { parseVnNumber } from '@/utils/vnNumber'
 import { LeftoverLocationPicker, KEEP_LOCATION, isLeftoverLocError } from '@/components/wms/LeftoverLocationPicker'
 import { usePutawayGate } from '@/components/wms/PutawayGate'
 import type { PutawayHint } from '@/utils/putaway'
@@ -179,7 +180,7 @@ function ScanDialog({ item, gdoId, warehouseId, cartonScanEnabled, onClose, pdaM
   }
 
   // Số BASE còn lại trên pallet sau lượt này — >0 thì BẮT BUỘC khai chỗ đặt trước khi Lưu
-  const qtyToTake  = Math.max(1, parseInt(pendingCartons) || 1)
+  const qtyToTake  = Math.max(0, parseVnNumber(pendingCartons) ?? 0) || 1   // ST-45: số lẻ mã KG / L — cùng luật cửa Nhặt lẻ
   const leftoverQty = Math.max(0, (checkResult?.pallet_remaining ?? 0) - qtyToTake)
   const needLeftoverLoc = !!checkResult && leftoverQty > 0
   const canSave = !!checkResult && (!needLeftoverLoc || !!leftoverLoc) && rotGate.ok && putGate.ok
@@ -652,7 +653,7 @@ export default function OutboundItemDetail() {
 
   const confirmScan = scans.find(s => s.id === confirmScanId)
 
-  const loscamCartonNum = parseInt(loscamCartons) || 0
+  const loscamCartonNum = parseVnNumber(loscamCartons) ?? 0
   // Khả dụng CO GIÃN theo chính đơn này = tồn pool + số item này đã lấy (giảm/gỡ luôn được kể cả pool đang 0).
   // Kho NONE / mã không theo dõi pool → không có trần tồn, chỉ chặn theo kế hoạch.
   // (Kho QTY_DATE: lưu ở đây trừ FEFO tự động; muốn chọn đúng NSX → dùng dialog Lưu số lượng ở trang chuyến.)
@@ -885,7 +886,7 @@ export default function OutboundItemDetail() {
             <Button variant="outline" size="sm" onClick={() => { setShowLoscamDialog(false); setLoscamError('') }} disabled={completing}>Hủy</Button>
             <Button size="sm" disabled={completing || isPaused || !gdo.started_at || overStock || overPlan}
               onClick={() => {
-                const c = Math.max(0, parseInt(loscamCartons) || 0)
+                const c = Math.max(0, parseVnNumber(loscamCartons) ?? 0)
                 setLoscamError('')
                 manualComplete(
                   { gdoId: gdoId!, itemId: item.id, cartons: c },

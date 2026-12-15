@@ -24,7 +24,8 @@ const TABLE_QUERY_MAP: Record<string, string[][]> = {
   warehouse_maps:      [['warehouse-map']],
   // Fill hàng: màn danh sách lệnh + chi tiết lệnh phải sáng ngay khi người khác quét/gán/hủy
   // (không F5); fill-demand vì dòng treo được trừ vào phần "thiếu" của mã đó.
-  FillTask:            [['fill-orders'], ['fill-order'], ['fill-demand'], ['fill-report'], ['work-inbox']],
+  // directed-board (ST-45, 15/12): bảng Việc cần làm vẽ cả dòng FILL — quét Fill ở máy khác mà thiếu khoá này thì dòng đứng im
+  FillTask:            [['fill-orders'], ['fill-order'], ['fill-demand'], ['fill-report'], ['work-inbox'], ['directed-board']],
   FillOrder:           [['fill-orders'], ['fill-order'], ['work-inbox']],
   // gdos/gdo: cột Tổng (QR)/(k QR) của Xuất tách theo Material.no_qr_tracking (join sống) —
   // đổi cờ QR của mã hàng phải refetch list Xuất, không thì số liệu đứng im tới khi reload.

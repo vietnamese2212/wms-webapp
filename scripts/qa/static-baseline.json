@@ -113,5 +113,7 @@
   "upload_body_without_helper": 0,
   "password_rule_hand_rolled": 0,
   "upload_without_merge_expand": 0,
-  "qtyinput_value_parseint": 0
+  "qtyinput_value_parseint": 0,
+  "parseint_qty_state": 0,
+  "wedge_compare_without_normalize": 0
 }

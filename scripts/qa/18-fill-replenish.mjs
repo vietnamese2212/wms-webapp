@@ -28,7 +28,7 @@
 //   18 kho KHÔNG có vị trí nhặt lẻ nhận loại ⇒ mã bị LOẠI khỏi Đề xuất
 //   19 fill_candidates: nguồn ngoài nhặt lẻ · FEFO · v3 KHÔNG loại pallet theo lệnh treo
 // usage: node scripts/qa/18-fill-replenish.mjs
-import { login, api, check, finish, restAll, restWrite } from './lib.mjs'
+import { login, api, check, finish, restAll, restWrite, restRpc } from './lib.mjs'
 import { randomUUID } from 'crypto'
 
 const TAG = 'QAFILL'
@@ -560,6 +560,27 @@ try {
     `rows=${band.j?.data?.rows?.length} đã hủy=${band.j?.data?.cancelled_n}`)
   // Dọn con mồi NGAY: [21b] đếm "lệnh vỏ" trên MỌI lệnh của ngày, để lại là nó báo oan
   await restWrite('FillOrder', 'DELETE', `id=eq.${baitId}`).catch(() => {})
+
+  // ── 13r. Máy hạ dòng xuống còn đúng phần đã quét ⇒ DONE và số pallet cần = số đã quét (ST-45, 15/12) ──
+  // Bản cũ giữ required_pallets theo tỉ lệ SL: dòng 2 pallet đã quét 1 pallet lớn (80/100) hạ về 80 ⇒ DONE mà vẫn "1/2 pl".
+  {
+    const oId = randomUUID(), tId = randomUUID()
+    await restWrite('FillOrder', 'POST', null, {
+      id: oId, order_code: `QAFILL-RED-${Date.now() % 1000000}`, warehouse_id: whId, target_date: DAY, status: 'PENDING',
+      auto_created: true, created_by: 'Hệ thống', created_at: nowIso(), updated_at: nowIso(),
+    })
+    await restWrite('FillTask', 'POST', null, {
+      id: tId, fill_order_id: oId, warehouse_id: whId, target_date: DAY, material_id: mat.id, to_location_id: locPF.id,
+      qty_base: 100, qty_done_base: 80, required_pallets: 2, scanned_pallets: 1, status: 'PENDING', created_by: 'Hệ thống',
+      created_at: nowIso(), updated_at: nowIso(),
+    })
+    const rr = await restRpc('fill_task_reduce', { p_task_id: tId, p_target_qty: 50, p_reason: 'QA', p_now: nowIso() }).catch(e => ({ err: String(e) }))
+    const [t] = await restAll('FillTask', `select=status,qty_base,required_pallets,scanned_pallets&id=eq.${tId}`)
+    check('13r. Máy hạ dòng về đúng phần đã quét ⇒ DONE, số pallet cần = số đã quét (không "1/2 pl" trên dòng đã xong)',
+      t?.status === 'DONE' && Number(t?.qty_base) === 80 && Number(t?.required_pallets) === Number(t?.scanned_pallets),
+      `rpc=${JSON.stringify(rr).slice(0, 80)} status=${t?.status} SL=${t?.qty_base} pallet=${t?.scanned_pallets}/${t?.required_pallets}`)
+    await restWrite('FillOrder', 'DELETE', `id=eq.${oId}`).catch(() => {})
+  }
   const rep = await api(`/wms/fill/report?warehouse_id=${whId}&date_from=${DAY}&date_to=${DAY}`)
   const repRows = rep.j?.data?.rows ?? []
   const doneTotal = repRows.reduce((s, r) => s + Number(r.done_n), 0)

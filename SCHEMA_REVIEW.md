@@ -1103,6 +1103,14 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (n) — Sổ pallet: nguồn "tách từ" và dòng Điều chỉnh trước→sau (`20261215n_pallet_ledger_split_adjust.sql`)
+- `pallet_ledger` (chữ ký giữ nguyên): dòng RECEIVED của pallet tách đọc tem gốc từ `PalletOperation` (SPLIT, chưa hoàn tác) thay vì `parent_pallet_code` (cột đó là "dồn vào"); dòng ADJUSTED in `cartons_before→cartons_after` (ST-45 (7)).
+- **Production:** áp lúc nào cũng được, không phụ thuộc bản code. Không đổi dữ liệu.
+
+## 15/12/2026 (m) — Fill: đóng dòng bằng giảm nhu cầu thì hạ số pallet yêu cầu (`20261215m_fill_task_reduce_done_pallets.sql`)
+- `fill_task_reduce` (chữ ký giữ nguyên): khi nhu cầu mới ≤ số đã hạ và dòng chuyển DONE, `required_pallets` = số pallet đã quét (tối thiểu 1) — hết "1/2 pl · 50 %" trên dòng đã xong (ST-45 (2)).
+- **Production:** áp lúc nào cũng được, không phụ thuộc bản code. Dòng DONE cũ không sửa lại.
+
 ## 15/12/2026 (l) — Tồn kho: ô lọc Chu kỳ / Máy / NCC theo tập của bảng (`20261215l_inventory_facet_values_status.sql`)
 - `inventory_facet_values` (chữ ký giữ nguyên): đọc IN_STOCK + PARTIAL + LOOSE_PICKING còn tồn (> 0), như bảng và hai ô tổng (ST-44).
 - **Production:** áp lúc nào cũng được, không phụ thuộc bản code. Không đổi dữ liệu.

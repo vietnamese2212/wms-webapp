@@ -1679,6 +1679,20 @@ const RULES = [
     label: 'ô số lượng `value={…parseInt(…)}` — cắt phần lẻ hàng KG/L ⇒ không gõ được số lẻ; dùng Number(…)',
     count: (s) => countMatches(['frontend/src'], ['.tsx'], (l) => /value=\{[^}]*\bparseInt\(/.test(l), s),
   },
+  {
+    // ST-45 (15/12): Nhặt lẻ + hai cửa quét Xuất kho đọc ô số lượng bằng parseInt ⇒ 12,5 KG thành 12 âm thầm (mã có thùng
+    // thì BE đã chặn số lẻ bằng qtyIntegerError — cắt ở FE là che lỗi đó). Ô số lượng đọc qua parseVnNumber.
+    key: 'parseint_qty_state',
+    label: 'đọc ô số lượng bằng `parseInt(…cartons|qty…)` — cắt phần lẻ mã KG / L; dùng parseVnNumber',
+    count: (s) => countMatches(['frontend/src'], ['.tsx', '.ts'], (l) => /\bparseInt\([^)]*([Cc]arton|[Qq]ty|[Qq]uantity)/.test(l), s),
+  },
+  {
+    // ST-45 (15/12): bắn lại đúng tem để Lưu — chuỗi súng đọc là thô (tem V2 ";"), mã BE trả đã chuẩn hoá ⇒ so thẳng không bao
+    // giờ khớp. Mọi điểm so tem với mã pallet đi qua normalizeQR (CLAUDE.md "Mọi điểm quét gọi normalizeQR").
+    key: 'wedge_compare_without_normalize',
+    label: "so tem súng quét (`src === 'wedge'`) với pallet_code mà không qua normalizeQR",
+    count: (s) => countMatches(['frontend/src'], ['.tsx'], (l) => /src === 'wedge'.*pallet_code/.test(l) && !/normalizeQR\(/.test(l), s),
+  },
 ]
 
 // Vi phạm = hàm có `readWorkbookSafe(`/`XLSX.read(` mà trong 40 dòng kế KHÔNG có `expandMergedCells`.

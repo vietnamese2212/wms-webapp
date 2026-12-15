@@ -38,6 +38,11 @@
 - **Lập lại kế hoạch có ổ khoá theo kho** (`wms_replan_take` / `wms_replan_release`, hết hạn 60 giây): lượt thứ hai cùng kho trả 0; lỗi giữa chừng trả các mã đã nhận về hàng đợi. Huỷ việc khi lập lại chỉ huỷ việc chưa hạ / chưa chuyển và chưa có người đang cầm — điều kiện nằm trong chính lệnh UPDATE (`cancelTasks(…, 'UNTOUCHED_UNCLAIMED')`).
 - **Hộp việc, nhánh DATE** cùng phạm vi với màn chốt %Date: bỏ chuyến `plan_dropped` và dòng đã huỷ (migration 20261215g, gói 77 [5]).
 
+## 15/12 — rà Gemini ST-45
+- Nút "Tất cả" đếm mọi việc trong phạm vi (`scopeCount.all`), kể cả việc người khác đang cầm / được giao — không cộng "của tôi" + "chưa ai nhận".
+- Dòng Fill (`fillRowsOfWarehouse`, export để test) mang `from_location_id` + `drop_location_id` như việc xe nâng khác, nên bộ gộp đường đi chung chuyến xếp được. Test `directedFillRows`.
+- Quét tem khác pallet chỉ định ⇒ `skipTasksOnForeignScan` chỉ ghim lại sang pallet tương đương còn lấy được (`isPickEligible` + `qaHoldIds()`): bỏ pallet QA đang giữ. Test `directedForeignScanQa`.
+
 ## Actions
 
 view, **confirm**=nút “✓ Xong” của xe nâng, **replan**=sắp lại kế hoạch chuyến 

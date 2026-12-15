@@ -1155,11 +1155,16 @@ export async function skipTasksOnForeignScan(entryId: string | null, exceptGdoId
   const key = await entryKeyOf(entryId)
   const survivors: { id: string; gdo_id: string }[] = []
   if (key?.location_id && key.material_id) {
-    const { data: same } = await supabase.from('InventoryEntry')
-      .select('id, pallet_code, location_id, material_id, production_date, expiry_date, batch, cartons_remaining, cartons_imported, cartons_reserved')
-      .eq('location_id', key.location_id).eq('material_id', key.material_id).neq('id', entryId)
-      .in('status', [...PICKABLE_STATUSES]).gt('cartons_remaining', 0).order('pallet_code').limit(200)
-    const pool = ((same ?? []) as unknown as Array<EntryKey & Cand>).filter(e => sameKey(e, key) && availableOf(e) > 0)
+    const [{ data: same }, qaHold] = await Promise.all([
+      supabase.from('InventoryEntry')
+        .select('id, pallet_code, location_id, material_id, production_date, expiry_date, batch, qa_status_id, cartons_remaining, cartons_imported, cartons_reserved')
+        .eq('location_id', key.location_id).eq('material_id', key.material_id).neq('id', entryId)
+        .in('status', [...PICKABLE_STATUSES]).gt('cartons_remaining', 0).order('pallet_code').limit(200),
+      qaHoldIds(),
+    ])
+    // ST-45 (15/12): pallet QA đang giữ không phải "tương đương" — cùng luật lấy hàng với bộ lập kế hoạch (isPickEligible);
+    // bản cũ chỉ xét còn hàng nên ghim sang pallet bị giữ, xe nâng hạ xuống rồi cửa quét xuất mới chặn.
+    const pool = ((same ?? []) as unknown as Array<EntryKey & Cand>).filter(e => sameKey(e, key) && isPickEligible(e, qaHold))
     if (pool.length) {
       const { data: taken } = await supabase.from('wms_tasks').select('entry_id').eq('status', 'PENDING')
         .in('entry_id', pool.map(p => p.id).slice(0, CHUNK_IDS))

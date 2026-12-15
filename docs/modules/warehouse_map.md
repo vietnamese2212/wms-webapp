@@ -25,6 +25,9 @@
 - Gán ô (`warehouse_map_assign_cells`) khoá theo kho; chặn đặt kệ / cửa lên ô tường (`ON_WALL`, nêu ô). Tường là NHÁP tới khi bấm "Lưu khung", kệ / cửa ghi ngay ⇒ trình vẽ gửi kèm `vacated_walls` = ô tường đã lưu mà nháp đã gỡ / dời đi, BE bỏ qua đúng các ô đó (dời cả nhóm tường + kệ không bị chặn oan). Trình vẽ cũng chặn sớm khi dời nhóm làm kệ rơi lên tường.
 - Dời ô / đánh Kệ-Sàn / tìm trên bản vẽ cắt theo Loại kho được giao (bản vẽ đã ẩn ô ngoài loại; nay cửa ghi và ô tìm cũng vậy).
 
+## 15/12 — đổi Khu / Dãy ở trang Vị trí (chỉnh ST-39)
+- Ô là cả chân kệ cũ ⇒ giữ toạ độ; Dãy cũ còn ô khác trên bản vẽ ⇒ gỡ; chân kệ mới đã đặt ⇒ theo nó. Chi tiết ở `locations.md`.
+
 ## Actions
 
 view, **edit**=dựng khung / đặt vị trí / cửa-bãi / Kệ-Sàn 

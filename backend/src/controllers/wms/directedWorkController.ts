@@ -47,6 +47,7 @@ type FillBoardRow = {
   required_date: string | null; required_pallets: number | null; scanned_pallets: number | null
   qty_base: number | null; qty_done_base: number | null
   from_location_code: string | null; to_location_code: string | null
+  from_location_id?: string | null; to_location_id?: string | null
   assignee_id: string | null; assignee_name: string | null; created_by: string | null
   material?: { entry_unit: string | null; units_per_carton: number | null; base_unit: string | null; category?: string | null } | null
   order?: { order_code: string | null } | null
@@ -57,11 +58,11 @@ type FillBoardRow = {
  * chuyện. `task_ids` rỗng + `can_confirm=false` là CỐ Ý: fill ghi tồn thật (chuyển pallet + khoá sức
  * chứa) nên chỉ được đóng bằng QUÉT TEM, không bằng nút "✓ Xong" như việc của chuyến.
  */
-async function fillRowsOfWarehouse(whId: string, cats: string[] | null): Promise<Record<string, unknown>[]> {
+export async function fillRowsOfWarehouse(whId: string, cats: string[] | null): Promise<Record<string, unknown>[]> {
   const { data } = await supabase.from('FillTask')
     .select(`id, fill_order_id, target_date, material_id, material_code, material_name,
              required_date, required_pallets, scanned_pallets, qty_base, qty_done_base,
-             from_location_code, to_location_code, assignee_id, assignee_name, created_by,
+             from_location_code, to_location_code, from_location_id, to_location_id, assignee_id, assignee_name, created_by,
              material:Material!material_id(entry_unit, units_per_carton, base_unit, category),
              order:FillOrder!fill_order_id!inner(order_code, status)`)
     .eq('warehouse_id', whId).eq('status', 'PENDING').eq('order.status', 'PENDING')
@@ -78,6 +79,9 @@ async function fillRowsOfWarehouse(whId: string, cats: string[] | null): Promise
     delivery_date: t.target_date, dock_name: null,
     kind: 'FILL',
     current_code: null, from_code: t.from_location_code, level_no: null,
+    // ST-45 (15/12): id ô lấy / ô đặt để `reorderCrossTripPickup` đo được đường — thiếu thì dòng FILL không bao giờ được
+    // "nhặt dọc đường" dù ô lấy nằm sát chỗ xe nâng đang đứng (gom theo mã ô ở mergeFillRows vẫn giữ như cũ).
+    from_location_id: t.from_location_id ?? null, drop_location_id: t.to_location_id ?? null,
     to_code: t.to_location_code, to_name: null, drop_name: null, dist_cells: null,
     n_pallets: Number(t.required_pallets ?? 0), n_done: Number(t.scanned_pallets ?? 0),
     qty_base: Math.max(0, Number(t.qty_base ?? 0) - Number(t.qty_done_base ?? 0)),

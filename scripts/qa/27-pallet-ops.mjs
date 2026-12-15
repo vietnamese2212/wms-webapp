@@ -194,6 +194,14 @@ try {
       r.s === 200 && childCode === `190826_${FIX.MAT_POOL}_${TAG}_M1_901.1_B`
       && Number(r.j?.data?.source_remaining) === 70 && sum === 100,
       `http=${r.s} child=${childCode} remain=${r.j?.data?.source_remaining} sum=${sum}`)
+    // [4s] ST-45 (15/12): Sổ pallet — tem con tách ra kể "tách từ <tem gốc>"; tem đã DỒN (P2 có parent = P1) không bị kể là tách
+    const lc = childCode ? await api(`/wms/inventory/pallet-ledger?pallet_code=${encodeURIComponent(childCode)}`) : null
+    const lm = await api(`/wms/inventory/pallet-ledger?pallet_code=${encodeURIComponent(P2)}`)
+    const recC = (lc?.j?.data?.events ?? []).find(x => x.kind === 'RECEIVED')
+    const recM = (lm.j?.data?.events ?? []).find(x => x.kind === 'RECEIVED')
+    check('[4s] Sổ pallet: tem con ghi "tách từ <gốc>", tem đã dồn KHÔNG bị ghi "tách từ"',
+      recC?.ref === `tách từ ${P1}` && !String(recM?.ref ?? '').startsWith('tách từ'),
+      `con=${recC?.ref ?? 'TRỐNG'} · tem dồn=${recM?.ref ?? 'TRỐNG'}`)
   }
 
   // ── [4b] TÁCH phải GIỮ ngày hàng vào kho của pallet gốc ───────────────────

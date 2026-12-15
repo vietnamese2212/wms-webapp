@@ -25,6 +25,9 @@ Nhặt lẻ. **"TỐI ƯU TUYẾN" (tên cũ "Theo vị trí", user đổi 15/09
 - **Kiểm quét cùng luật với cửa quét:** kho bắt nhặt lẻ ở ô nhặt lẻ mà pallet không nằm ở ô nhặt lẻ ⇒ kiểm quét báo vi phạm kèm câu hướng dẫn fill (`pick_face_msg`, hiện ở `RotationGate`), không còn "kiểm OK rồi quét bị chặn".
 - **Lộ trình nhặt lẻ** (`getLooseRoute`): bỏ dòng đã huỷ; dòng chưa chốt %Date hiện "chưa chốt %Date" thay vì đòi fill; lệnh fill khớp theo luật của dòng (`palletMeetsDateRule`) và tính cả việc hạ hàng đang chờ của chính dòng ("xe nâng đang hạ xuống ô lẻ"); dòng không có ô dùng số đã quét / còn phải nhặt do máy chủ tính.
 
+## 15/12 — rà Gemini ST-45
+- Ô số lượng đọc bằng `parseVnNumber` (mã KG / L giữ phần lẻ, "1.000" là nghìn); so hai lần bóp cò súng quét qua `normalizeQR` (tem ";" và "_" là một tem); nút "Check nhặt lẻ (N)" in theo `qtyLabel` (thùng + lẻ). Ratchet `parseint_qty_state` + `wedge_compare_without_normalize` ở cổng tĩnh gác cả Xuất kho / quét GDO.
+
 ## Actions
 
 view (mở Theo vị trí), scan (nút quét trong đó; thiếu quyền ⇒ chỉ xem bảng), complete (create/start/cancel ĐÃ BỎ 27/06 — nhặt lẻ tạo/bắt đầu/hủy đều qua Outbound, không route riêng) 

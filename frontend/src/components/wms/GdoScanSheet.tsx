@@ -21,6 +21,7 @@ import {
   type CheckOutboundScanResult,
 } from '@/api/hooks'
 import { materialCodeOf, normalizeQR } from '@/utils/qr'
+import { parseVnNumber } from '@/utils/vnNumber'
 import { useRotationGate } from '@/components/wms/RotationGate'
 import { formatTimestampDate } from '@/utils/formatters'
 import { playBeep } from '@/utils/audio'
@@ -222,7 +223,7 @@ export function GdoScanSheet({ gdo, mode, onClose, pdaMode = false, initialScan 
 
   // Số BASE còn lại trên pallet sau lượt này. Nhặt lẻ chỉ GIỮ hàng (không trừ remaining) nên
   // pallet luôn còn hàng ⇒ luôn phải khai chỗ đặt lại.
-  const qtyToTake   = Math.max(1, parseInt(pendingCartons) || 1)
+  const qtyToTake   = Math.max(0, parseVnNumber(pendingCartons) ?? 0) || 1   // ST-45: số lẻ mã KG / L — cùng luật cửa Nhặt lẻ
   const palletRemain = checkResult?.pallet_remaining ?? 0
   const leftoverQty = mode === 'loose' ? palletRemain : Math.max(0, palletRemain - qtyToTake)
   const needLeftoverLoc = !!checkResult && leftoverQty > 0

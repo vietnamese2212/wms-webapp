@@ -237,6 +237,10 @@ const entryOf = async c => (await restAll('InventoryEntry',
   // bỏ qua dòng ADJUSTED, đúng chỗ lọt. Cùng lớp đã vá cho `OutboundScanEntry.scanned_by` 17/09.
   check('[12h] Dòng điều chỉnh có TÊN người dù client không gửi actor_name (rơi về người đăng nhập)',
     !!adj && !!adj.actor, `ai=${adj?.actor ?? 'TRỐNG'}`)
+  // [12i] ST-45 (15/12): dòng điều chỉnh in TRƯỚC→SAU của chính lần đó (InventoryAdjustmentLog.cartons_before/after) — bản cũ in tồn
+  // HIỆN TẠI của pallet, nên mọi lần điều chỉnh cũ đều mang cùng một con số và đổi theo mỗi lần pallet bị trừ.
+  check('[12i] Dòng điều chỉnh ghi "trước→sau" của chính lần đó (không phải tồn hiện tại)',
+    !!adj && adj.ref === `${BASE}→${BASE - upc}`, `ref=${adj?.ref ?? 'TRỐNG'} · chờ ${BASE}→${BASE - upc}`)
   check('[12f] Tem không tồn tại → sổ rỗng, không nổ lỗi', (await api('/wms/inventory/pallet-ledger?pallet_code=KHONGCOTEMNAY_' + T)).s === 200)
   check('[12g] Thiếu tem → 400 (không trả cả kho)', (await api('/wms/inventory/pallet-ledger?pallet_code=')).s === 400)
 }

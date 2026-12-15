@@ -707,15 +707,21 @@ export async function updateLocation(req: Request, res: Response) {
         }
         // ST-39 (15/12): CHÂN KỆ trên Sơ đồ kho = (Khu, Dãy). Đổi Khu / Dãy mà giữ toạ độ thì ô này thành chân kệ khác nằm
         // chồng lên chân kệ cũ (bản vẽ chặn hai chân kệ chung ô, nhưng đường này đi vòng qua). Chân kệ mới đã đặt trên bản vẽ ⇒
-        // theo đúng toạ độ của nó; chưa đặt ⇒ gỡ khỏi bản vẽ (về danh sách "chưa đặt" để vẽ lại).
+        // theo đúng toạ độ của nó. Chưa đặt ⇒ ô này là CẢ chân kệ cũ (Dãy cũ không còn ô nào khác trên bản vẽ) thì giữ toạ độ —
+        // đó là đổi tên kệ gõ nhầm, đúng luật 14/09 "đổi mã ô trống giữ toạ độ Sơ đồ kho" (gói 57 [26a]); Dãy cũ còn ô khác đứng
+        // đó thì gỡ khỏi bản vẽ (về danh sách "chưa đặt" để vẽ lại) — giữ là hai chân kệ chung một chỗ (gói 54 [10c]).
         if ((sub !== cur.sub_code || row !== cur.row) && cur.grid_x != null) {
-          const { data: mate, error: mErr } = await supabase.from('Location').select('grid_x, grid_y, grid_w, grid_h')
-            .eq('warehouse_id', cur.warehouse_id).eq('sub_code', sub).eq('row', row).eq('kind', 'STORAGE')
+          const placedOf = (s: string | null, r: string | null) => supabase.from('Location').select('grid_x, grid_y, grid_w, grid_h')
+            .eq('warehouse_id', cur.warehouse_id).eq('sub_code', s ?? '').eq('row', r ?? '').eq('kind', 'STORAGE')
             .not('grid_x', 'is', null).neq('id', cur.id).limit(1)
-          if (mErr) return fail(res, mErr)
+          const [{ data: mate, error: mErr }, { data: oldMates, error: oErr }] = await Promise.all([placedOf(sub, row), placedOf(cur.sub_code, cur.row)])
+          if (mErr || oErr) return fail(res, (mErr ?? oErr)!)
           const m = (mate ?? [])[0] as { grid_x: number; grid_y: number; grid_w: number; grid_h: number } | undefined
-          patch.grid_x = m?.grid_x ?? null; patch.grid_y = m?.grid_y ?? null
-          patch.grid_w = m?.grid_w ?? 1; patch.grid_h = m?.grid_h ?? 1
+          if (m) {
+            patch.grid_x = m.grid_x; patch.grid_y = m.grid_y; patch.grid_w = m.grid_w ?? 1; patch.grid_h = m.grid_h ?? 1
+          } else if ((oldMates ?? []).length) {
+            patch.grid_x = null; patch.grid_y = null; patch.grid_w = 1; patch.grid_h = 1
+          }
         }
         // Text copy trên ĐIỂM ĐẶT / ĐÍCH của việc đã xong giữ nguyên (lịch sử); việc treo không có (đã gác)
       }

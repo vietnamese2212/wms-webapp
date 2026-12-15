@@ -34,6 +34,7 @@ Theo nguyên tắc chung (skill table-format §17c, user chốt 18/11 "vận hà
 - **Phiếu cân:** Cân Nhập không tự ghép chuyến xuất; tự ghép chỉ trong cùng kho (phiếu không khai kho giữ như cũ). KL ước tính theo `loadCalc` (mã KG / L có số).
 - **Lái xe nâng:** ô chọn và cửa ghi cùng một luật `employeesWorkingAt` (kho được giao ở `UserWarehouseAccess`, hoặc phạm vi toàn quốc).
 - **Ô tìm danh sách Xuất / tra tem pallet** qua RPC `outbound_search_gdo_ids` (cắt kho + ngày trong DB); tìm quá rộng trả 400 kèm lời nhắc thu hẹp. Tra số DO / OD ở cửa nạp qua `outbound_deliveries_by_do` / `outbound_items_by_ods` (`services/doLookup.ts`).
+- **Ô số lượng quét GDO / chi tiết dòng / loscam** đọc bằng `parseVnNumber`, không `parseInt` (mã KG / L giữ phần lẻ — ST-45, ratchet `parseint_qty_state`).
 
 ## Giao thoa với
 <!-- giao-thoa:start -->

@@ -28,6 +28,9 @@ Dồn / Tách pallet
 - Ba cửa Dồn / Gỡ nhóm / Tách có `validate` kiểu từng trường (`.passthrough()` giữ các trường khác) — mã tem là số, danh sách là chuỗi trả 400.
 - Dồn pallet ghi sổ chuyển vị trí đủ mã hàng / đơn vị (trước chỉ có SL).
 
+## 15/12 — rà Gemini ST-45 (Sổ pallet)
+- `pallet_ledger`: pallet TÁCH hiện "tách từ <tem gốc>" theo `PalletOperation` (SPLIT, chưa hoàn tác). `parent_pallet_code` là "dồn vào" — đừng đọc nó thành nguồn tách. Dòng Điều chỉnh in "trước→sau" (`cartons_before→cartons_after`). Migration 20261215n, gói 27 [4s] · gói 47 [12i].
+
 ## Actions
 
 view, merge, ungroup, split 

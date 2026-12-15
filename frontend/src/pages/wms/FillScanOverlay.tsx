@@ -90,6 +90,9 @@ export function FillScanOverlay({ warehouseId, orderId, open, onClose, canAssign
     qc.invalidateQueries({ queryKey: ['fill-order'] })
     qc.invalidateQueries({ queryKey: ['fill-demand'] })
     qc.invalidateQueries({ queryKey: ['fill-report'] })
+    // ST-45 (15/12): màn quét này mở cả từ Việc cần làm — dòng FILL vừa quét phải đổi ngay trên bảng đó và số việc ở thanh dưới
+    qc.invalidateQueries({ queryKey: ['directed-board'] })
+    qc.invalidateQueries({ queryKey: ['work-inbox'] })
   }
 
   function preview(raw: string, asTakeOver: boolean) {

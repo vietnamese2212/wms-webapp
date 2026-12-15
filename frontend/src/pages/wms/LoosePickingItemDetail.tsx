@@ -4,6 +4,8 @@ import type { AxiosError } from 'axios'
 import { format, parseISO } from 'date-fns'
 import { formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
 import { isQaHeld } from '@/utils/qaHold'
+import { parseVnNumber } from '@/utils/vnNumber'
+import { normalizeQR } from '@/utils/qr'
 import { backTarget } from '@/lib/returnTo'
 import { ArrowLeft, CheckCircle2, AlertTriangle, Package, Scissors, ChevronDown, ChevronRight, PenSquare, Info } from 'lucide-react'
 import { ScanIcon } from '@/components/shared/ScanIcon'
@@ -118,7 +120,8 @@ function ScanDialog({ item, gdoId, warehouseId, onClose, pdaMode = false, initia
     if (checking || saving) return
     if (checkResult) {
       // PDA: bắn lại đúng tem đang chờ xác nhận = bấm Lưu (chỉ súng — camera không tự lưu)
-      if (src === 'wedge' && checkResult.pallet_code === (qr_code ?? '').trim()) { playBeep(); handleSave() }
+      // ST-45 (15/12): so qua normalizeQR — súng đọc tem V2 (";") ra chuỗi thô, BE trả mã đã chuẩn hoá ⇒ bản cũ không bao giờ khớp
+      if (src === 'wedge' && checkResult.pallet_code === normalizeQR(qr_code ?? '')) { playBeep(); handleSave() }
       return
     }
     playBeep()
@@ -143,7 +146,8 @@ function ScanDialog({ item, gdoId, warehouseId, onClose, pdaMode = false, initia
     )
   }
 
-  const qtyToTake   = Math.max(1, parseInt(pendingCartons) || 1)
+  // ST-45 (15/12): parseVnNumber, không parseInt — mã KG / L lấy được số lẻ (12,5 KG); mã có thùng thì BE chặn số lẻ (qtyIntegerError)
+  const qtyToTake   = Math.max(0, parseVnNumber(pendingCartons) ?? 0) || 1
   const leftoverQty = checkResult?.pallet_remaining ?? 0
   const needLeftoverLoc = !!checkResult && leftoverQty > 0
   const canSave = !!checkResult && (!needLeftoverLoc || !!leftoverLoc) && rotGate.ok && putGate.ok
@@ -304,7 +308,7 @@ function ScanDialog({ item, gdoId, warehouseId, onClose, pdaMode = false, initia
               </div>
               {hasEntry(item.material) && (
                 <p className="text-xs text-slate-500 tabular-nums">
-                  = <b>{new Intl.NumberFormat('vi-VN').format(Math.max(0, parseInt(pendingCartons) || 0))}</b> {qtyBaseLabel(item.material)} <span className="text-slate-400">(base — app tự tính)</span>
+                  = <b>{new Intl.NumberFormat('vi-VN').format(Math.max(0, parseVnNumber(pendingCartons) ?? 0))}</b> {qtyBaseLabel(item.material)} <span className="text-slate-400">(base — app tự tính)</span>
                 </p>
               )}
               {needLeftoverLoc && (
@@ -501,7 +505,7 @@ export default function LoosePickingItemDetail() {
   const existingManualLoose = scans.find(s => !s.loose_confirmed && s.pallet_code === matCode)
   const otherLoose    = looseScanned - Number(existingManualLoose?.cartons_scanned ?? 0)
   const manualLooseMax = Math.max(0, effectiveLoose - otherLoose)
-  const manualLooseNum = Math.max(0, parseInt(manualLooseCartons) || 0)
+  const manualLooseNum = Math.max(0, parseVnNumber(manualLooseCartons) ?? 0)
   const overLooseMax   = manualLooseNum > manualLooseMax
 
   function openScan() {
@@ -516,7 +520,7 @@ export default function LoosePickingItemDetail() {
   }
 
   async function saveManualLoose() {
-    const qty = Math.max(0, parseInt(manualLooseCartons) || 0)
+    const qty = Math.max(0, parseVnNumber(manualLooseCartons) ?? 0)
     if (qty > manualLooseMax) { setManualLooseError(`Vượt số cần nhặt lẻ (tối đa ${qtyLabel(manualLooseMax, item?.material)})`); return }
     setManualLooseSaving(true); setManualLooseError('')
     try {
@@ -543,7 +547,7 @@ export default function LoosePickingItemDetail() {
   // Check nhặt lẻ — xác nhận trừ tồn số thùng lẻ đã chuẩn bị (chỉ khi xe đã bắt đầu)
   if (!!gdo.started_at && item.loose_picking > 0 && looseUnconfirmedCount > 0 && can(perms, 'loosepicking', 'complete'))
     actionItems.push({
-      key: 'confirm-loose', icon: CheckCircle2, label: `Check nhặt lẻ (${looseUnconfirmedCount})`,
+      key: 'confirm-loose', icon: CheckCircle2, label: `Check nhặt lẻ (${qtyLabel(looseUnconfirmedCount, item.material)})`,
       tip: `Xác nhận đã kiểm ${qtyLabel(looseUnconfirmedCount, item.material)} nhặt lẻ — tồn kho sẽ trừ ngay`,
       primary: true, busy: confirming,
       className: 'border-purple-300 bg-purple-50 text-purple-700 hover:bg-purple-100',

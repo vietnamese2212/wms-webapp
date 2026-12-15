@@ -16,6 +16,7 @@ import { fetchAllByIdChunks, fetchAllRowsParallel, isQueryTimeout, QUERY_TIMEOUT
 import { dateRuleOf, palletMeetsDateRule, type DateRule } from '../../services/directedTasks'
 import { looseProgress } from '../../utils/looseProgress'
 import { logPalletMoves } from '../../services/palletMoveLog'
+import { groupChildrenOf, logRideAlong } from '../../services/palletMove'
 import { IN_SLOT_STATUSES, inventoryInSlot } from '../../utils/slotOccupancy'
 
 // ─── FILL HÀNG PHỤC VỤ NHẶT LẺ (v3 — user chốt 05/08) ───────────────────────
@@ -1201,6 +1202,7 @@ export async function scanFill(req: Request, res: Response) {
     if (!destId) return fail(res, 400, 'DEST_NOT_PICK_FACE', destNote ?? 'Chưa chọn vị trí đến')
 
     // COMMIT — một transaction trong DB (khoá dòng lệnh + khoá sức chứa + ghi vết + tiến độ)
+    const kids = await groupChildrenOf([entry.id as string])   // pallet đã dồn: cả nhóm xuống ô lẻ — chụp trước để ghi sổ ô nguồn
     const { data: applied, error: rpcErr } = await supabase.rpc('fill_scan_apply', {
       p_task_id: line.id as string, p_entry_id: entry.id as string, p_to_location_id: destId,
       p_actor_id: me, p_actor_name: meName, p_take_over: !!take_over,
@@ -1232,6 +1234,7 @@ export async function scanFill(req: Request, res: Response) {
           note: 'Quét thực hiện lệnh fill (hạ xuống vị trí nhặt lẻ)',
           where: '/wms/fill/scan', at: now(),
         })
+        await logRideAlong(kids, destId, { actor_id: me, actor_name: meName, where: '/wms/fill/scan', at: now() })
         return ok(res, { task: { ...(r.task ?? {}), ...(unit ?? {}) }, entry: entryOut, moved: true,
           scanned_qty: r.scanned_qty, order_status: r.order_status,
           done: (r.task?.status === 'DONE') })

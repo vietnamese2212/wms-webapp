@@ -28,6 +28,7 @@ import {
 import { resolveRotation, resolveWorkMode, type WhTypeConfigRow } from '../utils/putaway'
 import { qaHoldIds, qaNotHeldFilter } from './qaStatus'
 import { logPalletMoves, type MovedPallet } from './palletMoveLog'
+import { groupChildrenOf, logRideAlong, type RideAlongChild } from './palletMove'
 import { looseProgress } from '../utils/looseProgress'
 import { isMissingRpc } from '../utils/response'
 import { qtyLabel, type MatUnits } from '../utils/qtyUnits'
@@ -1314,6 +1315,11 @@ export async function confirmTasks(
   // Sổ chuyển vị trí không có dòng nào (ST-12). Nay dừng vòng, vẫn ghi sổ + đánh dấu phần ĐÃ chuyển, rồi báo lỗi.
   let failure: { ok: false; status: number; code: string; message: string } | null = null
   const notMoved = new Set<string>()
+  // Pallet đã dồn: RPC kéo cả nhóm theo đầu nhóm — chụp tem con TRƯỚC vòng chuyển để ghi sổ ô nguồn.
+  const kidsOf = new Map<string, RideAlongChild[]>()
+  for (const k of await groupChildrenOf(looseMoves.map(r => r.entry_id as string)))
+    kidsOf.set(k.head_id, [...(kidsOf.get(k.head_id) ?? []), k])
+  const rideByDest = new Map<string, RideAlongChild[]>()
   for (const r of looseMoves) {
     if (failure) { notMoved.add(r.id); continue }
     const dest = undo ? r.from_location_id : r.to_location_id
@@ -1352,8 +1358,12 @@ export async function confirmTasks(
         from_location_code: undo ? null : r.from_location_code,
       })
       logByDest.set(dest, arr)
+      const kids = kidsOf.get(r.entry_id as string)
+      if (kids) rideByDest.set(dest, [...(rideByDest.get(dest) ?? []), ...kids])
     }
   }
+  for (const [dest, kids] of rideByDest)
+    await logRideAlong(kids, dest, { actor_id: UUID_RE.test(actorId ?? '') ? actorId : null, actor_name: actor, where: '/wms/directed/tasks/confirm' })
   for (const [dest, moved] of logByDest)
     await logPalletMoves({
       moved, to_location_id: dest, actor_id: UUID_RE.test(actorId ?? '') ? actorId : null, actor_name: actor,

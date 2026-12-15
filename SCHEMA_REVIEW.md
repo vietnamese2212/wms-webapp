@@ -1103,6 +1103,14 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (u) — Chuyển pallet đầu nhóm kéo cả nhóm đã dồn (`20261215u_move_group_rides_along.sql`)
+- `move_pallets_to_location` (chữ ký + chuỗi trả về giữ nguyên): tem con còn tồn (IN_STOCK / PARTIAL / QUARANTINE / LOOSE_PICKING), `parent_pallet_code` = mã đầu nhóm và đứng CÙNG ô với đầu nhóm thì đổi ô theo. Sức chứa vẫn đếm theo số pallet người gọi chọn; trần số mã tính cả mã của con. `fill_scan_apply` gọi hàm này nên Fill cũng kéo cả nhóm (ST-C04c).
+- **Production:** áp cùng lúc với bản code 15/12 (bản code mới ghi Sổ chuyển vị trí cho tem con; áp trước bản code thì con vẫn đi theo nhưng sổ chưa có dòng của con). Không đổi dữ liệu cũ: nhóm đang bị tách ô (con ở ô khác đầu nhóm) giữ nguyên.
+
+## 15/12/2026 (t) — Kiểm kê tính cả pallet QA giữ (`20261215t_stocktake_include_quarantine.sql`)
+- `stocktake_entries_page` thêm QUARANTINE vào tập pallet của đợt kiểm (user chốt 15/12) — khớp `STOCKTAKE_COUNTABLE` của bản code 15/12 và lịch kiểm luân phiên.
+- **Production:** áp cùng bản code 15/12. Không đổi dữ liệu.
+
 ## 15/12/2026 (s) — Fill: `fill_demand` bỏ phần gợi ý pallet không dùng (`20261215s_fill_demand_drop_dead_suggestions.sql`)
 - `fill_demand` (chữ ký giữ nguyên, `p_max_sugg` không còn dùng) không trả khoá `suggestions` nữa — backend `withLotCheck` luôn tự dựng gợi ý theo luật thật của kho. Các khoá còn lại khớp bản cũ (ST-C06).
 - **Production:** áp cùng lúc hoặc SAU bản code 15/12 (bản code cũ cũng đã tự dựng gợi ý, nên áp trước cũng không vỡ). Không đổi dữ liệu.

@@ -14,7 +14,7 @@ import { isDay } from '../../utils/dates'
 import { safeFilterValue } from '../../utils/search'
 import { logPalletMoves } from '../../services/palletMoveLog'
 import { actorUuid } from '../../utils/actor'
-import { movePalletsChecked } from '../../services/palletMove'
+import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 
@@ -615,6 +615,7 @@ export async function undoOp(req: Request, res: Response) {
           note: `Hoàn tác dồn pallet về tem ${target ?? ''}`,
           where: '/wms/pallet-ops/undo', at: now,
         })
+        await logRideAlong(mv.children, locId, { actor_id: actorUuid(req), actor_name: req.user?.name ?? null, where: '/wms/pallet-ops/undo', at: now })
       }
       if (skipped || stuck.length) return ok(res, {
         undone: true, type: op.type, partial: true,

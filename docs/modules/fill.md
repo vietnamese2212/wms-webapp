@@ -39,6 +39,10 @@ Fill hàng (menu Kho WMS) — 3 tab: **Đề xuất** (per mã: Cần nhặt l�
 - Ô đến của dòng (đích sẵn có hoặc đổi trong màn quét) qua MỘT helper `checkPickFaceDest`: thuộc kho + vị trí nhặt lẻ + đang hoạt động + nhận Loại kho của mã. Dùng ở Sửa dòng, đổi đích trong màn quét và đích sẵn có lúc quét.
 - Ô đích bị gỡ cờ nhặt lẻ (hoặc đổi loại) sau khi ra lệnh: xem trước vẫn hiện thẻ nhưng để trống "Vị trí đến" kèm băng đỏ nói lý do ⇒ người quét chọn ô khác; xác nhận mà không đổi ô thì 400 `DEST_NOT_PICK_FACE`, thẻ giữ nguyên. Trước đây pallet bị hạ vào ô kệ thường và dòng báo xong. Gói 18 [8c][8d].
 
+## 15/12 — quyết định của user
+- Biến động trên kệ thường (nhập lô cũ hơn, lô đầu bị QA giữ) do lượt quét an toàn 30 phút bắt — user chốt giữ 30 phút, không mở rộng trigger (rà Gemini ST-N04).
+- Quét Fill hạ pallet đầu nhóm đã dồn ⇒ cả nhóm xuống ô nhặt lẻ (RPC `move_pallets_to_location` do `fill_scan_apply` gọi); sổ có dòng cho từng tem con (xem pallet_ops.md).
+
 ## Actions
 
 view, **mỗi nút 1 quyền (tách 05/08)**: **plan**=ra lệnh fill (tab Đề xuất) + cửa "chạy ngay" bộ tự ra lệnh (`POST /wms/fill/auto`), **cancel**=hủy dòng/hủy cả lệnh, **change_dest**=đổi vị trí đến của dòng lệnh (PATCH — route requireAnyPerm assign|change_dest, controller kiểm đúng field), **assign**=gán lệnh cho người khác, **execute**=quét thực hiện (ghi `location_id` + đổi "Vị trí đến" trong màn quét nhưng CHẶN HẸP: đúng dòng lệnh vừa khớp + đích là vị trí nhặt lẻ nhận đúng Loại kho — cùng tiền lệ `leftover_location_id` bên Xuất; đổi vị trí pallet bất kỳ ngoài lệnh vẫn phải `inventory.move_location`) 

@@ -30,6 +30,7 @@ import { logOutboundEvents, actorOf, type OutboundEventInput } from '../../servi
 import { syncTmsPlanFromKhvc } from '../../services/tmsPlanSync'
 import { khvcSourceHint } from '../../services/khvcOwner'
 import { logPalletMoves } from '../../services/palletMoveLog'
+import { groupChildrenOf, logRideAlong } from '../../services/palletMove'
 import { looseProgress } from '../../utils/looseProgress'
 import { hasEntry, baseAllowsDecimal, qtyIntegerError, qtyLabel, qtyEntryDecimal, qtySplit, unitLabel, qtyTotalsByUnit, type MatUnits as MatUnitsQ } from '../../utils/qtyUnits'
 import { mergeKeepIssues, type KeepIssue } from '../../services/outboundMergeKeep'
@@ -501,6 +502,7 @@ async function moveLeftoverPallet(
   actorName: string | null = null,
 ): Promise<string | null> {
   const vnDate = new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
+  const kids = await groupChildrenOf([invId])   // pallet đã dồn: RPC kéo cả nhóm — chụp trước để ghi sổ ô nguồn
   const { data: result, error } = await supabase.rpc('move_pallets_to_location', {
     p_ids: [invId], p_location_id: locationId, p_updated_by: updatedBy, p_update_date: vnDate, p_now: t,
   })
@@ -523,6 +525,7 @@ async function moveLeftoverPallet(
         note: 'Đặt phần còn lại của pallet khi quét xuất',
         where: '/wms/outbound/scan', at: t,
       })
+      await logRideAlong(kids, locationId, { actor_id: updatedBy, actor_name: actorName, where: '/wms/outbound/scan', at: t })
       return null
   }
 }

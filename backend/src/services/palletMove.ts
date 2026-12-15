@@ -5,6 +5,65 @@ import { guardPutawayBatch, type IncomingInput } from './putawayContext'
 import { putawayEnforces } from '../utils/putaway'
 import { moveSourceWarehouse } from '../utils/entryWarehouse'
 import { isMissingRpc, type PgLikeError } from '../utils/response'
+import { logPalletMoves } from './palletMoveLog'
+
+// ─── NHÓM ĐÃ DỒN ĐI CÙNG ĐẦU NHÓM (15/12, rà Gemini ST-C04c — user để Claude chọn) ───────────────────────────
+// Dồn pallet chồng tem con lên pallet đầu nhóm (cùng ô, không chiếm thêm chân pallet) ⇒ nhóm là MỘT pallet thật. Xe nâng
+// chở pallet đầu nhóm đi là chở cả nhóm. RPC `move_pallets_to_location` (migration 20261215u) tự kéo tem con theo, nên MỌI
+// cửa đổi ô đều đúng; hàm dưới đây chỉ CHỤP danh sách con TRƯỚC khi chuyển để cửa gọi ghi Sổ chuyển vị trí (ô nguồn).
+// Bộ lọc PHẢI khớp RPC — test `moveGroupRidesAlong` gác.
+/** Trạng thái tem con được kéo theo đầu nhóm — khớp bộ lọc trong RPC `move_pallets_to_location`. */
+export const RIDE_ALONG_STATUSES = ['IN_STOCK', 'PARTIAL', 'QUARANTINE', 'LOOSE_PICKING'] as const
+export interface RideAlongChild {
+  id: string; pallet_code: string; location_id: string | null; material_id: string | null
+  cartons_remaining: number | null; parent_pallet_code: string | null
+  head_id: string            // tem đầu nhóm mà con này đi theo
+}
+const KID_SELECT = 'id, pallet_code, location_id, material_id, cartons_remaining, parent_pallet_code'
+
+/** Tem con còn tồn, đứng CÙNG ô với tem đầu nhóm trong `headIds` — sẽ đi theo khi đầu nhóm đổi ô. `extraSelect`: thêm cột snapshot. */
+export async function groupChildrenOf<T extends RideAlongChild = RideAlongChild>(headIds: string[], extraSelect = ''): Promise<T[]> {
+  const ids = [...new Set(headIds.filter(Boolean))]
+  if (!ids.length) return []
+  const heads = await fetchAllByIdChunks(ids, chunk => db.from('InventoryEntry')
+    .select('id, pallet_code, location_id, parent_pallet_code').in('id', chunk).order('id')) as
+    { id: string; pallet_code: string | null; location_id: string | null; parent_pallet_code: string | null }[]
+  // Đầu nhóm = tem không phải con của ai, có mã và có ô (pallet chưa có ô thì không có "cùng ô")
+  const byKey = new Map<string, string>()   // `${mã}|${ô}` → id đầu nhóm (mã tem có thể trùng giữa hai kho; ô thì không)
+  for (const h of heads) if (h.pallet_code && h.location_id && !h.parent_pallet_code) byKey.set(`${h.pallet_code}|${h.location_id}`, h.id)
+  const codes = [...new Set([...byKey.keys()].map(k => k.slice(0, k.lastIndexOf('|'))))]
+  if (!codes.length) return []
+  const sel = extraSelect ? `${KID_SELECT}, ${extraSelect}` : KID_SELECT
+  const kids = await fetchAllByIdChunks(codes, chunk => db.from('InventoryEntry')
+    .select(sel).in('parent_pallet_code', chunk)
+    .in('status', [...RIDE_ALONG_STATUSES]).gt('cartons_remaining', 0).order('id')) as Omit<T, 'head_id'>[]
+  const idSet = new Set(ids)
+  const out: T[] = []
+  for (const k of kids) {
+    if (idSet.has(k.id)) continue                                   // con được chọn cùng lúc: đã nằm trong lô chuyển
+    const head = byKey.get(`${k.parent_pallet_code}|${k.location_id}`)
+    if (head) out.push({ ...k, head_id: head } as T)
+  }
+  return out
+}
+
+/** Ghi Sổ chuyển vị trí cho tem con đã đi theo đầu nhóm (sau khi RPC báo OK). */
+export async function logRideAlong(kids: RideAlongChild[], to_location_id: string, ctx: {
+  actor_id: string | null; actor_name: string | null; where: string; at?: string; mark_stocktake?: boolean
+}): Promise<void> {
+  if (!kids.length) return
+  const heads = [...new Set(kids.map(k => k.parent_pallet_code).filter(Boolean))]
+  await logPalletMoves({
+    moved: kids.map(k => ({
+      entry_id: k.id, from_location_id: k.location_id, pallet_code: k.pallet_code,
+      material_id: k.material_id, app_qty: Number(k.cartons_remaining ?? 0),
+    })),
+    to_location_id,
+    actor_id: ctx.actor_id, actor_name: ctx.actor_name,
+    note: heads.length === 1 ? `Đi theo tem đầu nhóm ${heads[0]} (pallet đã dồn)` : 'Đi theo tem đầu nhóm (pallet đã dồn)',
+    where: ctx.where, at: ctx.at, mark_stocktake: ctx.mark_stocktake,
+  })
+}
 
 /** Người được duyệt cất khác quy tắc (cùng luật với cửa nhập / xuất). */
 export const canPutawayOverride = (req: Request): boolean =>
@@ -16,8 +75,9 @@ export const canPutawayOverride = (req: Request): boolean =>
 // Trước đây chỉ "Chuyển vị trí hàng loạt" đi qua chặn khác kho / quy tắc cất hàng / RPC khoá sức chứa; cửa KIỂM KÊ
 // đổi vị trí thì ghi thẳng `location_id` + `warehouse_id` (pallet bay sang kho khác, vượt sức chứa, ô cấm nhận hàng).
 // Ghi SỔ chuyển vị trí để ở cửa gọi: kiểm kê tự ghi dòng StocktakeLog của nó (đã mang ô nguồn → ô đích).
+// `moving` gồm cả tem con đi theo đầu nhóm (đủ cột snapshot như tem được chọn); `children` là riêng phần đi theo.
 export type MoveResult =
-  | { ok: true; location_code: string; putaway_warning: unknown; moving: unknown[] }
+  | { ok: true; location_code: string; putaway_warning: unknown; moving: unknown[]; children: RideAlongChild[] }
   | { ok: false; status: number; code: string; message: string; pgError?: PgLikeError }
 export async function movePalletsChecked(req: Request, ids: string[], location_id: string, updatedBy: string | null, now: string, vnDate: string): Promise<MoveResult> {
   // QUY TẮC CẤT HÀNG — cửa này từng đi thẳng xuống RPC, nên kho bật "bắt buộc" vẫn dồn được pallet
@@ -26,12 +86,14 @@ export async function movePalletsChecked(req: Request, ids: string[], location_i
   // lô, thiếu vài pallet là chấm ra kết quả khác — đúng lớp lỗi "cắt âm thầm" đã đo nhiều lần.
   // Select đủ trường snapshot cho StocktakeLog (nhánh count_as_stocktake) — chụp TRƯỚC khi move
   // để còn biết vị trí CŨ; nhánh thường chỉ dùng 5 cột đầu, thừa vài cột không đáng kể.
-  const moving = await fetchAllByIdChunks(ids, chunk => db.from('InventoryEntry')
-    .select(`id, pallet_code, location_id, warehouse_id, cartons_remaining, material_id, ncc_id, production_date, import_date,
-      expiry_date, shelf_life_days,
+  const SNAP_EXTRA = `warehouse_id, ncc_id, production_date, import_date, expiry_date, shelf_life_days,
       material:Material!material_id(material_code, short_name, base_unit, entry_unit, units_per_carton),
-      location:Location!location_id(location_code, warehouse_id)`)
-    .in('id', chunk))
+      location:Location!location_id(location_code, warehouse_id)`
+  const picked = await fetchAllByIdChunks(ids, chunk => db.from('InventoryEntry')
+    .select(`id, pallet_code, location_id, cartons_remaining, material_id, ${SNAP_EXTRA}`).in('id', chunk))
+  // Tem con của nhóm đã dồn đi theo đầu nhóm (RPC tự kéo) ⇒ cũng qua chặn khác kho + luật cất hàng, và vào sổ.
+  const children = await groupChildrenOf(ids, SNAP_EXTRA)
+  const moving = [...picked, ...children]
   const { data: destLoc } = await db.from('Location')
     .select('warehouse_id, location_code, categories').eq('id', location_id).maybeSingle()
 
@@ -90,6 +152,6 @@ export async function movePalletsChecked(req: Request, ids: string[], location_i
     case 'FULL':      return { ok: false, status: 400, code: 'LOCATION_FULL', message: `Vị trí ${parts[2] ?? ''} không đủ chỗ (còn ${parts[1] ?? 0} slot, cần ${ids.length})` }
     case 'MAXMAT':    return { ok: false, status: 422, code: 'PUTAWAY_VIOLATION', message: `Vị trí sẽ có ${parts[1] ?? ''} mã, kho giới hạn ${parts[2] ?? ''} mã cho một vị trí.` }
   }
-  return { ok: true, location_code: parts[1] ?? '', putaway_warning: put.warning, moving: moving as unknown[] }
+  return { ok: true, location_code: parts[1] ?? '', putaway_warning: put.warning, moving: moving as unknown[], children }
 }
 

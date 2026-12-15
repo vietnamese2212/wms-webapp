@@ -418,6 +418,29 @@ try {
       await api(`/masterdata/warehouses/${WHQ}`, 'PUT', { putaway_enforced: putBackup })
     }
   }
+
+  // ── [13] ST-C04c (15/12, user để Claude chọn): chuyển pallet ĐẦU NHÓM đã dồn ⇒ cả nhóm đi theo. Tem con đã bị chuyển
+  // riêng sang ô khác thì không bị kéo về; ô 1 chỗ vẫn nhận (con chồng trên đầu nhóm, cùng luật lúc Dồn); Sổ chuyển vị trí có
+  // dòng cho tem con, và tem con KHÔNG bị tính đã kiểm (người quét tem đầu nhóm). Bản cũ: chỉ tem đầu nhóm đổi ô, con ở lại ô cũ.
+  {
+    const locG  = await mkLoc(WHQ, 'G')
+    const locG1 = await mkLoc(WHQ, 'G1', { max_pallets: 1 })
+    const locG2 = await mkLoc(WHQ, 'G2')
+    const H = v1('951'), K1 = v1('952'), K2 = v1('953')
+    await mkPallet(H, 20, WHQ, locG); await mkPallet(K1, 5, WHQ, locG); await mkPallet(K2, 5, WHQ, locG)
+    const m = await api('/wms/pallet-ops/merge', 'POST', { target_pallet_code: H, child_pallet_codes: [K1, K2], warehouse_id: WHQ })
+    const s = await api('/wms/inventory/bulk-location', 'PATCH', { ids: [(await entryOf(K2)).id], location_id: locG2 })
+    const r = await api('/wms/inventory/bulk-location', 'PATCH', { ids: [(await entryOf(H)).id], location_id: locG1, count_as_stocktake: true })
+    const [aH, aK1, aK2] = [await entryOf(H), await entryOf(K1), await entryOf(K2)]
+    const logK1 = await restAll('StocktakeLog', `select=id,note,is_count,location_from_id&entry_id=eq.${aK1?.id}&location_changed_to=eq.${locG1}`)
+    const k1 = (await restAll('InventoryEntry', `select=stocktake_at&id=eq.${aK1?.id}`))[0]
+    const where = (l) => l === locG1 ? 'G1' : l === locG2 ? 'G2' : l === locG ? 'Ô CŨ' : '?'
+    check('[13] Chuyển pallet ĐẦU NHÓM ⇒ tem con cùng ô đi theo (ô 1 chỗ vẫn nhận), con đã chuyển riêng ở yên, sổ có dòng tem con, con không bị tính đã kiểm',
+      m.s === 200 && s.s === 200 && r.s === 200 && aH?.location_id === locG1 && aK1?.location_id === locG1 && aK2?.location_id === locG2
+      && logK1.length === 1 && /đầu nhóm/.test(logK1[0].note ?? '') && logK1[0].location_from_id === locG
+      && logK1[0].is_count !== true && !k1?.stocktake_at,
+      `http dồn=${m.s} riêng=${s.s} chuyển=${r.s} ${r.j?.error?.code ?? ''} · đầu=${where(aH?.location_id)} con1=${where(aK1?.location_id)} con2=${where(aK2?.location_id)} · sổ=${logK1.length} "${logK1[0]?.note ?? ''}" kiểm=${k1?.stocktake_at ? 'CÓ' : 'không'}`)
+  }
 } catch (e) {
   check('gói chạy không nổ', false, String(e))
 } finally {

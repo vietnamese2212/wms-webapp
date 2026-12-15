@@ -294,6 +294,21 @@ const entryOf = async c => (await restAll('InventoryEntry',
       rz.s === 409 && rz.j?.error?.code === 'STOCK_CHANGED' && az.stocktake_flagged !== true && lz.length === 0 && rz2.s === 200,
       `http=${rz.s} ${rz.j?.error?.code ?? ''} cờ=${az.stocktake_flagged} sổ=${lz.length} · lần 2=${rz2.s}`)
   }
+
+  // [18d] ST-29(4) (user chốt 15/12): pallet đang bị QA GIỮ (QUARANTINE) cũng phải kiểm kê. Bản cũ: tra tem báo không tìm thấy,
+  // lưu kết quả trả 409, danh sách đợt kiểm của ô không có pallet đó — trong khi lịch kiểm luân phiên vẫn tính nó đến hạn.
+  {
+    const qz = await mkPallet(L1.id, { status: 'QUARANTINE' })
+    const eqz = await entryOf(qz)
+    const look = await api('/wms/inventory/stocktake-check', 'POST', { qr_code: qz })
+    const list = await api(`/wms/inventory/stocktake-entries?location_ids=${L1.id}&page_size=1000`)
+    const inList = (list.j?.data?.entries ?? []).some(x => x.id === eqz.id)
+    const save = await api(`/wms/inventory/${eqz.id}/stocktake`, 'POST', { physical_count: BASE, expected_app_qty: BASE })
+    const lq = await restAll('StocktakeLog', `select=id&entry_id=eq.${eqz.id}`)
+    check('[18d] Pallet QA giữ: tra tem thấy, có trong danh sách đợt kiểm của ô, lưu kết quả được + một dòng sổ kiểm',
+      look.s === 200 && (look.j?.data?.entry?.id ?? look.j?.data?.id) === eqz.id && inList && save.s === 200 && lq.length === 1,
+      `tra=${look.s} ${look.j?.error?.code ?? ''} · danh sách=${inList ? 'có' : 'KHÔNG'} (${list.s}) · lưu=${save.s} ${save.j?.error?.code ?? ''} · sổ=${lq.length}`)
+  }
 }
 
 // ═══ 8. SỬA / XOÁ PALLET TRONG PHIẾU NHẬP (hồi quy 06/09) ═══════════════════

@@ -21,7 +21,7 @@ import { logPalletMoves } from '../../services/palletMoveLog'
 import { hasPerm } from '../../middlewares/auth'
 import { excelNumber } from '../../utils/excelNumber'
 import { resolveActorId } from '../../utils/actor'
-import { movePalletsChecked } from '../../services/palletMove'
+import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
 
 // Quyền duyệt cất khác quy tắc — MỘT quyền cho cả app (`inbound.putaway_override`), không đẻ thêm
 // bản riêng cho từng trang: nó là một NĂNG LỰC ("được cất lệch luật"), không phải một cái nút.
@@ -998,8 +998,10 @@ export async function bulkTransferLocation(req: Request, res: Response) {
     material?: { material_code?: string; short_name?: string; base_unit?: string; entry_unit?: string; units_per_carton?: number } | null
     location?: { location_code?: string } | null
   }
+  // Tem con đi theo đầu nhóm (pallet đã dồn) ghi dòng riêng và KHÔNG tính đã kiểm: người quét tem đầu nhóm, không quét tem con.
+  const kidIds = new Set(mv.children.map(k => k.id))
   await logPalletMoves({
-    moved: (mv.moving as MovingSnap[]).map(en => ({
+    moved: (mv.moving as MovingSnap[]).filter(en => !kidIds.has(en.id)).map(en => ({
       entry_id: en.id,
       from_location_id: en.location_id,
       from_location_code: en.location?.location_code ?? null,
@@ -1018,6 +1020,7 @@ export async function bulkTransferLocation(req: Request, res: Response) {
     where: '/wms/inventory/bulk-location',
     mark_stocktake: countAsStocktake, at: now,
   })
+  await logRideAlong(mv.children, location_id, { actor_id: updatedBy, actor_name: req.user?.name ?? null, where: '/wms/inventory/bulk-location', at: now })
   // `moving` = các pallet THẬT SỰ tìm thấy theo ids (id lạ không nằm trong đây) — đếm ý định
   // là nói dối người dùng, xem ghi chú ở `updateEntriesCount`.
   return ok(res, { updated: mv.moving.length, location_code: mv.location_code, putaway_warning: mv.putaway_warning, stocktake_logged: countAsStocktake })
@@ -1081,8 +1084,9 @@ export async function bulkTransferMaterial(req: Request, res: Response) {
 
 // ─── Stocktake (kiểm kê / check vị trí) ──────────────────────
 
-/** Trạng thái pallet được kiểm kê — một danh sách cho bước tra tem và bước lưu (ST-29). */
-const STOCKTAKE_COUNTABLE = ['IN_STOCK', 'PARTIAL', 'LOOSE_PICKING']
+/** Trạng thái pallet được kiểm kê — một danh sách cho bước tra tem và bước lưu (ST-29). Hàng QA giữ (QUARANTINE) cũng kiểm
+ *  (user chốt 15/12) — khớp danh sách đợt kiểm `stocktake_entries_page` (migration 20261215t) và lịch kiểm luân phiên. */
+export const STOCKTAKE_COUNTABLE = ['IN_STOCK', 'PARTIAL', 'QUARANTINE', 'LOOSE_PICKING']
 
 export async function stocktakeCheck(req: Request, res: Response) {
   const { qr_code, warehouse_id } = req.body as { qr_code?: unknown; warehouse_id?: string }
@@ -1169,6 +1173,7 @@ export async function stocktakeEntry(req: Request, res: Response) {
     newLoc = nl as SnapLoc
     const mv = await movePalletsChecked(req, [id], new_location_id, resolveActorId(req, employee_id), now, vnDate)
     if (!mv.ok) return mv.pgError ? fail(res, mv.pgError) : fail(res, mv.status, mv.code, mv.message)
+    await logRideAlong(mv.children, new_location_id, { actor_id: resolveActorId(req, employee_id), actor_name: req.user?.name ?? null, where: '/wms/inventory/:id/stocktake', at: now })
   }
 
   if (physical_count !== undefined && physical_count !== null) {

@@ -36,6 +36,12 @@ Dồn / Tách pallet
 - Luật cất hàng chặn (kho bắt buộc): Dồn / Tách trả 422 kèm `blocked` (mã vi phạm); màn dựng hộp chọn lý do (`usePutawayGate`) và gửi lại kèm `putaway_override_reason`. Người không có quyền `inbound.putaway_override` gửi lại thì 403. Gói 27 [12a][12c2], test `palletOpsFe`.
 - Dồn / Gỡ nhóm / Tách / Hoàn tác làm mới cả `pallet-ops-log` và `pallet-ops-paged` qua một hàm `invalidatePalletOps` (`api/hooks.ts`).
 
+## 15/12 — chuyển pallet đầu nhóm kéo cả nhóm (rà Gemini ST-C04c, user để Claude chọn)
+- Nhóm đã dồn là MỘT pallet thật. Mọi cửa đổi ô đi qua RPC `move_pallets_to_location`, nên chuyển tem đầu nhóm (chuyển hàng loạt, quét chuyển vị trí, đổi ô khi kiểm kê, tối ưu vị trí, Fill, ✓ Xong ở Việc cần làm, đặt phần dư khi quét xuất) thì các tem con còn tồn, đang đứng CÙNG ô với đầu nhóm, đổi ô theo (migration 20261215u).
+- Tem con đã bị chuyển riêng sang ô khác thì không bị kéo về. Sức chứa đếm theo số pallet người dùng chọn (con chồng trên đầu nhóm), trần số mã của ô tính cả mã con.
+- Sổ chuyển vị trí ghi mỗi con một dòng "Đi theo tem đầu nhóm …" (`logRideAlong`, services/palletMove.ts); con KHÔNG được tính là đã kiểm kê. Bộ lọc con ở backend (`groupChildrenOf`) phải khớp RPC — test `moveGroupRidesAlong`. Gói 27 [13].
+- Chưa đổi: tải Excel tồn đổi ô theo từng dòng của file. Luật chiếm ô vẫn đếm tem con như một chân pallet (lệch với "Dồn không chiếm thêm chân") — ghi nhận, chưa sửa.
+
 ## Actions
 
 view, merge, ungroup, split 

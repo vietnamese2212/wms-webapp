@@ -11,7 +11,7 @@ import { safeFilterValue } from '../../utils/search'
 import { zoneAccepts, zonesOverlap, eligibleRankedZones, bandOfIndex, type Band } from '../../utils/slottingBands'
 import { invalidatePutawayZones } from '../../services/putawayContext'
 import { logPalletMoves } from '../../services/palletMoveLog'
-import { movePalletsChecked } from '../../services/palletMove'
+import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
 import { fetchAllByIdChunks } from '../../utils/pagination'
 import { getMonitorCacheSeconds } from '../../utils/settings'
 import { slottingNeverTarget, slottingTakesMaterial } from '../../utils/putaway'
@@ -1175,6 +1175,7 @@ export async function scanMovePlanPallet(req: Request, res: Response) {
       note: 'Quét chuyển vị trí — kế hoạch Tối ưu vị trí',
       where: '/wms/slotting/plans/:id/scan-move',
     })
+    await logRideAlong(mv.children, line.to_location_id, { actor_id: updatedBy, actor_name: req.user?.name ?? null, where: '/wms/slotting/plans/:id/scan-move', at: now })
 
     // Tiến độ dòng sau khi chuyển (để hiện "x/N" trên màn quét). ST-38 (15/12): chia lô 300 id — dòng gom ô gộp lớn có thể
     // hơn 300 pallet, một lượt `.in` dài quá URL thì lỗi SAU khi pallet đã chuyển.

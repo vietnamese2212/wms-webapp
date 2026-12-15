@@ -25,6 +25,10 @@ Kiểm kho (4 tab: Check vị trí · Tổng hợp KK · Lịch sử kiểm · *
 - **Tốc độ Luân phiên ABC (ST-C02):** "lần kiểm gần nhất" đọc chỉ mục một phần `idx_stocktakelog_count_wh_mat … WHERE is_count` (migration 20261215r). Đo tại máy 2 triệu dòng: 511 ms → 11 ms. Test `stocktakeLogCountIndex` giữ câu SQL và chỉ mục đi cặp — đổi điều kiện lọc của `cycle_count_info` thì đổi chỉ mục theo.
 - **Còn mở (chờ user):** tra tem / `stocktake_entries_page` bỏ qua pallet QUARANTINE, trong khi lịch kiểm vòng tính có. Hàng đang giữ QA có phải kiểm kê không?
 
+## 15/12 — kiểm cả pallet QA giữ (user chốt)
+- Pallet đang bị QA giữ (QUARANTINE) cũng kiểm kê: tra tem, lưu kết quả (`STOCKTAKE_COUNTABLE`) và danh sách đợt kiểm (`stocktake_entries_page`, migration 20261215t) cùng tập IN_STOCK / PARTIAL / QUARANTINE / LOOSE_PICKING như lịch kiểm luân phiên. Gói 47 [18d], test `moveGroupRidesAlong`.
+- Đổi ô khi kiểm kê tem đầu nhóm đã dồn ⇒ cả nhóm đi theo (xem pallet_ops.md).
+
 ## Actions
 
 view (gồm tab Luân phiên ABC), create, scan, complete, **export**=Xuất Excel (cả tab Kiểm kê + Lịch sử kiểm) 

@@ -43,6 +43,7 @@ view, manage_warehouse, **manage_type**=tab Loại kho **+ tab "ĐK bảo quản
 
 - TẮT khu còn pallet còn hàng (đếm qua ô của khu) ⇒ 409 `ZONE_NOT_EMPTY`, cùng luật "tắt ô đang dùng" của Vị trí. Khu tắt biến khỏi Tối ưu vị trí và khỏi khu đích của luật cất hàng ABC.
 - Đổi Loại kho / Tên khu lan xuống các ô của khu TRƯỚC khi ghi khu; lỗi lan trả về cho màn (bấm Lưu lại là chạy lại đủ). Tên khu kéo theo `Location.sub_name` của ô đang mang tên cũ hoặc chưa có tên — ô đặt tên riêng giữ nguyên.
+- XOÁ khu (ST-C04, 15/12): chỉ đếm ô ĐANG DÙNG — xoá vị trí là xoá mềm, trước đây ô đã xoá vẫn được đếm nên khu không bao giờ xoá được. Ô của khu (kể cả ô đã tắt) còn pallet có tồn ⇒ 409 `ZONE_NOT_EMPTY`, dùng chung helper `zoneLivePallets` với cửa tắt khu. Gói 49 [52][54b].
 - Tạo / sửa / xoá khu gọi `invalidatePutawayZones` (cache khu đích 5 phút). File mới nào ghi `WarehouseZone` cũng phải gọi — test `zoneCacheInvalidate` gác. Gói 49 [51b][51c][51d].
 
 ## Thời gian lưu dữ liệu + bảo trì dữ liệu lớn theo năm (20/10)

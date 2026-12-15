@@ -670,7 +670,7 @@ let WH1 = null, ZONE = null
   check('[51d] Hết hàng thì TẮT khu được', r.s === 200 && r.j?.data?.is_active === false, `s=${r.s}`)
   await api(`/wms/zones/${ZONE.id}`, 'PUT', { is_active: true })
 
-  const soVT = await cnt('Location', `warehouse_id=eq.${WH1.id}&sub_code=eq.${P}Z`)
+  const soVT = await cnt('Location', `warehouse_id=eq.${WH1.id}&sub_code=eq.${P}Z&is_active=is.true`)   // ST-C04: chỉ ô đang dùng
   r = await api(`/wms/zones/${ZONE.id}`, 'DELETE')
   check('[52] Xoá khu vực ĐANG CÒN VỊ TRÍ → chặn và nói ĐÚNG số vị trí đang có',
     r.s >= 400 && new RegExp(`có ${soVT} vị trí`).test(r.j?.error?.message ?? ''),
@@ -684,6 +684,19 @@ let WH1 = null, ZONE = null
   if (r.s >= 500) note500('DELETE /api/wms/zones/:id', 'xoá khu vực bằng id rác')
   check('[54] Xoá khu vực bằng đường dẫn có id RÁC → trả lỗi sạch 4xx, không "Lỗi hệ thống"',
     r.s >= 400 && r.s < 500, `s=${r.s}`)
+
+  // [54b] ST-C04 (15/12): xoá vị trí là xoá MỀM ⇒ khu chỉ còn ô đã xoá phải xoá được. Bản cũ đếm cả ô đã xoá nên khu từng có
+  // vị trí thì không bao giờ xoá được, dù làm đúng lời nhắn "xoá vị trí trước".
+  {
+    const z2 = (await api('/wms/zones', 'POST', { warehouse_id: WH1.id, code: `${P}Z2`, name: `${P} Khu xoá`, categories: [CAT] })).j?.data
+    const l2 = (await api('/masterdata/locations', 'POST', { warehouse_id: WH1.id, sub_code: `${P}Z2`, row: 'R8', shelf: 'T1', max_pallets: 1 })).j?.data
+    const rl = await api(`/masterdata/locations/${l2?.id}`, 'DELETE')
+    const rz = await api(`/wms/zones/${z2?.id}`, 'DELETE')
+    const still = await one('WarehouseZone', `select=id&id=eq.${z2?.id}`)
+    check('[54b] Khu chỉ còn vị trí ĐÃ XOÁ (xoá mềm) → xoá khu được',
+      !!z2?.id && !!l2?.id && rl.s === 200 && rz.s === 200 && !still,
+      `tạo khu=${!!z2?.id} ô=${!!l2?.id} · xoá ô=${rl.s} · xoá khu=${rz.s} "${(rz.j?.error?.message ?? '').slice(0, 60)}"`)
+  }
 }
 
 // ════════════════════════════════════════════════════════════════════════════

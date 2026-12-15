@@ -198,9 +198,7 @@ export async function updateZone(req: Request, res: Response) {
   // ST-46 (15/12): TẮT khu đang còn hàng ⇒ chặn (cùng luật "tắt ô đang dùng" của Vị trí). Khu tắt biến khỏi Tối ưu vị trí và
   // khỏi khu đích của luật cất hàng ABC, trong khi pallet vẫn nằm đó ⇒ bộ lập kế hoạch không thấy hàng của cả khu.
   if (is_active === false && target.is_active !== false) {
-    const { count, error: cErr } = await supabase.from('InventoryEntry')
-      .select('id, Location!inner(warehouse_id, sub_code)', { count: 'exact', head: true })
-      .eq('Location.warehouse_id', target.warehouse_id).eq('Location.sub_code', target.code).gt('cartons_remaining', 0)
+    const { count, error: cErr } = await zoneLivePallets(target.warehouse_id, target.code)
     if (cErr) return failRes(res, cErr)
     if ((count ?? 0) > 0) {
       return failRes(res, 409, 'ZONE_NOT_EMPTY',
@@ -234,6 +232,13 @@ export async function updateZone(req: Request, res: Response) {
   res.json({ success: true, data })
 }
 
+// Số pallet CÒN HÀNG nằm trên ô của khu (kể cả ô đã ngừng dùng) — một phép đếm cho cả cửa tắt khu lẫn cửa xoá khu.
+async function zoneLivePallets(warehouseId: string, code: string) {
+  return supabase.from('InventoryEntry')
+    .select('id, Location!inner(warehouse_id, sub_code)', { count: 'exact', head: true })
+    .eq('Location.warehouse_id', warehouseId).eq('Location.sub_code', code).gt('cartons_remaining', 0)
+}
+
 export async function deleteZone(req: Request, res: Response) {
   const { id } = req.params
 
@@ -246,28 +251,35 @@ export async function deleteZone(req: Request, res: Response) {
     .maybeSingle()
   if (findErr) return fail(res, 'Mã khu vực không hợp lệ — màn hình có thể chưa tải xong', 400)
   if (!zone) return fail(res, 'Không tìm thấy khu vực — có thể đã bị xoá trước đó', 404)
+  const z = zone as { code: string; warehouse_id: string; categories: string[] | null }
 
   {
     const deleteActor = req.user
     if (deleteActor?.warehouse_scope === 'ASSIGNED') {
       const allowed: string[] = deleteActor.warehouse_ids ?? []
-      if (!allowed.includes((zone as any).warehouse_id)) return fail(res, 'Không có quyền thao tác trên kho này', 403)
+      if (!allowed.includes(z.warehouse_id)) return fail(res, 'Không có quyền thao tác trên kho này', 403)
     }
-    if (!categoriesAllAllowed(req, (zone as any).categories)) return fail(res, CATEGORY_FORBIDDEN_MSG, 403)
+    if (!categoriesAllAllowed(req, z.categories)) return fail(res, CATEGORY_FORBIDDEN_MSG, 403)
 
-    const { count } = await supabase
+    // ST-C04 (15/12): chỉ đếm vị trí ĐANG DÙNG — xoá vị trí là xoá mềm (is_active = false), bản cũ đếm cả ô đã xoá nên khu từng có
+    // vị trí thì KHÔNG BAO GIỜ xoá được dù làm đúng lời nhắn "xoá vị trí trước". Ô đã ngừng dùng giữ nguyên mã khu (lịch sử).
+    const { count, error: lErr } = await supabase
       .from('Location')
       .select('id', { count: 'exact', head: true })
-      .eq('warehouse_id', (zone as any).warehouse_id)
-      .eq('sub_code', (zone as any).code)
-
+      .eq('warehouse_id', z.warehouse_id)
+      .eq('sub_code', z.code)
+      .eq('is_active', true)
+    if (lErr) return failRes(res, lErr)
     if (count && count > 0) {
-      return fail(res, `Khu vực này có ${count} vị trí, không thể xóa. Xóa hoặc chuyển vị trí trước.`)
+      return fail(res, `Khu vực này có ${count} vị trí đang dùng, không thể xóa. Xóa hoặc chuyển vị trí trước.`)
     }
+    const { count: live, error: pErr } = await zoneLivePallets(z.warehouse_id, z.code)
+    if (pErr) return failRes(res, pErr)
+    if ((live ?? 0) > 0) return failRes(res, 409, 'ZONE_NOT_EMPTY', `Khu vực này còn ${live} pallet còn hàng — chuyển hết hàng đi rồi mới xoá khu`)
   }
 
   const { error } = await supabase.from('WarehouseZone').delete().eq('id', id)
   if (error) return fail(res, error.message, 500)
-  invalidatePutawayZones(String((zone as { warehouse_id: string }).warehouse_id))
+  invalidatePutawayZones(z.warehouse_id)
   res.json({ success: true })
 }

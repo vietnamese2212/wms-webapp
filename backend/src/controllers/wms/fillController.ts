@@ -589,6 +589,29 @@ function locAcceptsCat(locCats: string[] | null, matCat: string | null): boolean
   return !locCats || !matCat || locCats.includes(matCat)
 }
 
+// ─── Ô ĐẾN của một dòng Fill — MỘT luật cho mọi cửa ──────────────────────────
+// Thuộc kho + VỊ TRÍ NHẶT LẺ + đang hoạt động + nhận Loại kho của mã. Dùng ở Sửa dòng, đổi đích trong màn quét
+// và ĐÍCH SẴN CÓ của dòng lúc quét. ST-C04 (15/12): đích sẵn có trước không kiểm lại ⇒ gỡ cờ nhặt lẻ của ô khi
+// còn dòng treo thì quét vẫn hạ pallet vào một ô kệ thường (dòng báo xong, hàng không tới chỗ nhặt lẻ).
+type PickFaceDest =
+  | { ok: true; id: string; code: string }
+  | { ok: false; reason: 'NOT_PICK_FACE' }
+  | { ok: false; reason: 'CATEGORY_MISMATCH'; code: string; cat: string | null }
+async function checkPickFaceDest(warehouseId: string, locId: string, materialId: string | null): Promise<PickFaceDest> {
+  const { data: loc, error } = await supabase.from('Location')
+    .select('id, location_code, categories').eq('id', locId)
+    .eq('warehouse_id', warehouseId).eq('is_pick_face', true).eq('is_active', true).maybeSingle()
+  if (error) throw error
+  if (!loc) return { ok: false, reason: 'NOT_PICK_FACE' }
+  const { data: mat } = materialId
+    ? await supabase.from('Material').select('category').eq('id', materialId).maybeSingle()
+    : { data: null }
+  const cat = (mat?.category as string | null) ?? null
+  if (!locAcceptsCat(loc.categories as string[] | null, cat))
+    return { ok: false, reason: 'CATEGORY_MISMATCH', code: loc.location_code as string, cat }
+  return { ok: true, id: loc.id as string, code: loc.location_code as string }
+}
+
 // ─── Chỉ mục vị trí nhặt lẻ còn chỗ (dựng MỘT LẦN cho cả lệnh) ───────────────
 // Ưu tiên chỗ ĐANG chứa đúng mã đó, rồi tới chỗ trống nhiều. `free` bị TRỪ theo SỐ PALLET của
 // từng dòng để 3 dòng cùng lúc không dồn hết vào một ô 2 slot.
@@ -879,17 +902,12 @@ export async function updateFillTask(req: Request, res: Response) {
       }
     }
     if (hasDest) {
-      const { data: loc } = await supabase.from('Location')
-        .select('id, location_code, categories').eq('id', to_location_id)
-        .eq('warehouse_id', task.warehouse_id).eq('is_pick_face', true).eq('is_active', true).maybeSingle()
-      if (!loc) return fail(res, 400, 'INVALID_INPUT', 'Vị trí đích phải là VỊ TRÍ NHẶT LẺ đang hoạt động của kho này')
-      const { data: mat } = task.material_id
-        ? await supabase.from('Material').select('category').eq('id', task.material_id).maybeSingle()
-        : { data: null }
-      if (!locAcceptsCat(loc.categories as string[] | null, (mat?.category as string | null) ?? null))
-        return fail(res, 400, 'CATEGORY_MISMATCH',
-          `Vị trí ${loc.location_code} không nhận Loại kho ${mat?.category} của mã trên dòng lệnh`)
-      Object.assign(patch, { to_location_id: loc.id, to_location_code: loc.location_code })
+      const d = await checkPickFaceDest(task.warehouse_id as string, String(to_location_id), task.material_id as string | null)
+      if (!d.ok && d.reason === 'NOT_PICK_FACE')
+        return fail(res, 400, 'INVALID_INPUT', 'Vị trí đích phải là VỊ TRÍ NHẶT LẺ đang hoạt động của kho này')
+      if (!d.ok && d.reason === 'CATEGORY_MISMATCH')
+        return fail(res, 400, 'CATEGORY_MISMATCH', `Vị trí ${d.code} không nhận Loại kho ${d.cat} của mã trên dòng lệnh`)
+      if (d.ok) Object.assign(patch, { to_location_id: d.id, to_location_code: d.code })
     }
 
     const { data, error } = await supabase.from('FillTask')
@@ -1144,20 +1162,25 @@ export async function scanFill(req: Request, res: Response) {
       if (!mayFill(req, 'assign')) return fail(res, 403, 'FORBIDDEN', 'Không có quyền nhận lệnh của người khác')
     }
 
-    // Vị trí đến: đổi ngay trong màn quét được (phạm vi hẹp: vị trí nhặt lẻ của kho + nhận loại)
-    let destId = line.to_location_id as string
-    let destCode = line.to_location_code as string | null
-    if (to_location_id && to_location_id !== destId) {
-      const { data: loc } = await supabase.from('Location')
-        .select('id, location_code, categories').eq('id', to_location_id)
-        .eq('warehouse_id', warehouse_id).eq('is_pick_face', true).eq('is_active', true).maybeSingle()
-      if (!loc) return fail(res, 400, 'INVALID_INPUT', 'Vị trí đến phải là VỊ TRÍ NHẶT LẺ đang hoạt động của kho này')
-      const { data: mat } = await supabase.from('Material')
-        .select('category').eq('id', line.material_id as string).maybeSingle()
-      if (!locAcceptsCat(loc.categories as string[] | null, (mat?.category as string | null) ?? null))
-        return fail(res, 400, 'CATEGORY_MISMATCH', `Vị trí ${loc.location_code} không nhận Loại kho ${mat?.category} của mã này`)
-      destId = loc.id as string; destCode = loc.location_code as string
+    // Vị trí đến: đích sẵn có của dòng, hoặc đổi ngay trong màn quét — CẢ HAI kiểm lại cùng một luật (ô có thể
+    // vừa bị gỡ cờ nhặt lẻ / tắt / đổi loại sau khi ra lệnh). Đích sẵn có hỏng: xem trước trả đích trống để màn
+    // quét bắt chọn ô khác (không cụt đường), xác nhận thì chặn.
+    const changedDest = !!to_location_id && to_location_id !== line.to_location_id
+    const dc = await checkPickFaceDest(warehouse_id, changedDest ? String(to_location_id) : String(line.to_location_id ?? ''),
+      line.material_id as string)
+    let destNote: string | null = null
+    if (!dc.ok) {
+      const msg = dc.reason === 'CATEGORY_MISMATCH'
+        ? `Vị trí ${dc.code} không nhận Loại kho ${dc.cat} của mã này`
+        : changedDest
+          ? 'Vị trí đến phải là VỊ TRÍ NHẶT LẺ đang hoạt động của kho này'
+          : `Vị trí đến ${line.to_location_code ?? ''} không còn là VỊ TRÍ NHẶT LẺ đang hoạt động — chọn vị trí đến khác`
+      if (changedDest || commit)
+        return fail(res, 400, dc.reason === 'CATEGORY_MISMATCH' ? 'CATEGORY_MISMATCH' : 'DEST_NOT_PICK_FACE', msg)
+      destNote = msg
     }
+    const destId = dc.ok ? dc.id : null
+    const destCode = dc.ok ? dc.code : null
 
     // Đơn vị của mã (màn quét hiện "N thùng + M hộp")
     const { data: unit } = await supabase.from('Material')
@@ -1172,8 +1195,9 @@ export async function scanFill(req: Request, res: Response) {
 
     if (!commit) {
       return ok(res, { preview: true, task: taskOut, entry: entryOut,
-        dest: { id: destId, code: destCode }, will_complete: willComplete })
+        dest: { id: destId, code: destCode, note: destNote }, will_complete: willComplete })
     }
+    if (!destId) return fail(res, 400, 'DEST_NOT_PICK_FACE', destNote ?? 'Chưa chọn vị trí đến')
 
     // COMMIT — một transaction trong DB (khoá dòng lệnh + khoá sức chứa + ghi vết + tiến độ)
     const { data: applied, error: rpcErr } = await supabase.rpc('fill_scan_apply', {

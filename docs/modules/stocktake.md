@@ -22,6 +22,7 @@ Kiểm kho (4 tab: Check vị trí · Tổng hợp KK · Lịch sử kiểm · *
 - **Lưu kiểm kê so lại số app lúc quét:** màn gửi `expected_app_qty`; tồn đổi trong lúc đếm (xuất, MES) ⇒ 409 `STOCK_CHANGED`, quét lại để lấy số mới. Pallet không còn đếm được (đã xuất…) ⇒ chặn, không gắn cờ, không ghi sổ (gói 47 [18c]).
 - Ô số để trống không còn bị hiểu là 0 = khớp; dòng Dashboard kiểm kê hiện trạng thái của lần kiểm hôm nay.
 - **Luân phiên ABC:** hạng ABC đọc thẳng `material_abc` (không qua `slotting_stats`); tồn tính cả pallet `LOOSE_PICKING` (mã chỉ còn hàng ở ô lẻ vẫn phải kiểm); danh sách ô cắt 200 / mã nhưng `loc_count` là số thật, màn hiện "+N" (gói 21 [5], migration 20261215e).
+- **Tốc độ Luân phiên ABC (ST-C02):** "lần kiểm gần nhất" đọc chỉ mục một phần `idx_stocktakelog_count_wh_mat … WHERE is_count` (migration 20261215r). Đo tại máy 2 triệu dòng: 511 ms → 11 ms. Test `stocktakeLogCountIndex` giữ câu SQL và chỉ mục đi cặp — đổi điều kiện lọc của `cycle_count_info` thì đổi chỉ mục theo.
 - **Còn mở (chờ user):** tra tem / `stocktake_entries_page` bỏ qua pallet QUARANTINE, trong khi lịch kiểm vòng tính có. Hàng đang giữ QA có phải kiểm kê không?
 
 ## Actions

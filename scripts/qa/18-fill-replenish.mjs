@@ -472,6 +472,22 @@ try {
     scanFull.s === 400 && scanFull.j?.error?.code === 'LOCATION_FULL', `http=${scanFull.s} code=${scanFull.j?.error?.code}`)
   check('8b. Đích đầy KHÔNG làm mất dòng lệnh (vẫn treo để đổi đích)', lineA8?.status === 'PENDING', `status=${lineA8?.status}`)
 
+  // ── 8c. ST-C04 (15/12): ô đích của dòng VỪA BỊ GỠ CỜ nhặt lẻ → quét không hạ vào ô kệ thường ──────
+  // Đổi đích sang ô nhặt lẻ còn chỗ (PF), rồi gỡ cờ của PF. Bản cũ chỉ kiểm khi người quét ĐỔI đích ⇒ đích sẵn có
+  // không kiểm lại ⇒ pallet bị hạ vào một ô không còn là ô nhặt lẻ, dòng báo xong.
+  await api(`/wms/fill/tasks/${lineA7.id}`, 'PATCH', { to_location_id: locPF.id })
+  await restWrite('Location', 'PATCH', `id=eq.${locPF.id}`, { is_pick_face: false, updated_at: nowIso() })
+  const pvOff = await scan(pA.code)
+  const scanOff = await scan(pA.code, { commit: true, to_location_id: locPF.id })
+  const entOff = (await restAll('InventoryEntry', `select=location_id&id=eq.${pA.id}`))[0]
+  await restWrite('Location', 'PATCH', `id=eq.${locPF.id}`, { is_pick_face: true, updated_at: nowIso() })
+  check('8c. Ô đích vừa bị gỡ cờ nhặt lẻ → xác nhận bị chặn 400 DEST_NOT_PICK_FACE, pallet đứng yên',
+    scanOff.s === 400 && scanOff.j?.error?.code === 'DEST_NOT_PICK_FACE' && entOff?.location_id === locRsv.id,
+    `http=${scanOff.s} code=${scanOff.j?.error?.code} loc=${entOff?.location_id === locRsv.id ? 'RSV (đứng yên)' : entOff?.location_id === locPF.id ? 'ĐÃ HẠ VÀO Ô KỆ THƯỜNG' : entOff?.location_id}`)
+  check('8d. Xem trước không cụt đường: vẫn trả thẻ, đích để trống kèm lý do để chọn ô khác',
+    pvOff.s === 200 && pvOff.j?.data?.dest?.id == null && /không còn là VỊ TRÍ NHẶT LẺ/.test(pvOff.j?.data?.dest?.note ?? ''),
+    `http=${pvOff.s} dest=${pvOff.j?.data?.dest?.id ?? 'trống'} note="${pvOff.j?.data?.dest?.note ?? ''}"`)
+
   // ── 9. Đổi vị trí đến NGAY TRONG MÀN QUÉT + commit nguyên tử ──────────────
   const before = (await restAll('InventoryEntry', `select=cartons_remaining,location_id&id=eq.${pA.id}`))[0]
   const scanOk = await scan(pA.code, { commit: true, to_location_id: locPF.id })

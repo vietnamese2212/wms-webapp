@@ -37,7 +37,8 @@ type Preview = {
   preview: true
   task: FillTaskRow
   entry: { entry_id: string; pallet_code: string; avail: number; production_date: string | null; expiry_date: string | null }
-  dest: { id: string; code: string | null }
+  // id null = đích sẵn có của dòng không còn là ô nhặt lẻ dùng được (note nói lý do) ⇒ bắt chọn ô khác
+  dest: { id: string | null; code: string | null; note?: string | null }
   will_complete: boolean
 }
 type Done = { task: FillTaskRow; scanned_qty?: number; done?: boolean }
@@ -105,7 +106,8 @@ export function FillScanOverlay({ warehouseId, orderId, open, onClose, canAssign
       .then(({ data }) => {
         const p = data.data as Preview
         setPrev(p)
-        setDestSel(p.dest.id)
+        setDestSel(p.dest.id ?? '')
+        if (!p.dest.id && p.dest.note) setErr(p.dest.note)
         setTakeOver(asTakeOver)
         setCanTakeOver(false)
       })
@@ -137,7 +139,7 @@ export function FillScanOverlay({ warehouseId, orderId, open, onClose, canAssign
         setErr(msgOf(e))
         // Đích đầy → GIỮ card để đổi "Vị trí đến" rồi xác nhận lại (không mất lượt quét).
         // Dòng lệnh vừa đổi trạng thái / tem đã ghi nhận → bỏ card, quét lại.
-        if (code !== 'LOCATION_FULL' && code !== 'CATEGORY_MISMATCH') setPrev(null)
+        if (code !== 'LOCATION_FULL' && code !== 'CATEGORY_MISMATCH' && code !== 'DEST_NOT_PICK_FACE') setPrev(null)
         invalidate()
       })
       .finally(() => setSaving(false))

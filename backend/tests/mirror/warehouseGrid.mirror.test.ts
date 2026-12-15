@@ -35,6 +35,12 @@ describe(`warehouseGrid BE ⇄ FE (seed ${SEED})`, () => {
       const bf = FE.bfsFrom(f, mf, start)
       expect(bf.dist, ctx).toEqual(bb.dist)
       expect(bf.parent, ctx).toEqual(bb.parent)
+      // ST-47 (15/12): chỉ cần khoảng cách ⇒ không cấp mảng parent, khoảng cách y hệt bản đủ (hai phía)
+      for (const [nm, M, mk] of [['BE', BE, mb], ['FE', FE, mf]] as const) {
+        const lean = M.bfsFrom(f, mk, start, false)
+        expect(lean.parent.length, `${nm} ${ctx}`).toBe(0)
+        expect(lean.dist, `${nm} ${ctx}`).toEqual(bb.dist)
+      }
       const t = { x: r.int(0, f.width - 1), y: r.int(0, f.height - 1) }
       expect(FE.distanceTo(f, mf, bf.dist, t), ctx).toBe(BE.distanceTo(f, mb, bb.dist, t))
       expect(FE.pathTo(f, mf, bf, t), ctx).toEqual(BE.pathTo(f, mb, bb, t))

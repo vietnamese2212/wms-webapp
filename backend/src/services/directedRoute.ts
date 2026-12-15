@@ -131,7 +131,7 @@ export async function reorderCrossTripPickup<T extends RoutableRow>(
     const src = locById.get(fromId), dst = locById.get(toId)
     if (!src || !dst || src.grid_x == null || src.grid_y == null) return -1
     let d = bfsCache.get(fromId)
-    if (!d) { d = bfsFrom(frame, mask, { x: src.grid_x, y: src.grid_y }).dist; bfsCache.set(fromId, d) }
+    if (!d) { d = bfsFrom(frame, mask, { x: src.grid_x, y: src.grid_y }, false).dist; bfsCache.set(fromId, d) }
     const cells = footprintCells(dst as unknown as GridLoc)
     if (!cells.length) return -1
     return distanceToCells(frame, mask, d, cells)

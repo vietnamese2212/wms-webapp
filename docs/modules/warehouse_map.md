@@ -28,6 +28,10 @@
 ## 15/12 — đổi Khu / Dãy ở trang Vị trí (chỉnh ST-39)
 - Ô là cả chân kệ cũ ⇒ giữ toạ độ; Dãy cũ còn ô khác trên bản vẽ ⇒ gỡ; chân kệ mới đã đặt ⇒ theo nó. Chi tiết ở `locations.md`.
 
+## 15/12 — rà Gemini ST-47
+- `bfsFrom(f, mask, start, needParent = true)`: chỉ cần khoảng cách thì truyền `false` (bớt ~25 % thời gian một lượt trên lưới 400×400). Hai bản BE ⇄ FE phải giống nhau (test mirror).
+- Tải `GET /wms/warehouse-map/:id` đo 15/12: kho lớn nhất 1.517 ô × ~350 byte ≈ 530 KB, cách trần 4,5 MB khoảng 8 lần. Chưa cần cắt cột; kho trên ~10.000 ô thì phải xem lại.
+
 ## Actions
 
 view, **edit**=dựng khung / đặt vị trí / cửa-bãi / Kệ-Sàn 

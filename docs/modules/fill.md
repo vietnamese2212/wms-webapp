@@ -27,6 +27,10 @@ Fill hàng (menu Kho WMS) — 3 tab: **Đề xuất** (per mã: Cần nhặt l�
 - `fill_task_reduce` đóng dòng thành DONE (nhu cầu mới ≤ số đã hạ) thì `required_pallets` = số pallet đã quét (migration 20261215m, gói 18 [13r]).
 - Realtime `FillTask` làm mới cả `directed-board`; `FillScanOverlay` làm mới thêm `directed-board` + `work-inbox` (quét Fill ngay trên Việc cần làm).
 
+## 15/12 — rà Gemini ST-47
+- Đích lệnh fill (`buildPickFaceIdx`, dùng cho lệnh tay và máy tự ra lệnh) đọc đủ ô nhặt lẻ và pallet trên ô, đếm "ô đã chiếm" bằng một luật chiếm ô `inventoryInSlot` (ST-03): pallet đang nhặt lẻ chiếm ô, pallet tầng 2 không. Gói 18 [28a][28b].
+- Quét Fill đọc đủ dòng lệnh đang chờ của mã (trước `.limit(200)` không thứ tự).
+
 ## Actions
 
 view, **mỗi nút 1 quyền (tách 05/08)**: **plan**=ra lệnh fill (tab Đề xuất) + cửa "chạy ngay" bộ tự ra lệnh (`POST /wms/fill/auto`), **cancel**=hủy dòng/hủy cả lệnh, **change_dest**=đổi vị trí đến của dòng lệnh (PATCH — route requireAnyPerm assign|change_dest, controller kiểm đúng field), **assign**=gán lệnh cho người khác, **execute**=quét thực hiện (ghi `location_id` + đổi "Vị trí đến" trong màn quét nhưng CHẶN HẸP: đúng dòng lệnh vừa khớp + đích là vị trí nhặt lẻ nhận đúng Loại kho — cùng tiền lệ `leftover_location_id` bên Xuất; đổi vị trí pallet bất kỳ ngoài lệnh vẫn phải `inventory.move_location`) 

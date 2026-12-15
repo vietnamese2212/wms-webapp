@@ -41,12 +41,13 @@ const DIRS: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0, 1],
 /**
  * BFS từ một ô: trả mảng khoảng cách (số ô), -1 = không tới được. Ô xuất phát được coi là đi được
  * kể cả khi nó chắn (đứng ở cửa/điểm đầu dãy đặt lên ô tường vẫn xuất phát được).
- * Kèm mảng `parent` để dựng đường đi (pathToCells).
+ * Kèm mảng `parent` để dựng đường đi (pathToCells). Chỉ cần khoảng cách thì gọi `needParent = false`: `parent` là mảng rỗng,
+ * khỏi cấp + điền 4 byte × số ô (lưới 400×400 = 640 KB, ~25 % thời gian một lượt — rà Gemini ST-47, 15/12).
  */
-export function bfsFrom(f: GridFrame, mask: Uint8Array, start: GridCell): { dist: Int32Array; parent: Int32Array } {
+export function bfsFrom(f: GridFrame, mask: Uint8Array, start: GridCell, needParent = true): { dist: Int32Array; parent: Int32Array } {
   const n = f.width * f.height
   const dist = new Int32Array(n).fill(-1)
-  const parent = new Int32Array(n).fill(-1)
+  const parent = needParent ? new Int32Array(n).fill(-1) : new Int32Array(0)
   if (!inFrame(f, start.x, start.y)) return { dist, parent }
   const q = new Int32Array(n)
   let head = 0, tail = 0
@@ -60,7 +61,7 @@ export function bfsFrom(f: GridFrame, mask: Uint8Array, start: GridCell): { dist
       if (!inFrame(f, nx, ny)) continue
       const ni = cellIndex(f, nx, ny)
       if (dist[ni] !== -1 || mask[ni]) continue
-      dist[ni] = dist[cur] + 1; parent[ni] = cur; q[tail++] = ni
+      dist[ni] = dist[cur] + 1; if (needParent) parent[ni] = cur; q[tail++] = ni
     }
   }
   return { dist, parent }
@@ -124,7 +125,7 @@ export function orderByNearest(f: GridFrame, mask: Uint8Array, start: GridCell, 
   const order: number[] = []
   let cur = start
   while (remaining.size) {
-    const { dist } = bfsFrom(f, mask, cur)
+    const { dist } = bfsFrom(f, mask, cur, false)
     let bestI = -1, bestD = -1, bestCell: GridCell | null = null
     for (const i of remaining) {
       const r = nearestReach(f, mask, dist, targets[i])

@@ -528,12 +528,12 @@ export async function getWarehouseTypeConfigs(req: Request, res: Response) {
 // chọn". Quy mô bị chặn bởi SỐ KHAI RIÊNG (cấu hình — hôm nay 0), không tăng theo dữ liệu nghiệp vụ.
 export async function listWhTypeFlagOverrides(_req: Request, res: Response) {
   try {
-    const { data, error } = await supabase.from('warehouse_type_configs')
+    // ST-47 (15/12): .limit(5000) không vượt trần ~1.000 dòng của PostgREST — đọc đủ (cặp kho + loại là duy nhất ⇒ thứ tự ổn định).
+    const data = await fetchAllRowsParallel(() => supabase.from('warehouse_type_configs')
       .select('warehouse_id, type_code, is_ncc_goods, requires_ncc, batch_char')
       .or('is_ncc_goods.not.is.null,requires_ncc.not.is.null,batch_char.not.is.null')
-      .order('warehouse_id').order('type_code').limit(5000)
-    if (error) throw error
-    ok(res, data ?? [])
+      .order('warehouse_id').order('type_code'))
+    ok(res, data)
   } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
 }
 

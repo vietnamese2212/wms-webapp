@@ -1168,6 +1168,44 @@ try {
     await api(`/wms/outbound/${tFD.gdo}`, 'PATCH', { status: 'CANCELLED' }).catch(() => {})
     await delRetry('wms_tasks', `gdo_id=eq.${tFD.gdo}`)
     for (const f of ftFD) await restWrite('FillTask', 'PATCH', `id=eq.${f.id}`, { status: 'CANCELLED', updated_at: nowIso() }).catch(() => {})
+
+    // ═══ [21w] ST-47 (15/12): tập "pallet đã có chủ" phải đọc ĐỦ việc treo của kho ═══════════════════════
+    // Bản cũ đọc wms_tasks PENDING của kho bằng MỘT lời gọi không phân trang ⇒ PostgREST cắt ở 1.000 dòng. Kho bận có
+    // > 1.000 việc treo thì việc giữ pallet của chuyến A rơi ra ngoài tập ⇒ chuyến B được chia lại ĐÚNG pallet đó.
+    // Dựng: 1.001 việc treo mồi (chuyến TDEC, không ghim pallet) GHI TRƯỚC, rồi chuyến A ghim pallet duy nhất của mã riêng,
+    // rồi chuyến B cùng mã — B không được nhận pallet của A.
+    {
+      const m47 = await mkMat('S47')
+      const p47 = await mkPal(m47, 'S47P', 50, near.T1, -10, 300)
+      const mkIt47 = async (doId, qty) => (await restWrite('OutboundItem', 'POST', null, {
+        id: randomUUID(), do_id: doId, material_id: m47.id, material_code_raw: m47.material_code,
+        cartons_ordered: qty, cartons_scanned: 0, status: 'PENDING', date_rule: { kind: 'FEFO', source: 'MANUAL', set_at: nowIso() },
+        created_at: nowIso(), updated_at: nowIso(),
+      }))[0].id
+      const tDec = await mkTrip('TDEC')
+      const iDec = await mkIt47(tDec.do, 1)
+      for (let k = 0; k < 1001; k += 500) {
+        await restWrite('wms_tasks', 'POST', null, Array.from({ length: Math.min(500, 1001 - k) }, (_, j) => ({
+          id: randomUUID(), warehouse_id: whId, gdo_id: tDec.gdo, item_id: iDec, pallet_code: `${T}-DEC`,
+          qty_base: 1, seq: k + j + 1, status: 'PENDING', kind: 'PICK', created_at: nowIso(), updated_at: nowIso(),
+        })))
+      }
+      const tA = await mkTrip('T47A')
+      await mkIt47(tA.do, 50)
+      const rA = await startTrip(tA.gdo, { license_plate: '51C21047', dock_location_id: dockA, forklift_driver_ids: drvId ? [drvId] : [] })
+      const tkA = await tasksOf(tA.gdo)
+      const tB = await mkTrip('T47B')
+      await mkIt47(tB.do, 50)
+      const rB = await startTrip(tB.gdo, { license_plate: '51C21048', dock_location_id: dockA, forklift_driver_ids: drvId ? [drvId] : [] })
+      const tkB = await tasksOf(tB.gdo)
+      check('[21w] Kho có > 1.000 việc treo: pallet chuyến A đang giữ KHÔNG bị chia lại cho chuyến B (đọc đủ tập "đã có chủ")',
+        rA.s === 200 && tkA.some(t => t.entry_id === p47.id) && !tkB.some(t => t.entry_id === p47.id && t.status === 'PENDING'),
+        `A=${rA.s} ${err(rA)} việc A=${tkA.map(t => t.pallet_code).join(',')} · B=${rB.s} ${err(rB)} việc B=${tkB.map(t => t.pallet_code).join(',') || '0'}`)
+      for (const g of [tA.gdo, tB.gdo, tDec.gdo]) {
+        await api(`/wms/outbound/${g}`, 'PATCH', { status: 'CANCELLED' }).catch(() => {})
+        await delRetry('wms_tasks', `gdo_id=eq.${g}`)
+      }
+    }
   }
 
   // ═══ [22] PALLET TƯƠNG ĐƯƠNG (user chốt 14/09) ═══════════════════════════════════════════════

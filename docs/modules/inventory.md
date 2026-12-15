@@ -51,6 +51,9 @@ Tồn kho. **SỔ PALLET (17/09, user hỏi "có giống sổ cái MB51 của SA
 - Ô Điều chỉnh tồn đọc bằng `parseVnNumber` ("1.000" là nghìn, "1,5" là một rưỡi). Ô theo thùng (hoặc đơn vị gốc đếm được) nhận số nguyên — số lẻ báo lỗi, không cắt.
 - Cập nhật tạm sau Điều chỉnh: dòng cộng số GỐC, ô tổng Thùng và tách theo đơn vị cộng số QUY ĐỔI (`qtyEntryDecimal`) — cùng thước với `inventory_band_totals`. Test `inventoryAdjustFe`, ratchet `parseint_qty_state`.
 
+## 15/12 — rà Gemini ST-47
+- Upload tồn đọc đủ cờ "bắt NCC" khai riêng theo kho (`warehouse_type_configs`, trước `.limit(5000)` mà PostgREST vẫn cắt 1.000). Cửa In tem đọc cùng bảng cũng đã sửa. Ratchet `limit_over_cap_lie`.
+
 ## Actions
 
 view, adjust, move_location, recode, qa_update, **update_ncc**=Sửa NCC hàng loạt (gán NCC cho pallet → áp HSD ngoại lệ theo NCC), update_prod_date, export

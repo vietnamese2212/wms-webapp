@@ -72,6 +72,7 @@ async function cleanup(whId) {
   for (const id of created.locs)    await restWrite('Location', 'DELETE', `id=eq.${id}`).catch(() => {})
   if (created.mat2) await restWrite('Material', 'DELETE', `id=eq.${created.mat2}`).catch(() => {})
   if (created.mat3) await restWrite('Material', 'DELETE', `id=eq.${created.mat3}`).catch(() => {})
+  if (created.mat5) await restWrite('Material', 'DELETE', `id=eq.${created.mat5}`).catch(() => {})
   if (created.mat4) {
     await restWrite('OutboundItem', 'DELETE', `material_id=eq.${created.mat4}`).catch(() => {})
     await restWrite('InventoryEntry', 'DELETE', `material_id=eq.${created.mat4}`).catch(() => {})
@@ -1181,6 +1182,41 @@ try {
         `http=${sc.s} code=${sc.j?.error?.code} · lệnh=${mk27.s} · vị trí=${after?.location_id === locRsv.id ? 'giữ nguyên' : 'ĐÃ ĐỔI'}`)
       await cleanupOrders(whId)
     }
+  }
+
+  // ── 28. ST-47 (15/12): đích của lệnh fill đếm chỗ chiếm theo MỘT luật chiếm ô (ST-03) ──
+  // Bản cũ (buildPickFaceIdx) không đếm pallet ĐANG NHẶT LẺ là chiếm chỗ ⇒ ô 1 chỗ đang có pallet nhặt lẻ bị coi là trống
+  // (lại còn được ưu tiên vì "đang chứa đúng mã") ⇒ lệnh fill chỉ về đó, lúc quét RPC move_pallets_to_location chặn ô đầy.
+  // Mã + ô RIÊNG mang Loại kho riêng để không ô nào khác của kho QA nhận ⇒ kết quả chỉ phụ thuộc phép đếm chỗ.
+  {
+    await cleanupOrders(whId)
+    const [m28] = await restWrite('Material', 'POST', null, {
+      id: randomUUID(), material_code: `${TAG}-M28`, material_description: 'QA fill một luật chiếm ô',
+      short_name: 'QA fill chiếm ô', category: '__QALP__', created_at: nowIso(), updated_at: nowIso(),
+    })
+    created.mat5 = m28.id
+    const loc28 = await mkLoc('LP28', 1, true, false, ['__QALP__'])
+    const [pLP] = await restWrite('InventoryEntry', 'POST', null, {
+      id: randomUUID(), pallet_code: `${TAG}-LP28`, material_id: m28.id, warehouse_id: whId, location_id: loc28.id,
+      cartons_imported: 20, cartons_remaining: 20, cartons_reserved: 0, status: 'LOOSE_PICKING', stack_layer: 1,
+      production_date: nowIso(), import_date: nowIso(), created_at: nowIso(), updated_at: nowIso(),
+    })
+    created.entries.push(pLP.id)
+    const lines28 = () => restAll('FillTask', `select=id,to_location_id&warehouse_id=eq.${whId}&material_id=eq.${m28.id}&status=eq.PENDING`)
+    const r28 = await mkOrder([{ material_id: m28.id, qty_base: 20 }])
+    const l28 = await lines28()
+    check('28a. Ô nhặt lẻ 1 chỗ đang có pallet NHẶT LẺ là ô ĐẦY — lệnh fill không chỉ đích về đó (cùng luật chiếm ô với lúc quét)',
+      r28.s < 500 && !l28.some(l => l.to_location_id === loc28.id),
+      `http=${r28.s} · dòng=${l28.length} · về ô đầy=${l28.some(l => l.to_location_id === loc28.id)} · bỏ=${JSON.stringify(r28.j?.data?.skipped ?? r28.j?.error?.message ?? null).slice(0, 160)}`)
+    // Đối chứng: pallet nhặt lẻ đi hết ⇒ ô trống thật ⇒ lệnh fill PHẢI chỉ về ô đó (phép 28a không đúng nhờ ô bị loại vì lý do khác)
+    await cleanupOrders(whId)
+    await restWrite('InventoryEntry', 'PATCH', `id=eq.${pLP.id}`, { cartons_remaining: 0, status: 'EXPORTED', updated_at: nowIso() })
+    const r28b = await mkOrder([{ material_id: m28.id, qty_base: 20 }])
+    const l28b = await lines28()
+    check('28b. Đối chứng: ô đó trống thật thì lệnh fill chỉ đích về đúng ô đó',
+      r28b.s < 300 && l28b.length === 1 && l28b[0].to_location_id === loc28.id,
+      `http=${r28b.s} · dòng=${l28b.length} · đích=${l28b[0]?.to_location_id === loc28.id ? 'LP28' : (l28b[0]?.to_location_id ?? '—')}`)
+    await cleanupOrders(whId)
   }
 } finally {
   console.log('\n🧹 dọn…')

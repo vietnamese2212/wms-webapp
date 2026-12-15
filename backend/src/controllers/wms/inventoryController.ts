@@ -1701,9 +1701,11 @@ export async function uploadExcel(req: Request, res: Response) {
     const whTypeMeta = await getWhTypeMetaMap()   // cờ requires_ncc per Loại kho (kiểm dòng thiếu NCC)
     // Cờ này khai RIÊNG được theo kho (21/08). File có thể trải nhiều kho ⇒ nạp MỘT lượt các dòng
     // khai riêng (bảng tối đa số_kho × số_loại, hôm nay 765 dòng) thay vì tra theo từng dòng Excel.
-    const { data: nccOvr } = await supabase.from('warehouse_type_configs')
-      .select('warehouse_id, type_code, requires_ncc').not('requires_ncc', 'is', null).limit(5000)
-    const nccOvrMap = new Map((nccOvr ?? []).map(r => {
+    // ST-47 (15/12): đọc ĐỦ — .limit(5000) KHÔNG vượt trần ~1.000 dòng của PostgREST ⇒ quá 1.000 dòng khai riêng thì
+    // kho rơi ra ngoài bị đọc theo cờ chung của Loại kho (dòng thiếu NCC lọt qua hoặc bị chặn oan).
+    const nccOvr = await fetchAllRowsParallel(() => supabase.from('warehouse_type_configs')
+      .select('warehouse_id, type_code, requires_ncc').not('requires_ncc', 'is', null).order('warehouse_id').order('type_code'))
+    const nccOvrMap = new Map(nccOvr.map(r => {
       const row = r as { warehouse_id: string; type_code: string; requires_ncc: boolean | null }
       return [`${row.warehouse_id}|${row.type_code}`, row.requires_ncc === true]
     }))

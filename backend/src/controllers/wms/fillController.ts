@@ -16,6 +16,7 @@ import { fetchAllByIdChunks, fetchAllRowsParallel, isQueryTimeout, QUERY_TIMEOUT
 import { dateRuleOf, palletMeetsDateRule, type DateRule } from '../../services/directedTasks'
 import { looseProgress } from '../../utils/looseProgress'
 import { logPalletMoves } from '../../services/palletMoveLog'
+import { IN_SLOT_STATUSES, inventoryInSlot } from '../../utils/slotOccupancy'
 
 // ─── FILL HÀNG PHỤC VỤ NHẶT LẺ (v3 — user chốt 05/08) ───────────────────────
 // Nhặt lẻ lấy hàng bằng TAY ⇒ hàng phải nằm ở "vị trí nhặt lẻ" (cờ Location.is_pick_face).
@@ -596,30 +597,28 @@ export type PickFaceIdx = {
   hasMat: Map<string, Set<string>>
 }
 export async function buildPickFaceIdx(warehouseId: string, materialIds: string[]): Promise<PickFaceIdx> {
-  const { data: locRaw } = await supabase.from('Location')
+  // ST-47 (15/12): đọc ĐỦ — trước là .limit(1000) ô + lô 300 ô không phân trang (một lô 300 ô nhặt lẻ có thể > 1.000
+  // pallet) ⇒ kho lớn mất ô / mất pallet đang chiếm ⇒ lệnh fill chỉ về ô "còn chỗ" mà lúc quét RPC chặn.
+  const locs = await fetchAllRowsParallel(() => supabase.from('Location')
     .select('id, location_code, max_pallets, categories')
     .eq('warehouse_id', warehouseId).eq('is_pick_face', true).eq('is_active', true)
-    .order('location_code').limit(1000)
-  const locs = (locRaw ?? []) as { id: string; location_code: string; max_pallets: number | null; categories: string[] | null }[]
+    .order('location_code').order('id')) as { id: string; location_code: string; max_pallets: number | null; categories: string[] | null }[]
   if (!locs.length) return { locs: [], hasMat: new Map() }
   const ids = locs.map(l => l.id)
 
-  // Chỗ đã chiếm — ĐỊNH NGHĨA KHỚP RPC move_pallets_to_location (nơi thực sự chặn lúc quét)
+  // Chỗ đã chiếm — MỘT luật chiếm ô (utils/slotOccupancy ⇄ SQL inventory_in_slot, cũng là luật RPC
+  // move_pallets_to_location dùng lúc quét). Trước 15/12 cửa này bỏ pallet đang nhặt lẻ và không lọc tầng 1 ⇒ lệch ST-03.
   const used = new Map<string, number>()
   const hasMat = new Map<string, Set<string>>()
   const matSet = new Set(materialIds)
-  for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await supabase.from('InventoryEntry')
-      .select('location_id, material_id, status')
-      .in('location_id', ids.slice(i, i + 300))
-      .in('status', ['IN_STOCK', 'PARTIAL', 'QUARANTINE', 'LOOSE_PICKING'])
-      .gt('cartons_remaining', 0)
-    for (const e of (data ?? []) as { location_id: string; material_id: string; status: string }[]) {
-      if (e.status !== 'LOOSE_PICKING') used.set(e.location_id, (used.get(e.location_id) ?? 0) + 1)
-      if (matSet.has(e.material_id) && USABLE.includes(e.status)) {
-        if (!hasMat.has(e.material_id)) hasMat.set(e.material_id, new Set())
-        hasMat.get(e.material_id)!.add(e.location_id)
-      }
+  const rows = await fetchAllByIdChunks(ids, c => supabase.from('InventoryEntry')
+    .select('id, location_id, material_id, status, cartons_remaining, stack_layer')
+    .in('location_id', c).in('status', [...IN_SLOT_STATUSES]).gt('cartons_remaining', 0).order('id'))
+  for (const e of rows as { location_id: string; material_id: string; status: string; cartons_remaining: number; stack_layer: number | null }[]) {
+    if (inventoryInSlot(e.status, e.cartons_remaining, e.stack_layer)) used.set(e.location_id, (used.get(e.location_id) ?? 0) + 1)
+    if (matSet.has(e.material_id) && USABLE.includes(e.status)) {
+      if (!hasMat.has(e.material_id)) hasMat.set(e.material_id, new Set())
+      hasMat.get(e.material_id)!.add(e.location_id)
     }
   }
   return {
@@ -1095,12 +1094,14 @@ export async function scanFill(req: Request, res: Response) {
 
     // Khớp dòng lệnh theo MÃ + DATE: ưu tiên dòng ĐÚNG date, rồi dòng không ràng date
     const matIds = [...new Set(usable.map(e => e.material_id as string))]
-    let lq = supabase.from('FillTask')
-      .select('*').eq('warehouse_id', warehouse_id).eq('status', 'PENDING')
-      .in('material_id', matIds.slice(0, 50)).limit(200)
-    if (order_id) lq = lq.eq('fill_order_id', order_id)
-    const { data: lineRaw } = await lq
-    const pending = (lineRaw ?? []) as Record<string, unknown>[]
+    // ST-47 (15/12): đọc ĐỦ dòng đang chờ — trước là .limit(200) không sắp xếp ⇒ mã có > 200 dòng chờ thì dòng cũ nhất
+    // (đích của luật "target_date sớm nhất trước") có thể rơi ra ngoài ⇒ quét vào dòng sai.
+    const pending = await fetchAllByIdChunks(matIds, c => {
+      let q = supabase.from('FillTask')
+        .select('*').eq('warehouse_id', warehouse_id).eq('status', 'PENDING').in('material_id', c)
+      if (order_id) q = q.eq('fill_order_id', order_id)
+      return q.order('id')
+    }) as Record<string, unknown>[]
     if (!pending.length) {
       return fail(res, 404, 'NO_TASK', order_id
         ? 'Mã hàng trên pallet không có dòng nào đang chờ trong lệnh này'

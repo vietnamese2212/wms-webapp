@@ -43,6 +43,10 @@
 - Dòng Fill (`fillRowsOfWarehouse`, export để test) mang `from_location_id` + `drop_location_id` như việc xe nâng khác, nên bộ gộp đường đi chung chuyến xếp được. Test `directedFillRows`.
 - Quét tem khác pallet chỉ định ⇒ `skipTasksOnForeignScan` chỉ ghim lại sang pallet tương đương còn lấy được (`isPickEligible` + `qaHoldIds()`): bỏ pallet QA đang giữ. Test `directedForeignScanQa`.
 
+## 15/12 — rà Gemini ST-47
+- Tập "pallet đã có chủ" (việc treo của chuyến khác trong kho) đọc ĐỦ bằng `fetchAllRowsParallel`. Trước đó kho có > 1.000 việc treo thì hai chuyến được chia cùng một pallet. Gói 57 [21w].
+- Chỗ chỉ cần khoảng cách gọi `bfsFrom(…, false)` (không cấp mảng `parent`). Test mirror `warehouseGrid`.
+
 ## Actions
 
 view, **confirm**=nút “✓ Xong” của xe nâng, **replan**=sắp lại kế hoạch chuyến 

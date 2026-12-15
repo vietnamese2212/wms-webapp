@@ -532,6 +532,12 @@ const RULES = [
       (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /\.limit\(1000\)/.test(line), s),
   },
   {
+    key: 'limit_over_cap_lie',
+    label: '`.limit(N)` với N > 1000 trong backend — PostgREST vẫn cắt ngầm ở ~1.000 dòng nên con số ghi trong code là lời nói dối: tưởng đọc tới N mà chỉ nhận 1.000 (rà Gemini ST-47: cờ requires_ncc khai riêng theo kho 765 dòng, sắp vượt). Cần đủ tập thì fetchAllRowsParallel / fetchAllByIdChunks / RPC',
+    count: (s) => countMatches(['backend/src'], ['.ts'],
+      (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /\.limit\((1[0-9]{3}|[2-9][0-9]{3}|[1-9][0-9]{4,})\)/.test(line) && !/\.limit\(1000\)/.test(line), s),
+  },
+  {
     key: 'odflags_without_own_trips',
     label: 'gọi odFlags(…, [] , …) — bỏ trống Số xe của mình ⇒ OD của chính xe bị coi là "đã ở Kế hoạch xuất" và bỏ qua cờ SAP sửa (rà Gemini SAP-03)',
     count: (s) => countMatches(['backend/src/controllers/tms'], ['.ts'],

@@ -390,7 +390,7 @@ async function planInner(gdoId: string, actor: string | null, opts: PlanOpts = {
       ?? locs.find(l => l.kind === 'DROP' && l.grid_x != null) ?? null
     const startCell: GridCell | null = startLoc && startLoc.grid_x != null && startLoc.grid_y != null
       ? { x: startLoc.grid_x, y: startLoc.grid_y } : null
-    if (startCell) dist = bfsFrom(frame, mask, startCell).dist
+    if (startCell) dist = bfsFrom(frame, mask, startCell, false).dist
     else warning = 'Chuyến chưa gắn cửa và kho chưa có điểm đầu dãy trên bản vẽ — việc không có thứ tự đường đi.'
   }
   const distOf = (l: LocRow | null | undefined): number | null => {
@@ -408,7 +408,7 @@ async function planInner(gdoId: string, actor: string | null, opts: PlanOpts = {
   const distBetween = (target: LocRow, from: LocRow | null | undefined): number | null => {
     if (!frame || !mask || !from || target.grid_x == null || target.grid_y == null) return null
     let d = fromTarget.get(target.id)
-    if (!d) { d = bfsFrom(frame, mask, { x: target.grid_x, y: target.grid_y }).dist; fromTarget.set(target.id, d) }
+    if (!d) { d = bfsFrom(frame, mask, { x: target.grid_x, y: target.grid_y }, false).dist; fromTarget.set(target.id, d) }
     const cells = footprintCells(from as unknown as GridLoc)
     if (!cells.length) return null
     const r = distanceToCells(frame, mask, d, cells)
@@ -431,8 +431,10 @@ async function planInner(gdoId: string, actor: string | null, opts: PlanOpts = {
     .order('id')) as unknown as Cand[]
 
   // Pallet ĐÃ CÓ CHỦ: đang là việc treo của chuyến KHÁC trong kho này (giữ chỗ mềm)
-  const { data: takenRaw } = await supabase.from('wms_tasks')
-    .select('entry_id, gdo_id').eq('warehouse_id', whId).eq('status', 'PENDING')
+  // ST-47 (15/12): đọc ĐỦ — kho bận có > 1.000 việc treo thì PostgREST cắt âm thầm ở 1.000 dòng ⇒ pallet chuyến khác đang giữ
+  // rơi khỏi tập "đã có chủ" ⇒ hai chuyến được chỉ cùng một pallet.
+  const takenRaw = await fetchAllRowsParallel(() => supabase.from('wms_tasks')
+    .select('entry_id, gdo_id').eq('warehouse_id', whId).eq('status', 'PENDING').not('entry_id', 'is', null).order('id'))
   const taken = new Set((takenRaw ?? [])
     .filter((t: { gdo_id: string }) => t.gdo_id !== gdoId)
     .map((t: { entry_id: string | null }) => t.entry_id)

@@ -31,6 +31,10 @@ Fill hàng (menu Kho WMS) — 3 tab: **Đề xuất** (per mã: Cần nhặt l�
 - Đích lệnh fill (`buildPickFaceIdx`, dùng cho lệnh tay và máy tự ra lệnh) đọc đủ ô nhặt lẻ và pallet trên ô, đếm "ô đã chiếm" bằng một luật chiếm ô `inventoryInSlot` (ST-03): pallet đang nhặt lẻ chiếm ô, pallet tầng 2 không. Gói 18 [28a][28b].
 - Quét Fill đọc đủ dòng lệnh đang chờ của mã (trước `.limit(200)` không thứ tự).
 
+## 15/12 — rà Gemini ST-C06
+- Gợi ý pallet chỉ dựng ở backend (`withLotCheck`); RPC `fill_demand` chỉ trả nhu cầu, tồn ô lẻ, dòng treo, ô đến (migration 20261215s). Mọi đường gọi RPC phải qua `withLotCheck` — test `fillDemandNoDeadSuggestions` gác.
+- `withLotCheck` đọc đủ dòng Fill treo và việc nạp lẻ của ngày (trước cắt ngầm 1.000 dòng). Test `fillLotCheckReadsAll`.
+
 ## 15/12 — rà Gemini ST-C04: ô đến kiểm lại lúc quét
 - Ô đến của dòng (đích sẵn có hoặc đổi trong màn quét) qua MỘT helper `checkPickFaceDest`: thuộc kho + vị trí nhặt lẻ + đang hoạt động + nhận Loại kho của mã. Dùng ở Sửa dòng, đổi đích trong màn quét và đích sẵn có lúc quét.
 - Ô đích bị gỡ cờ nhặt lẻ (hoặc đổi loại) sau khi ra lệnh: xem trước vẫn hiện thẻ nhưng để trống "Vị trí đến" kèm băng đỏ nói lý do ⇒ người quét chọn ô khác; xác nhận mà không đổi ô thì 400 `DEST_NOT_PICK_FACE`, thẻ giữ nguyên. Trước đây pallet bị hạ vào ô kệ thường và dòng báo xong. Gói 18 [8c][8d].

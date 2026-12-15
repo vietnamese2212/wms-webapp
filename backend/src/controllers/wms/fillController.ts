@@ -219,9 +219,10 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
     rotationConfigOf([warehouseId]),
     // Dòng lệnh đang treo của kho: (a) pallet đã ghim thì không đề xuất lần hai (luật RPC); (b) dòng MÁY đặt
     // của NGÀY này mà NSX không còn đạt mức của đơn ⇒ "lệnh cũ", không được che nhu cầu (xem dưới)
-    supabase.from('FillTask')
+    // ST-C06 (15/12): đọc ĐỦ (trước không phân trang ⇒ kho > 1.000 dòng treo thì tập "pallet đã ghim" bị cắt — cùng lỗ ST-47)
+    fetchAllRowsParallel(() => supabase.from('FillTask')
       .select('entry_id, material_id, target_date, required_date, qty_base, qty_done_base, created_by')
-      .eq('warehouse_id', warehouseId).eq('status', 'PENDING'),
+      .eq('warehouse_id', warehouseId).eq('status', 'PENDING').order('id')),
     // ⚠️ HAI ĐƯỜNG FILL PHẢI BIẾT NHAU (15/09). Việc `LOOSE_FEED` mà bộ lập kế hoạch đặt lúc Bắt đầu
     // chuyến cũng là "hạ hàng xuống ô nhặt lẻ", nhưng RPC `fill_demand` chỉ đếm `FillTask` ⇒ cùng một
     // nhu cầu bị tính hai lần và mã đó bị hạ hai lần. Chưa nổ suốt 6 tuần CHỈ vì chưa ai ra lệnh fill
@@ -229,18 +230,18 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
     // CHỈ việc của chuyến xuất ĐÚNG NGÀY này (embed !inner lọc, không trả cột): lệnh fill là sổ của một
     // ngày, việc hạ cho chuyến hôm nay không được trừ vào nhu cầu ngày mai (cùng lỗ với `pend` của RPC,
     // migration 20260915e — gói 18 [24b2] bắt: dòng ngày 21/12 trừ hết nhu cầu ngày mai ⇒ "thiếu 0").
-    supabase.from('wms_tasks').select('material_id, qty_base, gdo:GroupDeliveryOrder!gdo_id!inner()')
+    fetchAllRowsParallel(() => supabase.from('wms_tasks').select('id, material_id, qty_base, gdo:GroupDeliveryOrder!gdo_id!inner()')
       .eq('warehouse_id', warehouseId).eq('kind', 'LOOSE_FEED').eq('status', 'PENDING')
       // ST-09 (14/12): việc đã ✓ CHUYỂN vẫn giữ PENDING tới khi xe lấy, nhưng pallet ĐÃ nằm ở ô lẻ và
       // đã được đếm vào `ok` bên dưới ⇒ chỉ trừ việc CHƯA chuyển (đã hạ mà chưa tới ô lẻ vẫn tính).
       .is('moved_at', null)
-      .eq('gdo.delivery_date', day),
+      .eq('gdo.delivery_date', day).order('id')),
   ])
   type OpenLine = {
     entry_id: string | null; material_id: string | null; target_date: string | null; required_date: string | null
     qty_base: number | null; qty_done_base: number | null; created_by: string | null
   }
-  const openLines = (busyRaw.data ?? []) as unknown as OpenLine[]
+  const openLines = busyRaw as unknown as OpenLine[]
   const busy = new Set(openLines.map(t => t.entry_id).filter(Boolean))
   const openByMat = new Map<string, OpenLine[]>()
   for (const l of openLines) {
@@ -248,7 +249,7 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
     openByMat.set(l.material_id, [...(openByMat.get(l.material_id) ?? []), l])
   }
   const feedPending = new Map<string, number>()
-  for (const t of ((feedRaw.data ?? []) as { material_id: string | null; qty_base: number | null }[])) {
+  for (const t of (feedRaw as unknown as { material_id: string | null; qty_base: number | null }[])) {
     if (!t.material_id) continue
     feedPending.set(t.material_id, (feedPending.get(t.material_id) ?? 0) + Number(t.qty_base ?? 0))
   }

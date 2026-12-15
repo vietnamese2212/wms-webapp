@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (s) — Fill: `fill_demand` bỏ phần gợi ý pallet không dùng (`20261215s_fill_demand_drop_dead_suggestions.sql`)
+- `fill_demand` (chữ ký giữ nguyên, `p_max_sugg` không còn dùng) không trả khoá `suggestions` nữa — backend `withLotCheck` luôn tự dựng gợi ý theo luật thật của kho. Các khoá còn lại khớp bản cũ (ST-C06).
+- **Production:** áp cùng lúc hoặc SAU bản code 15/12 (bản code cũ cũng đã tự dựng gợi ý, nên áp trước cũng không vỡ). Không đổi dữ liệu.
+
 ## 15/12/2026 (r) — Sổ kiểm kê: chỉ mục riêng cho dòng kiểm (`20261215r_stocktakelog_count_index.sql`)
 - Chỉ mục MỚI `idx_stocktakelog_count_wh_mat` trên `StocktakeLog (warehouse_id, material_id, counted_at DESC) WHERE is_count` — cho câu "lần kiểm gần nhất" của `cycle_count_info` (Luân phiên ABC). Đo tại máy 2 triệu dòng: 511 ms → 11 ms (ST-C02).
 - **Production:** áp lúc nào cũng được, không phụ thuộc bản code, không đổi dữ liệu. Sổ production lớn thì KHÔNG chạy file trong giao dịch (khoá ghi cả bảng lúc dựng): chạy riêng `CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_stocktakelog_count_wh_mat ON public."StocktakeLog" (warehouse_id, material_id, counted_at DESC) WHERE is_count;` ngoài `BEGIN/COMMIT`.

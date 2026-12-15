@@ -294,6 +294,13 @@ try {
         check(`[12c] Người chỉ được giao loại ${mA.category} tra ngược NPP A → chỉ dòng mã loại ${mA.category} (P1 30), không thấy mã loại ${mB.category}`,
           rs.status === 200 && shs.length === 1 && shs[0].pallet_code === P1 && Number(js?.data?.summary?.qty_shipped) === 30,
           `http=${rs.status} dòng=${shs.length} tem=${shs.map(x => x.pallet_code).join(',')} SL=${js?.data?.summary?.qty_shipped}`)
+        // [12g] user chốt 16/12 (rà Gemini ST-40(2)): bảng hồ sơ Truy xuất theo thùng chỉ cho người có quyền ĐIỀU TRA.
+        // Tài khoản này chỉ có quyền xem ⇒ danh sách + chi tiết hồ sơ 403. Bản cũ: 200, thấy hành trình toàn công ty.
+        const hdr = { headers: { Authorization: `Bearer ${tk}` } }
+        const li = await fetch(`${BASE}/api/wms/trace/investigations`, hdr)
+        const di = await fetch(`${BASE}/api/wms/trace/investigations/${invId ?? randomUUID()}`, hdr)
+        check('[12g] Người chỉ có quyền xem Truy xuất lô → không mở được bảng / chi tiết hồ sơ truy xuất theo thùng (403)',
+          li.status === 403 && di.status === 403, `danh sách=${li.status} chi tiết=${di.status}`)
       }
 
       // [12e][12f] ST-46 (3): P3 chia cho NPP C (15) và NPP D (25) trên CÙNG chuyến 3; NPP D trả 5 (phiếu trả mang ship-to D).

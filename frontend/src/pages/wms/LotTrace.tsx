@@ -64,8 +64,10 @@ export default function LotTrace() {
   const canExport = can(perms, 'traceability', 'export')
   const canInvestigate = can(perms, 'traceability', 'investigate')
   const [tab, setTab] = useState<Tab>('trace')
+  // Tab "Truy xuất theo thùng" (bảng hồ sơ) chỉ cho người có quyền điều tra — user chốt 16/12, khớp route BE.
+  const allowedTabs = useMemo(() => canInvestigate ? TABS : TABS.filter(t => t.key !== 'carton'), [canInvestigate])
   // Lớp thứ hai sau quyền: superadmin ẩn tab khỏi điện thoại (cờ mobile_surface, 21/09)
-  const tabs = useMobileTabs('/wms/trace', TABS, tab, setTab)
+  const tabs = useMobileTabs('/wms/trace', allowedTabs, tab, setTab)
 
   const TabBtn = ({ k, label }: { k: Tab; label: string }) => (
     <button
@@ -88,7 +90,7 @@ export default function LotTrace() {
           </div>
         </div>
         {tab === 'trace' && <TraceTab canExport={canExport} />}
-        {tab === 'carton' && <CartonTab canInvestigate={canInvestigate} />}
+        {tab === 'carton' && canInvestigate && <CartonTab canInvestigate={canInvestigate} />}
       </div>
     </div>
   )

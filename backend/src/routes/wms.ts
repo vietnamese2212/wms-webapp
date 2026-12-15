@@ -90,12 +90,13 @@ router.put('/kpi/meanings', requirePerm('dashboard', 'kpi_note'),   kpi.putKpiMe
 // bất kỳ trang đơn lẻ nào — ai xem được Tồn kho không mặc nhiên được xem "hàng đã đi tới NPP nào".
 router.get   ('/trace',                         requirePerm('traceability', 'view'),          trace.lotTrace)
 // Điều tra theo THÙNG (01/09): khớp giờ in phun ↔ sổ đóng gói → truy khách đã nhận; hồ sơ lưu vết.
-// TẠO hồ sơ = quyền riêng investigate (đứng tên hồ sơ điều tra); XEM hồ sơ đi theo view.
+// Cả TẠO lẫn XEM hồ sơ = quyền riêng investigate (user chốt 16/12, rà Gemini ST-40(2)): hồ sơ ghi hành trình hàng của toàn
+// công ty, người chỉ có quyền xem Truy xuất lô không được mở. Trước 16/12 XEM đi theo view.
 router.get   ('/trace/suggest',                 requirePerm('traceability', 'view'),          trace.traceSuggest)
 router.get   ('/trace/runs',                    requirePerm('traceability', 'investigate'),   trace.listCandidateRuns)
 router.get   ('/trace/runs/:id',                requirePerm('traceability', 'investigate'),   trace.getRunPallets)
-router.get   ('/trace/investigations',          requirePerm('traceability', 'view'),          trace.listInvestigations)
-router.get   ('/trace/investigations/:id',      requirePerm('traceability', 'view'),          trace.getInvestigation)
+router.get   ('/trace/investigations',          requirePerm('traceability', 'investigate'),   trace.listInvestigations)
+router.get   ('/trace/investigations/:id',      requirePerm('traceability', 'investigate'),   trace.getInvestigation)
 router.post  ('/trace/investigations/preview',  requirePerm('traceability', 'investigate'),   trace.investigatePreview)
 router.post  ('/trace/investigations',          requirePerm('traceability', 'investigate'),   trace.createInvestigation)
 // Chất lượng phục vụ (giao đủ / đúng hạn / sao) — tab của trang Tổng quan, đi theo quyền Dashboard

@@ -72,7 +72,7 @@ export const TRUY_XUAT_GUIDE: Guide = {
       steps: [
         {
           title: 'Bắt đầu một lượt truy xuất',
-          text: ['Tab **Truy xuất theo thùng** liệt kê các lượt đã làm (ai, lúc nào, kết luận). Bấm **Truy xuất mới**.'],
+          text: ['Tab **Truy xuất theo thùng** liệt kê các lượt đã làm (ai, lúc nào, kết luận). Bấm **Truy xuất mới**.', 'Tab này chỉ hiện với người được cấp quyền **Điều tra theo thùng**.'],
           images: [d('06-theo-thung', 'Danh sách truy xuất theo thùng, nút Truy xuất mới')],
         },
         {

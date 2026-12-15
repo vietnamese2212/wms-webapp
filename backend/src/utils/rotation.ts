@@ -159,4 +159,7 @@ export interface RotationCheck {
   best_date:          string | null
   best_pallet_code:   string | null
   best_location_code: string | null
+  // Nhặt lẻ ngoài VỊ TRÍ NHẶT LẺ ở kho bắt buộc đúng thứ tự (ST-36, 15/12): bước xem trước phải báo cùng luật cửa ghi
+  // (LOOSE_PICK_FACE_REQUIRED) để màn hiện ô lý do — bản cũ để gate xanh rồi Lưu mới 422, người có quyền duyệt cũng kẹt.
+  pick_face_msg?:     string | null
 }

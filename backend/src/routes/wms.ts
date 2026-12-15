@@ -287,7 +287,11 @@ router.patch('/inventory/:id/adjust',             requirePerm('inventory', 'adju
   }).passthrough() }), inventory.adjustInventory)
 router.get('/inventory/:id/adjustment-log',       inventory.listAdjustmentLog)
 router.patch('/inventory/:id/unflag',             requirePerm('stocktake', 'complete'), inventory.unflagEntry)
-router.post('/inventory/:id/stocktake',           requirePerm('stocktake', 'scan'), inventory.stocktakeEntry)
+router.post('/inventory/:id/stocktake',           requirePerm('stocktake', 'scan'),
+  validate({ params: z.object({ id: zText(1, 200) }), body: z.object({
+    employee_id: zText(0, 200).nullable().optional(), new_location_id: zText(0, 200).nullable().optional(),
+    physical_count: z.number().finite().min(0).nullable().optional(), expected_app_qty: z.number().finite().min(0).nullable().optional(),
+  }).passthrough() }), inventory.stocktakeEntry)
 
 // Loose picking (nhặt lẻ)
 router.get('/loosepicking/facets',                            requirePerm('loosepicking', 'view'), outbound.getLoosePickingFacets)   // phải trước '/loosepicking'

@@ -4395,6 +4395,8 @@ export interface LooseRouteMaterial {
   need_fill_from?: string | null
   // Việc fill ấy ĐÃ CÓ LỆNH treo chưa (16/09) — có rồi thì màn nói "chờ hạ" thay vì giục ra lệnh
   fill_order_id?: string | null; fill_order_code?: string | null; fill_pending_base?: number
+  rule_unset?: boolean            // dòng chưa chốt %Date — màn nói "chốt %Date trước" thay vì giục fill (ST-36)
+  feed_pending_base?: number      // việc LOOSE_FEED (xe nâng) đang hạ xuống ô lẻ cho chính dòng này
 }
 /** Dòng đã lấy đủ phần lẻ — vẫn nằm cuối bảng lộ trình, gạch ngang (phòng bị quên) */
 export interface LooseRouteDone {
@@ -4412,6 +4414,7 @@ export interface LooseRoute {
   unlocated: Array<{
     item_id: string; material_id: string | null; material_code: string | null; material_name: string | null
     units: MatUnits | null; remaining_base: number
+    effective_base?: number; scanned_base?: number; rule_unset?: boolean; feed_pending_base?: number
     // NO_MATCH  = kho CÒN hàng mã này nhưng không pallet nào đạt mức %Date đã chốt trên dòng
     // NEED_FILL = kho tích "bắt buộc đúng thứ tự": lô đúng thứ tự đang trên kệ, phải fill xuống
     //             vị trí nhặt lẻ rồi mới nhặt được (services/loosePickFace.ts)
@@ -8394,7 +8397,7 @@ export interface CycleCountRow {
   abc: 'A' | 'B' | 'C'; picks: number; stock_pallets: number; stock_cartons: number
   cycle_days: number; last_counted_at: string | null; days_since: number | null
   due_in: number; never_counted: boolean
-  loc_ids: string[]; loc_codes: string[]
+  loc_ids: string[]; loc_codes: string[]; loc_count?: number
 }
 export function useCycleCount(params?: { warehouse_id: string; categories?: string }) {
   return useQuery({

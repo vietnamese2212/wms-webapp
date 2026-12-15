@@ -30,6 +30,7 @@ import { usePutawayGate } from '@/components/wms/PutawayGate'
 import type { PutawayHint } from '@/utils/putaway'
 import { useRotationGate } from '@/components/wms/RotationGate'
 import { scanRotationOf } from '@/utils/rotation'
+import { looseProgress } from '@/utils/looseProgress'
 import type { OutboundItem } from '@/types'
 import { useScanCodeTypes } from '@/hooks/useScanCodeTypes'
 import { OutboundStatusBadge } from '@/lib/statusMaps'
@@ -110,10 +111,7 @@ function ScanDialog({ item, gdoId, warehouseId, onClose, pdaMode = false, initia
 
   const matName      = item.material?.short_name ?? item.material_code_raw ?? '—'
   const looseScanned = (item.scan_entries ?? []).filter(s => s.is_loose_picking).reduce((sum, s) => sum + Number(s.cartons_scanned), 0)
-  const ov           = Math.max(0, (item.cartons_scanned - looseScanned) - (item.cartons_ordered - item.loose_picking))
-  const effectiveLoose = Math.max(0, item.loose_picking - ov)
-  const looseDone    = Math.min(looseScanned, effectiveLoose)
-  const remaining    = Math.max(0, effectiveLoose - looseDone)
+  const { remaining } = looseProgress({ ordered: item.cartons_ordered, scanned: item.cartons_scanned, loose: item.loose_picking, looseScanned })
 
   function handleScan(qr_code: string, src: 'camera' | 'wedge' = 'camera') {
     // Guard chung camera + súng quét: đang check/lưu → bỏ qua lượt mới
@@ -389,8 +387,7 @@ export default function LoosePickingItemDetail() {
     const it = (gdo.delivery_orders ?? []).flatMap(d => d.items).find(i => i.id === itemId)
     if (!it || it.material?.no_qr_tracking === true || it.loose_picking <= 0) return
     const ls = (it.scan_entries ?? []).filter(s => s.is_loose_picking).reduce((sum, s) => sum + Number(s.cartons_scanned), 0)
-    const ovr = Math.max(0, (it.cartons_scanned - ls) - (it.cartons_ordered - it.loose_picking))
-    if (ls >= Math.max(0, it.loose_picking - ovr)) return   // đã đủ số lẻ
+    if (looseProgress({ ordered: it.cartons_ordered, scanned: it.cartons_scanned, loose: it.loose_picking, looseScanned: ls }).remaining <= 0) return   // đã đủ số lẻ
     if (gdo.status === 'COMPLETED' || gdo.status === 'CANCELLED') return
     if (!can(perms, 'loosepicking', 'scan')) return
     unlockAudio()
@@ -405,8 +402,7 @@ export default function LoosePickingItemDetail() {
     const current  = allItems.find(i => i.id === itemId)
     if (!current) return
     const ls = (current.scan_entries ?? []).filter((s: any) => s.is_loose_picking).reduce((sum: number, s: any) => sum + Number(s.cartons_scanned), 0)
-    const ov = Math.max(0, (current.cartons_scanned - ls) - (current.cartons_ordered - current.loose_picking))
-    const el = Math.max(0, current.loose_picking - ov)
+    const el = looseProgress({ ordered: current.cartons_ordered, scanned: current.cartons_scanned, loose: current.loose_picking, looseScanned: ls }).effective
     if (ls < el) {
       // Hàng no-QR → mở dialog nhập tay; hàng QR → mở camera quét
       if ((current.material as any)?.no_qr_tracking === true) {
@@ -491,9 +487,7 @@ export default function LoosePickingItemDetail() {
   const doCode       = parentDO?.delivery_code ?? ''
   const doNpp        = (parentDO?.distributor_name ?? '').trim()
   const looseScanned = (item.scan_entries ?? []).filter(s => s.is_loose_picking).reduce((sum, s) => sum + Number(s.cartons_scanned), 0)
-  const ov           = Math.max(0, (item.cartons_scanned - looseScanned) - (item.cartons_ordered - item.loose_picking))
-  const effectiveLoose = Math.max(0, item.loose_picking - ov)
-  const looseDone    = Math.min(looseScanned, effectiveLoose)
+  const { effective: effectiveLoose, done: looseDone } = looseProgress({ ordered: item.cartons_ordered, scanned: item.cartons_scanned, loose: item.loose_picking, looseScanned })
   const isDone       = looseDone >= effectiveLoose
   const scans        = (item.scan_entries ?? []).filter(s => s.is_loose_picking)
   const looseUnconfirmedCount = scans

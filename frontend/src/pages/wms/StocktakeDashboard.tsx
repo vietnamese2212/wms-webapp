@@ -315,8 +315,11 @@ export default function StocktakeDashboard() {
   // - chênh lệch=đỏ (cần xử lý) · đã quét trong ngày=xanh dương + GẠCH NGANG (xong, bỏ qua)
   // - chưa quét=xám đậm thường (cần tập trung tìm) → đẩy lên đầu (sort ở backend)
   function rowStatusKey(e: StocktakeEntryRow): RowStatusKey {
-    if (e.stocktake_flagged) return 'paused'
-    if (isCheckedInRange(e, rangeStart, rangeEnd)) return 'completed'
+    // Cờ lệch chỉ tính khi lượt kiểm nằm TRONG khoảng ngày đang xem — cùng luật ô đếm "Chênh lệch" của máy chủ (ST-29):
+    // cờ của đợt trước mà đợt này chưa kiểm lại là "Chưa kiểm", không tô đỏ.
+    const inRange = isCheckedInRange(e, rangeStart, rangeEnd)
+    if (e.stocktake_flagged && inRange) return 'paused'
+    if (inRange) return 'completed'
     return 'pending'
   }
 

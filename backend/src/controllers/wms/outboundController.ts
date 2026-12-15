@@ -30,6 +30,7 @@ import { logOutboundEvents, actorOf, type OutboundEventInput } from '../../servi
 import { syncTmsPlanFromKhvc } from '../../services/tmsPlanSync'
 import { khvcSourceHint } from '../../services/khvcOwner'
 import { logPalletMoves } from '../../services/palletMoveLog'
+import { looseProgress } from '../../utils/looseProgress'
 import { hasEntry, baseAllowsDecimal, qtyIntegerError, qtyLabel, qtyEntryDecimal, qtySplit, unitLabel, qtyTotalsByUnit, type MatUnits as MatUnitsQ } from '../../utils/qtyUnits'
 import { mergeKeepIssues, type KeepIssue } from '../../services/outboundMergeKeep'
 import { requireBaseQty } from '../../utils/qtySemantics'
@@ -6670,7 +6671,7 @@ export async function checkScanItem(req: Request, res: Response) {
     ] = await Promise.all([
       supabase.from('GroupDeliveryOrder').select(`status, started_at, warehouse_id, warehouse_type, delivery_date, ${INERT_COLS}, ${GDO_WORK_MODE}`).eq('id', gdoId).single(),
       itemOfGdo(itemId, gdoId),
-      supabase.from('InventoryEntry').select('*, qa_status:QAStatus(code,name), location:Location!location_id(id, location_code, warehouse_id)').eq('pallet_code', qr).in('status', ['IN_STOCK', 'PARTIAL', 'QUARANTINE', 'LOOSE_PICKING']),
+      supabase.from('InventoryEntry').select('*, qa_status:QAStatus(code,name), location:Location!location_id(id, location_code, warehouse_id, is_pick_face)').eq('pallet_code', qr).in('status', ['IN_STOCK', 'PARTIAL', 'QUARANTINE', 'LOOSE_PICKING']),
       dupScanQuery(itemId, qr, !!loose_picking_mode),
     ])
     { const se = gdoScopeError(req, gdo as GdoScopeRow | null); if (se) return fail(res, se, 403) }   // kho + loại kho (OUT-06)
@@ -6738,13 +6739,18 @@ export async function checkScanItem(req: Request, res: Response) {
     // vẫn phải qua đó — luật "lọc ở picker chỉ là gợi ý, gác ở BE").
     const rotCfg = (await rotationConfigOf(gdo?.warehouse_id ? [gdo.warehouse_id] : []))
       .of(gdo?.warehouse_id, (mat as { category?: string | null } | null)?.category)
-    const rotation = await rotationCheckOf({
+    let rotation = await rotationCheckOf({
       entry: inv as RotationEntry, material: mat as MaterialShelfInfo | null,
       materialId: inv.material_id ?? null, warehouseId: gdo?.warehouse_id ?? null,
       principle: rotCfg.principle, required: rotCfg.required, source: rotCfg.source,
       rule: dateRuleOf(item as DateRuleGateItem),
       excludeEntryIds: await plannedEntryIdsOf(gdoId),
     })
+    // CÙNG điều kiện cửa ghi scanItem (LOOSE_PICK_FACE_REQUIRED) — ST-36 (15/12)
+    if (loose_picking_mode && rotCfg.required
+      && (inv as { location?: { is_pick_face?: boolean | null } | null }).location?.is_pick_face !== true
+      && (await pickFaceAcceptor(gdo?.warehouse_id)).accepts((mat as { category?: string | null } | null)?.category ?? null))
+      rotation = { ...rotation, violation: true, pick_face_msg: looseFillMessage(rotation.best_location_code) }
 
     return res.json({
       success: true,
@@ -6907,11 +6913,8 @@ export async function scanItem(req: Request, res: Response) {
       const { data: looseEntries } = await supabase.from('OutboundScanEntry')
         .select('cartons_scanned').eq('item_id', itemId).eq('is_loose_picking', true)
       const loose_scanned = (looseEntries ?? []).reduce((s: number, e: any) => s + Number(e.cartons_scanned), 0)
-      const outbound_scanned = Number(item.cartons_scanned) - loose_scanned
-      const regular_quota    = Number(item.cartons_ordered) - Number(item.loose_picking)
-      const overshoot        = Math.max(0, outbound_scanned - regular_quota)
-      const effective_loose  = Math.max(0, Number(item.loose_picking) - overshoot)
-      const loose_remaining  = Math.max(0, effective_loose - loose_scanned)
+      const loose_remaining = looseProgress({ ordered: Number(item.cartons_ordered), scanned: Number(item.cartons_scanned),
+        loose: Number(item.loose_picking), looseScanned: loose_scanned }).remaining
       if (loose_remaining <= 0) return fail(res, 'Mặt hàng đã đủ số lượng nhặt lẻ', 400)
       cap = Math.min(cap, loose_remaining)
     }
@@ -7373,10 +7376,8 @@ export async function manualLooseItem(req: Request, res: Response) {
       { id: string; cartons_scanned: number } | undefined
     const oldQty          = Number(existing?.cartons_scanned ?? 0)
     const looseScannedTot = (looseEntries ?? []).reduce((s: number, e: any) => s + Number(e.cartons_scanned), 0)
-    const outboundScanned = Number(item.cartons_scanned) - looseScannedTot
-    const regularQuota    = Number(item.cartons_ordered) - Number(item.loose_picking)
-    const overshoot       = Math.max(0, outboundScanned - regularQuota)
-    const effectiveLoose  = Math.max(0, Number(item.loose_picking) - overshoot)
+    const effectiveLoose  = looseProgress({ ordered: Number(item.cartons_ordered), scanned: Number(item.cartons_scanned),
+      loose: Number(item.loose_picking), looseScanned: looseScannedTot }).effective
     const otherLoose      = looseScannedTot - oldQty
     const looseCap        = Math.max(0, effectiveLoose - otherLoose)
 

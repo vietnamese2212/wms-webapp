@@ -64,4 +64,5 @@ export interface RotationCheck {
   best_date:          string | null
   best_pallet_code:   string | null
   best_location_code: string | null
+  pick_face_msg?:     string | null    // nhặt lẻ ngoài vị trí nhặt lẻ ở kho bắt buộc đúng thứ tự (BE tính, ST-36)
 }

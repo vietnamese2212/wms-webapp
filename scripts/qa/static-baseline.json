@@ -1,6 +1,6 @@
 {
   "qa_pack_without_annotated_finish": 6,
-  "write_route_without_validate": 257,
+  "write_route_without_validate": 256,
   "date_regex_without_calendar_check": 25,
   "untyped_supabase_import_files": 70,
   "mirror_helper_without_test": 0,

@@ -14,6 +14,7 @@ import { type MaterialShelfInfo } from '../../utils/shelfLife'
 import { qaHoldIds } from '../../services/qaStatus'
 import { fetchAllByIdChunks, fetchAllRowsParallel, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { dateRuleOf, palletMeetsDateRule, type DateRule } from '../../services/directedTasks'
+import { looseProgress } from '../../utils/looseProgress'
 import { logPalletMoves } from '../../services/palletMoveLog'
 
 // ─── FILL HÀNG PHỤC VỤ NHẶT LẺ (v3 — user chốt 05/08) ───────────────────────
@@ -89,8 +90,11 @@ const mayFill = (req: Request, action: string): boolean => {
  * Mức %Date của CÁC DÒNG nhặt lẻ trong ngày, gom theo mã (cùng bộ lọc chuyến với RPC `fill_demand`).
  * Trả `null` cho mã có ÍT NHẤT một dòng chưa chốt mức ⇒ mã đó không ràng buộc lô nào.
  */
-async function looseRulesOfDay(warehouseId: string, day: string, matIds: string[]): Promise<Map<string, DateRule[] | null>> {
-  const out = new Map<string, DateRule[] | null>()
+/** Một mức %Date của các dòng nhặt lẻ cùng mã trong ngày + phần lẻ CÒN PHẢI NHẶT của các dòng mang mức đó */
+type RuleDemand = { rule: DateRule; demand: number }
+const ruleKey = (r: DateRule) => JSON.stringify([r.kind, r.value ?? null, (r.parts ?? []).map(p => [p.kind, p.value ?? null, p.qty_base])])
+async function looseRulesOfDay(warehouseId: string, day: string, matIds: string[]): Promise<Map<string, RuleDemand[] | null>> {
+  const out = new Map<string, RuleDemand[] | null>()
   if (!matIds.length) return out
   const gdos = await fetchAllRowsParallel(() => supabase.from('GroupDeliveryOrder')
     .select('id, status, awaiting_sap, plan_dropped')
@@ -102,16 +106,34 @@ async function looseRulesOfDay(warehouseId: string, day: string, matIds: string[
     .select('id').in('gdo_id', chunk).order('id')) as unknown as Array<{ id: string }>
   if (!dos.length) return out
   const items = await fetchAllByIdChunks(dos.map(d => d.id), chunk => supabase.from('OutboundItem')
-    .select('material_id, date_rule, date_required, status, loose_picking')
+    .select('id, material_id, date_rule, date_required, status, loose_picking, cartons_ordered, cartons_scanned')
     .in('do_id', chunk).gt('loose_picking', 0).order('id')) as unknown as
-    Array<{ material_id: string | null; date_rule: unknown; date_required: number | null; status: string | null }>
+    Array<{ id: string; material_id: string | null; date_rule: unknown; date_required: number | null; status: string | null
+      loose_picking: number | null; cartons_ordered: number | null; cartons_scanned: number | null }>
   const want = new Set(matIds)
-  for (const it of items) {
-    if (!it.material_id || !want.has(it.material_id) || it.status === 'CANCELLED') continue
-    if (out.get(it.material_id) === null) continue                  // đã có dòng không ràng buộc
+  const mine = items.filter(it => it.material_id && want.has(it.material_id) && it.status !== 'CANCELLED')
+  // ST-32 (15/12): phần lẻ còn phải nhặt của TỪNG dòng (cùng công thức RPC fill_demand / cửa quét — utils/looseProgress)
+  // để tính "đúng lô ở ô lẻ" theo (mã × mức %Date) thay cho phép HỢP các mức.
+  const looseDone = new Map<string, number>()
+  if (mine.length) {
+    const se = await fetchAllByIdChunks(mine.map(it => it.id), chunk => supabase.from('OutboundScanEntry')
+      .select('item_id, cartons_scanned').in('item_id', chunk).eq('is_loose_picking', true).order('id')) as unknown as
+      Array<{ item_id: string; cartons_scanned: number | null }>
+    for (const s of se) looseDone.set(s.item_id, (looseDone.get(s.item_id) ?? 0) + Number(s.cartons_scanned ?? 0))
+  }
+  for (const it of mine) {
+    const m = it.material_id as string
+    if (out.get(m) === null) continue                  // đã có dòng không ràng buộc
     const rule = dateRuleOf(it)
-    if (!rule) { out.set(it.material_id, null); continue }
-    out.set(it.material_id, [...(out.get(it.material_id) ?? []), rule])
+    if (!rule) { out.set(m, null); continue }
+    const demand = looseProgress({ ordered: Number(it.cartons_ordered ?? 0), scanned: Number(it.cartons_scanned ?? 0),
+      loose: Number(it.loose_picking ?? 0), looseScanned: looseDone.get(it.id) ?? 0 }).remaining
+    const list = out.get(m) ?? []
+    const key = ruleKey(rule)
+    const same = list.find(g => ruleKey(g.rule) === key)
+    if (same) same.demand += demand
+    else list.push({ rule, demand })
+    out.set(m, list)
   }
   return out
 }
@@ -181,7 +203,7 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
   // "lấy ngay ở kho lẻ" (lô đạt mức ≥ 60 %) còn Fill lại bảo "hạ lô cũ hơn xuống" — lô đó rơi dưới
   // mức nên hạ xuống cũng không ai lấy được. Gộp mức của các dòng cùng mã theo phép HỢP: pallet
   // dùng được cho ÍT NHẤT một dòng là đáng fill; dòng chưa chốt mức ⇒ mã đó không ràng buộc gì.
-  const rulesByMat = await looseRulesOfDay(warehouseId, day, matIds)
+  const groupsByMat = await looseRulesOfDay(warehouseId, day, matIds)
   const [ents, mats, qaHold, rotCfg, busyRaw, feedRaw] = await Promise.all([
     // KHÔNG nhúng Material vào từng dòng tồn: `supplier_shelf_life_overrides` là jsonb lặp lại trên
     // MỌI pallet của mã (hàng nghìn dòng) — tra một lần rồi ghép ở JS.
@@ -238,7 +260,8 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
 
   for (const r of need) {
     const all = byMat.get(r.material_id) ?? []
-    const rules = rulesByMat.get(r.material_id)
+    const groups = groupsByMat.get(r.material_id)
+    const rules = groups == null ? groups : groups.map(g => g.rule)
     // `rules === null` = có dòng chưa chốt mức ⇒ không ràng buộc; mảng rỗng = không có dòng nào (giữ nguyên)
     const pool = rules == null ? all
       : all.filter(e => rules.some(rule => palletMeetsDateRule(e, e.material, rule)))
@@ -253,9 +276,40 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
     // quét xuất không cho lấy nên nó không định nghĩa được "lô phải lấy").
     const best = sorted.find(e => isPickEligible(e, qaHold))
     const bestKey = best ? (keyOf.get(best.id) ?? null) : null
-    const ok = sorted
-      .filter(e => e.location?.is_pick_face === true && isPickEligible(e, qaHold) && (keyOf.get(e.id) ?? null) === bestKey)
-      .reduce((s, e) => s + availableOf(e), 0)
+    // ĐÚNG LÔ Ở Ô LẺ tính theo TỪNG MỨC %Date (ST-32, 15/12 — "nấc chưa làm" ghi ở docs/modules/fill.md từ 15/09):
+    // phép HỢP lấy lô đầu của tập hợp mức (lô 55 % cho dòng ≥ 50 %) rồi coi 120 ở ô lẻ là che cả dòng ≥ 80 % ⇒ "thiếu 0"
+    // trong khi dòng ≥ 80 % không có gì nhặt được. Nay mỗi mức có lô đúng của riêng nó, hàng ở ô lẻ chia cho các mức
+    // (mức ít hàng đúng lô nhất được chia trước), phần mỗi mức còn thiếu dẫn đường cho gợi ý bên dưới.
+    type Grp = { demand: number; sorted: FillEntry[]; okPallets: FillEntry[]; covered: number }
+    const sortRot = (xs: FillEntry[]) => [...xs].sort((a, b) => {
+      const ka = keyOf.get(a.id) ?? Infinity, kb = keyOf.get(b.id) ?? Infinity
+      return ka !== kb ? ka - kb : a.id.localeCompare(b.id)
+    })
+    const grpOf = (pl: FillEntry[], demand: number): Grp => {
+      const s = sortRot(pl)
+      const b = s.find(e => isPickEligible(e, qaHold))
+      const bk = b ? (keyOf.get(b.id) ?? null) : null
+      return { demand, sorted: s, covered: 0,
+        okPallets: s.filter(e => e.location?.is_pick_face === true && isPickEligible(e, qaHold) && (keyOf.get(e.id) ?? null) === bk) }
+    }
+    const grps: Grp[] = groups && groups.length > 1
+      ? groups.map(g => grpOf(all.filter(e => palletMeetsDateRule(e, e.material, g.rule)), g.demand))
+      : [grpOf(pool, Number(r.demand_base ?? 0))]
+    const faceLeft = new Map<string, number>()
+    const capOf = (g: Grp) => g.okPallets.reduce((s, e) => s + (faceLeft.get(e.id) ?? availableOf(e)), 0)
+    for (const g of [...grps].sort((a, b) => capOf(a) - capOf(b))) {
+      for (const e of g.okPallets) {
+        if (g.covered >= g.demand) break
+        const left = faceLeft.get(e.id) ?? availableOf(e)
+        const t = Math.min(left, g.demand - g.covered)
+        if (t <= 0) continue
+        faceLeft.set(e.id, left - t); g.covered += t
+      }
+    }
+    // Một mức (hoặc không ràng buộc): giữ nguyên con số cũ = TOÀN BỘ hàng đúng lô ở ô lẻ (màn hình in "đúng lô: n")
+    const ok = grps.length === 1
+      ? grps[0].okPallets.reduce((s, e) => s + availableOf(e), 0)
+      : Math.min(Number(r.demand_base ?? 0), grps.reduce((s, g) => s + g.covered, 0))
     // LỆNH CŨ — ĐƠN ĐỔI MỨC SAU KHI MÁY ĐÃ ĐẶT (đo thật 16/09: dòng 363 chốt ≥ 60 % ⇒ máy đặt lô 27/06 (66 %);
     // người sửa thành ≥ 80 % ⇒ lô đó không còn được lấy, nhưng dòng vẫn treo và "đang có lệnh" che hết
     // nhu cầu ⇒ máy không đặt lô đúng, xe nâng đi hạ một pallet mà đơn không lấy được. Cùng lớp C17
@@ -288,23 +342,32 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
     // "Có dòng CHƯA CHỐT mức %Date" ≠ "không dòng nào ràng buộc". Với người xem thì cả hai đều là
     // không lọc gì, nhưng đường TỰ RA LỆNH phải phân biệt: chưa chốt thì chưa được lấy (luật 10/09),
     // nên máy không được tự chọn lô hộ. `undefined` = mã không có dòng lẻ nào hôm nay.
-    r.rule_unset = rulesByMat.has(r.material_id) && rules === null
+    r.rule_unset = groupsByMat.has(r.material_id) && rules === null
 
     const sug: FillSug[] = []
+    const picked = new Set<string>()
     let cum = 0
-    for (const e of sorted) {
-      if (cum >= short || sug.length >= MAX_SUGG) break
-      if (e.location?.is_pick_face === true || busy.has(e.id)) continue
-      if (!isPickEligible(e, qaHold)) continue   // ST-10: pallet QA giữ không được đề xuất hạ (cửa quét xuất cũng không cho lấy)
-      const avail = availableOf(e)
-      if (avail <= 0) continue
-      sug.push({
-        entry_id: e.id, pallet_code: e.pallet_code,
-        from_location_id: e.location_id, from_location_code: e.location?.location_code ?? null,
-        avail, production_date: (e.production_date as string | null) ?? null,
-        expiry_date: (keyOf.get(e.id) != null ? new Date(keyOf.get(e.id)!).toISOString().slice(0, 10) : null),
-      })
-      cum += avail
+    // Nhiều mức: gợi ý theo phần THIẾU của từng mức, từ đúng tập pallet đạt mức đó (mức chặt — ít hàng đúng lô — trước);
+    // một mức: như cũ, đi theo thứ tự luân chuyển của cả tập.
+    const plan = grps.length === 1 ? [{ list: sorted, want: short }]
+      : [...grps].sort((a, b) => capOf(a) - capOf(b)).map(g => ({ list: g.sorted, want: Math.max(0, g.demand - g.covered) }))
+    for (const step of plan) {
+      let got = 0
+      for (const e of step.list) {
+        if (cum >= short || got >= step.want || sug.length >= MAX_SUGG) break
+        if (picked.has(e.id) || e.location?.is_pick_face === true || busy.has(e.id)) continue
+        if (!isPickEligible(e, qaHold)) continue   // ST-10: pallet QA giữ không được đề xuất hạ (cửa quét xuất cũng không cho lấy)
+        const avail = availableOf(e)
+        if (avail <= 0) continue
+        picked.add(e.id)
+        sug.push({
+          entry_id: e.id, pallet_code: e.pallet_code,
+          from_location_id: e.location_id, from_location_code: e.location?.location_code ?? null,
+          avail, production_date: (e.production_date as string | null) ?? null,
+          expiry_date: (keyOf.get(e.id) != null ? new Date(keyOf.get(e.id)!).toISOString().slice(0, 10) : null),
+        })
+        cum += avail; got += avail
+      }
     }
     r.suggestions = sug
   }

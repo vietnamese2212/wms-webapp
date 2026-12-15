@@ -23,6 +23,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useSavedViewsStore } from '@/stores/savedViewsStore'
 import { useActiveLoosePickingStore } from '@/stores/activeLoosePickingStore'
+import { looseProgress } from '@/utils/looseProgress'
 
 const TODAY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -56,10 +57,7 @@ type GDOSummary = {
 }
 
 function itemLooseStats(i: LoosePickingItem) {
-  const ov       = Math.max(0, (i.cartons_scanned - i.loose_scanned) - (i.cartons_ordered - i.loose_picking))
-  const effective = Math.max(0, i.loose_picking - ov)
-  const done      = Math.min(i.loose_scanned, effective)
-  return { effective, done, remaining: Math.max(0, effective - done) }
+  return looseProgress({ ordered: i.cartons_ordered, scanned: i.cartons_scanned, loose: i.loose_picking, looseScanned: i.loose_scanned })
 }
 
 function rowText(s: GDOSummary): string {

@@ -274,6 +274,22 @@ const entryOf = async c => (await restAll('InventoryEntry',
       && rFull.s >= 400 && aFull.location_id === L1.id
       && rOk.s === 200 && aOk.location_id === L2.id && mvRows.length === 1,
     `khác kho=${rOther.s} ${rOther.j?.error?.code ?? ''} ô=${aOther.location_id === L1.id ? 'yên' : 'ĐỔI'} · đầy=${rFull.s} ${rFull.j?.error?.code ?? ''} ô=${aFull.location_id === L1.id ? 'yên' : 'ĐỔI'} · hợp lệ=${rOk.s} ô=${aOk.location_id === L2.id ? 'L2' : aOk.location_id} sổ=${mvRows.length}`)
+
+  // [18c] ST-29 (15/12): người kiểm đếm theo số app LÚC QUÉT. Tồn bị trừ trong lúc đếm (chuyến xuất) ⇒ lưu trả 409 STOCK_CHANGED, không gắn /
+  // gỡ cờ, không ghi sổ kiểm. Bản cũ so với số LÚC LƯU: đếm thiếu 1 thùng, xuất đúng 1 thùng giữa chừng ⇒ "khớp", thiếu thật biến mất.
+  {
+    const z = await mkPallet(L1.id)
+    const ez = await entryOf(z)
+    const step = num(MAT.units_per_carton) || 1
+    await restWrite('InventoryEntry', 'PATCH', `id=eq.${ez.id}`, { cartons_remaining: BASE - step, updated_at: new Date().toISOString() })   // chuyến xuất trừ 1 thùng
+    const rz = await api(`/wms/inventory/${ez.id}/stocktake`, 'POST', { physical_count: BASE - step, expected_app_qty: BASE })
+    const az = await entryOf(z)
+    const lz = await restAll('StocktakeLog', `select=id&entry_id=eq.${ez.id}`)
+    const rz2 = await api(`/wms/inventory/${ez.id}/stocktake`, 'POST', { physical_count: BASE - step, expected_app_qty: BASE - step })
+    check('[18c] Tồn đổi giữa lúc quét và lúc lưu ⇒ 409 STOCK_CHANGED, không cờ, không sổ; quét lại (số mới) ⇒ lưu được',
+      rz.s === 409 && rz.j?.error?.code === 'STOCK_CHANGED' && az.stocktake_flagged !== true && lz.length === 0 && rz2.s === 200,
+      `http=${rz.s} ${rz.j?.error?.code ?? ''} cờ=${az.stocktake_flagged} sổ=${lz.length} · lần 2=${rz2.s}`)
+  }
 }
 
 // ═══ 8. SỬA / XOÁ PALLET TRONG PHIẾU NHẬP (hồi quy 06/09) ═══════════════════

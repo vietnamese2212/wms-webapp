@@ -29,6 +29,7 @@ import { unlockAudio } from '@/utils/audio'
 import { qtyLabel, qtyEntryText, qtyUnitLabel, qtyEntryDecimal, qtySplit, hasEntry, type MatUnits } from '@/utils/qtyUnits'
 import type { OutboundItem, OutboundDelivery, DateRule } from '@/types'
 import { OutboundStatusBadge } from '@/lib/statusMaps'
+import { looseProgress } from '@/utils/looseProgress'
 
 function ProgressBar({ scanned, target, compact = false }: { scanned: number; target: number; compact?: boolean }) {
   const pct = target > 0 ? Math.min(100, (scanned / target) * 100) : 0
@@ -49,10 +50,7 @@ function itemLooseProgress(item: OutboundItem) {
   const looseScanned = (item.scan_entries ?? [])
     .filter(s => s.is_loose_picking)
     .reduce((sum, s) => sum + Number(s.cartons_scanned), 0)
-  const ov       = Math.max(0, (item.cartons_scanned - looseScanned) - (item.cartons_ordered - item.loose_picking))
-  const effective = Math.max(0, item.loose_picking - ov)
-  const done      = Math.min(looseScanned, effective)
-  return { effective, done, remaining: Math.max(0, effective - done), looseScanned }
+  return { ...looseProgress({ ordered: item.cartons_ordered, scanned: item.cartons_scanned, loose: item.loose_picking, looseScanned }), looseScanned }
 }
 
 // ─── Inventory modal per item ──────────────────────────────────

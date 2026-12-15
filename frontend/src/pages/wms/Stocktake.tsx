@@ -165,6 +165,8 @@ export default function Stocktake() {
     const body: Record<string, unknown> = { employee_id: user?.id }
     if (updateLoc && locationId)     body.new_location_id = locationId
     if (showQty && physCount !== '') body.physical_count  = Number(physCount)
+    // Số app lúc quét — máy chủ so với lúc lưu; tồn đổi trong lúc đếm thì trả 409 bắt quét lại (ST-29)
+    body.expected_app_qty = resultState.entry.cartons_remaining
     try {
       await apiClient.post(`/wms/inventory/${resultState.entry.id}/stocktake`, body)
       qc.invalidateQueries({ queryKey: ['inventory-entries'] })
@@ -467,7 +469,8 @@ export default function Stocktake() {
                   <Button
                     variant="outline" size="sm"
                     className={`flex-1 text-xs ${showQty ? 'border-amber-400 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'text-amber-600 border-amber-300 hover:bg-amber-50'}`}
-                    onClick={() => { setShowQty(v => !v); if (showQty) setPhysCount('') }}
+                    // Mở ô số thì state = số đang hiện (0): trước đây ô hiện 0 mà state rỗng ⇒ pallet mất trắng bấm Lưu thành "khớp" (ST-29)
+                    onClick={() => { setShowQty(v => !v); setPhysCount(showQty ? '' : '0') }}
                     disabled={saving}
                   >
                     Không khớp

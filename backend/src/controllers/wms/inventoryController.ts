@@ -1076,6 +1076,9 @@ export async function bulkTransferMaterial(req: Request, res: Response) {
 
 // ─── Stocktake (kiểm kê / check vị trí) ──────────────────────
 
+/** Trạng thái pallet được kiểm kê — một danh sách cho bước tra tem và bước lưu (ST-29). */
+const STOCKTAKE_COUNTABLE = ['IN_STOCK', 'PARTIAL', 'LOOSE_PICKING']
+
 export async function stocktakeCheck(req: Request, res: Response) {
   const { qr_code, warehouse_id } = req.body as { qr_code?: unknown; warehouse_id?: string }
   // qr_code không phải chuỗi (số/object từ client lỗi) → `.trim()` ném TypeError; handler async không
@@ -1089,7 +1092,7 @@ export async function stocktakeCheck(req: Request, res: Response) {
   let q = supabase.from('InventoryEntry')
     .select(ENTRY_SELECT)
     .eq('pallet_code', palletCode)
-    .in('status', ['IN_STOCK', 'PARTIAL', 'LOOSE_PICKING'])
+    .in('status', STOCKTAKE_COUNTABLE)
     .gt('cartons_remaining', 0)   // bỏ pallet đã HẾT TỒN (remaining 0 = đã xuất hết, không kiểm)
   if (warehouse_id) q = q.eq('warehouse_id', warehouse_id)
   const { data, error } = await q
@@ -1106,12 +1109,12 @@ export async function stocktakeCheck(req: Request, res: Response) {
 
 export async function stocktakeEntry(req: Request, res: Response) {
   const { id } = req.params
-  const { employee_id, new_location_id, physical_count } = req.body as {
-    employee_id?: string; new_location_id?: string; physical_count?: number
+  const { employee_id, new_location_id, physical_count, expected_app_qty } = req.body as {
+    employee_id?: string; new_location_id?: string; physical_count?: number; expected_app_qty?: number
   }
 
   const { data: existing, error: fetchErr } = await supabase.from('InventoryEntry')
-    .select(`id, pallet_code, location_id, cartons_remaining, material_id,
+    .select(`id, pallet_code, location_id, cartons_remaining, status, material_id,
       material:Material!material_id(material_code, short_name, base_unit, entry_unit, units_per_carton),
       location:Location!location_id(location_code, warehouse_id, categories)`)
     .eq('id', id).maybeSingle()
@@ -1119,6 +1122,19 @@ export async function stocktakeEntry(req: Request, res: Response) {
   if (fetchErr) return fail(res, fetchErr)
   if (!existing) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
   if (!(await guardEntriesScope(req, res, [id]))) return
+
+  // ST-29 (15/12): người kiểm đếm theo số app LÚC QUÉT (expected_app_qty). Trong lúc đếm, chuyến xuất / mẻ có thể trừ tồn — so với số
+  // LÚC LƯU thì thiếu thật bị che (đếm 40, app vừa về 40 ⇒ "khớp"), hoặc gắn cờ lên pallet đã xuất hết. Tồn đổi giữa hai lúc ⇒ 409, quét lại.
+  if (expected_app_qty !== undefined && expected_app_qty !== null) {
+    const nowQty = Number(existing.cartons_remaining ?? 0)
+    const st = String((existing as { status?: string | null }).status ?? '')
+    if (!STOCKTAKE_COUNTABLE.includes(st) || nowQty <= 0)
+      return fail(res, 409, 'STOCK_CHANGED', `Pallet ${existing.pallet_code} vừa được xuất hết trong lúc kiểm — không lưu kết quả. Quét lại để kiểm pallet khác.`)
+    if (Math.abs(nowQty - Number(expected_app_qty)) > 1e-9) {
+      const mat = ((existing as unknown as { material?: MatUnits | null }).material ?? null)
+      return fail(res, 409, 'STOCK_CHANGED', `Tồn của pallet ${existing.pallet_code} vừa đổi trong lúc kiểm (${qtyLabel(Number(expected_app_qty), mat)} → ${qtyLabel(nowQty, mat)}) — quét lại pallet rồi đếm theo số mới.`)
+    }
+  }
 
   // BASE UNIT: physical_count từ FE = SỐ BASE (đếm N thùng + M hộp → quy đổi tại rìa) — mã entry phải nguyên
   if (physical_count !== undefined && physical_count !== null) {

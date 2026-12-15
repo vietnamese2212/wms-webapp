@@ -198,7 +198,7 @@ export default function StocktakeCycle() {
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap font-mono truncate"
                       title={r.loc_codes.join(', ')}>
                       {r.loc_codes.length
-                        ? <>{r.loc_codes.join(', ')}{r.loc_ids.length > r.loc_codes.length && <span className="text-slate-400"> +{r.loc_ids.length - r.loc_codes.length}</span>}</>
+                        ? <>{r.loc_codes.join(', ')}{(r.loc_count ?? r.loc_ids.length) > r.loc_codes.length && <span className="text-slate-400"> +{(r.loc_count ?? r.loc_ids.length) - r.loc_codes.length}</span>}</>
                         : <span className="text-slate-300">—</span>}
                     </TableCell>
                   </TableRow>

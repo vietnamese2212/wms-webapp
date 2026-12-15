@@ -1083,6 +1083,93 @@ try {
     await api(`/wms/outbound/${tLF.gdo}`, 'PATCH', { status: 'CANCELLED' }).catch(() => {})
   }
 
+  // ═══ [21s] ST-31 (rà Gemini 15/12): đã quét đủ phần CHẴN thì phần còn lại là LẺ, không phải việc ra cửa ══
+  // Bản cũ của bộ lập việc tính phần lẻ = `loose_picking − cartons_scanned`: đơn 1000, lẻ 400, đã quét chẵn 600
+  // ⇒ phần lẻ về 0 và 400 còn lại thành việc PICK chở cả pallet ra cửa — trong khi cửa quét nhặt lẻ vẫn đòi
+  // nhặt 400 lẻ. Nay cùng công thức (utils/looseProgress). ORACLE: có việc hạ về NHẶT LẺ, không có việc PICK nào.
+  // Pallet riêng trên kệ: tới bước này các pallet fixture đã nằm trong kế hoạch chuyến khác (giữ chỗ mềm) ⇒ không
+  // có pallet thì cả hai bản đều ra 0 việc và phép kiểm tự vô hiệu (đo 15/12).
+  {
+    const pLS = await mkPallet('ST31', 500, near.T1, dPlus(300), -10)
+    const tLS = await mkTrip('TLS')
+    await mkItem(tLS.do, 1000, { loose_picking: 400, cartons_scanned: 600, date_rule: { kind: 'FEFO', source: 'MANUAL', set_at: nowIso() } })
+    r = await startTrip(tLS.gdo, { license_plate: '51C21031', dock_location_id: dockA, forklift_driver_ids: drvId ? [drvId] : [] })
+    const tkLS = (await tasksOf(tLS.gdo)).filter(t => t.status !== 'CANCELLED')
+    const picks = tkLS.filter(t => t.kind === 'PICK')
+    const feeds = tkLS.filter(t => t.kind === 'LOOSE_FEED')
+    check('[21s] Đã quét đủ phần chẵn (600/1000, lẻ 400) ⇒ phần còn lại là việc hạ về NHẶT LẺ, không có việc PICK ra cửa',
+      r.s === 200 && picks.length === 0 && feeds.reduce((s, t) => s + Number(t.qty_base), 0) === 400,
+      `http=${r.s} ${err(r)} · ${picks.length} việc PICK (${picks.reduce((s, t) => s + Number(t.qty_base), 0)}) · ${tkLS.length - picks.length} việc khác · cảnh báo=${r.j?.data?.plan_warning ?? "-"} tạo=${r.j?.data?.plan_created ?? "-"}`)
+    await api(`/wms/outbound/${tLS.gdo}`, 'PATCH', { status: 'CANCELLED' }).catch(() => {})
+    // Trả pallet riêng ra khỏi tồn khả dụng để các bước sau không chia nhầm vào nó
+    await delRetry('wms_tasks', `gdo_id=eq.${tLS.gdo}`)
+    await restWrite('InventoryEntry', 'PATCH', `id=eq.${pLS.id}`, { cartons_remaining: 0, status: 'EXPORTED', updated_at: nowIso() }).catch(() => {})
+  }
+
+  // ═══ [21t] ST-31 (4): hàng ở ô nhặt lẻ được TRỪ DẦN giữa hai DO cùng mã trên một chuyến ═════════════════
+  // Bản cũ: mỗi dòng nhìn thấy nguyên số ở ô lẻ (60) ⇒ hai dòng mỗi dòng lẻ 50 cùng coi là đủ, 40 thiếu không ai hạ.
+  // Mã RIÊNG (tồn của mã fixture chính đã nằm trong kế hoạch chuyến khác tới bước này).
+  // ═══ [21u] ST-31 (2): lệnh fill chỉ "lo" cho dòng đơn khi lô của nó ĐẠT mức date của dòng ═════════════
+  // Bản cũ cộng gộp mọi dòng lệnh fill theo mã: lệnh hạ lô 60 % cũng được trừ vào dòng đòi ≥ 85 % ⇒ dòng đó 0 việc.
+  {
+    const mkMat = async (code) => (await restWrite('Material', 'POST', null, {
+      id: randomUUID(), material_code: `${T}-${code}`, material_description: 'QA ST-31', short_name: `QA ${code}`,
+      category: CAT_A, base_unit: 'CS', cartons_per_pallet: 100, shelf_life_days: 365,
+      is_active: true, created_at: nowIso(), updated_at: nowIso(),
+    }))[0]
+    const mkPal = async (m, code, qty, locId, prodOff, expOff) => (await restWrite('InventoryEntry', 'POST', null, {
+      id: randomUUID(), pallet_code: `${T}-${code}`, material_id: m.id, warehouse_id: whId,
+      location_id: locId, cartons_imported: qty, cartons_remaining: qty, cartons_reserved: 0,
+      status: 'IN_STOCK', production_date: dPlus(prodOff), expiry_date: dPlus(expOff),
+      import_date: vnDate(), created_at: nowIso(), updated_at: nowIso(),
+    }))[0]
+    const mkIt = async (doId, m, qty, rule) => (await restWrite('OutboundItem', 'POST', null, {
+      id: randomUUID(), do_id: doId, material_id: m.id, material_code_raw: m.material_code,
+      cartons_ordered: qty, cartons_scanned: 0, loose_picking: qty, date_rule: { ...rule, source: 'MANUAL', set_at: nowIso() },
+      status: 'PENDING', created_at: nowIso(), updated_at: nowIso(),
+    }))[0].id
+    const sumKind = (tk, k) => tk.filter(t => t.kind === k && t.status !== 'CANCELLED').reduce((s, t) => s + Number(t.qty_base), 0)
+
+    // [21t] ô lẻ 60 + kệ 100; chuyến 2 DO × lẻ 50 ⇒ phải hạ đúng 40
+    const mPF = await mkMat('S31F')
+    await mkPal(mPF, 'S31PF60', 60, locPick, -10, 300)
+    await mkPal(mPF, 'S31PFR', 100, far.T2, -10, 300)
+    const tPF = await mkTrip('TPF')
+    const [do2] = await restWrite('OutboundDelivery', 'POST', null, {
+      id: randomUUID(), gdo_id: tPF.gdo, delivery_code: `${T}_TPF_DO2`, distributor_name: T,
+      created_at: nowIso(), updated_at: nowIso(),
+    })
+    await mkIt(tPF.do, mPF, 50, { kind: 'FEFO' })
+    await mkIt(do2.id, mPF, 50, { kind: 'FEFO' })
+    r = await startTrip(tPF.gdo, { license_plate: '51C21032', dock_location_id: dockA, forklift_driver_ids: drvId ? [drvId] : [] })
+    const tkPF = await tasksOf(tPF.gdo)
+    check('[21t] Hai DO cùng mã, mỗi DO lẻ 50, ô lẻ có 60 ⇒ hạ đúng 40 về ô lẻ (không coi 60 là đủ cho cả hai)',
+      r.s === 200 && sumKind(tkPF, 'LOOSE_FEED') === 40 && sumKind(tkPF, 'PICK') === 0,
+      `http=${r.s} ${err(r)} · LOOSE_FEED=${sumKind(tkPF, 'LOOSE_FEED')} PICK=${sumKind(tkPF, 'PICK')}`)
+    await api(`/wms/outbound/${tPF.gdo}`, 'PATCH', { status: 'CANCELLED' }).catch(() => {})
+    await delRetry('wms_tasks', `gdo_id=eq.${tPF.gdo}`)
+
+    // [21u] lệnh fill treo hạ lô 60 % (100) + kệ có lô 97 % (100); dòng đòi ≥ 85 % lẻ 100 ⇒ vẫn phải có việc hạ 100
+    const mFD = await mkMat('S31D')
+    const p60 = await mkPal(mFD, 'S31FD60', 100, far.T1, -146, 219)
+    await mkPal(mFD, 'S31FD97', 100, far.T3, -10, 355)
+    const rF = await api('/wms/fill/orders', 'POST', {
+      warehouse_id: whId, target_date: vnDate(),
+      lines: [{ material_id: mFD.id, required_date: p60.production_date, qty_base: 100, required_pallets: 1 }],
+    })
+    const ftFD = await restAll('FillTask', `select=id,qty_base,required_date&warehouse_id=eq.${whId}&material_id=eq.${mFD.id}&status=eq.PENDING`)
+    const tFD = await mkTrip('TFD')
+    await mkIt(tFD.do, mFD, 100, { kind: 'MIN_PCT', value: 85 })
+    r = await startTrip(tFD.gdo, { license_plate: '51C21033', dock_location_id: dockA, forklift_driver_ids: drvId ? [drvId] : [] })
+    const tkFD = await tasksOf(tFD.gdo)
+    check('[21u] Lệnh fill treo hạ lô 60 % KHÔNG được trừ vào dòng đòi ≥ 85 % ⇒ vẫn hạ 100 lô đạt mức về ô lẻ',
+      rF.s < 300 && ftFD.length === 1 && r.s === 200 && sumKind(tkFD, 'LOOSE_FEED') === 100,
+      `lệnh fill=${rF.s} ${err(rF)} dòng=${ftFD.length} · start=${r.s} ${err(r)} · LOOSE_FEED=${sumKind(tkFD, 'LOOSE_FEED')} PICK=${sumKind(tkFD, 'PICK')}`)
+    await api(`/wms/outbound/${tFD.gdo}`, 'PATCH', { status: 'CANCELLED' }).catch(() => {})
+    await delRetry('wms_tasks', `gdo_id=eq.${tFD.gdo}`)
+    for (const f of ftFD) await restWrite('FillTask', 'PATCH', `id=eq.${f.id}`, { status: 'CANCELLED', updated_at: nowIso() }).catch(() => {})
+  }
+
   // ═══ [22] PALLET TƯƠNG ĐƯƠNG (user chốt 14/09) ═══════════════════════════════════════════════
   // "43 pallet chung một date thì pallet nào cũng được." Kế hoạch ghim một tem chỉ để giữ chỗ mềm; thủ
   // kho quét pallet KHÁC nhưng cùng ô · cùng mã · cùng NSX thì việc phải XONG (đổi ghim), KHÔNG bị huỷ
@@ -1533,6 +1620,27 @@ try {
           && w1.m?.need_fill_from === w1.st?.location_code && !w1.un,
         `lộ trình→${w1.st?.location_code ?? '(không có)'} ô_lẻ=${w1.st?.is_pick_face} need_fill=${w1.m?.need_fill_from ?? 'KHÔNG CÓ'}`)
 
+      // (a1) ST-36 (15/12): dòng ĐÃ HUỶ không vào lộ trình; dòng CHƯA CHỐT %Date không bị giục "fill xuống" (Fill hàng không
+      // nhận mã chưa chốt ⇒ bấm sang là ngõ cụt) mà mang cờ rule_unset để màn nói "chốt %Date trước".
+      {
+        const mkIt = async (extra) => (await restWrite('OutboundItem', 'POST', null, {
+          id: randomUUID(), do_id: tF.do, material_id: matP.id, material_code_raw: matP.material_code,
+          cartons_ordered: 24, cartons_scanned: 0, loose_picking: 24, status: 'PENDING',
+          created_at: nowIso(), updated_at: nowIso(), ...extra,
+        }))[0]
+        const itX = await mkIt({ status: 'CANCELLED', date_rule: { kind: 'FEFO', source: 'MANUAL', set_at: nowIso() } })
+        const itU = await mkIt({})
+        const rr = await api(`/wms/directed/loose-route?gdo_id=${tF.gdo}`)
+        const allRows = [...(rr.j?.data?.stops ?? []).flatMap(s => s.materials ?? []), ...(rr.j?.data?.unlocated ?? []), ...(rr.j?.data?.done ?? [])]
+        check('[25i5] Lộ trình nhặt lẻ KHÔNG có dòng đã huỷ', rr.s === 200 && !allRows.some(m => m.item_id === itX.id),
+          `http=${rr.s} ${allRows.some(m => m.item_id === itX.id) ? 'CÓ dòng huỷ' : 'không có'}`)
+        const mU = allRows.find(m => m.item_id === itU.id)
+        check('[25i6] Dòng CHƯA CHỐT %Date: không giục "fill xuống" (Fill không nhận) mà báo rule_unset',
+          !!mU && !mU.need_fill_from && mU.reason !== 'NEED_FILL' && mU.rule_unset === true,
+          `need_fill_from=${mU?.need_fill_from ?? '—'} reason=${mU?.reason ?? '—'} rule_unset=${mU?.rule_unset}`)
+        await restWrite('OutboundItem', 'DELETE', `id=in.(${itX.id},${itU.id})`).catch(() => {})
+      }
+
       // (a2) ĐÃ CÓ LỆNH FILL TREO ⇒ lộ trình nói "chờ hạ", KHÔNG giục ra lệnh lần nữa (16/09, lớp C24).
       // Vì sao phải gác: Fill hàng trừ phần đang treo khỏi "thiếu" ⇒ bấm "Fill hàng ›" sang tab Đề xuất
       // thì mã này KHÔNG hiện ⇒ người đọc vào ngõ cụt. Đo Ba Vì 16/09: mã 510000219 có dòng F260916-01
@@ -1640,6 +1748,14 @@ try {
         scOff.s === 422 && ['LOOSE_PICK_FACE_REQUIRED', 'ROTATION_REASON_REQUIRED'].includes(scOff.j?.error?.code)
           && /VỊ TRÍ NHẶT LẺ/i.test(String(scOff.j?.error?.message ?? '')),
         `http=${scOff.s} ${err(scOff)}`)
+
+      // (c1) ST-36 (15/12): BƯỚC XEM TRƯỚC phải báo cùng luật cửa ghi — bản cũ trả gate xanh (không vi phạm) nên màn không
+      // hiện ô chọn lý do, bấm Lưu mới 422 ⇒ cả người có quyền duyệt cũng kẹt (không có chỗ nhập lý do).
+      const ckOff = await api(`/wms/outbound/${tF.gdo}/items/${itF.id}/check-scan`, 'POST', { qr_code: pOld.pallet_code, loose_picking_mode: true })
+      const rotOff = ckOff.j?.data?.rotation
+      check('[25k2] Xem trước nhặt lẻ pallet NGOÀI vị trí nhặt lẻ (kho bắt buộc) ⇒ báo vi phạm + câu "vị trí nhặt lẻ" để màn hỏi lý do',
+        ckOff.s === 200 && rotOff?.required === true && rotOff?.violation === true && /VỊ TRÍ NHẶT LẺ/i.test(String(rotOff?.pick_face_msg ?? '')),
+        `http=${ckOff.s} ${err(ckOff)} required=${rotOff?.required} violation=${rotOff?.violation} msg=${rotOff?.pick_face_msg ?? '—'}`)
 
       // (c2) BA MÀN PHẢI NÓI CÙNG MỘT VIỆC (lưới của lớp C19): lộ trình bảo "cần fill xuống" thì bộ
       // sinh việc phải ĐẶT ĐÚNG việc fill đó, không được coi lô sai ở kho lẻ là "đã có sẵn, hết việc".

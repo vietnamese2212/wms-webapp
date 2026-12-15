@@ -31,7 +31,9 @@ export function useRotationGate(rot: RotationCheck | null | undefined): Rotation
     blocked, warn, ok,
     arg: blocked ? { rotation_override_reason: reason === 'OTHER' ? `OTHER: ${note.trim()}` : reason } : {},
     reset: () => { setReason(''); setNote('') },
-    banner: rot?.violation && rot.best_date ? (
+    banner: rot?.pick_face_msg ? (
+      <p className={`text-[10px] font-medium mt-0.5 ${blocked ? 'text-red-600' : 'text-orange-600'}`}>⚠ {rot.pick_face_msg}</p>
+    ) : rot?.violation && rot.best_date ? (
       <p className={`text-[10px] font-medium mt-0.5 ${blocked ? 'text-red-600' : 'text-orange-600'}`}>
         ⚠ Trong kho còn {rot.date_label} {formatTimestampDate(rot.best_date)}
         {rot.best_location_code ? ` tại ${rot.best_location_code}` : ''} — {ROTATION_SHORT[rot.principle]} phải lấy cái đó trước

@@ -35,7 +35,12 @@ function metres(cells: number | null | undefined, cellM: number | null | undefin
 
 // Ô lấy nằm TRÊN KỆ trong khi phần lẻ lẽ ra phải nhặt ở kho lẻ ⇒ nói ra, nhưng KHÔNG chặn (kho
 // chưa tích "bắt buộc lấy đúng thứ tự"). Chữ ngắn để vừa cột Vị trí ở 360 px, ý đầy đủ nằm ở tooltip.
-const FillHint = ({ orderCode }: { orderCode?: string | null }) => (orderCode
+const FillHint = ({ orderCode, feed }: { orderCode?: string | null; feed?: boolean }) => (feed && !orderCode
+  // Bộ lập Việc cần làm đã đặt việc hạ (LOOSE_FEED) cho chính dòng này — xe nâng sẽ đưa xuống ô lẻ (ST-36)
+  ? <div className="text-[10px] text-sky-700 pl-5" title="Việc cần làm đã giao xe nâng hạ lô này xuống ô nhặt lẻ cho chính dòng này — không cần ra lệnh fill.">
+      ⏳ xe nâng đang hạ xuống ô lẻ
+    </div>
+  : orderCode
   // Đã có lệnh fill treo ⇒ việc đã có người lo, chỉ còn chờ hạ. Giục "nên fill" lần nữa là đẩy người
   // đọc sang tab Đề xuất — nơi mã này KHÔNG hiện (phần đang treo đã trừ vào "thiếu").
   ? <div className="text-[10px] text-sky-700 pl-5" title={`Lệnh fill ${orderCode} đã đặt cho mã này, đang chờ người hạ xuống ô nhặt lẻ. Lấy tạm trên kệ được, nhưng đúng luồng là chờ hạ rồi nhặt ở ô lẻ.`}>
@@ -44,6 +49,13 @@ const FillHint = ({ orderCode }: { orderCode?: string | null }) => (orderCode
   : <div className="text-[10px] text-amber-700 pl-5" title="Hàng lẻ nên nhặt ở VỊ TRÍ NHẶT LẺ: ra lệnh fill lô này xuống kho lẻ rồi nhặt ở đó — lấy ngay trên kệ là leo tầng và để kho lẻ mãi giữ lô mới hơn.">
       ⚠ nên fill xuống ô lẻ
     </div>
+)
+
+// Dòng CHƯA CHỐT %Date: Fill hàng chưa nhận mã này (tách sang băng "chưa chốt") ⇒ việc tới lượt là chốt %Date (ST-36)
+const RuleUnsetHint = () => (
+  <div className="text-[10px] text-amber-700 pl-5" title="Dòng này chưa chốt %Date — Fill hàng chưa nhận mã này và kho Hướng dẫn chưa cho lấy. Chốt ở Quy định date trước.">
+    ⚠ chưa chốt %Date
+  </div>
 )
 
 type Row = {
@@ -62,6 +74,8 @@ type Row = {
   // …và việc fill đó ĐÃ CÓ LỆNH đang chờ hạ chưa (16/09) — có rồi thì đừng giục ra lệnh lần nữa
   fill_order_id?: string | null
   fill_order_code?: string | null
+  rule_unset?: boolean
+  feed?: boolean
 }
 
 // Thứ tự cột theo câu hỏi của người đi nhặt (user 14/09 "mã hàng rồi tới tên hàng chứ, bố trí khoa học vào"):
@@ -106,13 +120,14 @@ export function LooseRouteSheet({ gdo, onClose, canScan }: { gdo: GDO; onClose: 
         material_code: m.material_code, material_name: m.material_name, units: m.units,
         remaining: m.remaining_base, effective: m.effective_base, scanned: m.scanned_base, pct_date: m.pct_date, available: m.available,
         done: false, need_fill: m.need_fill_from ?? null,
-        fill_order_id: m.fill_order_id ?? null, fill_order_code: m.fill_order_code ?? null,
+        fill_order_id: m.fill_order_id ?? null, fill_order_code: m.fill_order_code ?? null, rule_unset: m.rule_unset === true, feed: Number(m.feed_pending_base ?? 0) > 0,
       }))
     })
     for (const u of route?.unlocated ?? []) out.push({
       key: u.item_id, item_id: u.item_id, material_id: u.material_id, stop_no: null, location_code: null, is_pick_face: false, first_of_stop: true, n_in_stop: 1,
       dist: null, material_code: u.material_code, material_name: u.material_name, units: u.units,
-      remaining: u.remaining_base, effective: u.remaining_base, scanned: 0, pct_date: null, available: null, done: false,
+      remaining: u.remaining_base, effective: u.effective_base ?? u.remaining_base, scanned: u.scanned_base ?? 0, pct_date: null, available: null, done: false,
+      rule_unset: u.rule_unset === true, feed: Number(u.feed_pending_base ?? 0) > 0,
       no_match: u.reason === 'NO_MATCH', blocked_fill: u.reason === 'NEED_FILL', need_fill: u.fill_from ?? null,
       fill_order_id: u.fill_order_id ?? null, fill_order_code: u.fill_order_code ?? null,
     })
@@ -144,9 +159,9 @@ export function LooseRouteSheet({ gdo, onClose, canScan }: { gdo: GDO; onClose: 
   const fillRows = openRows.filter(r => r.need_fill || r.blocked_fill)
   // Đã có lệnh fill treo = việc đang chạy, KHÔNG phải việc phải ra lệnh. Gộp chung hai thứ này là
   // mời người đọc sang tab Đề xuất rồi thấy trang im lặng về chính mã đó (đo Ba Vì 16/09 — lớp C24).
-  const waitRows = fillRows.filter(r => r.fill_order_code)
+  const waitRows = fillRows.filter(r => r.fill_order_code || r.feed)
   const nFill = fillRows.length - waitRows.length
-  const nBlocked = fillRows.filter(r => r.blocked_fill && !r.fill_order_code).length
+  const nBlocked = fillRows.filter(r => r.blocked_fill && !r.fill_order_code && !r.feed).length
   const waitOrder = waitRows[0]?.fill_order_id ?? null
   const waitCode = waitRows[0]?.fill_order_code ?? null
   const waitCodes = new Set(waitRows.map(r => r.fill_order_code))
@@ -257,12 +272,14 @@ export function LooseRouteSheet({ gdo, onClose, canScan }: { gdo: GDO; onClose: 
                             {isNext && <span className="text-[10px] rounded-full bg-sky-600 text-white px-1.5">kế tiếp</span>}
                           </div>
                           {r.dist && <div className="text-[10px] text-slate-400 pl-5">{r.stop_no === 1 && startCode ? `${startCode} → ` : ''}{r.dist}</div>}
-                          {r.need_fill && <FillHint orderCode={r.fill_order_code} />}
+                          {r.need_fill && <FillHint orderCode={r.fill_order_code} feed={r.feed} />}
+                          {r.rule_unset && <RuleUnsetHint />}
                         </div>
                       ) : (
                         <div className="leading-tight">
                           <span className="text-[10px] text-slate-400 pl-5">↳ cùng ô</span>
-                          {r.need_fill && <FillHint orderCode={r.fill_order_code} />}
+                          {r.need_fill && <FillHint orderCode={r.fill_order_code} feed={r.feed} />}
+                          {r.rule_unset && <RuleUnsetHint />}
                         </div>
                       )}
                     </TableCell>

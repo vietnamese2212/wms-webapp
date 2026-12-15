@@ -32,7 +32,9 @@ export const ARCHIVE_SPECS: readonly Spec[] = [
   { table: 'erp_so_lines',        group: 'sap_lines', time: 'created_at',  label: 'Dòng SO chưa có OD (ZSD02)' },
   { table: 'erp_od_versions',     group: 'sap_lines', time: 'created_at',  label: 'Lịch sử phiên bản dòng DO SAP' },   // 24/10 — xoá mềm / SAP sửa
 ]
-const PART_ROWS = 20_000, PAGE_ROWS = 5_000, RAW_BATCH = 2_000, LEASE_S = 180
+// ST-27 (15/12): phần 20.000 dòng = một lệnh DELETE 20.000 dòng trên bảng nhiều chỉ mục ⇒ dễ quá 8 giây của Supabase Nano; trang 5.000
+// dòng SAP chưa dọn `raw` ≈ 20–30 MB. Hạ xuống 5.000 / 1.000: tháng lớn chỉ ra nhiều tệp hơn, mỗi lượt vẫn xong trong ngân sách.
+const PART_ROWS = 5_000, PAGE_ROWS = 1_000, RAW_BATCH = 2_000, LEASE_S = 180
 const PART_RE = /^(\d{4}-\d{2})(?:\.p(\d+))?\.csv\.gz$/
 
 type Row = Record<string, unknown>
@@ -59,7 +61,7 @@ async function lastPart(table: ArchiveTable, month: string): Promise<number> {
   return max
 }
 
-/** Lưu trữ MỘT phần (≤ 20.000 dòng) của tháng cũ nhất đã quá hạn giữ của một bảng. */
+/** Lưu trữ MỘT phần (≤ PART_ROWS dòng) của tháng cũ nhất đã quá hạn giữ của một bảng. */
 export async function archivePart(spec: Spec, days: number): Promise<PartResult> {
   const cutoff = vnDayOf(new Date(Date.now() - days * 86_400_000))!
   const { data: oldest, error: oErr } = await db.rpc('archive_oldest', { p_table: spec.table })
@@ -94,7 +96,12 @@ export async function archivePart(spec: Spec, days: number): Promise<PartResult>
     p_table: spec.table, p_from: from, p_to: to, p_first_ts: String(first[spec.time]), p_first_id: String(first.id),
     p_last_ts: String(last[spec.time]), p_last_id: String(last.id), p_expected: rows.length,
   })
-  if (delErr) throw delErr
+  if (delErr) {
+    // Xoá dòng hỏng (quá giờ, khoá…) mà tệp vẫn nằm lại ⇒ lượt sau đọc LẠI đúng các dòng đó, ghi thêm .p2, .p3… mãi: Storage đầy tệp trùng
+    // trong khi DB không bớt dòng nào (ST-27). Gỡ tệp vừa ghi rồi mới báo lỗi — dữ liệu vẫn nguyên trong DB.
+    await db.storage.from(ARCHIVE_BUCKET).remove([path]).catch(() => undefined)
+    throw delErr
+  }
   return { table: spec.table, status: 'archived', month, part, rows: rows.length, deleted: deleted ?? 0, path, cutoff }
 }
 
@@ -152,7 +159,9 @@ export type ArchiveFile = { month: string; part: number; name: string; size: num
 export async function listArchiveFiles(table: ArchiveTable): Promise<ArchiveFile[]> {
   const { data, error } = await db.storage.from(ARCHIVE_BUCKET).list(table, { limit: 1000, sortBy: { column: 'name', order: 'desc' } })
   if (error) throw new Error(`Storage: ${error.message}`)
-  const files = (data ?? []).filter(f => PART_RE.test(f.name)).slice(0, 240)
+  // Sắp theo (tháng, số phần) — sắp chữ của Storage đặt "p9" trước "p10" (ST-27)
+  const key = (n: string) => { const m = PART_RE.exec(n)!; return `${m[1]}.${String(m[2] ? Number(m[2]) : 1).padStart(6, '0')}` }
+  const files = (data ?? []).filter(f => PART_RE.test(f.name)).sort((a, b) => key(b.name).localeCompare(key(a.name))).slice(0, 240)
   if (!files.length) return []
   const { data: signed } = await db.storage.from(ARCHIVE_BUCKET).createSignedUrls(files.map(f => `${table}/${f.name}`), 3600)
   const urlOf = new Map((signed ?? []).map(s => [s.path, s.signedUrl]))

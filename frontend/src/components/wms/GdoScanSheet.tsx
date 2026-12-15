@@ -36,6 +36,7 @@ import { useWedgeScanner } from '@/hooks/useWedgeScanner'
 import { useAuthStore } from '@/stores/authStore'
 import type { GDO, OutboundItem } from '@/types'
 import { useScanCodeTypes } from '@/hooks/useScanCodeTypes'
+import { looseProgress } from '@/utils/looseProgress'
 
 type FeedbackState = { type: 'success' | 'error' | 'queued'; msg: string } | null
 type ItemWithDO = OutboundItem & { distributor_name?: string | null; delivery_code?: string | null }
@@ -51,9 +52,7 @@ function apiCode(err: unknown): string | undefined {
 function looseRemainingOf(item: OutboundItem): number {
   const looseScanned = (item.scan_entries ?? []).filter(s => s.is_loose_picking)
     .reduce((sum, s) => sum + Number(s.cartons_scanned), 0)
-  const ov = Math.max(0, (item.cartons_scanned - looseScanned) - (item.cartons_ordered - item.loose_picking))
-  const effective = Math.max(0, item.loose_picking - ov)
-  return Math.max(0, effective - Math.min(looseScanned, effective))
+  return looseProgress({ ordered: item.cartons_ordered, scanned: item.cartons_scanned, loose: item.loose_picking, looseScanned }).remaining
 }
 
 export function GdoScanSheet({ gdo, mode, onClose, pdaMode = false, initialScan }: {

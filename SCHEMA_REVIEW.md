@@ -1103,6 +1103,20 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (g) — Hộp việc: nhánh DATE cùng phạm vi với màn chốt %Date (`20261215g_work_inbox_date_scope.sql`)
+- `work_inbox` tạo lại trọn thân (chữ ký giữ nguyên, lấy từ định nghĩa đang chạy sau 20261215b): nhánh DATE bỏ chuyến `plan_dropped` và dòng `CANCELLED` — cùng điều kiện với `outbound_date_rule_lines` (ST-35 phần sót).
+- **Production:** áp sau 20261215b. Không đổi dữ liệu, không cần thứ tự với bản code.
+
+## 15/12/2026 (f) — Ổ khoá lập lại kế hoạch việc theo kho (`20261215f_wms_replan_lease.sql`)
+- Bảng mới `wms_replan_lease` (`warehouse_id` PK, `lease_until`, `lease_token`, `updated_at`) — bảng nội bộ: bật RLS, không policy, thu hồi quyền anon / authenticated, không `trg_wms_notify`.
+- Hàm mới: `wms_replan_take(p_wh text, p_token text, p_lease_s int DEFAULT 60) → boolean` (giữ khoá nếu trống / hết hạn / của chính token) · `wms_replan_release(p_wh text, p_token text)`. EXECUTE chỉ cho `service_role` (ST-34).
+- **Production:** áp TRƯỚC hoặc cùng bản code. Code mới thiếu hàm thì tự chạy như cũ (không khoá), nên áp sau cũng không gãy.
+
+## 15/12/2026 (e) — Kiểm vòng: tồn tính cả pallet ô nhặt lẻ, số ô thật (`20261215e_cycle_count_loose_picking.sql`)
+- `material_abc` (chữ ký giữ nguyên): tồn của mã tính cả pallet `LOOSE_PICKING` — mã chỉ còn hàng ở ô nhặt lẻ không còn rơi khỏi lịch kiểm vòng. `slotting_stats` đọc hàm này nên cột tồn của Slotting cũng tính thêm phần này.
+- `cycle_count_info`: `material_locs` thêm `loc_count` (số ô thật; `loc_ids` vẫn cắt 200 ô / mã), tính cả pallet `LOOSE_PICKING` (ST-30).
+- **Production:** áp TRƯỚC bản code (màn Kiểm vòng đọc `loc_count`, thiếu thì rơi về độ dài `loc_ids`). Không đổi dữ liệu.
+
 ## 15/12/2026 (d) — Xuất kho: trả tồn một giao dịch, tra số DO / OD, ô số liệu bỏ chuyến đã bỏ kế hoạch (`20261215d_outbound_review_numbers_lookup.sql`)
 - Hàm mới: `outbound_release_scans(p_item_ids text[], p_now text)` — trả tồn của các dòng quét (xuất thường + soạn nhặt lẻ) và xoá dòng quét trong MỘT giao dịch, trả `{released, clamped}`; gọi lại không trả lần hai (OUT-N3). `do_tokens(text)` IMMUTABLE + chỉ mục GIN `idx_outbound_delivery_do_tokens` trên `OutboundDelivery(do_tokens(delivery_code))`; `outbound_deliveries_by_do(text[])` · `outbound_items_by_ods(text[])` (tra theo số DO / OD qua body, thay `.or(ilike…)` từng lô 40 mã). `outbound_search_gdo_ids(p_term, p_warehouse_ids text[], p_date_from date, p_date_to date, p_pallet_only bool, p_limit int DEFAULT 5000)` — ô tìm Xuất kho / tra tem pallet, cắt kho + ngày trong DB (OUT-14).
 - Sửa thân (chữ ký giữ nguyên): `outbound_shortage_stats` (tồn trừ phần đang giữ; nhu cầu bỏ chuyến `plan_dropped`) · `outbound_date_rule_lines` (bỏ chuyến `plan_dropped`) · `loose_picking_page` (bỏ chuyến `plan_dropped` chưa soạn) · `outbound_gdos_summary` (ô Không QR tính cả kho QTY / QTY_DATE) · `gdo_holds_dock` IMMUTABLE → STABLE (gọi `now()`) (OUT-21, OUT-24).

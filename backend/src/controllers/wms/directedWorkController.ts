@@ -12,6 +12,8 @@ import { Request, Response } from 'express'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { searchLooksLikeInjection } from '../../utils/search'
+import { looseProgress } from '../../utils/looseProgress'
+import type { MaterialShelfInfo } from '../../utils/shelfLife'
 import { isQueryTimeout, QUERY_TIMEOUT_MSG, fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination'
 import {
   replanGdoTasks, drainReplanQueue, confirmTasks, claimTasks, MAX_CONFIRM,
@@ -419,10 +421,11 @@ export async function getLooseRoute(req: Request, res: Response) {
 
     const dos = await fetchAllRowsParallel(() => supabase.from('OutboundDelivery').select('id').eq('gdo_id', gdoId).order('id'))
     const doIds = ((dos ?? []) as { id: string }[]).map(d => d.id)
-    type MatQ = { short_name: string | null; base_unit: string | null; entry_unit: string | null; units_per_carton: number | null; category?: string | null }
+    type MatQ = { short_name: string | null; base_unit: string | null; entry_unit: string | null; units_per_carton: number | null; category?: string | null; shelf_life_days?: number | null }
     const items = doIds.length ? await fetchAllByIdChunks(doIds, chunk => supabase.from('OutboundItem')
-      .select('id, material_id, material_code_raw, loose_picking, cartons_ordered, cartons_scanned, date_rule, date_required, material:Material!material_id(short_name, base_unit, entry_unit, units_per_carton, category)')
-      .in('do_id', chunk).gt('loose_picking', 0).order('id')) as unknown as Array<{
+      .select('id, material_id, material_code_raw, loose_picking, cartons_ordered, cartons_scanned, date_rule, date_required, material:Material!material_id(short_name, base_unit, entry_unit, units_per_carton, category, shelf_life_days)')
+      // ST-36 (15/12): dòng ĐÃ HUỶ không còn gì để nhặt — bản cũ vẫn xếp nó vào lộ trình
+      .in('do_id', chunk).gt('loose_picking', 0).neq('status', 'CANCELLED').order('id')) as unknown as Array<{
         id: string; material_id: string | null; material_code_raw: string | null; loose_picking: number | null
         cartons_ordered: number | null; cartons_scanned: number | null; material: MatQ | null
         date_rule: unknown; date_required: number | null
@@ -443,13 +446,10 @@ export async function getLooseRoute(req: Request, res: Response) {
         if (lc) scannedLoc.set(s.item_id, lc)
       }
     }
-    const progressOf = (it: typeof items[number]) => {
-      const ls = looseScanned.get(it.id) ?? 0
-      const ov = Math.max(0, (Number(it.cartons_scanned ?? 0) - ls) - (Number(it.cartons_ordered ?? 0) - Number(it.loose_picking ?? 0)))
-      const effective = Math.max(0, Number(it.loose_picking ?? 0) - ov)
-      const done = Math.min(ls, effective)
-      return { effective, done, remaining: Math.max(0, effective - done) }
-    }
+    const progressOf = (it: typeof items[number]) => looseProgress({
+      ordered: Number(it.cartons_ordered ?? 0), scanned: Number(it.cartons_scanned ?? 0),
+      loose: Number(it.loose_picking ?? 0), looseScanned: looseScanned.get(it.id) ?? 0,
+    })
     const remainingOf = (it: typeof items[number]) => progressOf(it).remaining
     const open = items.filter(it => remainingOf(it) > 0)
     // Dòng đã lấy đủ phần lẻ — GẠCH NGANG nhưng vẫn ở lại bảng (cùng luật Việc cần làm "phòng bị quên")
@@ -494,7 +494,9 @@ export async function getLooseRoute(req: Request, res: Response) {
       const pick = pickFaceFirst(list)[0]
       // Không ô nhặt lẻ nào nhận loại này ⇒ KHÔNG giục fill (Fill hàng cũng không có đích để hạ) và
       // KHÔNG chặn: nhặt trên kệ là đường duy nhất còn lại cho loại hàng đó.
-      const needFill = pickFace.accepts(it.material?.category) && !pick.is_pick_face
+      // Dòng CHƯA CHỐT %Date: Fill hàng không nhận mã đó (tách sang băng "chưa chốt" — user chốt 16/09) ⇒ đừng giục fill,
+      // việc tới lượt là chốt %Date (ST-36, 15/12 — bản cũ hiện "Sang Fill hàng" dẫn vào ngõ cụt)
+      const needFill = ruleOfItem.get(it.id) != null && pickFace.accepts(it.material?.category) && !pick.is_pick_face
       if (needFill && rotCfg.of(whId, it.material?.category ?? null).required) { blockedFill.set(it.id, first.location_code); continue }
       codeByItem.set(it.id, {
         code: pick.location_code!, pct_date: pick.pct_date, available: pick.available,
@@ -509,22 +511,41 @@ export async function getLooseRoute(req: Request, res: Response) {
     const needFillMats = [...new Set([...open]
       .filter(it => codeByItem.get(it.id)?.need_fill_from || blockedFill.has(it.id))
       .map(it => it.material_id).filter((x): x is string => !!x))]
-    const fillOfMat = new Map<string, { order_id: string; order_code: string | null; pending_base: number }>()
+    // ST-36 (15/12): "đã có người lo" tính THEO DÒNG, không theo mã — (1) dòng lệnh fill chỉ tính khi lô của nó (NSX/HSD) ĐẠT
+    // mức %Date của chính dòng đơn (cùng palletMeetsDateRule mọi cửa chỉ đường); (2) việc LOOSE_FEED bộ lập việc đã đặt cho
+    // chính dòng này (xe nâng sẽ hạ xuống ô lẻ) cũng là "chờ hạ" — bản cũ chỉ đếm FillTask nên vẫn giục "Sang Fill hàng", mà
+    // tab Đề xuất đã trừ LOOSE_FEED nên mã đó không hiện (ngõ cụt lớp C24).
+    type FillLine = { order_id: string; order_code: string | null; left: number; prod: string | null; exp: string | null }
+    const fillLinesOfMat = new Map<string, FillLine[]>()
+    const feedOfItem = new Map<string, number>()
     if (fillDay && needFillMats.length) {
-      const { data: fts } = await supabase.from('FillTask')
-        .select('material_id, qty_base, qty_done_base, fill_order_id, FillOrder!inner(id, order_code)')
-        .eq('warehouse_id', whId).eq('target_date', fillDay).eq('status', 'PENDING')
-        .in('material_id', needFillMats).limit(1000)
-      for (const r of (fts ?? []) as unknown as Array<{ material_id: string | null; qty_base: number | string
-        qty_done_base: number | string | null; fill_order_id: string; FillOrder: { order_code: string | null } | null }>) {
+      const needItems = open.filter(it => codeByItem.get(it.id)?.need_fill_from || blockedFill.has(it.id)).map(it => it.id)
+      const [{ data: fts }, feeds] = await Promise.all([
+        supabase.from('FillTask')
+          .select('material_id, qty_base, qty_done_base, required_date, required_expiry, fill_order_id, FillOrder!inner(id, order_code)')
+          .eq('warehouse_id', whId).eq('target_date', fillDay).eq('status', 'PENDING')
+          .in('material_id', needFillMats).limit(1000),
+        fetchAllByIdChunks(needItems, chunk => supabase.from('wms_tasks').select('item_id, qty_base')
+          .in('item_id', chunk).eq('kind', 'LOOSE_FEED').eq('status', 'PENDING').is('moved_at', null).order('id')) as Promise<unknown> as Promise<Array<{ item_id: string | null; qty_base: number | null }>>,
+      ])
+      for (const r of (fts ?? []) as unknown as Array<{ material_id: string | null; qty_base: number | string; qty_done_base: number | string | null
+        required_date: string | null; required_expiry: string | null; fill_order_id: string; FillOrder: { order_code: string | null } | null }>) {
         if (!r.material_id) continue
         const left = Math.max(0, Number(r.qty_base) - Number(r.qty_done_base ?? 0))
-        const cur = fillOfMat.get(r.material_id)
-        fillOfMat.set(r.material_id, {
-          order_id: r.fill_order_id, order_code: r.FillOrder?.order_code ?? cur?.order_code ?? null,
-          pending_base: (cur?.pending_base ?? 0) + left,
-        })
+        if (left <= 0) continue
+        fillLinesOfMat.set(r.material_id, [...(fillLinesOfMat.get(r.material_id) ?? []),
+          { order_id: r.fill_order_id, order_code: r.FillOrder?.order_code ?? null, left, prod: r.required_date, exp: r.required_expiry }])
       }
+      for (const f of feeds) if (f.item_id) feedOfItem.set(f.item_id, (feedOfItem.get(f.item_id) ?? 0) + Number(f.qty_base ?? 0))
+    }
+    const fillOfItem = (it: typeof open[number]): { order_id: string | null; order_code: string | null; pending_base: number; feed_base: number } | undefined => {
+      const rule = ruleOfItem.get(it.id) ?? null
+      const lines = (fillLinesOfMat.get(it.material_id ?? '') ?? [])
+        .filter(l => palletMeetsDateRule({ production_date: l.prod, expiry_date: l.exp }, it.material as MaterialShelfInfo | null, rule))
+      const feed = feedOfItem.get(it.id) ?? 0
+      if (!lines.length && feed <= 0) return undefined
+      return { order_id: lines[0]?.order_id ?? null, order_code: lines[0]?.order_code ?? null,
+        pending_base: lines.reduce((s, l) => s + l.left, 0), feed_base: feed }
     }
     const codes = [...new Set([...codeByItem.values()].map(v => v.code))]
     const locRows = codes.length ? await fetchAllByIdChunks(codes, chunk => supabase.from('Location')
@@ -543,6 +564,8 @@ export async function getLooseRoute(req: Request, res: Response) {
       need_fill_from: string | null
       // …và việc fill ấy ĐÃ CÓ LỆNH chưa: có rồi thì màn hình nói "chờ hạ", không giục ra lệnh lần nữa.
       fill_order_id: string | null; fill_order_code: string | null; fill_pending_base: number
+      rule_unset: boolean          // dòng chưa chốt %Date ⇒ màn nói "chốt %Date trước", không giục fill
+      feed_pending_base: number    // việc LOOSE_FEED (xe nâng) đang hạ cho chính dòng này
     }
     type Stop = { seq: number; location_id: string; location_code: string; is_pick_face: boolean; dist_from_prev_cells: number | null; materials: StopMat[] }
     const stops = new Map<string, Stop>()
@@ -551,31 +574,36 @@ export async function getLooseRoute(req: Request, res: Response) {
     const unlocated: Array<{
       item_id: string; material_id: string | null; material_code: string | null; material_name: string | null
       units: MatQ | null; remaining_base: number
+      // Cần / đã lấy của chính dòng (ST-36: bản cũ FE ghim "đã lấy 0" cho dòng rơi xuống đây dù đã nhặt dở)
+      effective_base: number; scanned_base: number; rule_unset: boolean
       // VÌ SAO không chỉ được chỗ — bốn việc phải làm khác hẳn nhau, gộp một câu là bắt người đọc
       // đoán: chờ hàng về (NO_STOCK) ↔ đổi mức / gỡ QA (NO_MATCH) ↔ fill xuống kho lẻ (NEED_FILL).
       reason: 'NO_STOCK' | 'NO_MATCH' | 'NEED_FILL'
       fill_from: string | null     // NEED_FILL: ô đang giữ lô đúng thứ tự, fill từ đó xuống
-      fill_order_id: string | null; fill_order_code: string | null; fill_pending_base: number
+      fill_order_id: string | null; fill_order_code: string | null; fill_pending_base: number; feed_pending_base: number
     }> = []
     for (const it of open) {
       const v = codeByItem.get(it.id)
       const loc = v ? locByCode.get(v.code) : null
       if (!v || !loc) {
         const blocked = blockedFill.has(it.id)
-        const fill = it.material_id ? fillOfMat.get(it.material_id) : undefined
+        const fill = blocked ? fillOfItem(it) : undefined
+        const pgU = progressOf(it)
         unlocated.push({
           item_id: it.id, material_id: it.material_id, material_code: it.material_code_raw,
-          material_name: it.material?.short_name ?? null, units: it.material ?? null, remaining_base: remainingOf(it),
+          material_name: it.material?.short_name ?? null, units: it.material ?? null, remaining_base: pgU.remaining,
+          effective_base: pgU.effective, scanned_base: pgU.done, rule_unset: ruleOfItem.get(it.id) == null,
           reason: blocked ? 'NEED_FILL'
             : ruleOfItem.get(it.id) && (sug.get(`${it.id}#all`) ?? []).length ? 'NO_MATCH' : 'NO_STOCK',
           fill_from: blockedFill.get(it.id) ?? null,
           fill_order_id: blocked ? fill?.order_id ?? null : null,
           fill_order_code: blocked ? fill?.order_code ?? null : null,
           fill_pending_base: blocked ? fill?.pending_base ?? 0 : 0,
+          feed_pending_base: blocked ? fill?.feed_base ?? 0 : 0,
         })
         continue
       }
-      const fill = v.need_fill_from && it.material_id ? fillOfMat.get(it.material_id) : undefined
+      const fill = v.need_fill_from ? fillOfItem(it) : undefined
       const leg = legOfLoc.get(loc.id) ?? -1
       const s = stops.get(loc.id) ?? {
         seq: seqOfLoc.get(loc.id) ?? 0, location_id: loc.id, location_code: loc.location_code, is_pick_face: loc.is_pick_face === true,
@@ -587,6 +615,7 @@ export async function getLooseRoute(req: Request, res: Response) {
         units: it.material ?? null, remaining_base: pg.remaining, effective_base: pg.effective, scanned_base: pg.done, pct_date: v.pct_date, available: v.available,
         need_fill_from: v.need_fill_from,
         fill_order_id: fill?.order_id ?? null, fill_order_code: fill?.order_code ?? null, fill_pending_base: fill?.pending_base ?? 0,
+        rule_unset: ruleOfItem.get(it.id) == null, feed_pending_base: fill?.feed_base ?? 0,
       })
       stops.set(loc.id, s)
     }

@@ -5,6 +5,7 @@ import { Request, Response } from 'express'
 import { z } from '../../middlewares/validate'
 import { db } from '../../lib/supabase'
 import { ok, failAny } from '../../utils/response'
+import { hasPerm } from '../../middlewares/auth'
 import { runArchive, listArchiveFiles, ARCHIVE_SPECS } from '../../services/dataArchive'
 
 const AUTO_GAP_S = 30 * 60
@@ -16,7 +17,10 @@ export const zRunArchiveBody = z.object({
 export async function runDataArchive(req: Request, res: Response) {
   try {
     const b = (req.body ?? {}) as z.infer<typeof zRunArchiveBody>
-    return ok(res, await runArchive({ minGapS: b.force ? 0 : AUTO_GAP_S, tasks: b.tasks }))
+    // Bỏ giãn cách chỉ dành cho quản trị hệ thống (ST-27, 15/12): cửa này mở cho cả quyền Điều vận › Chốt (FE gọi nền) — người đó gửi
+    // force liên tục là mỗi lượt lại chiếm DB 30 giây. Không đủ quyền thì force bị bỏ qua, vẫn chạy theo giãn cách tự động.
+    const force = b.force === true && hasPerm(req, 'wms_settings', 'manage_system')
+    return ok(res, await runArchive({ minGapS: force ? 0 : AUTO_GAP_S, tasks: b.tasks }))
   } catch (e) { return failAny(res, e) }
 }
 

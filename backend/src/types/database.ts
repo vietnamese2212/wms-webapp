@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-15T05:38:10.557Z · 136 bảng/view · 329 hàm · 0 enum
+// Sinh lúc 2026-12-15T06:16:47.192Z · 137 bảng/view · 331 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7253,6 +7253,27 @@ export type Database = {
         }
         Relationships: []
       }
+      wms_replan_lease: {
+        Row: {
+          warehouse_id: string
+          lease_until: string | null
+          lease_token: string | null
+          updated_at: string
+        }
+        Insert: {
+          warehouse_id: string
+          lease_until?: string | null
+          lease_token?: string | null
+          updated_at?: string
+        }
+        Update: {
+          warehouse_id?: string
+          lease_until?: string | null
+          lease_token?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       wms_replan_queue: {
         Row: {
           warehouse_id: string
@@ -8752,6 +8773,14 @@ export type Database = {
       weigh_tickets_page: {
         Args: { p_wh_ids: unknown | null; p_null_ok: boolean | null; p_from: string | null; p_to: string | null; p_direction: string | null; p_match: string | null; p_q: string | null; p_plate: string | null; p_offset: number | null; p_limit: number | null }
         Returns: Json
+      }
+      wms_replan_release: {
+        Args: { p_wh: string | null; p_token: string | null }
+        Returns: undefined
+      }
+      wms_replan_take: {
+        Args: { p_wh: string | null; p_token: string | null; p_lease_s?: number | null }
+        Returns: boolean
       }
       word_similarity: {
         Args: { arg1: string | null; arg2: string | null }

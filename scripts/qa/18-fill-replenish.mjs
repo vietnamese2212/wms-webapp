@@ -72,6 +72,11 @@ async function cleanup(whId) {
   for (const id of created.locs)    await restWrite('Location', 'DELETE', `id=eq.${id}`).catch(() => {})
   if (created.mat2) await restWrite('Material', 'DELETE', `id=eq.${created.mat2}`).catch(() => {})
   if (created.mat3) await restWrite('Material', 'DELETE', `id=eq.${created.mat3}`).catch(() => {})
+  if (created.mat4) {
+    await restWrite('OutboundItem', 'DELETE', `material_id=eq.${created.mat4}`).catch(() => {})
+    await restWrite('InventoryEntry', 'DELETE', `material_id=eq.${created.mat4}`).catch(() => {})
+    await restWrite('Material', 'DELETE', `id=eq.${created.mat4}`).catch(() => {})
+  }
   // HÀNG ĐỢI ĐỐI CHIẾU XOÁ CUỐI CÙNG: chính các bước khôi phục ở trên (trả lại công tắc `auto_fill`,
   // trả ngày chuyến, xoá dòng hàng) đều kích trigger ghi lại (kho, ngày) — dọn trước là dọn hụt.
   if (whId) await restWrite('fill_reconcile_queue', 'DELETE', `warehouse_id=eq.${whId}`).catch(() => {})
@@ -349,6 +354,44 @@ try {
     check('1e. Lô ĐẠT MỨC của dòng đã nằm ở kho lẻ ⇒ KHÔNG đòi fill (dù có lô cũ hơn trên kệ)',
       Number(r3?.short_base) === 0 && Number(r3?.pick_face_ok_base) >= 50,
       `thiếu=${r3?.short_base} đúng lô=${r3?.pick_face_ok_base} gợi ý=${(r3?.suggestions ?? []).length}`)
+  }
+
+  // ── 1f. ST-32 (rà Gemini 15/12): HAI MỨC %Date cùng mã ⇒ "đúng lô ở ô lẻ" tính theo TỪNG mức ─────────
+  // Bản cũ gộp các mức bằng phép HỢP: lô đầu của tập hợp là lô 55 % đang nằm ở ô lẻ (120) ⇒ "thiếu 0", trong khi
+  // dòng đòi ≥ 80 % (100) không có thùng nào nhặt được ở ô lẻ. ORACLE: thiếu = 100, đúng lô = 10, gợi ý = lô 85 %.
+  {
+    const [m4] = await restWrite('Material', 'POST', null, {
+      id: randomUUID(), material_code: `${TAG}-M4`, material_description: 'QA fill hai mức date',
+      short_name: 'QA fill 2 mức', category: mat.category, shelf_life_days: 365,
+      created_at: nowIso(), updated_at: nowIso(),
+    })
+    created.mat4 = m4.id
+    const dt = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+    const mk4 = async (code, qty, locId, prodOff, expOff) => (await restWrite('InventoryEntry', 'POST', null, {
+      id: randomUUID(), pallet_code: `${TAG}-${code}`, material_id: m4.id, warehouse_id: whId,
+      location_id: locId, cartons_imported: qty, cartons_remaining: qty, cartons_reserved: 0,
+      status: 'IN_STOCK', production_date: dt(prodOff), expiry_date: dt(expOff),
+      import_date: nowIso(), created_at: nowIso(), updated_at: nowIso(),
+    }))[0]
+    await mk4('M4PF55', 120, locPF.id, -164, 201)    // ≈ 55 % — ĐANG Ở ô lẻ, chỉ dòng ≥ 50 % lấy được
+    const p85 = await mk4('M4R85', 100, locRsv.id, -55, 310)   // ≈ 85 % — trên kệ
+    const mkIt4 = async (qty, pct) => (await restWrite('OutboundItem', 'POST', null, {
+      id: randomUUID(), do_id: dlv.id, material_id: m4.id, material_code_raw: m4.material_code,
+      cartons_ordered: qty, cartons_scanned: 0, loose_picking: qty, status: 'PENDING',
+      date_rule: { kind: 'MIN_PCT', value: pct, source: 'MANUAL', set_at: nowIso() },
+      created_at: nowIso(), updated_at: nowIso(),
+    }))[0]
+    await mkIt4(100, 80)
+    await mkIt4(10, 50)
+    const dm4 = await api(`/wms/fill/demand?warehouse_id=${whId}&date=${DAY}`)
+    const r4 = (dm4.j?.data?.rows ?? []).find(x => x.material_id === m4.id)
+    check('1f. Hai dòng cùng mã khác mức (≥ 80 % × 100 · ≥ 50 % × 10), ô lẻ chỉ có lô 55 % ⇒ thiếu 100, gợi ý hạ lô 85 %',
+      dm4.s === 200 && Number(r4?.short_base) === 100 && Number(r4?.pick_face_ok_base) === 10
+        && r4?.suggestions?.[0]?.entry_id === p85.id,
+      `http=${dm4.s} cần=${r4?.demand_base} thiếu=${r4?.short_base} đúng lô=${r4?.pick_face_ok_base} gợi ý=${(r4?.suggestions ?? []).map(s => s.pallet_code).join(',') || '—'}`)
+    // Dọn NGAY: các cụm sau (tự ra lệnh, ô tổng) đếm mọi mã thiếu của ngày
+    await restWrite('OutboundItem', 'DELETE', `material_id=eq.${m4.id}`).catch(() => {})
+    await restWrite('InventoryEntry', 'DELETE', `material_id=eq.${m4.id}`).catch(() => {})
   }
 
   // ── 2. Gợi ý FEFO + vừa đủ ────────────────────────────────────────────────

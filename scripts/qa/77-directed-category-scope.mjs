@@ -3,7 +3,7 @@
 // được việc hạ của mã loại khác cùng kho. Kèm ST-35: chip "Đang cầm" chỉ đếm việc còn chờ hạ.
 // Dựng: một chuyến IN_PROGRESS ở kho QR, hai việc hạ PENDING — một mã loại A, một mã loại B. Hai tài khoản cùng kho, khác loại.
 import { randomUUID } from 'crypto'
-import { login, check, finish, FIX, BASE, restAll, restWrite } from './lib.mjs'
+import { login, check, finish, FIX, BASE, restAll, restWrite, api } from './lib.mjs'
 import bcrypt from '../../backend/node_modules/bcrypt/bcrypt.js'
 
 const TAG = 'QA77D'
@@ -99,6 +99,27 @@ try {
   const iA2 = await call(tkA, `/directed/inbox?warehouse_id=${wh.id}`)
   const held2 = (iA2.j?.data?.mine ?? []).find(r => r.source === 'CLAIM')
   check('[4b] ✓ Xong hạ ⇒ chip "Đang cầm" hết ngay', d1.s === 200 && !held2, `confirm=${d1.s} ${d1.j?.error?.message ?? ''} chip=${JSON.stringify(held2 ?? null)}`)
+
+  // [5] ST-35: ô "Khai quy định date" cùng luật màn Quy định date — dòng HUỶ và chuyến đã RÚT khỏi kế hoạch không đếm
+  const dateN = async () => {
+    const r = await api(`/wms/directed/inbox?warehouse_id=${wh.id}`)
+    const all = [...(r.j?.data?.shared ?? []), ...(r.j?.data?.waiting ?? []), ...(r.j?.data?.mine ?? [])]
+    return { s: r.s, n: Number(all.find(x => x.source === 'DATE')?.n ?? 0) }
+  }
+  const n0 = await dateN()
+  const g2 = randomUUID(), d2 = randomUUID()
+  await restWrite('GroupDeliveryOrder', 'POST', '', [{ id: g2, group_code: `${TAG}-02`, warehouse_id: wh.id, status: 'PENDING',
+    planned_date: today, delivery_date: today, updated_at: now() }])
+  await restWrite('OutboundDelivery', 'POST', '', [{ id: d2, gdo_id: g2, delivery_code: `${TAG}-DO2`, updated_at: now() }])
+  await restWrite('OutboundItem', 'POST', '', [
+    { id: randomUUID(), do_id: d2, material_id: mA.id, material_code_raw: mA.material_code, cartons_ordered: 5, cartons_scanned: 0, status: 'PENDING', updated_at: now() },
+    { id: randomUUID(), do_id: d2, material_id: mA.id, material_code_raw: mA.material_code, cartons_ordered: 5, cartons_scanned: 0, status: 'CANCELLED', updated_at: now() },
+  ])
+  const n1 = await dateN()
+  check('[5a] Hộp việc "Khai quy định date": dòng chưa khai được đếm, dòng ĐÃ HUỶ thì không', n1.s === 200 && n1.n === n0.n + 1, `trước=${n0.n} sau=${n1.n} (chờ +1)`)
+  await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${g2}`, { plan_dropped: true, updated_at: now() })
+  const n2 = await dateN()
+  check('[5b] Chuyến đã RÚT khỏi kế hoạch ⇒ không giục khai date nữa (màn Quy định date cũng không có nó)', n2.n === n0.n, `trước=${n0.n} sau khi rút=${n2.n}`)
 } finally {
   await clean()
   const left = (await restAll('GroupDeliveryOrder', `select=id&group_code=like.${TAG}*`)).length + (await restAll('Employee', `select=id&employee_code=like.${TAG}*`)).length

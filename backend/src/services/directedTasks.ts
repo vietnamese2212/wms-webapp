@@ -28,6 +28,8 @@ import {
 import { resolveRotation, resolveWorkMode, type WhTypeConfigRow } from '../utils/putaway'
 import { qaHoldIds, qaNotHeldFilter } from './qaStatus'
 import { logPalletMoves, type MovedPallet } from './palletMoveLog'
+import { looseProgress } from '../utils/looseProgress'
+import { isMissingRpc } from '../utils/response'
 import { qtyLabel, type MatUnits } from '../utils/qtyUnits'
 import { utcMs } from '../utils/dates'
 
@@ -48,6 +50,7 @@ const now = () => new Date().toISOString()
 export const MAX_CONFIRM = 200              // ≤ 200 việc mỗi lần bấm "✓ Xong" (controller chặn)
 const MAX_TASKS_PER_PALLET = 50             // một pallet không thể là việc của 50 chuyến
 const CHUNK_IDS = 300                       // trần id trên URL của PostgREST
+const REPLAN_LEASE_S = 60                   // ổ khoá xả hàng đợi sắp lại của một kho (= trần 60 s của Vercel)
 
 // ─── Quy tắc date của DÒNG ĐƠN (user chốt vòng 4) ──────────────────────────────────────────────
 // NULL = CHƯA CHỐT ⇒ dòng KHÔNG sinh việc. FEFO phải BẤM XÁC NHẬN, không phải mặc định ngầm —
@@ -184,7 +187,7 @@ export async function planGdoTasks(gdoId: string, actor: string | null, opts: Pl
  */
 export async function replanGdoTasks(gdoId: string, actor: string | null, reason = 'REPLANNED'): Promise<PlanResult> {
   const ids = (await untouchedTasksOf(gdoId)).map(t => t.id)
-  const reset = await cancelTasks(ids, actor, reason)
+  const reset = await cancelTasks(ids, actor, reason, 'UNTOUCHED_UNCLAIMED')
   const r = await planGdoTasks(gdoId, actor)
   return { ...r, cancelled: r.cancelled + reset }
 }
@@ -211,9 +214,34 @@ async function untouchedTasksOf(gdoId: string): Promise<Array<{ id: string; entr
  * Hai người cùng tải bảng: câu DELETE … RETURNING là lượt "nhận" — người xoá được dòng mới làm.
  */
 export async function drainReplanQueue(whId: string, actor = 'hệ thống — tồn đổi'): Promise<{ replanned: number; checked: number }> {
-  const { data: claimed } = await supabase.from('wms_replan_queue')
+  // ST-34 (15/12): THUÊ KHO trước khi lấy hàng đợi — hai người mở bảng cùng lúc từng cùng sắp lại MỘT chuyến song song.
+  // Lượt khác đang giữ ⇒ hàng đợi để nguyên cho lượt đó (không xoá hộ). Lượt chết giữa chừng ⇒ hết hạn tự nhả.
+  const token = randomUUID()
+  const { data: taken, error: takeErr } = await supabase.rpc('wms_replan_take', { p_wh: whId, p_token: token, p_lease_s: REPLAN_LEASE_S })
+  if (takeErr) {
+    // Chưa áp migration 20261215f (cửa sổ triển khai) ⇒ chạy như cũ, không khoá
+    if (!isMissingRpc(takeErr)) throw takeErr
+  } else if (taken !== true) return { replanned: 0, checked: 0 }
+  let mats: string[] = []
+  try {
+    return await drainInner(whId, actor, m => { mats = m })
+  } catch (e) {
+    // Trả các mã đã lấy khỏi hàng đợi về chỗ cũ — bản cũ để chúng mất hẳn, việc treo cứ trỏ pallet cũ tới lần tồn đổi sau.
+    // Sắp lại chỉ ghi khi kết quả KHÁC nên làm lại mã đã xong là vô hại.
+    if (mats.length) await supabase.from('wms_replan_queue')
+      .upsert(mats.map(m => ({ warehouse_id: whId, material_id: m, queued_at: now() })), { onConflict: 'warehouse_id,material_id', ignoreDuplicates: true })
+    throw e
+  } finally {
+    if (!takeErr) await supabase.rpc('wms_replan_release', { p_wh: whId, p_token: token })
+  }
+}
+
+async function drainInner(whId: string, actor: string, onClaimed: (mats: string[]) => void): Promise<{ replanned: number; checked: number }> {
+  const { data: claimed, error: claimErr } = await supabase.from('wms_replan_queue')
     .delete().eq('warehouse_id', whId).select('material_id')
+  if (claimErr) throw claimErr
   const mats = [...new Set(((claimed ?? []) as { material_id: string }[]).map(r => r.material_id))]
+  onClaimed(mats)
   if (!mats.length) return { replanned: 0, checked: 0 }
   // Chuyến bị ảnh hưởng = có việc treo chưa ai đụng của các mã vừa đổi tồn (mats có biên: số mã đổi tồn
   // từ lần tải trước — thường 1–3; chunk 300 cho chắc)
@@ -271,6 +299,15 @@ async function planInner(gdoId: string, actor: string | null, opts: PlanOpts = {
       material: (MaterialShelfInfo & MatUnits & { category?: string | null; short_name?: string | null; no_qr_tracking?: boolean | null }) | null
     }>
 
+  // Phần đã quét ở chế độ NHẶT LẺ của từng dòng có hàng lẻ — để tính phần lẻ còn phải lấy bằng CÙNG công thức cửa quét (ST-31)
+  const looseIds = items.filter(it => Number(it.loose_picking ?? 0) > 0).map(it => it.id)
+  const looseScannedOf = new Map<string, number>()
+  if (looseIds.length) {
+    const ls = await fetchAllByIdChunks(looseIds, c => supabase.from('OutboundScanEntry')
+      .select('item_id, cartons_scanned').in('item_id', c).eq('is_loose_picking', true).order('id')) as { item_id: string; cartons_scanned: number | null }[]
+    for (const s of ls) looseScannedOf.set(s.item_id, (looseScannedOf.get(s.item_id) ?? 0) + Number(s.cartons_scanned ?? 0))
+  }
+
   // Việc còn treo của CHÍNH chuyến này = phần đã lập trước đó (tính vào nhu cầu ⇒ idempotent)
   const { data: mineRaw } = await supabase.from('wms_tasks')
     .select('id, item_id, entry_id, qty_base, seq').eq('gdo_id', gdoId).eq('status', 'PENDING')
@@ -314,7 +351,9 @@ async function planInner(gdoId: string, actor: string | null, opts: PlanOpts = {
     if (!rule) { unset++; continue }                   // CHƯA CHỐT date ⇒ không sinh việc (user chốt)
     // Dòng chia phần theo SL → mỗi phần là một nhu cầu riêng, chia THEO THỨ TỰ KHAI. Phần hàng LẺ
     // gắn vào phần CUỐI được chia (thùng lẻ nằm ở đuôi đợt lấy).
-    const looseAll = Math.max(0, Number(it.loose_picking ?? 0) - scanned)
+    // ST-31 (15/12): bản cũ `loose_picking − cartons_scanned` coi mọi lượt quét CHẴN là đã trừ vào phần lẻ ⇒ quét đủ phần chẵn là
+    // phần lẻ về 0, phần còn lại thành việc chở cả pallet ra cửa. Nay cùng công thức cửa quét (utils/looseProgress).
+    const looseAll = looseProgress({ ordered, scanned, loose: Number(it.loose_picking ?? 0), looseScanned: looseScannedOf.get(it.id) ?? 0 }).remaining
     const parts = rulePartsOf(rule, need)
     parts.forEach((p, idx) => needs.push({
       item: it, rule: p.rule, qty: p.qty,
@@ -416,21 +455,27 @@ async function planInner(gdoId: string, actor: string | null, opts: PlanOpts = {
   // — máy tự ra lệnh (services/autoFill.ts) đặt nó TRƯỚC lúc xe vào cửa, nên tới đây mà không đếm thì
   // chuyến sinh thêm một việc LOOSE_FEED cho ĐÚNG nhu cầu đó ⇒ cùng một mã bị hạ hai lần. Chưa nổ
   // suốt 6 tuần chỉ vì chưa ai ra lệnh fill nào (đo 15/09: 0 lệnh / 9 việc LOOSE_FEED).
-  const fillPending = new Map<string, number>()
+  // ST-31 (15/12): mỗi dòng lệnh fill mang ĐÚNG MỘT NSX (required_date / required_expiry) — chỉ được trừ vào nhu cầu
+  // của dòng đơn khi lô đó ĐẠT mức date của dòng (cùng `matchesRule` với pallet). Bản cũ cộng gộp theo mã ⇒ lệnh fill
+  // hạ lô 60 % cũng "lo" cho dòng đòi ≥ 85 %, dòng đó không có việc hạ nào.
+  type FillLot = DateRulePallet & { remain: number; used: number }
+  const fillPending = new Map<string, FillLot[]>()
   const gdoDay = (gdo.delivery_date ?? '').slice(0, 10)
   if (gdoDay && needs.some(n => n.loose > 0)) {
     const { data: ft } = await supabase.from('FillTask')
-      .select('material_id, qty_base, qty_done_base')
+      .select('material_id, qty_base, qty_done_base, required_date, required_expiry')
       .eq('warehouse_id', whId).eq('status', 'PENDING').eq('target_date', gdoDay)
-    for (const f of ((ft ?? []) as { material_id: string | null; qty_base: number; qty_done_base: number | null }[])) {
+    for (const f of ((ft ?? []) as { material_id: string | null; qty_base: number; qty_done_base: number | null; required_date: string | null; required_expiry: string | null }[])) {
       if (!f.material_id) continue
       const remain = Math.max(0, Number(f.qty_base) - Number(f.qty_done_base ?? 0))
-      fillPending.set(f.material_id, (fillPending.get(f.material_id) ?? 0) + remain)
+      if (remain <= 0) continue
+      const lots = fillPending.get(f.material_id) ?? []
+      lots.push({ production_date: f.required_date, expiry_date: f.required_expiry, remain, used: 0 })
+      fillPending.set(f.material_id, lots)
     }
   }
   // Phần đã có lệnh fill lo chỉ được tính MỘT LẦN cho cả chuyến — hai dòng cùng mã (hai NPP) mà mỗi
-  // dòng tự trừ trọn phần đó là bỏ sót việc thật.
-  const fillUsed = new Map<string, number>()
+  // dòng tự trừ trọn phần đó là bỏ sót việc thật. Sổ "đã dùng" nằm trên từng dòng lệnh (`FillLot.used`).
 
   // ── Chia việc ────────────────────────────────────────────────────────────────────────────────
   const nowT = now()
@@ -506,12 +551,29 @@ async function planInner(gdoId: string, actor: string | null, opts: PlanOpts = {
     const bestKey = pool.length ? keyOf.get(pool[0].id) ?? null : null
     const onPickFace = (c: Cand) => locById.get(c.location_id ?? '')?.is_pick_face === true
       && (!rot.required || (keyOf.get(c.id) ?? null) === bestKey)
-    const atPickFace = n.loose > 0 ? pool.filter(onPickFace).reduce((s, c) => s + freeOf(c), 0) : 0
-    // Phần đã có LỆNH FILL treo lo = coi như đã có người đi hạ, đừng đặt việc thứ hai cho cùng nhu cầu
-    const matKey = it.material_id ?? ''
-    const fillLeft = Math.max(0, (fillPending.get(matKey) ?? 0) - (fillUsed.get(matKey) ?? 0))
-    const fillTake = n.loose > 0 ? Math.min(fillLeft, Math.max(0, n.loose - atPickFace)) : 0
-    if (fillTake > 0) fillUsed.set(matKey, (fillUsed.get(matKey) ?? 0) + fillTake)
+    const facePallets = n.loose > 0 ? pool.filter(onPickFace) : []
+    const atPickFace = facePallets.reduce((s, c) => s + freeOf(c), 0)
+    // ST-31 (15/12): phần lẻ của dòng này sẽ được nhặt TỪ hàng ở ô nhặt lẻ ⇒ trừ vào sổ `usedInPlan`, nếu không
+    // dòng thứ hai cùng mã (DO khác trên cùng chuyến) lại thấy nguyên số đó: ô lẻ 60, hai dòng mỗi dòng 50 ⇒ không ai hạ 40 thiếu.
+    let faceTake = Math.min(n.loose, atPickFace)
+    for (const c of facePallets) {
+      if (faceTake <= 0) break
+      const t = Math.min(faceTake, freeOf(c))
+      if (t <= 0) continue
+      usedInPlan.set(c.id, (usedInPlan.get(c.id) ?? 0) + t)
+      faceTake -= t
+    }
+    // Phần đã có LỆNH FILL treo lo = coi như đã có người đi hạ, đừng đặt việc thứ hai cho cùng nhu cầu —
+    // nhưng chỉ dòng lệnh mang lô ĐẠT mức date của dòng đơn này.
+    let fillWant = n.loose > 0 ? Math.max(0, n.loose - atPickFace) : 0
+    let fillTake = 0
+    for (const lot of fillPending.get(it.material_id ?? '') ?? []) {
+      if (fillWant <= 0) break
+      if (!matchesRule(lot, mat, n.rule)) continue
+      const t = Math.min(fillWant, lot.remain - lot.used)
+      if (t <= 0) continue
+      lot.used += t; fillWant -= t; fillTake += t
+    }
     const looseOnHand = atPickFace + fillTake
     let looseLeft = Math.max(0, n.loose - looseOnHand)
 
@@ -764,7 +826,7 @@ export async function resetUntouchedTasksOfItems(itemIds: string[], actor: strin
       .eq('status', 'PENDING').is('lowered_at', null).is('moved_at', null)
     ids.push(...((data ?? []) as { id: string }[]).map(r => r.id))
   }
-  return ids.length ? cancelTasks(ids, actor, 'DATE_RULE_CHANGED') : 0
+  return ids.length ? cancelTasks(ids, actor, 'DATE_RULE_CHANGED', 'UNTOUCHED') : 0
 }
 
 // ─── CHỐT %DATE CÓ HÀNG ĐỂ LẤY KHÔNG (user chốt 10/09: "yêu cầu %date mà mã đó không còn thì phải
@@ -1121,14 +1183,24 @@ export async function skipTasksOnForeignScan(entryId: string | null, exceptGdoId
   for (const g of [...new Set(lost.map(r => r.gdo_id))]) await planGdoTasks(g, actor)
 }
 
-async function cancelTasks(ids: string[], actor: string | null, reason: string): Promise<number> {
+/**
+ * `guard` — điều kiện "chưa ai đụng" phải nằm Ở MỆNH ĐỀ GHI, không chỉ lúc đọc (ST-34, 15/12): giữa lúc đọc danh sách và
+ * lúc huỷ, xe nâng có thể vừa bấm ✓ Xong (ghi `lowered_at`) hoặc vừa Nhận việc — bản cũ chỉ kiểm `status = PENDING` nên
+ * huỷ luôn việc vừa hạ xuống sàn. UNTOUCHED: chưa hạ / chưa đưa ra · UNTOUCHED_UNCLAIMED: thêm không ai đang cầm trong hạn.
+ */
+async function cancelTasks(ids: string[], actor: string | null, reason: string,
+  guard: 'NONE' | 'UNTOUCHED' | 'UNTOUCHED_UNCLAIMED' = 'NONE'): Promise<number> {
   if (!ids.length) return 0
+  const staleIso = new Date(Date.now() - CLAIM_TTL_MS).toISOString()
   // Chunk 300: id đi trên URL của PostgREST (kể cả filter của UPDATE) — chuyến nhiều pallet là ca thường
   const done: { id: string }[] = []
   for (let i = 0; i < ids.length; i += CHUNK_IDS) {
-    const { data } = await supabase.from('wms_tasks')
+    let q = supabase.from('wms_tasks')
       .update({ status: 'CANCELLED', skip_reason: reason, updated_at: now() })
-      .in('id', ids.slice(i, i + CHUNK_IDS)).eq('status', 'PENDING').select('id')
+      .in('id', ids.slice(i, i + CHUNK_IDS)).eq('status', 'PENDING')
+    if (guard !== 'NONE') q = q.is('lowered_at', null).is('moved_at', null)
+    if (guard === 'UNTOUCHED_UNCLAIMED') q = q.or(`claimed_by.is.null,claimed_at.is.null,claimed_at.lt.${staleIso}`)
+    const { data } = await q.select('id')
     done.push(...((data ?? []) as { id: string }[]))
   }
   await logEvents(done.map(r => ({ task_id: r.id, event: 'CANCELLED', actor, note: reason })))

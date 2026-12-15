@@ -352,6 +352,21 @@ let PLAN = null
   PLAN = r.j?.data?.id
   check('[14] Tạo kế hoạch sắp xếp 2 dòng chuyển', r.s === 200 && !!PLAN && num(r.j?.data?.n_lines) === 2, `s=${r.s} n_lines=${r.j?.data?.n_lines}`)
 
+  // [14c] ST-38 (15/12): thứ tự dòng = thứ tự máy xếp lúc lập (lượt dọn chỗ trước). Trước đây không lưu, trang chi tiết đọc
+  // theo id (UUID ngẫu nhiên) ⇒ 8 dòng ra đúng thứ tự chỉ 1/40.320 lần.
+  {
+    const dests = [LOC_B, LOC_F, LOC_A]
+    const ls = Array.from({ length: 8 }, (_, i) => ({ material_id: MAT.id, material_code: `ORD${i + 1}`, entry_ids: [e1.id],
+      from_location_id: LOC_A.id, from_location_code: LOC_A.location_code,
+      to_location_id: dests[i % 3].id, to_location_code: dests[i % 3].location_code }))
+    const ro = await api('/wms/slotting/plans', 'POST', { warehouse_id: FIX.WH_QR.id, name: `${T} thu tu`, level: 'NORMAL', principle: 'FEFO', lines: ls })
+    const g = ro.j?.data?.id ? await api(`/wms/slotting/plans/${ro.j.data.id}`, 'GET') : { s: 0 }
+    const order = (g.j?.data?.lines ?? []).map(l => l.material_code).join(',')
+    if (ro.j?.data?.id) await api(`/wms/slotting/plans/${ro.j.data.id}`, 'DELETE')
+    check('[14c] Trang chi tiết kế hoạch giữ đúng thứ tự dòng lúc lập (ORD1 … ORD8)',
+      g.s === 200 && order === ls.map(l => l.material_code).join(','), `http=${g.s} thứ tự=${order}`)
+  }
+
   // [14b] ST-14 (14/12): kế hoạch kho A trỏ ô đích của KHO KHÁC ⇒ 422 CROSS_WAREHOUSE, không tạo gì.
   {
     const [locOther] = await restAll('Location', `select=id,location_code&warehouse_id=not.is.null&warehouse_id=neq.${FIX.WH_QR.id}&limit=1`)

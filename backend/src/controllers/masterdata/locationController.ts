@@ -674,9 +674,9 @@ export async function updateLocation(req: Request, res: Response) {
     const body = req.body as { sub_code?: unknown; row?: unknown; shelf?: unknown }
     if (body.sub_code !== undefined || body.row !== undefined || body.shelf !== undefined) {
       const { data: curRaw } = await supabase.from('Location')
-        .select('id, warehouse_id, sub_code, row, shelf, location_code, kind').eq('id', req.params.id).maybeSingle()
+        .select('id, warehouse_id, sub_code, row, shelf, location_code, kind, grid_x, grid_y, grid_w, grid_h').eq('id', req.params.id).maybeSingle()
       if (!curRaw) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy vị trí')
-      const cur = curRaw as { id: string; warehouse_id: string; sub_code: string; row: string; shelf: string | null; location_code: string; kind: string | null }
+      const cur = curRaw as { id: string; warehouse_id: string; sub_code: string; row: string; shelf: string | null; location_code: string; kind: string | null; grid_x: number | null; grid_y: number | null; grid_w: number | null; grid_h: number | null }
       const sub   = body.sub_code !== undefined ? String(body.sub_code).trim().toUpperCase() : cur.sub_code
       const row   = body.row      !== undefined ? String(body.row).trim() : cur.row
       const shelf = body.shelf    !== undefined ? String(body.shelf ?? '').trim() : (cur.shelf ?? '')
@@ -704,6 +704,18 @@ export async function updateLocation(req: Request, res: Response) {
         if (sub !== cur.sub_code) {
           patch.categories = zoneCats                       // loại kế thừa theo khu MỚI
           if (sub_name === undefined) patch.sub_name = (zone as { name: string | null }).name ?? null
+        }
+        // ST-39 (15/12): CHÂN KỆ trên Sơ đồ kho = (Khu, Dãy). Đổi Khu / Dãy mà giữ toạ độ thì ô này thành chân kệ khác nằm
+        // chồng lên chân kệ cũ (bản vẽ chặn hai chân kệ chung ô, nhưng đường này đi vòng qua). Chân kệ mới đã đặt trên bản vẽ ⇒
+        // theo đúng toạ độ của nó; chưa đặt ⇒ gỡ khỏi bản vẽ (về danh sách "chưa đặt" để vẽ lại).
+        if ((sub !== cur.sub_code || row !== cur.row) && cur.grid_x != null) {
+          const { data: mate, error: mErr } = await supabase.from('Location').select('grid_x, grid_y, grid_w, grid_h')
+            .eq('warehouse_id', cur.warehouse_id).eq('sub_code', sub).eq('row', row).eq('kind', 'STORAGE')
+            .not('grid_x', 'is', null).neq('id', cur.id).limit(1)
+          if (mErr) return fail(res, mErr)
+          const m = (mate ?? [])[0] as { grid_x: number; grid_y: number; grid_w: number; grid_h: number } | undefined
+          patch.grid_x = m?.grid_x ?? null; patch.grid_y = m?.grid_y ?? null
+          patch.grid_w = m?.grid_w ?? 1; patch.grid_h = m?.grid_h ?? 1
         }
         // Text copy trên ĐIỂM ĐẶT / ĐÍCH của việc đã xong giữ nguyên (lịch sử); việc treo không có (đã gác)
       }
@@ -748,7 +760,8 @@ export async function updateLocation(req: Request, res: Response) {
 
     const { data, error } = await supabase
       .from('Location').update(patch).eq('id', req.params.id).select().maybeSingle()
-    if (error) throw error
+    // ST-39 (15/12): hai người đổi về cùng mã một lúc qua được phép kiểm trùng ⇒ 23505 ở DB — trả 409, không 500
+    if (error) return fail(res, error)
     if (!data) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy vị trí')
     ok(res, data)
   } catch (e) {

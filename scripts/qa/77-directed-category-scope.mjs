@@ -25,6 +25,7 @@ async function clean() {
     await restWrite('Employee', 'DELETE', `id=eq.${e.id}`).catch(() => {})
   }
   for (const j of await restAll('JobTitle', `select=id&name=like.${TAG}*`)) await restWrite('JobTitle', 'DELETE', `id=eq.${j.id}`).catch(() => {})
+  for (const p of await restAll('SlottingPlan', `select=id&name=like.${TAG}*`)) await restWrite('SlottingPlan', 'DELETE', `id=eq.${p.id}`).catch(() => {})
 }
 await clean()
 
@@ -51,7 +52,7 @@ try {
     pallet_code: `${TAG}-P${seq}`, qty_base: 1, seq, kind: 'PICK', status: 'PENDING', needs_lower: true, created_at: now(), updated_at: now() })
   await restWrite('wms_tasks', 'POST', '', [task(tA, itA, mA, 1), task(tB, itB, mB, 2)])
 
-  await restWrite('JobTitle', 'POST', '', [{ id: jid, name: `${TAG} xe nâng`, updated_at: now(), module_permissions: { directed_work: ['view', 'confirm'] } }])
+  await restWrite('JobTitle', 'POST', '', [{ id: jid, name: `${TAG} xe nâng`, updated_at: now(), module_permissions: { directed_work: ['view', 'confirm'], slotting: ['view', 'plan'] } }])
   const hash = await bcrypt.hash(pw, 10)
   const emp = (id, n, cat) => ({ id, employee_code: `${TAG}0${n}`, name: `${TAG} ${cat}`, email: `${TAG.toLowerCase()}0${n}@test.local`, password: hash,
     is_active: true, job_title_id: jid, warehouse_id: wh.id, warehouse_scope: 'ASSIGNED', allowed_categories: [cat], updated_at: now() })
@@ -120,6 +121,24 @@ try {
   await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${g2}`, { plan_dropped: true, updated_at: now() })
   const n2 = await dateN()
   check('[5b] Chuyến đã RÚT khỏi kế hoạch ⇒ không giục khai date nữa (màn Quy định date cũng không có nó)', n2.n === n0.n, `trước=${n0.n} sau khi rút=${n2.n}`)
+
+  // [6] ST-38 (15/12): kế hoạch Tối ưu vị trí cắt theo Loại kho — trước đây chỉ cắt kho: người loại B xem / lập kế hoạch cho mã loại A.
+  {
+    const [ent] = await restAll('InventoryEntry', `select=id,location_id&warehouse_id=eq.${wh.id}&location_id=not.is.null&limit=1`)
+    const line = { material_id: mA.id, material_code: mA.material_code, entry_ids: [ent.id], from_location_id: ent.location_id, to_location_id: ent.location_id }
+    const mk = await api('/wms/slotting/plans', 'POST', { warehouse_id: wh.id, name: `${TAG} slot A`, level: 'NORMAL', principle: 'FEFO', lines: [line] })
+    const pid = mk.j?.data?.id
+    check('[6a] Quản trị lập kế hoạch mã loại A ⇒ kế hoạch nhớ Loại kho A', mk.s === 200 && !!pid
+      && JSON.stringify((await restAll('SlottingPlan', `select=categories&id=eq.${pid}`))[0]?.categories) === JSON.stringify([mA.category]), `http=${mk.s}`)
+    const lA = await call(tkA, `/slotting/plans?warehouse_id=${wh.id}`), lB = await call(tkB, `/slotting/plans?warehouse_id=${wh.id}`)
+    const gA = await call(tkA, `/slotting/plans/${pid}`), gB = await call(tkB, `/slotting/plans/${pid}`)
+    check('[6b] Người loại A thấy kế hoạch; người loại B không thấy ở danh sách lẫn trang chi tiết (404)',
+      (lA.j?.data ?? []).some(p => p.id === pid) && !(lB.j?.data ?? []).some(p => p.id === pid) && gA.s === 200 && gB.s === 404,
+      `dsA=${(lA.j?.data ?? []).some(p => p.id === pid)} dsB=${(lB.j?.data ?? []).some(p => p.id === pid)} ctA=${gA.s} ctB=${gB.s}`)
+    const cB = await call(tkB, '/slotting/plans', 'POST', { warehouse_id: wh.id, name: `${TAG} slot B`, lines: [line] })
+    check('[6c] Người loại B lập kế hoạch có mã loại A ⇒ 403', cB.s === 403, `http=${cB.s} ${cB.j?.error?.message ?? ''}`)
+    if (pid) await api(`/wms/slotting/plans/${pid}`, 'DELETE')
+  }
 } finally {
   await clean()
   const left = (await restAll('GroupDeliveryOrder', `select=id&group_code=like.${TAG}*`)).length + (await restAll('Employee', `select=id&employee_code=like.${TAG}*`)).length

@@ -14,6 +14,7 @@ import { logPalletMoves } from '../../services/palletMoveLog'
 import { movePalletsChecked } from '../../services/palletMove'
 import { fetchAllByIdChunks } from '../../utils/pagination'
 import { getMonitorCacheSeconds } from '../../utils/settings'
+import { slottingNeverTarget, slottingTakesMaterial } from '../../utils/putaway'
 
 // ─── Slotting v2 (Tối ưu vị trí) — user chỉnh rule 17/07 ────────────────────
 // 3 MỨC ĐỘ (filter trên trang, không cài đặt kho): EASY = gom mã về ít vị trí (giải
@@ -286,8 +287,13 @@ export async function previewPlan(req: Request, res: Response) {
       return sub ? zoneByCode.get(sub) : undefined
     }
     const freeByLoc = new Map<string, number>()
-    // Vị trí "không đưa hàng vào" → free = 0: không bao giờ được chọn làm đích ở mọi bước
-    for (const l of stats.locations) freeByLoc.set(l.id, l.slot_no_in ? 0 : Math.max(0, l.max_pallets - l.used_slots))
+    // Vị trí "không đưa hàng vào" → free = 0: không bao giờ được chọn làm đích ở mọi bước.
+    // ST-38 (15/12): ô NHẶT LẺ cũng không làm đích — ô đó do Fill quản (hạ đúng lô cho nhặt lẻ); máy gom pallet nguyên vào
+    // là chiếm chỗ Fill cần và làm Fill tính "đang có ở ô lẻ" bằng lô không ai đòi. Cùng lý do P1 không kéo hàng ra khỏi ô này.
+    // max_pallets = 0 ("không giới hạn") cũng ra free = 0 — CỐ Ý: engine rót vào ô trống nhiều nhất trước, coi ô không trần
+    // là đích thì mọi pallet đổ dồn vào đó.
+    const noTarget = (l: StatsLocation) => slottingNeverTarget(l)
+    for (const l of stats.locations) freeByLoc.set(l.id, noTarget(l) ? 0 : Math.max(0, l.max_pallets - l.used_slots))
 
     // Kéo toàn bộ tồn của kho (mọi mã trong scope) — engine gom cần nhìn đủ
     const matIds = stats.materials.map(m => m.material_id)
@@ -310,6 +316,29 @@ export async function previewPlan(req: Request, res: Response) {
     const qaHoldIds = new Set((qaRows ?? [])
       .filter((q: { code: string | null }) => (q.code ?? '') !== 'OK')
       .map((q: { id: string }) => q.id))
+
+    // ST-38 (15/12): TRẦN SỐ MÃ của ô (`Location.max_materials`, 26/08) — cửa chuyển vị trí (movePalletsChecked) chặn
+    // MAX_MATERIALS, nên kế hoạch đưa mã thứ hai vào ô chỉ nhận một mã là lệnh không làm được. Chỉ ô có khai trần mới đọc
+    // (thường rất ít); tập mã đang ở ô tính MỌI loại kho, không chỉ loại đang lập kế hoạch.
+    const maxMatByLoc = new Map<string, number>()
+    {
+      const rows = await fetchAllRowsParallel(() => supabase.from('Location')
+        .select('id, max_materials').eq('warehouse_id', warehouse_id).not('max_materials', 'is', null).order('id'))
+      for (const r of rows as { id: string; max_materials: number | null }[])
+        if (r.max_materials != null && locById.has(r.id)) maxMatByLoc.set(r.id, Number(r.max_materials))
+    }
+    const matsAtLoc = new Map<string, Set<string>>()
+    for (const c of chunk([...maxMatByLoc.keys()], 300)) {
+      const rows = await fetchAllRowsParallel(() => supabase.from('InventoryEntry')
+        .select('id, location_id, material_id').in('location_id', c)
+        .in('status', IN_SLOT_STATUSES).gt('cartons_remaining', 0).order('id'))
+      for (const r of rows as { location_id: string | null; material_id: string }[]) {
+        if (!r.location_id) continue
+        const s = matsAtLoc.get(r.location_id) ?? new Set<string>()
+        s.add(r.material_id); matsAtLoc.set(r.location_id, s)
+      }
+    }
+    const canTake = (locId: string, matId: string) => slottingTakesMaterial({ max_materials: maxMatByLoc.get(locId) ?? null }, matsAtLoc.get(locId), matId)
 
     const entries: EntryRow[] = []
     // Ảnh chụp "đang chứa gì" per vị trí (trong phạm vi loại đã chọn) — gồm CẢ pallet reserved/kẹt
@@ -389,6 +418,10 @@ export async function previewPlan(req: Request, res: Response) {
         movedInCnt.set(toLoc.id, (movedInCnt.get(toLoc.id) ?? 0) + 1)
         locOf.set(e.id, toLoc.id)
         freeByLoc.set(toLoc.id, (freeByLoc.get(toLoc.id) ?? 1) - 1)
+        if (maxMatByLoc.has(toLoc.id)) {
+          const s = matsAtLoc.get(toLoc.id) ?? new Set<string>()
+          s.add(e.material_id); matsAtLoc.set(toLoc.id, s)
+        }
       }
     }
     // Chọn dãy vị trí đích trong 1 tập khu, rót theo sức chứa còn lại.
@@ -408,6 +441,7 @@ export async function previewPlan(req: Request, res: Response) {
           if (queue.length === 0) break
           const free = freeByLoc.get(loc.id) ?? 0
           if (free <= 0) continue
+          if (!canTake(loc.id, queue[0].material_id)) continue     // ô đã đủ số mã (hàng đợi luôn cùng một mã)
           const take = queue.splice(0, free).filter(e => locOf.get(e.id) !== loc.id)   // không "chuyển" vào chính nó
           addMoves(take, loc, reason, priority)
         }
@@ -478,7 +512,7 @@ export async function previewPlan(req: Request, res: Response) {
       prevDrafts = draftMap.size
       skippedNoCapacity = 0   // chỉ giữ số của lượt cuối (lượt sau đã xử được phần lượt trước bỏ)
       for (const l of stats.locations) {
-        freeByLoc.set(l.id, l.slot_no_in ? 0
+        freeByLoc.set(l.id, noTarget(l) ? 0
           : Math.max(0, Math.max(0, l.max_pallets - l.used_slots) + (movedOutCnt.get(l.id) ?? 0) - (movedInCnt.get(l.id) ?? 0)))
       }
 
@@ -633,6 +667,7 @@ export async function previewPlan(req: Request, res: Response) {
         for (const src of anchors) {
           if (src.loc.id === dest.loc.id || src.movable.length === 0) continue
           if ((freeByLoc.get(dest.loc.id) ?? 0) < src.movable.length) continue        // (a) đích không nhận hết
+          if (!canTake(dest.loc.id, mat.material_id)) continue
           const srcOcc = src.loc.max_pallets - (freeByLoc.get(src.loc.id) ?? 0)
           if (srcOcc !== src.movable.length) continue                                 // (b) bốc hết vẫn không trống → bỏ
           const ordered = [...src.movable].sort((a, b) => {
@@ -762,6 +797,17 @@ export async function createPlan(req: Request, res: Response) {
       return fail(res, 422, 'CROSS_WAREHOUSE',
         `Kế hoạch có ${badLoc.length} vị trí đích và ${badEnt.length} pallet không thuộc kho của kế hoạch (hoặc không tồn tại) — lập lại kế hoạch từ màn Tối ưu vị trí.`)
 
+    // ST-38 (15/12): mã của mọi dòng phải thuộc Loại kho người lập được giao (màn Xem trước đã cắt, thân request thì chưa);
+    // kế hoạch nhớ tập Loại kho để cửa đọc / thực hiện cắt phạm vi.
+    const matIds = [...new Set(lines.map(l => l.material_id))]
+    const mats = await fetchAllByIdChunks(matIds, c => supabase.from('Material').select('id, category').in('id', c)) as { id: string; category: string | null }[]
+    const planCats = [...new Set(mats.map(m => m.category).filter((c): c is string => !!c))].sort()
+    const scopeCats = scopeCategoriesOf(req)
+    if (scopeCats) {
+      const out = mats.filter(m => !m.category || !scopeCats.includes(m.category))
+      if (out.length > 0) return fail(res, 403, 'FORBIDDEN', `Kế hoạch có ${out.length} mã ngoài Loại kho được giao`)
+    }
+
     const now = new Date().toISOString()
     const planId = randomUUID()
     const actor = req.user?.name ?? null
@@ -769,13 +815,14 @@ export async function createPlan(req: Request, res: Response) {
       id: planId, warehouse_id, name: name.trim(), status: 'ACTIVE',
       level: LEVELS.includes(level as Level) ? level : null,
       principle: PRINCIPLES.includes(principle as Principle) ? principle : null,
-      note: note?.trim() || null, window_days: window_days ?? null, n_lines: lines.length,
+      note: note?.trim() || null, window_days: window_days ?? null, n_lines: lines.length, categories: planCats,
       created_by: actor, updated_by: actor, updated_at: now,
     })
     if (planErr) return fail(res, planErr)
 
-    const rows = lines.map(l => ({
-      id: randomUUID(), plan_id: planId,
+    // seq = thứ tự máy xếp ở Xem trước (lượt dọn chỗ trước) — màn chọn dòng giữ nguyên thứ tự đó
+    const rows = lines.map((l, i) => ({
+      id: randomUUID(), plan_id: planId, seq: i + 1,
       material_id: l.material_id, material_code: l.material_code ?? null, material_name: l.material_name ?? null,
       date_key: l.date_key ?? null, n_pallets: l.entry_ids.length, entry_ids: l.entry_ids,
       abc: l.abc ?? null, reason: l.reason ?? null, flow_note: l.flow_note ?? null,
@@ -816,16 +863,20 @@ interface RawLine {
 async function deriveLineStatuses(lines: RawLine[]): Promise<LineWithStatus[]> {
   const allIds = [...new Set(lines.flatMap(l => Array.isArray(l.entry_ids) ? l.entry_ids : []))]
   const entryMap = new Map<string, { location_id: string | null; status: string; cartons_remaining: number; updated_at: string | null; updated_by: string | null }>()
+  // ST-38 (15/12): lỗi đọc (quá tải, hết giờ) PHẢI nổ — nuốt đi thì mọi pallet "không thấy" thành GONE và cả kế hoạch hiện
+  // xong 100 %. Pallet không có trong sổ chỉ khi đọc THÀNH CÔNG mà không ra dòng.
   for (const ids of chunk(allIds, 300)) {
-    const { data } = await supabase.from('InventoryEntry')
+    const { data, error } = await supabase.from('InventoryEntry')
       .select('id, location_id, status, cartons_remaining, updated_at, updated_by')
       .in('id', ids)
+    if (error) throw error
     for (const e of data ?? []) entryMap.set(e.id, e)
   }
   const empIds = [...new Set([...entryMap.values()].map(e => e.updated_by).filter(v => v && /^[0-9a-f-]{36}$/i.test(v)))] as string[]
   const empMap = new Map<string, string>()
   for (const ids of chunk(empIds, 300)) {
-    const { data } = await supabase.from('Employee').select('id, name').in('id', ids)
+    const { data, error } = await supabase.from('Employee').select('id, name').in('id', ids)
+    if (error) throw error
     for (const e of data ?? []) empMap.set(e.id, e.name)
   }
   return lines.map(l => {
@@ -858,15 +909,26 @@ async function deriveLineStatuses(lines: RawLine[]): Promise<LineWithStatus[]> {
   })
 }
 
-const LINE_SELECT = 'id, material_id, material_code, material_name, date_key, n_pallets, entry_ids, abc, reason, flow_note, from_location_id, from_location_code, to_location_id, to_location_code'
+// ST-38 (15/12): kế hoạch mang tập Loại kho của các mã trong nó (`SlottingPlan.categories`). Người bị giới hạn Loại kho thấy
+// kế hoạch khi được giao ÍT NHẤT một loại trong đó (luật chung bản ghi nhiều loại kho); kế hoạch chưa có tập loại = không thấy.
+function planInScope(req: Request, cats: string[] | null | undefined): boolean {
+  const scope = scopeCategoriesOf(req)
+  if (!scope) return true
+  return (cats ?? []).some(c => scope.includes(c))
+}
+const isPgErr = (e: unknown): e is { code?: string; message?: string } => !!e && typeof e === 'object' && 'message' in e
+
+const LINE_SELECT = 'seq, id, material_id, material_code, material_name, date_key, n_pallets, entry_ids, abc, reason, flow_note, from_location_id, from_location_code, to_location_id, to_location_code'
 
 // GET /wms/slotting/plans?warehouse_id=
 export async function listPlans(req: Request, res: Response) {
   try {
     let query = supabase.from('SlottingPlan')
-      .select('id, warehouse_id, name, status, level, principle, note, window_days, n_lines, created_by, created_at, completed_at, completed_by, updated_at')
+      .select('id, warehouse_id, name, status, level, principle, note, window_days, n_lines, categories, created_by, created_at, completed_at, completed_by, updated_at')
       .order('created_at', { ascending: false })
       .limit(200)
+    const scopeCats = scopeCategoriesOf(req)
+    if (scopeCats) query = query.overlaps('categories', scopeCats)
     const warehouseId = req.query.warehouse_id ? String(req.query.warehouse_id) : null
     if (warehouseId) {
       if (!guardWarehouse(req, res, warehouseId)) return
@@ -879,35 +941,42 @@ export async function listPlans(req: Request, res: Response) {
     const { data: plans, error } = await query
     if (error) return fail(res, error)
 
-    // Tiến độ sống chỉ tính cho plan ACTIVE (ít) — plan đã đóng hiển thị n_lines tĩnh
+    // Tiến độ sống chỉ tính cho plan ACTIVE (ít) — plan đã đóng hiển thị n_lines tĩnh.
+    // ST-38 (15/12): MỘT lượt đọc dòng cho mọi kế hoạch đang làm + MỘT lượt suy tiến độ (trước đây tuần tự từng kế hoạch: N+1).
     const active = (plans ?? []).filter(p => p.status === 'ACTIVE')
     const progress = new Map<string, { done_pallets: number; total_pallets: number; done_lines: number; total_lines: number }>()
-    for (const p of active) {
-      const lines = await fetchAllRowsParallel(() => supabase.from('SlottingPlanLine')
-        .select(LINE_SELECT).eq('plan_id', p.id).order('id'))
+    if (active.length > 0) {
+      const lines = await fetchAllByIdChunks(active.map(p => p.id), c => supabase.from('SlottingPlanLine')
+        .select(`plan_id, ${LINE_SELECT}`).in('plan_id', c).order('id')) as (RawLine & { plan_id: string })[]
       const withStatus = await deriveLineStatuses(lines)
-      progress.set(p.id, {
-        done_pallets: withStatus.reduce((s, l) => s + l.done + l.gone, 0),
-        total_pallets: withStatus.reduce((s, l) => s + l.n_pallets, 0),
-        done_lines: withStatus.filter(l => l.status === 'DONE' || l.status === 'GONE').length,
-        total_lines: withStatus.length,
-      })
+      const planOf = new Map(lines.map(l => [l.id, l.plan_id]))
+      for (const p of active) {
+        const ls = withStatus.filter(l => planOf.get(l.id) === p.id)
+        progress.set(p.id, {
+          done_pallets: ls.reduce((s, l) => s + l.done + l.gone, 0),
+          total_pallets: ls.reduce((s, l) => s + l.n_pallets, 0),
+          done_lines: ls.filter(l => l.status === 'DONE' || l.status === 'GONE').length,
+          total_lines: ls.length,
+        })
+      }
     }
     return ok(res, (plans ?? []).map(p => ({ ...p, progress: progress.get(p.id) ?? null })))
-  } catch (e) { console.error(e); return fail(res, 500, 'SERVER_ERROR', String(e)) }
+  } catch (e) { console.error(e); return isPgErr(e) ? fail(res, e) : fail(res, 500, 'SERVER_ERROR', String(e)) }
 }
 
 // GET /wms/slotting/plans/:id
 export async function getPlan(req: Request, res: Response) {
   try {
     const { data: plan } = await supabase.from('SlottingPlan')
-      .select('id, warehouse_id, name, status, level, principle, note, window_days, n_lines, created_by, created_at, completed_at, completed_by, updated_at')
+      .select('id, warehouse_id, name, status, level, principle, note, window_days, n_lines, categories, created_by, created_at, completed_at, completed_by, updated_at')
       .eq('id', req.params.id).maybeSingle()
     if (!plan) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy kế hoạch')
     if (!guardWarehouse(req, res, plan.warehouse_id)) return
+    if (!planInScope(req, plan.categories)) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy kế hoạch')
 
+    // Thứ tự làm = seq (máy xếp lúc lập); kế hoạch trước 15/12 không có seq ⇒ theo id như cũ
     const lines = await fetchAllRowsParallel(() => supabase.from('SlottingPlanLine')
-      .select(LINE_SELECT).eq('plan_id', plan.id).order('id'))
+      .select(LINE_SELECT).eq('plan_id', plan.id).order('seq', { ascending: true, nullsFirst: false }).order('id'))
     const withStatus = await deriveLineStatuses(lines)
 
     // Số pallet HIỆN TẠI ở từng vị trí đi/đích (user 18/07) — đếm theo chuẩn sức chứa:
@@ -939,7 +1008,7 @@ export async function getPlan(req: Request, res: Response) {
       pending_pallets: withStatus.reduce((s, l) => s + l.pending, 0),
     }
     return ok(res, { ...plan, summary, lines: linesOut })
-  } catch (e) { console.error(e); return fail(res, 500, 'SERVER_ERROR', String(e)) }
+  } catch (e) { console.error(e); return isPgErr(e) ? fail(res, e) : fail(res, 500, 'SERVER_ERROR', String(e)) }
 }
 
 // PATCH /wms/slotting/plans/:id { status: 'COMPLETED' | 'CANCELLED' | 'ACTIVE' }
@@ -959,9 +1028,10 @@ export async function updatePlan(req: Request, res: Response) {
       }
     }
     const { data: plan } = await supabase.from('SlottingPlan')
-      .select('id, warehouse_id, status').eq('id', req.params.id).maybeSingle()
+      .select('id, warehouse_id, status, categories').eq('id', req.params.id).maybeSingle()
     if (!plan) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy kế hoạch')
     if (!guardWarehouse(req, res, plan.warehouse_id)) return
+    if (!planInScope(req, plan.categories)) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy kế hoạch')
 
     const now = new Date().toISOString()
     const actor = req.user?.name ?? null
@@ -981,9 +1051,17 @@ export async function updateZoneConfig(req: Request, res: Response) {
   try {
     const { pick_rank, flow_type } = req.body as { pick_rank?: number | null; flow_type?: string | null }
     const { data: zone } = await supabase.from('WarehouseZone')
-      .select('id, warehouse_id').eq('id', req.params.id).maybeSingle()
+      .select('id, warehouse_id, categories').eq('id', req.params.id).maybeSingle()
     if (!zone) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy khu vực')
     if (!guardWarehouse(req, res, zone.warehouse_id)) return
+    // ST-38 (15/12): khu có khai Loại kho thì người sửa phải được giao ít nhất một loại đó (khu không khai = khu chung, ai
+    // quản kho cũng sửa được — cùng luật đọc Sơ đồ / Khu vực)
+    {
+      const scope = scopeCategoriesOf(req)
+      const zc = (zone.categories ?? []) as string[]
+      if (scope && zc.length > 0 && !zc.some(c => scope.includes(c)))
+        return fail(res, 403, 'FORBIDDEN', 'Khu này thuộc Loại kho ngoài phạm vi được giao')
+    }
 
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: req.user?.name ?? null }
     if (pick_rank !== undefined) {
@@ -1018,9 +1096,10 @@ export async function scanMovePlanPallet(req: Request, res: Response) {
     const { qr } = req.body as { qr?: string }
     if (!qr || !String(qr).trim()) return fail(res, 400, 'INVALID_INPUT', 'Thiếu mã QR')
     const { data: plan } = await supabase.from('SlottingPlan')
-      .select('id, warehouse_id, status').eq('id', req.params.id).maybeSingle()
+      .select('id, warehouse_id, status, categories').eq('id', req.params.id).maybeSingle()
     if (!plan) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy kế hoạch')
     if (!guardWarehouse(req, res, plan.warehouse_id)) return
+    if (!planInScope(req, plan.categories)) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy kế hoạch')
     if (plan.status !== 'ACTIVE') return fail(res, 409, 'PLAN_NOT_ACTIVE', 'Kế hoạch không ở trạng thái Đang thực hiện')
 
     const code = normalizeQR(String(qr))
@@ -1031,8 +1110,8 @@ export async function scanMovePlanPallet(req: Request, res: Response) {
       return fail(res, 404, 'PALLET_NOT_FOUND', 'Không tìm thấy pallet trong kho của kế hoạch')
 
     const lines = await fetchAllRowsParallel(() => supabase.from('SlottingPlanLine')
-      .select('id, entry_ids, material_code, material_name, date_key, n_pallets, from_location_id, from_location_code, to_location_id, to_location_code, flow_note')
-      .eq('plan_id', plan.id).order('id'))
+      .select('id, material_id, entry_ids, material_code, material_name, date_key, n_pallets, from_location_id, from_location_code, to_location_id, to_location_code, flow_note')
+      .eq('plan_id', plan.id).order('seq', { ascending: true, nullsFirst: false }).order('id'))
     type ScanLine = (typeof lines)[number]
     const lineByEntry = new Map<string, ScanLine>()
     for (const l of lines) for (const eid of ((l.entry_ids ?? []) as string[])) lineByEntry.set(eid, l)
@@ -1055,6 +1134,15 @@ export async function scanMovePlanPallet(req: Request, res: Response) {
         `Pallet không còn ở vị trí nguồn của lệnh (đang ở ${cur?.location_code ?? 'vị trí khác'}) — không nhận`)
     }
     const line = lineByEntry.get(candidate.id)!
+    // ST-38 (15/12): pallet thuộc Loại kho ngoài phạm vi thì không thực hiện (kế hoạch nhiều loại vẫn mở xem được)
+    {
+      const scope = scopeCategoriesOf(req)
+      if (scope) {
+        const { data: m, error: mErr } = await supabase.from('Material').select('category').eq('id', line.material_id).maybeSingle()
+        if (mErr) return fail(res, mErr)
+        if (!m?.category || !scope.includes(m.category)) return fail(res, 403, 'FORBIDDEN', 'Pallet thuộc Loại kho ngoài phạm vi được giao')
+      }
+    }
 
     const now = new Date().toISOString()
     const vnDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -1088,15 +1176,20 @@ export async function scanMovePlanPallet(req: Request, res: Response) {
       where: '/wms/slotting/plans/:id/scan-move',
     })
 
-    // Tiến độ dòng sau khi chuyển (để hiện "x/N" trên màn quét)
-    const { count: doneCnt } = await supabase.from('InventoryEntry')
-      .select('id', { count: 'exact', head: true })
-      .in('id', (line.entry_ids ?? []) as string[]).eq('location_id', line.to_location_id)
+    // Tiến độ dòng sau khi chuyển (để hiện "x/N" trên màn quét). ST-38 (15/12): chia lô 300 id — dòng gom ô gộp lớn có thể
+    // hơn 300 pallet, một lượt `.in` dài quá URL thì lỗi SAU khi pallet đã chuyển.
+    let doneCnt = 0
+    for (const c of chunk((line.entry_ids ?? []) as string[], 300)) {
+      const { count } = await supabase.from('InventoryEntry')
+        .select('id', { count: 'exact', head: true })
+        .in('id', c).eq('location_id', line.to_location_id)
+      doneCnt += count ?? 0
+    }
     return ok(res, {
       pallet_code: code,
       material_code: line.material_code, material_name: line.material_name, date_key: line.date_key,
       from_location_code: line.from_location_code, to_location_code: line.to_location_code,
-      flow_note: line.flow_note, done: doneCnt ?? 0, total: line.n_pallets,
+      flow_note: line.flow_note, done: doneCnt, total: line.n_pallets,
     })
   } catch (e) { console.error(e); return fail(res, 500, 'SERVER_ERROR', String(e)) }
 }
@@ -1105,9 +1198,10 @@ export async function scanMovePlanPallet(req: Request, res: Response) {
 export async function deletePlan(req: Request, res: Response) {
   try {
     const { data: plan } = await supabase.from('SlottingPlan')
-      .select('id, warehouse_id').eq('id', req.params.id).maybeSingle()
+      .select('id, warehouse_id, categories').eq('id', req.params.id).maybeSingle()
     if (!plan) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy kế hoạch')
     if (!guardWarehouse(req, res, plan.warehouse_id)) return
+    if (!planInScope(req, plan.categories)) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy kế hoạch')
     const { error } = await supabase.from('SlottingPlan').delete().eq('id', plan.id)
     if (error) return fail(res, error)
     return ok(res, { id: plan.id })

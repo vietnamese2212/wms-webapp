@@ -36,7 +36,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
 import { toast } from '@/components/ui/use-toast'
 import { formatDateTime, formatTimestampTime } from '@/utils/formatters'
-import { useWarehouseDocks } from '@/api/hooks'
+import { useWarehouseDocks, useWarehouseTypes } from '@/api/hooks'
 import type { DockStatus } from '@/types'
 import {
   useWarehouseMap, useWarehouseMapOccupancy, useWarehouseMapFind,
@@ -110,6 +110,9 @@ function blockFrom(head: GridCell, cap: number, dir: Dir, rows: number, frame: G
   return null
 }
 // Khối gần vuông chứa đủ sức chứa (gợi ý cho pane "Khối")
+function sameSet(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every(x => b.includes(x))
+}
 function squareFor(cap: number): { w: number; h: number } {
   const w = Math.max(1, Math.ceil(Math.sqrt(cap)))
   return { w, h: Math.max(1, Math.ceil(cap / w)) }
@@ -236,7 +239,15 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
   const setRack = useSetFootprintRack(effectiveWhId)
   const createObj = useCreateMapObject(effectiveWhId)
   const renameObj = useRenameMapObject(effectiveWhId)
+  const whTypesQ = useWarehouseTypes()
+  const whTypes = useMemo(() => [...(whTypesQ.data ?? [])].sort((a, b) => a.sort_order - b.sort_order).map(t => t.value), [whTypesQ.data])
   const deleteObj = useDeleteMapObject(effectiveWhId)
+  // Tường là NHÁP (ghi khi Lưu khung), kệ / cửa ghi ngay ⇒ ô tường ĐÃ LƯU mà nháp đã gỡ / dời đi phải báo BE bỏ qua khi chặn
+  // đặt lên tường (ST-39, 15/12). `walls` = tập tường của bản vẽ sau thao tác (mặc định: nháp hiện tại).
+  const vacatedOf = (walls: [number, number][] | undefined): [number, number][] => {
+    const keep = new Set((walls ?? []).map(([x, y]) => `${x},${y}`))
+    return (data?.map?.blocked ?? []).filter(([x, y]) => !keep.has(`${x},${y}`))
+  }
   const [histBusy, setHistBusy] = useState(false)
   const busy = saveFrame.isPending || assign.isPending || setRack.isPending || createObj.isPending || deleteObj.isPending || histBusy
 
@@ -270,18 +281,21 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
 
   // Gán ô theo lô — ghi nhớ toạ độ CŨ của đúng các dòng bị đụng để hoàn tác. `also` = thay đổi nháp cục bộ (tường) đi
   // kèm cùng một bước (dời nhóm gồm cả chân kệ lẫn tường → một lần Ctrl+Z trả cả hai).
-  async function runAssign(items: CellAssign[], okMsg: string, label: string, also?: { apply: () => void; revert: () => void }) {
+  async function runAssign(items: CellAssign[], okMsg: string, label: string,
+    also?: { apply: () => void; revert: () => void; wallsBefore: [number, number][]; wallsAfter: [number, number][] }) {
     setErr(null)
+    const vacAfter = vacatedOf(also?.wallsAfter ?? draft?.blocked), vacBefore = vacatedOf(also?.wallsBefore ?? draft?.blocked)
     const byId = new Map(locsRef.current.map(l => [l.id, l]))
     const before: CellAssign[] = items.map(i => {
       const l = byId.get(i.location_id)
       return { location_id: i.location_id, grid_x: l?.grid_x ?? null, grid_y: l?.grid_y ?? null, grid_w: l?.grid_w ?? 1, grid_h: l?.grid_h ?? 1 }
     })
     try {
-      const r = await assign.mutateAsync(items)
+      const r = await assign.mutateAsync({ items, vacated_walls: vacAfter })
       also?.apply()
       toast({ title: okMsg, description: `${nf.format(r.updated)} dòng vị trí đã cập nhật` })
-      pushHist({ label, undo: () => assign.mutateAsync(before).then(() => also?.revert()), redo: () => assign.mutateAsync(items).then(() => also?.apply()) })
+      pushHist({ label, undo: () => assign.mutateAsync({ items: before, vacated_walls: vacBefore }).then(() => also?.revert()),
+        redo: () => assign.mutateAsync({ items, vacated_walls: vacAfter }).then(() => also?.apply()) })
     } catch (e) { setErr(apiMsg(e)) }
   }
   const isFreeCell = (c: GridCell) => { const k = `${c.x},${c.y}`; return !cellOwner.has(k) && !blockedSet.has(k) }
@@ -326,6 +340,16 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
     const nextBlocked: [number, number][] = walls.length
       ? [...prevBlocked.filter(([x, y]) => !selWallSet.has(`${x},${y}`)), ...shifted.map(c => [c.x, c.y] as [number, number])]
       : prevBlocked
+    // Kệ không rơi lên tường của bản vẽ SAU khi dời (tường đứng yên + tường dời cùng nhóm) — BE cũng chặn (ON_WALL), chặn sớm ở đây
+    // để báo đúng ô thay vì một lượt gọi hỏng (ST-39, 15/12)
+    const wallAfter = new Set(nextBlocked.map(([x, y]) => `${x},${y}`))
+    for (const f of fs) {
+      const a = f.anchor as GridCell
+      for (let ix = 0; ix < f.w; ix++) for (let iy = 0; iy < f.h; iy++) {
+        const x = a.x + dx + ix, y = a.y + dy + iy
+        if (wallAfter.has(`${x},${y}`)) { setErr(`Ô (${x}, ${y}) là tường — không dời ${f.label} lên đó`); return }
+      }
+    }
     const applyWalls = () => { setDraft(dr => dr ? { ...dr, blocked: nextBlocked } : dr); setSelWalls(shifted.map(cellKey)) }
     const revertWalls = () => { setDraft(dr => dr ? { ...dr, blocked: prevBlocked } : dr); setSelWalls(walls.map(cellKey)) }
     const who = fs.length + walls.length === 1 ? (fs[0]?.label ?? 'ô tường') : `${fs.length ? `${fs.length} chân kệ` : ''}${fs.length && walls.length ? ' + ' : ''}${walls.length ? `${walls.length} ô tường` : ''}`
@@ -335,7 +359,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
       return
     }
     const items = fs.flatMap(f => f.locs.map(l => ({ location_id: l.id, grid_x: (f.anchor as GridCell).x + dx, grid_y: (f.anchor as GridCell).y + dy, grid_w: f.w, grid_h: f.h })))
-    void runAssign(items, `Đã dời ${who}`, `Dời ${who}`, walls.length ? { apply: applyWalls, revert: revertWalls } : undefined)
+    void runAssign(items, `Đã dời ${who}`, `Dời ${who}`, walls.length ? { apply: applyWalls, revert: revertWalls, wallsBefore: prevBlocked, wallsAfter: nextBlocked } : undefined)
   }
   // Delete: gỡ chân kệ đang chọn (RPC) + xóa ô tường đang chọn (nháp)
   function removeSelection() {
@@ -426,6 +450,16 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
       pushHist({ label: `Sức chứa xe ${f.label} → ${cap ?? '∞'}`, undo: () => renameObj.mutateAsync({ id, dock_capacity: old }), redo: () => renameObj.mutateAsync({ id, dock_capacity: cap }) })
     }).catch(e => setErr(apiMsg(e)))
   }
+  // Loại kho cửa / điểm đầu dãy nhận (ST-37, 15/12): máy chủ nhận trường này từ 10/09 mà màn chưa có ô sửa ⇒ chỉ sửa được bằng SQL.
+  function setServeCategories(f: Footprint, cats: string[]) {
+    const id = f.locs[0].id, old = f.locs[0].serve_categories ?? []
+    const label = (c: string[]) => c.length ? c.join(', ') : 'mọi loại'
+    setErr(null)
+    renameObj.mutateAsync({ id, serve_categories: cats }).then(() => {
+      toast({ title: `${f.label}: nhận ${label(cats)}` })
+      pushHist({ label: `Loại kho ${f.label} → ${label(cats)}`, undo: () => renameObj.mutateAsync({ id, serve_categories: old }), redo: () => renameObj.mutateAsync({ id, serve_categories: cats }) })
+    }).catch(e => setErr(apiMsg(e)))
+  }
   function setDropCapacity(f: Footprint, mp: number) {
     const id = f.locs[0].id, old = f.locs[0].max_pallets
     setErr(null)
@@ -443,7 +477,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
     deleteObj.mutateAsync(l.id).then(() => {
       toast({ title: `Đã gỡ ${f.label}` })
       if (a) {
-        const body = { kind, name: f.label, grid_x: a.x, grid_y: a.y, grid_w: f.w, grid_h: f.h }
+        const body = { kind, name: f.label, grid_x: a.x, grid_y: a.y, grid_w: f.w, grid_h: f.h, vacated_walls: vacatedOf(draft?.blocked) }
         let curId = l.id
         pushHist({ label: `Gỡ ${f.label}`, undo: () => createObj.mutateAsync(body).then(r => { curId = r.id }), redo: () => deleteObj.mutateAsync(curId) })
       }
@@ -463,7 +497,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
   async function submitObject() {
     if (!objSheet) return
     setErr(null)
-    const body = { kind: objForm.kind, name: objForm.name.trim(), grid_x: objSheet.at.x, grid_y: objSheet.at.y, grid_w: objForm.w, grid_h: objForm.h }
+    const body = { kind: objForm.kind, name: objForm.name.trim(), grid_x: objSheet.at.x, grid_y: objSheet.at.y, grid_w: objForm.w, grid_h: objForm.h, vacated_walls: vacatedOf(draft?.blocked) }
     try {
       const created = await createObj.mutateAsync(body)
       toast({ title: `Đã tạo ${KIND_LABEL[objForm.kind].toLowerCase()} "${body.name}"` })
@@ -517,12 +551,13 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
     const picks = (dropSuggest ?? []).filter(s => s.pick)
     if (!picks.length) return
     setErr(null)
-    const results = await Promise.allSettled(picks.map(s => createObj.mutateAsync({ kind: 'DROP', name: s.name, grid_x: s.at.x, grid_y: s.at.y })))
+    const vac = vacatedOf(draft?.blocked)
+    const results = await Promise.allSettled(picks.map(s => createObj.mutateAsync({ kind: 'DROP', name: s.name, grid_x: s.at.x, grid_y: s.at.y, vacated_walls: vac })))
     const okN = results.filter(r => r.status === 'fulfilled').length
     const fails = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
     toast({ title: `Đã tạo ${okN}/${picks.length} điểm đầu dãy` })
     if (fails.length) setErr(`Không tạo được ${fails.length} điểm: ${apiMsg(fails[0].reason)}`)
-    const made = results.flatMap((r, i) => r.status === 'fulfilled' ? [{ id: r.value.id, body: { kind: 'DROP' as const, name: picks[i].name, grid_x: picks[i].at.x, grid_y: picks[i].at.y } }] : [])
+    const made = results.flatMap((r, i) => r.status === 'fulfilled' ? [{ id: r.value.id, body: { kind: 'DROP' as const, name: picks[i].name, grid_x: picks[i].at.x, grid_y: picks[i].at.y, vacated_walls: vac } }] : [])
     if (made.length) {
       const ids = made.map(m => m.id)
       pushHist({ label: `Tạo ${made.length} điểm đầu dãy`,
@@ -772,6 +807,7 @@ export default function WarehouseMap({ embedded = false }: { embedded?: boolean 
             onDeleteObj={deleteObject}
             onViewStock={viewStock}
             dockByLoc={dockByLoc} onSetDockCapacity={setDockCapacity} onSetDropCapacity={setDropCapacity}
+            whTypes={whTypes} onSetServeCats={setServeCategories}
           />
         </div>
       </div>
@@ -960,15 +996,18 @@ function SidePane(p: {
   onToggleRack: (fs: Footprint[], v: boolean) => void; onResize: (f: Footprint, w: number, h: number) => void; onUnplace: (fs: Footprint[]) => void
   onRename: (f: Footprint, name: string) => void; onDeleteObj: (f: Footprint) => void; onViewStock: (fs: Footprint[]) => void
   dockByLoc: Map<string, DockStatus>; onSetDockCapacity: (f: Footprint, cap: number | null) => void; onSetDropCapacity: (f: Footprint, mp: number) => void
+  whTypes: string[]; onSetServeCats: (f: Footprint, cats: string[]) => void
 }) {
   const f = p.many.length === 1 ? p.many[0] : null
   const many = p.many.length > 1 ? p.many : null
   const [sizeDraft, setSizeDraft] = useState<{ w: number; h: number } | null>(null)
   const [nameDraft, setNameDraft] = useState<string>('')
   const [capDraft, setCapDraft] = useState<string>('')   // '' = không giới hạn
+  const [serveDraft, setServeDraft] = useState<string[]>([])   // rỗng = mọi loại
   useEffect(() => {
     setSizeDraft(f ? { w: f.w, h: f.h } : null); setNameDraft(f && f.kind !== 'STORAGE' ? f.label : '')
     setCapDraft(f && f.kind !== 'STORAGE' ? (f.kind === 'DROP' ? String(f.locs[0].max_pallets ?? 0) : (f.locs[0].dock_capacity == null ? '' : String(f.locs[0].dock_capacity))) : '')
+    setServeDraft(f && f.kind !== 'STORAGE' ? [...(f.locs[0].serve_categories ?? [])] : [])
   }, [f])
   const dock = f && (f.kind === 'DOCK_OUT' || f.kind === 'DOCK_IN') ? p.dockByLoc.get(f.locs[0].id) ?? null : null
   const palletsOf = (fs: Footprint[]) => fs.reduce((s, x) => s + x.locs.reduce((t, l) => t + (p.occByLoc.get(l.id)?.pallets ?? 0), 0), 0)
@@ -1143,6 +1182,7 @@ function SidePane(p: {
                   ))}
                 </div>
               ) : <p className="text-slate-400">Chưa có xe nào — chuyến Bắt đầu ở kho này sẽ chọn cửa và hiện ở đây; xe rời cửa khi chuyến Hoàn thành.</p>}
+              <p className="mt-1 text-slate-500">Nhận loại kho: <span className="font-mono text-slate-700">{(f.locs[0].serve_categories ?? []).length ? (f.locs[0].serve_categories ?? []).join(', ') : 'mọi loại'}</span></p>
             </div>
           )}
 
@@ -1173,6 +1213,20 @@ function SidePane(p: {
                   <p className="text-slate-400">Chuyến Bắt đầu ở kho có cửa phải chọn cửa; cửa đủ xe thì xe sau chờ xe trước Hoàn thành. Cùng biển số bốc thêm đơn không tính thêm xe.</p>
                 </>
               )}
+              <Label className="text-[10px]">Loại kho nhận (không chọn = mọi loại)</Label>
+              <div className="flex flex-wrap gap-1">
+                {p.whTypes.map(c => {
+                  const on = serveDraft.includes(c)
+                  return (
+                    <button key={c} type="button" disabled={p.busy}
+                      onClick={() => setServeDraft(d => on ? d.filter(x => x !== c) : [...d, c])}
+                      className={`h-7 px-2 rounded border text-[11px] font-mono ${on ? 'border-blue-600 bg-blue-50 text-blue-700 font-semibold' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{c}</button>
+                  )
+                })}
+                <Button size="sm" variant="outline" className="h-7 text-[11px]"
+                  disabled={p.busy || sameSet(serveDraft, f.locs[0].serve_categories ?? [])}
+                  onClick={() => p.onSetServeCats(f, serveDraft)}>Áp</Button>
+              </div>
               <Button size="sm" variant="ghost" className="h-7 text-[11px] text-red-600" disabled={p.busy} onClick={() => p.onDeleteObj(f)}><Trash2 className="h-3.5 w-3.5 mr-1" />Gỡ {KIND_LABEL[f.kind].toLowerCase()}</Button>
             </div>
           )}

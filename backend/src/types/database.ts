@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-15T06:16:47.192Z · 137 bảng/view · 331 hàm · 0 enum
+// Sinh lúc 2026-12-15T09:59:47.450Z · 137 bảng/view · 331 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -1930,6 +1930,7 @@ export type Database = {
           updated_by: string | null
           level: string | null
           principle: string | null
+          categories: string[] | null
         }
         Insert: {
           id: string
@@ -1947,6 +1948,7 @@ export type Database = {
           updated_by?: string | null
           level?: string | null
           principle?: string | null
+          categories?: string[] | null
         }
         Update: {
           id?: string
@@ -1964,6 +1966,7 @@ export type Database = {
           updated_by?: string | null
           level?: string | null
           principle?: string | null
+          categories?: string[] | null
         }
         Relationships: []
       }
@@ -1986,6 +1989,7 @@ export type Database = {
           to_location_code: string | null
           created_at: string
           updated_at: string
+          seq: number | null
         }
         Insert: {
           id: string
@@ -2005,6 +2009,7 @@ export type Database = {
           to_location_code?: string | null
           created_at?: string
           updated_at: string
+          seq?: number | null
         }
         Update: {
           id?: string
@@ -2024,6 +2029,7 @@ export type Database = {
           to_location_code?: string | null
           created_at?: string
           updated_at?: string
+          seq?: number | null
         }
         Relationships: []
       }
@@ -8747,7 +8753,7 @@ export type Database = {
         Returns: Json
       }
       warehouse_map_assign_cells: {
-        Args: { p_warehouse_id: string | null; p_items: Json | null; p_actor: string | null }
+        Args: { p_warehouse_id: string | null; p_items: Json | null; p_actor: string | null; p_vacated?: Json | null }
         Returns: Json
       }
       warehouse_map_occupancy: {

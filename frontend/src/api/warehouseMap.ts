@@ -12,6 +12,7 @@ export interface MapLoc {
   grid_x: number | null; grid_y: number | null; grid_w: number; grid_h: number
   max_pallets: number; categories: string[] | null
   dock_capacity: number | null      // cửa: số xe tối đa (null = không giới hạn); STORAGE/DROP: null
+  serve_categories: string[] | null // cửa / điểm đầu dãy: Loại kho được nhận (rỗng = mọi loại) — ST-37
   is_pick_face: boolean | null; slot_no_in: boolean | null; slot_no_out: boolean | null; is_active: boolean
 }
 export interface MapFrame {
@@ -89,8 +90,9 @@ export type CellAssign = { location_id: string; grid_x: number | null; grid_y: n
 export function useAssignCells(whId: string) {
   const inv = useInvalidateMap(whId)
   return useMutation({
-    mutationFn: async (items: CellAssign[]) => {
-      const { data } = await apiClient.patch(`/wms/warehouse-map/${encodeURIComponent(whId)}/cells`, { items })
+    // vacated_walls = ô tường đã LƯU mà người vẽ đang gỡ / dời đi trong nháp (tường chỉ ghi khi Lưu khung) — BE bỏ qua khi chặn đặt lên tường
+    mutationFn: async ({ items, vacated_walls }: { items: CellAssign[]; vacated_walls?: [number, number][] }) => {
+      const { data } = await apiClient.patch(`/wms/warehouse-map/${encodeURIComponent(whId)}/cells`, vacated_walls?.length ? { items, vacated_walls } : { items })
       return data.data as { updated: number }
     },
     onSettled: inv,
@@ -111,7 +113,7 @@ export function useSetFootprintRack(whId: string) {
 export function useCreateMapObject(whId: string) {
   const inv = useInvalidateMap(whId)
   return useMutation({
-    mutationFn: async (body: { kind: Exclude<MapKind, 'STORAGE'>; name: string; grid_x: number; grid_y: number; grid_w?: number; grid_h?: number }) => {
+    mutationFn: async (body: { kind: Exclude<MapKind, 'STORAGE'>; name: string; grid_x: number; grid_y: number; grid_w?: number; grid_h?: number; vacated_walls?: [number, number][] }) => {
       const { data } = await apiClient.post(`/wms/warehouse-map/${encodeURIComponent(whId)}/objects`, body)
       return data.data as MapLoc
     },
@@ -119,15 +121,15 @@ export function useCreateMapObject(whId: string) {
   })
 }
 
-// Sửa cửa/bãi/điểm hạ: tên · số xe tối đa (cửa, null = không giới hạn) · pallet chờ (DROP, 0 = không giới hạn)
+// Sửa cửa/bãi/điểm hạ: tên · số xe tối đa (cửa, null = không giới hạn) · pallet chờ (DROP, 0 = không giới hạn) · Loại kho phục vụ (rỗng = mọi loại)
 export function useRenameMapObject(whId: string) {
   const qc = useQueryClient()
   const inv = useInvalidateMap(whId)
   return useMutation({
-    mutationFn: async (body: { id: string; name?: string; dock_capacity?: number | null; max_pallets?: number }) => {
+    mutationFn: async (body: { id: string; name?: string; dock_capacity?: number | null; max_pallets?: number; serve_categories?: string[] | null }) => {
       const { id, ...patch } = body
       const { data } = await apiClient.patch(`/wms/warehouse-map/${encodeURIComponent(whId)}/objects/${encodeURIComponent(id)}`, patch)
-      return data.data as { id: string; name: string; kind: MapKind; dock_capacity: number | null; max_pallets: number }
+      return data.data as { id: string; name: string; kind: MapKind; dock_capacity: number | null; max_pallets: number; serve_categories: string[] | null }
     },
     onSettled: () => { inv(); qc.invalidateQueries({ queryKey: ['outbound-docks'] }) },
   })

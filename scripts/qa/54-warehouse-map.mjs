@@ -23,6 +23,10 @@ await resolveFixtures()
 
 // ═══ DỌN TRƯỚC ═══
 async function wipe() {
+  for (const o of await restAll('FillOrder', `select=id&order_code=like.${T}*`)) {
+    await restWrite('FillTask', 'DELETE', `fill_order_id=eq.${o.id}`).catch(() => {})
+    await restWrite('FillOrder', 'DELETE', `id=eq.${o.id}`).catch(() => {})
+  }
   await restWrite('Location', 'DELETE', `location_code=like.*${T}*`).catch(() => {})
   for (const e of await restAll('Employee', `select=id&employee_code=like.${T}*`)) {
     await restWrite('UserWarehouseAccess', 'DELETE', `employee_id=eq.${e.id}`).catch(() => {})
@@ -38,7 +42,7 @@ const priorMap = (await restAll('warehouse_maps', `select=warehouse_id&warehouse
 
 // 3 chân kệ Ba Vì mỗi chân ≥2 tầng, khác row. Ưu tiên chân CHƯA đặt; bản vẽ đang được người dùng vẽ thật (08/09) có thể
 // đã đặt gần hết → lấy cả chân đã đặt, GỠ TẠM rồi TRẢ LẠI đúng toạ độ cũ ở cuối (không xoá công của người vẽ).
-const locsAll = await restAll('Location', `select=id,location_code,sub_code,row,shelf,kind,level_no,grid_x,grid_y,grid_w,grid_h&warehouse_id=eq.${WH}&is_active=is.true&kind=eq.STORAGE&order=location_code&limit=1000`)
+const locsAll = await restAll('Location', `select=id,location_code,sub_code,row,shelf,kind,level_no,grid_x,grid_y,grid_w,grid_h,categories&warehouse_id=eq.${WH}&is_active=is.true&kind=eq.STORAGE&order=location_code&limit=1000`)
 const byFoot = new Map()
 for (const l of locsAll) { const k = `${l.sub_code}|${l.row}`; (byFoot.get(k) ?? byFoot.set(k, []).get(k)).push(l) }
 const multi = [...byFoot.values()].filter(a => a.length >= 2)
@@ -63,7 +67,7 @@ outer: for (let y = FH - 2; y >= 0; y--) for (let x = 0; x + 6 <= FW; x++) {
 console.log(`  vùng fixture trống: ô (${BX}..${BX + 5}, ${BY}) trong khung ${FW}×${FH}`)
 
 // Tài khoản PHẠM VI HẸP (kho Bluestar) có quyền warehouse_map.view → không được mở bản vẽ Ba Vì
-let scoped = null
+let scoped = null, scopedCat = null, catB = null
 {
   let bcrypt = null
   try { bcrypt = await import('../../backend/node_modules/bcrypt/bcrypt.js').then(m => m.default ?? m) } catch { /* chưa npm i backend */ }
@@ -83,6 +87,26 @@ let scoped = null
       let j = null; try { j = JSON.parse(await r.text()) } catch { /* không JSON */ }
       return { s: r.status, j }
     }
+    // ST-39 (15/12): tài khoản CÙNG kho Ba Vì, có quyền SỬA bản vẽ, chỉ được giao một Loại kho KHÁC loại của chân kệ A
+    const catA = (feet[0]?.[0]?.categories ?? [])[0]
+    const allCats = [...new Set(locsAll.flatMap(l => l.categories ?? []))]
+    catB = allCats.find(c => c !== catA) ?? null
+    if (catA && catB) {
+      const jid2 = randomUUID(), eid2 = randomUUID()
+      await restWrite('JobTitle', 'POST', '', [{ id: jid2, name: `${T} chuc danh loai`, updated_at: now(), module_permissions: { warehouse_map: ['view', 'edit'] } }])
+      await restWrite('Employee', 'POST', '', [{ id: eid2, employee_code: `${T}02`, name: `${T} nv loai ${catB}`, email: `${T.toLowerCase()}02@test.local`,
+        password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jid2, warehouse_id: WH, warehouse_scope: 'ASSIGNED', allowed_categories: [catB], updated_at: now() }])
+      await restWrite('UserWarehouseAccess', 'POST', '', [{ id: randomUUID(), employee_id: eid2, warehouse_id: WH }])
+      const lr2 = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: `${T.toLowerCase()}02@test.local`, password: pw }) })
+      const tk2 = (await lr2.json().catch(() => null))?.data?.token
+      check(`[0c] Đăng nhập tài khoản kho Ba Vì chỉ loại ${catB} (quyền sửa sơ đồ) — chân kệ A thuộc ${catA}`, !!tk2, `http=${lr2.status}`)
+      if (tk2) scopedCat = async (path, method = 'GET', body) => {
+        const r = await fetch(`${BASE}/api${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk2}` }, body: body ? JSON.stringify(body) : undefined })
+        let j = null; try { j = JSON.parse(await r.text()) } catch { /* không JSON */ }
+        return { s: r.status, j }
+      }
+    } else console.log('  ⏭  kho Ba Vì chỉ có một Loại kho trên vị trí — bỏ qua phép kiểm PHẠM VI LOẠI KHO')
   }
 }
 
@@ -133,6 +157,25 @@ try {
   }
   r = await asg([{ location_id: C[0].id, grid_x: 999, grid_y: 999 }])
   check('[3e] Ngoài khung → 400 OUT_OF_BOUNDS (kho đã có khung)', r.s === 400 && (r.j?.error?.code === 'OUT_OF_BOUNDS' || r.j?.error?.code === 'VALIDATION_ERROR'), `http=${r.s} ${err(r)}`)
+  // ST-39 (15/12): ô TƯỜNG là ô không đặt được — trước đây chỉ trình vẽ chặn, gọi thẳng API thì kệ nằm đè lên tường.
+  {
+    const walls = priorMap ? (mapRow?.blocked ?? []) : [[5, 5]]
+    const onLoc = (x, y) => L.some(l => l.grid_x != null && !touched.includes(l.id) && x >= l.grid_x && x < l.grid_x + (l.grid_w ?? 1) && y >= l.grid_y && y < l.grid_y + (l.grid_h ?? 1))
+    const w = walls.find(([x, y]) => !onLoc(x, y))
+    if (w) {
+      r = await asg([{ location_id: C[0].id, grid_x: w[0], grid_y: w[1] }])
+      check(`[3e2] Đặt chân kệ C lên ô tường (${w[0]},${w[1]}) → 409 ON_WALL nêu ô`, r.s === 409 && r.j?.error?.code === 'ON_WALL' && (r.j?.error?.message ?? '').includes(`(${w[0]}, ${w[1]})`), `http=${r.s} ${err(r)}`)
+      const cNow = await restAll('Location', `select=grid_x,grid_y&id=eq.${C[0].id}`)
+      check('[3e3] …và chân kệ C KHÔNG nằm trên ô tường', !(cNow[0]?.grid_x === w[0] && cNow[0]?.grid_y === w[1]), JSON.stringify(cNow[0]))
+      // Tường là NHÁP trên trình vẽ (ghi khi Lưu khung): dời cả nhóm tường + kệ thì kệ rơi vào ô tường cũ — trình vẽ gửi kèm các ô
+      // tường đang gỡ trong nháp, BE bỏ qua đúng các ô đó (không chặn oan thao tác dời nhóm)
+      r = await api(`/wms/warehouse-map/${WH}/cells`, 'PATCH', { items: [{ location_id: C[0].id, grid_x: w[0], grid_y: w[1] }], vacated_walls: [w] })
+      check('[3e4] Cùng ô tường đó nhưng nháp đang gỡ tường (vacated_walls) → 200', r.s === 200, `http=${r.s} ${err(r)}`)
+      await asg([{ location_id: C[0].id, grid_x: null, grid_y: null }])
+      r = await api(`/wms/warehouse-map/${WH}/cells`, 'PATCH', { items: [{ location_id: C[0].id, grid_x: w[0], grid_y: w[1] }], vacated_walls: [[w[0], 'x']] })
+      check('[3e5] vacated_walls sai dạng → 400, không 5xx', r.s === 400, `http=${r.s} ${err(r)}`)
+    } else console.log('  ⏭  [3e2] khung không có ô tường trống — bỏ qua')
+  }
   r = await asg([{ location_id: C[0].id, grid_x: 4, grid_y: null }])
   check('[3f] Nửa toạ độ → 400', r.s === 400, `http=${r.s} ${err(r)}`)
   // Kho khác BẤT KỲ có vị trí (Bluestar QTY không có ô nào — lấy kho nào có, vd Bàu Bàng)
@@ -220,6 +263,25 @@ try {
     check('[7d] Chỉ có view → PATCH cells kho khác → 403', r.s === 403, `http=${r.s}`)
   }
 
+  // ═══ [7e–h] Phạm vi LOẠI KHO trên cửa ghi + tìm (ST-39, 15/12) ═══
+  // Bản vẽ đã ẩn ô ngoài loại được giao, nhưng cửa ghi nhận thẳng id ⇒ dời / đổi Kệ-Sàn được chân kệ loại khác; ô tìm trả cả mã loại khác.
+  if (scopedCat) {
+    r = await scopedCat(`/wms/warehouse-map/${WH}/cells`, 'PATCH', { items: A.map(l => ({ location_id: l.id, grid_x: BX, grid_y: BY })) })
+    check('[7e] Người loại khác dời chân kệ A (gọi thẳng id) → 403', r.s === 403, `http=${r.s} ${err(r)}`)
+    r = await scopedCat(`/wms/warehouse-map/${WH}/footprint`, 'PATCH', { location_ids: A.map(l => l.id), is_rack: true })
+    check('[7f] Người loại khác đánh Kệ/Sàn chân kệ A → 403', r.s === 403, `http=${r.s} ${err(r)}`)
+    const stockOf = async cat => (await restAll('InventoryEntry', `select=material_id,Material!inner(material_code,category)&warehouse_id=eq.${WH}&cartons_remaining=gt.0&location_id=not.is.null&Material.category=eq.${encodeURIComponent(cat)}`))[0]?.Material?.material_code ?? null
+    const codeA = await stockOf((A[0].categories ?? [])[0]), codeB = await stockOf(catB)
+    if (codeA) {
+      r = await scopedCat(`/wms/warehouse-map/${WH}/find?q=${encodeURIComponent(codeA)}`)
+      check(`[7g] Người loại ${catB} tìm mã ${codeA} (loại khác, có hàng trong kho) → 0 kết quả`, r.s === 200 && r.j?.data?.hits?.length === 0, `http=${r.s} hits=${r.j?.data?.hits?.length}`)
+    } else console.log('  ⏭  [7g] không có mã loại của A còn hàng trong kho')
+    if (codeB) {
+      r = await scopedCat(`/wms/warehouse-map/${WH}/find?q=${encodeURIComponent(codeB)}`)
+      check(`[7h] …tìm mã ${codeB} của chính loại mình → có kết quả (lọc không chặn nhầm)`, r.s === 200 && (r.j?.data?.hits?.length ?? 0) > 0, `http=${r.s} hits=${r.j?.data?.hits?.length}`)
+    } else console.log('  ⏭  [7h] không có mã loại được giao còn hàng trong kho')
+  }
+
   // ═══ [8] Gỡ cửa ═══
   if (createdObj) {
     r = await api(`/wms/warehouse-map/${WH}/objects/${createdObj.id}`, 'DELETE')
@@ -233,6 +295,34 @@ try {
     check('[8d] Tạo lại cửa cùng tên sau khi gỡ → 201, CÙNG id (hồi sinh dòng mềm — nền của Hoàn tác)', r.s === 201 && r.j?.data?.id === createdObj.id && r.j?.data?.grid_x === BX + 4, `http=${r.s} ${err(r)} id=${r.j?.data?.id === createdObj.id ? 'giữ' : 'ĐỔI'}`)
     r = await api(`/wms/warehouse-map/${WH}/objects/${createdObj.id}`, 'DELETE')
     check('[8e] Gỡ lại lần nữa → 200', r.s === 200, `http=${r.s} ${err(r)}`)
+  }
+
+  // ═══ [10] Đổi Khu / Dãy của ô đã đặt (ST-39, 15/12) ═══
+  // Chân kệ = (Khu, Dãy). Trước đây đổi Dãy ở trang Vị trí giữ nguyên toạ độ ⇒ ô thành chân kệ khác nằm chồng lên chân kệ cũ.
+  // Nay: chân kệ mới đã đặt ⇒ theo toạ độ của nó; chưa đặt ⇒ gỡ khỏi bản vẽ.
+  {
+    const sub = A[0].sub_code, cats = A[0].categories ?? null
+    const mk = (n, row, shelf) => ({ id: randomUUID(), warehouse_id: WH, sub_code: sub, row, shelf, location_code: `${T}-L${n}`, kind: 'STORAGE',
+      categories: cats, is_active: true, updated_at: now() })
+    const L1 = mk(1, `${T}R1`, '1'), L2 = mk(2, `${T}R2`, '2')
+    await restWrite('Location', 'POST', '', [L1, L2])
+    r = await asg([{ location_id: L1.id, grid_x: BX + 5, grid_y: BY }, { location_id: L2.id, grid_x: BX + 3, grid_y: BY }])
+    check(`[10a] Fixture: hai ô QA đặt tại (${BX + 5},${BY}) và (${BX + 3},${BY})`, r.s === 200, `http=${r.s} ${err(r)}`)
+    r = await api(`/masterdata/locations/${L2.id}`, 'PUT', { row: `${T}R1` })
+    let g = (await restAll('Location', `select=grid_x,grid_y,location_code&id=eq.${L2.id}`))[0]
+    check('[10b] Đổi Dãy ô 2 sang dãy của ô 1 (đã đặt) → ô 2 theo toạ độ chân kệ ô 1', r.s === 200 && g?.grid_x === BX + 5 && g?.grid_y === BY, `http=${r.s} ${err(r)} grid=(${g?.grid_x},${g?.grid_y})`)
+    r = await api(`/masterdata/locations/${L2.id}`, 'PUT', { row: `${T}R3` })
+    g = (await restAll('Location', `select=grid_x,grid_y&id=eq.${L2.id}`))[0]
+    check('[10c] Đổi Dãy ô 2 sang dãy chưa đặt → ô 2 gỡ khỏi bản vẽ (toạ độ trống)', r.s === 200 && g?.grid_x == null && g?.grid_y == null, `http=${r.s} ${err(r)} grid=(${g?.grid_x},${g?.grid_y})`)
+    // Lệnh fill đang chờ hạ hàng TỚI ô ⇒ không xoá được ô (luật chung tắt / xoá / đổi mã — services/locationInUse)
+    const foId = randomUUID()
+    const mat = (await restAll('Material', 'select=id&is_active=is.true&limit=1'))[0]
+    await restWrite('FillOrder', 'POST', '', [{ id: foId, order_code: `${T}-FO`, warehouse_id: WH, target_date: now().slice(0, 10), status: 'PENDING', auto_created: false, created_at: now(), updated_at: now() }])
+    await restWrite('FillTask', 'POST', '', [{ id: randomUUID(), fill_order_id: foId, warehouse_id: WH, target_date: now().slice(0, 10), material_id: mat.id,
+      to_location_id: L1.id, qty_base: 1, required_pallets: 1, scanned_pallets: 0, qty_done_base: 0, status: 'PENDING', created_at: now(), updated_at: now() }])
+    r = await api(`/masterdata/locations/${L1.id}`, 'DELETE')
+    const still = await restAll('Location', `select=id&is_active=is.true&id=eq.${L1.id}`)
+    check('[10d] Xoá ô còn lệnh fill chờ hạ tới → 409 LOCATION_HAS_FILL, ô còn nguyên', r.s === 409 && r.j?.error?.code === 'LOCATION_HAS_FILL' && still.length === 1, `http=${r.s} ${err(r)} còn=${still.length}`)
   }
 } finally {
   // ═══ DỌN: trả 3 chân kệ về ĐÚNG toạ độ cũ (NULL nếu vốn chưa đặt), xoá cửa QA54 TRƯỚC (nhường ô), xoá khung nếu do gói tạo, xoá tài khoản ═══

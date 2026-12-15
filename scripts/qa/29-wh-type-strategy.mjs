@@ -55,6 +55,11 @@ async function sweep() {
     await restWrite('ProductionImport', 'DELETE', `id=eq.${o.id}`)
   }
   for (const l of await restAll('Location', `select=id&location_code=like.${TAG}-*`)) await restWrite('Location', 'DELETE', `id=eq.${l.id}`)
+  // Loại kho tạm của mục [11] (lượt hỏng giữa chừng để lại loại mồ côi trong danh mục chung)
+  for (const lv of await restAll('LookupValue', `select=id,value&type=eq.warehouse_type&value=like.${TAG}-*`)) {
+    await restWrite('warehouse_type_configs', 'DELETE', `type_code=eq.${encodeURIComponent(lv.value)}`).catch(() => {})
+    await restWrite('LookupValue', 'DELETE', `id=eq.${lv.id}`).catch(() => {})
+  }
   // Log in tem của mục [13]
   for (const p of await restAll('PalletLabelPrint', `select=id&qr_code=like.${TAG}-*`)) await restWrite('PalletLabelPrint', 'DELETE', `id=eq.${p.id}`)
   // Kho QA (kể cả của lượt trước bị ngắt) + mọi thứ còn trỏ vào nó
@@ -423,6 +428,30 @@ try {
     check('[11g] Xoá loại chưa có dữ liệu dùng → cho xoá', rmv.s === 200, `http=${rmv.s} msg=${String(rmv.j?.error?.message ?? '').slice(0, 100)}`)
     const left = await restAll('warehouse_type_configs', `select=id&type_code=eq.${tmpCode}`)
     check('[11h] Xoá loại dọn luôn setting riêng của MỌI kho (0 dòng mồ côi)', left.length === 0, `còn ${left.length} dòng`)
+  }
+
+  // ── [11i–11j] ST-37 (15/12): cửa xuất khai "chỉ nhận loại X" (Location.serve_categories) ──
+  // Đổi tên loại bỏ sót cột này từ 10/09 ⇒ cửa giữ mã cũ, mọi chuyến loại mới bị 422 DOCK_CATEGORY_MISMATCH;
+  // cửa xoá loại cũng không đếm cột này ⇒ xoá được loại mà cửa còn trỏ vào.
+  {
+    const t2 = `${TAG}-T2`, t3 = `${TAG}-T3`
+    const mk = await api('/wms/lookup', 'POST', { type: 'warehouse_type', value: t2, meta: {} })
+    const t2Id = mk.j?.data?.id
+    const [dock] = await restWrite('Location', 'POST', null, {
+      id: randomUUID(), location_code: `${TAG}-DOCK`, warehouse_id: whId, kind: 'DOCK_OUT', max_pallets: 0, is_active: true,
+      row: `${TAG} Cua`, shelf: `${TAG} Cua`, sub_code: `${TAG}-DOCK`, serve_categories: [t2], created_at: nowIso(), updated_at: nowIso(),
+    })
+    created.locs.push(dock.id)
+    const del = await api(`/wms/lookup/${t2Id}`, 'DELETE')
+    check('[11i] Xoá loại mà cửa xuất còn khai "chỉ nhận loại này" ⇒ 409, nêu cửa xuất',
+      del.s === 409 && /cửa xuất/.test(String(del.j?.error?.message ?? '')), `http=${del.s} msg=${String(del.j?.error?.message ?? '').slice(0, 120)}`)
+    const ren = await api(`/wms/lookup/${t2Id}`, 'PUT', { value: t3 })
+    const [after] = await restAll('Location', `select=serve_categories&id=eq.${dock.id}`)
+    check('[11j] Đổi tên loại ⇒ cửa xuất nhận tên mới (không giữ mã cũ)',
+      ren.s === 200 && JSON.stringify(after?.serve_categories) === JSON.stringify([t3]),
+      `http=${ren.s} cửa=${JSON.stringify(after?.serve_categories)} renamed=${JSON.stringify(ren.j?.data?.renamed?.['Location.serve_categories'])}`)
+    await restWrite('Location', 'PATCH', `id=eq.${dock.id}`, { serve_categories: null })
+    await api(`/wms/lookup/${t2Id}`, 'DELETE')
   }
 
   // ── [12] CỜ VẬN HÀNH RIÊNG PHẢI ĂN Ở CỬA GHI, không chỉ lưu được ─────────────

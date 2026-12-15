@@ -1103,6 +1103,20 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (j) — Sơ đồ kho: khoá gán ô, chặn đặt lên tường (`20261215j_warehouse_map_assign_lock_walls.sql`)
+- `warehouse_map_assign_cells` **đổi chữ ký**: thêm `p_vacated jsonb DEFAULT '[]'` (ô tường người vẽ đang gỡ / dời trong nháp). Migration DROP bản 3 tham số rồi tạo bản 4 tham số (hai bản cùng tên thì PostgREST không chọn được). Thân: khoá `pg_advisory_xact_lock` theo kho trước khi kiểm chồng ô; trả `ON_WALL` (kèm ô) khi khối đè ô `warehouse_maps.blocked` không nằm trong `p_vacated` (ST-39).
+- **Production:** áp TRƯỚC hoặc cùng bản code. Backend cũ gọi 3 tham số vẫn chạy nhờ mặc định; backend mới gửi `p_vacated` nên cần hàm mới. Không đổi dữ liệu (staging: 0 ô đang đè tường).
+
+## 15/12/2026 (i) — Tối ưu vị trí: thứ tự dòng + loại kho của kế hoạch (`20261215i_slotting_plan_seq_scope.sql`)
+- `SlottingPlanLine.seq integer` (thứ tự làm theo bộ lập kế hoạch; dòng cũ để trống, đọc sau cùng theo id) + chỉ mục `idx_slotting_plan_line_plan_seq (plan_id, seq)`.
+- `SlottingPlan.categories text[]` (tập Loại kho của các mã trong kế hoạch) — điền cho kế hoạch cũ từ dòng → `Material.category`. Người bị giới hạn Loại kho thấy kế hoạch khi được giao ít nhất một loại trong đó (ST-38).
+- `rename_warehouse_type` tạo lại (= bản (h) + đổi `SlottingPlan.categories`).
+- **Production:** áp TRƯỚC bản code (code mới đọc / ghi hai cột này). Backfill chạy trong migration.
+
+## 15/12/2026 (h) — Đổi tên Loại kho phủ thêm hai cột (`20261215h_rename_wt_serve_categories.sql`)
+- `rename_warehouse_type` tạo lại trọn thân (chữ ký giữ nguyên): đổi thêm `Location.serve_categories` (cửa xuất / điểm đầu dãy nhận loại nào) và `reconcile_tasks.warehouse_type` (chuỗi ghép "FG01+FG02", tách → thay → ghép lại) (ST-37).
+- **Production:** áp bất kỳ lúc nào (bản (i) tạo lại hàm này lần nữa, áp theo thứ tự h → i). Không đổi dữ liệu lúc áp.
+
 ## 15/12/2026 (g) — Hộp việc: nhánh DATE cùng phạm vi với màn chốt %Date (`20261215g_work_inbox_date_scope.sql`)
 - `work_inbox` tạo lại trọn thân (chữ ký giữ nguyên, lấy từ định nghĩa đang chạy sau 20261215b): nhánh DATE bỏ chuyến `plan_dropped` và dòng `CANCELLED` — cùng điều kiện với `outbound_date_rule_lines` (ST-35 phần sót).
 - **Production:** áp sau 20261215b. Không đổi dữ liệu, không cần thứ tự với bản code.

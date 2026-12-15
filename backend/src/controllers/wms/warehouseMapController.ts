@@ -12,8 +12,8 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
-import { fetchAllRowsParallel, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
-import { categoriesAnyAllowed } from '../../utils/categoryScope'
+import { fetchAllRowsParallel, fetchAllByIdChunks, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
+import { categoriesAnyAllowed, scopeCategoriesOf } from '../../utils/categoryScope'
 import { safeSearch, searchLooksLikeInjection, SEARCH_INVALID_MSG } from '../../utils/search'
 import type { GridKind } from '../../utils/warehouseGrid'
 import { countLocationInUse, locationInUseError } from '../../services/locationInUse'
@@ -43,6 +43,29 @@ async function loadWarehouse(req: Request, res: Response, whId: string): Promise
   const allowed = u?.is_superadmin === true || u?.warehouse_scope === 'NATIONAL' || (u?.warehouse_ids ?? []).includes(whId)
   if (!allowed) { fail(res, 403, 'FORBIDDEN', 'Kho ngoài phạm vi được phân quyền'); return null }
   return data as WhRow
+}
+
+// ST-39 (15/12): cửa GHI của bản vẽ cắt Loại kho giống cửa đọc (getWarehouseMap ẩn ô ngoài loại được giao) — trước đây
+// gửi thẳng id thì dời / đổi Kệ-Sàn được cả chân kệ của loại khác. Trả tên ô đầu tiên vượt phạm vi, null = được.
+async function outOfScopeLocation(req: Request, ids: string[]): Promise<string | null> {
+  if (!scopeCategoriesOf(req) || ids.length === 0) return null
+  const rows = await fetchAllByIdChunks([...new Set(ids)], c => supabase.from('Location').select('id, location_code, categories').in('id', c)) as
+    { id: string; location_code: string; categories: string[] | null }[]
+  const bad = rows.find(l => !categoriesAnyAllowed(req, l.categories))
+  return bad ? bad.location_code : null
+}
+
+// Ô tường người vẽ đang gỡ / dời đi trong NHÁP (tường chỉ ghi khi bấm "Lưu khung", kệ ghi ngay) — RPC bỏ qua đúng các ô này khi
+// chặn đặt lên tường. Vắng = []. Sai dạng = null (400). Trần như số ô chắn của khung.
+function parseVacatedWalls(v: unknown): [number, number][] | null {
+  if (v === undefined || v === null) return []
+  if (!Array.isArray(v) || v.length > 40_000) return null
+  const out: [number, number][] = []
+  for (const p of v) {
+    if (!Array.isArray(p) || p.length !== 2 || !Number.isInteger(p[0]) || !Number.isInteger(p[1]) || p[0] < 0 || p[1] < 0 || p[0] >= 1000 || p[1] >= 1000) return null
+    out.push([p[0], p[1]])
+  }
+  return out
 }
 
 const toInt = (v: unknown): number | null => {
@@ -144,8 +167,12 @@ export async function assignCells(req: Request, res: Response) {
       if (Number.isNaN(gw) || Number.isNaN(gh) || gw < 1 || gh < 1 || gw > 100 || gh > 100) return fail(res, 400, 'VALIDATION_ERROR', 'Kích thước khối phải từ 1 tới 100 ô')
       clean.push({ location_id: it.location_id, grid_x: gx, grid_y: gy, grid_w: gw, grid_h: gh })
     }
+    const vacated = parseVacatedWalls((req.body ?? {}).vacated_walls)
+    if (!vacated) return fail(res, 400, 'VALIDATION_ERROR', 'vacated_walls phải là danh sách ô [cột, hàng]')
+    const outScope = await outOfScopeLocation(req, clean.map(c => c.location_id))
+    if (outScope) return fail(res, 403, 'FORBIDDEN', `Vị trí ${outScope} thuộc Loại kho ngoài phạm vi được giao`)
     const { data, error } = await supabase.rpc('warehouse_map_assign_cells', {
-      p_warehouse_id: wh.id, p_items: clean, p_actor: req.user?.name ?? null,
+      p_warehouse_id: wh.id, p_items: clean, p_actor: req.user?.name ?? null, p_vacated: vacated,
     })
     if (error) return fail(res, error)
     const r = (data ?? {}) as { ok?: boolean; error?: string; updated?: number; count?: number; conflicts?: { location_code: string; other_code: string; x: number; y: number }[] }
@@ -155,6 +182,11 @@ export async function assignCells(req: Request, res: Response) {
       case 'OUT_OF_BOUNDS':    return fail(res, 400, 'OUT_OF_BOUNDS', 'Có vị trí nằm ngoài khung bản vẽ — nới khung hoặc chọn ô khác')
       case 'HALF_COORD':       return fail(res, 400, 'VALIDATION_ERROR', 'Toạ độ ô phải có đủ cả cột và hàng')
       case 'TOO_MANY':         return fail(res, 400, 'VALIDATION_ERROR', 'Tối đa 2.000 vị trí mỗi lần')
+      case 'ON_WALL': {
+        const c = (r.conflicts ?? []) as { location_code: string; x: number; y: number }[]
+        const ex = c.slice(0, 3).map(x => `${x.location_code} tại ô (${x.x}, ${x.y})`).join('; ')
+        return res.status(409).json({ success: false, error: { code: 'ON_WALL', message: `Không đặt lên ô tường: ${ex} — xoá tường ở đó hoặc chọn ô khác`, conflicts: c } })
+      }
       case 'CELL_CONFLICT': {
         const c = r.conflicts ?? []
         const ex = c.slice(0, 3).map(x => `${x.location_code} đè ${x.other_code} tại ô (${x.x}, ${x.y})`).join('; ')
@@ -176,6 +208,8 @@ export async function setFootprintRack(req: Request, res: Response) {
     // Chọn nhiều chân kệ rồi đánh Kệ/Sàn một lượt: 30 chân kệ × 4 tầng = 120 id → chia lô 100 (trần URL PostgREST ~300 uuid)
     if (!ids.length || ids.length > 2000) return fail(res, 400, 'VALIDATION_ERROR', 'Cần 1 tới 2.000 vị trí')
     if (typeof b.is_rack !== 'boolean') return fail(res, 400, 'VALIDATION_ERROR', 'is_rack phải là true/false')
+    const outScope = await outOfScopeLocation(req, ids)
+    if (outScope) return fail(res, 403, 'FORBIDDEN', `Vị trí ${outScope} thuộc Loại kho ngoài phạm vi được giao`)
     const patch = { is_rack: b.is_rack, updated_at: new Date().toISOString(), updated_by: req.user?.name ?? null }
     let updated = 0
     for (let i = 0; i < ids.length; i += 100) {
@@ -209,6 +243,8 @@ export async function createMapObject(req: Request, res: Response) {
     if (gx === null || gy === null || Number.isNaN(gx) || Number.isNaN(gy) || gx < 0 || gy < 0) return fail(res, 400, 'VALIDATION_ERROR', 'Cần toạ độ ô (grid_x, grid_y) ≥ 0')
     const gw = toInt(b.grid_w) ?? 1, gh = toInt(b.grid_h) ?? 1
     if (Number.isNaN(gw) || Number.isNaN(gh) || gw < 1 || gh < 1 || gw > 100 || gh > 100) return fail(res, 400, 'VALIDATION_ERROR', 'Kích thước khối phải từ 1 tới 100 ô')
+    const vacated = parseVacatedWalls(b.vacated_walls)
+    if (!vacated) return fail(res, 400, 'VALIDATION_ERROR', 'vacated_walls phải là danh sách ô [cột, hàng]')
 
     const prefix = (wh.nmsx_code && wh.nmsx_code.trim()) || wh.code
     const slug = name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
@@ -243,7 +279,7 @@ export async function createMapObject(req: Request, res: Response) {
     }
     // Đặt lên lưới qua RPC (kiểm biên + trùng chân kệ). Trùng → trả dòng về trạng thái cũ, trả 409.
     const { data, error: e2 } = await supabase.rpc('warehouse_map_assign_cells', {
-      p_warehouse_id: wh.id, p_items: [{ location_id: row.id, grid_x: gx, grid_y: gy, grid_w: gw, grid_h: gh }], p_actor: actor,
+      p_warehouse_id: wh.id, p_items: [{ location_id: row.id, grid_x: gx, grid_y: gy, grid_w: gw, grid_h: gh }], p_actor: actor, p_vacated: vacated,
     })
     const r = (data ?? {}) as { ok?: boolean; error?: string; conflicts?: unknown[] }
     if (e2 || !r.ok) {
@@ -252,6 +288,7 @@ export async function createMapObject(req: Request, res: Response) {
       if (e2) return fail(res, e2)
       if (r.error === 'CELL_CONFLICT') return fail(res, 409, 'CELL_CONFLICT', 'Ô này đang có vị trí khác — chọn ô trống')
       if (r.error === 'OUT_OF_BOUNDS') return fail(res, 400, 'OUT_OF_BOUNDS', 'Ô nằm ngoài khung bản vẽ')
+      if (r.error === 'ON_WALL') return fail(res, 409, 'ON_WALL', 'Ô này là tường — chọn ô khác hoặc xoá tường ở đó')
       return fail(res, 400, 'VALIDATION_ERROR', 'Không đặt được lên bản vẽ')
     }
     return ok(res, { ...row, grid_x: gx, grid_y: gy, grid_w: gw, grid_h: gh }, 201)
@@ -362,8 +399,11 @@ export async function findOnMap(req: Request, res: Response) {
     const base = () => supabase.from('InventoryEntry').select(sel).eq('warehouse_id', wh.id)
       .gt('cartons_remaining', 0).not('location_id', 'is', null).limit(300)
     // 2 truy vấn nhỏ rồi gộp (không ghép chuỗi .or() với danh sách id)
-    const { data: mats } = await supabase.from('Material').select('id, material_code, short_name')
-      .or(`material_code.ilike.${like},short_name.ilike.${like}`).limit(50)
+    // ST-39 (15/12): người bị giới hạn Loại kho chỉ tìm thấy mã / pallet thuộc loại được giao (bản vẽ đã ẩn ô ngoài loại)
+    const scope = scopeCategoriesOf(req)
+    const mq = supabase.from('Material').select('id, material_code, short_name')
+      .or(`material_code.ilike.${like},short_name.ilike.${like}`)
+    const { data: mats } = await (scope ? mq.in('category', scope).limit(50) : mq.limit(50))
     const matIds = ((mats ?? []) as { id: string }[]).map(m => m.id)
     const matName = new Map(((mats ?? []) as { id: string; material_code: string; short_name: string | null }[]).map(m => [m.id, m.material_code]))
     const [r1, r2] = await Promise.all([
@@ -372,9 +412,19 @@ export async function findOnMap(req: Request, res: Response) {
     ])
     if (r1.error) return fail(res, r1.error)
     if (r2.error) return fail(res, r2.error)
+    let raw = [...(r1.data ?? []), ...(r2.data ?? [])] as Hit[]
+    if (scope) {
+      // Pallet tìm theo tem: chưa biết mã thuộc loại nào ⇒ tra loại của các mã có trong kết quả (≤ 300 mã, một lượt)
+      const mIds = [...new Set(raw.map(h => h.material_id).filter((v): v is string => !!v))]
+      const cats = await fetchAllByIdChunks(mIds, c => supabase.from('Material').select('id, material_code, category').in('id', c)) as
+        { id: string; material_code: string; category: string | null }[]
+      const okMat = new Set(cats.filter(m => m.category && scope.includes(m.category)).map(m => m.id))
+      for (const m of cats) if (!matName.has(m.id)) matName.set(m.id, m.material_code)
+      raw = raw.filter(h => h.material_id && okMat.has(h.material_id))
+    }
     const seen = new Set<string>()
     const hits: { location_id: string; pallet_code: string; material_code: string | null }[] = []
-    for (const h of [...(r1.data ?? []), ...(r2.data ?? [])] as Hit[]) {
+    for (const h of raw) {
       const k = `${h.location_id}|${h.pallet_code}`
       if (seen.has(k)) continue
       seen.add(k)

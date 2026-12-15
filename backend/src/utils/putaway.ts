@@ -480,6 +480,25 @@ export function putawayBlockBatch(
   return null
 }
 
+// ─── Đích của bộ lập kế hoạch Tối ưu vị trí (ST-38, 15/12) ───────────────────
+// Kế hoạch slotting dời PALLET NGUYÊN rồi người lái quét theo — đích nào cửa chuyển vị trí từ chối thì kế hoạch thành ngõ cụt
+// (đo 15/12: máy gợi ý ô nhặt lẻ và ô đã đủ số mã). Hai hàm dưới hỏi ĐÚNG `putawayBlockBatch`, không viết luật thứ hai:
+//   · ô nhặt lẻ luôn bị loại (PICK_FACE bật bất kể cờ kho): Fill quản ô này, gom pallet nguyên vào là chiếm chỗ Fill cần và làm
+//     Fill tính "đang có ở ô lẻ" bằng lô không ai đòi;
+//   · sức chứa (FULL) bộ lập kế hoạch tự tính, nội dung ô (QA, NCC, date) cửa quét chốt lại — không chấm ở đây.
+const SLOTTING_TARGET_RULES: PutawayRules = { ...PUTAWAY_RULES_DEFAULT, block_pick_face: true }
+
+/** Ô không bao giờ làm đích, bất kể mã: "Không đưa hàng vào" hoặc ô nhặt lẻ. */
+export function slottingNeverTarget(loc: Pick<PutawayLoc, 'slot_no_in' | 'is_pick_face'>): boolean {
+  return putawayBlockBatch({ id: '', slot_no_in: loc.slot_no_in, is_pick_face: loc.is_pick_face }, EMPTY_SLOT, [], SLOTTING_TARGET_RULES) != null
+}
+
+/** Ô còn nhận được mã này không — trần số mã của chính ô (MAX_MATERIALS). `mats` = tập mã đang có ở ô (mọi loại kho). */
+export function slottingTakesMaterial(loc: Pick<PutawayLoc, 'max_materials'>, mats: Iterable<string> | undefined, materialId: string): boolean {
+  return putawayBlockBatch({ id: '', max_materials: loc.max_materials ?? null }, { ...EMPTY_SLOT, mats: mats ? [...mats] : [] },
+    [{ material_id: materialId, ncc_id: null, key: null }], SLOTTING_TARGET_RULES) == null
+}
+
 // ★ = vì sao ô này được đẩy lên đầu. Chỉ đánh cho ô CẤT ĐƯỢC (đánh ★ vào ô bị chặn là chỉ người
 // ta tới chỗ không cất được — đúng lỗi mà rotation gặp 14/08 với pallet bị QA giữ).
 export function putawayReason(

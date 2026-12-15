@@ -349,6 +349,12 @@ export async function warehouseTypeUsage(v: string, opts?: { skipWarehouseConfig
       ['dòng kế hoạch nhập',   () => one('inbound_plan_lines', 'warehouse_type')],
       ['lịch sử in tem',       () => one('PalletLabelPrint', 'category')],
       ['nhật ký kiểm kê',      () => arr('StocktakeLog', 'categories')],
+      // ST-37 (15/12): bốn cột rename_warehouse_type có đổi mà cửa xoá không đếm ⇒ xoá loại để lại mã mồ côi
+      // (cửa xuất chỉ nhận loại đã xoá thì mọi chuyến bị DOCK_CATEGORY_MISMATCH).
+      ['cửa xuất / điểm đầu dãy (loại nhận)', () => arr('Location', 'serve_categories')],
+      ['quy định date',        () => one('date_rule_master', 'category')],
+      ['lệnh fill',            () => one('FillOrder', 'warehouse_type')],
+      ['việc đối chiếu SAP',   () => joined('reconcile_tasks', 'warehouse_type')],
     ]
     const counts = await Promise.all(CHECKS.map(([, run]) => run()))
     const used = CHECKS

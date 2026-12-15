@@ -39,6 +39,12 @@ view, manage_warehouse, **manage_type**=tab Loại kho **+ tab "ĐK bảo quản
 
 - `POST /wms/zones` và `PUT /wms/zones/:id` có `validate` (`.passthrough()`): tên khu là số, cờ hoạt động không phải true/false trả 400 (trước 500). Sức chứa và loại kho vẫn do controller kiểm.
 
+## 15/12 — Khu vực: tắt khu, lan xuống ô, cache (rà Gemini ST-46)
+
+- TẮT khu còn pallet còn hàng (đếm qua ô của khu) ⇒ 409 `ZONE_NOT_EMPTY`, cùng luật "tắt ô đang dùng" của Vị trí. Khu tắt biến khỏi Tối ưu vị trí và khỏi khu đích của luật cất hàng ABC.
+- Đổi Loại kho / Tên khu lan xuống các ô của khu TRƯỚC khi ghi khu; lỗi lan trả về cho màn (bấm Lưu lại là chạy lại đủ). Tên khu kéo theo `Location.sub_name` của ô đang mang tên cũ hoặc chưa có tên — ô đặt tên riêng giữ nguyên.
+- Tạo / sửa / xoá khu gọi `invalidatePutawayZones` (cache khu đích 5 phút). File mới nào ghi `WarehouseZone` cũng phải gọi — test `zoneCacheInvalidate` gác. Gói 49 [51b][51c][51d].
+
 ## Thời gian lưu dữ liệu + bảo trì dữ liệu lớn theo năm (20/10)
 
 User hỏi 20/10 "ghi vài dòng mà tốn nhiều dữ liệu là không ổn — còn những thông tin khác lưu bao lâu?" ⇒ đo cả DB staging: **502 MB, chạm

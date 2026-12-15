@@ -364,6 +364,7 @@ export async function resolveLocation(req: Request, res: Response) {
       id: string; location_code: string; warehouse_id: string | null
       sub_code: string | null; max_pallets: number | null; categories: string[] | null
       slot_no_in: boolean | null; is_pick_face: boolean | null; is_active: boolean | null
+      max_materials: number | null; kind: string | null
     }
 
     // Khoanh SQL bằng đúng MỘT kho (nếu người gọi khai) rồi CẮT SCOPE TRONG JS trên vài dòng khớp
@@ -373,7 +374,7 @@ export async function resolveLocation(req: Request, res: Response) {
       (!effective || (l.warehouse_id != null && effective.includes(l.warehouse_id)))
       && categoriesAnyAllowed(req, l.categories))
     const buildQ = () => {
-      const q = supabase.from('Location').select(LOCATION_LITE_COLS)
+      const q = supabase.from('Location').select(LOCATION_LITE_COLS + ', kind')
       return warehouseId ? q.eq('warehouse_id', warehouseId) : q
     }
     // Vòng 1 — khớp CHÍNH XÁC (ilike không wildcard = bỏ qua hoa/thường, giữ nguyên dấu).
@@ -397,6 +398,15 @@ export async function resolveLocation(req: Request, res: Response) {
       return fail(res, 404, 'LOCATION_NOT_FOUND',
         `Không tìm thấy vị trí "${code}"${warehouseId ? ' trong kho này' : ''}`)
     }
+    // ST-46 (15/12): mọi màn gọi cửa này quét Ô ĐỂ CẤT HÀNG (nhập, ô hạ fill, ô để phần còn lại). Cửa / điểm đầu dãy trên Sơ đồ
+    // kho cũng là dòng Location nhưng không phải ô chứa — danh sách chọn ô đã lọc STORAGE, cửa quét thì chưa ⇒ quét tem cửa là
+    // cất được pallet vào cửa. Nói rõ là cửa, không báo "không tìm thấy" (404 làm màn cha hiểu là tem pallet).
+    const storageRows = rows.filter(l => (l.kind ?? 'STORAGE') === 'STORAGE')
+    if (storageRows.length === 0) {
+      return fail(res, 422, 'LOCATION_NOT_STORAGE',
+        `Mã "${rows[0].location_code}" là cửa / điểm đầu dãy trên Sơ đồ kho — không phải ô chứa hàng`)
+    }
+    rows = storageRows
     // Cùng một mã ở 2 kho (chưa chọn kho) → KHÔNG tự đoán, bắt chọn kho. Đoán sai = pallet nhảy kho.
     if (rows.length > 1) {
       return fail(res, 409, 'LOCATION_AMBIGUOUS',
@@ -420,7 +430,7 @@ export async function resolveLocation(req: Request, res: Response) {
       const f = ctx.factsOf(loc.id)
       const l: PutawayLoc = {
         id: loc.id, sub_code: loc.sub_code, max_pallets: loc.max_pallets,
-        slot_no_in: loc.slot_no_in, is_pick_face: loc.is_pick_face,
+        slot_no_in: loc.slot_no_in, is_pick_face: loc.is_pick_face, max_materials: loc.max_materials,
       }
       const blocked = putawayBlock(l, f, ctx.incoming, ctx.rules)
       row.used_slots = f.pallets

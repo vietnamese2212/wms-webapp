@@ -47,6 +47,10 @@ Tồn kho. **SỔ PALLET (17/09, user hỏi "có giống sổ cái MB51 của SA
 - **Sổ chuyển vị trí** (`logPalletMoves`): thiếu bất kỳ cột mô tả nào thì tự tra; số caller gửi vẫn thắng.
 - Lưới: gói 37 [2] · gói 47 [25b][28] · test `palletMoveLogIsCount`.
 
+## 15/12 — rà Gemini ST-46
+- Ô Điều chỉnh tồn đọc bằng `parseVnNumber` ("1.000" là nghìn, "1,5" là một rưỡi). Ô theo thùng (hoặc đơn vị gốc đếm được) nhận số nguyên — số lẻ báo lỗi, không cắt.
+- Cập nhật tạm sau Điều chỉnh: dòng cộng số GỐC, ô tổng Thùng và tách theo đơn vị cộng số QUY ĐỔI (`qtyEntryDecimal`) — cùng thước với `inventory_band_totals`. Test `inventoryAdjustFe`, ratchet `parseint_qty_state`.
+
 ## Actions
 
 view, adjust, move_location, recode, qa_update, **update_ncc**=Sửa NCC hàng loạt (gán NCC cho pallet → áp HSD ngoại lệ theo NCC), update_prod_date, export

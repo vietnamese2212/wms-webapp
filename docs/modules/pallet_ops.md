@@ -31,6 +31,11 @@ Dồn / Tách pallet
 ## 15/12 — rà Gemini ST-45 (Sổ pallet)
 - `pallet_ledger`: pallet TÁCH hiện "tách từ <tem gốc>" theo `PalletOperation` (SPLIT, chưa hoàn tác). `parent_pallet_code` là "dồn vào" — đừng đọc nó thành nguồn tách. Dòng Điều chỉnh in "trước→sau" (`cartons_before→cartons_after`). Migration 20261215n, gói 27 [4s] · gói 47 [12i].
 
+## 15/12 — rà Gemini ST-46
+- Nhóm chỉ MỘT tầng: pallet con đang là đầu nhóm khác ⇒ 422 `CHILD_IS_GROUP_HEAD` (pallet đích là con của nhóm khác thì vốn đã chặn). Gói 27 [2b].
+- Luật cất hàng chặn (kho bắt buộc): Dồn / Tách trả 422 kèm `blocked` (mã vi phạm); màn dựng hộp chọn lý do (`usePutawayGate`) và gửi lại kèm `putaway_override_reason`. Người không có quyền `inbound.putaway_override` gửi lại thì 403. Gói 27 [12a][12c2], test `palletOpsFe`.
+- Dồn / Gỡ nhóm / Tách / Hoàn tác làm mới cả `pallet-ops-log` và `pallet-ops-paged` qua một hàm `invalidatePalletOps` (`api/hooks.ts`).
+
 ## Actions
 
 view, merge, ungroup, split 

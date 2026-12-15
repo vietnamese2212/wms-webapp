@@ -383,7 +383,9 @@ export interface PutawayLoc {
   // Trần số MÃ được để chung trong ô — null/vắng mặt = KHÔNG GIỚI HẠN (26/08, xem
   // `parseLocationMaxMaterials`). Cố ý khác quy ước của `max_pallets` ở trên: mặc định phải là ô
   // TRỐNG, nên 0 không mang nghĩa "không giới hạn" mà là giá trị bị CHECK của DB từ chối.
-  max_materials?: number | null
+  // BẮT BUỘC khai (15/12, ST-46): chỗ nào dựng PutawayLoc bằng tay mà quên cột này thì luật trần số mã IM LẶNG không chạy
+  // (lần thứ ba: `resolveLocation` — quét ô đã đủ mã báo xanh, Lưu mới 422). Muốn bỏ luật này thì ghi rõ `max_materials: null`.
+  max_materials: number | null
 }
 
 // Chiến thuật ABC (đợt C): khu NÊN cất mã này, do `utils/slottingBands` tính từ hạng nhặt khu +
@@ -490,7 +492,7 @@ const SLOTTING_TARGET_RULES: PutawayRules = { ...PUTAWAY_RULES_DEFAULT, block_pi
 
 /** Ô không bao giờ làm đích, bất kể mã: "Không đưa hàng vào" hoặc ô nhặt lẻ. */
 export function slottingNeverTarget(loc: Pick<PutawayLoc, 'slot_no_in' | 'is_pick_face'>): boolean {
-  return putawayBlockBatch({ id: '', slot_no_in: loc.slot_no_in, is_pick_face: loc.is_pick_face }, EMPTY_SLOT, [], SLOTTING_TARGET_RULES) != null
+  return putawayBlockBatch({ id: '', slot_no_in: loc.slot_no_in, is_pick_face: loc.is_pick_face, max_materials: null }, EMPTY_SLOT, [], SLOTTING_TARGET_RULES) != null
 }
 
 /** Ô còn nhận được mã này không — trần số mã của chính ô (MAX_MATERIALS). `mats` = tập mã đang có ở ô (mọi loại kho). */

@@ -23,8 +23,14 @@ function fail(res: Response, message: string, status = 400) {
   // 5xx KHÔNG trả nguyên văn message (lộ tên bảng/cột PostgREST) — xem utils/response.ts
   return res.status(status).json({ success: false, error: { message: maskServerMessage(message, status, res) } })
 }
-function failCode(res: Response, status: number, code: string, message: string) {
-  return res.status(status).json({ success: false, error: { code, message: maskServerMessage(message, status, res) } })
+function failCode(res: Response, status: number, code: string, message: string, extra?: Record<string, unknown>) {
+  return res.status(status).json({ success: false, error: { code, message: maskServerMessage(message, status, res), ...(extra ?? {}) } })
+}
+// Luật cất hàng chặn ⇒ trả kèm MÃ vi phạm (`blocked`) để màn Dồn / Tách dựng hộp chọn lý do vượt luật rồi gửi lại (ST-46, 15/12).
+// Bản cũ chỉ trả câu chữ ⇒ người CÓ quyền `putaway_override` cũng kẹt 422 vì màn không có chỗ nhập lý do.
+function failPutaway(res: Response, put: { error?: { code: string; message: string } | null; blocked?: string | null }) {
+  const e = put.error!
+  return failCode(res, e.code === 'FORBIDDEN' ? 403 : 422, e.code, e.message, put.blocked ? { blocked: put.blocked } : undefined)
 }
 
 // Quyền duyệt CẤT khác quy tắc — cùng một năng lực với inbound/inventory (xem inboundController)
@@ -111,6 +117,16 @@ export async function mergePallets(req: Request, res: Response) {
     const missing = children.filter(c => !found.includes(c))
     if (missing.length) return fail(res, (await wrongFormatHint(missing[0])) ?? `Pallet không tồn tại/đã xuất: ${missing.join(', ')}`)
     if (!guardEntryCat(req, res, kids)) return
+    // NHÓM CHỈ MỘT TẦNG (ST-46, 15/12): pallet con đang là ĐẦU một nhóm khác thì dồn vào đây sẽ thành C → B → A — gỡ nhóm,
+    // hoàn tác, Sổ pallet và màn Tồn kho đều chỉ đọc một tầng cha. Chặn, bảo gỡ nhóm trước (cùng luật với pallet đích ở trên).
+    {
+      const { data: heads, error: hErr } = await supabase.from('InventoryEntry')
+        .select('parent_pallet_code').in('parent_pallet_code', found).in('status', ACTIVE).limit(50)
+      if (hErr) return fail(res, hErr.message, 500)
+      const headCodes = [...new Set(((heads ?? []) as { parent_pallet_code: string | null }[]).map(h => h.parent_pallet_code).filter((c): c is string => !!c))]
+      if (headCodes.length)
+        return failCode(res, 422, 'CHILD_IS_GROUP_HEAD', `Pallet ${headCodes.slice(0, 3).join(', ')} đang là đầu một nhóm khác — gỡ nhóm đó trước rồi mới dồn (nhóm chỉ một tầng)`)
+    }
     // HÀNG KHÔNG TỰ BAY SANG KHO KHÁC (ST-07, 14/12): body không gửi Kho thì `kids` lấy theo mã ở MỌI kho;
     // dồn kéo tem con về ô của tem đích ⇒ pallet kho B nằm trên ô kho A, cột warehouse_id vẫn ghi kho B.
     // Cùng luật với Chuyển vị trí (services/palletMove): chuyển giữa 2 kho phải đi lệnh Chuyển kho.
@@ -139,7 +155,7 @@ export async function mergePallets(req: Request, res: Response) {
         overrideReason: (req.body as { putaway_override_reason?: unknown }).putaway_override_reason,
         canOverride: canPutawayOverride(req),
       })
-      if (put.error) return failCode(res, put.error.code === 'FORBIDDEN' ? 403 : 422, put.error.code, put.error.message)
+      if (put.error) return failPutaway(res, put)
       putawayWarning = put.warning
     }
 
@@ -283,7 +299,7 @@ export async function splitPallet(req: Request, res: Response) {
         overrideReason: (req.body as { putaway_override_reason?: unknown }).putaway_override_reason,
         canOverride: canPutawayOverride(req),
       })
-      if (put.error) return failCode(res, put.error.code === 'FORBIDDEN' ? 403 : 422, put.error.code, put.error.message)
+      if (put.error) return failPutaway(res, put)
       putawayWarning = put.warning
     }
 

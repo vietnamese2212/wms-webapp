@@ -12,6 +12,7 @@ import { scopeCategoriesOf, scopeWarehouseIdsOf } from '../../utils/categoryScop
 import { uploadAllOrNone, removeUploaded } from '../../services/storageUpload'
 import { isUuid } from '../../utils/ids'
 import { normCycleCode } from './packingController'
+import { fetchAllRowsParallel } from '../../utils/pagination'
 
 // ST-42 (15/12): dùng `fail` / `failAny` chung (utils/response) — bản `fail` riêng cũ không dịch quá hạn truy vấn (57014) nên
 // tra lô bán chạy lúc DB bận trả 500 + cờ đỏ thay vì 503 "quá tải, thu hẹp bộ lọc"; `catch` chuỗi hoá lỗi nên mất luôn mã.
@@ -230,14 +231,18 @@ export async function listCandidateRuns(req: Request, res: Response) {
     if (!machine || !cycle || !date)
       return fail(res, 'Cần đủ Máy · Chu kỳ · Ngày (YYYY-MM-DD)', 400, 'BAD_INPUT')
     const material = String(q.material_code ?? '').trim().replace(/[,(){}]/g, '')
-    let qb = supabase.from('packing_runs')
-      .select(RUN_COLS)
-      .eq('machine_code', machine)
-      .gte('run_date', shiftDay(date, -3)).lte('run_date', shiftDay(date, 3))
-      .limit(50)
-    if (material) qb = qb.or(`material_code.eq.${material},material_codes.cs.{${material}}`)
-    const { data, error } = await qb
-    if (error) return fail(res, error)
+    // ST-46 (15/12): bản cũ `.limit(50)` KHÔNG sắp xếp rồi mới lọc chu kỳ ở JS ⇒ máy chạy nhiều sổ trong ±3 ngày thì sổ đúng chu kỳ
+    // có thể rơi khỏi 50 dòng tuỳ ý; và sổ ĐÃ HUỶ vẫn hiện làm ứng viên. Nay bỏ sổ huỷ, sắp theo ngày, đọc đủ khung 7 ngày của một máy.
+    const data = await fetchAllRowsParallel(() => {
+      let qb = supabase.from('packing_runs')
+        .select(RUN_COLS)
+        .eq('machine_code', machine)
+        .gte('run_date', shiftDay(date, -3)).lte('run_date', shiftDay(date, 3))
+        .neq('status', 'CANCELLED')
+        .order('run_date').order('id')
+      if (material) qb = qb.or(`material_code.eq.${material},material_codes.cs.{${material}}`)
+      return qb
+    })
     const want = normCycleCode(cycle)
     const anchor = new Date(`${date}T00:00:00Z`).getTime()
     const rows = ((data ?? []) as unknown as RunRow[])

@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (o) — Truy xuất lô: phần trả về theo khách của phiếu trả (`20261215o_lot_trace_return_by_ship_to.sql`)
+- `lot_trace` (chữ ký giữ nguyên): phần NHẬN TRẢ VỀ gán vào dòng đầu của (tem, chuyến, ship-to) khi phiếu trả có `ship_to_code`; phiếu không có ship-to giữ luật cũ (dòng đầu của tem, chuyến). JSON từng dòng giao thêm `ship_to_code` (ST-46 (3)).
+- **Production:** áp lúc nào cũng được, không phụ thuộc bản code. Không đổi dữ liệu.
+
 ## 15/12/2026 (n) — Sổ pallet: nguồn "tách từ" và dòng Điều chỉnh trước→sau (`20261215n_pallet_ledger_split_adjust.sql`)
 - `pallet_ledger` (chữ ký giữ nguyên): dòng RECEIVED của pallet tách đọc tem gốc từ `PalletOperation` (SPLIT, chưa hoàn tác) thay vì `parent_pallet_code` (cột đó là "dồn vào"); dòng ADJUSTED in `cartons_before→cartons_after` (ST-45 (7)).
 - **Production:** áp lúc nào cũng được, không phụ thuộc bản code. Không đổi dữ liệu.

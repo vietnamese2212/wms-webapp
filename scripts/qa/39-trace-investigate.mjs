@@ -18,7 +18,7 @@ const WIN = { date: '2026-01-15', from: '2026-01-15T01:00:00+00:00', to: '2026-0
 
 let invId = null
 const T12 = `SIMTRC12_${Math.floor(Math.random() * 1e6)}`
-const fx12 = { gdo: [], od: [], oi: [], ose: [], emp: null, jt: null }
+const fx12 = { gdo: [], od: [], oi: [], ose: [], emp: null, jt: null, ret: [], pi: [] }
 try {
   await restWrite('packing_runs', 'POST', null, {
     id: RUN_ID, warehouse_id: FIX.WH_QR.id, run_date: WIN.date, shift: 'CA1', cycle: '7',
@@ -57,6 +57,25 @@ try {
     r1d.s === 200 && (r1d.j?.data ?? []).some(r => r.id === RUN_ID)
     && r1e.s === 200 && !(r1e.j?.data ?? []).some(r => r.id === RUN_ID),
     `s=${r1d.s}/${r1e.s}`)
+
+  // [1f] ST-46 (3): máy chạy NHIỀU sổ trong ±3 ngày — bản cũ lấy 50 dòng KHÔNG sắp xếp rồi mới lọc chu kỳ ở JS ⇒ sổ đúng chu kỳ
+  // (ghi sau 60 sổ khác) rơi mất; sổ ĐÃ HUỶ cùng chu kỳ vẫn hiện làm ứng viên.
+  {
+    const M = `${T12}M`.slice(0, 40)
+    const mk = (cycle, status = 'CLOSED') => ({ id: randomUUID(), warehouse_id: FIX.WH_QR.id, run_date: WIN.date, shift: 'CA1', cycle,
+      material_code: FIX.MAT_POOL, machine_code: M, start_at: WIN.from, status, created_at: NOW, updated_at: NOW })
+    try {
+      await restWrite('packing_runs', 'POST', null, Array.from({ length: 60 }, (_, i) => mk(String(i + 1))))
+      const target = mk('99'), cancelled = mk('99', 'CANCELLED')
+      await restWrite('packing_runs', 'POST', null, [target, cancelled])
+      const rf = await api(`/wms/trace/runs?machine=${encodeURIComponent(M)}&cycle=99&date=${WIN.date}`)
+      const ids = (rf.j?.data ?? []).map(r => r.id)
+      check('[1f] Máy có 60 sổ khác trong khung ±3 ngày → vẫn thấy sổ chu kỳ 99; sổ ĐÃ HUỶ cùng chu kỳ không hiện',
+        rf.s === 200 && ids.length === 1 && ids[0] === target.id, `s=${rf.s} ứng viên=${ids.length} đúng=${ids.includes(target.id)} huỷ=${ids.includes(cancelled.id)}`)
+    } finally {
+      await restWrite('packing_runs', 'DELETE', `machine_code=eq.${encodeURIComponent(M)}`).catch(() => {})
+    }
+  }
 
   // [2] Xem sổ trước khi chọn: pallet + giờ từng pallet
   const r2 = await api(`/wms/trace/runs/${RUN_ID}`)
@@ -276,6 +295,37 @@ try {
           rs.status === 200 && shs.length === 1 && shs[0].pallet_code === P1 && Number(js?.data?.summary?.qty_shipped) === 30,
           `http=${rs.status} dòng=${shs.length} tem=${shs.map(x => x.pallet_code).join(',')} SL=${js?.data?.summary?.qty_shipped}`)
       }
+
+      // [12e][12f] ST-46 (3): P3 chia cho NPP C (15) và NPP D (25) trên CÙNG chuyến 3; NPP D trả 5 (phiếu trả mang ship-to D).
+      // Bản cũ gán phần trả vào dòng đầu của (tem, chuyến) = dòng NPP C ⇒ tra theo tem thấy C trả 5, tra ngược NPP C thấy C trả 5.
+      const g3 = mkG(3); fx12.gdo.push(g3.id)
+      await restWrite('GroupDeliveryOrder', 'POST', null, [g3])
+      const nppC = `${T12} NPP C`, nppD = `${T12} NPP D`
+      const dC = { id: randomUUID(), gdo_id: g3.id, delivery_code: `${T12}-DC`, distributor_name: nppC, ship_to_code: `${T12}C`, updated_at: NOW }
+      const dD = { id: randomUUID(), gdo_id: g3.id, delivery_code: `${T12}-DD`, distributor_name: nppD, ship_to_code: `${T12}D`, updated_at: NOW }
+      fx12.od.push(dC.id, dD.id)
+      await restWrite('OutboundDelivery', 'POST', null, [dC, dD])
+      const iC = it(dC, mA, 15), iD = it(dD, mA, 25); fx12.oi.push(iC.id, iD.id)
+      await restWrite('OutboundItem', 'POST', null, [iC, iD])
+      const P3 = `${T12}_P3`
+      const s3 = [{ ...se(iC, P3, 15), scanned_at: `${day}T03:00:00Z` }, { ...se(iD, P3, 25), scanned_at: `${day}T04:00:00Z` }]
+      fx12.ose.push(...s3.map(s => s.id))
+      await restWrite('OutboundScanEntry', 'POST', null, s3)
+      const piId = randomUUID(), retId = randomUUID(); fx12.pi.push(piId); fx12.ret.push(retId)
+      await restWrite('ProductionImport', 'POST', null, [{ id: piId, updated_at: NOW }])
+      await restWrite('inbound_return', 'POST', null, [{ id: retId, return_code: `${T12}_RT`, warehouse_id: FIX.WH_QR.id, gdo_id: g3.id,
+        group_code: g3.group_code, ship_to_code: dD.ship_to_code, ship_to_name: nppD, qa_hold: false, created_at: NOW, updated_at: NOW }])
+      await restWrite('inbound_return_scan', 'POST', null, [{ id: randomUUID(), return_id: retId, import_order_id: piId,
+        source_pallet_code: P3, merged: false, qty_base: 5, surplus: false, created_at: NOW, updated_at: NOW }])
+      const rf = await api(`/wms/trace?kind=trip&value=${encodeURIComponent(g3.group_code)}`)
+      const shf = (rf.j?.data?.shipments ?? []).filter(x => x.pallet_code === P3)
+      const retOf = npp => Number(shf.find(x => x.distributor_name === npp)?.returned ?? -1)
+      check('[12e] Tra theo chuyến: phần NPP D trả (5) nằm ở dòng NPP D, dòng NPP C trả 0 (trước gán cho NPP đầu)',
+        rf.s === 200 && retOf(nppD) === 5 && retOf(nppC) === 0, `http=${rf.s} C=${retOf(nppC)} D=${retOf(nppD)}`)
+      const rc = await api(`/wms/trace?kind=rev&npp=${encodeURIComponent(nppC)}`)
+      check('[12f] Tra ngược NPP C → SL trả về 0 (NPP C không trả gì)',
+        rc.s === 200 && Number(rc.j?.data?.summary?.qty_returned ?? -1) === 0 && Number(rc.j?.data?.summary?.qty_shipped) === 15,
+        `http=${rc.s} trả=${rc.j?.data?.summary?.qty_returned} giao=${rc.j?.data?.summary?.qty_shipped}`)
     }
   }
 
@@ -291,6 +341,8 @@ try {
   }
 } finally {
   // [12] dọn
+  for (const id of fx12.ret) await restWrite('inbound_return', 'DELETE', `id=eq.${id}`).catch(() => {})
+  for (const id of fx12.pi) await restWrite('ProductionImport', 'DELETE', `id=eq.${id}`).catch(() => {})
   for (const id of fx12.ose) await restWrite('OutboundScanEntry', 'DELETE', `id=eq.${id}`).catch(() => {})
   for (const id of fx12.oi) await restWrite('OutboundItem', 'DELETE', `id=eq.${id}`).catch(() => {})
   for (const id of fx12.od) await restWrite('OutboundDelivery', 'DELETE', `id=eq.${id}`).catch(() => {})

@@ -44,6 +44,7 @@ import { useIsNccAt } from '@/hooks/useWhTypeMeta'
 import { PUTAWAY_OVERRIDE_REASONS } from '@/utils/putaway'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
+import { parseVnNumber } from '@/utils/vnNumber'
 import { resolveShelfLife, computePctDate } from '@/utils/shelfLife'
 import { pctDateCls } from '@/utils/pctDateBands'
 import { qtyLabel, qtySplit, qtyUnitLabel, qtyBaseLabel, hasEntry, baseAllowsDecimal, qtyIntegerError, unitLabel, QTY_CONVERTED_LABEL, QTY_CONVERTED_TIP } from '@/utils/qtyUnits'
@@ -1645,10 +1646,16 @@ function DetailPanel({ entry: e, onClose, warehouseMap, onQuickAction, onSplit }
   // nguyên với hộp / chai, được lẻ với đơn vị đo (kg / lít — 27/11, đường 1 bao = 20 kg) — luật chung baseAllowsDecimal / qtyIntegerError
   const adjFactor = hasEntry(e.material) && adjUnit === 'entry' ? Number(e.material!.units_per_carton) : 1
   const adjWhole = hasEntry(e.material) && (adjUnit === 'entry' || !baseAllowsDecimal(e.material))
-  const adjDeltaBase = (adjWhole ? (parseInt(adjInput) || 0) : parseFloat(adjInput)) * adjFactor
+  // Số VN: "1.000" là nghìn, "1,5" là một rưỡi (ST-46, 15/12 — bản cũ parseInt/parseFloat: "1.000" thành 1, "1,5" thành 1 âm thầm)
+  const adjNum = parseVnNumber(adjInput)
+  const adjDeltaBase = (adjNum ?? NaN) * adjFactor
   function handleAdjust() {
     const val = adjDeltaBase
-    if (isNaN(val) || val === 0) { setAdjError('Nhập số khác 0'); return }
+    if (adjNum == null || isNaN(val) || val === 0) { setAdjError('Nhập số khác 0'); return }
+    // Ô theo thùng (hoặc đơn vị gốc đếm được) nhận số NGUYÊN — báo lỗi thay vì cắt 1,5 thành 1
+    if (adjWhole && !Number.isInteger(adjNum)) {
+      setAdjError(adjUnit === 'entry' ? 'Số thùng phải là số nguyên — phần lẻ nhập theo đơn vị gốc' : 'Số lượng phải là số nguyên'); return
+    }
     const intErr = qtyIntegerError(val, e.material)
     if (intErr) { setAdjError(intErr); return }
     setAdjError('')

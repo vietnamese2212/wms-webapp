@@ -1682,9 +1682,11 @@ const RULES = [
   {
     // ST-45 (15/12): Nhặt lẻ + hai cửa quét Xuất kho đọc ô số lượng bằng parseInt ⇒ 12,5 KG thành 12 âm thầm (mã có thùng
     // thì BE đã chặn số lẻ bằng qtyIntegerError — cắt ở FE là che lỗi đó). Ô số lượng đọc qua parseVnNumber.
+    // ST-46 (15/12, LẶP): ô Điều chỉnh tồn đọc `parseInt(adjInput)` / `parseFloat(adjInput)` — lọt vì tên biến không chứa qty ⇒
+    // mở rộng: parseFloat + ô nhập tên `…Input` ("1.000" thành 1, "1,5" thành 1).
     key: 'parseint_qty_state',
-    label: 'đọc ô số lượng bằng `parseInt(…cartons|qty…)` — cắt phần lẻ mã KG / L; dùng parseVnNumber',
-    count: (s) => countMatches(['frontend/src'], ['.tsx', '.ts'], (l) => /\bparseInt\([^)]*([Cc]arton|[Qq]ty|[Qq]uantity)/.test(l), s),
+    label: 'đọc ô số lượng bằng `parseInt/parseFloat(…cartons|qty|…Input)` — sai số VN "1.000" / "1,5"; dùng parseVnNumber',
+    count: (s) => countMatches(['frontend/src'], ['.tsx', '.ts'], (l) => /\bparse(Int|Float)\([^)]*([Cc]arton|[Qq]ty|[Qq]uantity|[a-z]Input\b)/.test(l), s),
   },
   {
     // ST-45 (15/12): bắn lại đúng tem để Lưu — chuỗi súng đọc là thô (tem V2 ";"), mã BE trả đã chuẩn hoá ⇒ so thẳng không bao

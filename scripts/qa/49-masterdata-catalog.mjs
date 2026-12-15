@@ -123,6 +123,7 @@ async function wipe() {
   await restWrite('LookupValue', 'DELETE', `type=eq.qa49_probe`).catch(() => {})
   // 7) Kho QA (vị trí → khu → cấu hình loại → quyền kho → kho)
   for (const w of await restAll('Warehouse', `select=id&code=like.${P}*`)) {
+    await restWrite('InventoryEntry', 'DELETE', `warehouse_id=eq.${w.id}`).catch(() => {})
     await restWrite('Location', 'DELETE', `warehouse_id=eq.${w.id}`).catch(() => {})
     await restWrite('WarehouseZone', 'DELETE', `warehouse_id=eq.${w.id}`).catch(() => {})
     await restWrite('warehouse_type_configs', 'DELETE', `warehouse_id=eq.${w.id}`).catch(() => {})
@@ -644,6 +645,30 @@ let WH1 = null, ZONE = null
     r.s === 200 && (locSau?.categories ?? []).join(',') === cat2,
     `s=${r.s} · khu=${cat2} · vị trí=${(locSau?.categories ?? []).join(',')}`)
   await api(`/wms/zones/${ZONE.id}`, 'PUT', { categories: [CAT] })
+
+  // [51b] ST-46: đổi TÊN khu → ô mang tên khu cũ đổi theo (khu là chuẩn của Tên khu, như Loại kho)
+  r = await api(`/wms/zones/${ZONE.id}`, 'PUT', { name: `${P} Khu A đổi tên` })
+  const locTen = await one('Location', `select=sub_name&id=eq.${loc.id}`)
+  check('[51b] Đổi TÊN khu → tên khu trên vị trí đổi theo (trước giữ tên cũ)',
+    r.s === 200 && locTen?.sub_name === `${P} Khu A đổi tên`, `s=${r.s} · vị trí="${locTen?.sub_name}"`)
+  await api(`/wms/zones/${ZONE.id}`, 'PUT', { name: `${P} Khu A` })   // [56] đọc tên khu gốc
+
+  // [51c] ST-46: TẮT khu còn pallet còn hàng → 409 (khu tắt thì Tối ưu vị trí + ABC không thấy hàng của khu)
+  const mat49 = (await restAll('Material', 'select=id&is_non_stock=is.false&limit=1')).slice(0, 1)[0]
+  const [ie49] = await restWrite('InventoryEntry', 'POST', null, {
+    id: randomUUID(), pallet_code: `${P}-ZPAL`, material_id: mat49.id, warehouse_id: WH1.id, location_id: loc.id,
+    cartons_imported: 5, cartons_remaining: 5, cartons_reserved: 0, status: 'IN_STOCK',
+    import_date: new Date().toISOString().slice(0, 10), created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  })
+  r = await api(`/wms/zones/${ZONE.id}`, 'PUT', { is_active: false })
+  const zOn = await one('WarehouseZone', `select=is_active&id=eq.${ZONE.id}`)
+  check('[51c] TẮT khu còn 1 pallet còn hàng → 409 ZONE_NOT_EMPTY, khu vẫn bật',
+    r.s === 409 && /còn 1 pallet/.test(r.j?.error?.message ?? '') && zOn?.is_active === true,
+    `s=${r.s} · "${(r.j?.error?.message ?? '').slice(0, 50)}" · is_active=${zOn?.is_active}`)
+  await restWrite('InventoryEntry', 'DELETE', `id=eq.${ie49.id}`)
+  r = await api(`/wms/zones/${ZONE.id}`, 'PUT', { is_active: false })
+  check('[51d] Hết hàng thì TẮT khu được', r.s === 200 && r.j?.data?.is_active === false, `s=${r.s}`)
+  await api(`/wms/zones/${ZONE.id}`, 'PUT', { is_active: true })
 
   const soVT = await cnt('Location', `warehouse_id=eq.${WH1.id}&sub_code=eq.${P}Z`)
   r = await api(`/wms/zones/${ZONE.id}`, 'DELETE')

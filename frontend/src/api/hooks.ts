@@ -18,7 +18,7 @@ import { useActiveVehiclesStore } from '@/stores/activeVehiclesStore'
 import type { InboundOrder, PalletEntry, Department, JobTitle, EmployeeRecord, GDO, InventoryEntry, TmsVehicleType, SlotTemplate, TransportCompany, TmsVehicle, Material, DockStatus, DirectedBoard, DateRule, WorkInbox, DirectedSupervision } from '@/types'
 import type { WhTypeMeta } from '@/utils/cargoCategory'
 import type { EditSig } from '@/components/tms/dispatchEdit'
-import type { MatUnits } from '@/utils/qtyUnits'
+import { qtyEntryDecimal, unitCodeOf, type MatUnits } from '@/utils/qtyUnits'
 import { fetchAllPages } from './fetchAllPages'
 
 const delay = (ms = 600) => new Promise((r) => setTimeout(r, ms))
@@ -335,13 +335,19 @@ function useInvalidateInventory() {
     qc.invalidateQueries({ queryKey: ['inventory'] })
   }
 }
+// Mọi thao tác Dồn / Gỡ / Tách / Hoàn tác ghi PalletOperation ⇒ làm mới CẢ hai danh sách lịch sử (bản cũ ba cửa đầu quên
+// 'pallet-ops-paged' — tab Lịch sử đứng im tới khi realtime về; ST-46, 15/12). Thêm danh sách mới thì thêm ở đây.
+function invalidatePalletOps(qc: ReturnType<typeof useQueryClient>) {
+  qc.invalidateQueries({ queryKey: ['pallet-ops-log'] })
+  qc.invalidateQueries({ queryKey: ['pallet-ops-paged'] })
+}
 export function useMergePallets() {
   const inv = useInvalidateInventory()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { target_pallet_code: string; child_pallet_codes: string[]; warehouse_id?: string }) =>
+    mutationFn: (body: { target_pallet_code: string; child_pallet_codes: string[]; warehouse_id?: string; putaway_override_reason?: string }) =>
       apiClient.post('/wms/pallet-ops/merge', body).then(r => r.data.data),
-    onSuccess: () => { inv(); qc.invalidateQueries({ queryKey: ['pallet-ops-log'] }) },
+    onSuccess: () => { inv(); invalidatePalletOps(qc) },
   })
 }
 export function useUngroupPallets() {
@@ -350,16 +356,16 @@ export function useUngroupPallets() {
   return useMutation({
     mutationFn: (body: { pallet_codes: string[]; warehouse_id?: string }) =>
       apiClient.post('/wms/pallet-ops/ungroup', body).then(r => r.data.data),
-    onSuccess: () => { inv(); qc.invalidateQueries({ queryKey: ['pallet-ops-log'] }) },
+    onSuccess: () => { inv(); invalidatePalletOps(qc) },
   })
 }
 export function useSplitPallet() {
   const inv = useInvalidateInventory()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { source_pallet_code: string; children: { qty: number }[]; warehouse_id?: string; location_id?: string }) =>
+    mutationFn: (body: { source_pallet_code: string; children: { qty: number }[]; warehouse_id?: string; location_id?: string; putaway_override_reason?: string }) =>
       apiClient.post('/wms/pallet-ops/split', body).then(r => r.data.data as { source: string; source_remaining: number; children: InventoryEntry[] }),
-    onSuccess: () => { inv(); qc.invalidateQueries({ queryKey: ['pallet-ops-log'] }) },
+    onSuccess: () => { inv(); invalidatePalletOps(qc) },
   })
 }
 
@@ -404,11 +410,7 @@ export function useUndoPalletOp() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiClient.post(`/wms/pallet-ops/${id}/undo`).then(r => r.data.data),
-    onSuccess: () => {
-      inv()
-      qc.invalidateQueries({ queryKey: ['pallet-ops-log'] })
-      qc.invalidateQueries({ queryKey: ['pallet-ops-paged'] })
-    },
+    onSuccess: () => { inv(); invalidatePalletOps(qc) },
   })
 }
 
@@ -2140,7 +2142,10 @@ export interface AdjustmentLog {
   adjusted_at: string
 }
 
-interface InvListCache { entries: InventoryEntry[]; total: number; page: number; limit: number; total_cartons_remaining: number }
+interface InvListCache {
+  entries: InventoryEntry[]; total: number; page: number; limit: number
+  total_cartons_remaining: number; by_unit?: { unit: string; qty: number }[]
+}
 
 export function useAdjustInventory() {
   const qc = useQueryClient()
@@ -2158,14 +2163,23 @@ export function useAdjustInventory() {
       const snapshots = qc.getQueriesData<InvListCache>({ queryKey: ['inventory-entries'] })
       qc.setQueriesData<InvListCache>({ queryKey: ['inventory-entries'] }, (old) => {
         if (!old?.entries) return old
-        let touched = false
+        let hit: InventoryEntry | null = null
         const entries = old.entries.map(e => {
           if (e.id !== id) return e
-          touched = true
+          hit = e
           return { ...e, cartons_remaining: Number(e.cartons_remaining ?? 0) + adjustment }
         })
-        if (!touched) return old
-        return { ...old, entries, total_cartons_remaining: Number(old.total_cartons_remaining ?? 0) + adjustment }
+        if (!hit) return old
+        // Dòng giữ số GỐC; ô tổng "Thùng" và tách theo đơn vị là số QUY ĐỔI (thùng nếu mã có thùng) ⇒ đổi delta qua qtyUnits
+        // (ST-46, 15/12 — bản cũ cộng thẳng số gốc: chỉnh +24 hộp làm ô Thùng nhảy +24 rồi tụt về +1 khi tải lại).
+        const mat = (hit as InventoryEntry).material as MatUnits | null | undefined
+        const dConv = qtyEntryDecimal(adjustment, mat)
+        const unit = unitCodeOf(mat)
+        return {
+          ...old, entries,
+          total_cartons_remaining: Number(old.total_cartons_remaining ?? 0) + dConv,
+          by_unit: old.by_unit?.map(u => (u.unit ?? '').toUpperCase() === unit ? { ...u, qty: Number(u.qty) + dConv } : u),
+        }
       })
       return { snapshots }
     },

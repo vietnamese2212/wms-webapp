@@ -130,6 +130,16 @@ try {
       r.s === 400, `http=${r.s} msg=${r.j?.error?.message}`)
   }
 
+  // ── [2b] ST-46 (15/12): pallet CON đang là ĐẦU nhóm (P1 có P2, P3) → không cho dồn vào pallet khác (nhóm chỉ một tầng) ──
+  {
+    const P0 = v1('900'); await mkPallet(P0, 10, WHQ, locB)
+    const r = await api('/wms/pallet-ops/merge', 'POST', { target_pallet_code: P0, child_pallet_codes: [P1], warehouse_id: WHQ })
+    const e1 = await entryOf(P1)
+    check('[2b] Dồn pallet đang là ĐẦU nhóm vào pallet khác → 422 CHILD_IS_GROUP_HEAD, nhóm cũ giữ nguyên (không thành C→B→A)',
+      r.s === 422 && r.j?.error?.code === 'CHILD_IS_GROUP_HEAD' && !e1?.parent_pallet_code && e1?.location_id === locA,
+      `http=${r.s} code=${r.j?.error?.code} P1.parent=${e1?.parent_pallet_code ?? 'null'}`)
+  }
+
   // Tra op id trực tiếp từ bảng log (đừng qua GET search — V1 code chứa `_` làm ilike lệch)
   const findOp = async (type, code) => (await restAll('PalletOperation',
     `select=id,type,undone_at&type=eq.${type}&undone_at=is.null&target_codes=cs.{${encodeURIComponent(code)}}&order=created_at.desc&limit=1`))[0]
@@ -373,7 +383,7 @@ try {
       await setPut(['NO_IN']); await waitCfg()
       const a = await api('/wms/pallet-ops/split', 'POST', { source_pallet_code: SRC3, children: [{ qty: 10 }], warehouse_id: WHQ, location_id: locNoIn })
       check('[12a] Kho BẮT BUỘC NO_IN: tách sang ô cấm → 422 PUTAWAY_VIOLATION, không sinh con, nguồn nguyên 100',
-        a.s === 422 && a.j?.error?.code === 'PUTAWAY_VIOLATION'
+        a.s === 422 && a.j?.error?.code === 'PUTAWAY_VIOLATION' && a.j?.error?.blocked === 'NO_IN'
         && Number((await entryOf(SRC3))?.cartons_remaining) === 100,
         `http=${a.s} code=${a.j?.error?.code}`)
       const b = await api('/wms/pallet-ops/split', 'POST', { source_pallet_code: SRC3, children: [{ qty: 10 }], warehouse_id: WHQ })
@@ -385,6 +395,12 @@ try {
       check('[12c] Dồn về pallet đích đang đứng trong ô cấm → 422, pallet con đứng yên',
         cM.s === 422 && cM.j?.error?.code === 'PUTAWAY_VIOLATION' && (await entryOf(KID))?.location_id === locA,
         `http=${cM.s} code=${cM.j?.error?.code}`)
+      // [12c2] ST-46: lỗi mang MÃ vi phạm để màn Dồn / Tách dựng hộp lý do; gửi lại kèm lý do (người có quyền duyệt) → dồn chạy
+      const cM2 = await api('/wms/pallet-ops/merge', 'POST', { target_pallet_code: TGN, child_pallet_codes: [KID], warehouse_id: WHQ, putaway_override_reason: 'NO_SPACE' })
+      check('[12c2] Lỗi 422 kèm blocked=NO_IN; gửi lại kèm lý do vượt luật → dồn chạy, con về ô của đích',
+        cM.j?.error?.blocked === 'NO_IN' && cM2.s === 200 && (await entryOf(KID))?.location_id === locNoIn,
+        `blocked=${cM.j?.error?.blocked} lần 2 http=${cM2.s} ${cM2.j?.error?.code ?? ''}`)
+      if (cM2.s === 200) await api(`/wms/pallet-ops/${(await findOp('MERGE', TGN))?.id}/undo`, 'POST')
       await setPut([]); await waitCfg()
       const dM = await api('/wms/pallet-ops/merge', 'POST', { target_pallet_code: TGN, child_pallet_codes: [KID], warehouse_id: WHQ })
       check('[12d] Mức CẢNH BÁO: dồn chạy + response nói ra vi phạm (putaway_warning, không im lặng)',

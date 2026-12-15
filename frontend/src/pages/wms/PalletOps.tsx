@@ -35,6 +35,8 @@ import { qtyLabel } from '@/utils/qtyUnits'
 import { QtyInput } from '@/components/shared/QtyInput'
 import { formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
+import { usePutawayGate } from '@/components/wms/PutawayGate'
+import type { PutawayHint, PutawayBlockCode } from '@/utils/putaway'
 
 type Tab = 'merge' | 'split' | 'history'
 
@@ -89,6 +91,19 @@ export default function PalletOps() {
   const [mergeChildren, setMergeChildren] = useState<string[]>(() => (params.get('children') ?? '').split(',').map(c => c.trim()).filter(Boolean))
   const merge = useMergePallets()
   const ungroup = useUngroupPallets()
+  // Luật cất hàng CHẶN (kho bắt buộc) ⇒ BE trả 422 kèm mã vi phạm; dựng hộp chọn lý do vượt luật như màn Chuyển vị trí rồi
+  // gửi lại kèm lý do (ST-46, 15/12 — bản cũ chỉ in câu lỗi, người có quyền duyệt cũng kẹt). Đổi đầu vào ⇒ hỏi lại từ đầu.
+  const [putHint, setPutHint] = useState<PutawayHint | null>(null)
+  const putGate = usePutawayGate(putHint)
+  const clearPut = () => { setPutHint(null); putGate.reset() }
+  const putawayFromError = (e: any): boolean => {
+    const er = e?.response?.data?.error as { code?: string; blocked?: string } | undefined
+    if ((er?.code === 'PUTAWAY_VIOLATION' || er?.code === 'PUTAWAY_REASON_REQUIRED') && er.blocked) {
+      if (!putHint) setPutHint({ blocked: er.blocked as PutawayBlockCode, reason: null, enforced: true })
+      return true
+    }
+    return false
+  }
   function addChild(code: string) {
     const c = code.trim()
     if (!c || c === mergeTarget || mergeChildren.includes(c)) return
@@ -105,11 +120,11 @@ export default function PalletOps() {
     setMsg(null)
     if (!scopeReady) { setMsg({ ok: false, text: 'Chọn Kho và Loại kho trước khi dồn' }); return }
     try {
-      const r = await merge.mutateAsync({ target_pallet_code: mergeTarget.trim(), child_pallet_codes: allChildren, warehouse_id: opWh })
+      const r = await merge.mutateAsync({ target_pallet_code: mergeTarget.trim(), child_pallet_codes: allChildren, warehouse_id: opWh, ...putGate.arg })
       // Luật cất mức CẢNH BÁO: cho dồn nhưng phải nói ra (BE trả putaway_warning)
       setMsg({ ok: true, text: `Đã dồn ${r.merged} pallet vào ${r.target}${(r as { putaway_warning?: string | null }).putaway_warning ? ` — ⚠ ${(r as { putaway_warning?: string | null }).putaway_warning}` : ''}` })
-      setMergeChildren([]); setChildInput('')
-    } catch (e: any) { setMsg({ ok: false, text: e?.response?.data?.error?.message ?? 'Lỗi dồn pallet' }) }
+      setMergeChildren([]); setChildInput(''); clearPut()
+    } catch (e: any) { putawayFromError(e); setMsg({ ok: false, text: e?.response?.data?.error?.message ?? 'Lỗi dồn pallet' }) }
   }
 
   // ── Tách ──
@@ -232,12 +247,12 @@ export default function PalletOps() {
     if (!scopeReady) { setMsg({ ok: false, text: 'Chọn Kho và Loại kho trước khi tách' }); return }
     const children = splitQtys.map(q => Number(q) || 0).filter(q => q > 0).map(qty => ({ qty }))
     try {
-      const res = await split.mutateAsync({ source_pallet_code: srcQ, children, warehouse_id: opWh, location_id: splitLoc || undefined })
+      const res = await split.mutateAsync({ source_pallet_code: srcQ, children, warehouse_id: opWh, location_id: splitLoc || undefined, ...putGate.arg })
       const labels = res.children.map((c: any) => qrToLabel(c.pallet_code, srcEntry?.material, c.cartons_remaining, nccOf(srcEntry?.material?.category, c.pallet_code)))
       setSplitDone(labels)   // KHÔNG tự in — chờ người dùng bấm "In tem" (hoặc in sau ở tab Lịch sử)
       setMsg({ ok: true, text: `Đã tách ${labels.length} pallet con (gốc còn ${qtyLabel(Number(res.source_remaining), srcEntry?.material)}). Bấm "In tem" để in ngay, hoặc vào tab Lịch sử in sau.${(res as { putaway_warning?: string | null }).putaway_warning ? ` — ⚠ ${(res as { putaway_warning?: string | null }).putaway_warning}` : ''}` })
-      setSplitQtys([''])
-    } catch (e: any) { setMsg({ ok: false, text: e?.response?.data?.error?.message ?? 'Lỗi tách pallet' }) }
+      setSplitQtys(['']); clearPut()
+    } catch (e: any) { putawayFromError(e); setMsg({ ok: false, text: e?.response?.data?.error?.message ?? 'Lỗi tách pallet' }) }
   }
 
   function handleScanned(code: string) {
@@ -249,6 +264,9 @@ export default function PalletOps() {
     setScanFor(null)
   }
 
+  // Đổi pallet / ô / tab ⇒ lý do vượt luật cũ không còn đúng câu hỏi — bỏ, để lần bấm sau hỏi lại
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { clearPut() }, [tab, mergeTarget, mergeChildren, childInput, srcQ, splitLoc, opWh])
   const mergeReady = !!(scopeReady && mergeTarget.trim() && allChildren.length)
   const splitReady = !!(scopeReady && srcEntry && totalSplit > 0 && totalSplit <= free)
   const locName = (l: any) => `${l.location_code ?? ''}${l.sub_code ? '-' + l.sub_code : ''}`.trim() || l.location_code || l.id
@@ -441,6 +459,7 @@ export default function PalletOps() {
 
                 <p className="text-[11px] text-slate-500">Dồn = xếp hàng nhiều tem lên 1 pallet vật lý. <b>Không đổi số lượng, không in tem mới</b> — mỗi tem giữ truy vết riêng.</p>
 
+                {putGate.box}
                 {/* Cụm action chính tab Dồn — chuẩn ActionCluster (desktop inline, mobile nút chính + menu ⋮) */}
                 <ActionCluster items={[
                   ...(canMerge ? [{
@@ -449,7 +468,7 @@ export default function PalletOps() {
                     tip: mergeReady
                       ? 'Dồn các pallet con đã nhập vào pallet đích (gom nhóm — không đổi số lượng, không in tem mới)'
                       : 'Chọn Kho/Loại kho, pallet đích và ít nhất 1 pallet con trước',
-                    primary: true, variant: 'default', disabled: !mergeReady, busy: merge.isPending,
+                    primary: true, variant: 'default', disabled: !mergeReady || !putGate.ok, busy: merge.isPending,
                     onClick: () => { void doMerge() },
                   } satisfies ActionItem] : []),
                   ...(canUngroup ? [{
@@ -559,6 +578,7 @@ export default function PalletOps() {
 
                 <p className="text-[11px] text-slate-500">Tách = chia số lượng thật. Gốc giảm tồn, sinh pallet con mới (seq <code>x.1</code>). <b>Tách và in là 2 bước riêng</b> — tách xong có thể in ngay hoặc in sau ở tab Lịch sử. Không ảnh hưởng báo cáo nhập.</p>
 
+                {putGate.box}
                 {/* Cụm action chính tab Tách — chuẩn ActionCluster */}
                 {canSplit ? (
                   <ActionCluster items={[{
@@ -566,7 +586,7 @@ export default function PalletOps() {
                     tip: splitReady
                       ? 'Tách pallet gốc thành các pallet con theo số thùng đã nhập'
                       : 'Chọn Kho/Loại kho, pallet gốc đang tồn và số thùng hợp lệ trước',
-                    primary: true, variant: 'default', disabled: !splitReady, busy: split.isPending,
+                    primary: true, variant: 'default', disabled: !splitReady || !putGate.ok, busy: split.isPending,
                     onClick: () => { void doSplit() },
                   } satisfies ActionItem]} />
                 ) : <p className="text-xs text-amber-600">Bạn không có quyền tách pallet.</p>}

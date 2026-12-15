@@ -1,5 +1,6 @@
 import { Request, Response } from 'express'
-import { maskServerMessage } from '../../utils/response'
+import { maskServerMessage, fail as failRes } from '../../utils/response'
+import { invalidatePutawayZones } from '../../services/putawayContext'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { scopeCategoriesOf, categoriesAllAllowed, categoriesOrScopeFilter, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
@@ -26,13 +27,30 @@ async function unknownCategories(cats: string[]): Promise<string[]> {
   return cats.filter(c => !known.has(c))
 }
 
-// Khu là CHUẨN loại của vị trí → đổi loại khu phải cascade xuống mọi vị trí (kho, sub_code) của khu.
+// Khu là CHUẨN của vị trí (Loại kho + Tên khu) → đổi khu phải cascade xuống mọi vị trí (kho, sub_code) của khu.
 // (Trước 27/07 sửa loại khu KHÔNG cascade — vị trí giữ loại cũ âm thầm.)
-async function cascadeCategoriesToLocations(warehouseId: string, zoneCode: string, categories: string[], actor: string | null) {
-  const { error } = await supabase.from('Location')
-    .update({ categories, updated_at: new Date().toISOString(), updated_by: actor })
-    .eq('warehouse_id', warehouseId).eq('sub_code', zoneCode)
-  if (error) console.error('[zone cascade categories]', error.message)
+// ST-46 (15/12): (a) lỗi cascade TRẢ VỀ cho caller (trước chỉ console.error ⇒ khu đổi loại, ô giữ loại cũ, màn báo thành công);
+// (b) đổi TÊN khu kéo theo `Location.sub_name` của các ô đang mang tên cũ (hoặc chưa có tên) — ô được đặt tên riêng giữ nguyên.
+async function cascadeZoneToLocations(
+  warehouseId: string, zoneCode: string,
+  opts: { categories?: string[]; rename?: { from: string | null; to: string } }, actor: string | null,
+): Promise<{ message: string; code?: string } | null> {
+  const t = new Date().toISOString()
+  const base = (patch: Record<string, unknown>) => supabase.from('Location')
+    .update({ ...patch, updated_at: t, updated_by: actor }).eq('warehouse_id', warehouseId).eq('sub_code', zoneCode)
+  if (opts.categories) {
+    const { error } = await base({ categories: opts.categories })
+    if (error) return error
+  }
+  if (opts.rename) {
+    const r1 = await base({ sub_name: opts.rename.to }).is('sub_name', null)
+    if (r1.error) return r1.error
+    if (opts.rename.from) {
+      const r2 = await base({ sub_name: opts.rename.to }).eq('sub_name', opts.rename.from)
+      if (r2.error) return r2.error
+    }
+  }
+  return null
 }
 
 export async function listZones(req: Request, res: Response) {
@@ -137,6 +155,7 @@ export async function createZone(req: Request, res: Response) {
     if ((error as { code?: string }).code === '23505') return fail(res, `Mã khu vực "${finalCode}" đã tồn tại trong kho này`, 409)
     return fail(res, error.message, 500)
   }
+  invalidatePutawayZones(warehouse_id)
   res.json({ success: true, data })
 }
 
@@ -147,9 +166,9 @@ export async function updateZone(req: Request, res: Response) {
   const { name, categories, is_active, max_pallets } = req.body as { name?: string; categories?: unknown; is_active?: boolean; max_pallets?: number | string | null }
 
   const actor = req.user
-  const { data: targetRaw } = await supabase.from('WarehouseZone').select('warehouse_id, code, categories').eq('id', id).single()
+  const { data: targetRaw } = await supabase.from('WarehouseZone').select('warehouse_id, code, name, categories, is_active').eq('id', id).single()
   if (!targetRaw) return fail(res, 'Không tìm thấy khu vực', 404)
-  const target = targetRaw as { warehouse_id: string; code: string; categories: string[] | null }
+  const target = targetRaw as { warehouse_id: string; code: string; name: string | null; categories: string[] | null; is_active: boolean | null }
   if (actor?.warehouse_scope === 'ASSIGNED') {
     const allowed: string[] = actor.warehouse_ids ?? []
     if (!allowed.includes(target.warehouse_id)) return fail(res, 'Không có quyền thao tác trên kho này', 403)
@@ -176,6 +195,32 @@ export async function updateZone(req: Request, res: Response) {
     updates.max_pallets = mp.value
   }
 
+  // ST-46 (15/12): TẮT khu đang còn hàng ⇒ chặn (cùng luật "tắt ô đang dùng" của Vị trí). Khu tắt biến khỏi Tối ưu vị trí và
+  // khỏi khu đích của luật cất hàng ABC, trong khi pallet vẫn nằm đó ⇒ bộ lập kế hoạch không thấy hàng của cả khu.
+  if (is_active === false && target.is_active !== false) {
+    const { count, error: cErr } = await supabase.from('InventoryEntry')
+      .select('id, Location!inner(warehouse_id, sub_code)', { count: 'exact', head: true })
+      .eq('Location.warehouse_id', target.warehouse_id).eq('Location.sub_code', target.code).gt('cartons_remaining', 0)
+    if (cErr) return failRes(res, cErr)
+    if ((count ?? 0) > 0) {
+      return failRes(res, 409, 'ZONE_NOT_EMPTY',
+        `Khu ${target.code} còn ${count} pallet còn hàng — chuyển hết hàng đi rồi mới tắt khu (khu tắt thì Tối ưu vị trí và luật cất hàng ABC không còn thấy khu này)`)
+    }
+  }
+
+  // Cascade xuống vị trí TRƯỚC khi ghi khu: hỏng ở đây thì khu chưa đổi ⇒ bấm Lưu lại là chạy lại đủ (ghi khu trước rồi cascade
+  // hỏng thì lần Lưu sau so "loại không đổi" và bỏ qua cascade — ô giữ loại cũ mãi).
+  const newName = typeof updates.name === 'string' ? updates.name : null
+  const catsChanged = !!newCategories && JSON.stringify(newCategories) !== JSON.stringify(target.categories ?? [])
+  const renamed = newName != null && newName !== (target.name ?? '')
+  if (catsChanged || renamed) {
+    const cErr = await cascadeZoneToLocations(target.warehouse_id, target.code, {
+      categories: catsChanged ? newCategories! : undefined,
+      rename: renamed ? { from: target.name, to: newName! } : undefined,
+    }, actor?.name || null)
+    if (cErr) return failRes(res, cErr)
+  }
+
   const { data, error } = await supabase
     .from('WarehouseZone')
     .update(updates)
@@ -183,12 +228,9 @@ export async function updateZone(req: Request, res: Response) {
     .select(ZONE_COLS)
     .single()
 
-  if (error) return fail(res, error.message, 500)
-
-  // Đổi loại khu → cascade xuống vị trí của khu (khu là chuẩn)
-  if (newCategories && JSON.stringify(newCategories) !== JSON.stringify(target.categories ?? [])) {
-    await cascadeCategoriesToLocations(target.warehouse_id, target.code, newCategories, actor?.name || null)
-  }
+  if (error) return failRes(res, error)
+  // Loại kho / bật-tắt khu đổi khu đích của luật cất hàng ABC ⇒ bỏ cache 5 phút (trước chỉ cửa cấu hình Tối ưu vị trí làm việc này)
+  invalidatePutawayZones(target.warehouse_id)
   res.json({ success: true, data })
 }
 
@@ -226,5 +268,6 @@ export async function deleteZone(req: Request, res: Response) {
 
   const { error } = await supabase.from('WarehouseZone').delete().eq('id', id)
   if (error) return fail(res, error.message, 500)
+  invalidatePutawayZones(String((zone as { warehouse_id: string }).warehouse_id))
   res.json({ success: true })
 }

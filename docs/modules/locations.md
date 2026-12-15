@@ -28,6 +28,10 @@ Vị trí kho
 ## 15/12 — chỉnh luật đổi Khu / Dãy (đợt ST-45)
 - Đổi Khu / Dãy của ô đã đặt trên Sơ đồ kho: chân kệ mới đã đặt ⇒ theo toạ độ của nó; chưa đặt mà Dãy cũ còn ô khác trên bản vẽ ⇒ gỡ khỏi bản vẽ; ô là CẢ chân kệ cũ ⇒ giữ toạ độ (đổi tên kệ gõ nhầm — luật user chốt 14/09). Thay câu "chưa đặt ⇒ gỡ" ở mục ST-39 phía trên. Gói 57 [26a] · gói 54 [10b][10c].
 
+## 15/12 — quét tem vị trí (rà Gemini ST-46)
+- `GET /masterdata/locations/resolve` chấm luật cất hàng có cả trần số mã (`max_materials`) như cửa Lưu. `PutawayLoc.max_materials` là trường BẮT BUỘC: dựng `PutawayLoc` bằng tay mà quên cột là tsc đỏ; muốn bỏ luật này thì ghi rõ `max_materials: null`.
+- Quét tem CỬA / điểm đầu dãy (kind ≠ STORAGE) ⇒ 422 `LOCATION_NOT_STORAGE` "là cửa / điểm đầu dãy — không phải ô chứa hàng". Mọi màn gọi cửa này đều quét ô để CẤT hàng. Cửa ghi cất hàng chưa tự kiểm loại ô (lối vào trên giao diện đã đóng ở đây). Gói 31 [9b][9c].
+
 ## Actions
 
 view, create, **edit** (14/09, user "thêm rồi không sửa được khá nhiều — không hợp lý": ô **TRỐNG** đổi được Khu / Dãy / Tầng — `PUT` nhận `sub_code/row/shelf`, mã ghép lại theo tiền tố kho, GIỮ id nên toạ độ Sơ đồ kho + cờ + lịch sử còn nguyên, form nhắc in lại tem; ô có hàng ⇒ 409 `LOCATION_NOT_EMPTY`, còn việc treo trỏ vào ⇒ 409 `LOCATION_HAS_TASKS`, form NÓI lý do thay vì ẩn ô; **Kho không bao giờ đổi** — pallet thuộc kho; gói 57 [26a–26e]), delete, **import**=Upload Excel tạo vị trí hàng loạt (dựng kho mới; Loại hàng + Tên khu lấy từ `WarehouseZone`, khu chưa khai → chặn cả file), **export**=Xuất Excel danh sách, **ĐK bảo quản riêng của ô** (26/09, `Location.storage_condition`, NULL = theo Loại kho; cột + ô form + hàng loạt, gate `edit`; thông tin WMS — **điều vận KHÔNG đọc** từ 27/09, xe chọn theo Loại kho của mã hàng), **print_label**=In tem QR vị trí dán lên kệ (in theo BỘ LỌC đang áp, 8 tem/A4, `components/wms/locationLabel.tsx`) 

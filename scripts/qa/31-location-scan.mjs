@@ -14,6 +14,8 @@
 //   [7] DB chặn 2 kho cùng một mã vị trí (unique) — nền để [6] không phải phép đoán
 //   [8] ô NGƯNG sử dụng vẫn trả về kèm is_active=false (báo "ngưng dùng", không báo "không tìm thấy")
 //   [9] trả kèm used_slots + khối putaway (màn quét nói cùng nhãn với picker)
+//  [9b] ô khai trần 1 mã đang giữ mã khác → putaway.blocked = MAX_MATERIALS ngay lúc quét (ST-46: trước báo xanh, Lưu mới 422)
+//  [9c] tem CỬA / điểm đầu dãy → 422 LOCATION_NOT_STORAGE (ST-46: trước trả về như ô chứa, cất được pallet vào cửa)
 //  [10] mã của kho NGOÀI scope → 404 (không rò vị trí kho khác)
 //  [11] nguồn: normalizeLocScan BE↔FE khớp nhau từng dòng
 //  [12] nguồn: mọi màn dùng hook vị trí đều có nút quét (mirror ratchet static-gate)
@@ -33,9 +35,10 @@ const TAG = 'QA-LOCSCAN'
 console.log('── GÓI LOCATION-SCAN ──')
 
 const nowIso = () => new Date().toISOString()
-const created = { locs: [] }
+const created = { locs: [], entries: [] }
 
 async function cleanup() {
+  for (const id of created.entries) await restWrite('InventoryEntry', 'DELETE', `id=eq.${id}`)
   for (const id of created.locs) await restWrite('Location', 'DELETE', `id=eq.${id}`)
 }
 // Tàn dư của lần chạy hỏng giữa chừng
@@ -133,6 +136,28 @@ try {
   check('[9] trả kèm used_slots + khối putaway (cùng nhãn với picker)',
     r9.s === 200 && typeof r9.j?.data?.used_slots === 'number' && !!r9.j?.data?.putaway,
     `used_slots=${r9.j?.data?.used_slots} putaway=${JSON.stringify(r9.j?.data?.putaway ?? null)}`)
+
+  // [9b] trần số mã của ô — cửa quét phải chấm cùng luật với cửa Lưu (PutawayLoc dựng tay từng quên max_materials)
+  const mats2 = (await restAll('Material', 'select=id,category&is_non_stock=is.false&order=material_code&limit=2')).slice(0, 2)
+  if (mats2.length === 2) {
+    const locMax = await mkLoc(`${TAG}_MAXMAT`, whA, { max_materials: 1, max_pallets: 5 })
+    const [ie] = await restWrite('InventoryEntry', 'POST', null, {
+      id: randomUUID(), pallet_code: `${TAG}-P1`, material_id: mats2[0].id, warehouse_id: whA.id,
+      location_id: locMax.id, cartons_imported: 10, cartons_remaining: 10, cartons_reserved: 0,
+      status: 'IN_STOCK', import_date: nowIso().slice(0, 10), created_at: nowIso(), updated_at: nowIso(),
+    })
+    created.entries.push(ie.id)
+    const r9b = await resolve(locMax.location_code, { warehouse_id: whA.id, putaway: '1', material_id: mats2[1].id })
+    check('[9b] ô trần 1 mã đang giữ mã khác → quét báo MAX_MATERIALS (không đợi Lưu mới 422)',
+      r9b.s === 200 && r9b.j?.data?.putaway?.blocked === 'MAX_MATERIALS',
+      `${r9b.s} putaway=${JSON.stringify(r9b.j?.data?.putaway ?? r9b.j?.error ?? null)}`)
+  } else check('[9b] cần ≥ 2 mã hàng để dựng fixture', false, `${mats2.length} mã`)
+
+  // [9c] tem cửa / điểm đầu dãy: dòng Location nhưng không phải ô chứa
+  const locDock = await mkLoc(`${TAG}_CUA`, whA, { kind: 'DOCK_OUT', row: 'CUA' })
+  const r9c = await resolve(locDock.location_code, { warehouse_id: whA.id, putaway: '1' })
+  check('[9c] quét tem CỬA → 422 LOCATION_NOT_STORAGE (không cho cất pallet vào cửa)',
+    r9c.s === 422 && r9c.j?.error?.code === 'LOCATION_NOT_STORAGE', `${r9c.s} ${r9c.j?.error?.code ?? r9c.j?.data?.location_code ?? ''}`)
 
   // [10] scope kho — khai kho B nhưng tra mã CỦA KHO A: không được trả ô của kho A
   const r10 = await resolve(locT1.location_code, { warehouse_id: whB.id })

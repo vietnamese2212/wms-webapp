@@ -3,8 +3,9 @@
 // → GỢI Ý SỔ ĐÓNG GÓI theo Máy+Chu kỳ cửa sổ ±3 ngày, user BUỘC CHỌN 1 sổ → hành trình TOÀN
 // CÔNG TY (lot_trace kind='codes' + lịch sử nhập mọi kho) → HỒ SƠ lưu vết.
 // Gói tự dựng trang sổ + dòng sổ riêng (tag SIMTRC) nên không phụ thuộc dữ liệu nền, tự dọn 0 sót.
-import { login, api, check, finish, restWrite, restAll, FIX, ENV } from './lib.mjs'
+import { login, api, check, finish, restWrite, restAll, FIX, ENV, BASE } from './lib.mjs'
 import { randomUUID } from 'crypto'
+import bcrypt from '../../backend/node_modules/bcrypt/bcrypt.js'
 
 console.log('── GÓI TRACE-INVESTIGATE (truy xuất theo thùng · chọn sổ · hành trình) ──')
 await login()
@@ -16,10 +17,12 @@ const NOW = new Date().toISOString()
 const WIN = { date: '2026-01-15', from: '2026-01-15T01:00:00+00:00', to: '2026-01-15T01:30:00+00:00' }
 
 let invId = null
+const T12 = `SIMTRC12_${Math.floor(Math.random() * 1e6)}`
+const fx12 = { gdo: [], od: [], oi: [], ose: [], emp: null, jt: null }
 try {
   await restWrite('packing_runs', 'POST', null, {
     id: RUN_ID, warehouse_id: FIX.WH_QR.id, run_date: WIN.date, shift: 'CA1', cycle: '7',
-    material_code: FIX.MAT_POOL, machine_code: 'QA1', start_at: WIN.from, status: 'CLOSED',
+    material_code: FIX.MAT_POOL, machine_code: 'QA1', start_at: WIN.from, status: 'OPEN',
     created_at: NOW, updated_at: NOW,
   })
   await restWrite('packing_logs', 'POST', null, {
@@ -28,6 +31,8 @@ try {
     open_scan_at: WIN.from, prod_start_at: WIN.from, prod_end_at: WIN.to,
     created_at: NOW, updated_at: NOW,
   })
+  // Trang sổ phải MỞ lúc ghi dòng (trigger MES chặn ghi vào trang đã đóng — RUN_NOT_OPEN), rồi mới đóng như sổ thật
+  await restWrite('packing_runs', 'PATCH', `id=eq.${RUN_ID}`, { status: 'CLOSED', updated_at: NOW })
 
   // [1] Gợi ý sổ: đúng ngày + chu kỳ dạng chuẩn ("07" ≡ "7") → thấy sổ, kèm tên kho SX
   const r1 = await api(`/wms/trace/runs?machine=QA1&cycle=07&date=${WIN.date}`)
@@ -215,7 +220,87 @@ try {
       `gốc→con: http=${fromParent.s} ${codesOf(fromParent).includes(CHILD)} · con→gốc: http=${fromChild.s} ${codesOf(fromChild).includes(PARENT)}`)
     for (const id of ids11) await restWrite('InventoryEntry', 'DELETE', `id=eq.${id}`).catch(() => {})
   }
+  // [12] CHIỀU NGƯỢC (ST-41) + PHẠM VI LOẠI KHO TRÊN NHÁNH GIAO (ST-40), 15/12:
+  // P1 (mã loại A) nhặt lẻ cho NPP A 30 thùng (chuyến 1) và NPP B 20 thùng (chuyến 2); P2 (mã loại B) giao NPP A 10 thùng.
+  // "NPP A đã nhận những lô nào?" ⇒ chỉ dòng giao của NPP A (P1 30 + P2 10), không lẫn chuyến của NPP B.
+  // Người chỉ được giao loại A tra cùng câu ⇒ chỉ P1 30 (dòng mã loại B không hiện).
+  {
+    const mats = await restAll('Material', 'select=id,material_code,category&category=not.is.null&is_active=is.true&order=material_code')
+    const byCat = new Map(); for (const m of mats) if (!byCat.has(m.category)) byCat.set(m.category, m)
+    const [mA, mB] = [...byCat.values()]
+    if (!mA || !mB) check('[12] Fixture: hai mã khác loại kho', false, 'thiếu')
+    else {
+      const day = '2019-03-20'
+      const mkG = n => ({ id: randomUUID(), warehouse_id: FIX.WH_QR.id, group_code: `${T12}_X${n}`, status: 'COMPLETED', planned_date: day, delivery_date: day, updated_at: NOW })
+      const g1 = mkG(1), g2 = mkG(2); fx12.gdo.push(g1.id, g2.id)
+      await restWrite('GroupDeliveryOrder', 'POST', null, [g1, g2])
+      const nppA = `${T12} NPP A`, nppB = `${T12} NPP B`
+      const dA = { id: randomUUID(), gdo_id: g1.id, delivery_code: `${T12}-DA`, distributor_name: nppA, updated_at: NOW }
+      const dB = { id: randomUUID(), gdo_id: g2.id, delivery_code: `${T12}-DB`, distributor_name: nppB, updated_at: NOW }
+      fx12.od.push(dA.id, dB.id)
+      await restWrite('OutboundDelivery', 'POST', null, [dA, dB])
+      const it = (d, m, n) => ({ id: randomUUID(), do_id: d.id, material_id: m.id, material_code_raw: m.material_code, cartons_ordered: n, cartons_scanned: n, updated_at: NOW })
+      const i1 = it(dA, mA, 30), i2 = it(dB, mA, 20), i3 = it(dA, mB, 10); fx12.oi.push(i1.id, i2.id, i3.id)
+      await restWrite('OutboundItem', 'POST', null, [i1, i2, i3])
+      const P1 = `${T12}_P1`, P2 = `${T12}_P2`
+      const se = (i, p, n) => ({ id: randomUUID(), item_id: i.id, pallet_code: p, cartons_scanned: n, scanned_at: `${day}T03:00:00Z`, updated_at: NOW })
+      const ses = [se(i1, P1, 30), se(i2, P1, 20), se(i3, P2, 10)]; fx12.ose.push(...ses.map(s => s.id))
+      await restWrite('OutboundScanEntry', 'POST', null, ses)
+
+      const r = await api(`/wms/trace?kind=rev&npp=${encodeURIComponent(nppA)}`)
+      const sh = r.j?.data?.shipments ?? [], sm = r.j?.data?.summary ?? {}
+      check('[12a] Ngược theo NPP A → chỉ dòng giao của NPP A (không lẫn chuyến NPP B dùng chung pallet), Khách = 1, SL đã giao = 40',
+        r.s === 200 && sh.length === 2 && sh.every(x => x.distributor_name === nppA) && sm.customers === 1 && sm.trips === 1 && Number(sm.qty_shipped) === 40,
+        `http=${r.s} dòng=${sh.length} NPP=${[...new Set(sh.map(x => x.distributor_name))].join('/')} khách=${sm.customers} chuyến=${sm.trips} SL=${sm.qty_shipped}`)
+      const rt = await api(`/wms/trace?kind=trip&value=${encodeURIComponent(g2.group_code)}`)
+      const sht = rt.j?.data?.shipments ?? []
+      check('[12b] Kiểu cũ "chuyến" (kind=trip) → chỉ dòng của chuyến 2', rt.s === 200 && sht.length === 1 && sht[0].group_code === g2.group_code,
+        `http=${rt.s} dòng=${sht.length} chuyến=${[...new Set(sht.map(x => x.group_code))].join('/')}`)
+
+      // tài khoản chỉ được giao loại A, quyền xem Truy xuất lô
+      const pw = 'Qa' + randomUUID().slice(0, 10) + '!'
+      fx12.jt = randomUUID(); fx12.emp = randomUUID()
+      await restWrite('JobTitle', 'POST', null, [{ id: fx12.jt, name: `${T12} chuc danh`, updated_at: NOW, module_permissions: { traceability: ['view'] } }])
+      await restWrite('Employee', 'POST', null, [{ id: fx12.emp, employee_code: T12.slice(0, 20), name: `${T12} nv`, email: `${T12.toLowerCase()}@test.local`,
+        password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: fx12.jt, warehouse_id: FIX.WH_QR.id, warehouse_scope: 'ASSIGNED',
+        allowed_categories: [mA.category], updated_at: NOW }])
+      await restWrite('UserWarehouseAccess', 'POST', null, [{ id: randomUUID(), employee_id: fx12.emp, warehouse_id: FIX.WH_QR.id }])
+      const tk = (await (await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: `${T12.toLowerCase()}@test.local`, password: pw }) })).json().catch(() => null))?.data?.token
+      if (!tk) check('[12c] Đăng nhập tài khoản loại A', false, 'không có token')
+      else {
+        const rs = await fetch(`${BASE}/api/wms/trace?kind=rev&npp=${encodeURIComponent(nppA)}`, { headers: { Authorization: `Bearer ${tk}` } })
+        const js = await rs.json().catch(() => null)
+        const shs = js?.data?.shipments ?? []
+        check(`[12c] Người chỉ được giao loại ${mA.category} tra ngược NPP A → chỉ dòng mã loại ${mA.category} (P1 30), không thấy mã loại ${mB.category}`,
+          rs.status === 200 && shs.length === 1 && shs[0].pallet_code === P1 && Number(js?.data?.summary?.qty_shipped) === 30,
+          `http=${rs.status} dòng=${shs.length} tem=${shs.map(x => x.pallet_code).join(',')} SL=${js?.data?.summary?.qty_shipped}`)
+      }
+    }
+  }
+
+  // [12d] ST-42 (15/12): kiểu tra CŨ (ở đây: NPP chứa chữ "a" — gần như mọi khách) cũng trần 5000 tem như kiểu tổ hợp.
+  // Trước đây gom hết tem của mọi chuyến khớp rồi kéo cả họ pallet + mọi dòng giao ⇒ kho lớn quá hạn truy vấn. Dữ liệu nhỏ
+  // (staging) thì số tem < 5000 nên phép kiểm qua tự nhiên; DB tại máy (175k dòng quét) mới thật sự chạm trần.
+  {
+    const r = await api('/wms/trace?kind=npp&value=a')
+    const sm = r.j?.data?.summary ?? {}
+    check('[12d] Tra NPP "a" (kiểu cũ) → tối đa 5000 tem, chạm trần thì báo codes_truncated',
+      r.s === 200 && Number(sm.pallets ?? 0) <= 5000 && (Number(sm.pallets) < 5000 || sm.codes_truncated === true),
+      `http=${r.s} tem=${sm.pallets} cắt=${sm.codes_truncated}`)
+  }
 } finally {
+  // [12] dọn
+  for (const id of fx12.ose) await restWrite('OutboundScanEntry', 'DELETE', `id=eq.${id}`).catch(() => {})
+  for (const id of fx12.oi) await restWrite('OutboundItem', 'DELETE', `id=eq.${id}`).catch(() => {})
+  for (const id of fx12.od) await restWrite('OutboundDelivery', 'DELETE', `id=eq.${id}`).catch(() => {})
+  for (const id of fx12.gdo) await restWrite('GroupDeliveryOrder', 'DELETE', `id=eq.${id}`).catch(() => {})
+  if (fx12.emp) {
+    await restWrite('UserWarehouseAccess', 'DELETE', `employee_id=eq.${fx12.emp}`).catch(() => {})
+    await restWrite('auth_login_events', 'DELETE', `email=eq.${T12.toLowerCase()}@test.local`).catch(() => {})
+    await restWrite('Employee', 'DELETE', `id=eq.${fx12.emp}`).catch(() => {})
+  }
+  if (fx12.jt) await restWrite('JobTitle', 'DELETE', `id=eq.${fx12.jt}`).catch(() => {})
   // Dọn 0 sót: ảnh storage → hồ sơ → dòng sổ → trang sổ (ảnh trước, kẻo orphan trong bucket)
   if (invId) {
     try {

@@ -7,27 +7,16 @@
 import type { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
-import { maskServerMessage, pgUserError, type PgLikeError } from '../../utils/response'
-import { scopeCategoriesOf } from '../../utils/categoryScope'
+import { ok, fail, failAny } from '../../utils/response'
+import { scopeCategoriesOf, scopeWarehouseIdsOf } from '../../utils/categoryScope'
+import { uploadAllOrNone, removeUploaded } from '../../services/storageUpload'
 import { isUuid } from '../../utils/ids'
 import { normCycleCode } from './packingController'
 
-const ok = (res: Response, data: unknown) => res.json({ success: true, data })
-// Nhận CẢ đối tượng lỗi Postgres: mã lỗi có nghĩa với người dùng (trùng khoá, id sai dạng…) được
-// dịch thành 4xx kèm câu tiếng Việt thay vì "Lỗi hệ thống" — xem `pgUserError` trong utils/response.
-const fail = (res: Response, message: string | PgLikeError, status = 500, code = 'TRACE_ERROR') => {
-  const mapped = typeof message === 'object' ? pgUserError(message) : null
-  if (mapped) return res.status(mapped.status).json({ success: false, error: { code: (message as PgLikeError).code ?? code, message: mapped.message } })
-  const msg = typeof message === 'string' ? message : (message.message ?? 'ERROR')
-  return res.status(status).json({ success: false, error: { code, message: maskServerMessage(msg, status, res) } })
-}
-
-/** Kho user được phép xem; null = không giới hạn (superadmin / NATIONAL). */
-function scopeWhIds(req: Request): string[] | null {
-  if (req.user?.is_superadmin === true || req.user?.warehouse_scope === 'NATIONAL') return null
-  const ids = req.user?.warehouse_ids ?? []
-  return ids.length ? ids : null
-}
+// ST-42 (15/12): dùng `fail` / `failAny` chung (utils/response) — bản `fail` riêng cũ không dịch quá hạn truy vấn (57014) nên
+// tra lô bán chạy lúc DB bận trả 500 + cờ đỏ thay vì 503 "quá tải, thu hẹp bộ lọc"; `catch` chuỗi hoá lỗi nên mất luôn mã.
+// Phạm vi kho cũng dùng bản chung (danh sách trống = không thấy gì, không thành "toàn quốc").
+const scopeWhIds = scopeWarehouseIdsOf
 
 // 'fwd'/'rev' (01/09 tối, user chốt lần 3 "làm theo filter chuẩn"): mỗi tiêu chí là MỘT chip
 // filter riêng, điền ô nào lọc ô đó, tổ hợp AND trong một lời gọi — 'fwd' (xuôi) trên tồn:
@@ -107,7 +96,7 @@ export async function lotTrace(req: Request, res: Response) {
     })
     if (error) return fail(res, error)
     return ok(res, data ?? {})
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // ─── CHẤT LƯỢNG PHỤC VỤ: giao ĐỦ và giao ĐÚNG HẠN (28/08) ──────────────────────────────────────
@@ -135,7 +124,7 @@ export async function serviceLevel(req: Request, res: Response) {
     })
     if (error) return fail(res, error)
     return ok(res, data ?? {})
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // GET /wms/trace/suggest?kind=&search= — GỢI Ý "giá trị cần tìm" cho ô chọn tìm-trên-server
@@ -158,7 +147,7 @@ export async function traceSuggest(req: Request, res: Response) {
     })
     if (error) return fail(res, error)
     return ok(res, data ?? [])
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // ─── TRUY XUẤT THEO THÙNG (01/09, user chốt — v2 cùng ngày) ─────────────────────────────────────
@@ -261,7 +250,7 @@ export async function listCandidateRuns(req: Request, res: Response) {
     const nmsx = String(q.nmsx ?? '').trim().toUpperCase()
     if (nmsx) named = named.filter(r => (r.warehouse_nmsx ?? '').toUpperCase() === nmsx)
     return ok(res, named)
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 type CartonMatchRow = {
@@ -295,7 +284,7 @@ export async function getRunPallets(req: Request, res: Response) {
     if (typeof pallets === 'string') return fail(res, pallets)
     const [runNamed] = await attachWarehouseNames([run as unknown as RunRow])
     return ok(res, { run: runNamed, pallets })
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 type InvestigateInput = {
@@ -315,13 +304,13 @@ function parseInvestigateInput(req: Request): InvestigateInput | { err: string; 
   return { run_id, carton_at, machine_code, cycle, material_code }
 }
 
-type InvErr = { err: string; code: string; status: number }
+type InvErr = { err: string; code: string; status: number; pg?: { code?: string; message?: string } }
 type InvOk = { run: RunRow & { warehouse_name: string | null }; matched: CartonMatchRow[]; trace: Record<string, unknown> }
 
 async function runInvestigation(req: Request, input: InvestigateInput): Promise<InvErr | InvOk> {
   const { data: runRaw, error: runErr } = await supabase.from('packing_runs')
     .select(RUN_COLS).eq('id', input.run_id).maybeSingle()
-  if (runErr) return { err: runErr.message, code: 'TRACE_ERROR', status: 500 }
+  if (runErr) return { err: runErr.message, code: 'TRACE_ERROR', status: 500, pg: runErr }
   if (!runRaw) return { err: 'Không tìm thấy sổ đóng gói đã chọn', code: 'NOT_FOUND', status: 404 }
   const [run] = await attachWarehouseNames([runRaw as unknown as RunRow])
 
@@ -354,12 +343,12 @@ async function runInvestigation(req: Request, input: InvestigateInput): Promise<
       p_kind: 'codes', p_value: '', p_codes: allCodes,
       p_wh_ids: null, p_categories: null, p_limit: 500,
     })
-    if (error) return { err: error.message, code: 'TRACE_ERROR', status: 500 }
+    if (error) return { err: error.message, code: 'TRACE_ERROR', status: 500, pg: error }
     Object.assign(trace, (data ?? {}) as Record<string, unknown>)
     const { data: inb, error: inbErr } = await supabase.from('InventoryEntry')
       .select('pallet_code, import_date, warehouse_id, cartons_imported, cartons_remaining, status, created_at')
       .in('pallet_code', codes).order('created_at').limit(1000)
-    if (inbErr) return { err: inbErr.message, code: 'TRACE_ERROR', status: 500 }
+    if (inbErr) return { err: inbErr.message, code: 'TRACE_ERROR', status: 500, pg: inbErr }
     trace.inbound = await attachWarehouseNames(
       (inb ?? []) as { pallet_code: string; import_date: string | null; warehouse_id: string | null
         cartons_imported: number | null; cartons_remaining: number | null; status: string; created_at: string }[])
@@ -373,9 +362,9 @@ export async function investigatePreview(req: Request, res: Response) {
     const input = parseInvestigateInput(req)
     if ('err' in input) return fail(res, input.err, 400, input.code)
     const r = await runInvestigation(req, input)
-    if ('err' in r) return fail(res, r.err, r.status, r.code)
+    if ('err' in r) return r.pg ? fail(res, r.pg) : fail(res, r.err, r.status, r.code)
     return ok(res, r)
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // POST /wms/trace/investigations — chạy lại khớp + truy Ở SERVER (không tin snapshot client),
@@ -388,21 +377,22 @@ export async function createInvestigation(req: Request, res: Response) {
     const photosRaw = Array.isArray(b.photos) ? b.photos : []
     if (photosRaw.length > TRACE_PHOTO_MAX_COUNT)
       return fail(res, `Tối đa ${TRACE_PHOTO_MAX_COUNT} ảnh mỗi hồ sơ`, 422, 'TOO_MANY_PHOTOS')
-
-    const r = await runInvestigation(req, input)
-    if ('err' in r) return fail(res, r.err, r.status, r.code)
-
+    // ST-42 (15/12): kiểm HẾT ảnh trước khi tải tệp nào — ảnh 3 hỏng thì chưa có tệp nào nằm lại bucket
     const id = randomUUID()
-    const paths: string[] = []
+    const files: { path: string; buf: Buffer; contentType: string }[] = []
     for (let i = 0; i < photosRaw.length; i++) {
       const photo = decodePhotoDataUrl(photosRaw[i])
       if (typeof photo === 'string') return fail(res, `Ảnh ${i + 1}: ${photo}`, 422, 'BAD_PHOTO')
-      const path = `${id}/${i + 1}.${photo.ext}`
-      const { error: upErr } = await supabase.storage.from(TRACE_PHOTO_BUCKET)
-        .upload(path, photo.buf, { contentType: photo.contentType, upsert: true })
-      if (upErr) return fail(res, `Không lưu được ảnh ${i + 1}: ${upErr.message}`)
-      paths.push(path)
+      files.push({ path: `${id}/${i + 1}.${photo.ext}`, buf: photo.buf, contentType: photo.contentType })
     }
+
+    const r = await runInvestigation(req, input)
+    if ('err' in r) return r.pg ? fail(res, r.pg) : fail(res, r.err, r.status, r.code)
+
+    // Tải tất cả hoặc không gì; ghi hồ sơ hỏng thì gỡ đúng các tệp vừa tải
+    const up = await uploadAllOrNone(TRACE_PHOTO_BUCKET, files)
+    if ('error' in up) return fail(res, `Không lưu được ảnh ${up.index + 1}: ${up.error}`)
+    const paths = up.paths
 
     const now = new Date().toISOString()
     const row = {
@@ -416,9 +406,9 @@ export async function createInvestigation(req: Request, res: Response) {
       created_at: now, updated_at: now,
     }
     const { data, error } = await supabase.from('trace_investigations').insert(row).select().single()
-    if (error) return fail(res, error)
+    if (error) { await removeUploaded(TRACE_PHOTO_BUCKET, paths); return fail(res, error) }
     return res.status(201).json({ success: true, data })
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // GET /wms/trace/investigations — danh sách hồ sơ (phân trang server)
@@ -442,7 +432,7 @@ export async function listInvestigations(req: Request, res: Response) {
     const { data, count, error } = await qb
     if (error) return fail(res, error)
     return ok(res, { rows: data ?? [], total: count ?? 0, page, page_size: pageSize })
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // GET /wms/trace/investigations/:id — chi tiết + signed URL ảnh (bucket riêng tư, 1h)
@@ -463,5 +453,5 @@ export async function getInvestigation(req: Request, res: Response) {
         .map(s => ({ path: s.path, url: s.signedUrl }))
     }
     return ok(res, { ...data, photo_urls })
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }

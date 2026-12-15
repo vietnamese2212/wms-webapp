@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (k) — Truy xuất lô: nhánh giao cắt Loại kho, chiều ngược giữ điều kiện, trần tem cho kiểu cũ (`20261215k_lot_trace_ship_scope_rev_filter.sql`)
+- `lot_trace` (chữ ký giữ nguyên, thân lấy từ bản đang chạy): nhánh giao thêm điều kiện Loại kho theo mã của dòng đơn (ST-40); chiều ngược (rev / npp / trip / plate) giữ điều kiện giao ở pha lấy dòng giao (ST-41); kiểu tra cũ trần 5.000 tem, chạm trần báo `codes_truncated` (ST-42).
+- **Production:** áp cùng hoặc trước bản code — backend không đổi lời gọi nên thứ tự không quan trọng. Không đổi dữ liệu. Lưu ý: kết quả chiều ngược sẽ ít dòng hơn trước (đúng ra), người quen đọc số cũ có thể hỏi.
+
 ## 15/12/2026 (j) — Sơ đồ kho: khoá gán ô, chặn đặt lên tường (`20261215j_warehouse_map_assign_lock_walls.sql`)
 - `warehouse_map_assign_cells` **đổi chữ ký**: thêm `p_vacated jsonb DEFAULT '[]'` (ô tường người vẽ đang gỡ / dời trong nháp). Migration DROP bản 3 tham số rồi tạo bản 4 tham số (hai bản cùng tên thì PostgREST không chọn được). Thân: khoá `pg_advisory_xact_lock` theo kho trước khi kiểm chồng ô; trả `ON_WALL` (kèm ô) khi khối đè ô `warehouse_maps.blocked` không nằm trong `p_vacated` (ST-39).
 - **Production:** áp TRƯỚC hoặc cùng bản code. Backend cũ gọi 3 tham số vẫn chạy nhờ mặc định; backend mới gửi `p_vacated` nên cần hàm mới. Không đổi dữ liệu (staging: 0 ô đang đè tường).

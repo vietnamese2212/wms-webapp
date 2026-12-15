@@ -887,6 +887,37 @@ try {
     await api(`/wms/outbound/${t19b.gdo}`, 'PATCH', { status: 'CANCELLED' }).catch(() => {})
   }
 
+  // ═══ [19f–19i] DÒNG CHIA PHẦN: MỖI PHẦN CÓ HẠN MỨC RIÊNG Ở CỬA QUÉT (OUT-11, rà Gemini 10/12 → sửa 15/12) ═══
+  // Trước bản vá cửa quét chỉ hỏi "pallet đạt MỘT phần bất kỳ không": dòng "10 × ≥ 90 % · 10 × không đòi mốc"
+  // quét liền 20 thùng pallet 1 % vẫn 200 (pallet đạt phần FEFO) ⇒ phần ≥ 90 % không bao giờ được lấp.
+  {
+    const pLo1 = await mkPallet('SPLO1', 40, locFloor, dPlus(4), -300)
+    const pLo2 = await mkPallet('SPLO2', 40, locFloor, dPlus(4), -300)
+    const pHi  = await mkPallet('SPHI', 40, locFloor, dPlus(600), -5)
+    const tSp = await mkTrip('TSP')
+    const iSp = await mkItem(tSp.do, 20, { date_rule: { kind: 'SPLIT', source: 'MANUAL', parts: [{ qty_base: 10, kind: 'MIN_PCT', value: 90 }, { qty_base: 10, kind: 'FEFO' }] } })
+    r = await startTrip(tSp.gdo, { license_plate: '51C19193', dock_location_id: dockA, forklift_driver_ids: drvId ? [drvId] : [] })
+    const scanSp = (p, body = {}) => api(`/wms/outbound/${tSp.gdo}/items/${iSp}/scan`, 'POST',
+      { qr_code: p.pallet_code, qty_semantics: 'base', leftover_ui: true, leftover_location_id: 'KEEP', ...body })
+    const s1 = await scanSp(pLo1)
+    const got1 = Number((await restAll('OutboundItem', `select=cartons_scanned&id=eq.${iSp}`))[0]?.cartons_scanned ?? -1)
+    check('[19f] Dòng chia phần 10 × ≥ 90 % · 10 × FEFO: pallet 1 % chỉ lấp được phần FEFO (10), không ăn trọn 20',
+      r.s === 200 && s1.s === 200 && got1 === 10, `bắt đầu=${r.s} quét=${s1.s} ${err(s1)} đã quét=${got1}`)
+    r = await api(`/wms/outbound/${tSp.gdo}/items/${iSp}/check-scan`, 'POST', { qr_code: pLo2.pallet_code })
+    check('[19g] Phần FEFO đã đủ: xem trước pallet 1 % khác → 400 DATE_RULE_SPLIT_FULL (báo ngay trên màn)',
+      r.s === 400 && r.j?.error?.code === 'DATE_RULE_SPLIT_FULL', `http=${r.s} ${err(r)}`)
+    r = await scanSp(pLo2, { cartons_override: 5 })
+    check('[19h] Cửa ghi cũng chặn (gọi thẳng API vẫn qua luật) → 400 DATE_RULE_SPLIT_FULL',
+      r.s === 400 && r.j?.error?.code === 'DATE_RULE_SPLIT_FULL', `http=${r.s} ${err(r)}`)
+    r = await api(`/wms/outbound/${tSp.gdo}/items/${iSp}/check-scan`, 'POST', { qr_code: pHi.pallet_code })
+    check('[19i] Pallet đạt phần ≥ 90 % còn trống vẫn xem trước được (không khoá nhầm cả dòng)',
+      r.s === 200, `http=${r.s} ${err(r)}`)
+    await api(`/wms/outbound/${tSp.gdo}`, 'PATCH', { status: 'CANCELLED' }).catch(() => {})
+    // Ba pallet này cùng mã với fixture của [23] — rút khỏi tồn để không đổi phép đếm tồn đạt mức ở đó
+    for (const p of [pLo1, pLo2, pHi])
+      await restWrite('InventoryEntry', 'PATCH', `id=eq.${p.id}`, { cartons_remaining: 0, status: 'EXPORTED', updated_at: nowIso() }).catch(() => {})
+  }
+
   // ═══ [20] NHẶT DỌC ĐƯỜNG — bán kính của kho (13/09) ═══════════════════════════════════════════
   // Đo 13/09 (BFS ngoài app, bản vẽ thật Ba Vì): nhóm theo chuyến làm xe nâng đi xa hơn đường ngắn
   // nhất ~25 %, nhưng đổi sang đường ngắn nhất thì giữ cửa lâu hơn 37 % ⇒ phương án giữa: đứng ở

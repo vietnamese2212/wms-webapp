@@ -1,5 +1,6 @@
 import { Request, Response } from 'express'
 import { maskServerMessage } from '../../utils/response'
+import { isDay } from '../../utils/dates'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { fetchAllRowsParallel, fetchAllByIdChunks, isRangeNotSatisfiable } from '../../utils/pagination'
@@ -29,14 +30,16 @@ export const normPlate = normalizePlate
 // PM cân lưu giờ dạng "HH:mm:ss-dd/MM/yyyy" (WChar) → ISO UTC (giờ VN +07:00)
 function parseKbTime(s: string | null | undefined): string | null {
   const m = String(s ?? '').trim().match(/^(\d{2}):(\d{2}):(\d{2})-(\d{2})\/(\d{2})\/(\d{4})$/)
-  if (!m) return null
-  return new Date(`${m[6]}-${m[5]}-${m[4]}T${m[1]}:${m[2]}:${m[3]}+07:00`).toISOString()
+  // Ngày giờ không có thật (31/02, 25:00) ⇒ coi như trống: một phiếu gõ sai không được làm hỏng cả lô 500 phiếu của trạm cân
+  if (!m || !isDay(`${m[6]}-${m[5]}-${m[4]}`)) return null
+  const d = new Date(`${m[6]}-${m[5]}-${m[4]}T${m[1]}:${m[2]}:${m[3]}+07:00`)
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
 }
 // GDate "dd/MM/yyyy" → "yyyy-MM-dd"
 function parseKbDate(s: string | null | undefined): string | null {
   const m = String(s ?? '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
-  if (!m) return null
-  return `${m[3]}-${m[2]}-${m[1]}`
+  const day = m ? `${m[3]}-${m[2]}-${m[1]}` : null
+  return day && isDay(day) ? day : null
 }
 function numOrNull(v: unknown): number | null {
   const n = Number(v)
@@ -119,10 +122,10 @@ export async function ingestWeighTickets(req: Request, res: Response) {
 
     // Upsert giữ id + gdo_id cũ: lấy các dòng đã có trước, đắp id cũ vào payload
     const srcIds = rows.map(r => r.source_id)
-    const existing: { id: string; source_id: number; gdo_id: string | null; matched_by: string | null }[] = []
+    const existing: { id: string; source_id: number; gdo_id: string | null; matched_by: string | null; warehouse_id: string | null }[] = []
     for (let i = 0; i < srcIds.length; i += 300) {
       const { data } = await supabase.from('WeighTicket')
-        .select('id, source_id, gdo_id, matched_by')
+        .select('id, source_id, gdo_id, matched_by, warehouse_id')
         .eq('station_code', station).in('source_id', srcIds.slice(i, i + 300))
       existing.push(...((data ?? []) as typeof existing))
     }
@@ -142,26 +145,29 @@ export async function ingestWeighTickets(req: Request, res: Response) {
 
     // Auto-khớp chuyến XUẤT: phiếu hoàn tất + chưa gắn + có biển số → GDO cùng ngày,
     // biển số chuẩn hóa khớp, DUY NHẤT 1 chuyến mới gắn (mơ hồ để khớp tay trên UI).
+    // OUT-12 (15/12): phiếu "Cân Nhập" không phải của chuyến xuất; phiếu trạm kho A không ghép vào chuyến kho B (cùng luật với
+    // cửa gắn tay `matchWeighTicket`) — xe sáng chở hàng vào kho này, chiều bốc ở kho kia là chuyện hằng ngày.
     let matched = 0
-    const candidates = rows.filter(r => r.is_complete && r.license_plate_norm && r.weigh_date
+    const candidates = rows.filter(r => r.is_complete && r.license_plate_norm && r.weigh_date && !isInboundWeigh(r.direction)
       && !(oldMap.get(r.source_id)?.gdo_id))
     const dates = [...new Set(candidates.map(r => r.weigh_date))] as string[]
     for (const d of dates) {
       // Phân trang đủ MỌI chuyến trong ngày (cap-1000): cắt cụt → khớp NHẦM khi biển trùng
       const gdos = await fetchAllRowsParallel(() => supabase.from('GroupDeliveryOrder')
-        .select('id, license_plate').eq('delivery_date', d)
+        .select('id, license_plate, warehouse_id').eq('delivery_date', d)
         .not('license_plate', 'is', null).neq('status', 'CANCELLED').order('id'))
-      const byPlate = new Map<string, string[]>()
-      for (const g of gdos as { id: string; license_plate: string | null }[]) {
+      const byPlate = new Map<string, { id: string; warehouse_id: string | null }[]>()
+      for (const g of gdos as { id: string; license_plate: string | null; warehouse_id: string | null }[]) {
         const p = normPlate(g.license_plate)
         if (!p) continue
-        byPlate.set(p, [...(byPlate.get(p) ?? []), g.id])
+        byPlate.set(p, [...(byPlate.get(p) ?? []), g])
       }
       for (const r of candidates.filter(c => c.weigh_date === d)) {
-        const hits = byPlate.get(r.license_plate_norm as string) ?? []
+        const wh = whId ?? oldMap.get(r.source_id)?.warehouse_id ?? null
+        const hits = (byPlate.get(r.license_plate_norm as string) ?? []).filter(g => !wh || !g.warehouse_id || g.warehouse_id === wh)
         if (hits.length === 1) {
           const { error: mErr } = await supabase.from('WeighTicket')
-            .update({ gdo_id: hits[0], matched_at: t, matched_by: 'auto', updated_at: t })
+            .update({ gdo_id: hits[0].id, matched_at: t, matched_by: 'auto', updated_at: t })
             .eq('station_code', station).eq('source_id', r.source_id).is('gdo_id', null)
           if (!mErr) matched++
         }
@@ -169,6 +175,11 @@ export async function ingestWeighTickets(req: Request, res: Response) {
     }
     return ok(res, { upserted: rows.length, matched })
   } catch (e) { return fail(res, String(e)) }
+}
+
+/** Phiếu cân chiều NHẬP (nguyên văn phần mềm cân: 'Cân Nhập' / 'Cân Xuất'). Chiều trống = không kết luận. */
+function isInboundWeigh(direction: string | null): boolean {
+  return /nhập|nhap/i.test((direction ?? '').normalize('NFC'))
 }
 
 // Đắp ước tính KL HÀNG (kg) của chuyến đã gắn vào từng phiếu — đối chiếu với net_kg cân thực
@@ -195,8 +206,8 @@ async function attachWeightEstimates<T extends { gdo_id?: string | null }>(rows:
 export async function listWeighTickets(req: Request, res: Response) {
   try {
     const { from_date, to_date, q, direction, match_state, warehouse_ids, page = '1', limit = '500' } = req.query
-    const pageNum = Math.max(1, parseInt(String(page)))
-    const limitNum = Math.min(1000, Math.max(1, parseInt(String(limit))))
+    const pageNum = Math.max(1, parseInt(String(page), 10) || 1)
+    const limitNum = Math.min(1000, Math.max(1, parseInt(String(limit), 10) || 500))
     // 2 ô SummaryBand ("Đã cân xong" / "Đã gắn chuyến") phải đếm trên TOÀN BỘ bộ lọc — đếm ở FE
     // trên `rows` là đếm trang đang xem, đứng cạnh ô "Tổng" (toàn bộ) thành hai con số đá nhau.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

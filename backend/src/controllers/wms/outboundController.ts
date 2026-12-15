@@ -20,11 +20,12 @@ import {
   type RotationCheck, type RotationEntry, type RotationPrinciple,
 } from '../../utils/rotation'
 import { resolveRotation, resolveLoosePolicy, resolveWorkMode, type RotationConfig, type WhTypeConfigRow, type LoosePolicy } from '../../utils/putaway'
-import { fetchAllRowsParallel, fetchAllByIdChunks, fetchUpTo, LIST_TOO_LARGE_MSG, rowCapForBytes, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
+import { fetchAllRowsParallel, fetchAllByIdChunks, mapLimit, fetchUpTo, LIST_TOO_LARGE_MSG, rowCapForBytes, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { safeFilterValue, safeSearch, searchLooksLikeInjection } from '../../utils/search'
 import { warehouseRequiresCartonScan, warehouseCartonScanPolicy } from '../../utils/cartonScan'
 import { reconcileFromSap, type OdKey } from '../../services/outboundReconcile'
+import { deliveriesByDo } from '../../services/doLookup'
 import { logOutboundEvents, actorOf, type OutboundEventInput } from '../../services/outboundEvents'
 import { syncTmsPlanFromKhvc } from '../../services/tmsPlanSync'
 import { khvcSourceHint } from '../../services/khvcOwner'
@@ -45,7 +46,7 @@ import { guardPutaway } from '../../services/putawayContext'
 import { notifyEmployees, sendPushToPerm } from '../../services/pushService'
 import {
   planGdoTasks, replanGdoTasks, cancelGdoTasks, markTaskDoneByScan, skipOnePendingOfItem, skipTasksOnForeignScan,
-  servesCategory, dateRuleOf, describeDateRule, checkDateRuleStock, resetUntouchedTasksOfItems, palletMeetsDateRule, MAX_DATE_CHECK, MAX_RULE_PARTS,
+  servesCategory, dateRuleOf, describeDateRule, checkDateRuleStock, resetUntouchedTasksOfItems, palletMeetsDateRule, splitRuleAllowance, MAX_DATE_CHECK, MAX_RULE_PARTS,
   type DateRulePallet,
   type DateRule, type DateRulePart,
 } from '../../services/directedTasks'
@@ -197,6 +198,32 @@ function dateRuleBelowError(inv: DateRulePallet, mat: MaterialShelfInfo | null, 
     : (pct == null ? 'không đo được %Date' : `%Date còn ${Math.floor(pct)} %`)
   const src = DATE_RULE_SOURCE_LABEL[String(rule.source ?? 'MANUAL')] ?? 'chốt tay'
   return `Pallet "${qr}" ${measured} — dưới mức đã chốt cho dòng này (${describeDateRule(rule)}, ${src}). Lấy pallet đạt mức theo cột "Vị trí lấy" / Việc cần làm; muốn xuất pallet này thì đổi mức ở Quy định date trước.`
+}
+/**
+ * Dòng CHIA PHẦN: pallet mới được nhận tối đa bao nhiêu (số gốc) — phần nó đạt còn trống sau khi chia lượng
+ * ĐÃ quét của dòng vào các phần (OUT-11). null = dòng không chia phần. Lượng quét cũ đọc từ sổ quét của dòng
+ * (mọi lần quét, cả nhặt lẻ) + pallet nguồn của từng lần quét.
+ */
+async function splitAllowanceOf(
+  item: DateRuleGateItem & { id: string; cartons_ordered?: number | null },
+  mat: MaterialShelfInfo | null, inv: DateRulePallet,
+): Promise<number | null> {
+  const rule = dateRuleOf(item)
+  if (!rule || rule.kind !== 'SPLIT') return null
+  const rows = await fetchAllRowsParallel(() => supabase.from('OutboundScanEntry')
+    .select('inventory_entry_id, cartons_scanned').eq('item_id', item.id).order('id')) as { inventory_entry_id: string | null; cartons_scanned: number | null }[]
+  const ids = [...new Set(rows.map(r => r.inventory_entry_id).filter((x): x is string => !!x))]
+  const ents = ids.length
+    ? (await fetchAllByIdChunks(ids, c => supabase.from('InventoryEntry')
+        .select('id, pallet_code, batch, production_date, expiry_date, import_date, shelf_life_days, ncc_id').in('id', c).order('id'))) as (DateRulePallet & { id: string })[]
+    : []
+  const byId = new Map(ents.map(e => [e.id, e]))
+  const prior = rows.flatMap(r => { const p = r.inventory_entry_id ? byId.get(r.inventory_entry_id) : null; return p ? [{ pallet: p, qty: Number(r.cartons_scanned ?? 0) }] : [] })
+  return splitRuleAllowance(rule, Number(item.cartons_ordered ?? 0), prior, mat, inv)
+}
+function splitFullMsg(qr: string, item: DateRuleGateItem): string {
+  const rule = dateRuleOf(item)
+  return `Pallet "${qr}" chỉ đạt phần đã đủ số lượng của dòng chia phần (${rule ? describeDateRule(rule) : ''}). Lấy pallet đạt phần còn thiếu theo cột "Vị trí lấy" / Việc cần làm.`
 }
 function dateRuleGateError(
   gdo: unknown, item: DateRuleGateItem, what: 'lấy hàng' | 'nhặt lẻ',
@@ -505,16 +532,13 @@ async function moveLeftoverPallet(
 // reserved; loose đã xác nhận → chỉ hoàn remaining (reserved đã nhả lúc xác nhận); thường → hoàn remaining. Công thức: utils/scanRelease.
 async function releaseScansForItems(itemIds: string[]): Promise<void> {
   if (!itemIds.length) return
-  const scans = await fetchAllByIdChunks(itemIds, chunk => supabase.from('OutboundScanEntry')
-    .select('id, inventory_entry_id, cartons_scanned, is_loose_picking, loose_confirmed')
-    .in('item_id', chunk).order('id')) as {
-      id: string; inventory_entry_id: string | null; cartons_scanned: number
-      is_loose_picking: boolean | null; loose_confirmed: boolean | null
-    }[]
-  for (const s of (scans ?? [])) {
-    if (!s.inventory_entry_id) continue
-    const d = scanReleaseDelta(s)
-    await adjustInventoryAtomic(s.inventory_entry_id, d.remaining, d.reserved)
+  // Xoá dòng quét + trả tồn + hạ số đã quét trong MỘT giao dịch (15/12, rà Gemini OUT-N3): bản cũ trả tồn từng dòng rồi mới tới lượt
+  // người gọi xoá dòng hàng — bị cắt giờ giữa chừng, bấm lại là trả tồn lần hai. Hỏng thì NÉM: thà không xoá được còn hơn lệch tồn.
+  for (let i = 0; i < itemIds.length; i += 500) {
+    const { data, error } = await supabase.rpc('outbound_release_scans', { p_item_ids: itemIds.slice(i, i + 500), p_now: now() })
+    if (error) throw new Error(`Không trả được tồn của hàng đã quét: ${error.message}`)
+    const clamped = (data as { clamped?: string[] } | null)?.clamped ?? []
+    if (clamped.length) recordBackgroundFailure(`Trả giữ chỗ vượt số đang giữ ở ${clamped.length} dòng tồn (${clamped.slice(0, 5).join(', ')}) — kẹp về 0`, 'STOCK_CLAMPED', 'outbound.releaseScansForItems', null)
   }
 }
 
@@ -901,9 +925,10 @@ async function fetchGDOFull(id: string) {
 
   // Ô tổng KẾ HOẠCH LẤY HÀNG (Directed Work 1c) — 1 câu, chỉ để trang chuyến hiện dải "Sắp quét"
   // và thanh tiến độ. Chuyến kho Thủ công không có việc nào ⇒ mảng rỗng, FE tự ẩn khối.
-  const { data: taskRows } = await supabase.from('wms_tasks')
-    .select('status, needs_lower, lowered_at, moved_at').eq('gdo_id', id)
-  const tr = (taskRows ?? []) as { status: string; needs_lower: boolean; lowered_at: string | null; moved_at: string | null }[]
+  // Phân trang (OUT-24, 15/12): đọc trần bị cắt ở 1.000 việc ⇒ dải "Sắp quét" đếm thiếu mà không báo.
+  const taskRows = await fetchAllRowsParallel(() => supabase.from('wms_tasks')
+    .select('status, needs_lower, lowered_at, moved_at').eq('gdo_id', id).order('id'))
+  const tr = taskRows as { status: string; needs_lower: boolean; lowered_at: string | null; moved_at: string | null }[]
   const tasksSummary = tr.length ? {
     total:    tr.filter(t => t.status === 'PENDING' || t.status === 'DONE').length,
     pending:  tr.filter(t => t.status === 'PENDING').length,
@@ -961,38 +986,15 @@ async function getGdoListCtx(req: Request) {
   let searchGdoIds: string[] = []
   let tooBroad: string | null = null
   if (search) {
-    const term = safeSearch(search)
-    const [matRes, dlvRes, scanRes] = await Promise.all([
-      supabase.from('Material').select('id')
-        .or(`material_code.ilike.%${term}%,short_name.ilike.%${term}%`).limit(300),
-      supabase.from('OutboundDelivery').select('gdo_id').ilike('distributor_name', `%${term}%`).limit(500),
-      supabase.from('OutboundScanEntry').select('item_id').ilike('pallet_code', `%${term}%`).limit(500),
-    ])
-    const ids = new Set<string>()
-    for (const d of ((dlvRes.data ?? []) as { gdo_id: string | null }[])) if (d.gdo_id) ids.add(d.gdo_id)
-    // mã hàng khớp → item → DO → GDO (chunk 300 theo luật id-list-url-limits)
-    const matIds = ((matRes.data ?? []) as { id: string }[]).map(m => m.id)
-    const itemIds = [...new Set(((scanRes.data ?? []) as { item_id: string | null }[])
-      .map(s => s.item_id).filter((v): v is string => !!v))]
-    const doIds = new Set<string>()
-    if (matIds.length) {
-      const rows = await fetchAllByIdChunks(matIds, chunk =>
-        supabase.from('OutboundItem').select('do_id').in('material_id', chunk).order('id'))
-      for (const r of (rows as { do_id: string | null }[])) if (r.do_id) doIds.add(r.do_id)
-    }
-    if (itemIds.length) {
-      const rows = await fetchAllByIdChunks(itemIds, chunk =>
-        supabase.from('OutboundItem').select('do_id').in('id', chunk).order('id'))
-      for (const r of (rows as { do_id: string | null }[])) if (r.do_id) doIds.add(r.do_id)
-    }
-    if (doIds.size > 5000) {
-      tooBroad = `Từ khóa "${search}" quá chung (khớp ${doIds.size} đơn giao). Gõ thêm ký tự để thu hẹp.`
-    } else if (doIds.size) {
-      const rows = await fetchAllByIdChunks([...doIds], chunk =>
-        supabase.from('OutboundDelivery').select('gdo_id').in('id', chunk).order('id'))
-      for (const r of (rows as { gdo_id: string | null }[])) if (r.gdo_id) ids.add(r.gdo_id)
-    }
-    searchGdoIds = [...ids]
+    // Mã / tên hàng · NPP · tem pallet — DB tìm luôn trong kho + khoảng ngày đang xem (RPC outbound_search_gdo_ids, 15/12). Bản cũ lấy tối đa
+    // 500 đơn bất kỳ theo tên NPP ⇒ khách lớn tìm ra thiếu chuyến mà không báo; mã hàng thì kéo mọi dòng hàng của cả lịch sử về đây.
+    const { data, error } = await supabase.rpc('outbound_search_gdo_ids', {
+      p_term: search, p_warehouse_ids: whIds, p_date_from: q.date_from || q.date || null, p_date_to: q.date_to || q.date || null,
+    })
+    if (error) throw new Error(error.message)
+    const hit = data as { ids?: string[]; too_many?: boolean } | null
+    if (hit?.too_many) tooBroad = `Từ khóa "${search}" quá chung (khớp trên 5.000 chuyến). Gõ thêm ký tự hoặc thu hẹp khoảng ngày.`
+    searchGdoIds = hit?.ids ?? []
   }
 
   return {
@@ -1317,29 +1319,13 @@ export async function lookupPalletGdos(req: Request, res: Response) {
   try {
     const q = String(req.query.q ?? '').trim()
     if (q.length < 2) return ok(res, [])
-    // Phân trang đủ (cap ~1000/response — .limit(2000) KHÔNG vượt được cap)
-    const scans = await fetchAllRowsParallel(() => supabase.from('OutboundScanEntry')
-      .select('item_id').ilike('pallet_code', `%${q}%`).order('id'))
-    const itemIds = [...new Set((scans as { item_id: string | null }[])
-      .map(s => s.item_id).filter((v): v is string => !!v))]
-    if (!itemIds.length) return ok(res, [])
-    // Chunk ids 300/lượt (tránh URL dài + cap 1000)
-    const items: { do_id: string | null }[] = []
-    for (let i = 0; i < itemIds.length; i += 300) {
-      const { data, error } = await supabase.from('OutboundItem').select('do_id').in('id', itemIds.slice(i, i + 300))
-      if (error) throw new Error(error.message)
-      items.push(...((data ?? []) as { do_id: string | null }[]))
-    }
-    const doIds = [...new Set(items.map(i => i.do_id).filter((v): v is string => !!v))]
-    if (!doIds.length) return ok(res, [])
-    const dos: { gdo_id: string | null }[] = []
-    for (let i = 0; i < doIds.length; i += 300) {
-      const { data, error } = await supabase.from('OutboundDelivery').select('gdo_id').in('id', doIds.slice(i, i + 300))
-      if (error) throw new Error(error.message)
-      dos.push(...((data ?? []) as { gdo_id: string | null }[]))
-    }
-    const gdoIds = [...new Set(dos.map(d => d.gdo_id).filter((v): v is string => !!v))]
-    return ok(res, gdoIds)
+    // Cùng hàm tìm với ô tìm của danh sách (chỉ theo tem) và cùng phạm vi kho
+    const { data, error } = await supabase.rpc('outbound_search_gdo_ids', {
+      p_term: q, p_pallet_only: true,
+      p_warehouse_ids: req.user?.warehouse_scope !== 'NATIONAL' ? (req.user?.warehouse_ids ?? []) : null,
+    })
+    if (error) throw new Error(error.message)
+    return ok(res, (data as { ids?: string[] } | null)?.ids ?? [])
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
 
@@ -1405,9 +1391,9 @@ export async function attachCartonScans(req: Request, res: Response) {
 // NCC cũng có lúc TỰ CHỞ hàng của họ → nhận cả type NCC làm đơn vị vận tải, không chỉ ĐVVT.
 // Trả { ok, name }: trống → ok(null); khớp → ok(tên chính tắc); không khớp → !ok (chặn, báo lỗi).
 async function buildDvvtResolver() {
-  const { data } = await supabase.from('TransportCompany').select('code, name, alias_codes').in('type', ['ĐVVT', 'NCC'])
+  const data = await fetchAllRowsParallel(() => supabase.from('TransportCompany').select('code, name, alias_codes').in('type', ['ĐVVT', 'NCC']).order('id'))
   const byKey = new Map<string, string>()
-  for (const c of (data ?? []) as { code: string; name: string; alias_codes: string[] | null }[]) {
+  for (const c of data as { code: string; name: string; alias_codes: string[] | null }[]) {
     const nm = String(c.name).trim()
     if (c.code) byKey.set(String(c.code).trim().toLowerCase(), nm)
     byKey.set(nm.toLowerCase(), nm)
@@ -1891,10 +1877,14 @@ export async function quickExportGDO(req: Request, res: Response) {
     // QTY: mã không có dòng tồn = tồn 0 → tính là thiếu. NONE: không theo dõi tồn → bỏ qua (have=null).
     const availOf = (code: string): number | null =>
       poolMap.has(code) ? poolMap.get(code)! : (isQtyLike(whMode) ? 0 : null)
-    const short = items.filter(i => { const h = availOf(i.material_code); return h != null && h < Number(i.cartons_ordered) })
+    // Một mã nằm ở nhiều dòng thì so TỔNG các dòng (15/12, OUT-19): so từng dòng thì 2 dòng × 60 trên tồn 100 đều "đủ", chuyến
+    // đã tạo rồi mới hỏng ở dòng thứ hai.
+    const needBy = new Map<string, number>()
+    for (const i of items) needBy.set(i.material_code, (needBy.get(i.material_code) ?? 0) + Number(i.cartons_ordered))
+    const short = [...needBy].filter(([code, need]) => { const h = availOf(code); return h != null && h < need })
     if (short.length) {
       return fail(res, 400, 'INSUFFICIENT_STOCK',
-        `Không đủ tồn: ${short.map(i => `${i.material_code} cần ${qtyLabel(Number(i.cartons_ordered), matMap.get(i.material_code))}, còn ${qtyLabel(availOf(i.material_code) ?? 0, matMap.get(i.material_code))}`).join(' · ')}`)
+        `Không đủ tồn: ${short.map(([code, need]) => `${code} cần ${qtyLabel(need, matMap.get(code))}, còn ${qtyLabel(availOf(code) ?? 0, matMap.get(code))}`).join(' · ')}`)
     }
 
     // Số DO trùng (chưa hủy, cùng ngày+kho) → 409 chờ xác nhận — Xuất luôn trừ tồn NGAY nên chuyến
@@ -1928,14 +1918,18 @@ export async function quickExportGDO(req: Request, res: Response) {
     })
     if (ins.error) return fail(res, ins.conflict ? 409 : 500, ins.conflict ? 'CREATE_CONFLICT' : 'ERROR', ins.error)
     const group_code = ins.group_code
-    await linkWeighTicket(qxWeighTicketId, gdoId)   // gắn phiếu cân ↔ chuyến (đối chiếu KL)
 
     const doId = randomUUID()
+    // Hỏng trước khi có dòng hàng nào được ghi ⇒ gỡ chuyến vừa tạo, không để lại chuyến rỗng "Đang xuất" (15/12, OUT-19)
+    const dropNewTrip = async () => {
+      await supabase.from('OutboundDelivery').delete().eq('id', doId)
+      await supabase.from('GroupDeliveryOrder').delete().eq('id', gdoId)
+    }
     const { error: doErr } = await supabase.from('OutboundDelivery').insert({
       id: doId, gdo_id: gdoId, delivery_code: delivery_code.trim(),
       distributor_name: customer_name ?? null, status: 'PENDING', updated_at: t,
     })
-    if (doErr) return fail(res, doErr)
+    if (doErr) { await dropNewTrip(); return fail(res, doErr) }
 
     const qxLooseMats = await loosePalletMats(allCodes)
     const qxLoosePol = await looseConfigOf([warehouse_id])
@@ -1977,13 +1971,14 @@ export async function quickExportGDO(req: Request, res: Response) {
                                   date_rule_policy: (wh as { date_rule_policy?: string | null }).date_rule_policy ?? null } }
       const bad = itemRows.find(r => dateRuleGateError(gated, r as DateRuleGateItem, 'lấy hàng'))
       if (bad) {
-        await supabase.from('OutboundDelivery').delete().eq('id', doId)
-        await supabase.from('GroupDeliveryOrder').delete().eq('id', gdoId)
+        await dropNewTrip()
         return fail(res, 422, 'DATE_RULE_REQUIRED', dateRuleGateError(gated, bad as DateRuleGateItem, 'lấy hàng')!)
       }
     }
     const { error: itemErr } = await supabase.from('OutboundItem').insert(itemRows)
-    if (itemErr) return fail(res, itemErr)
+    if (itemErr) { await dropNewTrip(); return fail(res, itemErr) }
+    // Gắn phiếu cân SAU mọi bước còn có thể gỡ chuyến: gắn sớm thì phiếu trỏ vào một chuyến đã xoá, xe đó bị chặn oan lần sau
+    await linkWeighTicket(qxWeighTicketId, gdoId)
     if (qxApplied.length) await flagNoStock(qxApplied)
 
     // Ghi nhận từng mã: pool (CAS) + entry CHỈ cho mã no-QR hiệu lực — khớp quickExportExistingGDO/manualCompleteItem.
@@ -2407,16 +2402,21 @@ export async function pushTransferOrder(req: Request, res: Response) {
 // (FK TmsOrder.transfer_gdo_id NO ACTION: còn lệnh tham chiếu thì xóa GDO nổ lỗi).
 async function deleteTransferOrdersOf(gdoIds: string[]) {
   if (!gdoIds.length) return
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: orders } = await supabase.from('TmsOrder')
-    .select('id').in('transfer_gdo_id', gdoIds)
-  const orderIds = ((orders ?? []) as { id: string }[]).map(o => o.id)
-  for (const id of orderIds) await supabase.from('inbound_plan_lines').delete().eq('tms_order_id', id)
+  // Nạp kế hoạch gọi hàm này với hàng trăm chuyến một lượt — chia lô 300 id (URL) và xoá theo lô, không từng lệnh nối tiếp.
+  const orderIds = (await fetchAllByIdChunks(gdoIds, c => supabase.from('TmsOrder').select('id').in('transfer_gdo_id', c).order('id')) as { id: string }[]).map(o => o.id)
+  if (!orderIds.length) return
+  const eachChunk = async (run: (c: string[]) => PromiseLike<{ error: { message: string } | null }>) => {
+    for (let i = 0; i < orderIds.length; i += 300) {
+      const { error } = await run(orderIds.slice(i, i + 300))
+      if (error) throw new Error(`Không xoá được lệnh chuyển kho của chuyến: ${error.message}`)
+    }
+  }
+  await eachChunk(c => supabase.from('inbound_plan_lines').delete().in('tms_order_id', c))
   // Dòng xe của lệnh có thể ĐANG GIỮ khung giờ — xoá mà không đếm lại thì khung kẹt "Đầy" vĩnh viễn
   // (xem chú thích trong deleteVehicleSlotsAndRecount). Phải xoá TRƯỚC khi xoá lệnh: FK là CASCADE,
   // xoá lệnh trước thì dòng xe biến mất và không còn gì để lần ra khung bị ảnh hưởng.
   await deleteVehicleSlotsAndRecount(orderIds)
-  for (const id of orderIds) await supabase.from('TmsOrder').delete().eq('id', id)
+  await eachChunk(c => supabase.from('TmsOrder').delete().in('id', c))
 }
 
 export async function deleteGDO(req: Request, res: Response) {
@@ -2454,7 +2454,8 @@ export async function deleteGDO(req: Request, res: Response) {
     await supabase.from('WeighTicket')
       .update({ gdo_id: null, matched_at: null, matched_by: null, updated_at: now() })
       .eq('gdo_id', req.params.id)
-    await supabase.from('GroupDeliveryOrder').delete().eq('id', req.params.id)
+    const { error: delErr } = await supabase.from('GroupDeliveryOrder').delete().eq('id', req.params.id)
+    if (delErr) return fail(res, delErr)
     return ok(res, { success: true })
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
@@ -2573,6 +2574,15 @@ export async function updateGDO(req: Request, res: Response) {
             .select('id, do_id, material_code_raw, cartons_ordered, cartons_scanned, od_refs, export_type, material:Material!material_id(base_unit, entry_unit, units_per_carton)').in('do_id', doIds)
         : { data: [] }
       existingItems = (exData ?? []) as unknown as ExItemRow[]
+      // Chuyến TẠM DỪNG: pallet kho đã HẠ / ĐÃ ĐƯA RA theo Việc cần làm mà chưa quét cũng là phần đã làm — cùng luật với cửa Kế hoạch
+      // xuất / bàn ghép xe (`mergePausedGDO`). Thiếu nó thì xoá dòng là việc bị xoá theo, pallet nằm ở bãi không ai biết phải trả về
+      // (15/12, OUT-19).
+      const held = gdo.status === 'PAUSED' ? await heldWorkByItem(existingItems.map(i => i.id)) : new Map<string, number>()
+      const doneOf = (ex: ExItemRow) => Number(ex.cartons_scanned) + (held.get(ex.id) ?? 0)
+      const doneText = (ex: ExItemRow) => {
+        const s = Number(ex.cartons_scanned), h = held.get(ex.id) ?? 0, u = ex.material ?? null
+        return [s > 0 || !h ? `đã xuất ${qtyLabel(s, u)}` : '', h > 0 ? `đã hạ chờ quét ${qtyLabel(h, u)} (hoàn tác ở Việc cần làm nếu không lấy nữa)` : ''].filter(Boolean).join(' + ')
+      }
 
       // Chuyến SAP: Loại xe (export_type) cũng từ Kế hoạch xuất — update ghi đè per-item nên phải chặn ở đây.
       // So khớp BỎ DẤU + hoa/thường: FE canonical hóa ("xe container"→"Xe Container") nên so thô sẽ chặn oan.
@@ -2588,8 +2598,8 @@ export async function updateGDO(req: Request, res: Response) {
         const requestedDbIds = new Set(items.filter(i => i.db_id).map(i => i.db_id as string))
         // Không xóa item đã xuất + không xóa dòng đơn gốc SAP (xóa = sửa SL về 0)
         for (const [id, ex] of existingById) {
-          if (!requestedDbIds.has(id) && Number(ex.cartons_scanned) > 0) {
-            return fail(res, `Không thể xóa mã hàng "${ex.material_code_raw}" đã xuất ${qtyLabel(Number(ex.cartons_scanned), ex.material ?? null)}`, 400)
+          if (!requestedDbIds.has(id) && doneOf(ex) > 0) {
+            return fail(res, `Không thể xóa mã hàng "${ex.material_code_raw}" — ${doneText(ex)}`, 400)
           }
           if (!requestedDbIds.has(id) && sapLinked(ex)) {
             return fail(res, sapDeleteLockError(ex), 422)
@@ -2599,8 +2609,8 @@ export async function updateGDO(req: Request, res: Response) {
         for (const item of items) {
           if (!item.db_id) continue
           const ex = existingById.get(item.db_id)
-          if (ex && item.cartons_ordered < Number(ex.cartons_scanned)) {
-            return fail(res, `Số lượng "${ex.material_code_raw}" (${qtyLabel(Number(item.cartons_ordered), ex.material ?? null)}) nhỏ hơn đã xuất (${qtyLabel(Number(ex.cartons_scanned), ex.material ?? null)})`, 400)
+          if (ex && item.cartons_ordered < doneOf(ex)) {
+            return fail(res, `Số lượng "${ex.material_code_raw}" (${qtyLabel(Number(item.cartons_ordered), ex.material ?? null)}) nhỏ hơn phần kho đã làm: ${doneText(ex)}`, 400)
           }
           if (ex && sapLinked(ex) && Number(item.cartons_ordered) !== Number(ex.cartons_ordered)) {
             return fail(res, sapQtyLockError(ex), 422)
@@ -2622,8 +2632,8 @@ export async function updateGDO(req: Request, res: Response) {
         const newCodes = new Set(items.map(i => i.material_code))
         // Không xóa item có scan + không xóa dòng đơn gốc SAP (xóa = sửa SL về 0)
         for (const [code, ex] of existingByCode) {
-          if (!newCodes.has(code) && Number(ex.cartons_scanned) > 0) {
-            return fail(res, `Không thể xóa mã hàng "${code}" đã xuất ${qtyLabel(Number(ex.cartons_scanned), ex.material ?? null)}`, 400)
+          if (!newCodes.has(code) && doneOf(ex) > 0) {
+            return fail(res, `Không thể xóa mã hàng "${code}" — ${doneText(ex)}`, 400)
           }
           if (!newCodes.has(code) && sapLinked(ex)) {
             return fail(res, sapDeleteLockError(ex), 422)
@@ -2632,8 +2642,8 @@ export async function updateGDO(req: Request, res: Response) {
         // Số thùng < đã xuất + KHÓA sửa SL đơn gốc SAP
         for (const item of items) {
           const ex = existingByCode.get(item.material_code)
-          if (ex && item.cartons_ordered < Number(ex.cartons_scanned)) {
-            return fail(res, `Số lượng "${item.material_code}" (${qtyLabel(Number(item.cartons_ordered), ex.material ?? null)}) nhỏ hơn đã xuất (${qtyLabel(Number(ex.cartons_scanned), ex.material ?? null)})`, 400)
+          if (ex && item.cartons_ordered < doneOf(ex)) {
+            return fail(res, `Số lượng "${item.material_code}" (${qtyLabel(Number(item.cartons_ordered), ex.material ?? null)}) nhỏ hơn phần kho đã làm: ${doneText(ex)}`, 400)
           }
           if (ex && sapLinked(ex) && Number(item.cartons_ordered) !== Number(ex.cartons_ordered)) {
             return fail(res, sapQtyLockError(ex), 422)
@@ -2653,9 +2663,10 @@ export async function updateGDO(req: Request, res: Response) {
     if ('shipto_party' in req.body) gdoUpdates.shipto_party = shipto_party ?? null
     if ('warehouse_type' in req.body) gdoUpdates.warehouse_type = warehouse_type ?? null
 
-    await supabase.from('GroupDeliveryOrder')
-      .update(gdoUpdates)
-      .eq('id', req.params.id)
+    {
+      const { error: hdrErr } = await supabase.from('GroupDeliveryOrder').update(gdoUpdates).eq('id', req.params.id)
+      if (hdrErr) return fail(res, hdrErr)
+    }
 
     // Update customer_name / delivery_code chỉ cho single-DO (multi-DO có distributor_name riêng mỗi OD)
     // — cũng chỉ ghi field có mặt trong body (cùng lớp bug xoá trắng ở trên)
@@ -2723,11 +2734,9 @@ export async function updateGDO(req: Request, res: Response) {
         changedMatMap = new Map((mats ?? []).map((m: any) => [m.material_code as string, { id: m.id, category: m.category }]))
       }
 
-      // Cập nhật song song
-      await Promise.all(
-        items
-          .filter(item => item.db_id && existingById.has(item.db_id))
-          .map(item => {
+      // Cập nhật song song có trần — lỗi của từng dòng phải nổi lên, không báo "đã lưu" khi một dòng không ghi được (15/12, OUT-19)
+      const updErrs = await mapLimit(
+        items.filter(item => item.db_id && existingById.has(item.db_id)), 8, async item => {
             const ex = existingById.get(item.db_id!)!
             const scanned = Number(ex.cartons_scanned)
             const newStatus = scanned >= item.cartons_ordered ? 'COMPLETED' : scanned > 0 ? 'IN_PROGRESS' : 'PENDING'
@@ -2738,9 +2747,9 @@ export async function updateGDO(req: Request, res: Response) {
               fields.material_id       = matInfo?.id ?? null
               fields.material_type     = matInfo?.category ?? null
             }
-            return supabase.from('OutboundItem').update(fields).eq('id', item.db_id!)
+            return (await supabase.from('OutboundItem').update(fields).eq('id', item.db_id!)).error
           })
-      )
+      { const uErr = updErrs.find(Boolean); if (uErr) return fail(res, uErr) }
 
       // Dòng THÊM MỚI (không db_id) ở đơn đa-NPP: gắn vào DO của NPP dòng đó chỉ định (NPP đã validate)
       const newRows = items.filter(item => !item.db_id && item.material_code)
@@ -2809,10 +2818,15 @@ export async function updateGDO(req: Request, res: Response) {
           toInsert.push(withAutoRule({ id: randomUUID(), do_id: doId, material_id: matInfo?.id ?? null, material_code_raw: item.material_code, cartons_ordered: item.cartons_ordered, boxes_display: 0, weight: null, pallets_estimated: 0, loose_picking: looseOf(item), header_text: item.header_text?.trim() || null, batch_required: item.batch_required?.trim() || null, date_required: item.date_required || null, cs_responsible: item.cs_responsible?.trim() || null, material_type, export_type: export_type ?? null, cartons_scanned: 0, status: 'PENDING', updated_at: t }, matInfo?.shelf_life_days ?? null))
         }
       }
-      await Promise.all([
-        ...toUpdate.map(({ id, fields }) => supabase.from('OutboundItem').update(fields).eq('id', id)),
-        ...(toInsert.length ? [supabase.from('OutboundItem').insert(toInsert)] : []),
-      ])
+      const wErrs = await mapLimit(toUpdate, 8, async ({ id, fields }) => (await supabase.from('OutboundItem').update(fields).eq('id', id)).error)
+      if (toInsert.length) wErrs.push((await supabase.from('OutboundItem').insert(toInsert)).error)
+      { const wErr = wErrs.find(Boolean); if (wErr) return fail(res, wErr) }
+    }
+    // Chuyến tạm dừng đã có Việc cần làm (kho Hướng dẫn): dòng mới chưa có việc, dòng giảm số còn việc quá cỡ, mà Tiếp tục chuyến không
+    // lập lại ⇒ sắp lại ngay, giữ việc đã hạ / đã đưa ra (cùng `mergePausedGDO`).
+    if (gdo.status === 'PAUSED') {
+      const { count } = await supabase.from('wms_tasks').select('id', { count: 'exact', head: true }).eq('gdo_id', req.params.id)
+      if (count) await replanGdoTasks(req.params.id, actorOf(req), 'PLAN_CHANGED')
     }
 
     if (autoApplied.length) await flagNoStock(autoApplied)
@@ -2844,7 +2858,11 @@ export async function patchGDO(req: Request, res: Response) {
     // PAUSED: chỉ cho đổi status (ví dụ resume → IN_PROGRESS), không sửa dữ liệu khác
     if (delivery_date) {
       const { data: current } = await supabase.from('GroupDeliveryOrder')
-        .select('status, group_code, origin, delivery_date, started_at').eq('id', req.params.id).single()
+        .select(`status, group_code, origin, delivery_date, started_at, ${INERT_COLS}`).eq('id', req.params.id).maybeSingle()
+      if (!current) return fail(res, 'Không tìm thấy chuyến', 404)
+      if (current.status === 'COMPLETED' || current.status === 'CANCELLED')
+        return fail(res, 409, 'TRIP_CLOSED', `Chuyến đã ${current.status === 'COMPLETED' ? 'HOÀN THÀNH' : 'HUỶ'} — không đổi được Ngày xuất (báo cáo theo ngày sẽ lệch).`)
+      { const inertErr = inertError(current as GdoInertState); if (inertErr) return fail(res, 422, 'TRIP_INERT', inertErr) }
       if (current?.status === 'PAUSED')
         return fail(res, 'Chuyến đang tạm dừng — chỉ được đổi trạng thái, không sửa dữ liệu', 400)
       const pushErr = futureShiftError(current as GdoDateShift | null, delivery_date)
@@ -2895,9 +2913,10 @@ export async function patchGDO(req: Request, res: Response) {
         .select('id').eq('gdo_id', req.params.id)
       const doIds = ((dos ?? []) as { id: string }[]).map(d => d.id)
       if (doIds.length) {
-        const { data: items } = await supabase.from('OutboundItem')
-          .select('id, material_id, material_code_raw, cartons_ordered, cartons_scanned, material:Material!material_id(base_unit, entry_unit, units_per_carton)').in('do_id', doIds)
-        const itemRows = (items ?? []) as { id: string; material_id: string | null; material_code_raw: string | null; cartons_ordered: number; cartons_scanned: number; material?: MatUnitsQ | null }[]
+        // Cắt lô 300 + phân trang (OUT-24, 15/12): gác "đủ số" đọc thiếu dòng là cho hoàn thành chuyến còn thiếu.
+        const items = await fetchAllByIdChunks(doIds, c => supabase.from('OutboundItem')
+          .select('id, material_id, material_code_raw, cartons_ordered, cartons_scanned, material:Material!material_id(base_unit, entry_unit, units_per_carton)').in('do_id', c).order('id'))
+        const itemRows = items as { id: string; material_id: string | null; material_code_raw: string | null; cartons_ordered: number; cartons_scanned: number; material?: MatUnitsQ | null }[]
         const short = itemRows.filter(i => Number(i.cartons_scanned) < Number(i.cartons_ordered))
         if (short.length) {
           const e = short[0]
@@ -2927,17 +2946,15 @@ export async function patchGDO(req: Request, res: Response) {
         const cartonPolicy = await warehouseCartonScanPolicy(gr?.warehouse_id, gr?.warehouse_type)
         if (cartonPolicy.requireFull) {
           const matIds = [...new Set(itemRows.map(i => i.material_id).filter(Boolean))] as string[]
-          const { data: mats } = matIds.length
-            ? await supabase.from('Material').select('id, no_qr_tracking').in('id', matIds)
-            : { data: [] }
-          const noQrSet = new Set(((mats ?? []) as { id: string; no_qr_tracking?: boolean | null }[])
+          const mats = await fetchAllByIdChunks(matIds, c => supabase.from('Material').select('id, no_qr_tracking').in('id', c).order('id'))
+          const noQrSet = new Set((mats as { id: string; no_qr_tracking?: boolean | null }[])
             .filter(m => m.no_qr_tracking === true).map(m => m.id))
           const qrItemIds = itemRows.filter(i => !i.material_id || !noQrSet.has(i.material_id)).map(i => i.id)
           if (qrItemIds.length) {
-            const { data: scans } = await supabase.from('OutboundScanEntry')
-              .select('pallet_code, cartons_scanned, carton_scans, is_loose_picking, item:OutboundItem!item_id(material:Material!material_id(base_unit, entry_unit, units_per_carton))').in('item_id', qrItemIds)
+            const scans = await fetchAllByIdChunks(qrItemIds, c => supabase.from('OutboundScanEntry')
+              .select('pallet_code, cartons_scanned, carton_scans, is_loose_picking, item:OutboundItem!item_id(material:Material!material_id(base_unit, entry_unit, units_per_carton))').in('item_id', c).order('id'))
             // BASE UNIT: cartons_scanned = base → số TEM THÙNG vật lý cần = ceil(base ÷ hệ_số)
-            const missing = ((scans ?? []) as { pallet_code: string; cartons_scanned: number; carton_scans?: { match?: boolean }[] | null; is_loose_picking?: boolean | null; item?: { material?: MatUnitsQ | null } | null }[])
+            const missing = (scans as { pallet_code: string; cartons_scanned: number; carton_scans?: { match?: boolean }[] | null; is_loose_picking?: boolean | null; item?: { material?: MatUnitsQ | null } | null }[])
               .filter(s => !s.is_loose_picking && Number(s.cartons_scanned) > 0)
               .map(s => ({ pallet: s.pallet_code, need: Math.ceil(qtyEntryDecimal(Number(s.cartons_scanned), s.item?.material ?? null)), got: (s.carton_scans ?? []).filter(c => c?.match !== false).length }))
               .filter(s => s.got < s.need)
@@ -2986,7 +3003,10 @@ export async function assignGDO(req: Request, res: Response) {
     if (!(await guardGdoScope(req, res, req.params.id))) return
     // Chuyến bất động: giao đơn cho người soạn hàng là vô nghĩa (chưa/không còn dòng hàng nào)
     {
-      const { data: cur } = await supabase.from('GroupDeliveryOrder').select(INERT_COLS).eq('id', req.params.id).maybeSingle()
+      const { data: cur } = await supabase.from('GroupDeliveryOrder').select(`status, ${INERT_COLS}`).eq('id', req.params.id).maybeSingle()
+      if (!cur) return fail(res, 'Không tìm thấy chuyến — có thể đã bị xoá', 404)
+      if (cur.status === 'COMPLETED' || cur.status === 'CANCELLED')
+        return fail(res, 409, 'TRIP_CLOSED', `Chuyến đã ${cur.status === 'COMPLETED' ? 'HOÀN THÀNH' : 'HUỶ'} — không giao đơn được nữa.`)
       const inertErr = inertError(cur as GdoInertState | null)
       if (inertErr) return fail(res, 422, 'TRIP_INERT', inertErr)
     }
@@ -3082,6 +3102,15 @@ export async function listDocks(req: Request, res: Response) {
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
 
+/** Đặt chuyến vào cửa: đúng Loại kho cửa phục vụ (10/09) + còn chỗ theo XE. Dùng chung cho Đổi cửa và Sửa thông tin xe (15/12, OUT-18). */
+async function moveToDock(gdoId: string, g: { warehouse_id: string | null; warehouse_type: string | null }, dockId: string, plate: string | null, actor: string | null): Promise<AssignDockResult> {
+  const outDocks = (await docksStatusOf(g.warehouse_id)).filter(d => d.kind === 'DOCK_OUT')
+  const picked = outDocks.find(d => d.id === dockId)
+  if (picked && !servesCategory(picked, g.warehouse_type))
+    return { ok: false, status: 422, code: 'DOCK_CATEGORY_MISMATCH', message: `${picked.name} chỉ nhận ${(picked.serve_categories ?? []).join(', ')} — chuyến này chở ${g.warehouse_type ?? 'loại khác'}. ${dockFreeHint(outDocks.filter(d => servesCategory(d, g.warehouse_type)))}` }
+  return assignDock(gdoId, dockId, plate, actor)
+}
+
 // PATCH /outbound/:id/dock { dock_location_id } — đổi cửa giữa chuyến (cùng luật đếm xe như lúc Bắt đầu)
 export async function changeDockGDO(req: Request, res: Response) {
   try {
@@ -3096,12 +3125,7 @@ export async function changeDockGDO(req: Request, res: Response) {
     if (!g.started_at || !['IN_PROGRESS', 'PAUSED'].includes(g.status))
       return fail(res, 'Chỉ đổi cửa cho chuyến ĐANG XUẤT (đã Bắt đầu, chưa Hoàn thành)', 400)
     if (g.dock_location_id === dockId) return ok(res, await fetchGDOFull(req.params.id))
-    // Cửa phục vụ đúng Loại kho (10/09) — cùng luật với lúc Bắt đầu, đừng để đổi cửa thành đường lách
-    const chDocks = (await docksStatusOf(g.warehouse_id)).filter(d => d.kind === 'DOCK_OUT')
-    const chPicked = chDocks.find(d => d.id === dockId)
-    if (chPicked && !servesCategory(chPicked, g.warehouse_type))
-      return fail(res, 422, 'DOCK_CATEGORY_MISMATCH', `${chPicked.name} chỉ nhận ${(chPicked.serve_categories ?? []).join(', ')} — chuyến này chở ${g.warehouse_type ?? 'loại khác'}. ${dockFreeHint(chDocks.filter(d => servesCategory(d, g.warehouse_type)))}`)
-    const r = await assignDock(req.params.id, dockId, normalizePlate(g.license_plate) ?? null, req.user?.name ?? null)
+    const r = await moveToDock(req.params.id, g, dockId, normalizePlate(g.license_plate) ?? null, req.user?.name ?? null)
     if (!r.ok) return fail(res, r.status, r.code, r.message)
     // Cửa đổi ⇒ đường đi đổi ⇒ thứ tự việc phải tính lại từ cửa mới (kế hoạch cũ chỉ về cửa cũ)
     await planGdoTasks(req.params.id, req.user?.name ?? null)
@@ -3126,6 +3150,18 @@ async function workModeOfGdo(
 }
 
 const MAX_FORKLIFT_DRIVERS = 20   // trần khai rõ: một chuyến không có 20 lái xe nâng
+
+/** Ai LÀM ĐƯỢC ở kho này: phạm vi toàn quốc, hoặc được giao kho ở `UserWarehouseAccess` (KHÔNG phải cột `Employee.warehouse_id`).
+ *  Một luật cho cả ô chọn lái xe nâng (`getWarehouseEmployees`) lẫn cửa ghi (`validForkliftIds`) — 15/12, rà Gemini OUT-23: ô chọn
+ *  lọc theo kho gốc còn cửa ghi theo kho được giao ⇒ hiện tên mà bấm Bắt đầu bị 400, hoặc được giao mà không thấy tên. */
+async function employeesWorkingAt(emps: { id: string; warehouse_scope: string | null }[], warehouseId: string): Promise<Set<string>> {
+  const okIds = new Set(emps.filter(e => e.warehouse_scope === 'NATIONAL').map(e => e.id))
+  const assigned = emps.filter(e => e.warehouse_scope !== 'NATIONAL').map(e => e.id)
+  const acc = assigned.length ? await fetchAllByIdChunks(assigned, c => supabase.from('UserWarehouseAccess')
+    .select('employee_id').eq('warehouse_id', warehouseId).in('employee_id', c).order('employee_id')) as { employee_id: string }[] : []
+  for (const a of acc) okIds.add(a.employee_id)
+  return okIds
+}
 
 // Danh sách lái xe nâng chuyển: id phải là nhân sự ĐANG LÀM và THUỘC KHO của chuyến (id lạ = 400,
 // không im lặng bỏ qua — bảng việc lọc theo danh sách này nên sai một id là mất người nhận việc).
@@ -3158,17 +3194,10 @@ async function validForkliftIds(
   if (notDriver.length) {
     return { error: `${notDriver.map(o => o.name ?? o.id).join(', ')} không phải chức danh lái xe nâng — tick "Là chức danh lái xe nâng" ở Chức danh nếu đúng người`, code: 'NOT_FORKLIFT' }
   }
-  // Phạm vi kho của nhân sự nằm ở bảng `UserWarehouseAccess` (KHÔNG phải cột trên Employee).
-  // Người phạm vi toàn quốc thì kho nào cũng làm được.
   if (warehouseId) {
-    const assigned = found.filter(f => f.warehouse_scope !== 'NATIONAL')
-    if (assigned.length) {
-      const { data: acc } = await supabase.from('UserWarehouseAccess')
-        .select('employee_id').eq('warehouse_id', warehouseId).in('employee_id', assigned.map(f => f.id)).limit(MAX_FORKLIFT_DRIVERS)
-      const okIds = new Set(((acc ?? []) as { employee_id: string }[]).map(a => a.employee_id))
-      const outside = assigned.filter(f => !okIds.has(f.id))
-      if (outside.length) return { error: `${outside.map(o => o.name ?? o.id).join(', ')} không được giao kho của chuyến này`, code: 'FORKLIFT_OUT_OF_SCOPE' }
-    }
+    const okIds = await employeesWorkingAt(found, warehouseId)
+    const outside = found.filter(f => !okIds.has(f.id))
+    if (outside.length) return { error: `${outside.map(o => o.name ?? o.id).join(', ')} không được giao kho của chuyến này`, code: 'FORKLIFT_OUT_OF_SCOPE' }
   }
   const byId = new Map(found.map(f => [f.id, f.name ?? '']))
   return { ids: list, names: list.map(id => byId.get(id) ?? '').filter(Boolean).join(', ') || null }
@@ -3254,12 +3283,23 @@ export async function startGDO(req: Request, res: Response) {
       }
     }
 
+    // XE NÂNG CHUYỂN — kho HƯỚNG DẪN bắt buộc chọn ít nhất một người (user chốt 10/09 vòng 6):
+    // bảng "Cần đưa ra" lọc việc theo danh sách này, không có ai thì kế hoạch sinh ra mà không ai
+    // nhận. Kho Thủ công giữ nguyên: tuỳ chọn như hôm nay. "Xuất luôn" không đi qua đây.
+    // Đứng TRƯỚC khối cửa (15/12, OUT-19): gán cửa là một lượt GHI — bị từ chối vì thiếu lái xe mà đã giữ cửa thì xe khác thấy
+    // cửa đầy suốt 2 phút giữ chỗ.
+    const startWhId = (cur as { warehouse_id?: string | null } | null)?.warehouse_id ?? null
+    const startDrivers = await validForkliftIds(forklift_driver_ids, forklift_driver_id, startWhId)
+    if ('error' in startDrivers) return fail(res, 400, startDrivers.code, startDrivers.error)
+    const startWorkMode = await workModeOfGdo(startWhId, (cur as { warehouse?: Record<string, unknown> | null } | null)?.warehouse ?? null, (cur as { warehouse_type?: string | null } | null)?.warehouse_type ?? null)
+    if (startWorkMode === 'GUIDED' && !startDrivers.ids.length)
+      return fail(res, 422, 'FORKLIFT_REQUIRED', 'Kho này chạy chế độ Hướng dẫn — chọn ít nhất một người lái xe nâng chuyển để giao việc lấy hàng.')
+
     // RULE 3 — CỬA XUẤT (Directed Work đợt 1a, user chốt 09/09): kho CÓ cửa xuất trên Sơ đồ kho ⇒ chuyến phải
     // ghi đậu cửa nào; cửa có số xe tối đa, đầy thì xe sau chờ xe trước Hoàn thành. Kho chưa vẽ cửa = hành vi cũ,
     // không cờ riêng (ai vẽ cửa đầu tiên cho kho là tự bật luật — đúng ý "kho có cửa thì mới bắt").
     // Cặp nội bộ (Ba Vì → Chế biến) MIỄN: hàng đi xe nâng trong khuôn viên, không lên xe tải ở cửa.
     // Đếm suất theo XE (cùng biển không tốn suất) — nằm trong RPC gdo_assign_dock (khoá dòng cửa).
-    const startWhId = (cur as { warehouse_id?: string | null } | null)?.warehouse_id ?? null
     let dockId: string | null = null
     if (!isInternal) {
       const docks = await docksStatusOf(startWhId)
@@ -3279,15 +3319,6 @@ export async function startGDO(req: Request, res: Response) {
         dockId = dock_location_id
       }
     }
-
-    // XE NÂNG CHUYỂN — kho HƯỚNG DẪN bắt buộc chọn ít nhất một người (user chốt 10/09 vòng 6):
-    // bảng "Cần đưa ra" lọc việc theo danh sách này, không có ai thì kế hoạch sinh ra mà không ai
-    // nhận. Kho Thủ công giữ nguyên: tuỳ chọn như hôm nay. "Xuất luôn" không đi qua đây.
-    const startDrivers = await validForkliftIds(forklift_driver_ids, forklift_driver_id, startWhId)
-    if ('error' in startDrivers) return fail(res, 400, startDrivers.code, startDrivers.error)
-    const startWorkMode = await workModeOfGdo(startWhId, (cur as { warehouse?: Record<string, unknown> | null } | null)?.warehouse ?? null, (cur as { warehouse_type?: string | null } | null)?.warehouse_type ?? null)
-    if (startWorkMode === 'GUIDED' && !startDrivers.ids.length)
-      return fail(res, 422, 'FORKLIFT_REQUIRED', 'Kho này chạy chế độ Hướng dẫn — chọn ít nhất một người lái xe nâng chuyển để giao việc lấy hàng.')
 
     // CAS trên started_at: 2 người bấm Bắt đầu đồng thời → chỉ 1 người thắng, người sau 409
     // (không thì người sau đè biển số/phiếu cổng và có thể gắn 2 phiếu cân vào cùng chuyến)
@@ -3431,24 +3462,32 @@ export async function updateTransport(req: Request, res: Response) {
     const {
       license_plate, container_number, exporter_name,
       loader_name, forklift_driver_id, forklift_driver_names, forklift_driver_ids,
-      gate_registration_id, allow_shared_gate,
+      gate_registration_id, allow_shared_gate, dock_location_id,
     } = req.body as {
       license_plate?: string; container_number?: string; exporter_name?: string
       loader_name?: string; forklift_driver_id?: string; forklift_driver_names?: string
       forklift_driver_ids?: string[]
       gate_registration_id?: string | null; allow_shared_gate?: boolean
+      dock_location_id?: string | null
     }
     if (!(await guardGdoScope(req, res, req.params.id))) return
+    if (dock_location_id != null && (typeof dock_location_id !== 'string' || dock_location_id.length > 100 || searchLooksLikeInjection(dock_location_id)))
+      return fail(res, 400, 'BAD_ID', 'Mã cửa không hợp lệ')
 
     const { data: gdo } = await supabase.from('GroupDeliveryOrder')
-      .select('started_at, warehouse_id, warehouse_type, group_code, license_plate, gate_waived_at, weigh_waived_at, forklift_driver_ids, warehouse:Warehouse(require_gate_on_start,require_weigh_on_start,work_mode,lower_from_level)')
-      .eq('id', req.params.id).single()
-    if (!gdo?.started_at) return fail(res, 'Chuyến chưa được bắt đầu', 400)
+      .select('status, started_at, warehouse_id, warehouse_type, shipto_party, group_code, license_plate, dock_location_id, dock_assigned_at, gate_waived_at, weigh_waived_at, forklift_driver_ids, warehouse:Warehouse(require_gate_on_start,require_weigh_on_start,work_mode,lower_from_level)')
+      .eq('id', req.params.id).maybeSingle()
+    if (!gdo) return fail(res, 'Không tìm thấy chuyến', 404)
+    if (!gdo.started_at) return fail(res, 'Chuyến chưa được bắt đầu', 400)
+    if (gdo.status === 'COMPLETED' || gdo.status === 'CANCELLED')
+      return fail(res, 409, 'TRIP_CLOSED', gdo.status === 'COMPLETED' ? 'Chuyến đã HOÀN THÀNH — bấm "Bỏ hoàn thành" trước khi sửa thông tin xe.' : 'Chuyến đã HUỶ — không sửa được thông tin xe.')
     const utGateWaived  = !!(gdo as { gate_waived_at?: string | null }).gate_waived_at
     const utWeighWaived = !!(gdo as { weigh_waived_at?: string | null }).weigh_waived_at
     // Biển số bắt buộc TRỪ chuyến đã duyệt bỏ qua cổng (giao lẻ/xe máy/NV nhận không có xe) —
+    // và chuyến TRONG KHUÔN VIÊN (kho cha ↔ kho phụ · xuất tiêu hao, 15/12 OUT-18) —
     // mirror startGDO, không thì chuyến giao lẻ không sửa được người xuất/bốc xếp (400 oan)
-    if (!license_plate?.trim() && !utGateWaived) return fail(res, 'Biển số xe là bắt buộc', 400)
+    const utInSite = !license_plate?.trim() && (await isInSiteTrip(gdo.warehouse_id, gdo.shipto_party))
+    if (!license_plate?.trim() && !utGateWaived && !utInSite) return fail(res, 'Biển số xe là bắt buộc', 400)
 
     // Khóa cứng 1 chuyến = 1 phiếu (như startGDO): chuyến đã gắn GDO khác → chặn, trừ khi xác nhận đặc biệt
     if (gate_registration_id && !allow_shared_gate) {
@@ -3465,7 +3504,7 @@ export async function updateTransport(req: Request, res: Response) {
     // SỬA XE cũng phải chấp hành 2 rule như Bắt đầu (bug 01/08: start bằng xe hợp lệ rồi
     // "Sửa thông tin xe" đổi sang biển bất kỳ = lách rule; phiếu cân cũ vẫn gắn → đối chiếu KL sai xe)
     const utFlags = (gdo as { warehouse?: { require_gate_on_start?: boolean; require_weigh_on_start?: boolean } | null }).warehouse
-    if (utFlags?.require_gate_on_start === true && !utGateWaived) {
+    if (utFlags?.require_gate_on_start === true && !utGateWaived && !utInSite) {
       const gErr = await gateRegError(gate_registration_id, (gdo as { warehouse_id?: string | null }).warehouse_id, license_plate)
       if (gErr) return fail(res, 422, 'GATE_REQUIRED', gErr)
     }
@@ -3496,8 +3535,20 @@ export async function updateTransport(req: Request, res: Response) {
       }
     }
 
+    // CỬA XUẤT đếm theo XE ⇒ đổi biển số cũng phải xếp lại chỗ ở cửa (15/12, OUT-18: hai chuyến ghép chung biển đứng một suất, đổi
+    // biển một chuyến là cửa sức chứa 1 thành 2 xe). Đổi cửa và đổi biển đi CHUNG một lượt gọi này, kiểm xong hết mới ghi: bản cũ FE
+    // gọi đổi cửa trước rồi mới lưu xe — lưu bị từ chối thì cửa đã đổi mất rồi.
+    const utDock = dock_location_id || gdo.dock_location_id || null
+    const utDockChanged = !!utDock && utDock !== gdo.dock_location_id
+    if (utDock && (utDockChanged || (utPlateChanged && !utInSite))) {
+      const r = await moveToDock(req.params.id, gdo, utDock, utNewPlate ?? null, req.user?.name ?? null)
+      if (!r.ok) return fail(res, r.status, r.code, r.message)
+    }
+
     const { error } = await supabase.from('GroupDeliveryOrder')
       .update({
+        // cùng cửa thì giữ nguyên giờ vào cửa (RPC xếp chỗ ghi lại mốc giờ)
+        ...(utDock && !utDockChanged ? { dock_assigned_at: gdo.dock_assigned_at } : {}),
         license_plate:         utNewPlate ?? null,
         container_number:      container_number?.trim()      || null,
         exporter_name:         exporter_name?.trim()         || null,
@@ -3524,6 +3575,8 @@ export async function updateTransport(req: Request, res: Response) {
         .neq('license_plate_norm', utNewPlate ?? '')
       await linkWeighTicket(utTicketId, req.params.id)
     }
+    // Cửa đổi ⇒ đường đi đổi ⇒ thứ tự việc tính lại từ cửa mới (cùng changeDockGDO)
+    if (utDockChanged) await planGdoTasks(req.params.id, req.user?.name ?? null)
     return ok(res, await fetchGDOFull(req.params.id))
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
@@ -3548,20 +3601,26 @@ export async function unstartGDO(req: Request, res: Response) {
       .select('id').eq('gdo_id', req.params.id)
     const doIds = (doList ?? []).map((d: any) => d.id)
     if (doIds.length && gdoMode !== 'NONE') {
-      const { data: items } = await supabase.from('OutboundItem')
-        .select('id, material_type, material_code_raw, material_id, cartons_scanned, material:Material!material_id(no_qr_tracking)').in('do_id', doIds)
-      markItemsNoQrIfQty((items ?? []) as unknown as Parameters<typeof markItemsNoQrIfQty>[0], gdoMode)  // kho QTY → mọi item no-QR, không có QR để chặn gỡ bắt đầu
+      // Cắt lô 300 + phân trang (OUT-24, 15/12)
+      const items = await fetchAllByIdChunks(doIds, c => supabase.from('OutboundItem')
+        .select('id, material_type, material_code_raw, material_id, cartons_scanned, material:Material!material_id(no_qr_tracking)').in('do_id', c).order('id'))
+      markItemsNoQrIfQty(items as unknown as Parameters<typeof markItemsNoQrIfQty>[0], gdoMode)  // kho QTY → mọi item no-QR, không có QR để chặn gỡ bắt đầu
       // Chỉ kiểm tra item có thể scan thực sự (bỏ POSM, Pallet Loscam, 810000)
       const blockableIds = (items ?? [])
         .filter((i: any) => !isExcludedFromCount(i))
         .map((i: any) => i.id as string)
       if (blockableIds.length) {
-        // Chỉ đếm scan entries thực sự (không phải nhặt lẻ chưa confirm)
-        const { count } = await supabase.from('OutboundScanEntry')
-          .select('id', { count: 'exact', head: true })
-          .in('item_id', blockableIds)
-          .or('is_loose_picking.eq.false,is_loose_picking.is.null,loose_confirmed.eq.true')
-        if ((count ?? 0) > 0)
+        // Chỉ đếm scan entries thực sự (không phải nhặt lẻ chưa confirm) — từng lô 300 id, gặp một dòng là đủ
+        let count = 0
+        for (let i = 0; i < blockableIds.length && !count; i += 300) {
+          const { count: n, error: cErr } = await supabase.from('OutboundScanEntry')
+            .select('id', { count: 'exact', head: true })
+            .in('item_id', blockableIds.slice(i, i + 300))
+            .or('is_loose_picking.eq.false,is_loose_picking.is.null,loose_confirmed.eq.true')
+          if (cErr) return fail(res, cErr)
+          count = n ?? 0
+        }
+        if (count > 0)
           return fail(res, 'Cần xóa hết QR đã quét trước khi gỡ bắt đầu', 400)
       }
       // Hàng KHÔNG TEM (và mọi mã ở kho theo số lượng) trừ tồn qua số ghi tay — không có dòng quét nên phép trên không thấy.
@@ -3602,13 +3661,26 @@ export async function unstartGDO(req: Request, res: Response) {
 
 // ─── Uncomplete GDO (Bỏ hoàn thành) ──────────────────────────
 
+/** Mã phiếu nhập hàng trả về CÒN HIỆU LỰC (chưa huỷ) của chuyến — `inbound_return` → `ProductionImport.return_id`. */
+async function liveReturnImportCodes(gdoId: string): Promise<string[]> {
+  const ids = (await fetchAllRowsParallel(() => supabase.from('inbound_return').select('id').eq('gdo_id', gdoId).order('id')) as { id: string }[]).map(r => r.id)
+  if (!ids.length) return []
+  const imps = (await fetchAllByIdChunks(ids, c => supabase.from('ProductionImport')
+    .select('id, import_code').in('return_id', c).neq('status', 'CANCELLED').order('id'))) as { import_code: string | null }[]
+  return [...new Set(imps.map(i => i.import_code ?? ''))].filter(Boolean)
+}
 export async function uncompleteGDO(req: Request, res: Response) {
   try {
     if (!(await guardGdoScope(req, res, req.params.id))) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: gdo } = await supabase.from('GroupDeliveryOrder')
-      .select('status, transfer_status').eq('id', req.params.id).single()
+      .select('status, transfer_status, dock_location_id, license_plate').eq('id', req.params.id).single()
     if (gdo?.status !== 'COMPLETED') return fail(res, 'Đơn chưa hoàn thành', 400)
+
+    // Hàng của chuyến đã (đang) nhập trả ⇒ mở lại rồi xoá lượt quét là hoàn tồn LẦN HAI cho cùng số hàng (OUT-09)
+    const returnImports = await liveReturnImportCodes(req.params.id)
+    if (returnImports.length)
+      return fail(res, 409, 'RETURN_OPEN', `Chuyến đã có phiếu nhập hàng trả về (${returnImports.slice(0, 5).join(', ')}${returnImports.length > 5 ? '…' : ''}) — hủy phiếu trả trước khi bỏ hoàn thành`)
 
     const ts = gdo.transfer_status as string | null
 
@@ -3639,6 +3711,18 @@ export async function uncompleteGDO(req: Request, res: Response) {
       .update({ status: 'IN_PROGRESS', completed_at: null, scan_completed_at: null, transfer_status: keepTransfer ? 'IN_TRANSIT' : null, updated_at: now() })
       .eq('id', req.params.id)
     if (error) return fail(res, error)
+
+    // Cửa đã NHẢ lúc hoàn thành, xe khác có thể đã vào ⇒ giữ cửa cũ phải đi qua cùng cửa kiểm sức chứa với lúc Bắt đầu;
+    // hết chỗ thì chuyến mở lại KHÔNG giữ cửa, người ở kho chọn cửa khác (OUT-09).
+    const dockId = (gdo.dock_location_id as string | null) ?? null
+    if (dockId) {
+      const kept = await assignDock(req.params.id, dockId, (gdo.license_plate as string | null) ?? null, req.user?.name ?? null)
+      if (!kept.ok) {
+        const { error: dErr } = await supabase.from('GroupDeliveryOrder')
+          .update({ dock_location_id: null, dock_assigned_at: null, updated_at: now() }).eq('id', req.params.id)
+        if (dErr) return fail(res, dErr)
+      }
+    }
     return ok(res, await fetchGDOFull(req.params.id))
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
@@ -3668,16 +3752,25 @@ export async function getWarehouseEmployees(req: Request, res: Response) {
     if (myWhs && warehouse_id && !myWhs.includes(warehouse_id))
       return fail(res, 'Kho này ngoài phạm vi được giao', 403)
     // Phân trang đủ (cap ~1000/response — nhân sự có thể >1000)
-    const data = await fetchAllRowsParallel(() => {
-      let q = supabase.from('Employee')
-        .select('id, name, employee_code, job_title_id')
-        .eq('is_active', true)
-        .order('name').order('id')
+    type EmpRow = { id: string; name: string; employee_code: string; job_title_id: string | null; warehouse_scope: string | null }
+    const EMP_COLS = 'id, name, employee_code, job_title_id, warehouse_scope'
+    const base = await fetchAllRowsParallel(() => {
+      let q = supabase.from('Employee').select(EMP_COLS).eq('is_active', true).order('name').order('id')
       if (warehouse_id) q = q.eq('warehouse_id', warehouse_id)
       else if (myWhs) q = myWhs.length ? q.in('warehouse_id', myWhs) : q.eq('id', '__none__')
       return q
-    })
-    const emps = data as { id: string; name: string; employee_code: string; job_title_id: string | null }[]
+    }) as EmpRow[]
+    // LÁI XE NÂNG của kho = người LÀM ĐƯỢC ở kho (`employeesWorkingAt`, cùng luật với cửa ghi), kể cả người có kho gốc khác.
+    // Chức danh khác giữ như cũ (theo kho gốc) — kéo mọi người toàn quốc vào ô "Người xuất" chỉ làm danh sách dài vô ích.
+    const drvJtIds = warehouse_id
+      ? (await fetchAllRowsParallel(() => supabase.from('JobTitle').select('id').eq('is_forklift_driver', true).order('id')) as { id: string }[]).map(j => j.id)
+      : []
+    const drivers = warehouse_id && drvJtIds.length
+      ? await fetchAllByIdChunks(drvJtIds, c => supabase.from('Employee').select(EMP_COLS).eq('is_active', true).in('job_title_id', c).order('name').order('id')) as EmpRow[] : []
+    const canDrive = warehouse_id ? await employeesWorkingAt(drivers, warehouse_id) : new Set<string>()
+    const seen = new Set(base.map(e => e.id))
+    const emps = [...base, ...drivers.filter(d => canDrive.has(d.id) && !seen.has(d.id))]
+      .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'vi'))
     // Kèm tên chức danh (hiển thị) + CỜ lái xe nâng (để FE lọc ô chọn). FE từng lọc bằng cách so tên
     // chứa "lái xe nâng" — đổi tên chức danh trong danh mục là ô chọn rỗng mà không lỗi nào nổ; cờ
     // `is_forklift_driver` nay là nguồn DUY NHẤT, dùng chung với cửa gác `validForkliftIds`.
@@ -3691,7 +3784,7 @@ export async function getWarehouseEmployees(req: Request, res: Response) {
       return {
         id: e.id, name: e.name, employee_code: e.employee_code,
         job_title: jt?.name ?? null,
-        is_forklift_driver: jt?.is_forklift_driver === true,
+        is_forklift_driver: jt?.is_forklift_driver === true && (!warehouse_id || canDrive.has(e.id)),
       }
     })
     return ok(res, result)
@@ -4449,7 +4542,8 @@ async function processVehicleGroups(
           byNpp, matMap, autoLoosePallet, uploadLoosePol,
           { ctx: policyCtx, shipto: resolvedShipto, actor: req.user?.name ?? null, out: autoApplied, vehicleModelId: vehicle_model_id },
         )
-        if (resolvedShipto) {
+        // Kế hoạch bị từ chối (ít hơn phần kho đã làm) thì không đụng gì tới chuyến — kể cả ship-to (15/12, OUT-20)
+        if (resolvedShipto && !mergeResult.skipped) {
           await supabase.from('GroupDeliveryOrder')
             .update({ shipto_party: resolvedShipto, updated_at: now() })
             .eq('id', pausedGDOMap.get(group_code)!)
@@ -4920,24 +5014,14 @@ export async function uploadVl06o(req: Request, res: Response) {
     // ── PREFLIGHT: kiểm + cảnh báo TRƯỚC khi ghi — file chứa DO đã lên chuyến? (KHÔNG ghi gì) ──
     if (isPreflight(req)) {
       const dos = odNumbers
-      const found: { gdo_id: string; delivery_code: string | null }[] = []
-      for (let i = 0; i < dos.length; i += 40) {
-        const orExpr = dos.slice(i, i + 40).map(d => `delivery_code.ilike.%${safeFilterValue(d)}%`).join(',')
-        const { data } = await supabase.from('OutboundDelivery').select('gdo_id, delivery_code').or(orExpr)
-        for (const d of ((data ?? []) as { gdo_id: string; delivery_code: string | null }[])) found.push(d)
-      }
+      const found = await deliveriesByDo(dos)
       const dosSet = new Set(dos)
-      const dosOnTrips = new Set<string>()
-      const relevantGdos = new Set<string>()
-      for (const d of found) {
-        const toks = String(d.delivery_code ?? '').split(/,\s*/).map(x => x.trim()).filter(t => dosSet.has(t))
-        if (toks.length) { toks.forEach(t => dosOnTrips.add(t)); relevantGdos.add(d.gdo_id) }
-      }
-      let tripsInProgress = 0, scannedItems = 0
-      const gdoIds = [...relevantGdos]
+      const dosOnTrips = new Set(found.flatMap(d => d.dos).filter(d => dosSet.has(d)))
+      const tripStatus = new Map(found.map(d => [d.gdo_id, d.status]))
+      const tripsInProgress = [...tripStatus.values()].filter(s => s === 'IN_PROGRESS' || s === 'PAUSED').length
+      let scannedItems = 0
+      const gdoIds = [...tripStatus.keys()]
       if (gdoIds.length) {
-        const { data: gs } = await supabase.from('GroupDeliveryOrder').select('id, status').in('id', gdoIds)
-        tripsInProgress = ((gs ?? []) as { status: string }[]).filter(g => g.status === 'IN_PROGRESS' || g.status === 'PAUSED').length
         const dvs = await fetchAllByIdChunks(gdoIds, c => supabase.from('OutboundDelivery').select('id').in('gdo_id', c).order('id')) as { id: string }[]
         const dvIds = (dvs ?? []).map(x => x.id)
         const its = await fetchAllByIdChunks(dvIds, c => supabase.from('OutboundItem').select('cartons_scanned').in('do_id', c).order('id')) as { cartons_scanned: number }[]
@@ -5181,7 +5265,7 @@ export async function replanKhvcGroups(req: Request, groupCodes: string[], healD
       const gdoByDo = new Map((allDos ?? []).map(d => [d.id, d.gdo_id]))
       const allItems = allDos.length
         ? await fetchAllByIdChunks(allDos.map(d => d.id), c => supabase.from('OutboundItem')
-            .select('do_id, cartons_scanned').in('do_id', c).order('id')) as { do_id: string; cartons_scanned: number }[]
+            .select('id, do_id, cartons_scanned').in('do_id', c).order('id')) as { id: string; do_id: string; cartons_scanned: number }[]
         : []
       const scannedGdos = new Set<string>()
       for (const it of (allItems ?? [])) if (Number(it.cartons_scanned) > 0) {
@@ -5190,7 +5274,18 @@ export async function replanKhvcGroups(req: Request, groupCodes: string[], healD
       // Đang GIỮ HÀNG NHẶT LẺ (soạn chưa xác nhận — cartons_scanned chưa tăng nên lọt lưới trên):
       // hàng vật lý đã ở vị trí chờ, KHÔNG tự ngừng + tự nhả (user chốt 05/08) — task để gỡ trả tay.
       const looseHeld = await looseHeldGdoIds(openOnes.map(g => g.id))
-      const toDrop = openOnes.filter(g => !scannedGdos.has(g.id) && !looseHeld.has(g.id))
+      // Pallet đã HẠ / ĐƯA RA theo Việc cần làm mà chưa quét: hàng thật đang ở bãi — cũng là "kho đã làm", không tự ngừng (15/12, OUT-19)
+      const loweredHeld = new Set<string>()
+      {
+        const pausedIds = new Set(openOnes.filter(g => g.status === 'PAUSED').map(g => g.id))
+        const held = await heldWorkByItem(allItems.filter(i => pausedIds.has(gdoByDo.get(i.do_id) ?? '')).map(i => i.id))
+        for (const i of allItems) if (held.has(i.id)) { const gid = gdoByDo.get(i.do_id); if (gid) loweredHeld.add(gid) }
+      }
+      const toDrop = openOnes.filter(g => !scannedGdos.has(g.id) && !looseHeld.has(g.id) && !loweredHeld.has(g.id))
+      for (const g of openOnes.filter(g => loweredHeld.has(g.id) && !scannedGdos.has(g.id) && !looseHeld.has(g.id))) {
+        mkTask(g, 'Kế hoạch xuất đã XÓA HẾT dòng của chuyến nhưng kho ĐÃ HẠ HÀNG chờ quét — hoàn tác ở Việc cần làm (trả pallet về ô) rồi xử tay (chuyến không tự ngừng).')
+        report.push({ group_code: g.group_code, action: 'task', reason: 'đã hạ hàng' })
+      }
       for (const g of openOnes.filter(g => scannedGdos.has(g.id))) {
         mkTask(g, 'Kế hoạch xuất đã XÓA HẾT dòng của chuyến nhưng chuyến ĐÃ CÓ HÀNG QUÉT — xác nhận trả hàng rồi xử tay (chuyến không tự xóa).')
         report.push({ group_code: g.group_code, action: 'task', reason: 'đã quét' })
@@ -5205,10 +5300,13 @@ export async function replanKhvcGroups(req: Request, groupCodes: string[], healD
         await releaseScansForDOs(doIds)   // nhả tồn nhặt lẻ đã giữ chỗ (chuyến bất động không được ôm tồn)
         for (let i = 0; i < toDrop.length; i += 300) {
           const { error } = await supabase.from('GroupDeliveryOrder')
-            .update({ plan_dropped: true, plan_dropped_at: t, awaiting_sap: false, awaiting_dos: null, updated_by: actor, updated_at: t })
+            // nhả cửa: suất cửa tính theo status, chuyến Tạm dừng bị ngừng mà còn trỏ cửa là cửa đầy mãi
+            .update({ plan_dropped: true, plan_dropped_at: t, awaiting_sap: false, awaiting_dos: null, dock_location_id: null, dock_assigned_at: null, updated_by: actor, updated_at: t })
             .in('id', toDrop.slice(i, i + 300).map(g => g.id))
           if (error) errors.push(`ngừng chuyến Xuất kho: ${error.message}`)
         }
+        // Việc lấy hàng của chuyến đã ngừng hết hiệu lực — không thì bảng Cần hạ vẫn chỉ xe nâng đi lấy hàng cho xe đã bỏ
+        await mapLimit(toDrop.filter(g => g.status === 'PAUSED'), 6, g => cancelGdoTasks(g.id, 'PLAN_DROPPED', actor))
         for (const g of toDrop) {
           events.push({ group_code: g.group_code, gdo_id: g.id, event_type: 'PLAN_VEHICLE_DROPPED', source: 'PLAN', actor,
             detail: 'Kế hoạch xuất không còn dòng nào cho Số xe này — chuyến ngừng hoạt động (giữ lại để tra cứu, không xóa)' })
@@ -5390,23 +5488,11 @@ export async function uploadKhvc(req: Request, res: Response) {
       // KHÔNG gửi lại KH — gửi lại dưới Số xe MỚI sẽ sinh chuyến TRÙNG DO → kế hoạch double). Cảnh báo, chưa chặn.
       const fileGcByDo = new Map<string, Set<string>>()
       for (const k of khvcRows) { const s = fileGcByDo.get(k.do_no) ?? new Set<string>(); s.add(k.group_code); fileGcByDo.set(k.do_no, s) }
-      const dosArr = [...allDos]
       const crossTrip = new Set<string>()
       for (const [d, s] of fileGcByDo) if (s.size > 1) crossTrip.add(`${d} → ${s.size} Số xe ngay trong file`)
-      for (let i = 0; i < dosArr.length; i += 40) {
-        const chunk = dosArr.slice(i, i + 40)
-        const { data: dvs } = await supabase.from('OutboundDelivery')
-          .select('delivery_code, gdo:GroupDeliveryOrder!gdo_id(group_code, status)')
-          .or(chunk.map(d => `delivery_code.ilike.%${safeFilterValue(d)}%`).join(','))
-        for (const o of ((dvs ?? []) as unknown as { delivery_code: string | null; gdo: { group_code: string; status: string } | null }[])) {
-          const g = o.gdo
-          if (!g || g.status === 'COMPLETED') continue   // chuyến sống = PENDING / IN_PROGRESS / PAUSED
-          for (const tok of String(o.delivery_code ?? '').split(/,\s*/)) {
-            const d = tok.trim()
-            if (d && fileGcByDo.has(d) && !fileGcByDo.get(d)!.has(g.group_code))
-              crossTrip.add(`${d} → đang ở xe ${g.group_code}`)
-          }
-        }
+      for (const o of await deliveriesByDo(allDos)) {
+        if (o.status === 'COMPLETED') continue   // chuyến sống = PENDING / IN_PROGRESS / PAUSED
+        for (const d of o.dos) if (fileGcByDo.has(d) && !fileGcByDo.get(d)!.has(o.group_code)) crossTrip.add(`${d} → đang ở xe ${o.group_code}`)
       }
       const crossArr = [...crossTrip]
 
@@ -6074,7 +6160,7 @@ export async function getPrepareBoard(req: Request, res: Response) {
       cartons_ordered: number; cartons_scanned: number; cartons_remaining: number
       cartons_per_pallet: number; pallets_remaining: number; no_qr_tracking: boolean
       base_unit: string | null; entry_unit: string | null; units_per_carton: number | null
-      suggestions: FefoSuggestion[]
+      suggestions: FefoSuggestion[]; available_total: number
     }
     const rowMap = new Map<string, Row>()
     for (const i of (items ?? [])) {
@@ -6090,7 +6176,7 @@ export async function getPrepareBoard(req: Request, res: Response) {
         base_unit: i.material?.base_unit ?? null,
         entry_unit: i.material?.entry_unit ?? null,
         units_per_carton: i.material?.units_per_carton ?? null,
-        suggestions: [],
+        suggestions: [], available_total: 0,
       }
       cur.no_qr_tracking = cur.no_qr_tracking || itemNoQr
       cur.cartons_ordered += Number(i.cartons_ordered ?? 0)
@@ -6104,7 +6190,10 @@ export async function getPrepareBoard(req: Request, res: Response) {
     const sugByMat = await rotationSuggestionsByMaterial(matIds, warehouseIds, await rotationConfigOf(warehouseIds))
     for (const r of rowMap.values()) {
       if (!r.material_id) continue
-      r.suggestions = (sugByMat.get(r.material_id) ?? []).slice(0, 2)
+      // Tổng tồn lấy được ở MỌI vị trí — cộng hai vị trí gợi ý thì hàng rải nhiều ô luôn bị báo thiếu (OUT-22)
+      const all = sugByMat.get(r.material_id) ?? []
+      r.available_total = all.reduce((s, x) => s + Number(x.available ?? 0), 0)
+      r.suggestions = all.slice(0, 2)
     }
 
     // Tính còn lại + pallet cần; chỉ giữ mã còn phải chuẩn bị
@@ -6640,6 +6729,9 @@ export async function checkScanItem(req: Request, res: Response) {
     // Mức đã chốt trên dòng (tay / khách / kênh) — báo ngay ở bước xem trước, cùng luật với cửa ghi
     { const belowErr = dateRuleBelowError(inv as DateRulePallet, mat as MaterialShelfInfo | null, item as DateRuleGateItem, qr)
       if (belowErr) return fail(res, 400, 'DATE_RULE_BELOW', belowErr) }
+    // Dòng chia phần: phần pallet này đạt đã đủ thì chặn ngay ở bước xem trước (cùng luật cửa ghi — OUT-11)
+    { const allow = await splitAllowanceOf(item as DateRuleGateItem & { id: string }, mat as MaterialShelfInfo | null, inv as DateRulePallet)
+      if (allow != null && allow <= 0) return fail(res, 400, 'DATE_RULE_SPLIT_FULL', splitFullMsg(qr, item as DateRuleGateItem)) }
 
     // Kiểm luân chuyển (FEFO/FIFO/LIFO theo cấu hình kho) — ở đây CHỈ báo cáo, không chặn: đây là
     // bước xem trước để FE hiện cảnh báo / hỏi lý do. Cửa chặn thật nằm ở scanItem (gọi thẳng API
@@ -6793,6 +6885,9 @@ export async function scanItem(req: Request, res: Response) {
     // Mức đã chốt trên dòng (tay / khách / kênh) — CỬA GHI: gọi thẳng API vẫn phải qua đây
     { const belowErr = dateRuleBelowError(inv as DateRulePallet, shelfMat as MaterialShelfInfo | null, item as DateRuleGateItem, qr)
       if (belowErr) return fail(res, 400, 'DATE_RULE_BELOW', belowErr) }
+    // Dòng chia phần: pallet chỉ được lấp phần nó đạt còn trống (OUT-11) — hết chỗ thì chặn, còn thì giới hạn SL
+    const splitAllow = await splitAllowanceOf(item as DateRuleGateItem & { id: string }, shelfMat as MaterialShelfInfo | null, inv as DateRulePallet)
+    if (splitAllow != null && splitAllow <= 0) return fail(res, 400, 'DATE_RULE_SPLIT_FULL', splitFullMsg(qr, item as DateRuleGateItem))
 
     if (item.material_id && inv.material_id !== item.material_id) {
       return await materialMismatchFail(res, qr, inv.material_id ?? null, item.material_id)
@@ -6806,6 +6901,7 @@ export async function scanItem(req: Request, res: Response) {
     if (remaining_on_item <= 0) return fail(res, 'Mặt hàng đã đủ số lượng', 400)
 
     let cap = Math.min(available, remaining_on_item)
+    if (splitAllow != null) cap = Math.min(cap, splitAllow)
 
     if (loose_picking_mode) {
       const { data: looseEntries } = await supabase.from('OutboundScanEntry')
@@ -7880,8 +7976,8 @@ export async function getScanLog(req: Request, res: Response) {
     page = '1', limit = '500',
   } = req.query
 
-  const pageNum  = Math.max(1, parseInt(String(page)))
-  const limitNum = Math.min(1000, Math.max(1, parseInt(String(limit))))
+  const pageNum  = Math.max(1, parseInt(String(page), 10) || 1)
+  const limitNum = Math.min(1000, Math.max(1, parseInt(String(limit), 10) || 500))
   const offset   = (pageNum - 1) * limitNum
 
   // Enforce warehouse scope from JWT
@@ -7962,8 +8058,8 @@ export async function getScanLog(req: Request, res: Response) {
 export async function searchScanLog(req: Request, res: Response) {
   const { q, page = '1', limit = '500' } = req.query
   const query = normalizeQR(String(q ?? ''))   // tem V2 đệm space → chuẩn hóa như mọi điểm quét
-  const pageNum  = Math.max(1, parseInt(String(page)))
-  const limitNum = Math.min(1000, Math.max(1, parseInt(String(limit))))
+  const pageNum  = Math.max(1, parseInt(String(page), 10) || 1)
+  const limitNum = Math.min(1000, Math.max(1, parseInt(String(limit), 10) || 500))
   if (query.length < 2) return ok(res, { rows: [], total: 0, page: pageNum, limit: limitNum })
 
   // Scope kho từ JWT (không nhận warehouse_ids từ FE — search toàn phạm vi user được thấy)
@@ -7981,7 +8077,8 @@ export async function searchScanLog(req: Request, res: Response) {
     // RPC chưa apply migration → báo rõ thay vì lỗi mù
     if (/search_outbound_scan_log|schema cache/i.test(error.message))
       return fail(res, 'Chức năng search chưa sẵn sàng — cần apply migration 20260715_scanlog_search', 503)
-    return fail(res, error.message, 500)
+    if (isQueryTimeout(error)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG)
+    return fail(res, error)
   }
   const rows = (data ?? []) as { total_count?: number }[]
   const total = rows[0]?.total_count ?? 0
@@ -7989,7 +8086,7 @@ export async function searchScanLog(req: Request, res: Response) {
 }
 
 export async function getScanLogFacets(req: Request, res: Response) {
-  const { material_category, warehouse_ids } = req.query
+  const { material_category, warehouse_ids, from_date, to_date } = req.query
 
   // Enforce warehouse scope từ JWT (giống getScanLog) → facets KHÔNG rò mã máy/chu kỳ kho khác
   const scopeWhIds = req.user?.warehouse_scope !== 'NATIONAL'
@@ -8016,6 +8113,9 @@ export async function getScanLogFacets(req: Request, res: Response) {
     p_material_category: material_category ? String(material_category) : null,
     p_warehouse_ids:     effectiveWarehouseIds,
   }
+  // Chỉ máy / chu kỳ CÓ trong khoảng ngày đang xem (OUT-14): không gửi ngày thì quét toàn bộ lịch sử như cũ
+  if (from_date) facetParams.p_from_date = String(from_date)
+  if (to_date)   facetParams.p_to_date   = String(to_date)
   if (scanCats) facetParams.p_allowed_categories = scanCats.join(',')
   let { data, error } = await supabase.rpc('get_scan_log_facets', facetParams)
   // Fallback nếu RPC chưa có param p_allowed_categories (chưa apply migration) → giữ hành vi cũ (cắt kho)
@@ -8023,6 +8123,7 @@ export async function getScanLogFacets(req: Request, res: Response) {
     delete facetParams.p_allowed_categories
     ;({ data, error } = await supabase.rpc('get_scan_log_facets', facetParams))
   }
+  if (error && isQueryTimeout(error)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG)
   if (error) return fail(res, error)
   const row = (data as any[])?.[0] ?? {}
   return ok(res, { machines: row.machines ?? [], cycles: row.cycles ?? [] })

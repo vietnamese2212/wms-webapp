@@ -155,6 +155,19 @@ function measure(inDialog) {
     const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
     if (w > 6 && h > 1.5) out.push({ k: 'đè-nhau', d: `"${lab(a.el)}" ⟷ "${lab(b.el)}" chồng ${Math.round(w)}×${Math.round(h)}px` })
   }
+
+  // E. MÃ UUID IN RA MÀN (15/12 — Phiếu cân: ô lọc Kho in id kho khi kho đang chọn chưa có phiếu nào, vì danh sách lựa chọn chỉ gồm kho
+  // ĐÃ có phiếu). Giá trị đã chọn / ô hiển thị phải có nhãn người đọc được; id thô trên màn là dấu hiệu nhãn tra không ra.
+  {
+    const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      const el = n.parentElement
+      if (!el || !UUID.test(n.textContent || '') || el.closest('script, style, [aria-hidden=true]') || !vis(el)) continue
+      out.push({ k: 'mã-uuid-trên-màn', d: `"${lab(el)}"` })
+      break
+    }
+  }
   const seen = new Set(); return out.filter(x => { const key = x.k + x.d; if (seen.has(key)) return false; seen.add(key); return true })
 }
 

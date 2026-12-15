@@ -245,6 +245,22 @@ function countMoveWithoutLedger(sampleOut) {
   return n
 }
 
+// Hook đọc nhận tham số TUỲ CHỌN (`params?:`) mà không có `enabled` ⇒ người gọi truyền `undefined` với nghĩa "chưa cần" thì
+// hook vẫn gọi, và gọi KHÔNG bộ lọc = tải cả bảng. Lỗi thật 15/12: `useGDOs(undefined)` ở trang chi tiết chuyến tải toàn bộ chuyến mọi kho.
+// Còn lại (baseline) là hook danh mục nhỏ mà "không tham số = lấy hết" là chủ ý (useVehicleModels ở Cài đặt) hoặc luôn được truyền bộ lọc.
+function countOptionalParamsQueryAlwaysOn(sampleOut) {
+  const f = join(ROOT, 'frontend', 'src', 'api', 'hooks.ts')
+  const src = readFileSync(f, 'utf8').replace(/\r\n/g, '\n')
+  const re = /export function (use\w+)\(params\?:[^\n]*\n([\s\S]*?)\n}\n/g
+  let n = 0, m
+  while ((m = re.exec(src)) !== null) {
+    if (!/useQuery\(/.test(m[2]) || /enabled\s*[:,]/.test(m[2])) continue
+    n++
+    if (sampleOut && sampleOut.length < 5) sampleOut.push(`frontend/src/api/hooks.ts: ${m[1]}`)
+  }
+  return n
+}
+
 function countBackgroundError500(sampleOut) {
   let n = 0
   const SKIP = ['backend/src/utils/response.ts', 'backend/src/app.ts']
@@ -525,6 +541,11 @@ const RULES = [
     key: 'settings_area_interleaved',
     label: 'form cấu hình có nhóm cùng KHU VỰC (XUẤT/NHẬP) không đứng liền nhau hoặc NHẬP đứng trước XUẤT — nhóm mới nối vào cuối làm rối khu vực',
     count: countSettingsAreaInterleaved,
+  },
+  {
+    key: 'optional_params_query_always_on',
+    label: 'hook đọc có tham số tuỳ chọn mà không có `enabled` — người gọi truyền undefined ("chưa cần") thì hook vẫn gọi KHÔNG bộ lọc = tải cả bảng (useGDOs 15/12). Thêm enabled: params !== undefined',
+    count: countOptionalParamsQueryAlwaysOn,
   },
   {
     key: 'background_error_500_hardcoded',

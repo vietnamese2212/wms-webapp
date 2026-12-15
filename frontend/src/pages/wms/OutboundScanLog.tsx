@@ -163,7 +163,7 @@ export default function OutboundScanLog() {
   const warehouses  = (warehousesData as { id: string; name: string; nmsx_code?: string | null }[] | undefined) ?? []
   const categories  = (whTypesData ?? []).map(t => t.value)
 
-  const { data: facets } = useOutboundScanLogFacets(filters.material_category || undefined)
+  const { data: facets } = useOutboundScanLogFacets(filters.material_category || undefined, filters.from_date || undefined, filters.to_date || undefined)
   // Loại hàng đang lọc là hàng NCC (RM01…) ⇒ cột Chu kỳ = Lot, cột Máy = mã NCC trên tem (17/11 — temSegLabels)
   const isNccAtLog = useIsNccAt()
   const logNcc = !!filters.material_category && isNccAtLog(filters.warehouses.length === 1 ? filters.warehouses[0] : null, filters.material_category)
@@ -205,8 +205,9 @@ export default function OutboundScanLog() {
     ({ value: m.id, label: `${m.material_code}${m.short_name ? ' – ' + m.short_name : ''}` })
   const materialOpts   = useMemo(() => materials.map(matLabel), [materials])
   const pickedMatOpts  = useMemo(() => pickedMats.map(matLabel), [pickedMats])
-  const machineOpts   = useMemo(() => (facets?.machines ?? []).map(m => ({ value: m, label: m })), [facets])
-  const cycleOpts     = useMemo(() => (facets?.cycles   ?? []).map(c => ({ value: c, label: c })), [facets])
+  // Danh sách cắt theo khoảng ngày đang xem ⇒ ghim cả giá trị ĐANG CHỌN, đổi ngày không làm mất ô đã tick
+  const machineOpts   = useMemo(() => [...new Set([...(facets?.machines ?? []), ...filters.machines])].map(m => ({ value: m, label: m })), [facets, filters.machines])
+  const cycleOpts     = useMemo(() => [...new Set([...(facets?.cycles ?? []), ...filters.cycles])].map(c => ({ value: c, label: c })), [facets, filters.cycles])
   // NMSX = nmsx_code các kho tổng (B/D…) + O (gia công ngoài). Dedup theo value.
   const nmsxOpts      = useMemo(() => {
     const out: { value: string; label: string }[] = []
@@ -257,11 +258,11 @@ export default function OutboundScanLog() {
     material_category: filters.material_category, group_code: filters.group_code,
     distributor: filters.distributor, delivery_code: filters.delivery_code, pallet_code: filters.pallet_code,
     materials: filters.materials, machines: filters.machines, cycles: filters.cycles, scanner_name: filters.scanner_name,
-    nmsx: filters.nmsx,
+    nmsx: filters.nmsx, rotation: filters.rotation,
   }
   const savedViews = useSavedViewsStore(s => s.views['scanlog'] ?? [])
   const activeViewId = useMemo(() =>
-    savedViews.find(v => JSON.stringify(v.filters) === JSON.stringify(viewSnapshot))?.id ?? null
+    savedViews.find(v => JSON.stringify({ ...v.filters, rotation: v.filters.rotation ?? '' }) === JSON.stringify(viewSnapshot))?.id ?? null
   , [savedViews, viewSnapshot])
 
   const canFetch = filters.warehouses.length > 0 && !!filters.material_category
@@ -276,7 +277,7 @@ export default function OutboundScanLog() {
 
   const params: ScanLogParams = useMemo(() => ({ ...buildParams(filters), page, limit: pageSize }), [filters, page, pageSize])
   const { data: listData, isLoading: listLoading, isError: listError } = useOutboundScanLog(params, canFetch && !searchMode)
-  const { data: searchData, isLoading: searchLoading, isError: searchError } = useScanLogSearch(debouncedQ, page, searchMode)
+  const { data: searchData, isLoading: searchLoading, isError: searchError } = useScanLogSearch(debouncedQ, page, pageSize, searchMode)
   const data      = searchMode ? searchData : listData
   const isLoading = searchMode ? searchLoading : listLoading
   const isError   = searchMode ? searchError : listError
@@ -294,7 +295,7 @@ export default function OutboundScanLog() {
   useEffect(() => { setPage(1) }, [paramsKey])
 
   function applyView(f: Record<string, unknown>) {
-    setScanLog({ ...(f as Partial<ScanLogFilters>) })
+    setScanLog({ rotation: '', ...(f as Partial<ScanLogFilters>) })   // bộ lọc lưu trước 15/12 không có "Thứ tự lấy"
   }
 
   async function handleExport() {
@@ -338,7 +339,7 @@ export default function OutboundScanLog() {
       const ws = XLSX.utils.json_to_sheet(sanitizeRows(sheet))
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, 'Lịch sử quét')
-      saveWorkbook(wb, `lich_su_quet_${filters.material_category}_${TODAY()}.xlsx`)
+      saveWorkbook(wb, `lich_su_quet_${searchMode ? 'tra_cuu' : filters.material_category}_${TODAY()}.xlsx`)
     } catch (e) {
       setExportError(exportErrorMessage(e))
     } finally {
@@ -382,7 +383,7 @@ export default function OutboundScanLog() {
             // Xuất file = mang dữ liệu ra ngoài → cần quyền RIÊNG scanlog.export (không đi ké 'view')
             ...(can(perms, 'scanlog', 'export') ? [{
               key: 'export', icon: Download, label: 'Xuất Excel', tip: 'Xuất Excel kết quả đang lọc',
-              mobileHidden: true, disabled: !canFetch, busy: exporting,
+              mobileHidden: true, disabled: !canFetch && !searchMode, busy: exporting,
               onClick: () => { void handleExport() },
             } satisfies ActionItem] : []),
           ]} />
@@ -540,7 +541,7 @@ export default function OutboundScanLog() {
       </div>
 
       {/* Phân trang — chuẩn dùng chung mọi list page (PagerNav trong vùng cuộn, ListFooter dính đáy) */}
-      {canFetch && !isLoading && !isBlocked ? (
+      {(canFetch || searchMode) && !isLoading && !isBlocked ? (
         <ListFooter page={page} pageSize={pageSize} total={total} unit="bản ghi"
           onPageSize={n => { setPageSize(n); setPage(1) }} />
       ) : (

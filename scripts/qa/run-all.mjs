@@ -141,6 +141,8 @@ const FULL = [
   qa('74-alerts-scope.mjs'),          // Cảnh báo: danh sách / ack / bỏ ack cắt kho + loại kho (rà Gemini nhóm 8, 14/12)
   qa('75-control-tower-categories.mjs'), // Giám sát vận hành: khối nguồn lực cắt loại kho (rà Gemini nhóm 8)
   qa('76-kpi-targets-race.mjs'),      // Mục tiêu KPI: lưu song song không mất, không lộ kho ngoài phạm vi (rà Gemini nhóm 8)
+  qa('77-directed-category-scope.mjs'), // Việc cần làm + hộp việc cắt theo loại kho của người xem; chip "Đang cầm" hết ngay sau ✓ Xong (15/12)
+  qa('78-outbound-review.mjs'),       // Xuất kho, phần còn lại rà Gemini (15/12): tồn mọi vị trí · thiếu hàng trừ phần giữ · chuyến bỏ kế hoạch · chuyến xong đứng yên · trả tồn một lần
   qa('08-perm-coverage.mjs'),       // FE⇄BE config khớp + action không ai được cấp (WARN; --strict mới FAIL)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),

@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-15T03:19:00.805Z · 136 bảng/view · 324 hàm · 0 enum
+// Sinh lúc 2026-12-15T05:38:10.557Z · 136 bảng/view · 329 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7697,6 +7697,10 @@ export type Database = {
         Args: { p_plan_id?: string | null }
         Returns: number
       }
+      do_tokens: {
+        Args: { p: string | null }
+        Returns: unknown
+      }
       erp_in_khvc_mismatch: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -7806,7 +7810,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       get_scan_log_facets: {
-        Args: { p_material_category?: string | null; p_warehouse_ids?: string | null; p_allowed_categories?: string | null }
+        Args: { p_material_category?: string | null; p_warehouse_ids?: string | null; p_allowed_categories?: string | null; p_from_date?: string | null; p_to_date?: string | null }
         Returns: Record<string, unknown>[]
       }
       gin_extract_query_trgm: {
@@ -8425,6 +8429,10 @@ export type Database = {
         Args: { p_from: string | null; p_to: string | null; p_scope_wh?: unknown | null; p_warehouse_id?: string | null; p_categories?: unknown | null; p_state?: string | null; p_search?: string | null; p_limit?: number | null; p_offset?: number | null; p_source?: unknown | null; p_mat_categories?: unknown | null; p_kinds?: unknown | null; p_shiptos?: unknown | null; p_channels?: unknown | null }
         Returns: Json
       }
+      outbound_deliveries_by_do: {
+        Args: { p_dos: unknown | null }
+        Returns: Json
+      }
       outbound_gdos_facets: {
         Args: { p_warehouse_ids?: unknown | null; p_scope_categories?: unknown | null; p_date_from?: string | null; p_date_to?: string | null }
         Returns: Json
@@ -8437,12 +8445,24 @@ export type Database = {
         Args: { p_warehouse_ids?: unknown | null; p_scope_categories?: unknown | null; p_warehouse_types?: unknown | null; p_status?: string | null; p_transfer_status?: string | null; p_date_from?: string | null; p_date_to?: string | null; p_export_types?: unknown | null; p_dvvts?: unknown | null; p_npps?: unknown | null; p_material_codes?: unknown | null; p_status_labels?: unknown | null; p_search?: string | null; p_search_gdo_ids?: unknown | null }
         Returns: Json
       }
+      outbound_items_by_ods: {
+        Args: { p_ods: unknown | null }
+        Returns: Json
+      }
       outbound_pool_apply: {
         Args: { p_item_id: string | null; p_material_code: string | null; p_warehouse_id: string | null; p_mode: string | null; p_new_qty: number | null; p_item_status: string | null; p_chosen_date?: string | null; p_claim_only_pending?: boolean | null; p_touch_pool?: boolean | null; p_order_ids?: unknown | null; p_allow_ids?: unknown | null }
         Returns: Json
       }
+      outbound_release_scans: {
+        Args: { p_item_ids: unknown | null; p_now: string | null }
+        Returns: Json
+      }
       outbound_reserve_exact: {
         Args: { p_entry_id: string | null; p_qty: number | null; p_now: string | null }
+        Returns: Json
+      }
+      outbound_search_gdo_ids: {
+        Args: { p_term: string | null; p_warehouse_ids?: unknown | null; p_date_from?: string | null; p_date_to?: string | null; p_pallet_only?: boolean | null; p_limit?: number | null }
         Returns: Json
       }
       outbound_shortage_stats: {

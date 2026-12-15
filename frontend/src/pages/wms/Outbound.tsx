@@ -355,7 +355,10 @@ export default function Outbound() {
     ? new Set(user.warehouse_ids)
     : null
 
+  // Mở trang lần đầu chưa có kho: chờ gán kho mặc định rồi mới hỏi máy chủ — hỏi ngay là tải một lượt TOÀN BỘ kho rồi bỏ đi (OUT-25)
+  const [whReady, setWhReady] = useState(() => !!f.warehouseId || !(user?.warehouse_ids?.[0] ?? user?.warehouse_id))
   useEffect(() => {
+    setWhReady(true)
     if (!f.warehouseId) {
       const defaultId = user?.warehouse_ids?.[0] ?? user?.warehouse_id ?? ''
       if (defaultId) setOutbound({ warehouseId: defaultId })
@@ -380,16 +383,16 @@ export default function Outbound() {
     material_codes:  f.filterMaterials      ?? [],
     status_labels:   f.filterStatuses       ?? [],
   }
-  const { data: pageData, isLoading, isFetching, error: listErr } = useGDOsPaged({ ...listParams, page, limit: pageSize })
+  const { data: pageData, isLoading, isFetching, error: listErr } = useGDOsPaged({ ...listParams, page, limit: pageSize }, whReady)
   const gdos       = useMemo(() => pageData?.items ?? [], [pageData])
   const total      = pageData?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const { data: summaryData } = useOutboundSummary(listParams)
+  const { data: summaryData } = useOutboundSummary(listParams, whReady)
   const { data: facets }      = useOutboundFacets({
     warehouse_id: f.warehouseId || undefined,
     date_from: f.dateFrom || undefined,
     date_to:   f.dateTo   || undefined,
-  })
+  }, whReady)
 
   // Bộ lọc co lại khi đang đứng trang sau → kéo về trang cuối còn dữ liệu
   useEffect(() => {

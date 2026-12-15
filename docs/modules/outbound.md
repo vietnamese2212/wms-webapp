@@ -24,6 +24,17 @@ User: "FEFO đã theo ngày SX rồi, FIFO cũng thế thì khác gì nhau?" →
 ## Nút đầu trang chi tiết chuyến (18/11)
 Theo nguyên tắc chung (skill table-format §17c, user chốt 18/11 "vận hành ra ngoài theo tuần tự công việc, quản trị vào 3 chấm"): "Xem pallet" / "Thu gọn" và "Xác nhận nhanh" là VẬN HÀNH (ngoài ⋮ cả trên điện thoại); Sửa đơn · Tạm dừng · Bỏ qua cổng / cân và hủy duyệt · Bỏ hoàn thành · Đẩy lại cho kho nhận · Gỡ bắt đầu · Gỡ giao đơn là QUẢN TRỊ (trong ⋮, máy tính cũng có ⋮). Điều kiện hiện từng nút không đổi. Tab "Đang làm:" có nút ✕ bỏ đánh dấu chuyến (dùng chung khuôn với mẻ chế biến).
 
+## 15/12 — Luật chốt sau đợt rà Gemini (OUT-09 … OUT-25, gói 78)
+- **Chuyến đã đóng đứng yên:** đổi ngày, giao đơn, sửa thông tin xe trên chuyến Hoàn thành / Huỷ trả 409 `TRIP_CLOSED`. Bỏ hoàn thành bị chặn khi chuyến còn phiếu nhập hàng trả về chưa huỷ (409 `RETURN_OPEN`) và phải xin lại suất cửa xuất (cửa đầy thì chặn). Đối soát SAP coi chuyến Hoàn thành (kể cả xuất thiếu) là đã đóng.
+- **Kiểm hết rồi mới ghi:** Bắt đầu kiểm lái xe nâng trước khi giữ cửa; "Sửa thông tin xe" gửi đổi cửa và đổi biển trong CÙNG một lượt (đổi biển cũng xếp lại suất cửa); "Tạo & Xuất luôn" so TỔNG các dòng cùng mã với tồn, gắn phiếu cân sau mọi bước có thể gỡ chuyến, hỏng giữa chừng thì gỡ chuyến rỗng.
+- **Trả tồn khi xoá / bỏ chuyến** chạy trong một giao dịch (`outbound_release_scans`); gọi lại không trả lần hai.
+- **Chuyến bỏ khỏi kế hoạch (`plan_dropped`)** không còn là nhu cầu ở ô Thiếu hàng, không hiện ở màn chốt %Date và Nhặt lẻ (trừ dòng đã soạn). Ô Thiếu hàng tính tồn đã trừ phần đang giữ. Thêm cờ trạng thái mới cho chuyến / tồn thì rà mọi RPC đếm (C168).
+- **Dòng chia phần %Date (SPLIT):** cửa quét giữ hạn mức từng phần (`splitRuleAllowance`), không chỉ hỏi "đạt một phần bất kỳ".
+- **Cờ NO_STOCK** hai chiều: "Áp lại theo master" gỡ cờ khi kho đã có pallet đạt.
+- **Phiếu cân:** Cân Nhập không tự ghép chuyến xuất; tự ghép chỉ trong cùng kho (phiếu không khai kho giữ như cũ). KL ước tính theo `loadCalc` (mã KG / L có số).
+- **Lái xe nâng:** ô chọn và cửa ghi cùng một luật `employeesWorkingAt` (kho được giao ở `UserWarehouseAccess`, hoặc phạm vi toàn quốc).
+- **Ô tìm danh sách Xuất / tra tem pallet** qua RPC `outbound_search_gdo_ids` (cắt kho + ngày trong DB); tìm quá rộng trả 400 kèm lời nhắc thu hẹp. Tra số DO / OD ở cửa nạp qua `outbound_deliveries_by_do` / `outbound_items_by_ods` (`services/doLookup.ts`).
+
 ## Giao thoa với
 <!-- giao-thoa:start -->
 - [`customers`](customers.md) — Khách hàng (hai chiều)

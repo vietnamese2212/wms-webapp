@@ -3,14 +3,15 @@
 // PHÂN VÙNG theo trạng thái QUÉT, rồi:
 //   • Z1/Z2 (chưa quét)  → TỰ ÁP số/thuộc tính mới (an toàn, không mất dữ liệu vì chưa ai quét)
 //   • Z3 (đã quét)       → KHÔNG tự áp → đẩy "Cần xử lý" (giảm < đã quét = BLOCKED cần trả hàng; còn lại NEEDS_REVIEW)
-//   • Z4 (đã đóng: scan_completed_at) → RECONCILE_ONLY (chỉ ghi đối soát)
+//   • Z4 (đã đóng: quét đủ hoặc chuyến đã Hoàn thành) → RECONCILE_ONLY (chỉ ghi đối soát)
 //   • Đổi mã hàng        → NEEDS_REVIEW (QR khác, không tự đổi)
 //   • Đổi thuộc tính hiển thị (batch/%date) → TỰ ÁP mọi vùng (không đụng số quét/tồn — an toàn)
 // BẤT BIẾN: KHÔNG bao giờ tự sửa/xóa dòng đã quét; auto chỉ khi cartons_scanned=0 mức DÒNG (v2.1).
 // Reconcile là AUGMENT — caller phải bọc try/catch để lỗi engine KHÔNG làm hỏng upload cốt lõi.
 import { randomUUID } from 'crypto'
 import { supabase } from '../lib/supabase'
-import { fetchAllByIdChunks } from '../utils/pagination'
+import { fetchAllByIdChunks, mapLimit } from '../utils/pagination'
+import { itemsByOds, type ItemOfOd } from './doLookup'
 import { loosePalletRemainder, looseConfigOf, type MatPalletUnits } from '../controllers/wms/outboundController'
 import { sendPushToPerm } from './pushService'
 
@@ -23,13 +24,15 @@ type RawLine = { od_number: string; od_item: string; material_code: string | nul
   batch: string | null; pct_date_req: number | null; note_delivery: string | null; note_invoice: string | null
   ship_to_code: string | null; ship_to_name: string | null; sync_status: string | null }
 const normShipTo = (s: string | null | undefined) => String(s ?? '').trim().toUpperCase()
-type ItemRow = { id: string; do_id: string; material_id: string | null; material_code_raw: string | null
-  cartons_ordered: number; cartons_scanned: number; loose_picking: number
-  batch_required: string | null; date_required: number | null; header_text: string | null
-  od_refs: { od_number: string; od_item: string; qty_base: number }[] | null }
+type ItemRow = ItemOfOd
 type GdoInfo = { id: string; status: string; scan_completed_at: string | null; group_code: string; warehouse_id: string | null }
 
 const keyOf = (od: string, item: string) => `${od}__${item}`
+/**
+ * Chuyến đã ĐÓNG với đối soát SAP. `scan_completed_at` chỉ có khi MỌI dòng quét đủ (hoặc xuất nhanh); nút "Hoàn thành chuyến" trên
+ * chuyến xuất thiếu chỉ ghi `status` + `completed_at` ⇒ soi mỗi mốc quét thì nạp lại SAP tự sửa số đặt của chuyến đã xong (OUT-09).
+ */
+const gdoClosed = (g: Pick<GdoInfo, 'status' | 'scan_completed_at'> | undefined) => !!g?.scan_completed_at || g?.status === 'COMPLETED'
 const joinDistinct = (vals: (string | null | undefined)[]) =>
   [...new Set(vals.map(v => String(v ?? '').trim()).filter(Boolean))].join(' | ') || null
 
@@ -40,16 +43,8 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
   if (!odNumbers.length) return sum
 
   // 1) Tìm item bị ảnh hưởng: od_refs chứa BẤT KỲ od_number đã đổi (recompute idempotent — thừa item vô hại)
-  const affected = new Map<string, ItemRow>()
-  for (const od of odNumbers) {
-    // jsonb containment: item có od_refs chứa phần tử có od_number=od. supabase-js .contains serialize SAI
-    // array-of-object (invalid json) → dùng .filter('cs', JSON.stringify) (đã verify khớp).
-    const { data } = await supabase.from('OutboundItem')
-      .select('id, do_id, material_id, material_code_raw, cartons_ordered, cartons_scanned, loose_picking, batch_required, date_required, header_text, od_refs')
-      .filter('od_refs', 'cs', JSON.stringify([{ od_number: od }]))
-    for (const it of ((data ?? []) as ItemRow[])) affected.set(it.id, it)
-  }
-  const items = [...affected.values()]
+  // Hỏi theo LÔ (15/12, OUT-14): bản cũ một request cho mỗi OD, nối tiếp, và nuốt lỗi ⇒ OD nào hỏi hỏng thì bỏ qua im lặng.
+  const items: ItemRow[] = await itemsByOds(odNumbers)
   if (!items.length) return sum
 
   // Dòng đang SOẠN NHẶT LẺ (giữ chỗ — hàng VẬT LÝ đã rời pallet xuống vị trí chờ, user chốt 05/08):
@@ -65,13 +60,14 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
 
   // 2) Nạp GDO (trạng thái/scan_completed_at/kho) qua OutboundDelivery
   const doIds = [...new Set(items.map(i => i.do_id))]
-  const { data: dosData } = await supabase.from('OutboundDelivery').select('id, gdo_id, ship_to_code, distributor_name').in('id', doIds)
   type DoRow = { id: string; gdo_id: string; ship_to_code: string | null; distributor_name: string | null }
-  const gdoIdByDo = new Map(((dosData ?? []) as DoRow[]).map(d => [d.id, d.gdo_id]))
+  const dosData = await fetchAllByIdChunks(doIds, c => supabase.from('OutboundDelivery')
+    .select('id, gdo_id, ship_to_code, distributor_name').in('id', c).order('id')) as DoRow[]
+  const gdoIdByDo = new Map(dosData.map(d => [d.id, d.gdo_id]))
   const gdoIds = [...new Set([...gdoIdByDo.values()])]
-  const { data: gdosData } = await supabase.from('GroupDeliveryOrder')
-    .select('id, status, scan_completed_at, group_code, warehouse_id').in('id', gdoIds)
-  const gdoById = new Map((gdosData ?? []).map((g: GdoInfo) => [g.id, g]))
+  const gdosData = await fetchAllByIdChunks(gdoIds, c => supabase.from('GroupDeliveryOrder')
+    .select('id, status, scan_completed_at, group_code, warehouse_id').in('id', c).order('id')) as GdoInfo[]
+  const gdoById = new Map(gdosData.map(g => [g.id, g]))
 
   // 3) Nạp raw HIỆN TẠI (ACTIVE) cho mọi (od,item) mà các item tham chiếu → tính lại
   const allRefKeys = new Set<string>()
@@ -87,14 +83,15 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
   const matIds = [...new Set(items.map(i => i.material_id).filter(Boolean) as string[])]
   const matById = new Map<string, MatPalletUnits & { id: string }>()
   if (matIds.length) {
-    const { data: mats } = await supabase.from('Material')
-      .select('id, units_per_carton, entry_unit, base_unit, cartons_per_pallet, warehouse_pallet_overrides, category').in('id', matIds)
-    for (const m of ((mats ?? []) as (MatPalletUnits & { id: string })[])) matById.set(m.id, m)
+    const mats = await fetchAllByIdChunks(matIds, c => supabase.from('Material')
+      .select('id, units_per_carton, entry_unit, base_unit, cartons_per_pallet, warehouse_pallet_overrides, category').in('id', c).order('id')) as (MatPalletUnits & { id: string })[]
+    for (const m of mats) matById.set(m.id, m)
   }
   // Policy nhặt lẻ 2 tầng (24/08) — engine dội SAP phải tính CÙNG luật với upload/tạo đơn
   const loosePol = await looseConfigOf(null)
 
   const tasks: Record<string, unknown>[] = []
+  const patches: { id: string; patch: Record<string, unknown> }[] = []   // ghi một lượt sau vòng lặp: file đổi 2.000 dòng mà ghi nối tiếp là quá 60 giây
   const t = now()
 
   for (const it of items) {
@@ -123,8 +120,8 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
     const attrChanged = (newDate ?? null) !== (it.date_required ?? null) || (newBatch ?? null) !== (it.batch_required ?? null)
     if (!qtyChanged && !attrChanged && !materialChanged) { sum.skipped++; continue }
 
-    // Vùng theo trạng thái QUÉT (mốc đóng = scan_completed_at, KHÔNG dùng item.status)
-    const closed = !!gdo?.scan_completed_at
+    // Vùng theo trạng thái QUÉT (mốc đóng = `gdoClosed`, KHÔNG dùng item.status)
+    const closed = gdoClosed(gdo)
     const zone = closed ? 'Z4' : scanned > 0 ? 'Z3' : (gdo?.status === 'PENDING' ? 'Z1' : 'Z2')
 
     const changeType = materialChanged ? 'MATERIAL_CHANGED'
@@ -143,7 +140,7 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
     }
 
     // ── Áp / xếp hàng chờ ──
-    async function autoApply(withQty: boolean) {
+    const autoApply = (withQty: boolean) => {
       const patch: Record<string, unknown> = { batch_required: newBatch, date_required: newDate, updated_at: t }
       if (withQty) {
         patch.cartons_ordered = newOrdered
@@ -152,12 +149,12 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
         // refresh snapshot od_refs.qty_base = raw hiện tại (nguồn so sánh lần sau)
         patch.od_refs = refs.map(r => ({ od_number: r.od_number, od_item: r.od_item, qty_base: Number(rawByKey.get(keyOf(r.od_number, r.od_item))?.qty_base ?? 0) }))
       }
-      await supabase.from('OutboundItem').update(patch).eq('id', it.id)
+      patches.push({ id: it.id, patch })
     }
 
     if (changeType === 'ATTR_CHANGED') {
       // Thuộc tính hiển thị (batch/%date) — an toàn mọi vùng (không đụng số quét/tồn)
-      await autoApply(false)
+      autoApply(false)
       tasks.push({ ...baseTask, action: 'AUTO_APPLIED', status: 'RESOLVED', detail: `Cập nhật yêu cầu: batch/%Date theo SAP (không đổi số lượng)` })
       sum.auto++
       continue
@@ -202,7 +199,7 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
       continue
     }
     // Z1/Z2 chưa quét (và không soạn nhặt lẻ) → TỰ ÁP số + loose + thuộc tính
-    await autoApply(true)
+    autoApply(true)
     tasks.push({ ...baseTask, action: 'AUTO_APPLIED', status: 'RESOLVED',
       detail: `Tự áp: ${oldOrdered}→${newOrdered} (base)${anyRemoved ? ' [SAP bỏ dòng OD]' : ''} — chưa quét, an toàn.` })
     sum.auto++
@@ -224,7 +221,7 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
       scannedByDo.set(it.do_id, (scannedByDo.get(it.do_id) ?? 0) + Number(it.cartons_scanned ?? 0))
     }
     const changedDo: { d: DoRow; od: string; to: string; toName: string | null }[] = []
-    for (const d of (dosData ?? []) as DoRow[]) {
+    for (const d of dosData) {
       const was = normShipTo(d.ship_to_code)
       if (!was) continue
       const ods = [...(odsByDo.get(d.id) ?? [])]
@@ -239,9 +236,9 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
     const seen = new Set<string>()
     const gIds = [...new Set(changedDo.map(c => c.d.gdo_id))]
     if (gIds.length) {
-      const { data } = await supabase.from('reconcile_tasks').select('gdo_id, od_number, detail')
-        .eq('change_type', 'SHIPTO_CHANGED').in('gdo_id', gIds).limit(1000)   // ≤ số DO có ship-to đổi của lượt nạp × số lần đổi — vài chục
-      for (const r of (data ?? []) as { gdo_id: string | null; od_number: string | null; detail: string | null }[]) {
+      const data = await fetchAllByIdChunks(gIds, c => supabase.from('reconcile_tasks').select('gdo_id, od_number, detail')
+        .eq('change_type', 'SHIPTO_CHANGED').in('gdo_id', c).order('id'))
+      for (const r of data as { gdo_id: string | null; od_number: string | null; detail: string | null }[]) {
         const to = /→ (\S+)/.exec(r.detail ?? '')?.[1]   // khách mới nằm ngay sau "→" trong câu engine tự ghi (khuôn `what` bên dưới)
         if (to) seen.add(`${r.gdo_id}|${r.od_number}|${to}`)
       }
@@ -249,7 +246,7 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
     for (const c of changedDo) {
       if (seen.has(`${c.d.gdo_id}|${c.od}|${c.to}`)) continue
       const gdo = gdoById.get(c.d.gdo_id)
-      const closed = !!gdo?.scan_completed_at
+      const closed = gdoClosed(gdo)
       const scanned = scannedByDo.get(c.d.id) ?? 0
       const base = {
         id: randomUUID(), item_id: null, gdo_id: c.d.gdo_id, group_code: gdo?.group_code ?? null,
@@ -268,6 +265,11 @@ export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: stri
       }
     }
   }
+
+  await mapLimit(patches, 8, async ({ id, patch }) => {
+    const { error } = await supabase.from('OutboundItem').update(patch).eq('id', id)
+    if (error) throw new Error(error.message)
+  })
 
   if (tasks.length) {
     for (let i = 0; i < tasks.length; i += 500) {

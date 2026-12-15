@@ -689,6 +689,44 @@ export function palletMeetsDateRule(
   return rulePartsOf(rule, Number.MAX_SAFE_INTEGER).some(p => matchesRule(e, mat, p.rule))
 }
 
+/** Độ khắt khe của một phần — phần khó lấp được lấp trước (EXACT > MIN_PCT cao > MIN_DAYS dài > FEFO). */
+function partStrictness(r: DateRule): number {
+  if (r.kind === 'EXACT') return 1e9
+  if (r.kind === 'MIN_PCT') return 1e6 + Number(r.value ?? 0)
+  if (r.kind === 'MIN_DAYS') return 1e3 + Math.min(999, Number(r.value ?? 0))
+  return 0
+}
+
+/**
+ * HẠN MỨC CỦA TỪNG PHẦN ở dòng CHIA PHẦN (OUT-11, 15/12). `palletMeetsDateRule` chỉ hỏi "pallet đạt MỘT
+ * phần bất kỳ không" — đủ cho cửa chỉ đường, nhưng ở cửa QUÉT thì thiếu: dòng "10 × ≥ 90 % · 10 × không đòi
+ * mốc" quét liền 20 thùng pallet 50 % vẫn lọt (pallet đạt phần FEFO), phần ≥ 90 % không bao giờ được lấp.
+ *
+ * Trả số gốc TỐI ĐA pallet mới được nhận: lượng đã quét của dòng chia vào các phần (phần khắt khe trước,
+ * pallet tràn sang phần kế nếu phần đó đã đầy), rồi cộng phần còn trống của những phần pallet mới đạt.
+ * null = dòng không chia phần ⇒ không giới hạn thêm. Hàm thuần: cửa quét nạp `prior` rồi gọi.
+ */
+export function splitRuleAllowance(
+  rule: DateRule | null | undefined, need: number,
+  prior: Array<{ pallet: DateRulePallet; qty: number }>,
+  mat: MaterialShelfInfo | null, pallet: DateRulePallet,
+): number | null {
+  if (!rule || rule.kind !== 'SPLIT') return null
+  const parts = rulePartsOf(rule, Math.max(0, need))
+    .map(p => ({ ...p, left: p.qty }))
+    .sort((a, b) => partStrictness(b.rule) - partStrictness(a.rule))
+  for (const s of prior) {
+    let q = Math.max(0, Number(s.qty) || 0)
+    for (const p of parts) {
+      if (q <= 0) break
+      if (p.left <= 0 || !matchesRule(s.pallet, mat, p.rule)) continue
+      const take = Math.min(q, p.left)
+      p.left -= take; q -= take
+    }
+  }
+  return parts.reduce((sum, p) => sum + (matchesRule(pallet, mat, p.rule) ? p.left : 0), 0)
+}
+
 /**
  * PALLET ĐÃ GHIM CÒN ĐẠT MỨC DATE CỦA DÒNG ĐƠN KHÔNG (08/10, đóng vai lái xe nâng): việc treo lâu thì pallet ghim lúc lập (đạt
  * ≥ 90 %) có thể đã tụt xuống 86 % — thẻ tô theo thang %Date CHUNG nên vẫn XANH, người đi hạ đúng pallet đó rồi bị cửa quét chặn.

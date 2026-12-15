@@ -94,7 +94,9 @@ export default function DateRules() {
   const { data: whs } = useScopedWarehouses(true)
   const { widths: colW, startResize, totalWidth } = useColumnResize('date_rules_col_widths', COLS.map(c => c.w))
 
-  const [picked, setPicked] = useState<Set<string>>(new Set())
+  // Giữ CẢ DÒNG, không chỉ id: tick ở trang 1 rồi sang trang 2 thì dòng trang 1 không còn trong `rows` — bản cũ đếm "50 dòng" mà mở form chỉ có
+  // dòng của trang đang xem, và kiểm "một kho" cũng chỉ soi trang đang xem (OUT-22).
+  const [picked, setPicked] = useState<Map<string, DateRuleLine>>(new Map())
   const [sheet, setSheet] = useState<DateRuleTarget[] | null>(null)
   const [applyOpen, setApply] = useState(false)
 
@@ -128,15 +130,18 @@ export default function DateRules() {
 
   const allPicked = rows.length > 0 && rows.every(r => picked.has(r.item_id))
   const toggleAll = () => setPicked(s => {
-    const n = new Set(s)
+    const n = new Map(s)
     if (allPicked) rows.forEach(r => n.delete(r.item_id))
-    else rows.forEach(r => n.add(r.item_id))
+    else rows.forEach(r => n.set(r.item_id, r))
     return n
   })
-  const toggleOne = (id: string) => setPicked(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const toggleOne = (r: DateRuleLine) => setPicked(s => { const n = new Map(s); n.has(r.item_id) ? n.delete(r.item_id) : n.set(r.item_id, r); return n })
 
   // Chỉ chốt được các dòng CÙNG MỘT KHO một lần (tra tồn theo kho); khác kho thì nhắc chọn lại.
-  const pickedRows = useMemo(() => rows.filter(r => picked.has(r.item_id)), [rows, picked])
+  const pickedRows = useMemo(() => {
+    const fresh = new Map(rows.map(r => [r.item_id, r]))   // dòng đang trên màn thì lấy bản mới nhất
+    return [...picked.values()].map(r => fresh.get(r.item_id) ?? r)
+  }, [rows, picked])
   const pickedWhs = useMemo(() => new Set(pickedRows.map(r => r.warehouse_id ?? '')), [pickedRows])
 
   const toTargets = (list: DateRuleLine[]): DateRuleTarget[] => list.map(r => ({
@@ -213,7 +218,7 @@ export default function DateRules() {
               onClick={() => setSheet(toTargets(pickedRows))}>
               <CalendarClock className="h-3.5 w-3.5 mr-1" /> Quy định date ({picked.size})
             </Button>
-            <button type="button" className="text-[11px] text-slate-300 hover:text-white hover:underline ml-1" onClick={() => setPicked(new Set())}>Bỏ chọn</button>
+            <button type="button" className="text-[11px] text-slate-300 hover:text-white hover:underline ml-1" onClick={() => setPicked(new Map())}>Bỏ chọn</button>
           </FloatingActionBar>
           {pickedWhs.size > 1 && (
             <p className="text-[11px] text-amber-600 flex items-center gap-1">
@@ -281,7 +286,7 @@ export default function DateRules() {
                 return (
                   <TableRow key={r.item_id} className={picked.has(r.item_id) ? 'bg-sky-50' : ''}>
                     <TableCell className="px-2 py-1 whitespace-nowrap">
-                      <input type="checkbox" checked={picked.has(r.item_id)} onChange={() => toggleOne(r.item_id)} className="h-4 w-4 accent-sky-600" />
+                      <input type="checkbox" checked={picked.has(r.item_id)} onChange={() => toggleOne(r)} className="h-4 w-4 accent-sky-600" />
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">{formatDate(r.delivery_date)}</TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">
@@ -347,7 +352,7 @@ export default function DateRules() {
       </div>
 
       {sheet && (
-        <SetDateRuleSheet open onClose={() => { setSheet(null); setPicked(new Set()) }}
+        <SetDateRuleSheet open onClose={() => { setSheet(null); setPicked(new Map()) }}
           targets={sheet} warehouseId={pickedRows[0]?.warehouse_id ?? null} />
       )}
 

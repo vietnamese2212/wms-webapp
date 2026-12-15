@@ -52,7 +52,7 @@
  */
 import { randomUUID } from 'crypto'
 import { supabase } from '../lib/supabase'
-import { fetchAllByIdChunks } from '../utils/pagination'
+import { fetchAllByIdChunks, mapLimit } from '../utils/pagination'
 import { effShelfLife } from '../utils/shelfLife'
 import { getLabelFormat } from '../controllers/wms/systemSettingController'
 import { checkDateRuleStock, type DateRule } from './directedTasks'
@@ -328,7 +328,10 @@ export async function ensureCustomers(rows: { ship_to_code: string; name?: strin
 // KHÔNG chặn upload (đó là chuyện tồn kho, không phải lỗi file) nhưng phải NÓI RA, nếu không chuyến
 // vào ca sẽ sinh 0 việc mà không ai biết vì sao — đúng lỗi đã bắt trong diễn tập 10/09.
 // Luật khớp date KHÔNG chép lại: gọi chính `checkDateRuleStock` mà màn khai và bộ sinh việc dùng.
-export interface AutoApplied { id: string; warehouse_id: string | null; material_id: string | null; rule: DateRule }
+// review = cờ "cần xem" ĐANG nằm trên dòng sau lượt ghi của caller (bỏ trống = không có — dòng vừa ghi quy tắc mới).
+// OUT-17 (15/12): cờ NO_STOCK hai chiều — kho có lại pallet đạt thì GỠ cờ, không thì cờ bám mãi vì "Áp lại theo master"
+// tính ra cùng quy tắc ⇒ `changed = false` ⇒ không ai đụng dòng đó nữa.
+export interface AutoApplied { id: string; warehouse_id: string | null; material_id: string | null; rule: DateRule; review?: string | null }
 const MAX_FLAG_LINES = 5_000
 
 export async function flagNoStock(items: AutoApplied[]): Promise<number> {
@@ -344,27 +347,37 @@ export async function flagNoStock(items: AutoApplied[]): Promise<number> {
     if (!groups.size) return 0
 
     const reps = [...groups.values()].map(g => ({ item_id: g[0].id, rule: g[0].rule }))
-    const badIds: string[] = []
+    const bad: AutoApplied[] = [], ok: AutoApplied[] = []
     for (let i = 0; i < reps.length; i += 500) {
       const stock = await checkDateRuleStock(reps.slice(i, i + 500))
-      const badReps = new Set(stock.filter(s => !s.ok).map(s => s.item_id))
-      for (const g of groups.values()) if (badReps.has(g[0].id)) badIds.push(...g.map(x => x.id))
-    }
-    if (!badIds.length) return 0
-
-    const t = now()
-    for (let i = 0; i < badIds.length; i += 300) {
-      const chunk = badIds.slice(i, i + 300)
-      // Đọc rồi ghi lại cả object: PostgREST không có toán tử `||` cho jsonb trong UPDATE.
-      const { data } = await supabase.from('OutboundItem').select('id, date_rule').in('id', chunk)
-      for (const r of ((data ?? []) as { id: string; date_rule: Record<string, unknown> | null }[])) {
-        if (!r.date_rule) continue
-        await supabase.from('OutboundItem')
-          .update({ date_rule: { ...r.date_rule, review: 'NO_STOCK' }, updated_at: t })
-          .eq('id', r.id)
+      const okReps = new Set(stock.filter(s => s.ok).map(s => s.item_id))
+      const askedReps = new Set(stock.map(s => s.item_id))
+      for (const g of groups.values()) {
+        if (!askedReps.has(g[0].id)) continue
+        ;(okReps.has(g[0].id) ? ok : bad).push(...g)
       }
     }
-    return badIds.length
+    // Chỉ ghi dòng ĐỔI cờ: thiếu hàng mà chưa gắn ⇒ gắn; đủ hàng mà đang gắn NO_STOCK ⇒ gỡ (BELOW_MASTER giữ nguyên)
+    const toFlag = bad.filter(x => x.review !== 'NO_STOCK').map(x => x.id)
+    const toClear = ok.filter(x => x.review === 'NO_STOCK').map(x => x.id)
+    const want = new Map<string, 'NO_STOCK' | null>([...toFlag.map(id => [id, 'NO_STOCK'] as const), ...toClear.map(id => [id, null] as const)])
+    if (!want.size) return bad.length
+
+    const t = now()
+    const ids = [...want.keys()]
+    for (let i = 0; i < ids.length; i += 300) {
+      const chunk = ids.slice(i, i + 300)
+      // Đọc rồi ghi lại cả object: PostgREST không có toán tử `||` cho jsonb trong UPDATE.
+      const { data } = await supabase.from('OutboundItem').select('id, date_rule').in('id', chunk)
+      const rows = ((data ?? []) as { id: string; date_rule: Record<string, unknown> | null }[]).filter(r => r.date_rule)
+      // Mỗi dòng một object jsonb riêng ⇒ ghi từng dòng, nhưng song song có giới hạn (trước đây tuần tự — OUT-14)
+      await mapLimit(rows, 6, async (r) => {
+        const { review: _old, ...rest } = r.date_rule as Record<string, unknown>
+        const next = want.get(r.id) ? { ...rest, review: 'NO_STOCK' } : rest
+        await supabase.from('OutboundItem').update({ date_rule: next, updated_at: t }).eq('id', r.id)
+      })
+    }
+    return bad.length
   } catch (e) {
     // Gắn cờ hỏng KHÔNG được làm hỏng upload — đây là lớp NHẮC, không phải lớp chặn.
     console.error('[dateRulePolicy] flagNoStock:', String(e))

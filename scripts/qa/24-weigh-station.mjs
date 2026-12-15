@@ -15,7 +15,15 @@ const ST1 = 'QAWEIGH1', ST2 = 'QAWEIGH2'
 
 let keyId = null
 async function cleanup() {
+  for (const g of await restAll('GroupDeliveryOrder', 'select=id&group_code=like.QAWEIGH*')) {
+    for (const d of await restAll('OutboundDelivery', `select=id&gdo_id=eq.${g.id}`)) {
+      await restWrite('OutboundItem', 'DELETE', `do_id=eq.${d.id}`).catch(() => {})
+      await restWrite('OutboundDelivery', 'DELETE', `id=eq.${d.id}`).catch(() => {})
+    }
+  }
   await restWrite('WeighTicket', 'DELETE', `station_code=in.(${ST1},${ST2})`)
+  await restWrite('GroupDeliveryOrder', 'DELETE', 'group_code=like.QAWEIGH*').catch(() => {})
+  await restWrite('Material', 'DELETE', 'material_code=like.QAWEIGH*').catch(() => {})
   const whs = await restAll('Warehouse', `select=id&code=like.QAWEIGH*`)
   if (whs.length) await restWrite('Warehouse', 'DELETE', `code=like.QAWEIGH*`)
   const keys = await restAll('ApiKey', `select=id&name=like.QAWEIGH*`)
@@ -96,6 +104,34 @@ const ticket = (id, plate) => ({
   const r = await ingest({ station_code: ST1, warehouse_id: whA, tickets: [ticket(1, 'QAW-0001')] })
   const rows = await restAll('WeighTicket', `select=source_id&station_code=eq.${ST1}`)
   check('Agent gửi lại lô cũ → 200 và KHÔNG nhân bản', r.s === 200 && rows.length === 2, `http=${r.s} rows=${rows.length}`)
+}
+
+// [6] OUT-12 (15/12) — TỰ GHÉP phiếu ↔ chuyến xuất: chỉ phiếu chiều XUẤT, chỉ chuyến CÙNG KHO với trạm cân
+const mkGdo = async (code, whId, plate) => (await restWrite('GroupDeliveryOrder', 'POST', null, { id: randomUUID(), group_code: `QAWEIGH_${code}`,
+  warehouse_id: whId, license_plate: plate, status: 'IN_PROGRESS', planned_date: today, delivery_date: today, updated_at: now() }))[0].id
+const matchedOf = async (id) => (await restAll('WeighTicket', `select=gdo_id&station_code=eq.${ST1}&source_id=eq.${id}`))[0]?.gdo_id ?? null
+{
+  const gA = await mkGdo('A', whA, '51C88801'), gB = await mkGdo('B', whB, '51C88802'), gBoth = await mkGdo('A2', whA, '51C88803')
+  await mkGdo('B2', whB, '51C88803')
+  const r = await ingest({ station_code: ST1, warehouse_id: whA, tickets: [
+    { ...ticket(61, '51C-888.01'), ImExType: 'Cân Nhập' }, ticket(62, '51C-888.02'), ticket(63, '51C-888.01'), ticket(64, '51C-888.03')] })
+  check('[6a] Phiếu CÂN NHẬP trùng biển + ngày không tự ghép vào chuyến xuất', r.s === 200 && await matchedOf(61) === null, `http=${r.s} gdo=${await matchedOf(61)}`)
+  check('[6b] Phiếu trạm kho A không tự ghép vào chuyến kho B', await matchedOf(62) === null, `gdo=${await matchedOf(62)} (kho B ${gB})`)
+  check('[6c] Phiếu CÂN XUẤT đúng kho vẫn tự ghép', await matchedOf(63) === gA, `gdo=${await matchedOf(63)}`)
+  check('[6d] Xe có chuyến ở cả hai kho: ghép đúng chuyến của kho có trạm cân (trước đây coi là mơ hồ)', await matchedOf(64) === gBoth, `gdo=${await matchedOf(64)}`)
+
+  // [7] Khối lượng ước tính cùng công thức với tải điều vận (loadCalc): mã không có đơn vị thùng thì weight_kg là kg / đơn vị gốc
+  const mat = (code, extra) => ({ id: randomUUID(), material_code: `QAWEIGH_${code}`, material_description: `QA weigh ${code}`, short_name: code, is_active: true, updated_at: now(), ...extra })
+  const mKg = mat('KG', { base_unit: 'KG', weight_kg: 1.02 }), mTh = mat('TH', { base_unit: 'HOP', entry_unit: 'CAR', units_per_carton: 48, weight_kg: 10 })
+  const mNo = mat('NO', { base_unit: 'KG' }), mNs = mat('NS', { base_unit: 'EA', is_non_stock: true })
+  for (const m of [mKg, mTh, mNo, mNs]) await restWrite('Material', 'POST', null, m)
+  const [d] = await restWrite('OutboundDelivery', 'POST', null, { id: randomUUID(), gdo_id: gA, delivery_code: 'QAWEIGH-DO', updated_at: now() })
+  for (const [m, q] of [[mKg, 100.5], [mTh, 480], [mNo, 7], [mNs, 3]])
+    await restWrite('OutboundItem', 'POST', null, { id: randomUUID(), do_id: d.id, material_id: m.id, material_code_raw: m.material_code, cartons_ordered: q, cartons_scanned: 0, updated_at: now() })
+  const l = await api(`/wms/weigh-tickets?from_date=${today}&to_date=${today}&warehouse_ids=${whA}`)
+  const tk = (l.j?.data?.rows ?? l.j?.data ?? []).find(x => x.gdo_id === gA)
+  check('[7] KL ước tính tính cả mã KG (100,5 × 1,02) + mã thùng (10 thùng × 10 kg) = 202,5 kg; chỉ mã chưa khai KL là thiếu',
+    Number(tk?.est_kg_planned) === 202.5 && tk?.est_items_missing === 1 && tk?.est_items_total === 4, `kg=${tk?.est_kg_planned} thiếu=${tk?.est_items_missing}/${tk?.est_items_total} http=${l.s}`)
 }
 
 await cleanup()

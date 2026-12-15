@@ -3635,6 +3635,9 @@ export function useDeleteGDO() {
 
 export function useGDOs(params?: { warehouse_id?: string; status?: string; transfer_status?: string; date?: string; date_from?: string; date_to?: string; search?: string }) {
   return useQuery({
+    // Người gọi truyền `undefined` nghĩa là "chưa cần" (trang chi tiết lúc chưa mở phần cổng, hộp gắn phiếu cân chưa có ngày). Bản cũ vẫn
+    // gọi — KHÔNG kèm bộ lọc nào ⇒ tải TOÀN BỘ chuyến của mọi kho, dữ liệu lớn thì máy chủ trả 400 "quá lớn" (nghiệm thu 15/12).
+    enabled: params !== undefined,
     queryKey: ['gdos', params],
     queryFn: async () => {
       const { data } = await apiClient.get('/wms/outbound', { params })
@@ -3672,9 +3675,10 @@ function outboundCsvParams(p: OutboundListFilterParams) {
   }
 }
 
-export function useGDOsPaged(params: OutboundListFilterParams & { page: number; limit: number }) {
+export function useGDOsPaged(params: OutboundListFilterParams & { page: number; limit: number }, enabled = true) {
   const qp = { ...outboundCsvParams(params), page: params.page, limit: params.limit }
   return useQuery({
+    enabled,
     queryKey: ['gdos-paged', qp],
     placeholderData: keepPreviousData,
     queryFn: async () => {
@@ -3685,9 +3689,10 @@ export function useGDOsPaged(params: OutboundListFilterParams & { page: number; 
 }
 
 // Tổng SummaryBand + phân bổ NPP — SQL trên TOÀN BỘ kết quả lọc (không phải trang)
-export function useOutboundSummary(params: OutboundListFilterParams) {
+export function useOutboundSummary(params: OutboundListFilterParams, enabled = true) {
   const qp = outboundCsvParams(params)
   return useQuery({
+    enabled,
     queryKey: ['outbound-summary', qp],
     placeholderData: keepPreviousData,
     queryFn: async () => {
@@ -3698,8 +3703,9 @@ export function useOutboundSummary(params: OutboundListFilterParams) {
 }
 
 // Option filter — DISTINCT dưới DB theo filter nền (kho + ngày)
-export function useOutboundFacets(params: { warehouse_id?: string; date_from?: string; date_to?: string }) {
+export function useOutboundFacets(params: { warehouse_id?: string; date_from?: string; date_to?: string }, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['outbound-facets', params],
     staleTime: 30_000,
     placeholderData: keepPreviousData,
@@ -4457,7 +4463,9 @@ export function useConfirmLoosePickingItem() {
 
 export function useCheckOutboundScan() {
   return useMutation({
-    mutationFn: ({ gdoId, itemId, qr_code, loose_picking_mode }: { gdoId: string; itemId: string; qr_code: string; loose_picking_mode?: boolean }) =>
+    // loose_picking_mode BẮT BUỘC khai (15/12, OUT-15): GdoScanSheet chế độ nhặt lẻ từng quên cờ ⇒ BE coi là quét xuất thường,
+    // chặn 'Chuyến chưa Bắt đầu' / FUTURE_DATE khi soạn hàng trước. Bắt buộc ở kiểu ⇒ caller mới quên là lỗi tsc.
+    mutationFn: ({ gdoId, itemId, qr_code, loose_picking_mode }: { gdoId: string; itemId: string; qr_code: string; loose_picking_mode: boolean }) =>
       // timeout 12s (thay vì 30s mặc định): sóng kho chập chờn làm request treo —
       // fail sớm để flow quét chuyển sang hàng đợi offline, không bắt user đứng chờ
       // loose_picking_mode: chặn trùng CHỈ trong cùng chế độ (nhặt lẻ và Xuất quét được cùng pallet)
@@ -4511,6 +4519,8 @@ export type PrepareRow = {
   cartons_per_pallet: number; pallets_remaining: number; no_qr_tracking: boolean
   base_unit: string | null; entry_unit: string | null; units_per_carton: number | null
   suggestions: PickSuggestion[]
+  /** Tổng tồn còn lấy được của mã ở MỌI vị trí (không chỉ hai vị trí gợi ý) */
+  available_total: number
 }
 export type PrepareBoard = { rows: PrepareRow[]; total_cartons: number; total_pallets: number }
 
@@ -4831,13 +4841,15 @@ export interface DateRuleStock {
   // Tranh chấp giữa các đơn cùng mã · cùng kho · cùng ngày xuất (14/09) — máy nói ra, người chốt chia
   competing_lines?: number; competing_base?: number; rule_pool_base?: number
 }
+const DATE_RULE_CHUNK = 400   // trần BE = 500 dòng / lượt (MAX_DATE_CHECK)
+const chunksOf = <T,>(list: T[], n: number): T[][] => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n))
+
 export function useCheckDateRule(rules: Array<{ item_id: string; rule: DateRule }>, enabled: boolean) {
   return useQuery({
     queryKey: ['date-rule-check', JSON.stringify(rules)],
-    queryFn: async () => {
-      const { data } = await apiClient.post('/wms/outbound/items/date-rule/check', { rules })
-      return data.data as DateRuleStock[]
-    },
+    // Máy chủ nhận tối đa 500 dòng một lượt — màn Quy định date chọn được cả nghìn dòng (OUT-22: trước đây vượt là lỗi 400, cảnh báo tồn tắt lặng lẽ)
+    queryFn: async () => (await Promise.all(chunksOf(rules, DATE_RULE_CHUNK).map(part =>
+      apiClient.post('/wms/outbound/items/date-rule/check', { rules: part }).then(r => r.data.data as DateRuleStock[])))).flat(),
     enabled: enabled && rules.length > 0,
     staleTime: 15_000,
   })
@@ -4846,8 +4858,14 @@ export function useCheckDateRule(rules: Array<{ item_id: string; rule: DateRule 
 export function useSetItemsDateRule() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { item_ids: string[]; rule: DateRule | null }) =>
-      apiClient.patch('/wms/outbound/items/date-rule', body).then(r => r.data.data as { updated: number; trips_replanned: number }),
+    mutationFn: async (body: { item_ids: string[]; rule: DateRule | null }) => {
+      const sum = { updated: 0, trips_replanned: 0 }
+      for (const part of chunksOf(body.item_ids, DATE_RULE_CHUNK)) {
+        const r = (await apiClient.patch('/wms/outbound/items/date-rule', { item_ids: part, rule: body.rule })).data.data as typeof sum
+        sum.updated += r.updated ?? 0; sum.trips_replanned += r.trips_replanned ?? 0
+      }
+      return sum
+    },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['directed-board'] })
       qc.invalidateQueries({ queryKey: ['gdo'] })
@@ -5185,19 +5203,6 @@ export function useApplyDateRuleMaster() {
   })
 }
 
-export function useChangeDock() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, dock_location_id }: { id: string; dock_location_id: string }) =>
-      apiClient.patch(`/wms/outbound/${id}/dock`, { dock_location_id }).then(r => r.data.data as GDO),
-    onSuccess: (data, { id }) => {
-      qc.setQueryData(['gdo', id], data)
-      qc.invalidateQueries({ queryKey: ['gdos'] })
-      qc.invalidateQueries({ queryKey: ['outbound-docks'] })
-    },
-  })
-}
-
 export function useUpdateTransport() {
   const qc = useQueryClient()
   return useMutation({
@@ -5207,10 +5212,12 @@ export function useUpdateTransport() {
       // Như useStartGDO: gửi MẢNG, đừng gửi cột số ít (sẽ cắt danh sách còn một người).
       forklift_driver_ids?: string[]; forklift_driver_names?: string
       gate_registration_id?: string | null; allow_shared_gate?: boolean
+      dock_location_id?: string   // đổi cửa đi CÙNG lượt lưu: kiểm hết rồi mới ghi, không còn cửa đã đổi mà thông tin xe bị từ chối
     }) => apiClient.patch(`/wms/outbound/${id}/transport`, body).then(r => r.data.data as GDO),
     onSuccess: (data, { id }) => {
       qc.setQueryData(['gdo', id], data)
       qc.invalidateQueries({ queryKey: ['gdos'] })
+      qc.invalidateQueries({ queryKey: ['outbound-docks'] })
     },
   })
 }
@@ -5430,12 +5437,12 @@ export function useOutboundScanLog(params: ScanLogParams, enabled = true) {
 }
 
 // SEARCH TỔNG lịch sử quét — 1 ô tìm mọi thứ, bypass chọn Kho/Loại kho (BE vẫn cắt scope user)
-export function useScanLogSearch(q: string, page: number, enabled = true) {
+export function useScanLogSearch(q: string, page: number, limit: number, enabled = true) {
   return useQuery({
-    queryKey: ['outbound-scan-log-search', q, page],
+    queryKey: ['outbound-scan-log-search', q, page, limit],
     enabled: enabled && q.trim().length >= 2,
     queryFn: async () => {
-      const { data } = await apiClient.get('/wms/outbound/scan-log/search', { params: { q, page, limit: 500 } })
+      const { data } = await apiClient.get('/wms/outbound/scan-log/search', { params: { q, page, limit } })
       return data.data as { rows: OutboundScanLogEntry[]; total: number; page: number; limit: number }
     },
     staleTime: 30_000,
@@ -5443,14 +5450,15 @@ export function useScanLogSearch(q: string, page: number, enabled = true) {
   })
 }
 
-export function useOutboundScanLogFacets(materialCategory?: string) {
+export function useOutboundScanLogFacets(materialCategory?: string, fromDate?: string, toDate?: string) {
   return useQuery({
-    queryKey: ['scan-log-facets', materialCategory],
+    queryKey: ['scan-log-facets', materialCategory, fromDate, toDate],
+    placeholderData: keepPreviousData,
     enabled: !!materialCategory,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data } = await apiClient.get('/wms/outbound/scan-log/facets', {
-        params: { material_category: materialCategory },
+        params: { material_category: materialCategory, from_date: fromDate, to_date: toDate },
       })
       return data.data as { machines: string[]; cycles: string[] }
     },
@@ -5534,7 +5542,13 @@ export function useMatchWeighTicket() {
   return useMutation({
     mutationFn: ({ id, gdo_id }: { id: string; gdo_id: string | null }) =>
       apiClient.patch(`/wms/weigh-tickets/${id}/match`, { gdo_id }).then(r => r.data.data),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['weigh-tickets'] }),
+    // Gắn / gỡ phiếu đổi luôn khối lượng cân và cổng cân trên trang chuyến ⇒ không làm mới thì người kho thấy "chưa cân" dù vừa gắn xong
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['weigh-tickets'] })
+      qc.invalidateQueries({ queryKey: ['gdo'] })
+      qc.invalidateQueries({ queryKey: ['gdos'] })
+      qc.invalidateQueries({ queryKey: ['gdos-paged'] })
+    },
   })
 }
 

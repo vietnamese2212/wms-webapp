@@ -113,6 +113,8 @@ export async function applyMasterToOpenOrders(o: ApplyMasterOpts): Promise<Apply
   const actor = o.actor
   // Gom theo QUY TẮC ĐÍCH: cùng một payload thì một câu UPDATE cho cả nhóm (đừng ghi từng dòng).
   const byPayload = new Map<string, { payload: DateRule | null; rows: LineRow[] }>()
+  // Dòng giữ nguyên quy tắc nhưng đang mang cờ NO_STOCK: soi lại tồn (OUT-17 — hàng về rồi thì gỡ cờ)
+  const recheck: AutoApplied[] = []
   for (const r of rows) {
     const out = resolveDateRule(ctx, {
       warehouseId: r.warehouse_id, shipto: r.shipto_party,
@@ -121,7 +123,11 @@ export async function applyMasterToOpenOrders(o: ApplyMasterOpts): Promise<Apply
       existing: r.date_rule, actor, overwriteAuto: true,
     })
     if (out.keptManual) continue      // lưới an toàn: RPC đã lọc, nhưng chốt tay không bao giờ bị đụng
-    if (!out.changed) continue
+    if (!out.changed) {
+      const ex = r.date_rule as (DateRule & { review?: string | null }) | null
+      if (ex?.review === 'NO_STOCK') recheck.push({ id: r.item_id, warehouse_id: r.warehouse_id, material_id: r.material_id, rule: ex, review: 'NO_STOCK' })
+      continue
+    }
     const key = JSON.stringify(out.rule ? { kind: out.rule.kind, value: out.rule.value ?? null, source: out.source } : null)
     const slot = byPayload.get(key) ?? { payload: out.rule, rows: [] }
     slot.rows.push(r); byPayload.set(key, slot)
@@ -163,11 +169,13 @@ export async function applyMasterToOpenOrders(o: ApplyMasterOpts): Promise<Apply
     }
   }
   await logOutboundEvents(events)
-  if (autoApplied.length) await flagNoStock(autoApplied)
+  if (autoApplied.length || recheck.length) await flagNoStock([...autoApplied, ...recheck])
 
   // Chuyến ĐANG XUẤT phải sắp lại kế hoạch ngay — bỏ việc CHƯA AI ĐỤNG trước rồi mới sắp lại, không
   // thì việc cũ (trỏ pallet theo mức date CŨ) ăn hết nhu cầu và lần áp này thành vô tác dụng.
-  const live = rows.filter(r => r.gdo_status === 'IN_PROGRESS')
+  // Chỉ dòng ĐỔI quy tắc (OUT-17 phần 2): trước đây reset việc chưa làm của MỌI dòng trong cửa sổ ngày của chuyến đang xuất
+  const changedIds = new Set([...byPayload.values()].flatMap(g => g.rows.map(r => r.item_id)))
+  const live = rows.filter(r => r.gdo_status === 'IN_PROGRESS' && changedIds.has(r.item_id))
   const liveGdos = [...new Set(live.map(r => r.gdo_id))]
   if (liveGdos.length) {
     await resetUntouchedTasksOfItems(live.map(r => r.item_id), actor)

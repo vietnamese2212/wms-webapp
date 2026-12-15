@@ -223,7 +223,9 @@ function stockWarning(
       tone: 'bad',
       text: r.kind === 'MIN_PCT'
         ? `Không còn tồn nào đạt ≥ ${Number(r.value ?? 0)} %${st.best_pct != null ? ` — cao nhất trong kho là ${Math.floor(st.best_pct)} %` : ''}.`
-        : `Không có pallet nào khớp “${String(r.value ?? '')}”.`,
+        : r.kind === 'MIN_DAYS'
+          ? `Không còn tồn nào còn hạn ≥ ${Number(r.value ?? 0)} ngày${st.best_pct != null ? ` — %Date cao nhất trong kho là ${Math.floor(st.best_pct)} %` : ''}.`
+          : `Không có pallet nào khớp “${String(r.value ?? '')}”.`,
     }
   }
   if (noStock) return { tone: 'warn', text: 'Mã này chưa có tồn trong kho — chốt được nhưng chưa chia được hàng.' }

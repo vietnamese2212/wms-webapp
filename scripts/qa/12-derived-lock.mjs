@@ -353,11 +353,13 @@ check('thêm dòng KH với DO chưa có raw → NHẬN (chuyến sẽ chờ d�
 }
 
 // ── 13. 1 XE = 1 NGÀY: thêm DO / chuyển DO sang xe khác đều phải theo ngày của xe đích ──
+// Số xe 77 / 78 (không phải 07 / 08): chuyến tạo tay ở mục 12 được app tự đánh số cùng mẫu <kho>_X_<ngày>_NN ⇒ lấy đúng số 07 và đã
+// Bắt đầu, nên xe 07 của mục này rơi vào chuyến "đang xuất" và bị chốt SAP-10 chặn chuyển DO (đỏ oan từ 14/12).
 {
   const tomorrow = new Date(Date.now() + 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
-  await api('/external/khvc', 'POST', { group_code: GC('07'), do_no: 'QADRVDO7', npp: 'QADRV NPP', export_date: today, veh_type: vehTypeName, dvvt: dvvtName, booking_category: BK_CAT })
-  const rAdd = await api('/external/khvc', 'POST', { group_code: GC('07'), do_no: 'QADRVDO8', npp: 'QADRV NPP', export_date: tomorrow, veh_type: vehTypeName, dvvt: dvvtName, booking_category: BK_CAT })
-  const lines7 = await restAll('khvc_lines', `select=export_date&group_code=eq.${GC('07')}&sync_status=neq.OBSOLETE`)
+  await api('/external/khvc', 'POST', { group_code: GC('77'), do_no: 'QADRVDO7', npp: 'QADRV NPP', export_date: today, veh_type: vehTypeName, dvvt: dvvtName, booking_category: BK_CAT })
+  const rAdd = await api('/external/khvc', 'POST', { group_code: GC('77'), do_no: 'QADRVDO8', npp: 'QADRV NPP', export_date: tomorrow, veh_type: vehTypeName, dvvt: dvvtName, booking_category: BK_CAT })
+  const lines7 = await restAll('khvc_lines', `select=export_date&group_code=eq.${GC('77')}&sync_status=neq.OBSOLETE`)
   const dates7 = [...new Set(lines7.map(l => l.export_date))]
   check('thêm DO ngày KHÁC vào xe đã có → ép về ngày của xe (1 xe 1 ngày)',
     rAdd.s === 201 && dates7.length === 1 && dates7[0] === today,
@@ -365,11 +367,11 @@ check('thêm dòng KH với DO chưa có raw → NHẬN (chuyến sẽ chờ d�
 
   // chuyển 1 dòng của xe 07 sang xe 08 (xe 08 mang ngày khác) → dòng phải theo ngày xe 08
   // (DO của xe 08 phải là DO ĐÃ SEED trong raw — DO lạ bị chặn 400 "chưa có trong VL06O")
-  const rMk8 = await api('/external/khvc', 'POST', { group_code: GC('08'), do_no: 'QADRVDO1', npp: 'QADRV NPP', export_date: tomorrow, veh_type: vehTypeName, dvvt: dvvtName, booking_category: BK_CAT })
+  const rMk8 = await api('/external/khvc', 'POST', { group_code: GC('78'), do_no: 'QADRVDO1', npp: 'QADRV NPP', export_date: tomorrow, veh_type: vehTypeName, dvvt: dvvtName, booking_category: BK_CAT })
   if (rMk8.s !== 201) console.log(`     (fixture xe 08: ${rMk8.s} ${rMk8.j?.error?.message ?? ''})`)
-  const mv = (await restAll('khvc_lines', `select=id&group_code=eq.${GC('07')}&do_no=eq.QADRVDO8`))[0]
-  const rMove = await api(`/external/khvc/${mv.id}`, 'PUT', { group_code: GC('08') })
-  const lines8 = await restAll('khvc_lines', `select=export_date&group_code=eq.${GC('08')}&sync_status=neq.OBSOLETE`)
+  const mv = (await restAll('khvc_lines', `select=id&group_code=eq.${GC('77')}&do_no=eq.QADRVDO8`))[0]
+  const rMove = await api(`/external/khvc/${mv.id}`, 'PUT', { group_code: GC('78') })
+  const lines8 = await restAll('khvc_lines', `select=export_date&group_code=eq.${GC('78')}&sync_status=neq.OBSOLETE`)
   const dates8 = [...new Set(lines8.map(l => l.export_date))]
   check('chuyển DO sang xe khác → dòng nhận ngày của xe ĐÍCH',
     rMove.s === 200 && dates8.length === 1 && dates8[0] === tomorrow,
@@ -380,12 +382,12 @@ check('thêm dòng KH với DO chưa có raw → NHẬN (chuyến sẽ chờ d�
 {
   const d1 = new Date(Date.now() + 4 * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
   const d2 = new Date(Date.now() + 5 * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
-  const l7 = (await restAll('khvc_lines', `select=id&group_code=eq.${GC('07')}&sync_status=neq.OBSOLETE`))[0]
+  const l7 = (await restAll('khvc_lines', `select=id&group_code=eq.${GC('77')}&sync_status=neq.OBSOLETE`))[0]
   await Promise.all([
     api('/external/khvc/bulk-date', 'POST', { ids: [l7.id], export_date: d1 }),
     api('/external/khvc/bulk-date', 'POST', { ids: [l7.id], export_date: d2 }),
   ])
-  const gs = await restAll('GroupDeliveryOrder', `select=id&group_code=eq.${GC('07')}`)
+  const gs = await restAll('GroupDeliveryOrder', `select=id&group_code=eq.${GC('77')}`)
   const allDos = await restAll('OutboundDelivery', 'select=id,gdo_id&delivery_code=eq.QADRVDO7')
   const aliveIds = new Set(gs.map(g => g.id))
   const orphan = allDos.filter(d => !aliveIds.has(d.gdo_id))

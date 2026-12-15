@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
-import { useWeighTickets, useWeighTicketWarehouses, useMatchWeighTicket, useGDOs, useWeighWarnPct, type WeighTicket } from '@/api/hooks'
+import { useWeighTickets, useWeighTicketWarehouses, useWarehouses, useMatchWeighTicket, useGDOs, useWeighWarnPct, type WeighTicket } from '@/api/hooks'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
@@ -78,6 +78,15 @@ export default function WeighTickets() {
   const { widths: colW, startResize, totalWidth } = useColumnResize('weigh_col_widths_v2', COL_DEFAULTS)
 
   const { data: warehouses = [] } = useWeighTicketWarehouses()  // chỉ kho THỰC CÓ phiếu cân
+  // Kho đang chọn (thường do ô Kho chung của app đặt sẵn) mà chưa có phiếu nào thì không nằm trong danh sách trên ⇒ ô lọc in mã UUID
+  // (nghiệm thu 15/12). Giá trị đã chọn luôn có nhãn: lấy tên từ danh mục kho (đã nạp sẵn cho cả app).
+  const { data: allWhs = [] } = useWarehouses()
+  const whOptions = useMemo(() => {
+    const byId = new Map(warehouses.map(w => [w.id, w.name]))
+    for (const id of filters.warehouse_ids)
+      if (!byId.has(id)) byId.set(id, (allWhs as { id: string; name: string }[]).find(w => w.id === id)?.name ?? id)
+    return [...byId].map(([value, label]) => ({ value, label }))
+  }, [warehouses, allWhs, filters.warehouse_ids])
 
   const params = useMemo(() => ({
     from_date: filters.from_date || undefined,
@@ -101,7 +110,7 @@ export default function WeighTickets() {
     { key: 'date', label: 'Ngày cân', type: 'daterange', from: filters.from_date, to: filters.to_date,
       onChange: (from, to) => setF({ from_date: from, to_date: to }) },
     { key: 'warehouse', label: 'Kho', type: 'multi', searchable: true,
-      options: warehouses.map(w => ({ value: w.id, label: w.name })),
+      options: whOptions,
       selected: filters.warehouse_ids,
       onChange: v => setF({ warehouse_ids: v }) },
     { key: 'direction', label: 'Chiều', type: 'single', allLabel: 'Tất cả chiều', value: filters.direction,
@@ -116,8 +125,9 @@ export default function WeighTickets() {
       onChange: v => setF({ match_state: v }) },
   ]
 
-  const nComplete = rows.filter(r => r.is_complete).length
-  const nMatched  = rows.filter(r => r.gdo_id).length
+  // Máy chủ đếm trên TOÀN BỘ kết quả lọc — đếm trên `rows` là chỉ đếm trang đang xem
+  const nComplete = data?.done ?? 0
+  const nMatched  = data?.matched ?? 0
 
   return (
     <div className="flex flex-col h-full sm:p-3">
@@ -136,9 +146,8 @@ export default function WeighTickets() {
 
       <SummaryBand tiles={[
         { label: 'Phiếu', value: total.toLocaleString('vi-VN') },
-        { label: 'Đã cân xong', value: nComplete },
-        { label: 'Đã gắn chuyến', value: nMatched, accent: nMatched > 0 },
-        { label: 'Tổng', value: total.toLocaleString('vi-VN') },
+        { label: 'Đã cân xong', value: nComplete.toLocaleString('vi-VN') },
+        { label: 'Đã gắn chuyến', value: nMatched.toLocaleString('vi-VN'), accent: nMatched > 0 },
       ]} />
 
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
@@ -253,7 +262,7 @@ export default function WeighTickets() {
 function MatchDialog({ ticket, onClose }: { ticket: WeighTicket; onClose: () => void }) {
   const { mutate: doMatch, isPending } = useMatchWeighTicket()
   const day = ticket.weigh_date ?? undefined
-  const { data: gdos = [], isLoading } = useGDOs(day ? { date_from: day, date_to: day } : undefined)
+  const { data: gdos = [], isLoading } = useGDOs(day ? { date_from: day, date_to: day, warehouse_id: ticket.warehouse_id ?? undefined } : undefined)   // xe cân ở trạm nào thì chỉ gắn chuyến của kho đó
   // Chuẩn hóa biển số dùng CHUNG hàm của app (trước đây chép lại luật ngay tại đây — 2 bản
   // rời nhau thì sửa 1 chỗ là lệch chỗ kia; nay chỉ còn utils/formatters là nguồn duy nhất).
   const plateNorm = normalizeLicensePlate(ticket.license_plate ?? '')

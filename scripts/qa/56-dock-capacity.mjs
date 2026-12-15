@@ -169,6 +169,22 @@ try {
     }
   }
 
+  // ═══ [11] OUT-19 (15/12): Bắt đầu bị từ chối vì thiếu lái xe nâng (kho Hướng dẫn) thì KHÔNG được giữ cửa ═══
+  // Bản cũ gán cửa trước rồi mới kiểm lái xe ⇒ trả 422 mà cửa đã bị giữ 2 phút, xe khác thấy cửa đầy.
+  {
+    r = await api(`/wms/warehouse-map/${whDock}/objects`, 'POST', { kind: 'DOCK_OUT', name: 'Cua 3', grid_x: 14, grid_y: 16, grid_w: 3, grid_h: 1 })
+    const dock3 = r.j?.data?.id
+    await restWrite('Warehouse', 'PATCH', `id=eq.${whDock}`, { work_mode: 'GUIDED', updated_at: now() })
+    const gF = await mkGdo('F', whDock)
+    r = await start(gF, { license_plate: 'QA56XF1', dock_location_id: dock3 })
+    const row = await dockRow(gF)
+    const occ = ((await api(`/wms/outbound/docks?warehouse_id=${whDock}`)).j?.data ?? []).find(d => d.id === dock3)?.occupied
+    check('[11a] Kho Hướng dẫn, Bắt đầu không chọn lái xe nâng ⇒ 422 FORKLIFT_REQUIRED', r.s === 422 && r.j?.error?.code === 'FORKLIFT_REQUIRED', `http=${r.s} ${err(r)}`)
+    check('[11b] …và Cửa 3 không bị giữ (chuyến không trỏ cửa, cửa 0 xe)', !!dock3 && row?.dock_location_id == null && occ === 0,
+      `dock=${row?.dock_location_id} occupied=${occ}`)
+    await restWrite('Warehouse', 'PATCH', `id=eq.${whDock}`, { work_mode: 'MANUAL', updated_at: now() })
+  }
+
   // ═══ [9] Gỡ cửa đang có xe → 409? (cửa không chứa pallet nên gỡ được; chuyến giữ dock id mềm) — chỉ kiểm không 5xx ═══
   r = await api(`/wms/warehouse-map/${whDock}/objects/${dock2}`, 'DELETE')
   check('[9a] Gỡ cửa đang có xe → không 5xx (mềm, FK SET NULL không kích vì is_active=false)', r.s < 500, `http=${r.s} ${err(r)}`)

@@ -34,7 +34,7 @@ import { SetDateRuleSheet, dateRuleLabel, dateRuleCols, type DateRuleTarget } fr
 import type { DateRule } from '@/types'
 import {
   useGDO, useAssignGDO, useStartGDO, useWarehouseEmployees, usePatchGDO, useWarehouses,
-  useUnassignGDO, useUnstartGDO, useUncompleteGDO, usePushTransfer, useUpdateTransport, useWarehouseDocks, useChangeDock, useDirectedBoard, useReplanGdo,
+  useUnassignGDO, useUnstartGDO, useUncompleteGDO, usePushTransfer, useUpdateTransport, useWarehouseDocks, useDirectedBoard, useReplanGdo,
   useWaiveWeighGDO, useUnwaiveWeighGDO, useWaiveGateGDO, useUnwaiveGateGDO,
   useItemInventory, useManualItemStock, useDeleteGDO, useManualCompleteItem, type ItemInventoryEntry,
   useActiveGateRegistrations, useGDOs, useOutboundShortages, useQuickExportExistingGDO,
@@ -652,12 +652,15 @@ function EditTransportDialog({ open, gdo, onClose }: { open: boolean; gdo: GDO; 
   const etRuleGate   = gdo.warehouse?.require_gate_on_start === true
   const etGateWaived = !!gdo.gate_waived_at
   const etAllowFreePlate = !etRuleGate || etGateWaived
+  // Chuyến trong khuôn viên: biển số tuỳ chọn, không qua cổng — như lúc Bắt đầu (thiếu thì mở form sửa người bốc xếp cũng bị đòi biển số)
+  const { data: etWhs = [], isFetched: etWhsFetched } = useWarehouses(true)
+  const etInSite = isInSiteTrip(etWhs as InSiteWh[], gdo.warehouse_id, gdo.dest_warehouse?.id, gdo.shipto_party)
 
   // ── Chuyến xe ở Đăng ký cổng (giống StartDialog) — đổi link gate theo đúng chuyến
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
   const threeDaysAgo = (() => { const d = new Date(today); d.setDate(d.getDate() - 3); return d.toISOString().slice(0, 10) })()
   const { data: gateRegs = [] } = useActiveGateRegistrations(
-    gdo.warehouse_id ? { date_from: threeDaysAgo, date_to: today, warehouse_id: gdo.warehouse_id, direction: 'OUTBOUND' } : undefined
+    gdo.warehouse_id && etWhsFetched && !etInSite ? { date_from: threeDaysAgo, date_to: today, warehouse_id: gdo.warehouse_id, direction: 'OUTBOUND' } : undefined
   )
   const { data: recentGdos = [] } = useGDOs(
     gdo.warehouse_id ? { warehouse_id: gdo.warehouse_id, date_from: threeDaysAgo, date_to: today } : undefined
@@ -685,21 +688,16 @@ function EditTransportDialog({ open, gdo, onClose }: { open: boolean; gdo: GDO; 
   const nameOfDriver = (id: string) => empMap.get(id) ?? storedNames.get(id)
   const forklifterNames = forklifterIds.map(id => nameOfDriver(id) ?? id).filter(Boolean).join(', ')
 
-  // Đổi CỬA giữa chuyến (09/09): cùng luật đếm xe như lúc Bắt đầu — đi route riêng PATCH /dock TRƯỚC, đầy thì
-  // dừng ngay (không lưu nửa chừng thông tin xe rồi mới báo cửa đầy)
+  // Đổi CỬA giữa chuyến (09/09): cùng luật đếm xe như lúc Bắt đầu. 15/12: đi CÙNG lượt lưu thông tin xe — bản cũ đổi cửa trước bằng
+  // lời gọi riêng, thông tin xe bị từ chối sau đó thì cửa đã đổi rồi.
   const { data: etDocks = [] } = useWarehouseDocks(gdo.warehouse_id, open)
   const etOutDocks = (etDocks as DockStatus[]).filter(d => d.kind === 'DOCK_OUT')
   const [etDockId, setEtDockId] = useState(gdo.dock_location_id ?? '')
-  const { mutateAsync: changeDock, isPending: dockPending } = useChangeDock()
 
-  async function handleSubmit() {
-    // Chuyến đã duyệt bỏ qua cổng (giao lẻ/xe máy/NV nhận) → biển số TÙY CHỌN như lúc Bắt đầu
-    if (!effectivePlate.trim() && !etGateWaived) { setErr('Vui lòng chọn chuyến xe đã vào cổng (hoặc nhập biển số ở Trường hợp đặc biệt)'); return }
+  function handleSubmit() {
+    // Chuyến đã duyệt bỏ qua cổng (giao lẻ/xe máy/NV nhận) hoặc trong khuôn viên → biển số TÙY CHỌN như lúc Bắt đầu
+    if (!effectivePlate.trim() && !etGateWaived && !etInSite) { setErr('Vui lòng chọn chuyến xe đã vào cổng (hoặc nhập biển số ở Trường hợp đặc biệt)'); return }
     setErr(null)
-    if (etDockId && etDockId !== (gdo.dock_location_id ?? '')) {
-      try { await changeDock({ id: gdo.id, dock_location_id: etDockId }) }
-      catch (e) { setErr((e as AxiosError<{ error: { message: string } }>)?.response?.data?.error?.message ?? 'Không đổi được cửa'); return }
-    }
     updateTransport(
       {
         id:                    gdo.id,
@@ -713,6 +711,7 @@ function EditTransportDialog({ open, gdo, onClose }: { open: boolean; gdo: GDO; 
         forklift_driver_names: forklifterNames  || undefined,
         gate_registration_id:  gateRegId || null,
         allow_shared_gate:     special || undefined,
+        dock_location_id:      etDockId && etDockId !== (gdo.dock_location_id ?? '') ? etDockId : undefined,
       },
       {
         onSuccess: onClose,
@@ -731,21 +730,22 @@ function EditTransportDialog({ open, gdo, onClose }: { open: boolean; gdo: GDO; 
       title="Sửa thông tin xe"
       size="sm"
       footer={<>
-        <Button variant="outline" size="sm" onClick={onClose} disabled={isPending || dockPending}>Hủy</Button>
-        <Button size="sm" onClick={() => void handleSubmit()} disabled={isPending || dockPending}>
-          {isPending || dockPending ? 'Đang lưu…' : 'Lưu'}
+        <Button variant="outline" size="sm" onClick={onClose} disabled={isPending}>Hủy</Button>
+        <Button size="sm" onClick={handleSubmit} disabled={isPending}>
+          {isPending ? 'Đang lưu…' : 'Lưu'}
         </Button>
       </>}
     >
         <div className="space-y-3">
           <div className="space-y-1">
-            <Label className="text-xs">Chuyến xe / Biển số {etGateWaived ? <span className="text-slate-400">(tùy chọn — đã duyệt bỏ qua cổng)</span> : '*'}</Label>
+            <Label className="text-xs">Chuyến xe / Biển số {etInSite ? <span className="text-slate-400">(tùy chọn — chuyến trong khuôn viên)</span>
+              : etGateWaived ? <span className="text-slate-400">(tùy chọn — đã duyệt bỏ qua cổng)</span> : '*'}</Label>
             <ChuyenPicker gates={gatesWithEntry} value={gateRegId}
               onPick={id => { setGateRegId(id); if (id) setLicPlate('') }}
               freePlate={licPlate} onFreeText={p => { setLicPlate(p); setGateRegId('') }}
               special={special} onSpecialChange={v => { setSpecial(v); if (!v) setLicPlate('') }}
               takenGateIds={takenGateIds} outDate={gdo.delivery_date}
-              allowFreePlate={etAllowFreePlate} />
+              allowFreePlate={etAllowFreePlate || etInSite} />
           </div>
 
           {special && !gateRegId && licPlate.trim() && (
@@ -1727,9 +1727,12 @@ export default function OutboundDetail() {
   async function bulkManualSave() {
     const targets = manualPendingItems
     setBulkErr(null); setBulkSaving(true)
-    const results = await Promise.allSettled(targets.map(i =>
-      manualCompleteMulti.mutateAsync({ gdoId: id!, itemId: i.id, cartons: i.cartons_ordered })
-    ))
+    // 4 mã một lượt: mỗi lượt ghi khoá cùng chuyến + cùng sổ tồn, bắn 60 mã cùng lúc là tự chen chỗ của chính mình rồi báo lỗi quá giờ
+    const results: PromiseSettledResult<unknown>[] = []
+    for (let k = 0; k < targets.length; k += 4) {
+      results.push(...await Promise.allSettled(targets.slice(k, k + 4).map(i =>
+        manualCompleteMulti.mutateAsync({ gdoId: id!, itemId: i.id, cartons: i.cartons_ordered }))))
+    }
     setBulkSaving(false)
     const fails: string[] = []
     results.forEach((r, idx) => {

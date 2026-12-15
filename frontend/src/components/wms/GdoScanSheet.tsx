@@ -187,7 +187,7 @@ export function GdoScanSheet({ gdo, mode, onClose, pdaMode = false, initialScan 
     setActiveItemId(target.id)
     if (mode === 'outbound' && isOffline()) { queueScanOffline(target, qr_code, undefined, false); return }
     checkScan(
-      { gdoId: gdo.id, itemId: target.id, qr_code },
+      { gdoId: gdo.id, itemId: target.id, qr_code, loose_picking_mode: mode === 'loose' },
       {
         onSuccess: (data) => {
           setCheckResult(data)

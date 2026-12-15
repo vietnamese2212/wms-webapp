@@ -158,7 +158,7 @@ function ScanDialog({ item, gdoId, warehouseId, cartonScanEnabled, onClose, pdaM
       return
     }
     checkScan(
-      { gdoId, itemId: item.id, qr_code },
+      { gdoId, itemId: item.id, qr_code, loose_picking_mode: false },
       {
         onSuccess: (data) => {
           setCheckResult(data)

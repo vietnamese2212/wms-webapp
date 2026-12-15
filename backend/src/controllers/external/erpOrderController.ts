@@ -8,6 +8,7 @@ import { ok, fail, failAny } from '../../utils/response'
 import { safeFilterValue } from '../../utils/search'
 import { fetchAllRowsParallel } from '../../utils/pagination'
 import { reconcileFromSap, type OdKey } from '../../services/outboundReconcile'
+import { deliveriesByDo, itemsByOds } from '../../services/doLookup'
 import { qtyIntegerError, type MatUnits } from '../../utils/qtyUnits'
 import { parseListParam } from '../../utils/httpQuery'
 import { isFlow } from '../../services/zsd02Parse'
@@ -172,14 +173,7 @@ export async function listDoSap(req: Request, res: Response) {
       if (windowDos.length > PLAN_FILTER_CAP) {
         planWarning = `Khoảng ngày quá rộng để lọc Sử dụng (${windowDos.length} DO) — thu hẹp Ngày nạp rồi lọc lại.`
       } else {
-        const usedWin = new Set<string>()
-        for (let i = 0; i < windowDos.length; i += 40) {
-          const chunk = windowDos.slice(i, i + 40)
-          const { data } = await supabase.from('OutboundDelivery').select('delivery_code')
-            .or(chunk.map(d => `delivery_code.ilike.%${safeFilterValue(d)}%`).join(','))
-          for (const o of (data ?? []) as { delivery_code: string | null }[])
-            for (const tok of String(o.delivery_code ?? '').split(/,\s*/)) if (tok.trim()) usedWin.add(tok.trim())
-        }
+        const usedWin = new Set((await deliveriesByDo(windowDos)).flatMap(d => d.dos))
         restrictOds = used === '1' ? windowDos.filter(d => usedWin.has(d)) : windowDos.filter(d => !usedWin.has(d))
         if (restrictOds.length === 0) {
           return ok(res, { items: [], total: 0, page, page_size: pageSize, plan_filter_warning: planWarning ?? undefined })
@@ -219,20 +213,9 @@ export async function listDoSap(req: Request, res: Response) {
     // Enrich per-dòng của TRANG (bounded ≤ pageSize): (a) đã sinh chuyến chưa (used); (b) lệch đơn vị vs Material;
     // (c) kế hoạch VC gắn với DO (Số xe + Ngày xuất) — khớp khvc_lines.do_no = od_number
     const dos = [...new Set(items.map(i => String(i.od_number ?? '')).filter(Boolean))]
-    const usedSet = new Set<string>()
+    const usedSet = new Set((await deliveriesByDo(dos)).flatMap(d => d.dos))   // DO đã nằm trên chuyến — badge sai là xoá nhầm DO đang dùng
     const planByDo = new Map<string, { group_codes: string[]; export_date: string | null }>()
     if (dos.length) {
-      // Chunk 40 DO/truy vấn (mẫu outboundController) — 1 .or() 200 vế + không limit dễ chạm cap-1000
-      // PostgREST → thiếu dòng ÂM THẦM → badge "Chưa dùng" SAI (user tin badge rồi xóa nhầm DO đang dùng).
-      const odChunks: string[][] = []
-      for (let i = 0; i < dos.length; i += 40) odChunks.push(dos.slice(i, i + 40))
-      const odResults = await Promise.all(odChunks.map(chunk =>
-        supabase.from('OutboundDelivery').select('delivery_code')
-          .or(chunk.map(d => `delivery_code.ilike.%${safeFilterValue(d)}%`).join(','))
-      ))
-      for (const r of odResults)
-        for (const o of (r.data ?? []) as { delivery_code: string | null }[])
-          for (const tok of String(o.delivery_code ?? '').split(/,\s*/)) if (tok.trim()) usedSet.add(tok.trim())
       const klChunks: string[][] = []
       for (let i = 0; i < dos.length; i += 100) klChunks.push(dos.slice(i, i + 100))
       const klResults = await Promise.all(klChunks.map(chunk =>
@@ -401,20 +384,10 @@ export async function updateDoSap(req: Request, res: Response) {
 // (giữ raw cho post-back + Cần xử lý). Dòng chưa dùng / đã dùng-chưa-quét → xóa được (reconcile tự giảm đơn).
 type DelRow = { id: string; od_number: string; od_item: string }
 async function classifyDoSapDelete(rows: DelRow[]): Promise<{ deletable: DelRow[]; blocked: (DelRow & { reason: string })[] }> {
-  const ods = [...new Set(rows.map(r => r.od_number))]
   const scannedKeys = new Set<string>()
-  // Song song theo lô 8 (KHÔNG tuần tự từng DO — chọn nhiều trang = hàng trăm DO → quá maxDuration 60s)
-  // + chỉ lấy item ĐÃ QUÉT (gt 0) — cần mỗi dòng đã quét để khóa, giảm hẳn payload. Index GIN od_refs: migration 20260722.
-  for (let i = 0; i < ods.length; i += 8) {
-    const results = await Promise.all(ods.slice(i, i + 8).map(od =>
-      supabase.from('OutboundItem')
-        .select('cartons_scanned, od_refs')
-        .filter('od_refs', 'cs', JSON.stringify([{ od_number: od }]))
-        .gt('cartons_scanned', 0)
-    ))
-    for (const r of results)
-      for (const it of ((r.data ?? []) as { cartons_scanned: number; od_refs: { od_number: string; od_item: string }[] | null }[]))
-        for (const ref of (it.od_refs ?? [])) scannedKeys.add(`${ref.od_number}__${ref.od_item}`)
+  // Hỏi theo lô, lỗi thì NÉM (bản cũ nuốt lỗi từng DO ⇒ lượt hỏng = "chưa quét" = cho xoá cứng dòng đang có hàng đã xuất)
+  for (const it of await itemsByOds(rows.map(r => r.od_number))) {
+    if (Number(it.cartons_scanned) > 0) for (const ref of (it.od_refs ?? [])) scannedKeys.add(`${ref.od_number}__${ref.od_item}`)
   }
   const deletable: DelRow[] = [], blocked: (DelRow & { reason: string })[] = []
   for (const r of rows) {

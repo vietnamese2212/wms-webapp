@@ -16,6 +16,7 @@ import { isPreflight, buildPreflight, type PreflightExtra } from '../../utils/up
 import { expandMergedCells, readWorkbookSafe, parseSheetByHeader, BAD_EXCEL_MSG } from '../../utils/excelHeader'
 import { getSapDoSource } from '../../utils/settings'
 import { reconcileFromSap, type OdKey } from '../../services/outboundReconcile'
+import { deliveriesByDo } from '../../services/doLookup'
 import { sapScopeCheck, activateAwaitingForDos, replanKhvcGroups } from '../wms/outboundController'
 import { syncTmsPlanFromKhvc } from '../../services/tmsPlanSync'
 import { loadSapFlowMap, makeDvvtResolver } from '../../services/sapFlow'
@@ -264,22 +265,10 @@ export async function uploadZsd02(req: Request, res: Response) {
     if (isPreflight(req)) {
       const dos = [...new Set(out.od.map(r => String(r.od_number)))]
       // DO đã lên chuyến / đang xuất (cùng cách đo với VL06O)
-      const found: { gdo_id: string; delivery_code: string | null }[] = []
-      for (let i = 0; i < dos.length; i += 40) {
-        const orExpr = dos.slice(i, i + 40).map(d => `delivery_code.ilike.%${safeFilterValue(d)}%`).join(',')
-        const { data } = await db.from('OutboundDelivery').select('gdo_id, delivery_code').or(orExpr)
-        for (const d of (data ?? [])) found.push(d)
-      }
-      const dosSet = new Set(dos), dosOnTrips = new Set<string>(), relevantGdos = new Set<string>()
-      for (const d of found) {
-        const toks = String(d.delivery_code ?? '').split(/,\s*/).map(x => x.trim()).filter(x => dosSet.has(x))
-        if (toks.length) { toks.forEach(x => dosOnTrips.add(x)); relevantGdos.add(d.gdo_id) }
-      }
-      let tripsInProgress = 0
-      if (relevantGdos.size) {
-        const { data: gs } = await db.from('GroupDeliveryOrder').select('id, status').in('id', [...relevantGdos].slice(0, 300))
-        tripsInProgress = (gs ?? []).filter(g => g.status === 'IN_PROGRESS' || g.status === 'PAUSED').length
-      }
+      const found = await deliveriesByDo(dos)
+      const dosSet = new Set(dos), dosOnTrips = new Set(found.flatMap(d => d.dos).filter(x => dosSet.has(x)))
+      const tripStatus = new Map(found.map(d => [d.gdo_id, d.status]))
+      const tripsInProgress = [...tripStatus.values()].filter(s => s === 'IN_PROGRESS' || s === 'PAUSED').length
       const extra: PreflightExtra[] = [
         { label: 'Dòng CÓ OD → sổ OD', value: st.od_rows },
         { label: 'Số OD trong file', value: st.od_numbers },

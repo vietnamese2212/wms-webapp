@@ -48,6 +48,14 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
   // .or() KHÔNG mô phỏng (bỏ qua điều kiện) — chỉ dùng cho test mà điều kiện or không quyết định kết quả
   or(_expr: string) { return this }
   ilike(c: string, v: string) { const re = new RegExp('^' + v.replace(/%/g, '.*') + '$', 'i'); this.filters.push(r => re.test(String(r[c] ?? ''))); return this }
+  gt(c: string, v: number) { this.filters.push(r => Number(r[c]) > v); return this }
+  // .filter(cột, 'cs', JSON) — jsonb chứa mảng object (od_refs); phép khác thì ném để test không xanh oan
+  filter(c: string, op: string, v: string) {
+    if (op !== 'cs') throw new Error('fakeDb.filter chỉ mô phỏng "cs"')
+    const want = JSON.parse(v) as Row[]
+    this.filters.push(r => Array.isArray(r[c]) && want.every(w => (r[c] as Row[]).some(x => Object.entries(w).every(([k, val]) => x[k] === val))))
+    return this
+  }
   maybeSingle() { this.single_ = 'maybe'; return this }
   single() { this.single_ = 'one'; return this }
   insert(rows: Row | Row[]) { this.op = 'insert'; this.payload = Array.isArray(rows) ? rows : [rows]; return this }

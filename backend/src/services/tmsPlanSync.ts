@@ -261,11 +261,13 @@ export async function syncTmsPlanFromKhvc(req: Request, groupCodes: string[]): P
     const slotRows: SlotRow[] = []
     for (let i = 0; i < orderIds.length; i += 300) {
       const { data, error } = await supabase.from('TmsVehicleSlot')
-        .select('id, order_id, slot_id, status, license_plate').in('order_id', orderIds.slice(i, i + 300))
+        .select('id, order_id, slot_id, status, license_plate, gate_registration_id').in('order_id', orderIds.slice(i, i + 300))
       if (error) out.errors.push(`đọc khung giờ để nhả: ${error.message}`)
       slotRows.push(...((data ?? []) as SlotRow[]))
     }
-    const booked = slotRows.filter(s => s.slot_id)
+    // Xe ĐÃ ĐĂNG KÝ CỔNG thì không tự nhả (cùng luật `releaseBookingsFor`, 15/12 OUT-19): xe đang ở bãi, nhả khung là cổng mất dấu xe
+    const atGate = new Set(slotRows.filter(s => s.gate_registration_id).map(s => s.order_id))
+    const booked = slotRows.filter(s => s.slot_id && !s.gate_registration_id)
     const releasedByOrder = new Map<string, number>()
     for (let i = 0; i < booked.length; i += 8) {
       const batch = booked.slice(i, i + 8)
@@ -284,7 +286,9 @@ export async function syncTmsPlanFromKhvc(req: Request, groupCodes: string[]): P
       const n = releasedByOrder.get(d.orderId) ?? 0
       events.push({
         group_code: d.gc, gdo_id: d.gdoId, event_type: 'TMS_PLAN_DROPPED', source: 'PLAN', actor,
-        detail: n > 0
+        detail: atGate.has(d.orderId)
+          ? `Kế hoạch bỏ Số xe này nhưng xe đã đăng ký cổng — lệnh vận chuyển ngừng hiệu lực, KHÔNG tự nhả khung giờ của xe đang ở bãi${n > 0 ? ` (đã nhả ${n} khung của xe chưa tới)` : ''}; xử tay ở Đặt lịch / Đăng ký cổng`
+          : n > 0
           ? `Kế hoạch bỏ Số xe này — lệnh vận chuyển ngừng hiệu lực và ĐÃ NHẢ ${n} khung giờ cho xe khác`
           : 'Kế hoạch bỏ Số xe này — lệnh vận chuyển ngừng hiệu lực (chưa đặt khung giờ nào)',
       })

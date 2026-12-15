@@ -71,7 +71,8 @@ export default function OutboundPrepare() {
 
   // Xe có thể chuẩn bị: chưa hoàn thành VÀ chưa quét xong (đã xuất xong thì bỏ khỏi danh sách)
   const selectableGdos = useMemo(
-    () => gdos.filter(g => g.status !== 'COMPLETED' && !g.scan_completed_at),
+    // Chuyến đã huỷ / bị bỏ khỏi kế hoạch / còn chờ dữ liệu SAP không có gì để chuẩn bị (OUT-22)
+    () => gdos.filter(g => g.status !== 'COMPLETED' && g.status !== 'CANCELLED' && !g.scan_completed_at && !g.plan_dropped && !g.awaiting_sap),
     [gdos])
 
   // Khởi tạo 1 lần: ưu tiên xe đang đánh dấu (pinned)
@@ -278,7 +279,7 @@ export default function OutboundPrepare() {
             <TableBody>
               {rows.map(r => {
                 const sug = r.suggestions[0]
-                const avail = r.suggestions.reduce((s, x) => s + x.available, 0)
+                const avail = r.available_total   // mọi vị trí — cộng hai vị trí gợi ý thì hàng rải nhiều ô luôn bị báo thiếu
                 const short = avail < r.cartons_remaining
                 return (
                   <TableRow key={r.material_id ?? r.material_code} className="hover:bg-slate-50">
@@ -313,7 +314,7 @@ export default function OutboundPrepare() {
                     <TableCell className="px-2 py-1 text-right whitespace-nowrap">
                       {sug ? (
                         <span className={`text-[10px] tabular-nums ${short ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>
-                          {qtyEntryText(avail, r)}{short && <span className="ml-0.5" title="Tồn gợi ý ít hơn số cần">⚠</span>}
+                          {qtyEntryText(avail, r)}{short && <span className="ml-0.5" title="Tồn trong kho ít hơn số cần">⚠</span>}
                         </span>
                       ) : <span className="text-[10px] text-red-500">hết tồn</span>}
                     </TableCell>

@@ -28,6 +28,9 @@ Nhặt lẻ. **"TỐI ƯU TUYẾN" (tên cũ "Theo vị trí", user đổi 15/09
 ## 15/12 — rà Gemini ST-45
 - Ô số lượng đọc bằng `parseVnNumber` (mã KG / L giữ phần lẻ, "1.000" là nghìn); so hai lần bóp cò súng quét qua `normalizeQR` (tem ";" và "_" là một tem); nút "Check nhặt lẻ (N)" in theo `qtyLabel` (thùng + lẻ). Ratchet `parseint_qty_state` + `wedge_compare_without_normalize` ở cổng tĩnh gác cả Xuất kho / quét GDO.
 
+## 15/12 — rà Gemini ST-N01
+- Nút "Tính lại nhặt lẻ" chỉ ghi cột `loose_picking` qua RPC `outbound_items_set_loose` (điều kiện: số vẫn như lúc đọc, chuyến còn chưa bắt đầu, không dưới số đã soạn). Không upsert nguyên dòng đơn — upsert đè %Date / ghi chú người khác vừa sửa. Dòng bị bỏ qua vì vừa có người sửa: kết quả trả `skipped_concurrent`, màn báo bấm lại. Test `looseRecalcNoOverwrite`, gói 33 [8d].
+
 ## Actions
 
 view (mở Theo vị trí), scan (nút quét trong đó; thiếu quyền ⇒ chỉ xem bảng), complete (create/start/cancel ĐÃ BỎ 27/06 — nhặt lẻ tạo/bắt đầu/hủy đều qua Outbound, không route riêng) 

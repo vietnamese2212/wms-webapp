@@ -449,7 +449,8 @@ export default function LoosePicking() {
             <div className="text-xs bg-green-50 border border-green-200 text-green-700 rounded px-2 py-1.5">
               Đã cập nhật <b>{recalcResult.updated}</b> dòng / {recalcResult.items_checked} dòng của {recalcResult.gdos} chuyến chưa bắt đầu
               {recalcResult.kept_scanned > 0 ? <> · <b>{recalcResult.kept_scanned}</b> dòng giữ nguyên vì đã soạn nhiều hơn số mới</> : null}
-              {recalcResult.kept_manual > 0 ? <> · <b>{recalcResult.kept_manual}</b> dòng giữ số nhập tay</> : null}.
+              {recalcResult.kept_manual > 0 ? <> · <b>{recalcResult.kept_manual}</b> dòng giữ số nhập tay</> : null}
+              {(recalcResult.skipped_concurrent ?? 0) > 0 ? <> · <b>{recalcResult.skipped_concurrent}</b> dòng vừa có người sửa nên chưa đổi — bấm Tính lại lần nữa</> : null}.
             </div>
           )}
           {recalcError && <div className="text-xs bg-red-50 border border-red-200 text-red-600 rounded px-2 py-1.5">{recalcError}</div>}

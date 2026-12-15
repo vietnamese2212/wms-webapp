@@ -54,6 +54,10 @@ Tồn kho. **SỔ PALLET (17/09, user hỏi "có giống sổ cái MB51 của SA
 ## 15/12 — rà Gemini ST-47
 - Upload tồn đọc đủ cờ "bắt NCC" khai riêng theo kho (`warehouse_type_configs`, trước `.limit(5000)` mà PostgREST vẫn cắt 1.000). Cửa In tem đọc cùng bảng cũng đã sửa. Ratchet `limit_over_cap_lie`.
 
+## 15/12 — rà Gemini ST-N02 / ST-N03
+- Sổ `InventoryAdjustmentLog`: trigger `trg_inventory_adjust_log_stamp` lấy khoá chia sẻ `mes_shift:<kho>` rồi đặt `adjusted_at = clock_timestamp()` cho MỌI cửa ghi (Điều chỉnh tồn, Nhập trả gộp, Upload tồn) — chốt ca MES đếm sổ này theo giờ, giờ phía gọi làm dòng rơi khỏi cả hai ca. Cửa mới ghi sổ không cần tự lấy khoá; RPC nào khoá dòng pallet rồi mới ghi sổ thì phải lấy khoá ca TRƯỚC khoá dòng (như `adjust_inventory_atomic`). Gói 47 [25c].
+- Hai `.or()` liên tiếp (phạm vi Loại kho + ô tìm) là đúng: postgrest-js nối thêm tham số, PostgREST AND hai cây. Test `postgrestDoubleOr` gác bản nâng cấp thư viện.
+
 ## Actions
 
 view, adjust, move_location, recode, qa_update, **update_ncc**=Sửa NCC hàng loạt (gán NCC cho pallet → áp HSD ngoại lệ theo NCC), update_prod_date, export

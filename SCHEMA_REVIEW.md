@@ -1103,6 +1103,14 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (q) — Nhặt lẻ: nút Tính lại chỉ ghi cột số nhặt lẻ (`20261215q_outbound_items_set_loose.sql`)
+- RPC MỚI `outbound_items_set_loose(p_rows jsonb)` — mỗi phần tử `{id, from, to}`; ghi `loose_picking = to` khi số hiện tại vẫn = `from`, chuyến còn PENDING và `to` ≥ số đã soạn nhặt lẻ. Trả `{updated, skipped}`. Trần 2.000 dòng / lượt (ST-N01).
+- **Production:** áp TRƯỚC bản code (backend mới gọi RPC này; thiếu hàm thì nút Tính lại báo lỗi). Không đổi dữ liệu. Chạy `npm run db:types` sau khi áp.
+
+## 15/12/2026 (p) — Sổ điều chỉnh tồn: khoá ca MES + đóng dấu giờ DB (`20261215p_adjust_log_shift_lock.sql`)
+- Trigger MỚI `trg_inventory_adjust_log_stamp` (BEFORE INSERT trên `InventoryAdjustmentLog`, hàm `inventory_adjust_log_stamp`): lấy khoá CHIA SẺ `mes_shift:<kho>` rồi đặt `adjusted_at = clock_timestamp()` — áp cho MỌI cửa ghi sổ (Điều chỉnh tồn, Nhập trả gộp, Upload tồn). `adjust_inventory_atomic` (chữ ký giữ nguyên) lấy khoá ca trước khoá dòng pallet (ST-N02).
+- **Production:** áp lúc nào cũng được, không phụ thuộc bản code. Không đổi dữ liệu cũ. Điều chỉnh / upload chỉ chờ đúng lúc kho đó đang chốt ca MES (khoá chia sẻ không chặn nhau).
+
 ## 15/12/2026 (o) — Truy xuất lô: phần trả về theo khách của phiếu trả (`20261215o_lot_trace_return_by_ship_to.sql`)
 - `lot_trace` (chữ ký giữ nguyên): phần NHẬN TRẢ VỀ gán vào dòng đầu của (tem, chuyến, ship-to) khi phiếu trả có `ship_to_code`; phiếu không có ship-to giữ luật cũ (dòng đầu của tem, chuyến). JSON từng dòng giao thêm `ship_to_code` (ST-46 (3)).
 - **Production:** áp lúc nào cũng được, không phụ thuộc bản code. Không đổi dữ liệu.

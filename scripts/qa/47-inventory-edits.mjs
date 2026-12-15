@@ -369,6 +369,22 @@ const entryOf = async c => (await restAll('InventoryEntry',
     r.s === 200 && cycles.includes(cyc) && (r.j?.data?.machines ?? []).includes(`${T}MC`), `http=${r.s} có chu kỳ=${cycles.includes(cyc)}`)
 }
 
+// ═══ 9c. SỔ ĐIỀU CHỈNH ĐÓNG DẤU GIỜ DB (ST-N02, 15/12) ═══════════════════════
+// Chốt ca MES đếm sổ điều chỉnh theo `adjusted_at` trong [from_at, to_at). Cửa Nhập trả gộp / Upload tồn ghi sổ thẳng qua PostgREST
+// với giờ máy Node, Điều chỉnh tồn với `p_now` của Node ⇒ dòng ghi trước to_at mà commit sau lúc chốt ca chụp số thì rơi khỏi CẢ HAI
+// ca. Sửa: trigger lấy khoá ca (chia sẻ) rồi đóng dấu `clock_timestamp()`. Kiểm: gửi giờ lùi về 2001 ⇒ sổ phải ghi giờ DB.
+{
+  const e = await entryOf(await mkPallet(L1.id))
+  const before = Date.now()
+  const [row] = await restWrite('InventoryAdjustmentLog', 'POST', null, {
+    id: randomUUID(), entry_id: e.id, delta: 0, cartons_before: BASE, cartons_after: BASE,
+    note: `${T} ST-N02`, actor_name: 'QA', adjusted_at: '2001-01-01T00:00:00Z',
+  })
+  const at = Date.parse(row?.adjusted_at ?? '')
+  check('[25c] Sổ điều chỉnh đóng dấu giờ DB (không nhận giờ phía gọi gửi lên) — mốc của chốt ca MES không lọt khe',
+    Number.isFinite(at) && Math.abs(at - before) < 120e3, `adjusted_at=${row?.adjusted_at} · lệch ${Math.round((at - before) / 1000)} giây`)
+}
+
 // ═══ 10. BẤT BIẾN: KHÔNG PALLET NÀO CÓ TỒN > SỐ NHẬP ════════════════════════
 // Trạng thái này chỉ sinh ra từ đường ghi SAI (số dôi ra không đến từ đâu cả). Staging đang có
 // 2 dòng di sản từ đợt upload Tồn kho 29/07 (upload cố ý giữ nguyên `cartons_imported`) — baseline

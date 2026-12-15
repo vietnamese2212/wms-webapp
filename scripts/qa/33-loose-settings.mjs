@@ -4,7 +4,7 @@
 // mặc định = hành vi cũ (REMAINDER; POSM không entry = 0) · OFF ép 0 · ALL = toàn bộ SL (POSM
 // vào luồng nhặt lẻ) · trần thùng: bằng trần giữ, vượt trần = 0 · validator 400 · override
 // tầng LOẠI thắng mặc định kho.
-import { login, api, check, finish, restWrite, restAll, teardownGdo, FIX } from './lib.mjs'
+import { login, api, check, finish, restWrite, restAll, restRpc, teardownGdo, FIX } from './lib.mjs'
 import { randomUUID } from 'crypto'
 
 console.log('── GÓI LOOSE-SETTINGS (nhặt lẻ theo kho + loại kho) ──')
@@ -223,6 +223,23 @@ async function looseOf(orderedFg, orderedPm) {
   check('[8b] OFF → tính lại: FG về 0; dòng đã soạn KHÔNG bị cắt dưới số đã soạn (giữ 77, kept_scanned≥1)',
     r2.s === 200 && Number(fg2.loose_picking) === 0 && Number(pm2.loose_picking) === 77 && Number(r2.j?.data?.kept_scanned) >= 1,
     `http=${r2.s} fg=${fg2?.loose_picking} pm=${pm2?.loose_picking} kept=${r2.j?.data?.kept_scanned}`)
+
+  // [8d] ST-N01 (15/12): cửa ghi của nút Tính lại (RPC outbound_items_set_loose) chỉ đổi cột loose_picking, có điều kiện —
+  // bản cũ upsert nguyên bản chụp dòng đơn nên chốt %Date / ghi chú song song bị đè. Soát luật SQL trên DB thật:
+  // số lúc đọc đã lệch ⇒ bỏ qua; số mới dưới số đã soạn (POSM đang soạn 30) ⇒ bỏ qua; đúng ⇒ ghi, cột khác giữ nguyên.
+  {
+    await restWrite('OutboundItem', 'PATCH', `id=eq.${fg2.id}`, { header_text: 'QA33 ghi chú song song', updated_at: now() })
+    const stale = await restRpc('outbound_items_set_loose', { p_rows: [{ id: fg2.id, from: 999, to: 5 }] })
+    const below = await restRpc('outbound_items_set_loose', { p_rows: [{ id: pmIt.id, from: 77, to: 10 }] })
+    const good = await restRpc('outbound_items_set_loose', { p_rows: [{ id: fg2.id, from: 0, to: 5 }] })
+    const [fgD] = await restAll('OutboundItem', `select=loose_picking,header_text&id=eq.${fg2.id}`)
+    const [pmD] = await restAll('OutboundItem', `select=loose_picking&id=eq.${pmIt.id}`)
+    check('[8d] Ghi số nhặt lẻ có điều kiện: số cũ lệch ⇒ bỏ qua · dưới số đã soạn ⇒ bỏ qua · đúng ⇒ chỉ đổi loose_picking',
+      stale?.updated === 0 && below?.updated === 0 && good?.updated === 1
+      && Number(fgD?.loose_picking) === 5 && fgD?.header_text === 'QA33 ghi chú song song' && Number(pmD?.loose_picking) === 77,
+      `lệch=${JSON.stringify(stale)} dưới=${JSON.stringify(below)} đúng=${JSON.stringify(good)} · fg=${fgD?.loose_picking} ghi chú=${fgD?.header_text ? 'giữ' : 'MẤT'} pm=${pmD?.loose_picking}`)
+    await restWrite('OutboundItem', 'PATCH', `id=eq.${fg2.id}`, { loose_picking: 0, header_text: null, updated_at: now() })
+  }
 
   // [8c] Thiếu warehouse_id → 4xx (setting theo kho, không cho quét mù mọi kho)
   const r3 = await api('/wms/loosepicking/recalc', 'POST', {})

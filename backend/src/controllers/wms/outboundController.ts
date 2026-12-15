@@ -7524,8 +7524,7 @@ export async function recalcLoosePicking(req: Request, res: Response) {
     const matByCode = new Map(mats.map(m => [String(m.material_code), m]))
     const loosePol = await looseConfigOf([warehouse_id])
 
-    const t = new Date().toISOString()
-    const changed: Record<string, any>[] = []
+    const changed: { id: string; from: number; to: number }[] = []
     let keptScanned = 0, keptManual = 0
     for (const it of items) {
       const gdoId = gdoByDo.get(String(it.do_id))
@@ -7545,17 +7544,22 @@ export async function recalcLoosePicking(req: Request, res: Response) {
       if (next === cur) continue
       const done = scannedByItem.get(String(it.id)) ?? 0
       if (next < done) { keptScanned++; continue }   // đã soạn nhiều hơn số mới → giữ, báo lại
-      changed.push({ ...it, loose_picking: next, updated_at: t })
+      changed.push({ id: String(it.id), from: cur, to: next })
     }
 
-    // UPDATE nhiều dòng giá trị khác nhau = upsert LÔ full-record (chuẩn upload) — không update lẻ
+    // ST-N01 (15/12): ghi ĐÚNG cột loose_picking qua RPC, có điều kiện "số vẫn như lúc đọc" + chuyến còn chưa bắt đầu + không dưới
+    // số đã soạn (kiểm lại lúc ghi). Trước là upsert NGUYÊN BẢN CHỤP dòng đơn ⇒ ai chốt %Date / quét nhặt lẻ sớm / sửa ghi chú
+    // trên cùng dòng đúng lúc đó bị ghi đè mất. Dòng vừa có người đổi thì bỏ qua và báo lại (bấm tính lại lần nữa).
+    let updated = 0, skippedConcurrent = 0
     for (let i = 0; i < changed.length; i += 500) {
-      const { error } = await supabase.from('OutboundItem').upsert(changed.slice(i, i + 500), { onConflict: 'id' })
-      if (error) return fail(res, `Lỗi cập nhật: ${error.message}`)
+      const { data, error } = await supabase.rpc('outbound_items_set_loose', { p_rows: changed.slice(i, i + 500) })
+      if (error) return fail(res, error)
+      const r = (data ?? {}) as { updated?: number; skipped?: number }
+      updated += Number(r.updated ?? 0); skippedConcurrent += Number(r.skipped ?? 0)
     }
     return ok(res, {
-      gdos: gdos.length, items_checked: items.length, updated: changed.length,
-      kept_scanned: keptScanned, kept_manual: keptManual,
+      gdos: gdos.length, items_checked: items.length, updated,
+      kept_scanned: keptScanned, kept_manual: keptManual, skipped_concurrent: skippedConcurrent,
     })
   } catch (e) {
     return fail(res, e instanceof Error ? e.message : 'Lỗi tính lại nhặt lẻ')

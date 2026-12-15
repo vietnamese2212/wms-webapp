@@ -8,7 +8,7 @@
 //      ⇒ tồn > số nhập cho pallet chưa xuất lượt nào; và số ÂM được ghi thẳng vào DB.
 //   3. Mọi cửa bulk trả `updated: ids.length` — ĐẾM Ý ĐỊNH, không phải kết quả: gọi với id không
 //      tồn tại vẫn nhận "đã cập nhật 1 pallet".
-import { api, login, restAll, restWrite, check, finish, HAS_DB, FIX, resolveFixtures } from './lib.mjs'
+import { api, login, restAll, restWrite, check, finish, HAS_DB, FIX, resolveFixtures, ENV } from './lib.mjs'
 import { randomUUID } from 'crypto'
 
 if (!HAS_DB) { console.error('Thiếu backend/.env — gói 47 cần soi DB'); process.exit(1) }
@@ -353,6 +353,18 @@ const entryOf = async c => (await restAll('InventoryEntry',
     `s=${rd.s} · ${a1.cartons_remaining} + ${a2.cartons_remaining} = ${num(a1.cartons_remaining) + num(a2.cartons_remaining)} (phải ${BASE * 2})`)
 }
 
+// ═══ 9b. Ô LỌC CHU KỲ / MÁY THEO ĐÚNG TẬP CỦA BẢNG (ST-44, 15/12) ═══════════
+// Bảng Tồn kho mặc định hiện IN_STOCK + PARTIAL + LOOSE_PICKING còn tồn; `inventory_facet_values` chỉ đọc IN_STOCK + PARTIAL ⇒
+// chu kỳ / máy chỉ có trên pallet đang nhặt lẻ không hiện trong ô lọc dù bảng có dòng đó.
+{
+  const cyc = `${T}CY${seq + 1}`
+  await mkPallet(L1.id, { status: 'LOOSE_PICKING', cycle: cyc, machine_code: `${T}MC` })
+  const r = await api(`/wms/inventory/facets?warehouse_ids=${FIX.WH_QR.id}`)
+  const cycles = r.j?.data?.cycles ?? []
+  check('[25b] Pallet đang nhặt lẻ (LOOSE_PICKING) có mặt trong ô lọc Chu kỳ / Máy như trong bảng',
+    r.s === 200 && cycles.includes(cyc) && (r.j?.data?.machines ?? []).includes(`${T}MC`), `http=${r.s} có chu kỳ=${cycles.includes(cyc)}`)
+}
+
 // ═══ 10. BẤT BIẾN: KHÔNG PALLET NÀO CÓ TỒN > SỐ NHẬP ════════════════════════
 // Trạng thái này chỉ sinh ra từ đường ghi SAI (số dôi ra không đến từ đâu cả). Staging đang có
 // 2 dòng di sản từ đợt upload Tồn kho 29/07 (upload cố ý giữ nguyên `cartons_imported`) — baseline
@@ -371,5 +383,23 @@ await wipe()
 const conLai = (await restAll('InventoryEntry', `select=id&pallet_code=like.*_${T}_*`)).length
   + (await restAll('Location', `select=id&location_code=like.${T}-*`)).length
 check('[27] Dọn 0 tàn dư', conLai === 0, `${conLai} bản ghi còn lại`)
+
+// [28] ST-44 (15/12): từ khoá có "_" — bảng Tồn kho escape (tìm đúng ký tự "_"), còn ô tổng trên đầu (inventory_band_totals)
+// thì không ⇒ "_" thành ký tự đại diện, ô "Pallet" đếm cả pallet không khớp. Lấy một tem thật, thay một ký tự (không phải "_")
+// bằng "_": tìm theo nghĩa đúng thì không tem nào khớp, nên bảng và ô tổng cùng phải ra 0.
+{
+  const sr = await fetch(`${ENV.SUPABASE_URL}/rest/v1/InventoryEntry?select=pallet_code&status=eq.IN_STOCK&cartons_remaining=gt.0&limit=200`,
+    { headers: { apikey: ENV.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${ENV.SUPABASE_SERVICE_ROLE_KEY}` } })
+  const sample = (sr.ok ? await sr.json() : []).map(r => r.pallet_code)
+  const code = sample.find(c => typeof c === 'string' && c.length >= 8 && c[3] !== '_')
+  if (!code) check('[28] Có tem mẫu để thử từ khoá "_"', false, 'không tìm được tem')
+  else {
+    const term = code.slice(0, 3) + '_' + code.slice(4, 10)
+    const r = await api(`/wms/inventory?search=${encodeURIComponent(term)}&limit=5`)
+    const total = Number(r.j?.data?.total), band = Number(r.j?.data?.total_pallets_in_stock)
+    check(`[28] Từ khoá "${term}" ("_" là ký tự thật): bảng và ô Pallet cùng 0 (ô tổng không coi "_" là ký tự đại diện)`,
+      r.s === 200 && total === 0 && band === 0, `http=${r.s} bảng=${total} ô Pallet=${band}`)
+  }
+}
 
 finish('INVENTORY-EDITS')

@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
-import { ok, fail, isMissingRpc } from '../../utils/response'
+import { ok, fail, isMissingRpc, type PgLikeError } from '../../utils/response'
 import { randomUUID } from 'crypto'
 import { computePctDate, type MaterialShelfInfo } from '../../utils/shelfLife'
 import { fetchAllRowsParallel, fetchAllByIdChunks, isRangeNotSatisfiable, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
@@ -133,6 +133,9 @@ interface FilterParams {
 // không escape thì '_' thành wildcard "1 ký tự bất kỳ" → search sai + omni khớp phình (URL fail).
 // PostgreSQL dùng '\' làm ESCAPE mặc định nên '\_' = literal '_'. Áp cả term truyền vào RPC omni.
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, m => '\\' + m)
+// Từ khoá tìm theo tem — MỘT luật cho bảng (`.or(ilike)`) và các ô tổng (RPC `p_search`, ILIKE trong SQL): bỏ ký tự phá cú pháp
+// `.or()`, escape `%` / `_` để tìm đúng ký tự. ST-44 (15/12): ô tổng trước đây nhận chuỗi thô ⇒ tem có "_" làm ô Pallet lệch bảng.
+const likeTerm = (s: string) => escapeLike(s.replace(/[,()]/g, ' ').trim())
 
 // Trần an toàn cho số id nhét vào filter `col.in.(…)`: mỗi id ~37 ký tự → 350 id ≈ 13KB URL là mức
 // PostgREST bắt đầu từ chối (đo 26/07: term khớp 350 id còn OK, 371 id → API 500). Giữ dưới mức đó.
@@ -179,7 +182,7 @@ function applyInventoryFilters(q: any, p: FilterParams): any {
   if (p.qa_status_ids && p.qa_status_ids.length > 0) q = q.in('qa_status_id', p.qa_status_ids)
   if (p.search) {
     // Omni-search: khớp mã pallet HOẶC mã/tên hàng HOẶC mã vị trí (đã resolve ID trước)
-    const term = escapeLike(p.search.replace(/[,()]/g, ' ').trim())
+    const term = likeTerm(p.search)
     const ors = [`pallet_code.ilike.%${term}%`]
     if (p.searchMatIds?.length) ors.push(`material_id.in.(${p.searchMatIds.join(',')})`)
     if (p.searchLocIds?.length) ors.push(`location_id.in.(${p.searchLocIds.join(',')})`)
@@ -285,13 +288,15 @@ const IN_CHUNK = 300
 // ĐẾM SỐ Ý ĐỊNH, không phải kết quả. Gọi với id không tồn tại vẫn nhận 200 "đã cập nhật 1 pallet"
 // (đo thật ở bulk-qa · bulk-material · bulk-production-date). Người dùng tưởng đã sửa xong.
 async function updateEntriesByIds(ids: string[], patch: Record<string, unknown>): Promise<string | null> {
-  return (await updateEntriesCount(ids, patch)).error
+  return (await updateEntriesCount(ids, patch)).error?.message ?? null
 }
-async function updateEntriesCount(ids: string[], patch: Record<string, unknown>): Promise<{ error: string | null; updated: number }> {
+// ST-44 (15/12): trả CẢ đối tượng lỗi Postgres để `fail(res, error)` dịch NCC sai dạng (22P02) / trạng thái QA không có (23503)
+// thành 400 — bản cũ chỉ giữ chuỗi nên mọi lỗi đầu vào của các cửa sửa hàng loạt thành 500 + cờ đỏ.
+async function updateEntriesCount(ids: string[], patch: Record<string, unknown>): Promise<{ error: PgLikeError | null; updated: number }> {
   let updated = 0
   for (const c of chunkArray(ids, IN_CHUNK)) {
     const { data, error } = await supabase.from('InventoryEntry').update(patch).in('id', c).select('id')
-    if (error) return { error: error.message, updated }
+    if (error) return { error, updated }
     updated += (data ?? []).length
   }
   return { error: null, updated }
@@ -459,7 +464,7 @@ async function resolveInventoryFilter(req: Request): Promise<ResolvedFilter> {
   let searchLocIds: string[] | undefined
   if (search && searchLooksLikeInjection(search)) return { ...base, tooBroad: SEARCH_INVALID_MSG }
   if (search) {
-    const term = escapeLike(search.replace(/[,()]/g, ' ').trim())   // escape '_'/'%' → literal (mã đầy '_')
+    const term = likeTerm(search)   // escape '_'/'%' → literal (mã đầy '_')
     if (term) {
       // Ưu tiên RPC unaccent (bỏ dấu). Nếu chưa apply migration → fallback ilike (phân biệt dấu).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -608,7 +613,7 @@ export async function listInventory(req: Request, res: Response) {
     p_material_ids:   arrOrNull(r.params.materialFilter),
     p_categories:     arrOrNull(r.params.categoryFilter),
     p_qa_ids:         arrOrNull(r.params.qa_status_ids),
-    p_search:         r.params.search ? r.params.search.replace(/[,()]/g, ' ').trim() : null,
+    p_search:         r.params.search ? likeTerm(r.params.search) : null,
     p_search_mat_ids: arrOrNull(r.params.searchMatIds),
     p_search_loc_ids: arrOrNull(r.params.searchLocIds),
     p_manufacturer:   r.params.manufacturer_id ?? null,
@@ -696,7 +701,7 @@ export async function summaryInventory(req: Request, res: Response) {
     p_material_ids:   arr(p.materialFilter),
     p_categories:     arr(p.categoryFilter),
     p_qa_ids:         arr(p.qa_status_ids),
-    p_search:         p.search ? p.search.replace(/[,()]/g, ' ').trim() : null,
+    p_search:         p.search ? likeTerm(p.search) : null,
     p_search_mat_ids: arr(p.searchMatIds),
     p_search_loc_ids: arr(p.searchLocIds),
     p_manufacturer:   p.manufacturer_id ?? null,
@@ -928,7 +933,7 @@ export async function bulkUpdateQA(req: Request, res: Response) {
   { const by = resolveActorId(req, employee_id); if (by) patch.updated_by = by }
 
   const up = await updateEntriesCount(ids, patch)   // chunk 300 — bulk vài nghìn pallet không vỡ URL
-  if (up.error) return fail(res, 500, 'DB_ERROR', up.error)
+  if (up.error) return fail(res, up.error)
   return ok(res, { updated: up.updated })
 }
 
@@ -956,7 +961,7 @@ export async function bulkUpdateNcc(req: Request, res: Response) {
   { const by = resolveActorId(req, employee_id); if (by) patch.updated_by = by }
 
   const up = await updateEntriesCount(ids, patch)   // chunk 300 — bulk vài nghìn pallet không vỡ URL
-  if (up.error) return fail(res, 500, 'DB_ERROR', up.error)
+  if (up.error) return fail(res, up.error)
   return ok(res, { updated: up.updated })
 }
 
@@ -1070,7 +1075,7 @@ export async function bulkTransferMaterial(req: Request, res: Response) {
   { const by = resolveActorId(req, employee_id); if (by) patch.updated_by = by }
 
   const up = await updateEntriesCount(ids, patch)   // chunk 300 — bulk vài nghìn pallet không vỡ URL
-  if (up.error) return fail(res, 500, 'DB_ERROR', up.error)
+  if (up.error) return fail(res, up.error)
   return ok(res, { updated: up.updated, material_code: mat.material_code })
 }
 
@@ -1411,7 +1416,7 @@ export async function stocktakeLog(req: Request, res: Response) {
     p_loc_ids:    locIdList.length ? locIdList : null,
     p_category:   category || null,
     p_scope_cats: stCats,
-    p_search:     search ? safeFilterValue(String(search)) : null,
+    p_search:     search ? likeTerm(safeFilterValue(String(search))) || null : null,   // ST-44: "_" là ký tự thật, như cửa sổ Lịch sử chuyển vị trí (safeSearch)
     p_from:       rangeStart,
     p_to:         rangeEnd,
     p_offset:     (pageNum - 1) * pageSize,
@@ -1561,7 +1566,7 @@ export async function bulkUpdateProductionDate(req: Request, res: Response) {
   { const by = resolveActorId(req, employee_id); if (by) patch.updated_by = by }
 
   const up = await updateEntriesCount(ids, patch)   // chunk 300 — bulk vài nghìn pallet không vỡ URL
-  if (up.error) return fail(res, 500, 'DB_ERROR', up.error)
+  if (up.error) return fail(res, up.error)
   return ok(res, { updated: up.updated })
 }
 

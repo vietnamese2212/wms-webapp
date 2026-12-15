@@ -7,7 +7,7 @@
 import { readFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
-import { login, rawFetch, check, finish } from './lib.mjs'
+import { login, rawFetch, check, finish, ENV } from './lib.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'backend', 'src', 'routes')
 const MOUNT = { 'wms.ts': '/wms', 'tms.ts': '/tms', 'masterdata.ts': '/masterdata', 'hr.ts': '/hr', 'external.ts': '/external', 'notify.ts': '/notify' }
@@ -48,4 +48,38 @@ await Promise.all(Array.from({ length: 8 }, worker))
 check('[1] Không route write nào 5xx với body ác / id không tồn tại', bad.length === 0,
   bad.length ? `${bad.length} ca — ${bad.slice(0, 5).join(' ‖ ')}` : `${routes.length} route sạch`)
 if (created.length) console.log(`  ⚠️ POST trả 2xx với body {} (soi xem có tạo bản ghi rỗng): ${created.join(' · ')}`)
+// ── [2] ĐẦU VÀO SAI KIỂU / SAI LỊCH ĐÚNG TRƯỜNG (rà Gemini ST-44, 15/12) ──
+// Body ác chung ở [1] không chạm tới nhánh "đúng tên trường, sai giá trị": ngày 2026-99-99 qua regex rồi nổ RangeError, ngày
+// 31/02 xuống Postgres thành 22008, tên khu là số làm `.trim()` nổ, sức chứa 1e12 tràn integer. Mỗi ca dùng id có thật (đọc
+// thẳng PostgREST) để đi tới đúng nhánh, nhưng giá trị sai nên KHÔNG ghi gì — bản đúng trả 400, bản lỗi trả 500 rồi cũng không ghi.
+{
+  const one = async (table, filter = '') => {
+    const r = await fetch(`${ENV.SUPABASE_URL}/rest/v1/${table}?select=id${filter}&limit=1`,
+      { headers: { apikey: ENV.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${ENV.SUPABASE_SERVICE_ROLE_KEY}` } })
+    return r.ok ? (await r.json())[0]?.id ?? null : null
+  }
+  const entryId = await one('InventoryEntry', '&cartons_remaining=gt.0')
+  const zoneId = await one('WarehouseZone')
+  const locId = await one('Location')
+  const cases = [
+    ['GET', '/wms/inventory/stocktake-entries?date_from=2026-99-99', null],
+    ['GET', '/wms/inventory/stocktake-log?date_from=2026-99-99&date_to=2026-13-45', null],
+    ['GET', '/wms/inventory/move-log?date_from=2026-99-99', null],
+    ['PATCH', '/wms/inventory/bulk-production-date', { ids: [entryId ?? ZERO], production_date: '2026-02-31' }],
+    ['PATCH', '/wms/inventory/bulk-ncc', { ids: [entryId ?? ZERO], ncc_id: 'khong-phai-uuid' }],
+    ['PATCH', '/wms/inventory/bulk-qa', { ids: [entryId ?? ZERO], qa_status_id: 'QA54_KHONG_CO_THAT' }],
+    ['PUT', `/wms/zones/${zoneId ?? ZERO}`, { name: 123 }],
+    ['POST', '/wms/pallet-ops/merge', { target_pallet_code: 123, child_pallet_codes: ['X1'] }],
+    ['POST', '/wms/pallet-ops/ungroup', { pallet_codes: 'P1' }],
+    ['POST', '/wms/pallet-ops/split', { source_pallet_code: 123, children: [{ qty: 1 }] }],
+    ['PUT', `/masterdata/locations/${locId ?? ZERO}`, { max_pallets: 1e12 }],
+  ]
+  const bad2 = []
+  for (const [method, path, body] of cases) {
+    const r = await rawFetch(path, { method, body: body == null ? undefined : JSON.stringify(body) })
+    if (r.s >= 500) bad2.push(`${method} ${path.split('?')[0]} → ${r.s} · ${r.text.slice(0, 90)}`)
+  }
+  check('[2] Đúng trường, sai giá trị (ngày không có thật · id sai dạng · số thay chuỗi · số tràn) ⇒ 4xx, không 5xx', bad2.length === 0,
+    bad2.length ? `${bad2.length}/${cases.length} ca — ${bad2.join(' ‖ ')}` : `${cases.length} ca sạch (id thật: tồn=${!!entryId} khu=${!!zoneId} ô=${!!locId})`)
+}
 finish('BODYFUZZ')

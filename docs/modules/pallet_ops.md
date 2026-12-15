@@ -23,6 +23,11 @@ Dồn / Tách pallet
 
 **Hoàn tác hỏi lại (19/11, C128):** nút "Hoàn tác" ở tab Lịch sử mở hộp xác nhận nêu rõ hệ quả (xoá pallet con + cộng lại gốc / trả pallet về như trước dồn). In tem con đi chung luật ghi Lịch sử in của In tem pallet (C127).
 
+## 15/12 — rà Gemini ST-43 / ST-44
+
+- Ba cửa Dồn / Gỡ nhóm / Tách có `validate` kiểu từng trường (`.passthrough()` giữ các trường khác) — mã tem là số, danh sách là chuỗi trả 400.
+- Dồn pallet ghi sổ chuyển vị trí đủ mã hàng / đơn vị (trước chỉ có SL).
+
 ## Actions
 
 view, merge, ungroup, split 

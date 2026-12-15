@@ -35,6 +35,10 @@ view, manage_warehouse, **manage_type**=tab Loại kho **+ tab "ĐK bảo quản
 - `rename_warehouse_type` đổi thêm `Location.serve_categories` (cửa xuất nhận loại nào), `reconcile_tasks.warehouse_type` (chuỗi ghép) và `SlottingPlan.categories`. Thêm cột mang Loại kho mà quên thêm vào hàm thì test `warehouseTypeRenameCoverage` đỏ ở `npm test` (đọc schema `database.ts`, không chờ có dữ liệu).
 - Kiểm "loại đang được dùng" trước khi xoá (`warehouseTypeUsage`) thêm: cửa xuất / điểm đầu dãy, quy định date, lệnh fill, việc đối chiếu SAP.
 
+## 15/12 — Khu vực: kiểm kiểu trường (rà Gemini ST-44)
+
+- `POST /wms/zones` và `PUT /wms/zones/:id` có `validate` (`.passthrough()`): tên khu là số, cờ hoạt động không phải true/false trả 400 (trước 500). Sức chứa và loại kho vẫn do controller kiểm.
+
 ## Thời gian lưu dữ liệu + bảo trì dữ liệu lớn theo năm (20/10)
 
 User hỏi 20/10 "ghi vài dòng mà tốn nhiều dữ liệu là không ổn — còn những thông tin khác lưu bao lâu?" ⇒ đo cả DB staging: **502 MB, chạm

@@ -173,15 +173,33 @@ router.get('/pallet-prints',  requireAnyPerm(['pallet_print', 'view'], ['pallet_
 
 // Dồn / Tách pallet
 router.get('/pallet-ops',          requirePerm('pallet_ops', 'view'),    palletOps.listOps)
-router.post('/pallet-ops/merge',   requirePerm('pallet_ops', 'merge'),   palletOps.mergePallets)
-router.post('/pallet-ops/ungroup', requirePerm('pallet_ops', 'ungroup'), palletOps.ungroupPallets)
-router.post('/pallet-ops/split',   requirePerm('pallet_ops', 'split'),   palletOps.splitPallet)
+// ST-44 (15/12): kiểu từng trường — mã tem là số (`123`) hay danh sách là chuỗi trước đây nổ `.trim()` / `.map` thành 500.
+// `.passthrough()`: chỉ gác kiểu, không bỏ trường khác (putaway_override_reason, qty_semantics…).
+const zPalletCode = z.string().max(200)
+const zOptId = z.string().max(200).nullable().optional()
+router.post('/pallet-ops/merge',   requirePerm('pallet_ops', 'merge'),
+  validate({ body: z.object({ target_pallet_code: zPalletCode.optional(), child_pallet_codes: z.array(zPalletCode).max(2000).optional(), warehouse_id: zOptId }).passthrough() }),
+  palletOps.mergePallets)
+router.post('/pallet-ops/ungroup', requirePerm('pallet_ops', 'ungroup'),
+  validate({ body: z.object({ pallet_codes: z.array(zPalletCode).max(2000).optional(), warehouse_id: zOptId }).passthrough() }),
+  palletOps.ungroupPallets)
+router.post('/pallet-ops/split',   requirePerm('pallet_ops', 'split'),
+  validate({ body: z.object({ source_pallet_code: zPalletCode.optional(), children: z.array(z.object({ qty: z.number().finite() }).passthrough()).max(500).optional(),
+    warehouse_id: zOptId, location_id: zOptId }).passthrough() }),
+  palletOps.splitPallet)
 router.post('/pallet-ops/:id/undo', requireAnyPerm(['pallet_ops', 'merge'], ['pallet_ops', 'ungroup'], ['pallet_ops', 'split']), palletOps.undoOp)
 
 // Warehouse zones (khu vực kho)
 router.get('/zones',         zone.listZones)
-router.post('/zones',        requirePerm('wms_settings', 'manage_zone'), zone.createZone)
-router.put('/zones/:id',     requirePerm('wms_settings', 'manage_zone'), zone.updateZone)
+// ST-44 (15/12): tên khu là số / cờ hoạt động là chuỗi trước đây nổ `.trim()` thành 500. Sức chứa và loại kho do controller tự kiểm.
+const zZoneMaxPallets = z.union([z.number(), z.string().max(20), z.null()]).optional()
+router.post('/zones',        requirePerm('wms_settings', 'manage_zone'),
+  validate({ body: z.object({ warehouse_id: z.string().max(200).optional(), name: z.string().max(200).optional(), code: z.string().max(50).nullable().optional(),
+    max_pallets: zZoneMaxPallets }).passthrough() }),
+  zone.createZone)
+router.put('/zones/:id',     requirePerm('wms_settings', 'manage_zone'),
+  validate({ body: z.object({ name: z.string().max(200).optional(), is_active: z.boolean().optional(), max_pallets: zZoneMaxPallets }).passthrough() }),
+  zone.updateZone)
 router.delete('/zones/:id',  requirePerm('wms_settings', 'manage_zone'), zone.deleteZone)
 
 // Inbound plan lines (kế hoạch nhập chuyển kho — sửa trong tab Kế hoạch của TMS Bookings,

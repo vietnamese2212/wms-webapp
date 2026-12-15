@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (l) — Tồn kho: ô lọc Chu kỳ / Máy / NCC theo tập của bảng (`20261215l_inventory_facet_values_status.sql`)
+- `inventory_facet_values` (chữ ký giữ nguyên): đọc IN_STOCK + PARTIAL + LOOSE_PICKING còn tồn (> 0), như bảng và hai ô tổng (ST-44).
+- **Production:** áp lúc nào cũng được, không phụ thuộc bản code. Không đổi dữ liệu.
+
 ## 15/12/2026 (k) — Truy xuất lô: nhánh giao cắt Loại kho, chiều ngược giữ điều kiện, trần tem cho kiểu cũ (`20261215k_lot_trace_ship_scope_rev_filter.sql`)
 - `lot_trace` (chữ ký giữ nguyên, thân lấy từ bản đang chạy): nhánh giao thêm điều kiện Loại kho theo mã của dòng đơn (ST-40); chiều ngược (rev / npp / trip / plate) giữ điều kiện giao ở pha lấy dòng giao (ST-41); kiểu tra cũ trần 5.000 tem, chạm trần báo `codes_truncated` (ST-42).
 - **Production:** áp cùng hoặc trước bản code — backend không đổi lời gọi nên thứ tự không quan trọng. Không đổi dữ liệu. Lưu ý: kết quả chiều ngược sẽ ít dòng hơn trước (đúng ra), người quen đọc số cũ có thể hỏi.

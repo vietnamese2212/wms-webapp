@@ -39,6 +39,14 @@ Tồn kho. **SỔ PALLET (17/09, user hỏi "có giống sổ cái MB51 của SA
 
 **Upload tồn (20/11):** pallet ĐÃ CÓ ⇒ ô NCC / HSD / QA trống GIỮ giá trị cũ (ghi "OK" ở cột QA mới nhả cờ giữ hàng — và ĐỔI QA pallet đã có qua file cần thêm quyền `inventory.qa_update`, user chốt 20/11; pallet mới khai QA lúc tạo thì không cần); đổi vị trí theo file ghi vào sổ chuyển vị trí (`logPalletMoves`). File XUẤT chi tiết pallet của trang nạp lại được (alias "Tồn (thùng)/(hộp)", QA theo mã). Số kiểu VN "1.000" qua `utils/excelNumber`. Xuất chi tiết pallet đo 20/11: Ba Vì 9.220 pallet = 15 MB JSON, 7 giây, chạy được (nén gzip).
 
+## 15/12 — rà Gemini ST-43 / ST-44
+
+- **Từ khoá tìm**: bảng, ô tổng (Pallet / Thùng), trang Tổng hợp theo mã và Lịch sử kiểm dùng chung `likeTerm` (`inventoryController`) — "_" và "%" là ký tự thật. Thêm ô tổng mới đọc `p_search` thì truyền qua `likeTerm`.
+- **Ô lọc Chu kỳ / Máy / NCC** (`inventory_facet_values`) đọc đúng tập của bảng mặc định: IN_STOCK + PARTIAL + LOOSE_PICKING còn tồn.
+- **Sửa hàng loạt** (NCC / QA / mã hàng / NSX) trả lỗi Postgres qua `fail(res, error)` ⇒ đầu vào sai là 400, không 500.
+- **Sổ chuyển vị trí** (`logPalletMoves`): thiếu bất kỳ cột mô tả nào thì tự tra; số caller gửi vẫn thắng.
+- Lưới: gói 37 [2] · gói 47 [25b][28] · test `palletMoveLogIsCount`.
+
 ## Actions
 
 view, adjust, move_location, recode, qa_update, **update_ncc**=Sửa NCC hàng loạt (gán NCC cho pallet → áp HSD ngoại lệ theo NCC), update_prod_date, export

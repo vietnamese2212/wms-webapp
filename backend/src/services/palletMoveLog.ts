@@ -64,7 +64,10 @@ export async function logPalletMoves(p: {
   const at = p.at ?? new Date().toISOString()
   try {
     // Bổ sung phần mô tả còn thiếu — một câu cho cả lô, không N+1.
-    const need = moved.filter(m => !m.pallet_code).map(m => m.entry_id)
+    // ST-43 (15/12): thiếu BẤT KỲ cột mô tả nào thì tra, không chỉ thiếu mã tem — Dồn pallet, Tối ưu vị trí, Xuất kho, Fill đều
+    // gửi sẵn mã tem nhưng thiếu số lượng / mã hàng / đơn vị ⇒ sổ ghi SL 0 và trống mã hàng cho mọi dòng của các cửa đó.
+    const need = moved.filter(m => !m.pallet_code || m.app_qty == null || !m.material_id || !m.material_code || !m.base_unit)
+      .map(m => m.entry_id)
     const snap = new Map<string, EntrySnap>()
     for (let i = 0; i < need.length; i += 300) {
       const { data } = await db.from('InventoryEntry')

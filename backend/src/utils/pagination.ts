@@ -11,6 +11,28 @@ type SupaQuery = any
  * Trang trả < pageSize → hết dữ liệu (yêu cầu .order ổn định để phân trang không trùng/sót).
  */
 /**
+ * Độ dài URL TỐI ĐA dành cho danh sách giá trị của MỘT `.in()` (đo 27/07: 300 UUID ≈ 11 KB chạy, 400 UUID đứt).
+ * 300 UUID vừa khít trần này ⇒ lô id thường giữ nguyên 300; giá trị DÀI (tem pallet V2 ~90 ký tự, có khoảng trắng và `;`
+ * phải mã hoá + đặt trong ngoặc kép) thì lô tự nhỏ lại — rà Gemini ST-T02 15/12: upload tồn kho 400 mã tem V2 ≈ 60 KB URL ⇒ 414.
+ */
+export const IN_URL_BUDGET = 11_200
+/** Số byte một giá trị chiếm trong `.in()` trên URL: bản mã hoá + dấu phẩy; có ký tự ngoài [A-Za-z0-9_-] thì PostgREST cần ngoặc kép (2 × %22). */
+export const inValueBytes = (v: string): number =>
+  encodeURIComponent(v).length + 1 + (/[^A-Za-z0-9_-]/.test(v) ? 6 : 0)
+/** Chia danh sách giá trị cho `.in()` theo CẢ số phần tử (≤ maxItems) lẫn độ dài URL sau mã hoá (≤ maxBytes). */
+export function chunkForIn<T extends string>(values: T[], maxItems = 300, maxBytes = IN_URL_BUDGET): T[][] {
+  const out: T[][] = []
+  let cur: T[] = []; let bytes = 0
+  for (const v of values) {
+    const w = inValueBytes(String(v))
+    if (cur.length && (cur.length >= maxItems || bytes + w > maxBytes)) { out.push(cur); cur = []; bytes = 0 }
+    cur.push(v); bytes += w
+  }
+  if (cur.length) out.push(cur)
+  return out
+}
+
+/**
  * Nạp toàn bộ dòng theo TẬP ID LỚN: chia ids thành lô (mặc định 300) rồi `.in(col, lô)` — né URL
  * quá dài (hàng nghìn id trong `.in()` → PostgREST Bad Request / Cloudflare 414); mỗi lô vẫn
  * phân trang né cap ~1000. Các lô chạy song song.
@@ -21,8 +43,7 @@ export async function fetchAllByIdChunks(
   ids: string[], makeQuery: (chunk: string[]) => SupaQuery, chunkSize = 300,
 ): Promise<any[]> {
   if (!ids.length) return []
-  const chunks: string[][] = []
-  for (let i = 0; i < ids.length; i += chunkSize) chunks.push(ids.slice(i, i + chunkSize))
+  const chunks = chunkForIn(ids, chunkSize)
   const results = await mapLimit(chunks, ID_CHUNK_CONCURRENCY, c => fetchAllRowsParallel(() => makeQuery(c)))
   return results.flat()
 }

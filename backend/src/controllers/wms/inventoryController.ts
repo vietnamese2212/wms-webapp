@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { ok, fail, isMissingRpc, type PgLikeError } from '../../utils/response'
 import { randomUUID } from 'crypto'
 import { computePctDate, type MaterialShelfInfo } from '../../utils/shelfLife'
-import { fetchAllRowsParallel, fetchAllByIdChunks, isRangeNotSatisfiable, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
+import { fetchAllRowsParallel, fetchAllByIdChunks, chunkForIn, isRangeNotSatisfiable, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { scopeCategoriesOf, categoryAllowed, categoriesOrScopeFilter, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { safeSearch, safeFilterValue, searchLooksLikeInjection, SEARCH_INVALID_MSG } from '../../utils/search'
 import { normalizeQR } from '../../utils/qrParser'
@@ -1719,6 +1719,9 @@ export async function uploadExcel(req: Request, res: Response) {
     const nmsxAlias = (await getOrgProfile()).nmsx_alias   // gộp mã nhà máy cũ→mới theo cấu hình đơn vị
     const whByCode = new Map(whs.map(w => [String(w.code).trim().toLowerCase(), w]))
     const whByName = new Map(whs.map(w => [String(w.name).trim().toLowerCase(), w]))
+    // ST-T02 (15/12): mã vị trí trùng giữa các kho là chuyện thường (A1-01 ở cả hai kho) ⇒ khoá theo (kho, mã). Bản cũ khoá
+    // theo mã: Map giữ ô của kho nạp sau cùng, dòng của kho kia bị báo oan "vị trí không thuộc kho".
+    const locByWhCode = new Map(locs.map(l => [`${l.warehouse_id ?? ''}|${String(l.location_code).trim().toLowerCase()}`, l.id]))
     const locMap = new Map(locs.map(l => [String(l.location_code).trim().toLowerCase(), l.id]))
     // Vị trí thuộc kho nào — kiểm chéo với cột "Kho" của dòng: mã vị trí trùng nhau giữa các kho là
     // chuyện thường, thiếu kiểm này thì pallet khai kho A nhưng nằm ở vị trí kho B (list/summary/export
@@ -1762,8 +1765,9 @@ export async function uploadExcel(req: Request, res: Response) {
     const filePallets = [...new Set(rows
       .flatMap(r => { const p = invStr(r.pallet_code); return p ? [p, p.toUpperCase()] : [] }))]
     const exRows: Record<string, unknown>[] = []
-    for (let i = 0; i < filePallets.length; i += 400) {
-      const chunk = filePallets.slice(i, i + 400)
+    // ST-T02 (15/12): chia theo độ dài URL, không theo số mã cố định — lô 400 mã tem V2 (~90 ký tự, mỗi mã gửi hai bản
+    // thường / hoa) là ~60 KB URL ⇒ 414, cả file tem V2 lớn không nạp được.
+    for (const chunk of chunkForIn(filePallets)) {
       exRows.push(...await fetchAllRowsParallel(() =>
         supabase.from('InventoryEntry').select('*').in('pallet_code', chunk).in('status', ACTIVE_PALLET_STATUSES).order('id')))
     }
@@ -1839,13 +1843,15 @@ export async function uploadExcel(req: Request, res: Response) {
       const boxesBase = boxesCell ?? 0
       // Mã không có đơn vị thùng: lượng = ô Số thùng; trống thì lấy ô Hộp (cả hai cùng là đơn vị gốc)
       let qtyBase = cartonsCell ?? boxesBase
+      // ST-T02 (15/12): cột Hộp âm chặn với MỌI mã — bản cũ chỉ chặn trong nhánh mã có thùng, mã KG để trống Số thùng
+      // + Hộp = -5 thì lượng = -5 và ghi được tồn âm.
+      if (boxesBase < 0) { errors.push(`${at} — cột "Hộp" phải ≥ 0`); continue }
       if (hasEntry(mu)) {
         const f = Number(mu!.units_per_carton)
         if (!Number.isInteger(cartons!)) {
           const goiY = Math.round((cartons! - Math.floor(cartons!)) * f)
           errors.push(`${at} — "Số thùng" phải là SỐ NGUYÊN (mã ${f}/thùng — ${cartons} thùng ≈ ${Math.floor(cartons!)} thùng + ${goiY}: ghi ${goiY} vào cột Hộp)`); continue
         }
-        if (boxesBase < 0) { errors.push(`${at} — cột "Hộp" phải ≥ 0`); continue }
         if (!baseAllowsDecimal(mu) && !Number.isInteger(boxesBase)) { errors.push(`${at} — cột "Hộp" phải là SỐ NGUYÊN ≥ 0`); continue }
         qtyBase = cartons! * f + boxesBase
       }
@@ -1857,7 +1863,7 @@ export async function uploadExcel(req: Request, res: Response) {
       const fileKey = `${wh.id}|${palletLc}`
       if (seenInFile.has(fileKey)) { errors.push(`${at} — trùng mã pallet trong file (cùng kho ${whRaw})`); continue }
       const ex = exMap.get(fileKey)
-      const locId = locMap.get(locRaw!.toLowerCase())
+      const locId = locByWhCode.get(`${wh.id}|${locRaw!.toLowerCase()}`) ?? locMap.get(locRaw!.toLowerCase())
       if (!locId) { errors.push(`${at} — vị trí không khớp: ${locRaw}`); continue }
       // Vị trí phải THUỘC ĐÚNG kho của dòng — lệch thì pallet biến khỏi kho khai báo (list/export cắt
       // theo Location.warehouse_id) và vượt biên scope kho. Verify 26/07: từng ghi được, không báo lỗi.

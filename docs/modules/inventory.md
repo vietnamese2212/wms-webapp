@@ -58,6 +58,12 @@ Tồn kho. **SỔ PALLET (17/09, user hỏi "có giống sổ cái MB51 của SA
 - Sổ `InventoryAdjustmentLog`: trigger `trg_inventory_adjust_log_stamp` lấy khoá chia sẻ `mes_shift:<kho>` rồi đặt `adjusted_at = clock_timestamp()` cho MỌI cửa ghi (Điều chỉnh tồn, Nhập trả gộp, Upload tồn) — chốt ca MES đếm sổ này theo giờ, giờ phía gọi làm dòng rơi khỏi cả hai ca. Cửa mới ghi sổ không cần tự lấy khoá; RPC nào khoá dòng pallet rồi mới ghi sổ thì phải lấy khoá ca TRƯỚC khoá dòng (như `adjust_inventory_atomic`). Gói 47 [25c].
 - Hai `.or()` liên tiếp (phạm vi Loại kho + ô tìm) là đúng: postgrest-js nối thêm tham số, PostgREST AND hai cây. Test `postgrestDoubleOr` gác bản nâng cấp thư viện.
 
+## 15/12 — rà Gemini ST-T02 (upload Excel cỡ lớn)
+- Tra pallet đã có theo mã trong file chia lô theo độ dài URL (`chunkForIn`, utils/pagination.ts — `fetchAllByIdChunks` dùng chung): lô 400 mã tem V2 từng thành ~60 KB URL ⇒ 414.
+- Vị trí khớp theo (kho, mã): mã vị trí trùng giữa các kho (A1-01) không còn báo oan "vị trí không thuộc kho".
+- Cột Hộp âm bị chặn với mọi mã (trước chỉ mã có thùng — mã KG để trống Số thùng + Hộp = -5 ghi tồn âm).
+- Test `inventoryUploadScale` (10.000 dòng, 600 tem V2, A1-01 hai kho, 1.000 pallet đã có đang giữ chỗ).
+
 ## Actions
 
 view, adjust, move_location, recode, qa_update, **update_ncc**=Sửa NCC hàng loạt (gán NCC cho pallet → áp HSD ngoại lệ theo NCC), update_prod_date, export

@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 15/12/2026 (b) — Việc cần làm cắt theo loại kho (`20261215b_directed_work_category_scope.sql`)
+- `directed_board` thêm tham số cuối `p_categories text[] DEFAULT NULL`; `work_inbox` thêm `p_categories text[] DEFAULT NULL`. Lọc việc / ô đếm / hồ sơ chuyến / dòng chưa khai date theo `Material.category` (mã chưa khai loại vẫn hiện), chuyến và lệnh chuyển kho theo `wt_cats(warehouse_type)` (giao ≥ 1 loại là thấy). DROP chữ ký cũ rồi tạo lại, cấp EXECUTE cho `service_role`. Lời gọi cũ (không gửi `p_categories`) vẫn chạy.
+- Kèm ST-35: chip "Đang cầm N việc hạ" (MINE · CLAIM) và "X đang cầm" (WAITING · OTHER_CLAIM) chỉ đếm việc còn chờ hạ; "Khai quy định date" so thẳng `delivery_date` (DATE) với ngày VN.
+- **Production:** áp TRƯỚC hoặc cùng bản code (code mới gửi `p_categories`). Không đổi dữ liệu.
+
 ## 15/12/2026 — QA mẻ nạp nhiều bồn = kết luận xấu nhất (`20261215_mes_tank_qa_batch_worst.sql`)
 - Sửa thân `mes_tank_qa` (chữ ký giữ nguyên): `production_batch.qa_status` = kết luận xấu nhất (REJECTED > HOLD > RELEASED) trong các `tank_lot` còn dịch của mẻ; `qa_note` chỉ thay khi kết luận của mẻ đi theo lần bấm. Lý do: rà Gemini MES-03, user 15/12 "làm theo bạn". Mẻ một bồn không đổi hành vi.
 - **Đổi hành vi:** mẻ có một bồn Không đạt hiện "Không đạt" (bước `rejected`) dù bồn khác Đạt; bồn Đạt vẫn rót; đóng phiếu theo dõi vẫn được. Mẻ có bồn còn Chờ QA thì mẻ Chờ QA tới khi mọi bồn có kết luận. **Production:** áp cùng bản code. Không đổi dữ liệu cũ (chỉ áp từ lần bấm QA kế tiếp).

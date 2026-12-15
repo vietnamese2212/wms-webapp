@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-14T12:30:01.884Z · 136 bảng/view · 324 hàm · 0 enum
+// Sinh lúc 2026-12-15T03:19:00.805Z · 136 bảng/view · 324 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7614,7 +7614,7 @@ export type Database = {
         Returns: boolean
       }
       directed_board: {
-        Args: { p_warehouse_id: string | null; p_mode: string | null; p_gdo_id?: string | null; p_driver_id?: string | null }
+        Args: { p_warehouse_id: string | null; p_mode: string | null; p_gdo_id?: string | null; p_driver_id?: string | null; p_categories?: unknown | null }
         Returns: Json
       }
       directed_supervision: {
@@ -8666,7 +8666,7 @@ export type Database = {
         Returns: boolean
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {
@@ -8754,7 +8754,7 @@ export type Database = {
         Returns: boolean
       }
       work_inbox: {
-        Args: { p_warehouse_ids: unknown | null; p_employee_id: string | null }
+        Args: { p_warehouse_ids: unknown | null; p_employee_id: string | null; p_categories?: unknown | null }
         Returns: Json
       }
       wt_cats: {

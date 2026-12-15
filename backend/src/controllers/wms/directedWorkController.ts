@@ -23,6 +23,7 @@ import { reorderCrossTripPickup, orderLocationsFromDock, type RoutableRow } from
 import { rotationSuggestionsFor, rotationConfigOf, gdoScopeError, closedTripError, type SuggestionGroup, type GdoScopeRow } from './outboundController'
 import { pickFaceAcceptor, pickFaceFirst } from '../../services/loosePickFace'
 import { autoFillSafe } from '../../services/autoFill'
+import { scopeCategoriesOf } from '../../utils/categoryScope'
 
 const MODES = ['LOWER', 'MOVE', 'SCAN'] as const
 type Mode = typeof MODES[number]
@@ -45,7 +46,7 @@ type FillBoardRow = {
   qty_base: number | null; qty_done_base: number | null
   from_location_code: string | null; to_location_code: string | null
   assignee_id: string | null; assignee_name: string | null; created_by: string | null
-  material?: { entry_unit: string | null; units_per_carton: number | null; base_unit: string | null } | null
+  material?: { entry_unit: string | null; units_per_carton: number | null; base_unit: string | null; category?: string | null } | null
   order?: { order_code: string | null } | null
 }
 
@@ -54,16 +55,19 @@ type FillBoardRow = {
  * chuyện. `task_ids` rỗng + `can_confirm=false` là CỐ Ý: fill ghi tồn thật (chuyển pallet + khoá sức
  * chứa) nên chỉ được đóng bằng QUÉT TEM, không bằng nút "✓ Xong" như việc của chuyến.
  */
-async function fillRowsOfWarehouse(whId: string): Promise<Record<string, unknown>[]> {
+async function fillRowsOfWarehouse(whId: string, cats: string[] | null): Promise<Record<string, unknown>[]> {
   const { data } = await supabase.from('FillTask')
     .select(`id, fill_order_id, target_date, material_id, material_code, material_name,
              required_date, required_pallets, scanned_pallets, qty_base, qty_done_base,
              from_location_code, to_location_code, assignee_id, assignee_name, created_by,
-             material:Material!material_id(entry_unit, units_per_carton, base_unit),
+             material:Material!material_id(entry_unit, units_per_carton, base_unit, category),
              order:FillOrder!fill_order_id!inner(order_code, status)`)
     .eq('warehouse_id', whId).eq('status', 'PENDING').eq('order.status', 'PENDING')
     .order('material_code').limit(500)
-  return ((data ?? []) as unknown as FillBoardRow[]).map(t => ({
+  // phạm vi LOẠI KHO (15/12) — cùng luật RPC directed_board: mã ngoài loại được giao không hiện, mã chưa khai loại vẫn hiện
+  return ((data ?? []) as unknown as FillBoardRow[])
+    .filter(t => !cats || !t.material?.category || cats.includes(t.material.category))
+    .map(t => ({
     group_key: `fill:${t.id}`,
     task_ids: [],                  // không phải wms_task — nút ✓ Xong không áp dụng
     seq: 0,
@@ -159,8 +163,9 @@ export async function getBoard(req: Request, res: Response) {
     // đợi (một RPC, thường trả rỗng). Trang này là màn mở đầu ca của kho Hướng dẫn.
     const autoFill = await autoFillSafe(whId)
 
+    const cats = scopeCategoriesOf(req)   // 15/12: bảng + badge cắt theo loại kho được giao, không chỉ kho
     const { data, error } = await supabase.rpc('directed_board', {
-      p_warehouse_id: whId, p_mode: mode, p_gdo_id: gdoId, p_driver_id: driverId,
+      p_warehouse_id: whId, p_mode: mode, p_gdo_id: gdoId, p_driver_id: driverId, p_categories: cats,
     })
     if (error) return fail(res, error)
     const board = (data ?? { rows: [], totals: {}, unset_items: [] }) as {
@@ -183,7 +188,7 @@ export async function getBoard(req: Request, res: Response) {
       // Nạp ở MỌI tab, không chỉ tab gộp: badge đếm trên tab phải đúng CẢ KHI đang đứng ở tab khác
       // (17/09) — người mở "Cần đưa ra" vẫn phải thấy "Cần hạ 22" gồm cả phần fill, nếu không thì
       // con số trên tab đổi tuỳ chỗ đang đứng, và số nào cũng không tin được.
-      const fills = await fillRowsOfWarehouse(whId)
+      const fills = await fillRowsOfWarehouse(whId, cats)
       // Ô "Việc còn lại" của band đếm theo VIỆC (một dòng bảng gom nhiều việc cùng ô), không đếm
       // theo DÒNG ⇒ cộng số PALLET CÒN PHẢI HẠ của lệnh fill, không cộng số dòng. Cộng nhầm đơn vị
       // thì band và bảng nói hai con số mà không ai biết số nào đúng (gói 57 [27b] bắt ngay).
@@ -290,7 +295,7 @@ export async function getInbox(req: Request, res: Response) {
     // Phạm vi kho rỗng ≠ không giới hạn (memory empty-scope-means-unlimited): người chưa được giao kho thấy hộp trống
     if (!whId && myWhs && myWhs.length === 0) return ok(res, { mine: [], shared: [], waiting: [], counts: { mine: 0, shared: 0, waiting: 0 } })
     const ids: string[] | null = whId ? [whId] : myWhs
-    const readInbox = () => supabase.rpc('work_inbox', { p_warehouse_ids: ids, p_employee_id: req.user?.sub ?? '' })
+    const readInbox = () => supabase.rpc('work_inbox', { p_warehouse_ids: ids, p_employee_id: req.user?.sub ?? '', p_categories: scopeCategoriesOf(req) })
     let { data, error } = await readInbox()
     if (error) return fail(res, error)
     // TỒN ĐỔI CHỜ SẮP LẠI (08/10, user: "không ổn cho hộp việc") — cùng hàng đợi bảng Việc cần làm xả lúc
@@ -349,13 +354,27 @@ export async function getSupervision(req: Request, res: Response) {
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
 
-/** PHẠM VI KHO: việc thuộc kho ngoài phạm vi thì không được đánh dấu / nhận (id việc là uuid đoán được). */
+/** PHẠM VI KHO + LOẠI KHO: việc ngoài phạm vi thì không được đánh dấu / nhận (id việc là uuid đoán được).
+ *  15/12: thêm loại kho — bảng đã ẩn việc của mã ngoài loại được giao thì cửa ghi cũng phải chặn (cùng luật đọc ⇄ ghi). */
 async function tasksInScope(req: Request, res: Response, ids: string[]): Promise<boolean> {
   const myWhs = scopeWhIds(req)
-  if (!myWhs) return true
-  const { data: whs } = await supabase.from('wms_tasks').select('warehouse_id').in('id', ids).limit(MAX_CONFIRM)
-  const outside = ((whs ?? []) as { warehouse_id: string }[]).filter(t => !myWhs.includes(t.warehouse_id))
-  if (outside.length) { fail(res, 'Có việc thuộc kho ngoài phạm vi được giao', 403); return false }
+  const cats = scopeCategoriesOf(req)
+  if (!myWhs && !cats) return true
+  const { data: rows, error } = await supabase.from('wms_tasks').select('warehouse_id, material_id').in('id', ids).limit(MAX_CONFIRM)
+  if (error) { fail(res, error); return false }
+  const tasks = (rows ?? []) as { warehouse_id: string; material_id: string | null }[]
+  if (myWhs && tasks.some(t => !myWhs.includes(t.warehouse_id))) { fail(res, 'Có việc thuộc kho ngoài phạm vi được giao', 403); return false }
+  if (cats) {
+    // wms_tasks.material_id không có khoá ngoại sang Material ⇒ tra loại bằng một câu riêng (≤ 200 mã mỗi lần bấm)
+    const mids = [...new Set(tasks.map(t => t.material_id).filter((x): x is string => !!x))]
+    if (mids.length) {
+      const { data: mats, error: mErr } = await supabase.from('Material').select('id, category').in('id', mids).limit(MAX_CONFIRM)
+      if (mErr) { fail(res, mErr); return false }
+      if (((mats ?? []) as { category: string | null }[]).some(m => m.category && !cats.includes(m.category))) {
+        fail(res, 'Có việc của mã hàng ngoài loại kho được giao', 403); return false
+      }
+    }
+  }
   return true
 }
 

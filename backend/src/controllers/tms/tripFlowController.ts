@@ -7,18 +7,21 @@ import { parseListParam } from '../../utils/httpQuery'
 import { tripFlowOf, type TripFlow } from '../../services/tripFlow'
 import { logOutboundEvents, actorOf } from '../../services/outboundEvents'
 import { carrierMayTouch, type CarrierOrderRow } from '../../utils/carrierScope'
+import type { JwtPayload } from '../../middlewares/auth'
 
 // events=1 (19/10, user: "ghi nhận ai làm gì, giờ nào"): kèm lịch sử thao tác (outbound_events) của Số xe — chỉ khi hỏi MỘT mã (popup)
 export const zFlowQuery = z.object({ codes: z.string().trim().min(1).max(12_000), events: z.enum(['1']).optional() })
 export type TripFlowEvent = { id: string; created_at: string; actor: string | null; event_type: string; source: string | null; do_number: string | null; detail: string | null; old_value: string | null; new_value: string | null }
 export const zDeliveredBody = z.object({ note: zText(1, 500).optional(), undo: z.boolean().optional() })
 
-/** Phạm vi: người theo KHO chỉ thấy xe của kho mình (null-inclusive); tài khoản ĐVVT / tài xế chỉ thấy xe của ĐVVT mình. */
-function visible(req: Request, f: TripFlow): boolean {
-  if (req.user?.is_superadmin) return true
-  if (req.user?.ncc_id) return !f.ncc_id || f.ncc_id === req.user.ncc_id
-  if (req.user?.warehouse_scope === 'NATIONAL') return true
-  const whs = req.user?.warehouse_ids ?? []
+/** Phạm vi: người theo KHO chỉ thấy xe của kho mình (null-inclusive); tài khoản ĐVVT / tài xế chỉ thấy xe của ĐVVT mình.
+ *  15/12: ĐVVT đi qua carrierMayTouch như mọi cửa ghi lệnh — xe chưa gán hãng (hoặc chưa có lệnh) không còn hiện cho mọi ĐVVT,
+ *  trừ lệnh CHUYỂN KHO cũ chưa gán hãng. */
+export function tripFlowVisible(u: Pick<JwtPayload, 'ncc_id' | 'warehouse_scope' | 'warehouse_ids' | 'is_superadmin'> | undefined, f: Pick<TripFlow, 'ncc_id' | 'source_type' | 'warehouse_id'>): boolean {
+  if (u?.is_superadmin) return true
+  if (u?.ncc_id) return carrierMayTouch(u.ncc_id, f)
+  if (u?.warehouse_scope === 'NATIONAL') return true
+  const whs = u?.warehouse_ids ?? []
   return !f.warehouse_id || whs.includes(f.warehouse_id)
 }
 
@@ -29,7 +32,7 @@ export async function getTripFlow(req: Request, res: Response) {
     if (!codes.length) return fail(res, 400, 'VALIDATION_ERROR', 'Thiếu Số xe (codes)')
     if (codes.length > 200) return fail(res, 400, 'TOO_MANY', 'Tối đa 200 Số xe mỗi lần hỏi')
     if (codes.some(c => c.length > 60)) return fail(res, 400, 'BAD_ID', 'Số xe không hợp lệ')
-    const flows = (await tripFlowOf(codes)).filter(f => visible(req, f))
+    const flows = (await tripFlowOf(codes)).filter(f => tripFlowVisible(req.user, f))
     if (req.query.events === '1' && flows.length === 1) {
       const { data, error } = await db.from('outbound_events').select('id, created_at, actor, event_type, source, do_number, detail, old_value, new_value')
         .eq('group_code', flows[0].group_code).order('created_at', { ascending: false }).limit(200)   // limit khai rõ — popup một xe, vết mới nhất trước

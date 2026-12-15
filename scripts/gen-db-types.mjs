@@ -53,7 +53,7 @@ function tsType(udt, dataType, enums) {
 }
 const q = (s) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : JSON.stringify(s)
 
-const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } })
+const c = new Client({ connectionString: url, ssl: /@(127\.0\.0\.1|localhost)[:/]/.test(url) ? false : { rejectUnauthorized: false } })   // DB tại máy (scripts/localdb) không bật SSL
 await c.connect()
 try {
   const enums = new Map()

@@ -275,8 +275,8 @@ export async function uploadTariffs(req: Request, res: Response) {
 
     const body = (req.body ?? {}) as { warehouse_id?: string; effective_from?: string }
     const bodyWh = body.warehouse_id ? String(body.warehouse_id) : null
-    const bodyFrom = body.effective_from ? String(body.effective_from) : null
-    if (bodyFrom && cellDay(bodyFrom) === undefined) return fail(res, 'Hiệu lực từ không đúng dạng YYYY-MM-DD', 400)
+    const bodyFrom = body.effective_from ? cellDay(body.effective_from) : null   // "01/10/2026" cũng nhận — dùng giá trị ĐÃ ĐỔI, không dùng chuỗi thô
+    if (bodyFrom === undefined) return fail(res, 'Hiệu lực từ không đúng dạng YYYY-MM-DD', 400)
 
     // Danh mục để khớp: kho (code/name), ĐVVT (code/alias/tên bỏ dấu → code → id), dòng xe (sap_code → id; tên là dự phòng), phường
     const [whRows, coRows, vmRows, dvvtResolve, wards] = await Promise.all([
@@ -336,9 +336,11 @@ export async function uploadTariffs(req: Request, res: Response) {
 
     // So với bảng đang có (cùng kho, cùng ngày hiệu lực) → thêm / đè giá / không đổi — kiểm-trước nói đúng cái sẽ xảy ra
     const list = [...recs.values()]
-    const priorRows = await fetchAllByIdChunks([...whUsed], c => db.from('freight_tariff')
-      .select('id, from_warehouse_id, transport_company_id, vehicle_model_id, ward_code, effective_from, price, distance_km')
-      .in('from_warehouse_id', c).order('id')) as Pick<TariffRow, 'id' | 'from_warehouse_id' | 'transport_company_id' | 'vehicle_model_id' | 'ward_code' | 'effective_from' | 'price' | 'distance_km'>[]
+    // chỉ các NGÀY HIỆU LỰC có trong file — bảng cước giữ mọi kỳ cũ, đọc cả kho mỗi lần kiểm là kéo hàng chục nghìn dòng về để so vài trăm (TMS-13)
+    const froms = [...new Set(list.map(r => String(r.effective_from)))]
+    const priorRows = (whUsed.size ? await fetchAllByIdChunks(froms, c => db.from('freight_tariff')
+      .select('id, from_warehouse_id, transport_company_id, vehicle_model_id, ward_code, effective_from, price, distance_km, is_active')
+      .in('from_warehouse_id', [...whUsed].slice(0, 300)).in('effective_from', c).order('id')) : []) as Pick<TariffRow, 'id' | 'from_warehouse_id' | 'transport_company_id' | 'vehicle_model_id' | 'ward_code' | 'effective_from' | 'price' | 'distance_km' | 'is_active'>[]
     const priorByKey = new Map(priorRows.map(p => [[p.from_warehouse_id, p.transport_company_id, p.vehicle_model_id, p.ward_code, p.effective_from].join('|'), p]))
     let toInsert = 0, toUpdate = 0, noop = 0
     const write: TariffInsert[] = []
@@ -346,7 +348,7 @@ export async function uploadTariffs(req: Request, res: Response) {
       const p = priorByKey.get(r._key)
       const { _key, ...rec } = r
       if (!p) { write.push(rec); toInsert++; continue }
-      if (Number(p.price) === Number(rec.price) && (p.distance_km == null ? null : Number(p.distance_km)) === (rec.distance_km ?? null)) { noop++; continue }
+      if (p.is_active && Number(p.price) === Number(rec.price) && (p.distance_km == null ? null : Number(p.distance_km)) === (rec.distance_km ?? null)) { noop++; continue }
       write.push({ ...rec, id: p.id }); toUpdate++
     }
     const extra: PreflightExtra[] = [
@@ -362,9 +364,10 @@ export async function uploadTariffs(req: Request, res: Response) {
     if (isPreflight(req)) return ok(res, buildPreflight({ unit: 'dòng', total: parsed.rows.length, toInsert, toUpdate, errors, warnings, extra }))
     if (errors.length) return res.status(400).json({ success: false, error: { code: 'TARIFF_INVALID', message: `${errors.length} dòng lỗi — chưa ghi gì. Sửa file rồi upload lại.` }, errors: errors.slice(0, 200) })
 
-    for (let i = 0; i < write.length; i += CHUNK) {
-      const { error } = await db.from('freight_tariff').upsert(write.slice(i, i + CHUNK), { onConflict: 'from_warehouse_id,transport_company_id,vehicle_model_id,ward_code,effective_from' })
-      if (error) throw new Error(error.message)
+    // cả file trong MỘT giao dịch: lỗi giữa chừng thì không dòng nào vào (trước ghi từng lô 500, lô sau hỏng thì lô trước đã nằm trong bảng)
+    if (write.length) {
+      const { error } = await db.rpc('freight_tariffs_upsert', { p_rows: JSON.parse(JSON.stringify(write)) })
+      if (error) return fail(res, error)
     }
     return ok(res, { rows: parsed.rows.length, inserted: toInsert, updated: toUpdate, noop, warnings: warnings.slice(0, 50), errors: [] })
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
@@ -558,7 +561,7 @@ export async function createShare(req: Request, res: Response) {
     // Σ xét trên CẢ khoảng hiệu lực của dòng mới, không chỉ ngày bắt đầu (`peakShareSum`).
     const { data: others } = await db.from('carrier_share_target').select('transport_company_id, share_pct, effective_from, effective_to, is_active').eq('from_warehouse_id', b.from_warehouse_id)
     const peak = peakShareSum(others ?? [], from, b.effective_to ?? null)
-    if (peak.sum + b.share_pct > 100.0001) return fail(res, `Tổng tỷ trọng của kho ngày ${dmy(peak.day)} sẽ là ${(peak.sum + b.share_pct).toFixed(1)} % > 100 % (các dòng khác đang giữ ${peak.sum.toFixed(1)} %)`, 400)
+    if (b.is_active !== false && peak.sum + b.share_pct > 100.0001) return fail(res, `Tổng tỷ trọng của kho ngày ${dmy(peak.day)} sẽ là ${(peak.sum + b.share_pct).toFixed(1)} % > 100 % (các dòng khác đang giữ ${peak.sum.toFixed(1)} %)`, 400)
     const actor = req.user?.name || null
     const rec: ShareInsert = {
       id: randomUUID(), from_warehouse_id: b.from_warehouse_id, transport_company_id: b.transport_company_id, share_pct: b.share_pct, basis: b.basis ?? 'TRIPS', period: 'MONTH',
@@ -573,13 +576,14 @@ export async function updateShare(req: Request, res: Response) {
   try {
     const { id } = req.params
     const b = req.body as z.infer<typeof zShareUpdate>
-    const { data: cur } = await db.from('carrier_share_target').select('from_warehouse_id, transport_company_id, share_pct, effective_from, effective_to').eq('id', id).maybeSingle()
+    const { data: cur } = await db.from('carrier_share_target').select('from_warehouse_id, transport_company_id, share_pct, effective_from, effective_to, is_active').eq('id', id).maybeSingle()
     if (!cur) return fail(res, 'Không tìm thấy tỷ trọng', 404)
     if (!whAllowed(req, cur.from_warehouse_id)) return fail(res, 'Kho này ngoài phạm vi được giao', 403)
     const from = b.effective_from ?? cur.effective_from, to = b.effective_to === undefined ? cur.effective_to : b.effective_to
     if (!effOk(from, to)) return fail(res, 'Hiệu lực đến phải ≥ hiệu lực từ', 400)
-    // Đổi tỷ trọng HOẶC đổi khoảng hiệu lực đều có thể làm Σ vượt — cùng một luật với cửa thêm.
-    if (b.share_pct != null || b.effective_from !== undefined || b.effective_to !== undefined) {
+    // Đổi tỷ trọng · đổi khoảng hiệu lực · BẬT LẠI dòng đang tắt đều có thể làm Σ vượt — cùng một luật với cửa thêm (bật lại từng không kiểm, TMS-12).
+    // Dòng sau khi sửa vẫn tắt thì không góp vào tổng, không kiểm.
+    if ((b.is_active ?? cur.is_active) && (b.share_pct != null || b.effective_from !== undefined || b.effective_to !== undefined || !cur.is_active)) {
       const share = b.share_pct ?? Number(cur.share_pct)
       const { data: others } = await db.from('carrier_share_target').select('id, share_pct, effective_from, effective_to, is_active').eq('from_warehouse_id', cur.from_warehouse_id).neq('id', id)
       const peak = peakShareSum(others ?? [], from, to ?? null)

@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { applyBoxDims } from '../../utils/boxDims'
+import { isUuid } from '../../utils/ids'
 
 export async function listVehicleTypes(req: Request, res: Response) {
   try {
@@ -122,18 +123,23 @@ export async function updateVehicleType(req: Request, res: Response) {
 export async function deleteVehicleType(req: Request, res: Response) {
   try {
     const { id } = req.params
+    if (!isUuid(id)) return fail(res, 400, 'BAD_ID', 'Mã loại xe không hợp lệ')   // câu đếm (HEAD) không mang mã lỗi của Postgres nên phải chặn ở đây
     // Gác: không xóa loại xe đang được tham chiếu (Xe / Khung giờ template / Slot booking)
-    const [veh, tpl, slot] = await Promise.all([
+    const [veh, tpl, slot, model] = await Promise.all([
       supabase.from('Vehicle').select('id', { count: 'exact', head: true }).eq('vehicle_type_id', id),
       supabase.from('SlotTemplate').select('id', { count: 'exact', head: true }).eq('vehicle_type_id', id),
       supabase.from('DeliverySlot').select('id', { count: 'exact', head: true }).eq('vehicle_type_id', id),
+      // dòng xe con trỏ về loại xe này: xoá thì chúng MẤT loại cha (khoá ngoại đặt trống) và biến khỏi bàn điều vận không lời báo
+      supabase.from('vehicle_model').select('id', { count: 'exact', head: true }).eq('parent_type_id', id),
     ])
-    const used = (veh.count ?? 0) + (tpl.count ?? 0) + (slot.count ?? 0)
+    for (const r of [veh, tpl, slot, model]) if (r.error) return fail(res, r.error)
+    const used = (veh.count ?? 0) + (tpl.count ?? 0) + (slot.count ?? 0) + (model.count ?? 0)
     if (used > 0) {
       const parts = []
       if (veh.count)  parts.push(`${veh.count} xe`)
       if (tpl.count)  parts.push(`${tpl.count} khung giờ`)
       if (slot.count) parts.push(`${slot.count} lịch booking`)
+      if (model.count) parts.push(`${model.count} dòng xe (mã SAP)`)
       return fail(res, `Không thể xóa: loại xe đang được dùng bởi ${parts.join(', ')}. Hãy gỡ liên kết trước hoặc đặt Tạm dừng.`, 409)
     }
     // `.select()` để biết CÓ XOÁ ĐƯỢC GÌ KHÔNG: DELETE trên id không tồn tại là thành công rỗng của

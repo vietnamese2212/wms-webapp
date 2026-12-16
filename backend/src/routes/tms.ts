@@ -195,7 +195,7 @@ router.delete('/vehicle-slots/:id',              requirePerm('tms_plan', 'add_ve
 router.get('/slot-templates/vehicle-types', requireTmsOrGateView,              slotTemplate.getVehicleTypesByWarehouse)
 router.get('/slot-templates/apply-info', requirePerm('tms_slots', 'view'),     slotTemplate.getSlotApplyInfo)
 router.get('/slot-templates',        requirePerm('tms_slots', 'view'),         slotTemplate.listSlotTemplates)
-router.post('/slot-templates/batch', requirePerm('tms_slots', 'create'),       slotTemplate.batchUpsertSlotTemplates)
+router.post('/slot-templates/batch', requireAnyPerm(['tms_slots', 'create'], ['tms_slots', 'edit']), slotTemplate.batchUpsertSlotTemplates)   // cụm mới = thêm · cụm đã có = sửa (kiểm trong controller)
 router.delete('/slot-templates/cluster', requirePerm('tms_slots', 'delete'),   slotTemplate.deleteSlotTemplateCluster)
 router.post('/slot-templates',       requirePerm('tms_slots', 'create'),       slotTemplate.createSlotTemplate)
 router.put('/slot-templates/:id',    requirePerm('tms_slots', 'edit'),         slotTemplate.updateSlotTemplate)

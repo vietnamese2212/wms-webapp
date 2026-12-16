@@ -1,0 +1,214 @@
+// GÓI 81 — CỔNG XE · LỆNH VẬN CHUYỂN · KHUNG GIỜ (rà Gemini nhóm TMS, sửa 16/12 — docs/plans/APP_REVIEW_2026-12-10.md TMS-09 … TMS-Q3)
+// Dữ liệu dựng riêng: kho QA81W (+ kho nhận QA81N), loại xe / ĐVVT / lệnh / biển số mang tiền tố QA81. Dọn 0 sót.
+import { randomUUID } from 'crypto'
+import { login, api, check, finish, BASE, FIX, restAll, restWrite, restRpc, resolveFixtures } from './lib.mjs'
+
+console.log('── GÓI 81 · CỔNG XE · LỆNH VẬN CHUYỂN · KHUNG GIỜ ──')
+await login()
+await resolveFixtures()
+const T = 'QA81', now = () => new Date().toISOString()
+const WH = '81000000-0000-4000-8000-000000000081', WN = '81000000-0000-4000-8000-000000000082'
+const VN = (n = 0) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
+const TODAY = VN(), D1 = VN(12), D2 = VN(19)   // D2 cùng thứ với D1
+const dowOf = d => { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd)).getUTCDay() }
+const err = r => `${r.s}/${r.j?.error?.code ?? ''} ${(r.j?.error?.message ?? '').slice(0, 110)}`
+const bcrypt = await import('../../backend/node_modules/bcrypt/bcrypt.js').then(m => m.default ?? m)
+
+async function cleanup() {
+  await restWrite('GroupDeliveryOrder', 'PATCH', `group_code=like.${T}*`, { gate_registration_id: null }).catch(() => {})
+  await restWrite('gate_registrations', 'DELETE', `license_plate=like.${T}*`)
+  for (const i of await restAll('ProductionImport', `select=id&warehouse_id=in.(${WH},${WN})`)) await restWrite('ProductionImport', 'DELETE', `id=eq.${i.id}`)
+  for (const o of await restAll('TmsOrder', `select=id&warehouse_id=in.(${WH},${WN})`)) {
+    await restWrite('inbound_plan_lines', 'DELETE', `tms_order_id=eq.${o.id}`)
+    await restWrite('TmsVehicleSlot', 'DELETE', `order_id=eq.${o.id}`); await restWrite('TmsOrder', 'DELETE', `id=eq.${o.id}`)
+  }
+  await restWrite('GroupDeliveryOrder', 'DELETE', `group_code=like.${T}*`)
+  await restWrite('DeliverySlot', 'DELETE', `warehouse_id=in.(${WH},${WN})`)
+  await restWrite('SlotTemplate', 'DELETE', `warehouse_id=in.(${WH},${WN})`)
+  await restWrite('carrier_share_target', 'DELETE', `from_warehouse_id=eq.${WH}`)
+  await restWrite('Customer', 'DELETE', `ship_to_code=like.${T}*`)
+  await restWrite('vehicle_model', 'DELETE', `sap_code=like.${T}*`)
+  await restWrite('VehicleType', 'DELETE', `code=like.${T}*`)
+  await restWrite('TransportCompany', 'DELETE', `code=like.${T}*`)
+  for (const e of await restAll('Employee', `select=id&employee_code=like.${T}*`)) { await restWrite('UserWarehouseAccess', 'DELETE', `employee_id=eq.${e.id}`); await restWrite('Employee', 'DELETE', `id=eq.${e.id}`) }
+  await restWrite('JobTitle', 'DELETE', `name=like.${T}*`)
+  await restWrite('Warehouse', 'DELETE', `id=in.(${WH},${WN})`)
+}
+let userN = 0
+async function user(perms, wh, cats = []) {
+  const jid = randomUUID(), eid = randomUUID(), pw = 'Qa81' + randomUUID().slice(0, 10) + '!', tag = `${T}U${++userN}`, email = `${tag.toLowerCase()}-${randomUUID().slice(0, 6)}@test.local`
+  await restWrite('JobTitle', 'POST', null, { id: jid, name: tag, updated_at: now(), module_permissions: perms })
+  await restWrite('Employee', 'POST', null, { id: eid, employee_code: tag, name: tag, email, password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jid, warehouse_id: wh, warehouse_scope: 'ASSIGNED', allowed_categories: cats, updated_at: now() })
+  await restWrite('UserWarehouseAccess', 'POST', null, { id: randomUUID(), employee_id: eid, warehouse_id: wh })
+  const tk = (await (await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: pw }) })).json().catch(() => null))?.data?.token
+  return async (p, method = 'GET', body) => { const r = await fetch(`${BASE}/api${p}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` }, body: body ? JSON.stringify(body) : undefined }); return { s: r.status, j: await r.json().catch(() => null) } }
+}
+const gate = async (plate, x = {}) => (await api('/tms/gate-registrations', 'POST', { date: TODAY, warehouse_id: WH, license_plate: plate, direction: 'OUTBOUND', driver_name: 'QA81', ...x })).j?.data
+const act = (id, a, body = {}) => api(`/tms/gate-registrations/${id}/${a}`, 'PATCH', body)
+const gOf = async id => (await restAll('gate_registrations', `select=*&id=eq.${id}`))[0]
+
+await cleanup()
+try {
+  for (const [id, code] of [[WH, 'QA81W'], [WN, 'QA81N']]) await restWrite('Warehouse', 'POST', null, { id, code, name: `${code} — kho kiểm thử`, warehouse_type: 'CENTRAL', inventory_mode: 'QR', is_active: true, updated_at: now() })
+  const VT = randomUUID(), CO = ['A', 'B', 'C'].map(k => ({ id: randomUUID(), code: `${T}${k}` }))
+  await restWrite('VehicleType', 'POST', null, { id: VT, code: `${T}VT`, name: `${T} loại xe`, is_active: true, updated_at: now() })
+  await restWrite('TransportCompany', 'POST', null, CO.map(c => ({ id: c.id, code: c.code, name: `${c.code} vận tải`, is_active: true, updated_at: now() })))
+  const gatePerm = { gate_registration: ['view', 'create', 'edit', 'call', 'entry', 'exit', 'delete'] }
+
+  // ── CỔNG ──
+  const gMix = await gate(`${T}001`, { warehouse_type: 'FG01+PM01' }), gPm = await gate(`${T}002`, { warehouse_type: 'PM01' })
+  const uFg = await user(gatePerm, WH, ['FG01'])
+  const tree = await uFg(`/tms/gate-registrations/tree?date=${TODAY}&warehouse_id=${WH}`), lv = await uFg(`/tms/gate-registrations/leaves?date=${TODAY}&warehouse_id=${WH}&warehouse_type=FG01`)
+  const flat = await uFg(`/tms/gate-registrations?date=${TODAY}&warehouse_id=${WH}&warehouse_type=FG01`)
+  check('[1] Người chỉ được giao FG01 thấy xe chở lẫn FG01+PM01 ở cây, danh sách và khi lọc FG01 (cũ: mất hẳn), không thấy xe PM01',
+    tree.s === 200 && tree.j?.data?.totals?.total === 1 && (lv.j?.data?.rows ?? []).map(r => r.id).join() === gMix?.id && (flat.j?.data ?? []).map(r => r.id).join() === gMix?.id,
+    `cây=${tree.j?.data?.totals?.total} lá=${lv.j?.data?.rows?.length} phẳng=${flat.j?.data?.length}`)
+  const cPm = await uFg(`/tms/gate-registrations/${gPm?.id}/call`, 'PATCH', {}), dPm = await uFg(`/tms/gate-registrations/${gPm?.id}`, 'DELETE'), cMix = await uFg(`/tms/gate-registrations/${gMix?.id}/call`, 'PATCH', {})
+  check('[2] Người chỉ được giao FG01 gọi / xoá lượt cổng PM01 ⇒ 403 (cũ: 200) · xe chở lẫn vẫn thao tác được', cPm.s === 403 && dPm.s === 403 && cMix.s === 200, `${err(cPm)} · ${err(dPm)} · lẫn=${err(cMix)}`)
+
+  const g3 = await gate(`${T}003`)
+  const rx = await act(g3?.id, 'revert-exit'), rc = await act(g3?.id, 'revert-call'), re = await act(g3?.id, 'revert-entry')
+  const s0 = (await gOf(g3?.id))?.status
+  const en = await Promise.all(Array.from({ length: 6 }, () => act(g3?.id, 'entry')))
+  const ca = await act(g3?.id, 'call'), ex = await act(g3?.id, 'exit'), ca2 = await act(g3?.id, 'call'), rx2 = await act(g3?.id, 'revert-exit')
+  check('[3] Cổng chỉ đi từ đúng trạng thái: xe mới đăng ký mà Huỷ ra / Huỷ gọi / Huỷ vào ⇒ 409 (cũ: nhảy thẳng vào kho) · 6 người cùng bấm Vào ⇒ một người được · Gọi xe đã ra ⇒ 409 · Huỷ ra đúng lúc ⇒ 200',
+    [rx, rc, re].every(r => r.s === 409) && s0 === 'REGISTERED' && en.filter(r => r.s === 200).length === 1 && en.filter(r => r.s === 409).length === 5 && ca.s === 409 && ex.s === 200 && ca2.s === 409 && rx2.s === 200 && (await gOf(g3?.id))?.status === 'IN',
+    `huỷ=${rx.s}/${rc.s}/${re.s} st=${s0} vào=${en.map(r => r.s)} gọi=${ca.s}/${ca2.s} ra=${ex.s} huỷ ra=${rx2.s}`)
+  const [gdo] = await restWrite('GroupDeliveryOrder', 'POST', null, { id: randomUUID(), group_code: `${T}_X_010101_1`, warehouse_id: WH, delivery_date: TODAY, planned_date: TODAY, status: 'IN_PROGRESS', gate_registration_id: g3?.id, created_at: now(), updated_at: now() })
+  const re2 = await act(g3?.id, 'revert-entry')
+  await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${gdo.id}`, { gate_registration_id: null })
+  const re3 = await act(g3?.id, 'revert-entry')
+  check('[4] Huỷ vào khi chuyến xuất đang dùng lượt cổng này ⇒ 422 GATE_IN_USE (cũ: xoá mất giờ vào) · gỡ khỏi chuyến thì được', re2.s === 422 && re2.j?.error?.code === 'GATE_IN_USE' && re3.s === 200, `${err(re2)} · gỡ=${err(re3)}`)
+
+  // ── LỆNH VẬN CHUYỂN ──
+  const mkOrder = (x = {}) => api('/tms/orders', 'POST', { date: D1, warehouse_id: WH, ncc_id: CO[0].id, direction: 'OUTBOUND', warehouse_type: 'FG01', vehicle_type: `${T} loại xe`, ...x })
+  const os = []
+  for (let i = 0; i < 10; i++) os.push((await mkOrder()).j?.data)
+  const del5 = await api(`/tms/orders/${os[4]?.id}`, 'DELETE')
+  const o11 = await mkOrder()
+  const race = await Promise.all(Array.from({ length: 8 }, () => mkOrder()))
+  const codes = [o11, ...race].map(r => r.j?.data?.order_code)
+  const [yy, mm, dd] = D1.split('-')
+  check('[5] Tạo 10 lệnh, xoá một, tạo tiếp ⇒ 201 số 11 (cũ: 409 mãi tới hết ngày) · 8 người cùng tạo ⇒ 8 mã khác nhau, mã mang đúng ngày của lệnh',
+    del5.s === 200 && o11.s === 201 && codes[0] === `QA81W_X_${dd}${mm}${yy.slice(2)}_11` && race.every(r => r.s === 201) && new Set(codes).size === 9 && (o11.j?.data?.vehicle_slots ?? []).length === 1,
+    `xoá=${err(del5)} o11=${err(o11)} ${codes[0]} đua=${race.map(r => r.s)} khác=${new Set(codes).size}`)
+
+  // khung giờ: hai cụm FG01 / PM01 cùng loại xe
+  const dow = dowOf(D1)
+  const batch = (cargo, slots) => ({ warehouse_id: WH, vehicle_type_id: VT, cargo_type: cargo, days_of_week: [dow], time_slots: slots })
+  const bF = await api('/tms/slot-templates/batch', 'POST', batch('FG01', [{ time_from: '08:00', time_to: '09:00', max_vehicles: 2 }, { time_from: '09:00', time_to: '10:00', max_vehicles: 2 }]))
+  const bP = await api('/tms/slot-templates/batch', 'POST', batch('PM01', [{ time_from: '08:00', time_to: '09:00', max_vehicles: 2 }]))
+  const gen = await Promise.all(Array.from({ length: 5 }, () => api('/tms/slots/generate', 'POST', { warehouse_id: WH, dates: [D1, D2] })))
+  const slots = async () => await restAll('DeliverySlot', `select=*&warehouse_id=eq.${WH}&order=date,cargo_type,time_from`)
+  const s1 = await slots()
+  check('[6] 5 người cùng mở lịch chưa sinh ⇒ 5 × 200 (cũ: 409), mỗi khung một bản', bF.s === 200 && bP.s === 200 && gen.every(r => r.s === 200) && s1.length === 6, `batch=${bF.s}/${bP.s} gen=${gen.map(r => r.s)} khung=${s1.length}`)
+
+  const oP = os[0], vP = (await restAll('TmsVehicleSlot', `select=id&order_id=eq.${oP?.id}`))[0]
+  const pmD1 = s1.find(s => s.date === D1 && s.cargo_type === 'PM01'), pmD2 = s1.find(s => s.date === D2 && s.cargo_type === 'PM01')
+  const bk = await api(`/tms/vehicle-slots/${vP?.id}`, 'PATCH', { slot_id: pmD1?.id, license_plate: `${T}900`, driver_name: 'Nguyễn Văn Tài', driver_phone: '0900000081' })
+  const ed = await api('/tms/slot-templates/batch', 'POST', batch('FG01', [{ time_from: '08:00', time_to: '09:00', max_vehicles: 5 }]))
+  const s2 = await slots()
+  const infoF = await api(`/tms/slot-templates/apply-info?warehouse_id=${WH}&vehicle_type_id=${VT}&cargo_type=FG01`), infoP = await api(`/tms/slot-templates/apply-info?warehouse_id=${WH}&vehicle_type_id=${VT}&cargo_type=PM01`)
+  check('[7] Xe đặt khung PM01 ngày D1; sửa cụm FG01 ⇒ FG01 áp ngay cả D1 (cũ: cả ngày bị chặn), khung PM01 giữ nguyên bản cũ cả hai ngày (cũ: xoá sinh lại)',
+    bk.s === 200 && ed.s === 200 && s2.filter(s => s.cargo_type === 'FG01').length === 2 && s2.filter(s => s.cargo_type === 'FG01').every(s => s.max_vehicles === 5) && s2.some(s => s.id === pmD1?.id && s.booked_count === 1) && s2.some(s => s.id === pmD2?.id)
+    && !infoF.j?.data?.nearest_blocked && infoP.j?.data?.nearest_blocked?.date === D1,
+    `đặt=${err(bk)} sửa=${err(ed)} FG=${s2.filter(s => s.cargo_type === 'FG01').map(s => `${s.date}:${s.max_vehicles}`)} PM=${s2.filter(s => s.cargo_type === 'PM01').length} chặn=${infoF.j?.data?.nearest_blocked?.date}/${infoP.j?.data?.nearest_blocked?.date}`)
+
+  // đặt xe đua với sửa cụm: không 500, không khung nào lệch sổ đếm
+  const vs = []; for (const o of os.slice(1, 4)) vs.push((await restAll('TmsVehicleSlot', `select=id&order_id=eq.${o.id}`))[0])
+  const fgD1 = s2.find(s => s.cargo_type === 'FG01' && s.date === D1)
+  const duel = await Promise.all([...vs.map((v, i) => api(`/tms/vehicle-slots/${v.id}`, 'PATCH', { slot_id: fgD1?.id, license_plate: `${T}91${i}` })), ...[6, 7, 8].map(m => api('/tms/slot-templates/batch', 'POST', batch('FG01', [{ time_from: '08:00', time_to: '09:00', max_vehicles: m }])))])
+  const after = await slots(); let drift = 0
+  for (const s of after) { const l = await restAll('TmsVehicleSlot', `select=license_plate&slot_id=eq.${s.id}&status=in.(BOOKED,ARRIVED,DONE)`); if (new Set(l.map(x => x.license_plate)).size !== s.booked_count) drift++ }
+  check('[8] Ba xe đặt khung đúng lúc ba người sửa cụm ⇒ không ai nhận lỗi hệ thống, sổ đếm mọi khung khớp, mỗi khung một bản', duel.every(r => r.s < 500) && duel.slice(3).every(r => r.s === 200) && drift === 0 && after.filter(s => s.cargo_type === 'FG01').length === 2,
+    `http=${duel.map(r => r.s)} lệch=${drift} FG=${after.filter(s => s.cargo_type === 'FG01').length}`)
+
+  const tF = (await restAll('SlotTemplate', `select=id&warehouse_id=eq.${WH}&cargo_type=eq.FG01&is_active=eq.true`))[0]
+  const add = await api('/tms/slot-templates', 'POST', { ...batch('FG01'), time_slots: undefined, days_of_week: [dow], time_from: '13:00', time_to: '14:00', max_vehicles: 1 })
+  const u1 = await api(`/tms/slot-templates/${tF?.id}`, 'PUT', { time_from: '22:00', time_to: '08:00' }), u2 = await api(`/tms/slot-templates/${tF?.id}`, 'PUT', { max_vehicles: -1 }), u3 = await api(`/tms/slot-templates/${tF?.id}`, 'PUT', { time_from: '13:00', time_to: '14:00' })
+  const u4 = await api(`/tms/slot-templates/${tF?.id}`, 'PUT', { max_vehicles: 4 })
+  check('[9] Sửa lẻ khung giờ: giờ ngược / số xe âm ⇒ 400, trùng khung đã có ⇒ 409 (cũ: 200, sức chứa gấp đôi) · sửa hợp lệ ⇒ 200', add.s === 201 && u1.s === 400 && u2.s === 400 && u3.s === 409 && u4.s === 200, `${err(u1)} · ${err(u2)} · ${err(u3)} · ${err(u4)}`)
+  const uC = await user({ tms_slots: ['view', 'create'] }, WH), uE = await user({ tms_slots: ['view', 'edit'] }, WH)
+  const pC = await uC('/tms/slot-templates/batch', 'POST', batch('PM01', [{ time_from: '08:00', time_to: '09:00', max_vehicles: 9 }])), pN = await uC('/tms/slot-templates/batch', 'POST', batch('FG02', [{ time_from: '08:00', time_to: '09:00', max_vehicles: 1 }]))
+  const pE = await uE('/tms/slot-templates/batch', 'POST', batch('PM01', [{ time_from: '08:00', time_to: '09:00', max_vehicles: 3 }]))
+  check('[10] Chỉ có quyền Thêm: sửa cụm đã có ⇒ 403 (cũ: 200), tạo cụm mới ⇒ 200 · chỉ có quyền Sửa: sửa cụm ⇒ 200 (cũ: 403)', pC.s === 403 && pN.s === 200 && pE.s === 200, `${err(pC)} · ${err(pN)} · ${err(pE)}`)
+
+  // trả khung / huỷ lệnh / đổi kho
+  const whHeld = await api(`/tms/orders/${oP.id}`, 'PATCH', { warehouse_id: WN })
+  await restWrite('TmsVehicleSlot', 'PATCH', `id=eq.${vP.id}`, { status: 'ARRIVED' })
+  const rA = await api(`/tms/vehicle-slots/${vP.id}/release`, 'PATCH', {}), cA = await api(`/tms/orders/${oP.id}`, 'PATCH', { status: 'CANCELLED' })
+  await restWrite('TmsVehicleSlot', 'PATCH', `id=eq.${vP.id}`, { status: 'BOOKED' })
+  const rB = await api(`/tms/vehicle-slots/${vP.id}/release`, 'PATCH', {})
+  const vAfter = (await restAll('TmsVehicleSlot', `select=*&id=eq.${vP.id}`))[0]
+  check('[11] Xe đang giữ khung: đổi kho của lệnh ⇒ 422 · xe đã đến: Trả lại / Huỷ lệnh bị chặn · Trả lại khi mới đặt ⇒ 200 và xoá cả tên tài xế (cũ: tên dính sang xe sau)',
+    whHeld.s === 422 && rA.s === 400 && cA.s === 409 && rB.s === 200 && vAfter?.slot_id === null && vAfter?.driver_name === null && vAfter?.driver_phone === null, `kho=${err(whHeld)} trả=${err(rA)} huỷ=${err(cA)} trả2=${err(rB)} tài xế=${vAfter?.driver_name}`)
+  const bk2 = await api(`/tms/vehicle-slots/${vP.id}`, 'PATCH', { slot_id: pmD1?.id, license_plate: `${T}900` }), held = (await restAll('DeliverySlot', `select=booked_count&id=eq.${pmD1?.id}`))[0]?.booked_count
+  const cB = await api(`/tms/orders/${oP.id}`, 'PATCH', { status: 'CANCELLED' })
+  check('[12] Huỷ lệnh đang giữ khung ⇒ khung được nhả (cũ: lệnh huỷ vẫn chiếm chỗ)', bk2.s === 200 && held === 1 && cB.s === 200 && (await restAll('DeliverySlot', `select=booked_count&id=eq.${pmD1?.id}`))[0]?.booked_count === 0, `đặt=${err(bk2)} giữ=${held} huỷ=${err(cB)}`)
+
+  // hai dòng xe cuối xoá cùng lúc
+  const oV = os[5], v1 = (await restAll('TmsVehicleSlot', `select=id&order_id=eq.${oV.id}`))[0], v2 = (await api(`/tms/orders/${oV.id}/vehicle-slots`, 'POST', {})).j?.data
+  const dd2 = await Promise.all([v1, v2].map(v => api(`/tms/vehicle-slots/${v?.id}`, 'DELETE')))
+  check('[13] Hai người cùng xoá hai dòng xe cuối ⇒ lệnh còn đúng một dòng', dd2.filter(r => r.s === 200).length === 1 && (await restAll('TmsVehicleSlot', `select=id&order_id=eq.${oV.id}`)).length === 1, `http=${dd2.map(r => r.s)}`)
+
+  // ── KẾ HOẠCH NHẬP + BÁO CÁO NHẬP ──
+  const matNo = (await restAll('Material', 'select=id,material_code,units_per_carton,entry_unit&no_qr_tracking=eq.true&is_active=eq.true&limit=1'))[0]
+  const oIn = (await mkOrder({ direction: 'INBOUND', warehouse_type: null })).j?.data
+  await restWrite('inbound_plan_lines', 'POST', null, { id: randomUUID(), date: D1, warehouse_id: WH, ncc_id: CO[0].id, material_id: matNo.id, planned_boxes: 100, tms_order_id: oIn.id, status: 'PENDING', created_at: now(), updated_at: now() })
+  const mvD = await api(`/tms/orders/${oIn.id}`, 'PATCH', { date: D2, warehouse_id: WN })
+  const ln = (await restAll('inbound_plan_lines', `select=date,warehouse_id&tms_order_id=eq.${oIn.id}`))[0]
+  await restWrite('ProductionImport', 'POST', null, { id: randomUUID(), import_code: `${T}IMP`, warehouse_id: WN, material_id: matNo.id, tms_order_id: oIn.id, import_date: D2, posm_cartons: 100, planned_cartons: 100, status: 'COMPLETED', source_type: 'NCC', created_at: now(), updated_at: now() })
+  const rp = await api(`/tms/reports/inbound?date_from=${D2}&date_to=${D2}&warehouse_id=${WN}`)
+  const row = (rp.j?.data ?? []).find(r => r.material_code === matNo.material_code)
+  check('[14] Đổi ngày + kho của lệnh nhập ⇒ dòng kế hoạch đi theo · Báo cáo nhập: mã không tem đã nhận đủ ⇒ 100 % (cũ: thực nhận 0)', mvD.s === 200 && ln?.date === D2 && ln?.warehouse_id === WN && row?.pct === 100, `đổi=${err(mvD)} dòng=${JSON.stringify(ln)} báo cáo=${rp.s} ${JSON.stringify(row ?? null)?.slice(0, 160)}`)
+
+  // ── GỢI Ý BOOKING · XẾP LẠI NHÓM CŨ ──
+  const DT = VN(1)
+  await restWrite('SlotTemplate', 'DELETE', `warehouse_id=eq.${WN}`)
+  const sl = await restWrite('DeliverySlot', 'POST', null, { id: randomUUID(), warehouse_id: WH, vehicle_type_id: VT, cargo_type: 'ALL', date: DT, time_from: '20:00', time_to: '21:00', max_vehicles: 5, booked_count: 0, status: 'OPEN', created_at: now(), updated_at: now() })
+  const oG = (await mkOrder({ date: DT })).j?.data
+  const bG = await api(`/tms/vehicle-slots/${oG?.vehicle_slots?.[0]?.id}`, 'PATCH', { slot_id: sl[0].id, license_plate: `${T}700` })
+  const sug = await api(`/tms/gate-registrations/suggest-booking?date=${DT}&license_plate=${encodeURIComponent('qa81-700')}&warehouse_id=${WH}&direction=OUTBOUND&warehouse_type=FG01`)
+  const key = { date: DT, warehouse_type: 'FG01', vehicle_type: `${T} loại xe`, company_id: CO[0].id }
+  const r1 = await gate(`${T}700`, key), r2 = await gate(`${T}700`, key)
+  const before = [(await gOf(r1?.id))?.tms_order_id, (await gOf(r2?.id))?.tms_order_id]
+  const up = await api(`/tms/gate-registrations/${r1?.id}`, 'PATCH', { company_id: CO[1].id })
+  const aft = [(await gOf(r1?.id))?.tms_order_id, (await gOf(r2?.id))?.tms_order_id]
+  check('[15] Gõ biển "qa81-700" vẫn gợi ý đúng booking (cũ: trống) · sửa công ty của lượt #1 ⇒ lượt #2 nhận booking của nhóm cũ (cũ: đứng trống)',
+    bG.s === 200 && sug.j?.data?.[0]?.tms_order_id === oG?.id && before[0] === oG?.id && !before[1] && up.s === 200 && !aft[0] && aft[1] === oG?.id, `đặt=${err(bG)} gợi ý=${sug.j?.data?.length} trước=${before.map(x => !!x)} sửa=${err(up)} sau=${aft.map(x => !!x)}`)
+  await act(r2?.id, 'entry')
+  const st1 = (await restAll('TmsOrder', `select=export_status&id=eq.${oG?.id}`))[0]?.export_status
+  await api(`/tms/gate-registrations/${r2?.id}`, 'DELETE')
+  const st2 = (await restAll('TmsOrder', `select=export_status&id=eq.${oG?.id}`))[0]?.export_status
+  check('[16] Xe vào cổng ⇒ lệnh "Đang xuất"; xoá lượt cổng cuối ⇒ lệnh về trống', st1 === 'Đang xuất' && !st2, `vào=${st1} xoá=${st2}`)
+
+  // ── TỶ TRỌNG ĐVVT ──
+  const sh = (i, pct, x = {}) => api('/tms/freight/shares', 'POST', { from_warehouse_id: WH, transport_company_id: CO[i].id, share_pct: pct, ...x })
+  const a = await sh(0, 40), b = await sh(1, 40), c = await sh(2, 30, { is_active: false })
+  const on = await api(`/tms/freight/shares/${c.j?.data?.id}`, 'PUT', { is_active: true }), low = await api(`/tms/freight/shares/${c.j?.data?.id}`, 'PUT', { is_active: true, share_pct: 20 })
+  check('[17] Tỷ trọng 40 + 40, bật lại dòng 30 đang tắt ⇒ 400 (cũ: tổng 110 %) · thêm dòng TẮT không bị tính · bật lại kèm hạ xuống 20 ⇒ 200', a.s === 201 && b.s === 201 && c.s === 201 && on.s === 400 && low.s === 200, `thêm=${a.s}/${b.s}/${err(c)} bật=${err(on)} hạ=${err(low)}`)
+
+  // ── CHUỖI TÌNH TRẠNG XE CHO KHO NHẬN ──
+  const gcT = `${T}_X_010101_2`
+  const [gT] = await restWrite('GroupDeliveryOrder', 'POST', null, { id: randomUUID(), group_code: gcT, warehouse_id: WH, delivery_date: TODAY, planned_date: TODAY, status: 'COMPLETED', created_at: now(), updated_at: now() })
+  await restWrite('TmsOrder', 'POST', null, { id: randomUUID(), order_code: `${T}TRF`, date: TODAY, warehouse_id: WH, destination_warehouse_id: WN, transfer_gdo_id: gT.id, source_type: 'TRANSFER', direction: 'INBOUND', status: 'PENDING', created_at: now(), updated_at: now() })
+  const uN = await user({ tms_plan: ['view'] }, WN), uK = await user({ tms_plan: ['view'] }, FIX.WH_QTY.id)
+  const fN = await uN(`/tms/trip-flow?codes=${gcT}`), fK = await uK(`/tms/trip-flow?codes=${gcT}`)
+  check('[18] Người kho NHẬN xem được chuỗi tình trạng của xe chuyển kho tới mình (cũ: trống) · kho không liên quan thì không', fN.s === 200 && fN.j?.data?.flows?.length === 1 && fK.j?.data?.flows?.length === 0, `nhận=${err(fN)} n=${fN.j?.data?.flows?.length} khác=${fK.j?.data?.flows?.length}`)
+
+  // ── XOÁ DÒNG XE / LOẠI XE ĐANG DÙNG ──
+  const vm = randomUUID()
+  await restWrite('vehicle_model', 'POST', null, { id: vm, sap_code: `${T}X1`, name: `${T} dòng xe`, parent_type_id: VT, is_active: true, updated_at: now() })
+  await restWrite('Customer', 'POST', null, { id: randomUUID(), ship_to_code: `${T}KH`, name: `${T} khách`, is_active: true, auto_created: false, dispatch_vehicles: { '*': [vm] }, updated_at: now() })
+  const VT2 = randomUUID(), vm2 = randomUUID()
+  await restWrite('VehicleType', 'POST', null, { id: VT2, code: `${T}V2`, name: `${T} loại 2`, is_active: true, updated_at: now() })
+  await restWrite('vehicle_model', 'POST', null, { id: vm2, sap_code: `${T}X2`, name: `${T} dòng 2`, parent_type_id: VT2, is_active: true, updated_at: now() })
+  const dm = await api(`/tms/vehicle-models/${vm}`, 'DELETE'), dt = await api(`/tms/vehicle-types/${VT2}`, 'DELETE'), dm2 = await api(`/tms/vehicle-models/${vm2}`, 'DELETE'), dt2 = await api(`/tms/vehicle-types/${VT2}`, 'DELETE')
+  check('[19] Xoá dòng xe mà khách đang khai "được vào" ⇒ 409 nêu nơi dùng (cũ: xoá, cấu hình khách còn mã ma) · xoá loại xe còn dòng xe con ⇒ 409 · hết nơi dùng thì xoá được',
+    dm.s === 409 && /khách hàng/.test(dm.j?.error?.message ?? '') && dt.s === 409 && dm2.s === 200 && dt2.s === 200, `${err(dm)} · ${err(dt)} · ${dm2.s}/${dt2.s}`)
+} finally {
+  await cleanup()
+  const left = (await restAll('gate_registrations', `select=id&license_plate=like.${T}*`)).length + (await restAll('TmsOrder', `select=id&warehouse_id=in.(${WH},${WN})`)).length + (await restAll('Warehouse', `select=id&id=in.(${WH},${WN})`)).length
+  check('[99] Dọn 0 sót', left === 0, `còn ${left}`)
+}
+finish('81-tms-review')

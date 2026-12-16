@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-16T04:28:03.730Z · 138 bảng/view · 339 hàm · 0 enum
+// Sinh lúc 2026-12-16T05:27:45.144Z · 138 bảng/view · 349 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7663,6 +7663,14 @@ export type Database = {
         Args: { p: Json | null }
         Returns: boolean
       }
+      delivery_slots_generate: {
+        Args: { p_warehouse_id: string | null; p_dates: unknown | null }
+        Returns: number
+      }
+      delivery_slots_reapply: {
+        Args: { p_warehouse_id: string | null; p_vehicle_type_id: string | null; p_cargo_type: string | null }
+        Returns: number
+      }
       directed_board: {
         Args: { p_warehouse_id: string | null; p_mode: string | null; p_gdo_id?: string | null; p_driver_id?: string | null; p_categories?: unknown | null }
         Returns: Json
@@ -7835,6 +7843,14 @@ export type Database = {
         Args: { p_from: string | null; p_to: string | null; p_warehouse_ids?: unknown | null }
         Returns: Json
       }
+      freight_apply_estimates: {
+        Args: { p_rows: Json | null }
+        Returns: number
+      }
+      freight_tariffs_upsert: {
+        Args: { p_rows: Json | null }
+        Returns: number
+      }
       function_overloads: {
         Args: Record<PropertyKey, never>
         Returns: Record<string, unknown>[]
@@ -7842,6 +7858,10 @@ export type Database = {
       gate_leaves_page: {
         Args: { p_offset: number | null; p_limit: number | null; p_date_from: string | null; p_date_to: string | null; p_warehouse_id?: string | null; p_warehouse_type?: string | null; p_vehicle_types?: unknown | null; p_company_id?: string | null; p_direction?: string | null; p_status?: string | null; p_scope_wh?: unknown | null; p_categories?: unknown | null; p_wh_order?: unknown | null; p_wt_order?: unknown | null; p_vt_order?: unknown | null; p_collapsed_wh?: unknown | null; p_collapsed_wt?: unknown | null; p_collapsed_vt?: unknown | null; p_wt_null?: string | null; p_vt_null?: string | null }
         Returns: Json
+      }
+      gate_order_ids: {
+        Args: { p_one: string | null; p_many: string | null }
+        Returns: unknown
       }
       gate_tree: {
         Args: { p_date_from: string | null; p_date_to: string | null; p_warehouse_id?: string | null; p_warehouse_type?: string | null; p_vehicle_types?: unknown | null; p_company_id?: string | null; p_direction?: string | null; p_status?: string | null; p_scope_wh?: unknown | null; p_categories?: unknown | null }
@@ -8679,6 +8699,10 @@ export type Database = {
         Args: { arg1: string | null; arg2: string | null }
         Returns: boolean
       }
+      slot_templates_in_use: {
+        Args: { p_ids: unknown | null }
+        Returns: unknown
+      }
       slotting_stats: {
         Args: { p_warehouse_id: string | null; p_categories?: unknown | null; p_days?: number | null }
         Returns: Json
@@ -8715,6 +8739,14 @@ export type Database = {
         Args: { arg1: string | null; arg2: string | null }
         Returns: boolean
       }
+      tms_order_delete: {
+        Args: { p_id: string | null }
+        Returns: string
+      }
+      tms_orders_create: {
+        Args: { p_orders: Json | null }
+        Returns: number
+      }
       tms_orders_facets: {
         Args: { p_date_from: string | null; p_date_to: string | null; p_warehouse_id?: string | null; p_ncc_user?: string | null; p_categories?: unknown | null; p_scope_wh?: unknown | null }
         Returns: Json
@@ -8723,9 +8755,17 @@ export type Database = {
         Args: { p_offset: number | null; p_limit: number | null; p_date_from: string | null; p_date_to: string | null; p_warehouse_id?: string | null; p_ncc_user?: string | null; p_categories?: unknown | null; p_scope_wh?: unknown | null; p_directions?: unknown | null; p_dvvt?: unknown | null; p_wh_types?: unknown | null; p_vehicle_types?: unknown | null; p_slot_ids?: unknown | null; p_unbooked?: boolean | null; p_with_stt?: boolean | null; p_search?: string | null }
         Returns: Json
       }
+      tms_orders_refresh_export: {
+        Args: { p_order_ids: unknown | null }
+        Returns: number
+      }
       tms_orders_summary: {
         Args: { p_date_from: string | null; p_date_to: string | null; p_warehouse_id?: string | null; p_ncc_user?: string | null; p_categories?: unknown | null; p_scope_wh?: unknown | null; p_directions?: unknown | null; p_dvvt?: unknown | null; p_wh_types?: unknown | null; p_vehicle_types?: unknown | null; p_slot_ids?: unknown | null; p_unbooked?: boolean | null; p_search?: string | null }
         Returns: Json
+      }
+      tms_vehicle_slot_delete: {
+        Args: { p_id: string | null }
+        Returns: string
       }
       tms_vehicles_page: {
         Args: { p_ncc_ids: unknown | null; p_vt_ids: unknown | null; p_active: boolean | null; p_search: string | null; p_offset: number | null; p_limit: number | null }
@@ -8747,12 +8787,8 @@ export type Database = {
         Args: { p_before: string | null; p_since: string | null; p_delivered_before: string | null }
         Returns: Record<string, unknown>[]
       }
-      try_book_slot: {
-        Args: { p_slot_id: string | null; p_delta: number | null }
-        Returns: boolean
-      }
       unaccent: {
-        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
+        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
         Returns: string
       }
       unaccent_init: {
@@ -8762,6 +8798,10 @@ export type Database = {
       unaccent_lexize: {
         Args: { arg1: unknown | null; arg2: unknown | null; arg3: unknown | null; arg4: unknown | null }
         Returns: unknown
+      }
+      vehicle_model_refs: {
+        Args: { p_id: string | null }
+        Returns: Json
       }
       warehouse_cost_vouchers: {
         Args: { p_from: string | null; p_to: string | null; p_wh_ids?: unknown | null; p_warehouse_id?: string | null; p_search?: string | null; p_page?: number | null; p_page_size?: number | null }

@@ -25,6 +25,7 @@ export type FlowStep = {
 export type TripFlow = {
   group_code: string
   warehouse_id: string | null
+  destination_warehouse_id: string | null   // kho NHẬN của lệnh chuyển kho — người kho nhận cũng theo dõi được xe (16/12, TMS-Q2)
   ncc_id: string | null         // ĐVVT của lệnh — tài khoản ĐVVT / tài xế chỉ thấy xe của mình
   source_type: string | null    // loại lệnh — lệnh chưa gán hãng chỉ hiện cho ĐVVT khi là lệnh CHUYỂN KHO (carrierMayTouch)
   steps: FlowStep[]
@@ -181,7 +182,7 @@ export async function tripFlowOf(codes0: string[]): Promise<TripFlow[]> {
     }
     const current = steps.find(x => x.state === 'active')?.key ?? steps.find(x => x.state === 'pending')?.key ?? null
     return {
-      group_code: gc, warehouse_id: g?.warehouse_id ?? o?.warehouse_id ?? p?.warehouse_id ?? null, ncc_id: o?.ncc_id ?? null, source_type: o?.source_type ?? null, steps, current,
+      group_code: gc, warehouse_id: g?.warehouse_id ?? o?.warehouse_id ?? p?.warehouse_id ?? null, destination_warehouse_id: trf?.destination_warehouse_id ?? null, ncc_id: o?.ncc_id ?? null, source_type: o?.source_type ?? null, steps, current,
       delivery: { kind: isTransfer ? 'TRANSFER' : 'SALES', slot_id: s?.id ?? null, delivered_at: s?.delivered_at ?? null, delivered_by: s?.delivered_by ?? null, note: s?.delivery_note ?? null, ready: !isTransfer && ready && !!s },
     }
   })

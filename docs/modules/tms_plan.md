@@ -58,3 +58,9 @@ vận bấm "Đã giao" (hoặc "Hoàn tác") ngay trên hành trình xe trong c
   · tab Chuyển kho của ĐVVT chỉ trả lệnh của công ty mình + lệnh cũ chưa gán hãng. Gói 41 tầng 3b · gói 28 [2b].
 - **Lệnh nhận chuyển kho** cần giờ đến + SĐT tài xế trước khi kho nhận bấm nhận (ĐVVT khai); hoàn thành phiếu nhận đòi chấm sao chuyến giao
   (`RATING_REQUIRED`) khi chế độ đánh giá bắt buộc.
+
+## 16/12 — lệnh vận chuyển
+- Mã tự sinh = số lớn nhất trong ngày + 1 (so theo số). Tạo lệnh và dòng xe mặc định trong một giao dịch (`tms_orders_create`).
+- Đổi kho khi xe đang giữ khung ⇒ 422. Huỷ lệnh thì khung được nhả; xe đã đến thì không huỷ được. Đổi ngày / kho của lệnh nhập kéo dòng kế hoạch đi theo.
+- "Trả lại" khung chỉ khi xe chưa đến, và xoá sạch tài xế, lượt cổng, "Đã giao". "Thu hồi" (quyền riêng) gỡ được cả xe đã đến, trừ xe đã làm hàng xong.
+- Chuỗi tình trạng xe: kho nhận của lệnh chuyển kho cũng xem được.

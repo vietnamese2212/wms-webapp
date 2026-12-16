@@ -468,6 +468,11 @@ async function releaseInternal(req: Request, res: Response, opts: { skipTimeChec
     if (fetchErr) return fail(res, fetchErr)
     if (!existing) return fail(res, 'Không tìm thấy vehicle slot', 404)
 
+    // Xe đã đến / đã xong: "Trả lại" không áp dụng nữa (cùng luật với cửa đổi khung — 16/12, TMS-11); "Thu hồi" là quyền đặc biệt nên còn gỡ được
+    // xe đã đến, nhưng xe đã làm hàng xong thì không ai gỡ
+    if (existing.status === 'DONE' || (!opts.skipTimeCheck && existing.status === 'ARRIVED'))
+      return fail(res, `Xe đã ${existing.status === 'DONE' ? 'làm hàng xong' : 'đến kho'} — không trả lại khung giờ được nữa`, 400)
+
     if (!opts.skipTimeCheck && existing.slot_id) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data: oldSlot } = await supabase.from('DeliverySlot')
@@ -513,7 +518,8 @@ async function releaseInternal(req: Request, res: Response, opts: { skipTimeChec
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await supabase.from('TmsVehicleSlot')
       .update({
-        driver_phone: null,
+        // dòng xe về trạng thái trống: tài xế, lượt cổng và "Đã giao" là của chuyến vừa nhả, không để dính sang xe đặt sau
+        driver_name: null, driver_phone: null, gate_registration_id: null, delivered_at: null, delivered_by: null, delivery_note: null,
         consolidation_group_id: null, is_consolidation_primary: false,
         gate_export_status: null, gate_registered_at: null, gate_entry_at: null, gate_exit_at: null,
         updated_at: now,
@@ -543,10 +549,16 @@ export async function deleteVehicleSlot(req: Request, res: Response) {
     if (!['PENDING', 'BOOKED'].includes(existing.status as string)) return fail(res, 'Chỉ xoá được xe chưa thực hiện', 400)
 
     // Không cho xoá slot duy nhất của đơn
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: siblings } = await supabase.from('TmsVehicleSlot')
       .select('id').eq('order_id', existing.order_id)
     if ((siblings ?? []).length <= 1) return fail(res, 'Không thể xoá xe duy nhất của đơn hàng', 400)
+
+    // Kiểm lại dưới khoá + xoá + đếm lại khung trong MỘT giao dịch (16/12, TMS-15): hai người cùng xoá hai dòng xe cuối thì lệnh không còn 0 xe
+    const { data: del, error } = await supabase.rpc('tms_vehicle_slot_delete', { p_id: id })
+    if (error) return fail(res, error)
+    if (del === 'NOT_FOUND') return fail(res, 'Không tìm thấy vehicle slot', 404)
+    if (del === 'LAST') return fail(res, 'Không thể xoá xe duy nhất của đơn hàng', 400)
+    if (del === 'BUSY') return fail(res, 'Chỉ xoá được xe chưa thực hiện', 400)
 
     // Xử lý consolidation group
     const groupId = existing.consolidation_group_id as string | null
@@ -569,15 +581,6 @@ export async function deleteVehicleSlot(req: Request, res: Response) {
         }).eq('id', mateList[0].id)
       }
     }
-
-    const oldSlotId = existing.slot_id as string | null
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await supabase.from('TmsVehicleSlot').delete().eq('id', id)
-    if (error) return fail(res, error)
-
-    // Tính lại cache booked_count cho slot cũ sau khi xoá dòng
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    if (oldSlotId) await (supabase.rpc as any)('recount_slot', { p_slot_id: oldSlotId })
 
     const deletedPlate = existing.license_plate as string | null
     if (deletedPlate) await relinkGatesByPlate(deletedPlate, existing.order_id as string)

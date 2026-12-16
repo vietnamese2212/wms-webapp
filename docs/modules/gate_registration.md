@@ -48,3 +48,9 @@ gạch / dấu cách vẫn khớp (chuẩn hoá bằng `normalizeLicensePlate` t
 trên server (không lọc lại tại máy). Danh mục ĐVVT dùng `useTransportCompanies()` chung (có realtime; khoá riêng `tms-companies`
 cũ không có trong `TABLE_QUERY_MAP`). Lưới: ratchet `catalogue_full_load` nay soi cả `useTmsVehicles` không lọc ĐVVT và
 `apiClient.get('<danh mục>')` gọi thẳng không tham số (đỏ đúng dòng trên bản cũ).
+
+## 16/12 — trạng thái lượt cổng
+- Gọi · Vào · Huỷ gọi · Huỷ vào · Huỷ ra đi qua `moveGate`: chỉ từ đúng trạng thái, ghi có điều kiện; sai thì 409 `GATE_STATE_CHANGED`.
+- Huỷ vào và Xoá bị chặn (422 `GATE_IN_USE`) khi chuyến xuất đang trỏ tới lượt đó.
+- Mọi thao tác kiểm loại kho của lượt; xe chở lẫn (`FG01+PM01`) thấy được với người có ít nhất một loại.
+- Sửa bất kỳ khoá nhóm nào (biển, ngày, kho, chiều, loại kho, loại xe, công ty) thì nhóm cũ được xếp lại booking.

@@ -201,6 +201,11 @@ try {
   const pf2 = await upload('/tms/freight/tariffs/upload?preflight=1', good, { warehouse_id: WH })
   check('2e3. Kiểm-trước lần hai (file y hệt) = 0 thêm · 0 đè · ô "Không đổi" = 2', pf2.s === 200 && pf2.j?.data?.to_insert === 0 && pf2.j?.data?.to_update === 0
     && Number(pf2.j?.data?.extra?.find(e => /Không đổi/.test(e.label))?.value) === 2, `ins=${pf2.j?.data?.to_insert} upd=${pf2.j?.data?.to_update}`)
+  // 16/12 (TMS-13): kỳ hiệu lực gõ kiểu VN "01/10/2027" — qua bước kiểm mà ghi bằng chuỗi thô là lỗi ngày khi ghi; cùng giá cùng phường nhưng KỲ KHÁC là dòng mới
+  const wrVn = await upload('/tms/freight/tariffs/upload', good, { warehouse_id: WH, effective_from: '01/10/2027' })
+  const vnRows = await restAll('freight_tariff', `select=effective_from&ward_code=in.(${WARD1},${WARD2})&effective_from=eq.2027-10-01`)
+  check('2e4. Hiệu lực từ "01/10/2027" ⇒ 200, hai dòng mới của kỳ 2027-10-01 (cũ: lỗi khi ghi)', wrVn.s === 200 && wrVn.j?.data?.inserted === 2 && vnRows.length === 2, `http=${wrVn.s} ${wrVn.j?.error?.message ?? ''} ins=${wrVn.j?.data?.inserted} n=${vnRows.length}`)
+  await restWrite('freight_tariff', 'DELETE', `ward_code=in.(${WARD1},${WARD2})&effective_from=eq.2027-10-01`)
   const noWh = xlsxOf([tariffRow({ ward: WARD1, price: 1 })])
   const pfNoWh = await upload('/tms/freight/tariffs/upload?preflight=1', noWh)
   check('2f. Không chọn kho và file không có cột Kho xuất → lỗi nêu rõ ở từng dòng', pfNoWh.s === 200 && pfNoWh.j?.data?.errors_total === 1 && /Kho xuất/.test(pfNoWh.j?.data?.errors?.[0] ?? ''), `http=${pfNoWh.s} err=${pfNoWh.j?.data?.errors?.[0]?.slice(0, 80)}`)

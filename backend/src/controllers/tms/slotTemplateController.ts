@@ -35,57 +35,41 @@ function vnToday(): string {
 }
 
 /**
- * Áp lại khung giờ cho các NGÀY tương lai (≥ hôm nay) của 1 (kho, loại xe):
- *  - Ngày có ≥1 xe đã booking → GIỮ NGUYÊN (user phải tự gỡ booking trước).
- *  - Ngày chưa ai booking → xóa hết slot ngày đó (của loại xe này) rồi sinh lại từ template ĐANG hoạt động.
- *  - Ngày chưa từng sinh slot → không đụng (sẽ lazy-sinh theo template mới khi mở lịch).
- * Gọi sau MỌI thay đổi template (batch / sửa lẻ / xóa). Ném lỗi để caller trả fail.
+ * Áp lại khung giờ cho các NGÀY từ hôm nay của MỘT CỤM (kho · loại xe · loại hàng) — RPC `delivery_slots_reapply`, một giao dịch, khoá dòng khung:
+ *  - Ngày cụm đó có ≥1 xe đã đặt → GIỮ NGUYÊN (user phải tự gỡ booking trước).
+ *  - Ngày cụm đó chưa ai đặt → xoá khung của cụm rồi sinh lại từ mẫu ĐANG hoạt động.
+ *  - Ngày chưa từng sinh lịch → không đụng (sẽ sinh theo mẫu mới khi mở lịch).
+ * 16/12 (TMS-14): trước theo (kho · loại xe) ⇒ sửa cụm FG01 xoá sinh lại cả PM01, và một xe PM01 đặt chỗ là FG01 không áp được.
+ * Gọi sau MỌI thay đổi mẫu (cả cụm / sửa lẻ / xoá). Ném lỗi để caller trả fail.
  */
-async function reapplyFutureSlots(warehouse_id: string, vehicle_type_id: string): Promise<void> {
-  const today = vnToday()
-  // Phân trang: slot sinh trước nhiều tháng × nhiều khung/ngày → dễ vượt cap ~1000 → reapply sót ngày
-  const slots = await fetchAllRowsParallel(() => supabase.from('DeliverySlot')
-    .select('date, booked_count')
-    .eq('warehouse_id', warehouse_id)
-    .eq('vehicle_type_id', vehicle_type_id)
-    .gte('date', today)
-    .order('id'))
-  if (!slots?.length) return
-
-  const bookedByDate = new Map<string, number>()
-  for (const s of slots as { date: string; booked_count: number }[])
-    bookedByDate.set(s.date, (bookedByDate.get(s.date) ?? 0) + (s.booked_count ?? 0))
-  const unbookedDates = [...bookedByDate.entries()].filter(([, b]) => b === 0).map(([d]) => d)
-  if (!unbookedDates.length) return
-
-  // Xóa slot của các ngày chưa booking (chỉ loại xe này)
-  const { error: delErr } = await supabase.from('DeliverySlot').delete()
-    .eq('warehouse_id', warehouse_id).eq('vehicle_type_id', vehicle_type_id).in('date', unbookedDates)
-  if (delErr) throw new Error(delErr.message)
-
-  // Sinh lại từ template đang hoạt động
-  const { data: templates, error: tErr } = await supabase.from('SlotTemplate')
-    .select('id, cargo_type, day_of_week, time_from, time_to, max_vehicles')
-    .eq('is_active', true).eq('warehouse_id', warehouse_id).eq('vehicle_type_id', vehicle_type_id)
-  if (tErr) throw new Error(tErr.message)
-  if (!templates?.length) return
-
-  const now = new Date().toISOString()
-  const rows: object[] = []
-  for (const dateStr of unbookedDates) {
-    const [y, m, d] = dateStr.split('-').map(Number)
-    const jsDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay()   // 0=CN…6=T7 (CN chỉ sinh nếu có template CN)
-    for (const t of templates as { id: string; cargo_type: string; day_of_week: number; time_from: string; time_to: string; max_vehicles: number }[]) {
-      if (t.day_of_week !== jsDay) continue
-      rows.push({
-        id: randomUUID(), template_id: t.id, warehouse_id, vehicle_type_id,
-        cargo_type: t.cargo_type, date: dateStr, time_from: t.time_from, time_to: t.time_to,
-        max_vehicles: t.max_vehicles, booked_count: 0, status: 'OPEN',
-        created_at: now, updated_at: now,
-      })
-    }
+async function reapplyFutureSlots(warehouse_id: string, vehicle_type_id: string, cargo_types: (string | null | undefined)[]): Promise<void> {
+  for (const c of new Set(cargo_types.map(x => x || 'ALL'))) {
+    const { error } = await supabase.rpc('delivery_slots_reapply', { p_warehouse_id: warehouse_id, p_vehicle_type_id: vehicle_type_id, p_cargo_type: c })
+    if (error) throw new Error(error.message)
   }
-  if (rows.length) { const { error } = await supabase.from('DeliverySlot').insert(rows); if (error) throw new Error(error.message) }
+}
+/** Xoá hẳn các mẫu không còn lịch nào trỏ tới; mẫu còn lịch cũ dùng thì ở lại trạng thái TẮT. Trả số mẫu đã xoá. */
+async function dropUnusedTemplates(ids: string[]): Promise<number> {
+  if (!ids.length) return 0
+  const { data, error } = await supabase.rpc('slot_templates_in_use', { p_ids: ids })
+  if (error) throw new Error(error.message)
+  const used = new Set((data ?? []) as string[])
+  const del = ids.filter(id => !used.has(id))
+  for (let i = 0; i < del.length; i += 300) {
+    const { error: dErr } = await supabase.from('SlotTemplate').delete().in('id', del.slice(i, i + 300))
+    if (dErr) throw new Error(dErr.message)
+  }
+  return del.length
+}
+const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
+/** Khung giờ (kho · loại xe · loại hàng · giờ) đã có ở thứ nào trong `days` — null nếu không trùng. Trùng là sức chứa thật của kho âm thầm gấp đôi. */
+async function duplicateSlotDays(k: { warehouse_id: string; vehicle_type_id: string; cargo_type: string; time_from: string; time_to: string }, days: number[], exceptId?: string): Promise<string | null> {
+  // Không lọc thứ trên URL: khoá này tối đa 7 dòng — một dòng mỗi thứ — nên lấy hết rồi lọc trong JS
+  const { data, error } = await supabase.from('SlotTemplate').select('id, day_of_week').eq('warehouse_id', k.warehouse_id).eq('vehicle_type_id', k.vehicle_type_id)
+    .eq('cargo_type', k.cargo_type).eq('time_from', k.time_from).eq('time_to', k.time_to)
+  if (error) throw new Error(error.message)
+  const hit = ((data ?? []) as { id: string; day_of_week: number }[]).filter(x => x.id !== exceptId && days.includes(x.day_of_week))
+  return hit.length ? [...new Set(hit.map(x => DOW[x.day_of_week] ?? String(x.day_of_week)))].join(', ') : null
 }
 
 export async function listSlotTemplates(req: Request, res: Response) {
@@ -160,19 +144,8 @@ export async function createSlotTemplate(req: Request, res: Response) {
     // gì chặn và bảng cũng KHÔNG có unique index ⇒ thêm lại đúng khung đã có là đẻ dòng thứ hai.
     // Hậu quả không báo lỗi mà SAI SỐ: "Sinh khung giờ" đẻ hai DeliverySlot cùng giờ, lịch đặt xe
     // hiện hai dòng trùng nhau và sức chứa thật của kho ÂM THẦM gấp đôi. (Đo 12/09 trên staging.)
-    // Không lọc thứ trên URL: khoá (kho, loại xe, loại hàng, giờ) tối đa 7 dòng — một dòng mỗi thứ —
-    // nên lấy hết rồi lọc trong JS, khỏi dính họ lỗi `.in()` bị cap 1000 cắt âm thầm.
-    const { data: cungGio, error: dupErr } = await supabase.from('SlotTemplate')
-      .select('day_of_week')
-      .eq('warehouse_id', warehouse_id).eq('vehicle_type_id', vehicle_type_id)
-      .eq('cargo_type', cargo_type).eq('time_from', f).eq('time_to', t)
-    if (dupErr) return fail(res, dupErr)
-    const trung = (cungGio ?? []).filter((x: { day_of_week: number }) => days_of_week.includes(x.day_of_week))
-    if (trung.length) {
-      const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
-      const ten = [...new Set((trung as { day_of_week: number }[]).map(x => DOW[x.day_of_week] ?? x.day_of_week))]
-      return fail(res, `Khung giờ ${f}–${t} đã có sẵn cho ${ten.join(', ')} — sửa dòng đang có thay vì thêm bản thứ hai`, 409)
-    }
+    const trung = await duplicateSlotDays({ warehouse_id, vehicle_type_id, cargo_type, time_from: f, time_to: t }, days_of_week)
+    if (trung) return fail(res, `Khung giờ ${f}–${t} đã có sẵn cho ${trung} — sửa dòng đang có thay vì thêm bản thứ hai`, 409)
 
     const now = new Date().toISOString()
     const actor = req.user?.name || null
@@ -199,13 +172,23 @@ export async function updateSlotTemplate(req: Request, res: Response) {
     }
     // Scope: khung phải thuộc kho + loại trong phạm vi; đổi cargo_type cũng phải trong phạm vi
     const { data: cur } = await supabase.from('SlotTemplate')
-      .select('warehouse_id, cargo_type').eq('id', id).maybeSingle()
+      .select('warehouse_id, vehicle_type_id, cargo_type, day_of_week, time_from, time_to, max_vehicles').eq('id', id).maybeSingle()
     if (!cur) return fail(res, 'Không tìm thấy khung giờ', 404)
     if (!guardWh(req, res, cur.warehouse_id)) return
     if (scopeCategoriesOf(req) && !guardCargo(req, res, cargo_type !== undefined ? cargo_type : cur.cargo_type)) return
+    // Cùng luật với cửa thêm và cửa lưới (16/12, TMS-11): giờ đúng dạng và không ngược, số xe nguyên ≥ 0, không trùng khung đã có
+    const next = { time_from: String(time_from ?? cur.time_from).slice(0, 5), time_to: String(time_to ?? cur.time_to).slice(0, 5), cargo_type: (cargo_type ?? cur.cargo_type) || 'ALL' }
+    if (time_from !== undefined || time_to !== undefined || max_vehicles !== undefined) {
+      const shapeErr = slotShapeError([cur.day_of_week], next.time_from, next.time_to, max_vehicles ?? cur.max_vehicles)
+      if (shapeErr) return fail(res, shapeErr, 400)
+    }
+    if (next.time_from !== String(cur.time_from).slice(0, 5) || next.time_to !== String(cur.time_to).slice(0, 5) || next.cargo_type !== cur.cargo_type) {
+      const trung = await duplicateSlotDays({ warehouse_id: cur.warehouse_id, vehicle_type_id: cur.vehicle_type_id, ...next }, [cur.day_of_week], id)
+      if (trung) return fail(res, `Khung giờ ${next.time_from}–${next.time_to} đã có sẵn cho ${trung} — sửa dòng đang có thay vì tạo bản thứ hai`, 409)
+    }
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: req.user?.name || null }
-    if (time_from    !== undefined) updates.time_from    = time_from
-    if (time_to      !== undefined) updates.time_to      = time_to
+    if (time_from    !== undefined) updates.time_from    = next.time_from
+    if (time_to      !== undefined) updates.time_to      = next.time_to
     if (max_vehicles !== undefined) updates.max_vehicles = Number(max_vehicles)
     if (cargo_type   !== undefined) updates.cargo_type   = cargo_type
     if (is_active    !== undefined) updates.is_active    = is_active
@@ -214,7 +197,7 @@ export async function updateSlotTemplate(req: Request, res: Response) {
       .update(updates).eq('id', id).select('*, vehicle_type:VehicleType(id, code, name)').single()
     if (error) return fail(res, error)
     // Áp thay đổi (giờ/số xe/bật-tắt) xuống các ngày tương lai chưa booking
-    if (data?.warehouse_id && data?.vehicle_type_id) await reapplyFutureSlots(data.warehouse_id, data.vehicle_type_id)
+    if (data?.warehouse_id && data?.vehicle_type_id) await reapplyFutureSlots(data.warehouse_id, data.vehicle_type_id, [cur.cargo_type, data.cargo_type])
     return ok(res, data)
   } catch (e) { return fail(res, String(e)) }
 }
@@ -234,11 +217,9 @@ export async function deleteSlotTemplate(req: Request, res: Response) {
       .update({ is_active: false, updated_at: now, updated_by: req.user?.name || null }).eq('id', id)
     if (offErr) return fail(res, offErr)
     // Gỡ slot ngày tương lai chưa booking + sinh lại từ template còn hoạt động
-    await reapplyFutureSlots(tmpl.warehouse_id, tmpl.vehicle_type_id)
+    await reapplyFutureSlots(tmpl.warehouse_id, tmpl.vehicle_type_id, [tmpl.cargo_type])
     // Xóa hẳn nếu không còn slot nào tham chiếu (slot quá khứ / đã booking thì giữ template ở trạng thái tắt)
-    const { data: refd } = await supabase.from('DeliverySlot').select('id').eq('template_id', id).limit(1)
-    const hardDeleted = !refd?.length
-    if (hardDeleted) { const { error } = await supabase.from('SlotTemplate').delete().eq('id', id); if (error) return fail(res, error) }
+    const hardDeleted = (await dropUnusedTemplates([id])) === 1
     // Nói ĐÚNG việc đã làm: lịch đã sinh còn dùng khung này thì bản ghi vẫn nằm đó ở trạng thái TẮT.
     // Báo "Đã xóa" cho một dòng còn sống khiến người dùng đi tìm nó ở thùng rác — và tưởng dữ liệu
     // mất trong khi khung giờ vẫn ràng buộc lịch cũ.
@@ -299,38 +280,36 @@ export async function batchUpsertSlotTemplates(req: Request, res: Response) {
       })
     }
 
+    const removedIds = [...existMap.entries()].filter(([k]) => !desired.has(k)).map(([, id]) => id)
+    const keptIds = [...existMap].filter(([k]) => desired.has(k))
+    // Cụm ĐÃ CÓ khung ⇒ đây là SỬA (đổi số xe, bỏ khung) — đòi quyền sửa; cụm mới tinh thì quyền thêm là đủ (16/12, TMS-14: trước chỉ hỏi quyền thêm)
+    const perms = req.user?.module_permissions?.tms_slots ?? []
+    if (req.user?.is_superadmin !== true && !perms.includes(existMap.size ? 'edit' : 'create'))
+      return fail(res, 403, 'FORBIDDEN', existMap.size ? 'Cụm khung giờ này đã có — cần quyền Sửa khung giờ để lưu' : 'Cần quyền Thêm khung giờ')
+
     if (toInsert.length) { const { error } = await supabase.from('SlotTemplate').insert(toInsert); if (error) return fail(res, error) }
 
-    // Cập nhật max + bật lại cho các dòng đã có nằm trong lưới
-    let updated = 0
-    for (const [k, exId] of existMap) {
-      if (!desired.has(k)) continue
-      updated++
+    // Cập nhật max + bật lại cho các dòng đã có nằm trong lưới — gom theo số xe, mỗi giá trị một câu
+    const updated = keptIds.length
+    const byMax = new Map<number, string[]>()
+    for (const [k, exId] of keptIds) { const m = maxByKey.get(k)!; byMax.set(m, [...(byMax.get(m) ?? []), exId]) }
+    for (const [m, ids] of byMax) for (let i = 0; i < ids.length; i += 300) {
       const { error } = await supabase.from('SlotTemplate')
-        .update({ max_vehicles: maxByKey.get(k), is_active: true, updated_at: now, updated_by: actor }).eq('id', exId)
+        .update({ max_vehicles: m, is_active: true, updated_at: now, updated_by: actor }).in('id', ids.slice(i, i + 300))
       if (error) return fail(res, error)
     }
 
     // Bỏ khỏi lưới → tắt trước (reapply không sinh lại)
-    const removedIds = [...existMap.entries()].filter(([k]) => !desired.has(k)).map(([, id]) => id)
-    if (removedIds.length) {
+    for (let i = 0; i < removedIds.length; i += 300) {
       const { error } = await supabase.from('SlotTemplate')
-        .update({ is_active: false, updated_at: now, updated_by: actor }).in('id', removedIds)
+        .update({ is_active: false, updated_at: now, updated_by: actor }).in('id', removedIds.slice(i, i + 300))
       if (error) return fail(res, error)
     }
 
     // Áp lưới mới xuống ngày tương lai chưa booking
-    await reapplyFutureSlots(warehouse_id, vehicle_type_id)
+    await reapplyFutureSlots(warehouse_id, vehicle_type_id, [cargo_type])
 
-    // Xóa hẳn các template đã bỏ mà không còn slot nào tham chiếu — phân trang (mỗi template nhiều slot,
-    // >1000 dòng ref bị cắt → refSet thiếu → xóa nhầm template còn slot → lỗi FK)
-    if (removedIds.length) {
-      const refd = await fetchAllRowsParallel(() => supabase.from('DeliverySlot')
-        .select('template_id').in('template_id', removedIds).order('id'))
-      const refSet = new Set((refd ?? []).map((r: { template_id: string }) => r.template_id))
-      const del = removedIds.filter(id => !refSet.has(id))
-      if (del.length) { const { error } = await supabase.from('SlotTemplate').delete().in('id', del); if (error) return fail(res, error) }
-    }
+    await dropUnusedTemplates(removedIds)
 
     return ok(res, { inserted: toInsert.length, updated, removed: removedIds.length })
   } catch (e) { return fail(res, String(e)) }
@@ -356,40 +335,38 @@ export async function deleteSlotTemplateCluster(req: Request, res: Response) {
 
     // Tắt trước để reapply không sinh lại
     const now = new Date().toISOString()
-    const { error: offErr } = await supabase.from('SlotTemplate')
-      .update({ is_active: false, updated_at: now, updated_by: req.user?.name || null }).in('id', ids)
-    if (offErr) return fail(res, offErr)
+    for (let i = 0; i < ids.length; i += 300) {
+      const { error: offErr } = await supabase.from('SlotTemplate')
+        .update({ is_active: false, updated_at: now, updated_by: req.user?.name || null }).in('id', ids.slice(i, i + 300))
+      if (offErr) return fail(res, offErr)
+    }
 
     // Gỡ slot ngày tương lai chưa booking (ngày đã booking giữ nguyên)
-    await reapplyFutureSlots(warehouse_id, vehicle_type_id)
+    await reapplyFutureSlots(warehouse_id, vehicle_type_id, [cargo_type])
 
-    // Xóa hẳn template không còn slot tham chiếu — phân trang (refSet thiếu → xóa nhầm → lỗi FK)
-    const refd = await fetchAllRowsParallel(() => supabase.from('DeliverySlot')
-      .select('template_id').in('template_id', ids).order('id'))
-    const refSet = new Set((refd ?? []).map((r: { template_id: string }) => r.template_id))
-    const del = ids.filter(id => !refSet.has(id))
-    if (del.length) { const { error } = await supabase.from('SlotTemplate').delete().in('id', del); if (error) return fail(res, error) }
+    const deleted = await dropUnusedTemplates(ids)
 
-    return ok(res, { deleted: del.length, deactivated: ids.length - del.length })
+    return ok(res, { deleted, deactivated: ids.length - deleted })
   } catch (e) { return fail(res, String(e)) }
 }
 
 /**
- * Thông tin áp dụng khi sửa cụm khung giờ của 1 (kho, loại xe):
+ * Thông tin áp dụng khi sửa cụm khung giờ của 1 (kho, loại xe, loại hàng):
  *  - applicable_from: ngày gần nhất ≥ hôm nay mà thay đổi sẽ áp được (không bị booking chặn, không phải CN).
  *  - nearest_blocked: ngày gần nhất còn dữ liệu cũ đã có booking { date, booked } — user phải gỡ booking để sửa ngày đó.
  */
 export async function getSlotApplyInfo(req: Request, res: Response) {
   try {
-    const { warehouse_id, vehicle_type_id } = req.query as Record<string, string>
+    const { warehouse_id, vehicle_type_id, cargo_type } = req.query as Record<string, string>
     if (!warehouse_id || !vehicle_type_id) return fail(res, 'warehouse_id và vehicle_type_id là bắt buộc', 400)
     if (!guardWh(req, res, warehouse_id)) return
     const today = vnToday()
     // Phân trang: slot sinh trước nhiều tháng dễ vượt cap ~1000 → tính applicable/blocked sai
-    const slots = await fetchAllRowsParallel(() => supabase.from('DeliverySlot')
-      .select('date, booked_count')
-      .eq('warehouse_id', warehouse_id).eq('vehicle_type_id', vehicle_type_id).gte('date', today)
-      .order('id'))
+    const slots = await fetchAllRowsParallel(() => {
+      let q = supabase.from('DeliverySlot').select('date, booked_count').eq('warehouse_id', warehouse_id).eq('vehicle_type_id', vehicle_type_id).gte('date', today)
+      if (cargo_type) q = q.eq('cargo_type', cargo_type)   // cùng phạm vi cụm với reapplyFutureSlots
+      return q.order('id')
+    })
 
     const bookedByDate = new Map<string, number>()
     for (const s of (slots ?? []) as { date: string; booked_count: number }[])

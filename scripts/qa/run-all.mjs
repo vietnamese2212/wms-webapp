@@ -145,6 +145,7 @@ const FULL = [
   qa('78-outbound-review.mjs'),       // Xuất kho, phần còn lại rà Gemini (15/12): tồn mọi vị trí · thiếu hàng trừ phần giữ · chuyến bỏ kế hoạch · chuyến xong đứng yên · trả tồn một lần
   qa('79-gemini-recheck.mjs'),        // Gemini kiểm lại bản sửa Xuất kho · Tồn kho · Nhập kho (16/12): 12 bài tái hiện, kỳ vọng đã đảo
   qa('80-sap-customers.mjs'),         // Dữ liệu SAP + Khách hàng hàng loạt (rà Gemini nhóm SAP, 16/12): đổi theo bộ lọc > 1.000 khách · mức date một giao dịch · ô lọc · SAP thêm dòng vào chuyến
+  qa('81-tms-review.mjs'),            // Cổng xe · lệnh vận chuyển · khung giờ (rà Gemini nhóm TMS, 16/12): trạng thái cổng · mã lệnh tự sinh · áp khung theo cụm · đua đặt khung
   qa('08-perm-coverage.mjs'),       // FE⇄BE config khớp + action không ai được cấp (WARN; --strict mới FAIL)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),

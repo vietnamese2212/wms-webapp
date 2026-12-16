@@ -16,13 +16,13 @@ export const zDeliveredBody = z.object({ note: zText(1, 500).optional(), undo: z
 
 /** Phạm vi: người theo KHO chỉ thấy xe của kho mình (null-inclusive); tài khoản ĐVVT / tài xế chỉ thấy xe của ĐVVT mình.
  *  15/12: ĐVVT đi qua carrierMayTouch như mọi cửa ghi lệnh — xe chưa gán hãng (hoặc chưa có lệnh) không còn hiện cho mọi ĐVVT,
- *  trừ lệnh CHUYỂN KHO cũ chưa gán hãng. */
-export function tripFlowVisible(u: Pick<JwtPayload, 'ncc_id' | 'warehouse_scope' | 'warehouse_ids' | 'is_superadmin'> | undefined, f: Pick<TripFlow, 'ncc_id' | 'source_type' | 'warehouse_id'>): boolean {
+ *  trừ lệnh CHUYỂN KHO cũ chưa gán hãng. 16/12: kho NHẬN của lệnh chuyển kho cũng thấy — tab Chuyển kho đã liệt kê lệnh đó cho họ mà bấm vào lại trống. */
+export function tripFlowVisible(u: Pick<JwtPayload, 'ncc_id' | 'warehouse_scope' | 'warehouse_ids' | 'is_superadmin'> | undefined, f: Pick<TripFlow, 'ncc_id' | 'source_type' | 'warehouse_id'> & { destination_warehouse_id?: string | null }): boolean {
   if (u?.is_superadmin) return true
   if (u?.ncc_id) return carrierMayTouch(u.ncc_id, f)
   if (u?.warehouse_scope === 'NATIONAL') return true
   const whs = u?.warehouse_ids ?? []
-  return !f.warehouse_id || whs.includes(f.warehouse_id)
+  return !f.warehouse_id || whs.includes(f.warehouse_id) || (!!f.destination_warehouse_id && whs.includes(f.destination_warehouse_id))
 }
 
 // GET /tms/trip-flow?codes=… (≤ 200 Số xe, phẩy) — một câu cho cả lô, các màn gom mã đang hiện rồi hỏi một lần

@@ -12,7 +12,7 @@ import { uuidList, isUuid } from '../../utils/ids'
 import { fetchUpTo, LIST_TOO_LARGE_MSG, LIST_ROW_CAP, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { fetchAllByIdChunks as fetchByIdChunks } from '../../utils/pagination'
 import { parseListParam } from '../../utils/httpQuery'
-import { heldSlotsByOrderId, slotHeldBlockingDate } from '../../utils/bookingGuards'
+import { heldSlotsByOrderId, releaseSlotsOfOrders, slotHeldBlockingDate } from '../../utils/bookingGuards'
 import { getReceiptRatingCfg } from '../../utils/settings'
 import { carrierMayTouch, type CarrierOrderRow } from '../../utils/carrierScope'
 import { maxSeqFor } from '../../utils/codeSeq'
@@ -482,6 +482,14 @@ export async function listConsolidatable(req: Request, res: Response) {
   } catch (e) { return fail(res, String(e)) }
 }
 
+/** Số thứ tự kế tiếp của mã tự sinh `<KHO>_<X|N>_<ddmmyy>_<n>` = số LỚN NHẤT đang có + 1. 16/12 (TMS-10): bản cũ lấy "mã đứng cuối theo chữ cái" nên
+ *  _9 đứng sau _10 ⇒ từ lệnh thứ 10 trở đi, xoá một lệnh là cả ngày không tạo tay được lệnh nào nữa (409 mãi). */
+export const orderSeqOf = (prefix: string, code: string): number => { const t = code.startsWith(`${prefix}_`) ? code.slice(prefix.length + 1) : ''; return /^\d+$/.test(t) ? Number(t) : 0 }
+async function nextOrderSeq(prefix: string): Promise<number> {
+  const rows = await fetchAllPaged(() => supabase.from('TmsOrder').select('order_code').like('order_code', `${prefix.replace(/[%_\\]/g, '\\$&')}\\_%`).order('order_code')) as { order_code: string }[]
+  return Math.max(0, ...rows.map(r => orderSeqOf(prefix, r.order_code))) + 1
+}
+
 // POST /api/tms/orders
 export async function createOrder(req: Request, res: Response) {
   try {
@@ -518,14 +526,10 @@ export async function createOrder(req: Request, res: Response) {
         .select('code').eq('id', warehouse_id).maybeSingle()
       const whCode = (wh?.code ?? 'KHO') as string
       const dirPrefix = direction === 'OUTBOUND' ? 'X' : 'N'
-      const d = new Date(date)
-      const ddmmyy = `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getFullYear()).slice(-2)}`
+      const [yy, mm, dd] = String(date).slice(0, 10).split('-')   // ngày nghiệp vụ là chuỗi — đi qua Date là lệch theo múi giờ máy chủ
+      const ddmmyy = `${dd}${mm}${yy.slice(-2)}`
       codePrefix = `${whCode}_${dirPrefix}_${ddmmyy}`
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { count } = await supabase.from('TmsOrder')
-        .select('id', { count: 'exact', head: true })
-        .like('order_code', `${codePrefix}_%`)
-      order_code = `${codePrefix}_${(count ?? 0) + 1}`
+      order_code = `${codePrefix}_${await nextOrderSeq(codePrefix)}`
     }
 
     const row = {
@@ -543,39 +547,20 @@ export async function createOrder(req: Request, res: Response) {
       created_at: now, updated_at: now,
     }
 
-    // Retry tối đa 5 lần nếu trùng mã tự sinh (race condition)
+    // Lệnh + dòng xe mặc định trong MỘT giao dịch (trước: dòng xe ghi hỏng thì lệnh còn đó mà không ai đặt lịch được). Trùng mã tự sinh do đua ⇒
+    // đọc lại số lớn nhất rồi thử lại, có giãn cách ngẫu nhiên.
     let ordErr: { code?: string; message: string } | null = null
-    for (let attempt = 0; attempt < 5; attempt++) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const res2 = await supabase.from('TmsOrder').insert({ ...row, order_code })
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const res2 = await supabase.rpc('tms_orders_create', { p_orders: [{ ...row, order_code }] })
       ordErr = res2.error
-      if (!ordErr) break
-      if (ordErr.code !== '23505') break
-      if (!autoGenerate) break // mã nhập tay → không retry
-      // Lấy số thứ tự hiện tại cao nhất rồi +1
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: existing } = await supabase.from('TmsOrder')
-        .select('order_code')
-        .like('order_code', `${codePrefix}_%`)
-        .order('order_code', { ascending: false })
-        .limit(1)
-      const lastCode = (existing?.[0]?.order_code ?? '') as string
-      const lastSeq = parseInt(lastCode.split('_').pop() ?? '0') || 0
-      order_code = `${codePrefix}_${lastSeq + 1}`
-      // Jitter phá thundering herd — retry ngay lập tức thì các request đua lại cùng tranh max+1 → 409 oan
+      if (!ordErr || ordErr.code !== '23505' || !autoGenerate) break   // mã nhập tay → không thử lại
       await new Promise(r => setTimeout(r, 15 + Math.floor(Math.random() * (40 + attempt * 25))))
+      order_code = `${codePrefix}_${await nextOrderSeq(codePrefix)}`
     }
     if (ordErr) {
       if (ordErr.code === '23505') return fail(res, `Mã đơn "${order_code}" đã tồn tại`, 409)
       return fail(res, ordErr)
     }
-
-    // Tạo 1 TmsVehicleSlot mặc định
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await supabase.from('TmsVehicleSlot').insert({
-      id: randomUUID(), order_id: orderId,
-      status: 'PENDING', created_at: now, updated_at: now,
-    })
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await supabase.from('TmsOrder')
@@ -660,7 +645,8 @@ export async function bulkCreateOrders(req: Request, res: Response) {
     if (badCat) return fail(res, `${CATEGORY_FORBIDDEN_MSG} (loại "${badCat.warehouse_type}" trong file)`, 403)
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error: insErr } = await supabase.from('TmsOrder').insert(orderRows)
+    // cả file + dòng xe mặc định của từng lệnh trong MỘT giao dịch (trước: lỗi ghi dòng xe bị bỏ qua ⇒ lệnh không đặt lịch được)
+    const { error: insErr } = await supabase.rpc('tms_orders_create', { p_orders: orderRows })
     if (insErr) {
       if (insErr.code === '23505') {
         // Thua đua với upload khác (pre-check qua nhưng người kia ghi trước) — jitter rồi tra lại
@@ -671,14 +657,6 @@ export async function bulkCreateOrders(req: Request, res: Response) {
       }
       return fail(res, insErr)
     }
-
-    // Tạo 1 TmsVehicleSlot mặc định cho mỗi order
-    const slotRows = orderRows.map(o => ({
-      id: randomUUID(), order_id: o.id,
-      status: 'PENDING', created_at: now, updated_at: now,
-    }))
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await supabase.from('TmsVehicleSlot').insert(slotRows)
 
     return ok(res, { inserted: orderRows.length }, 201)
   } catch (e) { return fail(res, String(e)) }
@@ -701,7 +679,7 @@ export async function updateOrder(req: Request, res: Response) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: existing, error: fetchErr } = await supabase.from('TmsOrder')
-      .select('id, date, status, origin, order_code').eq('id', id).single()
+      .select('id, date, status, origin, order_code, warehouse_id').eq('id', id).single()
     if (fetchErr || !existing) return fail(res, 'Không tìm thấy đơn hàng', 404)
 
     // LỆNH TỰ SINH TỪ KẾ HOẠCH XUẤT = dữ liệu BỊ ĐỘNG (user chốt 03/08): sửa tay ở đây sẽ bị lượt
@@ -742,6 +720,15 @@ export async function updateOrder(req: Request, res: Response) {
       if (date < todayVN())
         return fail(res, 'Không thể chuyển sang ngày quá khứ', 400)
     }
+    // ĐỔI KHO khi xe đang giữ khung: khung giờ thuộc kho CŨ ⇒ xe chiếm chỗ kho này mà chạy tới kho kia (16/12, TMS-11; cùng luật với đổi ngày)
+    if (warehouse_id !== undefined && warehouse_id !== existing.warehouse_id && (await heldSlotsByOrderId([id])).get(id)?.length)
+      return fail(res, 422, 'BOOKING_SLOT_HELD_WAREHOUSE', 'Xe của lệnh đang giữ khung giờ ở kho hiện tại — nhả khung giờ trước rồi mới đổi kho.')
+    const cancelling = status === 'CANCELLED' && existing.status !== 'CANCELLED'
+    if (cancelling) {
+      const { data: arrived, error: aErr } = await supabase.from('TmsVehicleSlot').select('id').eq('order_id', id).in('status', ['ARRIVED', 'DONE']).limit(1)
+      if (aErr) return fail(res, aErr)
+      if (arrived?.length) return fail(res, 409, 'VEHICLE_ARRIVED', 'Xe của lệnh đã đến kho / đã làm hàng — không huỷ lệnh được nữa.')
+    }
     // `date` là NGÀY NGHIỆP VỤ (chuỗi 'YYYY-MM-DD' giờ VN) nên so thẳng với todayVN() là đúng.
     // `eta` thì KHÁC: nó là MỐC THỜI GIAN (ISO UTC). Cắt 10 ký tự đầu = lấy ngày theo ĐỒNG HỒ UTC
     // rồi đem so với ngày theo ĐỒNG HỒ VN — từ 00:00 đến 07:00 giờ VN, ngày UTC vẫn còn là HÔM QUA,
@@ -772,9 +759,20 @@ export async function updateOrder(req: Request, res: Response) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await supabase.from('TmsOrder')
-      .update(updates).eq('id', id).select(ORDER_SELECT).single()
+      .update(updates).eq('id', id).select('id').maybeSingle()
     if (error) return fail(res, error)
-    return ok(res, data)
+    if (!data) return fail(res, 'Không tìm thấy đơn hàng', 404)
+    // dòng kế hoạch nhập mang ngày + kho riêng (Báo cáo nhập đọc theo dòng) ⇒ đi theo lệnh, như cửa đổi ngày hàng loạt
+    const lineSync = { ...(date !== undefined ? { date } : {}), ...(warehouse_id !== undefined ? { warehouse_id } : {}) }
+    if (Object.keys(lineSync).length) {
+      const { error: lineErr } = await supabase.from('inbound_plan_lines').update({ ...lineSync, updated_by: user?.name || null, updated_at: now }).eq('tms_order_id', id)
+      if (lineErr) return fail(res, lineErr)
+    }
+    // lệnh huỷ thì NHẢ khung giờ (trước: lệnh đã huỷ vẫn chiếm chỗ của xe thật, mà màn hình không còn nút nào để nhả)
+    if (cancelling) await releaseSlotsOfOrders([id], user?.name ?? null)
+    const { data: full, error: rErr } = await supabase.from('TmsOrder').select(ORDER_SELECT).eq('id', id).single()
+    if (rErr) return fail(res, rErr)
+    return ok(res, full)
   } catch (e) { return fail(res, String(e)) }
 }
 
@@ -1132,7 +1130,7 @@ export async function getInboundReport(req: Request, res: Response) {
     const actualMap = new Map<string, number>() // key: `${tms_order_id}/${material_id}` → boxes
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let allImports: any[] = []
-    const IMPORT_SELECT = 'id, tms_order_id, material_id, planned_cartons, import_date, material:Material!material_id(material_code, short_name, category, base_unit, entry_unit, units_per_carton), warehouse:Warehouse!warehouse_id(name)'
+    const IMPORT_SELECT = 'id, tms_order_id, material_id, planned_cartons, posm_cartons, import_date, material:Material!material_id(material_code, short_name, category, no_qr_tracking, base_unit, entry_unit, units_per_carton), warehouse:Warehouse!warehouse_id(name, inventory_mode)'
 
     if (orderIds.length > 0) {
       // Chunk orderIds (URL 414 khi hàng trăm/nghìn lệnh) + phân trang mỗi lô (cap ~1000)
@@ -1174,7 +1172,14 @@ export async function getInboundReport(req: Request, res: Response) {
     allImports = allImports.filter((i: any) => categoryAllowed(req, i.material?.category))
 
     // Fetch InventoryEntry cho tất cả imports
-    const importIds = allImports.map((i: any) => i.id as string)
+    // Mã không tem (hoặc kho nhận theo số lượng): hàng vào DÒNG TỒN CHUNG, không có pallet nào trỏ về phiếu ⇒ thực nhận là số ghi trên phiếu —
+    // cùng luật với ba bảng đối chiếu ở trên (16/12, TMS-11: báo cáo này từng quên nên mã không tem luôn "thực nhận 0" dù đã nhận đủ)
+    const noQr = (i: any) => effectiveNoQr(i.material?.no_qr_tracking, i.warehouse?.inventory_mode)
+    for (const i of allImports) if (noQr(i) && i.posm_cartons != null) {
+      const key = `${i.tms_order_id}/${i.material_id}`
+      actualMap.set(key, (actualMap.get(key) ?? 0) + Number(i.posm_cartons))
+    }
+    const importIds = allImports.filter((i: any) => !noQr(i)).map((i: any) => i.id as string)
     const importMeta = new Map<string, { tms_order_id: string; material_id: string }>()
     for (const i of allImports) {
       importMeta.set(i.id, { tms_order_id: i.tms_order_id, material_id: i.material_id })
@@ -1859,25 +1864,13 @@ export async function deleteOrder(req: Request, res: Response) {
       return fail(res, 422, 'TMS_PLAN_DERIVED',
         `Lệnh này TỰ SINH từ Kế hoạch xuất (Số xe ${(order as { order_code?: string }).order_code}) — xóa ở đây sẽ được tạo lại. Bỏ Số xe ở ${await khvcSourceHint((order as { order_code?: string }).order_code)} thì lệnh tự ngừng hiệu lực và nhả khung giờ.`)
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: slots } = await supabase.from('TmsVehicleSlot')
-      .select('id, status').eq('order_id', id)
-    const hasBooked = (slots ?? []).some((s: { status: string }) =>
-      ['BOOKED','ARRIVED','DONE'].includes(s.status)
-    )
-    if (hasBooked) return fail(res, 'Không thể xoá đơn đã có xe đặt khung giờ', 400)
-
     if (order.source_type === 'TRANSFER')
       return fail(res, 400, 'TRANSFER_ORDER', 'Lệnh chuyển kho được tạo tự động — gỡ hoàn thành ở Outbound để hủy')
 
-    // Dọn dòng kế hoạch nhập trước (FK inbound_plan_lines→TmsOrder là ON DELETE SET NULL → nếu không xóa,
-    // dòng sẽ mồ côi mà vẫn hiện trong Báo cáo nhập theo ngày/kho). Đơn Xuất không có plan-lines → no-op.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await supabase.from('inbound_plan_lines').delete().eq('tms_order_id', id)
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await supabase.from('TmsOrder').delete().eq('id', id)
+    // Kiểm "còn xe giữ khung" và xoá (kèm dòng kế hoạch nhập) trong một giao dịch có khoá — ĐVVT vừa đặt khung xen giữa thì lệnh không bị xoá
+    const { data: del, error } = await supabase.rpc('tms_order_delete', { p_id: id })
     if (error) return fail(res, error)
+    if (del === 'BOOKED') return fail(res, 'Không thể xoá đơn đã có xe đặt khung giờ', 400)
 
     return ok(res, { id })
   } catch (e) { return fail(res, String(e)) }

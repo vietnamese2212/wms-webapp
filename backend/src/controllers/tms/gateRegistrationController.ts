@@ -1,7 +1,7 @@
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
-import { categoryAllowed, categoryTextOrScopeFilter, scopeCategoriesOf, singleTypeMatches } from '../../utils/categoryScope'
+import { categoryAllowed, categoryTextMatchFilter, categoryTextOrScopeFilter, scopeCategoriesOf, singleTypeMatches } from '../../utils/categoryScope'
 import { uuidList } from '../../utils/ids'
 import { fetchUpTo, LIST_TOO_LARGE_MSG, rowCapForBytes, fetchAllByIdChunks, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { parseListParam } from '../../utils/httpQuery'
@@ -22,7 +22,7 @@ const scopeWhIds = (req: Request) => tmsScopeWhIds(req)
 async function guardGateScope(req: Request, res: Response, id: string): Promise<boolean> {
   // Nạp bản ghi cho MỌI vai (kể cả admin) để id không tồn tại 404 ngay tại cửa — trước đây admin
   // (scope null) đi thẳng xuống update().select().single() → 0 dòng → "Cannot coerce" 500 (bodyfuzz 31/08)
-  const { data } = await supabase.from('gate_registrations').select('warehouse_id').eq('id', id).maybeSingle()
+  const { data } = await supabase.from('gate_registrations').select('warehouse_id, warehouse_type').eq('id', id).maybeSingle()
   if (!data) {
     apiErr(res, 'NOT_FOUND', 'Không tìm thấy đăng ký cổng', 404)
     return false
@@ -34,7 +34,43 @@ async function guardGateScope(req: Request, res: Response, id: string): Promise<
     apiErr(res, 'FORBIDDEN', 'Ngoài phạm vi kho được giao — không thể thao tác đăng ký cổng của kho này', 403)
     return false
   }
+  // Loại kho: cùng luật cửa tạo / sửa ('Khác' và không khai thì ai cũng thao tác được) — 16/12 (TMS-09): Gọi / Vào / Ra / Huỷ / Xoá từng quên
+  const wt = (data as { warehouse_type: string | null }).warehouse_type ?? null
+  if (wt && wt !== 'Khác' && !categoryAllowed(req, wt)) {
+    apiErr(res, 'FORBIDDEN', 'Ngoài phạm vi Loại hàng được phép — không thể thao tác đăng ký cổng loại kho này', 403)
+    return false
+  }
   return true
+}
+
+const GATE_STATE_LABEL: Record<string, string> = { REGISTERED: 'chưa gọi', CALLED: 'đã gọi', IN: 'đang trong kho', COMPLETED: 'đã ra' }
+/**
+ * CHUYỂN TRẠNG THÁI một lượt cổng — một chỗ cho Gọi · Vào · Huỷ gọi · Huỷ vào · Huỷ ra (Ra có thêm luật hỏi lại, cùng nguyên tắc). 16/12 (TMS-09):
+ * năm cửa này từng ghi mù theo id ⇒ màn cũ chưa tải lại bấm "Huỷ ra" trên xe mới đăng ký là xe nhảy thẳng vào "đang trong kho" không có giờ vào,
+ * bấm "Gọi" trên xe đã ra là kéo xe về "đã gọi". Nay chỉ đi từ đúng trạng thái mà nút hiện ra, và ghi có điều kiện "trạng thái vẫn như lúc đọc".
+ */
+async function moveGate(res: Response, id: string, from: string[], to: string, action: string, patch: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  const { data, error } = await supabase.from('gate_registrations').update({ ...patch, status: to }).eq('id', id).in('status', from).select().maybeSingle()
+  if (error) { apiErr(res, 'DB_ERROR', error.message, 500); return null }
+  if (data) return data as Record<string, unknown>
+  const { data: cur } = await supabase.from('gate_registrations').select('status').eq('id', id).maybeSingle()
+  const st = (cur as { status: string } | null)?.status
+  if (!st) apiErr(res, 'NOT_FOUND', 'Không tìm thấy đăng ký cổng', 404)
+  else apiErr(res, 'GATE_STATE_CHANGED', `Không ${action} được: xe đang ở trạng thái "${GATE_STATE_LABEL[st] ?? st}" — có thể người khác vừa thao tác, tải lại danh sách.`, 409)
+  return null
+}
+/** Chuyến xuất đang trỏ tới lượt cổng này (bằng chứng "xe đã vào cổng") — câu chặn chung cho Xoá và Huỷ vào. */
+async function gateInUseMsg(id: string, todo: string): Promise<string | null> {
+  const { data: linked, error } = await supabase.from('GroupDeliveryOrder').select('group_code').eq('gate_registration_id', id).neq('status', 'CANCELLED').limit(3)
+  if (error) throw error
+  return linked?.length ? `Đăng ký cổng đang gắn với chuyến xuất ${linked.map(g => g.group_code).join(', ')} — gỡ khỏi chuyến (Sửa thông tin xe / Gỡ bắt đầu) trước rồi mới ${todo} được` : null
+}
+/** Tính lại trạng thái xuất của các lệnh theo các lượt cổng còn nối (DB, có chỉ mục). */
+async function refreshExportStatus(orderIds: string[]): Promise<void> {
+  const ids = uuidList(orderIds)
+  if (!ids.length) return
+  const { error } = await supabase.rpc('tms_orders_refresh_export', { p_order_ids: ids })
+  if (error) console.error('[gate] tính lại trạng thái xuất của lệnh:', error.message)
 }
 
 // Xe "kết hợp": lấy trạng thái chân đối ứng (khác chiều) theo visit_group_id
@@ -76,7 +112,7 @@ export async function listGateRegistrations(req: Request, res: Response) {
     // Cắt theo Loại hàng được phép — đăng ký không khai loại hoặc 'Khác' vẫn hiện
     if (scopeCats) q = q.or(`warehouse_type.eq."Khác",${categoryTextOrScopeFilter('warehouse_type', scopeCats)}`)
     if (warehouse_id)   q = q.eq('warehouse_id', warehouse_id)
-    if (warehouse_type) q = q.eq('warehouse_type', warehouse_type)
+    if (warehouse_type) q = q.or(categoryTextMatchFilter('warehouse_type', warehouse_type))   // xe chở lẫn 'FG01+PM01' khớp cả hai loại
     if (vehicle_type)   q = q.eq('vehicle_type', vehicle_type)
     if (company_id)     q = q.eq('company_id', company_id)
     if (direction)      q = q.eq('direction', direction)
@@ -218,8 +254,9 @@ async function findPlanOrderFallback(
 
 // Gợi ý booking phù hợp với xe — nhóm theo slot_id để hỗ trợ nhiều đơn/xe
 export async function suggestBooking(req: Request, res: Response) {
-  const { date, license_plate, warehouse_id, warehouse_type, vehicle_type, direction, company_id, exclude_gate_id } =
+  const { date, license_plate: rawPlate, warehouse_id, warehouse_type, vehicle_type, direction, company_id, exclude_gate_id } =
     req.query as Record<string, string | undefined>
+  const license_plate = normalizePlate(rawPlate)   // người gõ "29E-09404" phải ra booking của 29E09404 (TMS-15)
 
   if (!date || !license_plate || !warehouse_id) {
     return res.json({ success: true, data: [] })
@@ -634,10 +671,11 @@ export async function updateGateRegistration(req: Request, res: Response) {
     await relinkAfterDelete(g.license_plate, g.date, g.warehouse_id, g.direction, g.warehouse_type, g.vehicle_type, g.company_id)
   }
 
-  // Nếu biển số thay đổi → relink thêm biển cũ để recalculate export_status cho các order còn gắn với biển cũ
-  const plateChanged = before && license_plate !== undefined && before.license_plate !== g.license_plate
-  if (plateChanged && before!.license_plate && before!.date && before!.warehouse_id) {
-    await relinkAfterDelete(before!.license_plate, before!.date, before!.warehouse_id, before!.direction, before!.warehouse_type, before!.vehicle_type, before!.company_id)
+  // Đổi BẤT KỲ khoá nhóm nào (biển · ngày · kho · chiều · loại kho · loại xe · công ty) ⇒ lượt còn lại của nhóm CŨ phải được xếp lại booking
+  // (16/12, TMS-15 — trước chỉ xét biển số: đổi ngày lượt #1 thì lượt #2 đứng mãi không có booking)
+  const groupChanged = (['license_plate', 'date', 'warehouse_id', 'direction', 'warehouse_type', 'vehicle_type', 'company_id'] as const).some(k => (before[k] ?? null) !== (g[k] ?? null))
+  if (groupChanged && before.license_plate && before.date && before.warehouse_id) {
+    await relinkAfterDelete(before.license_plate, before.date, before.warehouse_id, before.direction, before.warehouse_type, before.vehicle_type, before.company_id)
   }
 
   return res.json({ success: true, data })
@@ -669,14 +707,8 @@ export async function doCall(req: Request, res: Response) {
     }
   }
 
-  const { data, error } = await supabase
-    .from('gate_registrations')
-    .update({ status: 'CALLED', called_at: ts, called_by: user?.name ?? null, updated_by: user?.name ?? null, updated_at: now })
-    .eq('id', id)
-    .select()
-    .single()
-
-  if (error) return apiErr(res, 'DB_ERROR', error.message, 500)
+  const data = await moveGate(res, id, ['REGISTERED'], 'CALLED', 'gọi xe', { called_at: ts, called_by: user?.name ?? null, updated_by: user?.name ?? null, updated_at: now })
+  if (!data) return
   return res.json({ success: true, data })
 }
 
@@ -706,14 +738,8 @@ export async function doEntry(req: Request, res: Response) {
     }
   }
 
-  const { data, error } = await supabase
-    .from('gate_registrations')
-    .update({ status: 'IN', entry_at: ts, entry_by: user?.name ?? null, updated_by: user?.name ?? null, updated_at: now })
-    .eq('id', id)
-    .select()
-    .single()
-
-  if (error) return apiErr(res, 'DB_ERROR', error.message, 500)
+  const data = await moveGate(res, id, ['REGISTERED', 'CALLED'], 'IN', 'xác nhận vào', { entry_at: ts, entry_by: user?.name ?? null, updated_by: user?.name ?? null, updated_at: now })
+  if (!data) return
 
   const r = reg as { tms_order_id: string | null; tms_order_ids: string | null; tms_vehicle_slot_id: string | null }
   const allOrderIds = getAllOrderIds(r)
@@ -824,14 +850,8 @@ export async function doRevertCall(req: Request, res: Response) {
   const user = (req as Request & { user?: { name?: string } }).user
   const now = new Date().toISOString()
 
-  const { data, error } = await supabase
-    .from('gate_registrations')
-    .update({ status: 'REGISTERED', called_at: null, called_by: null, updated_by: user?.name ?? null, updated_at: now })
-    .eq('id', id)
-    .select()
-    .single()
-
-  if (error) return apiErr(res, 'DB_ERROR', error.message, 500)
+  const data = await moveGate(res, id, ['CALLED'], 'REGISTERED', 'huỷ gọi xe', { called_at: null, called_by: null, updated_by: user?.name ?? null, updated_at: now })
+  if (!data) return
   return res.json({ success: true, data })
 }
 
@@ -849,14 +869,11 @@ export async function doRevertEntry(req: Request, res: Response) {
 
   const targetStatus = (reg as { called_at: string | null }).called_at ? 'CALLED' : 'REGISTERED'
 
-  const { data, error } = await supabase
-    .from('gate_registrations')
-    .update({ status: targetStatus, entry_at: null, entry_by: null, updated_by: user?.name ?? null, updated_at: now })
-    .eq('id', id)
-    .select()
-    .single()
-
-  if (error) return apiErr(res, 'DB_ERROR', error.message, 500)
+  // Giờ vào là bằng chứng của chuyến đã Bắt đầu (kho bắt buộc cổng đòi xe ĐÃ VÀO) ⇒ xoá giờ vào phải gỡ khỏi chuyến trước, cùng luật với Xoá
+  try { const used = await gateInUseMsg(id, 'huỷ vào'); if (used) return apiErr(res, 'GATE_IN_USE', used, 422) }
+  catch (e) { return apiErr(res, 'DB_ERROR', String(e), 500) }
+  const data = await moveGate(res, id, ['IN'], targetStatus, 'huỷ vào', { entry_at: null, entry_by: null, updated_by: user?.name ?? null, updated_at: now })
+  if (!data) return
 
   const r = reg as { tms_order_id: string | null; tms_order_ids: string | null; tms_vehicle_slot_id: string | null }
   const allOrderIds = getAllOrderIds(r)
@@ -889,14 +906,8 @@ export async function doRevertExit(req: Request, res: Response) {
     }
   }
 
-  const { data, error } = await supabase
-    .from('gate_registrations')
-    .update({ status: 'IN', exit_at: null, exit_by: null, load_capacity: null, updated_by: user?.name ?? null, updated_at: now })
-    .eq('id', id)
-    .select()
-    .single()
-
-  if (error) return apiErr(res, 'DB_ERROR', error.message, 500)
+  const data = await moveGate(res, id, ['COMPLETED'], 'IN', 'huỷ ra', { exit_at: null, exit_by: null, load_capacity: null, updated_by: user?.name ?? null, updated_at: now })
+  if (!data) return
 
   const r = reg as { tms_order_id: string | null; tms_order_ids: string | null; tms_vehicle_slot_id: string | null }
   const allOrderIds = getAllOrderIds(r)
@@ -1139,18 +1150,7 @@ export async function relinkAfterDelete(
   // Recalculate export_status cho các order bị de-link dựa trên TẤT CẢ gate còn lại của order đó
   // (xe đơn lẻ / đơn chính / đơn phụ đều được xử lý giống nhau)
   if (ordersToRecalculate.size > 0) {
-    await Promise.all([...ordersToRecalculate].map(async (orderId) => {
-      const { data: remaining } = await supabase
-        .from('gate_registrations')
-        .select('status')
-        .or(`tms_order_id.eq.${orderId},tms_order_ids.like.%${orderId}%`)
-      const statuses = (remaining ?? []).map(g => (g as { status: string }).status)
-      const exportStatus = statuses.length === 0       ? null
-        : statuses.some(s => s === 'COMPLETED')        ? 'Đã xuất'
-        : statuses.some(s => s === 'IN')               ? 'Đang xuất'
-        :                                                'Đăng ký'
-      await supabase.from('TmsOrder').update({ export_status: exportStatus, updated_at: now }).eq('id', orderId)
-    }))
+    await refreshExportStatus([...ordersToRecalculate])
   }
 }
 
@@ -1160,13 +1160,8 @@ export async function deleteGateRegistration(req: Request, res: Response) {
 
   // Đăng ký cổng đang được CHUYẾN XUẤT trỏ tới = bằng chứng "đã qua cổng" (rule 1) — xóa là mất
   // vết đối soát ÂM THẦM (FK SET NULL). User chốt 01/08: chặn, muốn xóa phải gỡ khỏi chuyến trước.
-  {
-    const { data: linked } = await supabase.from('GroupDeliveryOrder')
-      .select('group_code').eq('gate_registration_id', id).neq('status', 'CANCELLED').limit(3)
-    if (linked && linked.length > 0)
-      return apiErr(res, 'GATE_IN_USE',
-        `Đăng ký cổng đang gắn với chuyến xuất ${linked.map(g => g.group_code).join(', ')} — gỡ khỏi chuyến (Sửa thông tin xe / Gỡ bắt đầu) trước rồi mới xóa được`, 422)
-  }
+  try { const used = await gateInUseMsg(id, 'xóa'); if (used) return apiErr(res, 'GATE_IN_USE', used, 422) }
+  catch (e) { return apiErr(res, 'DB_ERROR', String(e), 500) }
 
   // Lấy thông tin trước khi xóa để re-link sau
   const { data: reg } = await supabase
@@ -1210,21 +1205,7 @@ export async function deleteGateRegistration(req: Request, res: Response) {
   // làm cả request 500 (client tưởng xóa thất bại + retry oan). Lỗi chỉ log; export_status stale sẽ tự
   // tính lại ở lần đổi gate kế/realtime.
   if (deletedOrderIds.length > 0) {
-    const now = new Date().toISOString()
-    const results = await Promise.allSettled(deletedOrderIds.map(async (orderId) => {
-      const { data: remaining } = await supabase
-        .from('gate_registrations')
-        .select('status')
-        .or(`tms_order_id.eq.${orderId},tms_order_ids.like.%${orderId}%`)
-      const statuses = (remaining ?? []).map(g => (g as { status: string }).status)
-      const exportStatus = statuses.length === 0       ? null
-        : statuses.some(s => s === 'COMPLETED')        ? 'Đã xuất'
-        : statuses.some(s => s === 'IN')               ? 'Đang xuất'
-        :                                                'Đăng ký'
-      await supabase.from('TmsOrder').update({ export_status: exportStatus, updated_at: now }).eq('id', orderId)
-    }))
-    const failed = results.filter(r => r.status === 'rejected')
-    if (failed.length) console.error(`[deleteGate] tính lại export_status lỗi ${failed.length}/${deletedOrderIds.length}:`, (failed[0] as PromiseRejectedResult).reason)
+    await refreshExportStatus(deletedOrderIds)
   }
 
   // Clear gate_export_status trên VSlot cũ nếu không còn gate nào linked vào slot đó

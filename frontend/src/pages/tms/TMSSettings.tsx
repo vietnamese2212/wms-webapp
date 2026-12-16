@@ -153,7 +153,7 @@ function SlotBatchDialog({ open, onClose, preset, warehouseId, warehouseName, ve
   const [err, setErr] = useState('')
 
   const { mutate: batch, isPending } = useBatchSlotTemplates()
-  const { data: applyInfo } = useSlotApplyInfo({ warehouse_id: warehouseId || undefined, vehicle_type_id: vtId || undefined })
+  const { data: applyInfo } = useSlotApplyInfo({ warehouse_id: warehouseId || undefined, vehicle_type_id: vtId || undefined, cargo_type: cargoType || undefined })
 
   const groupKey = vtId ? `${vtId}|${cargoType}` : ''
   const existingRows = allTemplates.filter(t => t.vehicle_type_id === vtId && t.cargo_type === cargoType)
@@ -944,7 +944,7 @@ export default function TMSSettings() {
                                       <span className="font-normal text-slate-400"> · {g.cargo === 'ALL' ? 'Tất cả loại kho' : g.cargo} · {g.rows.length} khung</span>
                                     </div>
                                     <ActionCluster className="shrink-0" items={[
-                                      ...(slotCreate ? [{
+                                      ...(slotEdit ? [{
                                         key: 'edit-cluster', icon: Settings2, label: 'Sửa cả cụm',
                                         tip: 'Sửa cả cụm khung giờ (thứ × giờ × max xe) của nhóm này', primary: true,
                                         onClick: () => { setBatchPreset({ vtId: g.vtId, cargoType: g.cargo }); setShowBatchDlg(true) },

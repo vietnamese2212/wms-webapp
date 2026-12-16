@@ -26,3 +26,8 @@ view, create (gồm "Sửa cả cụm" — endpoint batch), edit (sửa lẻ 1 d
 khung đã qua giờ bắt đầu bởi vì người ta sẽ thay đổi khi đã xong (nhả) để người khác vào đặt sớm hơn — logic ok rồi". ĐỪNG đề xuất nới
 sang "chưa qua giờ kết thúc". Kho cần đặt muộn thì tạo khung riêng (Ba Vì đã có 16:00–23:00 mọi ngày); khung không qua được nửa đêm
 (giờ kết thúc phải sau giờ bắt đầu — `slotTemplateController`), ca qua đêm tách hai khung.
+
+## 16/12 — áp khung giờ theo CỤM
+- Cụm = kho · loại xe · loại hàng. Sửa / xoá cụm nào chỉ xoá sinh lại khung của cụm đó (RPC `delivery_slots_reapply`); ngày đã có xe đặt TRONG CỤM thì giữ nguyên.
+- Lưu cụm mới cần quyền Thêm; lưu cụm đã có cần quyền Sửa.
+- Sửa lẻ một khung kiểm cùng luật với thêm: giờ không ngược, số xe nguyên ≥ 0, không trùng khung đã có.

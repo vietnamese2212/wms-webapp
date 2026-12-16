@@ -6456,7 +6456,7 @@ export interface SlotApplyInfo {
   applicable_from: string | null
   nearest_blocked: { date: string; booked: number } | null
 }
-export function useSlotApplyInfo(params: { warehouse_id?: string; vehicle_type_id?: string }) {
+export function useSlotApplyInfo(params: { warehouse_id?: string; vehicle_type_id?: string; cargo_type?: string }) {
   return useQuery({
     queryKey: ['tms-slot-apply-info', params],
     queryFn: async () => {

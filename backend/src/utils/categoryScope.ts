@@ -115,4 +115,9 @@ export function categoryTextOrScopeFilter(col: string, scope: string[]): string 
   return terms.join(',')
 }
 
+/** Lọc theo MỘT loại kho người dùng chọn trên cột chuỗi ghép: khớp cả bản ghi chở lẫn ('FG01+PM01' có mặt khi lọc FG01); bản không khai loại thì không. */
+export function categoryTextMatchFilter(col: string, cat: string): string {
+  return categoryTextOrScopeFilter(col, [cat]).split(',').slice(1).join(',')   // bỏ nhánh `is.null` của lọc phạm vi
+}
+
 export const CATEGORY_FORBIDDEN_MSG = 'Ngoài phạm vi Loại hàng được phép — không thể thao tác loại kho này'

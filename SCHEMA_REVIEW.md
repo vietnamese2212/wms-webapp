@@ -1103,6 +1103,12 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 16/12/2026 — Rà Cổng · Lệnh VC · Khung giờ · Cước: `20261216i_tms_gate_slots_orders`
+- `gate_tree` / `gate_leaves_page` tách chuỗi loại kho ghép; chỉ mục GIN `idx_gate_reg_order_ids` + RPC `tms_orders_refresh_export`.
+- RPC một giao dịch: `tms_orders_create` · `tms_order_delete` · `tms_vehicle_slot_delete` · `delivery_slots_generate` · `delivery_slots_reapply` · `freight_apply_estimates` · `freight_tariffs_upsert`; `slot_templates_in_use`, `vehicle_model_refs`.
+- Gỡ `try_book_slot` (đường đặt lịch đời đầu, bảng `DeliveryBooking` đã bỏ) cùng `bookingController.ts`.
+- **Áp TRƯỚC bản code.** Đã áp staging 16/12; chưa áp DB chính.
+
 ## 16/12/2026 — Rà SAP · Điều vận: 2 file `20261216g/h`
 - `g_od_replacement_edges`: khung nhìn `od_replacement_edges` (DO cũ → DO thay, đủ khi SAP tách 1 → N) dùng trong `dispatch_pool_rows` / `dispatch_new_ods` / `dispatch_marked_ods`; RPC mới `dispatch_apply_fleet` (xe + ba sổ một giao dịch); `dispatch_trip_khvc_heal` đứng ngoài khi kế hoạch đang có người thuê. **Áp TRƯỚC bản code** (code gọi khung nhìn + RPC mới).
 - `h_customer_bulk_and_facets`: `customer_pick` (dùng chung `customer_page` + `customer_ids_by_filter`), `customer_counts`, `date_rule_master_write`, `do_sap_facets`, `khvc_facets`, 2 chỉ mục phủ. **Áp TRƯỚC bản code.**

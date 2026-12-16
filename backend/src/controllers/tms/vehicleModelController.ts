@@ -217,17 +217,12 @@ export async function deleteVehicleModel(req: Request, res: Response) {
   try {
     const { id } = req.params
     // Gác: dòng con đang được bảng cước / kế hoạch / chuyến trỏ tới thì không xoá — Tạm dừng thay vì xoá
-    const [tariff, sur, khvc, gdo] = await Promise.all([
-      db.from('freight_tariff').select('id', { count: 'exact', head: true }).eq('vehicle_model_id', id),
-      db.from('freight_surcharge').select('id', { count: 'exact', head: true }).eq('vehicle_model_id', id),
-      db.from('khvc_lines').select('id', { count: 'exact', head: true }).eq('vehicle_model_id', id),
-      db.from('GroupDeliveryOrder').select('id', { count: 'exact', head: true }).eq('vehicle_model_id', id),
-    ])
-    const parts: string[] = []
-    if (tariff.count) parts.push(`${tariff.count} dòng cước`)
-    if (sur.count)    parts.push(`${sur.count} phụ phí`)
-    if (khvc.count)   parts.push(`${khvc.count} dòng Kế hoạch xuất`)
-    if (gdo.count)    parts.push(`${gdo.count} chuyến`)
+    // đếm trong DB (16/12, TMS-Q3): kể cả XE PHỤ của thẻ nhiều xe và danh sách "dòng xe được vào" của khách / kênh — cột mảng, khoá ngoại không gác
+    const { data: refRaw, error: rErr } = await db.rpc('vehicle_model_refs', { p_id: id })
+    if (rErr) return fail(res, rErr)
+    const refs = (refRaw ?? {}) as Record<string, number>
+    const parts = ([['tariffs', 'dòng cước'], ['surcharges', 'phụ phí'], ['khvc', 'dòng Kế hoạch xuất'], ['gdos', 'chuyến'], ['trips', 'xe trên bàn điều vận'], ['customers', 'khách hàng'], ['channels', 'kênh khách hàng']] as const)
+      .filter(([k]) => refs[k]).map(([k, l]) => `${refs[k]} ${l}`)
     if (parts.length) return fail(res, `Không thể xoá: dòng xe đang được dùng bởi ${parts.join(', ')}. Hãy đặt Tạm dừng.`, 409)
     // cấu hình riêng của các kho đi theo dòng xe (FK ON DELETE CASCADE)
     const { data: gone, error } = await db.from('vehicle_model').delete().eq('id', id).select('id')

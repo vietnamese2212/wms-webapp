@@ -291,16 +291,12 @@ export async function estimateFreightForGdos(gdoIds: string[], opts: { basis?: F
     updates.push({ id: p.g.id, freight_estimated: result.total, freight_tariff_id: result.tariff_id, freight_detail: detail })
   }
 
-  // Ghi từng chuyến (mỗi chuyến một bộ giá trị) — song song có trần 8 (pool PostgREST ~10 khe)
-  const tasks = updates.map(u => async () => {
-    const { error } = await db.from('GroupDeliveryOrder')
-      // jsonb: đi qua JSON round-trip để khớp kiểu Json của schema thay vì ép kiểu
-      .update({ freight_estimated: u.freight_estimated, freight_tariff_id: u.freight_tariff_id, freight_detail: JSON.parse(JSON.stringify(u.freight_detail)), updated_at: computedAt })
-      .eq('id', u.id)
+  // Ghi theo lô 300 chuyến, mỗi lô một câu (16/12, TMS-13): "Tính lại" nhận tới 2.000 chuyến, ghi từng chuyến một là 2.000 lời gọi, quá 60 giây
+  for (let i = 0; i < updates.length; i += 300) {
+    const { data, error } = await db.rpc('freight_apply_estimates', { p_rows: JSON.parse(JSON.stringify(updates.slice(i, i + 300))) })
     if (error) throw new Error(error.message)
-    out.updated++
-  })
-  for (let i = 0; i < tasks.length; i += 8) await Promise.all(tasks.slice(i, i + 8).map(f => f()))
+    out.updated += Number(data) || 0
+  }
   return out
 }
 

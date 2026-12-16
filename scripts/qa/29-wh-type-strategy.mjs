@@ -549,6 +549,12 @@ try {
     const row = (byCode.j?.data ?? []).find(r => r.qr_code === qr)
     check('[13d] Đường "theo mã tem" trả kho của tem (In lại tra được cờ đúng kho)',
       row?.warehouse_id === whId, `wh=${row?.warehouse_id ?? 'null'}`)
+    // 16/12: In lại / Truy cứu tra NHIỀU tem qua thân request (URL quá dài) — phải ra đúng các dòng như cửa GET
+    const lk = await api('/wms/pallet-prints/lookup', 'POST', { qr_codes: [qr, qr + '-KHONGCO'] })
+    const lkBad = await api('/wms/pallet-prints/lookup', 'POST', { qr_codes: [] })
+    const lkRows = lk.j?.data ?? []
+    check('[13d2] Tra sổ in theo danh sách tem (thân request) ra đúng dòng như cửa GET; danh sách rỗng ⇒ 400',
+      lk.s === 200 && lkRows.length === 1 && lkRows[0].qr_code === qr && lkBad.s === 400, `http=${lk.s} n=${lkRows.length} rỗng=${lkBad.s}`)
     const paged = await api(`/wms/pallet-prints?page=1&page_size=20&search=${encodeURIComponent(qr)}`)
     const prow = (paged.j?.data?.rows ?? []).find(r => r.qr_code === qr)
     check('[13e] Đường "Lịch sử in" (RPC phân trang) cũng trả kho của TỪNG tem',

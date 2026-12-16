@@ -17,6 +17,10 @@ const SCRIPTS = [
   ['r4-loose-rpc-and-zone', 'Tính lại nhặt lẻ bỏ dòng huỷ · xoá khu còn hàng'],
   ['r4-merge-and-locations', 'Dồn pallet trùng mã khác kho · đổi dãy theo ô đang dùng'],
   ['r4-group-move-stocktake', 'Chuyển cả nhóm pallet · kiểm kê hàng QA giữ'],
+  ['s1-fleet-heal-resync', 'Điều vận: đổi ĐVVT xe đã chốt · Thử lại dội xuống · đổi số DO đang chia hai xe'],
+  ['s1-renumber-remove-edit', 'Điều vận: Ngoài app trong lúc Sửa · nạp khung chờ khi xe đang mở khoá · gỡ DO song song'],
+  ['s2-customers-and-facets', 'Khách hàng: đặt mức hàng loạt · ô lọc DO SAP · đếm định vị'],
+  ['s2-sap-line-added', 'SAP thêm dòng: Áp SAP chỉ đóng việc khi chuyến thật sự nhận dòng'],
 ]
 for (const [name, label] of SCRIPTS) {
   const r = spawnSync(process.execPath, [...process.execArgv, path.join(import.meta.dirname, 'gemini', `${name}.mjs`)], { encoding: 'utf8', env: process.env, timeout: 240_000 })

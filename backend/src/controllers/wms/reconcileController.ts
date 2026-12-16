@@ -4,7 +4,7 @@ import { Request, Response } from 'express'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { safeFilterValue } from '../../utils/search'
-import { loosePalletRemainder, looseConfigOf, clearSapIssueCache, guardGdoScope, closedTripError, chainSapLineChanges, type MatPalletUnits } from './outboundController'
+import { loosePalletRemainder, looseConfigOf, clearSapIssueCache, guardGdoScope, closedTripError, replanKhvcGroups, type MatPalletUnits } from './outboundController'
 import { replanGdoTasks } from '../../services/directedTasks'
 import { scopeWarehouseIdsOf, scopeCategoriesOf, categoryTextOrScopeFilter, categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 
@@ -133,13 +133,23 @@ export async function resolveReconcileTask(req: Request, res: Response) {
     // SAP THÊM DÒNG (16/12): chuyến chưa có dòng hàng nào để sửa ⇒ dựng lại chuyến theo dữ liệu SAP hiện tại, giữ phần kho đã làm. Chuyến đang xuất thì
     // kho phải Tạm dừng trước — cùng luật với mọi cửa đổi kế hoạch của chuyến đang chạy.
     if (resolution === 'apply' && task.change_type === 'LINE_ADDED') {
-      const { data: g, error: gErr } = await supabase.from('GroupDeliveryOrder').select('status').eq('id', String(task.gdo_id)).maybeSingle()
+      // theo SỐ XE của việc: dựng lại chuyến chưa bắt đầu sinh id mới, còn cùng một DO có thể nằm ở Số xe khác
+      const { data: gs, error: gErr } = await supabase.from('GroupDeliveryOrder').select('status, plan_dropped').eq('group_code', String(task.group_code)).order('created_at', { ascending: false }).limit(20)
       if (gErr) return fail(res, gErr)
-      if (!g) return fail(res, 'Chuyến đã không còn tồn tại', 404)
+      const g = (gs ?? []).find(x => x.plan_dropped !== true)
+      if (!g) return fail(res, 409, 'TRIP_DROPPED', 'Chuyến này đã ngừng (Kế hoạch xuất không còn Số xe) — không có gì để áp; bấm "Giữ WMS" để đóng việc.')
       { const closedErr = closedTripError(g.status as string | null); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
       if (g.status === 'IN_PROGRESS') return fail(res, 409, 'TRIP_RUNNING', 'Chuyến đang xuất — kho bấm Tạm dừng chuyến rồi "Áp SAP" để chuyến nhận dòng mới (phần đã quét giữ nguyên).')
-      const { chain, chain_error } = await chainSapLineChanges(req, [String(task.od_number)], [], req.user?.name || 'SAP-APPLY')
-      if (chain_error || !chain?.replanned) return fail(res, 409, 'REPLAN_FAILED', `Chuyến chưa nhận được dòng mới${chain_error ? `: ${chain_error}` : ' (DO không có trong Kế hoạch xuất của chuyến này)'}`)
+      const r = await replanKhvcGroups(req, [String(task.group_code)])
+      // việc tự đóng khi chuyến THẬT SỰ mang dòng mới (closeAddedLineTasks) ⇒ còn mở là chưa nhận, không đóng hộ
+      const { data: after, error: aErr } = await supabase.from('reconcile_tasks').select('*').eq('id', req.params.id).maybeSingle()
+      if (aErr) return fail(res, aErr)
+      if (after?.status !== 'RESOLVED') {
+        const dv = r.derive as { error?: { message?: string }; validation_errors?: { errors?: string[] }[] } | null
+        const why = [...((r.errors as string[] | undefined) ?? []), dv?.validation_errors?.[0]?.errors?.[0] ?? dv?.error?.message].filter(Boolean).join(' · ')
+        return fail(res, 409, 'REPLAN_FAILED', `Chuyến chưa nhận được dòng mới: ${why || 'DO không có trong Kế hoạch xuất của Số xe này'}`)
+      }
+      return ok(res, after)
     } else if (resolution === 'apply') {
       // Áp SAP vào đơn WMS — CHỈ khi an toàn (không mất dữ liệu đã quét)
       if (task.change_type === 'MATERIAL_CHANGED')

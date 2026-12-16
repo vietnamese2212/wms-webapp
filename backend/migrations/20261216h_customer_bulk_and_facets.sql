@@ -145,13 +145,16 @@ AS $function$
     SELECT e.plant, e.flow, e.source, e.ship_to_code FROM public.erp_outbound_orders e
      WHERE p_plants IS NULL OR coalesce(e.plant, '') = '' OR upper(btrim(e.plant)) = ANY (p_plants)
      GROUP BY e.plant, e.flow, e.source, e.ship_to_code
-  ), s AS (SELECT DISTINCT g.ship_to_code FROM g WHERE coalesce(g.ship_to_code, '') <> '')
+  ), s AS (SELECT DISTINCT g.ship_to_code FROM g WHERE coalesce(g.ship_to_code, '') <> ''),
+  -- khách chưa vào danh mục: lấy tên trên dòng SAP (hiếm — nạp ZSD02 tự thêm khách); không có khách nào như vậy thì không đọc bảng
+  miss AS MATERIALIZED (SELECT s.ship_to_code FROM s WHERE NOT EXISTS (SELECT 1 FROM public."Customer" c WHERE c.ship_to_code = s.ship_to_code)),
+  nm AS (SELECT e.ship_to_code, max(nullif(btrim(e.ship_to_name), '')) AS name FROM public.erp_outbound_orders e JOIN miss ON miss.ship_to_code = e.ship_to_code GROUP BY e.ship_to_code)
   SELECT jsonb_build_object(
     'plants',  (SELECT coalesce(jsonb_agg(DISTINCT g.plant), '[]'::jsonb) FROM g WHERE coalesce(g.plant, '') <> ''),
     'sources', (SELECT coalesce(jsonb_agg(DISTINCT g.source), '[]'::jsonb) FROM g WHERE coalesce(g.source, '') <> ''),
     'flows',   (SELECT coalesce(jsonb_agg(DISTINCT g.flow), '[]'::jsonb) FROM g WHERE coalesce(g.flow, '') <> ''),
-    'shiptos', (SELECT coalesce(jsonb_agg(jsonb_build_object('code', s.ship_to_code, 'name', coalesce(c.name, s.ship_to_code)) ORDER BY s.ship_to_code), '[]'::jsonb)
-                  FROM s LEFT JOIN public."Customer" c ON c.ship_to_code = s.ship_to_code))
+    'shiptos', (SELECT coalesce(jsonb_agg(jsonb_build_object('code', s.ship_to_code, 'name', coalesce(c.name, nm.name, s.ship_to_code)) ORDER BY s.ship_to_code), '[]'::jsonb)
+                  FROM s LEFT JOIN public."Customer" c ON c.ship_to_code = s.ship_to_code LEFT JOIN nm ON nm.ship_to_code = s.ship_to_code))
 $function$;
 
 CREATE OR REPLACE FUNCTION public.khvc_facets(p_whs text[] DEFAULT NULL)

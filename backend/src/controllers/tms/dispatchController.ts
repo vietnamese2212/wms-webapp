@@ -380,10 +380,10 @@ async function loadHolds(whId: string): Promise<Map<string, { until: string | nu
   const rows = (await fetchAllRowsParallel(() => db.from('dispatch_od_hold').select('od_number, hold_until, reason').eq('warehouse_id', whId).order('od_number'))) as { od_number: string; hold_until: string | null; reason: string }[]
   return new Map(rows.map(r => [r.od_number, { until: r.hold_until, reason: r.reason }]))
 }
-/** Nạp ứng viên + phân loại lũy tiến. `onlyOds` = chỉ những OD này (tối ưu lại / thay OD), bỏ lọc theo ngày. `ownGcs` = Số xe của CHÍNH kế
- *  hoạch đang thao tác (`ownGcsOf`): mở khoá xe đã chốt thì Kế hoạch xuất còn giữ dòng của nó tới khi Lưu, dòng đó KHÔNG làm đơn thành "đã
- *  điều" (16/12 — trước đó "Cập nhật theo SAP" / "Thay bằng DO mới" trên xe đang mở khoá luôn 409; cùng luật với cờ của /sync). */
-async function loadCandidates(wh: WhRow, day: string, cfg: CatCfg, opts: { onlyOds?: string[]; skipPlanId?: string | null; countOnly?: boolean; reportAll?: boolean; segment?: Segment | null; ownGcs?: ReadonlySet<string> } = {}): Promise<{ ods: EngineOd[]; meta: Map<string, OdMeta>; excluded: ExcludedOd[]; include: string[]; gaps: ConfigGaps }> {
+/** Nạp ứng viên + phân loại lũy tiến. `onlyOds` = chỉ những OD này (tối ưu lại / thay OD), bỏ lọc theo ngày. `ignoreKhvc` = dòng Kế hoạch xuất
+ *  KHÔNG tính là "đã điều" (`letGoRows`): mở khoá xe đã chốt thì Kế hoạch xuất còn giữ dòng của nó tới khi Lưu (16/12 — trước đó "Cập nhật theo
+ *  SAP" / "Thay bằng DO mới" trên xe đang mở khoá luôn 409). */
+async function loadCandidates(wh: WhRow, day: string, cfg: CatCfg, opts: { onlyOds?: string[]; skipPlanId?: string | null; countOnly?: boolean; reportAll?: boolean; segment?: Segment | null; ignoreKhvc?: KhvcIgnore } = {}): Promise<{ ods: EngineOd[]; meta: Map<string, OdMeta>; excluded: ExcludedOd[]; include: string[]; gaps: ConfigGaps }> {
   const { condByCat } = cfg
   const follow = new Set(cfg.follow)
   const [holds, outside] = await Promise.all([loadHolds(wh.id), loadOutside(wh.id)])
@@ -413,7 +413,7 @@ async function loadCandidates(wh: WhRow, day: string, cfg: CatCfg, opts: { onlyO
     // OD cũ mà SAP đã thay bằng các OD này (sửa SO · tách 1 → N) — đa số lần nạp không có dòng nào
     replacementEdges('new_od', odNos),
   ])
-  const notOwn = <T extends { group_code: string }>(rs: T[]) => (opts.ownGcs?.size ? rs.filter(k => !opts.ownGcs!.has(k.group_code)) : rs)
+  const notOwn = (rs: { do_no: string; group_code: string }[]) => (opts.ignoreKhvc ? rs.filter(k => !opts.ignoreKhvc!(k)) : rs)
   const khvc = notOwn(khvc0)
   const inPlan = new Map<string, string>()
   for (const k of khvc) if (!inPlan.has(k.do_no)) inPlan.set(k.do_no, k.group_code)
@@ -763,8 +763,13 @@ async function syncPlanStatus(plan: PlanRow, actor: string | null): Promise<stri
   if (plan.status === 'DISCARDED') return plan.status
   const trips = (await fetchAllRowsParallel(() => db.from('dispatch_trip').select('id, status').eq('plan_id', plan.id).order('seq'))) as { id: string; status: string }[]
   const live = trips.filter(t => t.status !== 'DISCARDED')
-  const next = live.length && live.every(t => t.status === 'CONFIRMED') ? 'CONFIRMED'
+  let next = live.length && live.every(t => t.status === 'CONFIRMED') ? 'CONFIRMED'
     : live.some(t => t.status !== 'DRAFT') || trips.some(t => t.status === 'DISCARDED') ? 'TENDERED' : 'DRAFT'
+  // đang Sửa mà xe đã chốt bị rút hết đơn (xe biến khỏi bàn, Kế hoạch xuất + chuyến còn tới khi Lưu) ⇒ chưa phải "đã xác nhận" (16/12, R1-02)
+  if (next === 'CONFIRMED') {
+    const base = await editBaseOf(plan.id), ids = new Set(live.map(t => t.id))
+    if (base?.trips.some(t => t.status === 'CONFIRMED' && !ids.has(t.id))) next = 'TENDERED'
+  }
   if (next !== plan.status) {
     const t = now()
     const patch: Tables['dispatch_plan']['Update'] = { status: next, updated_at: t }
@@ -1863,7 +1868,7 @@ async function reoptimizePlanInner(req: Request, res: Response) {
     if (!odNos.length) return fail(res, 422, 'NOTHING_TO_OPTIMIZE', 'Không còn OD nào ngoài các xe đã khoá — mở khoá xe hoặc kéo OD về khung chờ trước.')
     const t0 = now()
     const revBy = new Map([...redo.flatMap(x => x.ods).map(o => [o.od_number, { at: o.reviewed_at ?? t0, by: o.reviewed_by }] as const), ...await markReviewed(src, req.user?.name ?? null, t0)])
-    const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: odNos, skipPlanId: plan.id, ownGcs: ownGcsOf(full, await editBaseOf(plan.id)) })
+    const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: odNos, skipPlanId: plan.id, ignoreKhvc: letGoRows(full, await editBaseOf(plan.id), redo.map(t => t.id)) })
     const wards = uniq(cand.ods.map(o => o.ward_code).filter((x): x is string => !!x))
     const [refs, condition_labels] = await Promise.all([loadRefs(wh.id, plan.plan_date, wards), loadConditionLabels()])
     // đếm cả kế hoạch mảng kia cùng kho×ngày (03/10 tối); xe sắp làm lại nhả số ⇒ xe mới lấp chỗ trống, liền mạch sau xe giữ nguyên (12/10)
@@ -2182,7 +2187,7 @@ async function refreshPoolInner(req: Request, res: Response) {
     const inPlan = new Set([...full.trips.flatMap(t => t.ods), ...full.pool].map(o => o.od_number))
     step(res, 'nạp đơn chưa đi từ ZSD02 (loadCandidates) + dấu đã kéo đi')
     const [cand, pulled] = await Promise.all([
-      loadCandidates(wh, plan.plan_date, await getDispatchCategoryConfig(), { skipPlanId: plan.id, segment: plan.segment as Segment }),
+      loadCandidates(wh, plan.plan_date, await getDispatchCategoryConfig(), { skipPlanId: plan.id, segment: plan.segment as Segment, ignoreKhvc: letGoRows(full, await editBaseOf(plan.id)) }),
       pulledAwayHeld(plan),
     ])
     const fresh = cand.ods.filter(o => !inPlan.has(o.od_number) && !pulled.has(o.od_number))
@@ -2262,7 +2267,7 @@ async function replaceOdInner(req: Request, res: Response) {
       const { error } = await db.from('dispatch_trip_od').update({ trip_id: tripId, updated_at: t, ...(rev && poolNew.some(o => !o.reviewed_at) ? { reviewed_at: rev.at, reviewed_by: rev.by } : {}) }).in('id', poolNew.map(o => o.id).slice(0, 300))
       if (error) throw error
     } else if (!all.some(o => o.od_number === newOd)) {
-      const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: [newOd], skipPlanId: plan.id, ownGcs: ownGcsOf(full, await editBaseOf(plan.id)) })
+      const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: [newOd], skipPlanId: plan.id, ignoreKhvc: letGoRows(full, await editBaseOf(plan.id), tripId ? [tripId] : []) })
       const od = cand.ods.find(o => o.od_number === newOd)
       if (!od) {
         const ex = cand.excluded.find(x => x.od_number === newOd)
@@ -2296,7 +2301,7 @@ async function resyncOdInner(req: Request, res: Response) {
     const tripBy = new Map(full.trips.map(t => [t.id, t]))
     const locked = olds.map(o => (o.trip_id ? tripBy.get(o.trip_id) : null)).find(t => t && !SAP_SYNC_TRIP.includes(statusOf(t)))
     if (locked) return fail(res, 409, 'TRIP_NOT_EDITABLE', `Xe ${locked.group_code} ${TRIP_STATUS_VI[statusOf(locked)]} — không cập nhật OD của xe này ở đây.`)
-    const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: [b.od_number], skipPlanId: plan.id, ownGcs: ownGcsOf(full, await editBaseOf(plan.id)) })
+    const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: [b.od_number], skipPlanId: plan.id, ignoreKhvc: letGoRows(full, await editBaseOf(plan.id), olds.map(o => o.trip_id).filter((x): x is string => !!x)) })
     const od = cand.ods.find(o => o.od_number === b.od_number)
     if (!od || !od.lines.length) {
       const ex = cand.excluded.find(x => x.od_number === b.od_number)
@@ -2445,6 +2450,14 @@ function ownGcsOf(full: FullPlan, base: EditBase | null): Set<string> {
     ...full.trips.filter(t => t.confirmed_at != null).map(t => t.group_code),
     ...(base?.trips ?? []).filter(t => t.confirmed_at != null).map(t => t.group_code),
   ])
+}
+type KhvcIgnore = (k: { do_no: string; group_code: string }) => boolean
+/** Dòng Kế hoạch xuất của kế hoạch này mà đơn ĐÃ RỜI xe đó trên bàn (xe mở khoá, chưa Lưu) ⇒ không tính "đã điều". Xe CÒN CHỞ đơn thì vẫn tính —
+ *  kẻo DO con của SAP tách (A còn trên xe đã chốt) lọt vào khung chờ và hàng đi hai lần. `moving` = các xe đang được làm lại / thay đơn ngay lúc này. */
+function letGoRows(full: FullPlan, base: EditBase | null, moving: string[] = []): KhvcIgnore {
+  const own = ownGcsOf(full, base), mv = new Set(moving)
+  const holding = new Set(full.trips.filter(t => statusOf(t) !== 'DISCARDED' && !mv.has(t.id)).flatMap(t => t.ods.map(o => `${t.group_code}|${o.od_number}`)))
+  return k => own.has(k.group_code) && !holding.has(`${k.group_code}|${k.do_no}`)
 }
 async function beginEdit(planId: string, actor: string | null) {
   const { error } = await db.rpc('dispatch_edit_begin', { p_plan_id: planId, p_actor: actor ?? '' })
@@ -2752,10 +2765,10 @@ async function confirmPlanInner(req: Request, res: Response) {
     if (!w.rolled_back) await markTendered(tender)
     if (!w.rolled_back) await logPlanEvent(full as PlanRow, actorOf(req), full.status === 'DRAFT' ? 'DISPATCH_PLAN_CONFIRMED' : 'DISPATCH_PLAN_SAVED',
       `${full.status === 'DRAFT' ? 'xác nhận' : 'LƯU sửa kế hoạch —'} ${direct.length - w.unchanged} xe ghi vào Kế hoạch xuất${w.unchanged ? ` · ${w.unchanged} xe mở khoá không đổi (khoá lại)` : ''}${w.removed ? ` · xoá ${w.removed} xe đã chốt` : ''}${tender.length ? ` · ${tender.length} xe chờ ĐVVT phản hồi` : ''}${empties.length ? ` · bỏ ${empties.length} xe trống` : ''}`)
+    if (!w.rolled_back) await dropEdit(full.id)   // đã lưu hết — bản chụp không còn gì để khôi phục (trước syncPlanStatus: nó soi bản chụp)
     const status = await syncPlanStatus(full as PlanRow, req.user?.name ?? null)
     step(res, 'đơn còn ở khung chờ về Chờ điều')
     const returned_to_wait = w.rolled_back ? 0 : await releasePoolToWait(full.id)
-    if (!w.rolled_back) await dropEdit(full.id)   // đã lưu hết — bản chụp không còn gì để khôi phục
     await writeSummary(full as PlanRow)
     return ok(res, { plan_id: full.id, status, trips: w.rolled_back ? 0 : direct.length, tendered: w.rolled_back ? 0 : tender.length, tendered_group_codes: w.rolled_back ? [] : tender.map(t => t.group_code), discarded_empty: empties.length, returned_to_wait, lines: w.lines, group_codes: w.group_codes, unchanged: w.unchanged, removed: w.removed, replan: w.replan, replan_error: w.replan_error, derive_failed: w.derive_failed, derive_message: w.derive_message, rolled_back: w.rolled_back })
   } catch (e) { return failAny(res, e) }
@@ -3292,7 +3305,7 @@ async function unholdOdsInner(req: Request, res: Response) {
     if (!gone.length) return fail(res, 404, 'NOT_HELD', 'Các OD này không đang hoãn ở kho này')
     const full = (await readPlan(plan.id))!
     const inPlan = new Set([...full.trips.flatMap(t => t.ods), ...full.pool].map(o => o.od_number))
-    const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: ods, skipPlanId: plan.id, ownGcs: ownGcsOf(full, await editBaseOf(plan.id)) })
+    const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: ods, skipPlanId: plan.id, ignoreKhvc: letGoRows(full, await editBaseOf(plan.id)) })
     const back = cand.ods.filter(o => !inPlan.has(o.od_number) && LOADABLE_FLOW.has(o.flow) && o.lines.length)
     const t = now()
     // 07/10: bỏ hoãn = đơn về CHỜ ĐIỀU (không mốc) — người tick rồi "Tạo kế hoạch" mới vào kế hoạch (trước: vào thẳng khung chờ có mốc)
@@ -3568,7 +3581,7 @@ async function unoutsideOdsInner(req: Request, res: Response) {
     if (!gone.length) return fail(res, 404, 'NOT_OUTSIDE', 'Các OD này không mang dấu Ngoài app ở kho này')
     const full = (await readPlan(plan.id))!
     const inPlan = new Set([...full.trips.flatMap(t => t.ods), ...full.pool].map(o => o.od_number))
-    const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: ods, skipPlanId: plan.id, ownGcs: ownGcsOf(full, await editBaseOf(plan.id)) })
+    const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: ods, skipPlanId: plan.id, ignoreKhvc: letGoRows(full, await editBaseOf(plan.id)) })
     const back = cand.ods.filter(o => !inPlan.has(o.od_number) && LOADABLE_FLOW.has(o.flow) && o.lines.length)
     const t = now()
     // 07/10: bỏ dấu Ngoài app = đơn về CHỜ ĐIỀU (không mốc), tick + "Tạo kế hoạch" mới vào kế hoạch
@@ -3625,8 +3638,8 @@ async function pullOdInner(req: Request, res: Response) {
       const full = (await readPlan(plan.id))!
       const inPlan = new Set([...full.trips.flatMap(x => x.ods), ...full.pool].map(o => o.od_number))
       // xe bên kia vừa mở khoá còn dòng Kế hoạch xuất tới khi bên kia Lưu ⇒ không tính là "đã điều" (không thì đơn rời bên kia mà không về đây)
-      const own = new Set([...ownGcsOf(full, await editBaseOf(plan.id)), ...ownGcsOf(src, await editBaseOf(src.id))])
-      const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: [b.od_number], skipPlanId: plan.id, ownGcs: own })
+      const here = letGoRows(full, await editBaseOf(plan.id)), there = letGoRows(after, await editBaseOf(src.id))
+      const cand = await loadCandidates(wh, plan.plan_date, await planCatCfg(plan), { onlyOds: [b.od_number], skipPlanId: plan.id, ignoreKhvc: k => here(k) || there(k) })
       const back = cand.ods.filter(o => !inPlan.has(o.od_number) && LOADABLE_FLOW.has(o.flow) && o.lines.length)
       await insertOdRows(back.map(o => odRow(plan.id, null, wholeOd(o), cand.meta.get(o.od_number), t, null)))
       const params = (plan.params ?? {}) as { excluded?: ExcludedOd[] }
@@ -3705,14 +3718,14 @@ export async function takeSegment(req: Request, res: Response) {
     const { error: sErr } = await db.from('dispatch_od_segment').upsert(ods.map(od => ({ id: idOf.get(od) ?? randomUUID(), warehouse_id: wh.id, od_number: od, segment: b.segment, created_by: actor, updated_at: t })), { onConflict: 'warehouse_id,od_number' })
     if (sErr) throw sErr
     // 2. rời kế hoạch mảng cũ (khung chờ + xe nháp); xe rỗng bỏ; tải/cước xe tính lại; vết `params.taken_away`
-    const ownAll = new Set<string>()   // Số xe của các kế hoạch nguồn — xe vừa mở khoá còn dòng Kế hoạch xuất tới khi bên đó Lưu (như pullOd)
+    const left: KhvcIgnore[] = []   // xe vừa mở khoá của kế hoạch nguồn còn dòng Kế hoạch xuất tới khi bên đó Lưu (như pullOd)
     const moved_from: { plan_id: string; plan_date: string; segment: string; rows: number; trips_removed: number }[] = []
     for (const p of srcPlans) {
       const mine = leaving.filter(r => r.plan_id === p.id)
       for (let i = 0; i < mine.length; i += 300) { const { error } = await db.from('dispatch_trip_od').delete().in('id', mine.slice(i, i + 300).map(r => r.id)).eq('plan_id', p.id); if (error) throw error }
       const touched = uniq(mine.map(r => r.trip_id).filter((x): x is string => !!x))
       const after = (await readPlan(p.id))!
-      for (const gc of ownGcsOf(after, await editBaseOf(p.id))) ownAll.add(gc)
+      left.push(letGoRows(after, await editBaseOf(p.id)))
       await repriceMany(p, after.trips.filter(x => touched.includes(x.id) && x.ods.length))
       const emptied = after.trips.filter(x => touched.includes(x.id) && !x.ods.length && EDITABLE_TRIP.includes(statusOf(x))).map(x => x.id)
       if (emptied.length) { const { error } = await db.from('dispatch_trip').delete().in('id', emptied.slice(0, 300)).eq('plan_id', p.id); if (error) throw error }
@@ -3735,7 +3748,7 @@ export async function takeSegment(req: Request, res: Response) {
         const have = new Set([...full.trips.flatMap(x => x.ods), ...full.pool].map(o => o.od_number))
         const want = ods.filter(od => !have.has(od))
         if (want.length) {
-          const cand = await loadCandidates(wh, dest.plan_date, await planCatCfg(dest as PlanRow), { onlyOds: want, skipPlanId: dest.id, ownGcs: ownAll })
+          const cand = await loadCandidates(wh, dest.plan_date, await planCatCfg(dest as PlanRow), { onlyOds: want, skipPlanId: dest.id, ignoreKhvc: k => left.some(f => f(k)) })
           const loadable = cand.ods.filter(o => LOADABLE_FLOW.has(o.flow) && o.lines.length)
           await insertOdRows(loadable.map(o => odRow(dest.id, null, wholeOd(o), cand.meta.get(o.od_number), t, null)))
           added = loadable.length
@@ -3924,7 +3937,10 @@ async function renumberKhvcInner(req: Request, res: Response) {
     if (!newOds.length) return fail(res, 422, 'NOT_REPLACED', `ZSD02 chưa có DO mới nào thay cho ${b.od_number} — nếu SAP chỉ bỏ DO thì dùng "Gỡ khỏi kế hoạch".`)
     const notRep = derived.length ? newOds.filter(od => !derived.includes(od)) : []
     if (notRep.length) return fail(res, 422, 'NOT_A_REPLACEMENT', `${notRep.join(', ')} không phải DO SAP tạo thay cho ${b.od_number} (DO thay: ${derived.join(', ')}).`)
-    const toPool = derived.filter(od => !newOds.includes(od))
+    // DO cũ máy chia cho NHIỀU xe ⇒ xe kia còn phải chọn DO của nó: chưa trả DO nào về Chờ điều (16/12, R1-01)
+    const { data: elseK, error: ekErr } = await db.from('khvc_lines').select('group_code').eq('do_no', b.od_number).neq('group_code', b.group_code).neq('sync_status', 'OBSOLETE').limit(1)
+    if (ekErr) throw ekErr
+    const toPool = elseK?.length ? [] : derived.filter(od => !newOds.includes(od))
     // DO mới phải còn ACTIVE thuộc plant kho, chưa ở Kế hoạch xuất, chưa trên xe nháp mở
     const bad = await odsOutsidePlant(wh.id, newOds)
     if (bad.length) return fail(res, 422, 'NEW_OD_NOT_ACTIVE', `${bad.join(', ')} không còn ACTIVE trong ZSD02 của kho này`)
@@ -3960,7 +3976,7 @@ async function renumberKhvcInner(req: Request, res: Response) {
     const oldTripOds = (board?.trip?.ods ?? []).filter(o => o.od_number === b.od_number)
     let newTripOds: Tables['dispatch_trip_od']['Insert'][] = []
     if (board?.trip && oldTripOds.length) {
-      const cand = await loadCandidates(wh, board.plan.plan_date, await planCatCfg(board.plan), { onlyOds: newOds, skipPlanId: board.plan.id, ownGcs: new Set([b.group_code]) })
+      const cand = await loadCandidates(wh, board.plan.plan_date, await planCatCfg(board.plan), { onlyOds: newOds, skipPlanId: board.plan.id, ignoreKhvc: k => k.do_no === b.od_number })   // DO cũ đang được thay — kể cả phần của nó trên xe khác
       const byOd = new Map(cand.ods.filter(o => o.lines.length).map(o => [o.od_number, o]))
       const miss = newOds.find(od => !byOd.has(od))
       if (miss) { const ex = cand.excluded.find(x => x.od_number === miss); return fail(res, 409, 'NEW_OD_NOT_AVAILABLE', `DO mới ${miss} chưa đưa lên xe được${ex?.info ? ` — ${ex.info}` : ' (không có dòng hàng lên xe được ở kho này)'}. Xử lý xong rồi đổi số lại; Kế hoạch xuất giữ DO ${b.od_number}.`) }

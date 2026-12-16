@@ -2222,6 +2222,17 @@ try {
         && syG.s === 200 && !(syG.j?.data?.new_od_numbers ?? []).some(o => [SPB, SPC].includes(o)),
         `confirm=${cfG.s} ${cfG.j?.error?.message ?? ''} gc=${gcA}/${gcC} p2=${p2.s} redo=${ex2} C trong kế hoạch=${!!rowOf(p2.j?.data, SPC)} new=${JSON.stringify(syG.j?.data?.new_od_numbers)}`)
 
+      // A CÒN trên xe đã chốt ⇒ không cửa nào của chính kế hoạch này được kéo C vào khung chờ (nạp OD mới · hoãn rồi bỏ hoãn · mở khoá mà A vẫn ở xe)
+      const rfA = await api(`/tms/dispatch/plans/${GID}/refresh-pool`, 'POST', {})
+      await api(`/tms/dispatch/plans/${GID}/reopen`, 'POST', { trip_ids: [tC?.id] })
+      const rfB = await api(`/tms/dispatch/plans/${GID}/refresh-pool`, 'POST', { review_all: true })
+      const hC = await api(`/tms/dispatch/plans/${GID}/hold`, 'POST', { od_numbers: [SPC], until: null, reason: 'QA61' })
+      const uC = await api(`/tms/dispatch/plans/${GID}/unhold`, 'POST', { od_numbers: [SPC] })
+      await api(`/tms/dispatch/plans/${GID}/edit`, 'POST', { action: 'restore' })
+      check('18g2. A còn trên xe của chính kế hoạch: nạp OD mới (xe chốt / xe mở khoá) và bỏ hoãn đều KHÔNG kéo C vào khung chờ',
+        rfA.s === 200 && rfB.s === 200 && hC.s === 200 && uC.s === 200 && [rfA, rfB, uC].every(r => !rowOf(r.j?.data, SPB) && !rowOf(r.j?.data, SPC)),
+        `nạp=${rfA.s}/${rfB.s} hoãn=${hC.s} ${hC.j?.error?.message ?? ''} bỏ=${uC.s} ${uC.j?.error?.message ?? ''} C=${[rfA, rfB, uC].map(r => !!rowOf(r.j?.data, SPC))}`)
+
       // mở khoá xe ⇒ cửa ngoài bàn bị chặn; trên bàn thì "Thay bằng" chạy được (trước 409 vì Kế hoạch xuất còn giữ dòng của chính xe đó)
       const renG = (ods) => api('/tms/dispatch/khvc/renumber', 'POST', { warehouse_id: WH, od_number: OD[2], group_code: gcC, new_ods: ods })
       const ro = await api(`/tms/dispatch/plans/${GID}/reopen`, 'POST', { trip_ids: [tC?.id] })

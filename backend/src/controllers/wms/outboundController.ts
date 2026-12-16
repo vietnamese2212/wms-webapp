@@ -26,7 +26,7 @@ import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../.
 import { safeFilterValue, safeSearch, searchLooksLikeInjection } from '../../utils/search'
 import { warehouseRequiresCartonScan, warehouseCartonScanPolicy } from '../../utils/cartonScan'
 import { reconcileFromSap, reportAddedLines, type OdKey } from '../../services/outboundReconcile'
-import { deliveriesByDo } from '../../services/doLookup'
+import { deliveriesByDo, itemsByOds } from '../../services/doLookup'
 import { logOutboundEvents, actorOf, type OutboundEventInput } from '../../services/outboundEvents'
 import { syncTmsPlanFromKhvc } from '../../services/tmsPlanSync'
 import { khvcSourceHint } from '../../services/khvcOwner'
@@ -5424,6 +5424,7 @@ export async function replanKhvcGroups(req: Request, groupCodes: string[], healD
     const { error } = await supabase.from('reconcile_tasks').insert(tasks)
     if (error) console.error('[replanKhvcGroups] ghi reconcile_tasks:', error.message)
   }
+  if (replanGcs.length) { try { await closeAddedLineTasks(replanGcs, actor) } catch (e) { errors.push(`đóng việc "SAP thêm dòng": ${e instanceof Error ? e.message : String(e)}`) } }
   await logOutboundEvents(events)
   // Xe bị bỏ khỏi kế hoạch KHÔNG đi qua derive (không có dòng nào) → phải gọi đồng bộ riêng để
   // lệnh vận chuyển ngừng hiệu lực + NHẢ khung giờ cho xe khác (user chốt 03/08).
@@ -5434,6 +5435,24 @@ export async function replanKhvcGroups(req: Request, groupCodes: string[], healD
   }
   const swept = await sweepOrphanDeliveries([...new Set(lines.map(l => l.do_no).filter(Boolean))])
   return { replanned: replanGcs.length, deleted_or_tasked: report, derive, tasks: tasks.length, ...(tmsDrop ? { tms_plan_drop: tmsDrop } : {}), ...(swept ? { orphan_dos_cleaned: swept } : {}), ...(errors.length ? { errors } : {}) }
+}
+
+/** Việc "SAP thêm dòng" tự đóng khi chuyến vừa dựng lại ĐÃ mang dòng đó — dù do ai dựng (Áp SAP · nạp lại SAP · Lưu ở bàn ghép xe). Không đóng thì cổng
+ *  SAP chặn Hoàn thành chuyến vì một việc đã xong. Dựng lại chuyến chưa bắt đầu sinh id chuyến mới ⇒ việc trỏ theo id đang sống. */
+async function closeAddedLineTasks(gcs: string[], actor: string): Promise<void> {
+  const open = (await fetchAllByIdChunks(gcs, c => supabase.from('reconcile_tasks').select('id, group_code, gdo_id, od_number, od_item').eq('change_type', 'LINE_ADDED').eq('status', 'OPEN').in('group_code', c).order('id'))) as { id: string; group_code: string; gdo_id: string | null; od_number: string; od_item: string }[]
+  if (!open.length) return
+  const on = new Map((await deliveriesByDo(open.map(t => t.od_number))).map(d => [d.do_id, d]))
+  const has = new Map<string, string>()   // Số xe | DO | dòng → id chuyến đang mang
+  for (const i of await itemsByOds(open.map(t => t.od_number))) { const d = on.get(i.do_id); if (d) for (const r of i.od_refs ?? []) has.set(`${d.group_code}|${r.od_number}|${r.od_item}`, d.gdo_id) }
+  await mapLimit(open, 6, async t => {
+    const gdoId = has.get(`${t.group_code}|${t.od_number}|${t.od_item}`)
+    if (!gdoId) return
+    const { error } = await supabase.from('reconcile_tasks').update({ status: 'RESOLVED', resolution: 'apply', gdo_id: gdoId, resolved_by: actor, resolved_at: now(), updated_at: now() }).eq('id', t.id).eq('status', 'OPEN')
+    if (error) throw new Error(error.message)
+    if (t.gdo_id) clearSapIssueCache(t.gdo_id)
+    clearSapIssueCache(gdoId)
+  })
 }
 
 /** DỘI XUỐNG CHUYẾN sau khi dòng DO SAP đổi / thêm — MỘT chỗ cho ba cửa ghi sổ DO: nạp ZSD02 · nạp VL06O · thêm tay (16/12, SAP-14: hai cửa sau
@@ -5457,6 +5476,9 @@ export async function chainSapLineChanges(req: Request, touchedOds: string[], ad
       const rp = open.length ? await replanKhvcGroups(req, open.slice(0, CAP)) : null
       const tms = rest.length ? await syncTmsPlanFromKhvc(req, rest) : null
       errs.push(...(((rp?.errors as string[] | undefined) ?? [])), ...(tms?.errors ?? []))
+      // dựng chuyến bị TỪ CHỐI (mã chưa khai, thiếu loại xe…) là chuyến chưa nhận gì — phải nói ra, không im lặng (C5)
+      const dv = rp?.derive as { status?: number; error?: { message?: string } } | null | undefined
+      if (dv?.status && dv.status >= 400) errs.push(`dựng chuyến Xuất kho: ${dv.error?.message ?? `lỗi ${dv.status}`}`)
       if (open.length > CAP) errs.push(`${open.length - CAP} Số xe chưa dội (vượt ${CAP} xe một lượt) — vào Điều vận bấm Thử lại / mở kế hoạch ngày đó`)
       chain = { replanned: Math.min(open.length, CAP), tms_updated: tms?.updated ?? 0 }
     }

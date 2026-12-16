@@ -332,8 +332,8 @@ export default function Customers() {
     { key: 'act', label: 'Trạng thái', type: 'single',
       options: [{ value: '1', label: 'Đang hoạt động' }, { value: '0', label: 'Đã ngừng' }],
       value: f.active, onChange: (v: string) => setF({ active: v as '' | '1' | '0', page: 1 }) },
-    { key: 'hasr', label: 'Khai mức', type: 'single', pinned: true,
-      options: [{ value: '0', label: 'Chưa khai mức' }, { value: '1', label: 'Đã khai mức' }],
+    { key: 'hasr', label: 'Mức riêng', type: 'single', pinned: true,
+      options: [{ value: '0', label: 'Chưa khai riêng' }, { value: '1', label: 'Đã khai riêng' }],
       value: f.hasRule, onChange: (v: string) => setF({ hasRule: v as '' | '1' | '0', page: 1 }) },
   ]
 
@@ -444,7 +444,7 @@ export default function Customers() {
           <>
             <SummaryBand tiles={[
               { label: 'Khách hàng', value: nf(sum.total) },
-              { label: 'Chưa khai mức', value: nf(sum.no_rule ?? 0), tip: 'Khách lẫn kênh đều chưa khai mức — dòng hàng của họ KHÔNG được cấp quy định date tự động' },
+              { label: 'Chưa có mức', value: nf(sum.no_rule ?? 0), tip: 'Khách lẫn kênh đều chưa khai mức — dòng hàng của họ KHÔNG được cấp quy định date tự động' },
               { label: 'Chưa phân kênh', value: nf(sum.no_channel) },
               { label: 'Trỏ kho của mình', value: nf(sum.with_warehouse) },
               { label: 'Tự tạo từ đơn', value: nf(sum.auto_created) },

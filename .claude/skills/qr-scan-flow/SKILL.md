@@ -138,6 +138,6 @@ Nút **Cognex** ở cả hai tab của `/wms/multi-scan`. Trình duyệt không 
 - `frontend/src/utils/cognexCam.ts` vẽ hình lên canvas rồi `captureStream()` ⇒ ra một `MediaStream` như webcam: engine, khung màu, gom mã, luật xe nâng dùng nguyên. Màn khác muốn có Cognex thì gọi `openCognexCam()`, đừng viết đường thứ hai.
 - **Phải hỏi `hasNewFrame(video)` trước khi giải:** Cognex chỉ ~6 khung/s, vòng quét chạy nhanh hơn nhiều ⇒ một khung bị giải nhiều lần và mã rác đủ `MIN_HITS_1D` để được nhận.
 - **Phóng 2× trước khi tìm mã** (đo bằng khung mô phỏng rộng 1,2 m, tem 88 mm 33 ô ≈ 2,8 px/ô, hơi nhòe: nguyên cỡ 1/12, phóng 2× 12/12). Hình xin bằng BMP vì đầu đọc nén JPEG mất ~150 ms (3 → 6 khung/s).
-- Sáng tự chỉnh ở app (`nextLight` + `lightToCamera`), không dùng auto của đầu đọc. Số "Độ nét" để vặn ống kính. Cấu hình chỉ nằm ở bộ nhớ tạm, không `CONFIG.SAVE`.
+- Sáng tự chỉnh ở app (`nextLight` + `lightToCamera`), không dùng auto của đầu đọc. Đo sáng ở giữa khung, giữ giấy trắng không cháy rồi nâng vùng tối khi vẽ (`GAMMA`) — đừng phơi theo vùng tối, tem sẽ cháy trắng. Số "Độ nét" (cần ≥ `FOCUS_OK` khi có tem giữa khung) để vặn ống kính, đã trừ hạt nhiễu. Cấu hình chỉ nằm ở bộ nhớ tạm, không `CONFIG.SAVE`.
 - **Quang học:** cảm biến 1280×1024, tem 88 mm cần khung ngang ≤ ~1,2 m. Khung 1,2 × 0,96 m ở khoảng cách: ống 6 mm ≈ 1,06 m · 8 mm ≈ 1,4 m · 12 mm ≈ 2,1 m.
 - Test: `backend/tests/unit/cognexCam.test.ts`. Chưa ghi dữ liệu, chưa nối luồng thật.

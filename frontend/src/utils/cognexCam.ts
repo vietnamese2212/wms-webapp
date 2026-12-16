@@ -3,6 +3,10 @@
 export const COGNEX_URL = 'http://localhost:8362'
 // Phóng 2× trước khi tìm mã. Đo 16/12 trên khung rộng 1,2 m (tem pallet 33 ô ≈ 2,8 px/ô, ảnh hơi nhòe): để nguyên đọc 1/12, phóng 2× đọc 12/12, ~50 ms/khung.
 const UPSCALE = 2
+// Nâng vùng tối khi vẽ: chỗ khuất nhìn thấy được mà giấy trắng không cháy; đo cùng bộ trên, đọc bằng hoặc hơn để nguyên.
+const GAMMA = 0.6
+/** Số độ nét tối thiểu để đọc được tem pallet khi khung rộng ~1,2 m (tem ở giữa khung). Nhòe 0,6 px → 47 · 1,2 → 39 · 2 → 27 · 3 → 18 · 4,5 → 12. */
+export const FOCUS_OK = 38
 const LIGHT_MIN = 0.2, LIGHT_MAX = 3100   // ms × khuếch đại
 
 /** Một con số "lượng sáng" → phơi sáng (µs) + khuếch đại. Ưu tiên phơi ngắn (tem di chuyển không nhòe), rồi tới ít nhiễu. */
@@ -13,19 +17,22 @@ export function lightToCamera(light: number): { exposure: number; gain: number }
   ms *= take(left, 15); gain *= take(left, 8); ms *= take(left, 40 / 15); gain *= take(left, 31 / 8); ms *= take(left, 2.5)
   return { exposure: Math.round(ms * 1000), gain: Math.round(gain * 100) / 100 }
 }
-/** Lượng sáng kế tiếp để vùng sáng của khung (giấy trắng) về mức `target`, không cháy. `bright` = mức xám của 5% điểm sáng nhất. */
+/** Lượng sáng kế tiếp để vùng giữa khung về mức `target`. `bright` = mức xám của 3% điểm sáng nhất ở GIỮA khung — giữ cho tem giấy không cháy trắng. */
 export function nextLight(light: number, bright: number, target: number): number {
   if (Math.abs(bright - target) <= target * 0.12) return light
   const k = bright >= 250 ? 0.5 : Math.min(3, Math.max(0.4, target / Math.max(4, bright)))
   return Math.min(LIGHT_MAX, Math.max(LIGHT_MIN, light * k))
 }
-/** Độ nét vùng giữa khung, 0–100: độ gắt của mép so với khoảng sáng tối trong vùng (không phụ thuộc phơi sáng). Dùng để vặn ống kính. */
-export function focusScore(luma: ArrayLike<number>, w: number, h: number): number {
+/** Độ nét vùng giữa khung, 0–100: độ gắt của mép so với khoảng sáng tối trong vùng (không phụ thuộc phơi sáng). Dùng để vặn ống kính.
+ * `noise` = phần chênh do hạt nhiễu, trừ đi — không trừ thì khung tối, khuếch đại cao vẫn ra số dù ảnh nhòe. */
+export function focusScore(luma: ArrayLike<number>, w: number, h: number, noise = 0): number {
   const sorted = Float32Array.from(luma).sort(), at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))]
-  const range = Math.max(40, at(0.98) - at(0.02)), d: number[] = []
-  for (let y = 0; y < h; y += 2) for (let x = 0; x < w - 2; x++) { const i = y * w + x; d.push(Math.abs(luma[i + 2] - luma[i])) }
+  const range = Math.max(25, at(0.995) - at(0.02)), d: number[] = []
+  const v = (i: number) => luma[i - w] + luma[i] + luma[i + w]   // gộp 3 hàng: điểm chết của cảm biến không giả làm mép nét
+  for (let y = 1; y < h - 1; y += 2) for (let x = 0; x < w - 2; x++) { const i = y * w + x; d.push(Math.abs(v(i + 2) - v(i)) / 3) }
   d.sort((a, b) => b - a)
-  return Math.min(100, Math.round(100 * (d[Math.floor(d.length * 0.02)] ?? 0) / range))
+  const top = d[Math.floor(d.length * 0.005)] ?? 0
+  return Math.min(100, Math.round(100 * Math.sqrt(Math.max(0, top * top - noise * noise)) / range))
 }
 
 export interface CognexInfo { fps: number; exposureMs: number; gain: number; focus: number; focusMax: number; problem: string | null }
@@ -63,9 +70,12 @@ export async function openCognexCam(): Promise<CognexCam> {
   canvas.width = first.bmp.width * UPSCALE; canvas.height = first.bmp.height * UPSCALE
   const ctx = canvas.getContext('2d'), small = document.createElement('canvas'), focusCv = document.createElement('canvas')
   const sctx = small.getContext('2d', { willReadFrequently: true }), fctx = focusCv.getContext('2d', { willReadFrequently: true })
-  if (!ctx || !sctx || !fctx) throw new Error('Trình duyệt không vẽ được hình camera.')
+  const native = document.createElement('canvas'), nctx = native.getContext('2d', { willReadFrequently: true })
+  const LUT = Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255) ** GAMMA))
+  if (!ctx || !sctx || !fctx || !nctx) throw new Error('Trình duyệt không vẽ được hình camera.')
+  native.width = first.bmp.width; native.height = first.bmp.height
   small.width = 160; small.height = 128; focusCv.width = 384; focusCv.height = 384
-  let light = 60, target = 190, settle = 0, problem: string | null = null, focusMax = 0, focus = 0, stopped = false
+  let light = 60, target = 200, prev: Float32Array | null = null, avg: Float32Array | null = null, settle = 0, problem: string | null = null, focusMax = 0, focus = 0, stopped = false
   const times: number[] = [], listeners = new Set<() => void>()
   const notify = () => listeners.forEach(f => f())
   const red = (c: CanvasRenderingContext2D, w: number, h: number) => { const d = c.getImageData(0, 0, w, h).data, o = new Float32Array(w * h); for (let i = 0; i < o.length; i++) o[i] = d[i * 4]; return o }
@@ -75,16 +85,27 @@ export async function openCognexCam(): Promise<CognexCam> {
     void fetch(`${COGNEX_URL}/camera?exposure=${c.exposure}&gain=${c.gain}`, { method: 'POST', signal: abort.signal }).catch(() => { /* vòng lấy hình sẽ báo */ })
   }
   const show = (bmp: ImageBitmap) => {
+    nctx.drawImage(bmp, 0, 0)
+    const px = nctx.getImageData(0, 0, bmp.width, bmp.height), d = px.data
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = LUT[d[i]]
+    nctx.putImageData(px, 0, 0)
     ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height)
+    ctx.drawImage(native, 0, 0, canvas.width, canvas.height)
     sctx.drawImage(bmp, 0, 0, 160, 128)
-    const g = red(sctx, 160, 128).sort()
-    fctx.drawImage(bmp, (bmp.width - 384) / 2, (bmp.height - 384) / 2, 384, 384, 0, 0, 384, 384)
-    focus = focusScore(red(fctx, 384, 384), 384, 384); focusMax = Math.max(focusMax, focus)
+    const g = red(sctx, 160, 128).filter((_, i) => { const x = i % 160, y = Math.floor(i / 160); return x >= 32 && x < 128 && y >= 26 && y < 102 }).sort()
+    fctx.drawImage(bmp, (bmp.width - 768) / 2, (bmp.height - 768) / 2, 768, 768, 0, 0, 384, 384)
+    const cur = red(fctx, 384, 384)
+    if (prev && avg && settle === 0) {   // trung bình trượt + đo nhiễu bằng chênh lệch hai khung liền nhau
+      const before = prev, mean = avg
+      const mad = cur.map((v, i) => Math.abs(v - before[i])).sort()[cur.length >> 1]
+      for (let i = 0; i < mean.length; i++) mean[i] = mean[i] * 0.7 + cur[i] * 0.3
+      focus = focusScore(mean, 384, 384, 1.05 * mad); focusMax = Math.max(focusMax, focus)
+    } else avg = cur.slice()
+    prev = cur
     bmp.close()
     times.push(performance.now()); if (times.length > 12) times.shift()
     if (settle > 0) { settle--; return }
-    const next = nextLight(light, g[Math.floor(g.length * 0.95)], target)
+    const next = nextLight(light, g[Math.floor(g.length * 0.97)], target)
     if (next !== light) { light = next; pushLight() }
   }
   show(first.bmp); pushLight()
@@ -113,7 +134,7 @@ export async function openCognexCam(): Promise<CognexCam> {
       const r = fresh; fresh = false
       return r
     },
-    bias: step => { target = Math.min(245, Math.max(60, target + step * 30)); settle = 0 },
+    bias: step => { target = Math.min(245, Math.max(50, target + step * 30)); settle = 0 },
     stop: () => { stopped = true; abort.abort() },
   }
 }

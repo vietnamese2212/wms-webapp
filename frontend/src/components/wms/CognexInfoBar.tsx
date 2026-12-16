@@ -1,6 +1,6 @@
 // Dải thông số khi màn quét lấy hình từ đầu đọc Cognex: độ nét (để vặn ống kính), tốc độ, sáng hơn / tối hơn, lỗi kết nối.
 import { useEffect, useState } from 'react'
-import type { CognexCam } from '@/utils/cognexCam'
+import { FOCUS_OK, type CognexCam } from '@/utils/cognexCam'
 
 export default function CognexInfoBar({ cam }: { cam: CognexCam }) {
   const [info, setInfo] = useState(cam.info)
@@ -10,7 +10,7 @@ export default function CognexInfoBar({ cam }: { cam: CognexCam }) {
     <div className="mt-2 rounded-lg border border-slate-200 px-2 py-1.5" data-testid="cognex-info">
       {info.problem && <p className="mb-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-700">{info.problem}</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-        <span title="Vặn vòng lấy nét sao cho số này cao nhất, rồi siết ốc hãm">Độ nét giữa khung <b className="text-base tabular-nums text-slate-800">{info.focus}</b> · cao nhất {info.focusMax}</span>
+        <span title="Để một tem pallet ở giữa khung, vặn vòng lấy nét sao cho số này cao nhất rồi siết ốc hãm">Độ nét giữa khung <b className={`text-base tabular-nums ${info.focus >= FOCUS_OK ? 'text-green-700' : 'text-red-600'}`}>{info.focus}</b> · cần ≥ {FOCUS_OK} · cao nhất {info.focusMax}</span>
         <span className="tabular-nums">{info.fps} khung/s</span>
         <span className="tabular-nums" title="Phơi sáng và khuếch đại, máy tự chỉnh. Khuếch đại cao là thiếu sáng, cần thêm đèn">Phơi {Math.round(info.exposureMs)} ms · khuếch đại {Math.round(info.gain)}×</span>
         <span className="ml-auto inline-flex gap-1">

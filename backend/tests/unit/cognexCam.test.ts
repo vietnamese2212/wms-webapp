@@ -52,5 +52,12 @@ describe('focusScore', () => {
   it('không đổi theo độ sáng của khung', () => {
     expect(Math.abs(focusScore(bars(2, 110), N, N) - focusScore(bars(2, 220), N, N))).toBeLessThanOrEqual(2)
   })
+  it('khung chỉ có hạt nhiễu thì không báo nét', () => {
+    let seed = 7
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    const grain = Array.from({ length: N * N }, () => 30 + 10 * (rnd() + rnd() + rnd() - 1.5))   // độ lệch chuẩn 5
+    expect(focusScore(grain, N, N)).toBeGreaterThan(25)          // không trừ nhiễu: tưởng là có nét
+    expect(focusScore(grain, N, N, 2.4 * 5)).toBeLessThan(15)
+  })
   it('khung đen không báo nét', () => expect(focusScore(new Array(N * N).fill(8), N, N)).toBe(0))
 })

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import QRCode from 'qrcode'
 import { temSegLabels } from '@/utils/cargoCategory'
 import { PrintArea } from '@/components/shared/PrintArea'
-import { toDisplayDate } from '@/utils/palletLabelCode'
+import { toDisplayDate, temQtyText } from '@/utils/palletLabelCode'
+import type { MatUnits } from '@/utils/qtyUnits'
 
 // ─── Dữ liệu 1 tem ────────────────────────────────────────────
 export type LabelData = {
@@ -15,7 +16,8 @@ export type LabelData = {
   category: string      // Loại hàng (Thành phẩm / POSM / Thùng / Giấy…)
   fullName: string
   shortName: string
-  qty: number | ''
+  qty: number | ''      // số theo đơn vị GỐC; chữ in trên tem qua temQtyText(qty, units)
+  units?: MatUnits | null   // đơn vị của mã — thiếu thì tem in số trần
   cycle: string
   machine: string
   seq: string
@@ -85,7 +87,7 @@ export function parseCodeFields(code: string): CodeFields {
 }
 
 // Dựng LabelData từ 1 mã pallet (QR) + tra cứu tên/loại nếu có
-export function qrToLabel(qr: string, mat?: { id?: string; material_description?: string | null; short_name?: string | null; category?: string | null } | null, qty?: number | null,
+export function qrToLabel(qr: string, mat?: { id?: string; material_description?: string | null; short_name?: string | null; category?: string | null } & MatUnits | null, qty?: number | null,
   ncc?: { isNcc: boolean; nccName?: string }): LabelData {
   const f = parseCodeFields(qr)
   return {
@@ -100,6 +102,7 @@ export function qrToLabel(qr: string, mat?: { id?: string; material_description?
     fullName: mat?.material_description ?? '',
     shortName: mat?.short_name ?? '',
     qty: qty ?? '',
+    units: mat,
     cycle: f.cycle,
     machine: f.machine,
     seq: f.seq,
@@ -136,7 +139,7 @@ export function PalletLabel({ d }: { d: LabelData }) {
             {d.batch
               ? <p className="truncate"><span className="font-semibold">Mã lô</span>: {d.batch}</p>
               : <p className="truncate"><span className="font-semibold">NMSX</span>: {d.nmsx || '—'}</p>}
-            <p className="truncate"><span className="font-semibold">Số lượng</span>: {d.qty === '' ? '……' : d.qty}</p>
+            <p className="break-words"><span className="font-semibold">Số lượng</span>: {temQtyText(d.qty, d.units)}</p>
           </div>
           <div className="space-y-[0.8mm] min-w-0">
             <p className="truncate"><span className="font-semibold">Loại hàng</span>: {d.category || '—'}</p>

@@ -469,7 +469,7 @@ export type MaterialLite = Pick<import('@/types').Material,
 
 // semi_finished: 1 = chỉ mã BÁN THÀNH PHẨM (ô chọn của Sản xuất — C117) · active: true = bỏ mã ngừng dùng
 // semi_kind: 'btp' = chỉ mã BTP (không lấy mã dịch) · 'dich' = chỉ mã dịch · dich_parent_id = các mã dịch con của MỘT mã BTP (30/11)
-type MaterialListParams = { search?: string; manufacturer_id?: string; category?: string; limit?: number; semi_finished?: 1; active?: true; semi_kind?: 'btp' | 'dich'; dich_parent_id?: string }
+type MaterialListParams = { goods_only?: 1; search?: string; manufacturer_id?: string; category?: string; limit?: number; semi_finished?: 1; active?: true; semi_kind?: 'btp' | 'dich'; dich_parent_id?: string }
 
 export function useMaterials(params?: MaterialListParams, enabled = true) {
   return useQuery({

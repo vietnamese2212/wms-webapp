@@ -181,7 +181,7 @@ export async function listMaterialsSummary(req: Request, res: Response) {
 
 export async function listMaterials(req: Request, res: Response) {
   try {
-    const { active, search, manufacturer_id, storage_category, category, view, limit, codes, ids, pallet_carrier, semi_finished, semi_kind, dich_parent_id } = req.query
+    const { active, search, manufacturer_id, storage_category, category, view, limit, codes, ids, pallet_carrier, semi_finished, semi_kind, dich_parent_id, goods_only } = req.query
     // Từ khóa dạng SQL-injection bị WAF trước Supabase chặn (trả HTML) → từng thành 500; báo 400 rõ.
     if (search && searchLooksLikeInjection(search)) return fail(res, 400, 'INVALID_SEARCH', SEARCH_INVALID_MSG)
     // Scope Loại hàng: chỉ thấy mã hàng thuộc loại được phân quyền (mã chưa gán loại vẫn hiện)
@@ -219,6 +219,8 @@ export async function listMaterials(req: Request, res: Response) {
       if (pallet_carrier === '1') query = query.eq('is_pallet_carrier', true)
       // semi_finished=1: ô chọn "Mã bán thành phẩm" của Sản xuất (Mở mẻ · Định mức · Hạn lưu bồn) — chỉ mã đã đánh dấu BTP (C117)
       if (semi_finished === '1') query = query.eq('is_semi_finished', true)
+      // goods_only=1: ô chọn mã để SINH TEM PALLET — bỏ bán thành phẩm (nằm trong bồn) và mã phi hàng hoá, không bao giờ có pallet (user 16/12)
+      if (goods_only === '1') query = query.not('is_non_stock', 'is', true).not('is_semi_finished', 'is', true)
       // 30/11 mã dịch là mã CON của mã BTP: ô chọn "Mẻ BTP" chỉ lấy mã BTP (semi_kind=btp), "Mẻ dịch" chỉ lấy mã dịch (semi_kind=dich);
       // dich_parent_id=<mã BTP> = các mã dịch con của một mã (khối "Mã dịch" trong form Mã hàng)
       if (semi_kind === 'btp') query = query.is('dich_parent_id', null)

@@ -50,7 +50,7 @@ export const IN_TEM_GUIDE: Guide = {
             '- **Lot***: số lô của NCC (in trên bao).',
             '- **NCC***: nhà cung cấp. Tem in tên NCC; mã QR mang mã NCC — lúc nhập kho app tự gắn NCC và hạn dùng theo NCC cho pallet.',
             '- **Nơi nhận (NMSX)***: kho nhận hàng (vd **B — Kho Ba Vì**).',
-            '- **Seq đầu**: số pallet đầu tiên (thường 1). **Số pallet**: số tem cần in. **SL/pallet**: app tự điền theo Mã hàng, sửa nếu pallet không đầy.',
+            '- **Seq đầu**: số pallet đầu tiên (thường 1). **Số pallet**: số tem cần in. **SL/pallet**: app tự điền theo Mã hàng, sửa nếu pallet không đầy; tem in kèm đơn vị, vd **40 thùng + 24 hộp** hoặc **1.000 kg**.',
             'Bên phải hiện trước 4 tem một trang A4. Trùng số pallet đã có trong kho thì app báo vàng — đổi **Seq đầu**.',
           ],
           images: [d('04-lot-ncc-nmsx', 'Lot L2611, NCC Thành Thành Công, Nơi nhận B — Kho Ba Vì')],

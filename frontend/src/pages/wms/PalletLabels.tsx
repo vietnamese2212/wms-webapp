@@ -20,7 +20,7 @@ import { PrintArea } from '@/components/shared/PrintArea'
 import { usePalletPrintLog } from '@/hooks/usePalletPrintLog'
 import { useWhTypeMetaMapFor, useIsNccAt } from '@/hooks/useWhTypeMeta'
 import { parseCodeFields, batchNoOptions } from '@/components/shared/palletLabel'
-import { toDdmmyy, toDisplayDate, toYymmdd, clean, buildQR, buildBatchV2, buildQRv2, v2MachineChar } from '@/utils/palletLabelCode'
+import { toDdmmyy, toDisplayDate, toYymmdd, clean, buildQR, buildBatchV2, buildQRv2, v2MachineChar, temQtyText } from '@/utils/palletLabelCode'
 import { normalizeQR } from '@/utils/qr'
 import { qtyLabel, hasEntry, type MatUnits } from '@/utils/qtyUnits'
 import {
@@ -51,7 +51,8 @@ type LabelData = {
   category: string      // Loại hàng (Thành phẩm / POSM / Thùng / Giấy…)
   fullName: string
   shortName: string
-  qty: number | ''
+  qty: number | ''      // số theo đơn vị GỐC; chữ in trên tem qua temQtyText(qty, units)
+  units?: MatUnits | null   // đơn vị của mã — thiếu thì tem in số trần
   cycle: string
   machine: string       // đoạn 4 của QR: Máy (thành phẩm) HOẶC mã NCC (hàng NCC)
   nccName?: string      // tên NCC để HIỂN THỊ trên tem (QR vẫn dùng mã ở machine); rỗng với thành phẩm
@@ -105,7 +106,7 @@ function PalletLabel({ d }: { d: LabelData }) {
             {d.batch
               ? <p className="truncate"><span className="font-semibold">Mã lô</span>: {d.batch}</p>
               : <p className="truncate"><span className="font-semibold">NMSX</span>: {d.nmsx || '—'}</p>}
-            <p className="truncate"><span className="font-semibold">Số lượng</span>: {d.qty === '' ? '……' : d.qty}</p>
+            <p className="break-words"><span className="font-semibold">Số lượng</span>: {temQtyText(d.qty, d.units)}</p>
           </div>
           <div className="space-y-[0.8mm] min-w-0">
             <p className="truncate"><span className="font-semibold">Loại hàng</span>: {d.category || '—'}</p>
@@ -179,7 +180,7 @@ function MatPicker({ value, label, category, onPick }: {
   // về trình duyệt. Vẫn giữ hành vi cũ: bấm vào ô (chưa gõ) mà đã chọn Loại hàng thì hiện 50 mã đầu.
   const qDeb = useDebouncedValue(q, 250)
   const enabled = open && (qDeb.length > 1 || !!category)
-  const { data: mats = [] } = useMaterials({ search: qDeb.length > 1 ? qDeb : undefined, category: category || undefined, limit: 50 }, enabled)
+  const { data: mats = [] } = useMaterials({ search: qDeb.length > 1 ? qDeb : undefined, category: category || undefined, goods_only: 1, limit: 50 }, enabled)
   const showList = open && enabled && mats.length > 0
   return (
     <div className="relative">
@@ -395,6 +396,7 @@ export default function PalletLabels() {
           fullName: mat.material_description ?? '',
           shortName: mat.short_name ?? '',
           qty: qty === '' ? '' : Number(qty),
+          units: mat,
           cycle: '',
           machine: machineChar,
           nccName: '',
@@ -423,6 +425,7 @@ export default function PalletLabels() {
         fullName: mat.material_description ?? '',
         shortName: mat.short_name ?? '',
         qty: qty === '' ? '' : Number(qty),
+        units: mat,
         cycle: clean(cycle),
         machine: clean(seg4),
         nccName: seg4Name,
@@ -463,6 +466,7 @@ export default function PalletLabels() {
       fullName: e.material?.material_description ?? e.material?.short_name ?? '',
       shortName: e.material?.short_name ?? '',
       qty: e.cartons_imported ?? '',
+      units: e.material ?? null,
       cycle: e.cycle ?? f.cycle,
       machine: e.machine_code ?? f.machine,
       nccName: e.ncc?.name ?? '',   // hàng NCC: tem hiện tên NCC
@@ -782,6 +786,7 @@ export default function PalletLabels() {
       fullName: mat?.material_description ?? '',
       shortName: mat?.short_name ?? '',
       qty: r.qty ?? '',
+      units: mat ?? null,
       cycle: r.cycle ?? f.cycle,
       machine: r.machine ?? f.machine,
       nccName: rIsNcc ? (nccNameByCode.get(r.machine ?? f.machine) ?? '') : '',

@@ -28,6 +28,8 @@ In tem pallet
 - GET sổ in kiểm `date_from` / `date_to` là ngày có thật (`zPrintListQuery`).
 - Dựng QR / mã lô khi sinh tem: MỘT nguồn `frontend/src/utils/palletLabelCode.ts` (`clean` bỏ `_ ; khoảng trắng`; ô Máy tem V2 = 1 chữ cái qua `v2MachineChar`). Ô SL/pallet là `QtyInput` (thùng + hộp), giá trị vẫn là số gốc.
 - Truy vấn tồn kho của tab In lại / Truy cứu chỉ chạy khi đang ở tab đó.
+- **Số lượng in trên tem (user chốt 16/12)** = thùng kèm số lẻ, có đơn vị (`temQtyText`, cả hai mẫu tem); dữ liệu và sổ in vẫn là số gốc. Không tra được đơn vị của mã ⇒ in số trần.
+- **Ô chọn mã khi sinh tem (user chốt 16/12)** bỏ bán thành phẩm và mã phi hàng hoá (`goods_only=1`); In lại / Lịch sử / Truy cứu không lọc, tem cũ vẫn tra được.
 
 ## Actions
 

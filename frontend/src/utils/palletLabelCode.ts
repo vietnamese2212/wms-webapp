@@ -1,3 +1,4 @@
+import { qtyLabel, type MatUnits } from './qtyUnits'
 // Dựng chuỗi QR tem pallet khi SINH TEM (trang In tem pallet). MỘT nguồn cho trang In tem và components/shared/palletLabel.tsx
 // (trước 16/12 hai nơi mỗi nơi chép một bản). Hàm thuần, không React — test backend (tests/unit/palletLabelCode.test.ts)
 // đối chiếu thẳng với parseInboundQR: tem sinh ra phải bóc lại được ĐÚNG từng đoạn.
@@ -51,4 +52,14 @@ export function buildQRv2(p: { code: string; qaOk: boolean; batch: string; nsxDi
   const qa = (p.qaOk ? '1' : '0').padStart(7, ' ')
   const hr = String(p.hour).padStart(7, ' ')
   return [clean(p.code), qa, p.batch, p.nsxDisplay, p.hsdDisplay, hr, p.minSec].join(';')
+}
+
+/**
+ * Dòng "Số lượng" IN TRÊN TEM (user chốt 16/12): theo thùng kèm số lẻ — "40 thùng + 24 hộp", mã cân "1.250 kg (25 bao)". Trước đó tem in
+ * số gốc trần ("480") không đơn vị, người ở kho đếm theo thùng nên đọc nhầm. Chưa có số ⇒ "……" để viết tay. Không biết đơn vị của mã
+ * (mã đã xoá / chưa tra được) ⇒ in số trần, KHÔNG tự gọi là "thùng" (qtyLabel mặc định thế khi thiếu mã).
+ */
+export function temQtyText(qty: number | '', units?: MatUnits | null): string {
+  if (qty === '') return '……'
+  return units?.base_unit ? qtyLabel(Number(qty), units) : Number(qty).toLocaleString('vi-VN', { maximumFractionDigits: 3 })
 }

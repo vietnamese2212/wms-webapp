@@ -120,10 +120,12 @@ export async function mergePallets(req: Request, res: Response) {
     // NHÓM CHỈ MỘT TẦNG (ST-46, 15/12): pallet con đang là ĐẦU một nhóm khác thì dồn vào đây sẽ thành C → B → A — gỡ nhóm,
     // hoàn tác, Sổ pallet và màn Tồn kho đều chỉ đọc một tầng cha. Chặn, bảo gỡ nhóm trước (cùng luật với pallet đích ở trên).
     {
-      const { data: heads, error: hErr } = await supabase.from('InventoryEntry')
-        .select('parent_pallet_code').in('parent_pallet_code', found).in('status', ACTIVE).limit(50)
-      if (hErr) return fail(res, hErr.message, 500)
-      const headCodes = [...new Set(((heads ?? []) as { parent_pallet_code: string | null }[]).map(h => h.parent_pallet_code).filter((c): c is string => !!c))]
+      const heads = await fetchAllByIdChunks(found, c => supabase.from('InventoryEntry')
+        .select(`id, parent_pallet_code, ${WH_SELECT}`).in('parent_pallet_code', c).in('status', ACTIVE).order('id'))
+      // Cùng KHO với tem đích: kho khác có nhóm trùng mã tem thì không liên quan (Gemini kiểm lại 16/12, R4-01: chặn oan)
+      const headWh = ENTRY_WH(tgt as unknown as Parameters<typeof ENTRY_WH>[0])
+      const headCodes = [...new Set(((heads ?? []) as unknown as ({ parent_pallet_code: string | null } & Parameters<typeof ENTRY_WH>[0])[])
+        .filter(h => ENTRY_WH(h) === headWh).map(h => h.parent_pallet_code).filter((c): c is string => !!c))]
       if (headCodes.length)
         return failCode(res, 422, 'CHILD_IS_GROUP_HEAD', `Pallet ${headCodes.slice(0, 3).join(', ')} đang là đầu một nhóm khác — gỡ nhóm đó trước rồi mới dồn (nhóm chỉ một tầng)`)
     }

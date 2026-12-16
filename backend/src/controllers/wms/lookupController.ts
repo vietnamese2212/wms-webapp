@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 import { maskServerMessage, fail as failPg } from '../../utils/response'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
-import { fetchAllRowsParallel } from '../../utils/pagination'
+import { fetchAllRowsParallel, pgError } from '../../utils/pagination'
 import { invalidateWhTypeMetaCache, getStorageConditionByCategory, type WhTypeMeta } from '../../utils/warehouseTypeMeta'
 
 function fail(res: Response, message: string, status = 400) {
@@ -325,7 +325,7 @@ export async function warehouseTypeUsage(v: string, opts?: { skipWarehouseConfig
       supabase.from(table).select('id', { count: 'exact', head: true })
         .or(`${col}.eq.${v},${col}.like.${v}+%,${col}.like.%+${v},${col}.like.%+${v}+%`)
 
-    const CHECKS: [string, () => PromiseLike<{ count: number | null }>][] = [
+    const CHECKS: [string, () => PromiseLike<{ count: number | null; error?: { message: string } | null }>][] = [
       ['mã hàng',              () => one('Material', 'category')],
       // Vị trí/Khu vực/Nhật ký kiểm kê: cột MẢNG từ 27/07 (khu multi-loại)
       ['vị trí kho',           () => arr('Location', 'categories')],
@@ -355,8 +355,12 @@ export async function warehouseTypeUsage(v: string, opts?: { skipWarehouseConfig
       ['quy định date',        () => one('date_rule_master', 'category')],
       ['lệnh fill',            () => one('FillOrder', 'warehouse_type')],
       ['việc đối chiếu SAP',   () => joined('reconcile_tasks', 'warehouse_type')],
+      ['kế hoạch tối ưu vị trí', () => arr('SlottingPlan', 'categories')],   // Gemini kiểm lại 16/12 (R3-01): đổi tên có đổi cột này, cửa xoá quên đếm
     ]
     const counts = await Promise.all(CHECKS.map(([, run]) => run()))
+    // Đếm LỖI không phải là "không ai dùng" — coi 0 thì xoá lọt loại đang dùng
+    const bad = counts.find(c => c.error)
+    if (bad?.error) throw pgError(bad.error)
     const used = CHECKS
       .map(([label], i) => ({ label, n: counts[i].count ?? 0 }))
       .filter(x => x.n > 0)

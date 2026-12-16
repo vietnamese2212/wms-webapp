@@ -723,6 +723,7 @@ export async function updateLocation(req: Request, res: Response) {
         if ((sub !== cur.sub_code || row !== cur.row) && cur.grid_x != null) {
           const placedOf = (s: string | null, r: string | null) => supabase.from('Location').select('grid_x, grid_y, grid_w, grid_h')
             .eq('warehouse_id', cur.warehouse_id).eq('sub_code', s ?? '').eq('row', r ?? '').eq('kind', 'STORAGE')
+            .eq('is_active', true)   // ô đã xoá mềm còn giữ toạ độ cũ, không còn trên bản vẽ (Gemini kiểm lại 16/12, R4-02)
             .not('grid_x', 'is', null).neq('id', cur.id).limit(1)
           const [{ data: mate, error: mErr }, { data: oldMates, error: oErr }] = await Promise.all([placedOf(sub, row), placedOf(cur.sub_code, cur.row)])
           if (mErr || oErr) return fail(res, (mErr ?? oErr)!)

@@ -1103,6 +1103,12 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 16/12/2026 — Gemini kiểm lại các bản sửa: 3 file `20261216d/e/f`
+- `d_inbound_page_no_empty_page`: `inbound_orders_page` trả thêm `total_pages`, số trang liền mạch. Áp sau `20261216a`, trước hay sau bản code đều được.
+- `e_directed_work_category_gaps`: `directed_supervision` thêm `p_categories` (DROP bản cũ, mặc định NULL) ⇒ áp TRƯỚC bản code; `work_inbox`, `directed_board` chỉ thay thân hàm.
+- `f_outbound_set_loose_guards`: `outbound_items_set_loose` bỏ dòng đã huỷ / vượt số đặt.
+- Không đổi dữ liệu. Chạy `npm run db:types` sau khi áp.
+
 ## 16/12/2026 — Đợt rà Nhập kho: 7 file `20261216*`
 - `a_inbound_page_whole_receipt` · `b_inbound_summary_shared_pool_loc` · `mc_materials_incomplete_exemptions`: chỉ thay thân hàm đọc, áp trước hay sau bản code đều được.
 - `c_recall_breakdown_cats`: DROP bản 2 tham số rồi tạo bản có `p_cats` (mặc định NULL) — áp TRƯỚC bản code; bản code cũ vẫn gọi được.

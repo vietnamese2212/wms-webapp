@@ -372,14 +372,15 @@ async function getListCtx(req: Request): Promise<InboundListCtx> {
       supabase.from('inbound_receipts').select('id')
         .or(`receipt_code.ilike.%${safeSearch(search)}%,doc_no.ilike.%${safeSearch(search)}%`).limit(20),
     ])
-    const overCap = (matRes.data ?? []).length > SEARCH_CAP || (palletRes.data ?? []).length > SEARCH_CAP
+    const overCap = (matRes.data ?? []).length > SEARCH_CAP
     let matIds = (matRes.data ?? []).map((m: { id: string }) => m.id)
     const rcptIds = ((rcptRes.data ?? []) as { id: string }[]).map(r => r.id)
     const rcptLines = rcptIds.length
       ? ((await supabase.from('ProductionImport').select('id').in('receipt_group', rcptIds).limit(SEARCH_CAP + 1)).data ?? []) as { id: string }[]
       : []
-    const orderIds = [...new Set([
-      ...((palletRes.data ?? []) as { import_order_id: string | null }[]).map(p => p.import_order_id).filter((v): v is string => !!v),
+    let palletRows = (palletRes.data ?? []) as { import_order_id: string | null }[]
+    const collectOrderIds = () => [...new Set([
+      ...palletRows.map(p => p.import_order_id).filter((v): v is string => !!v),
       ...rcptLines.map(r => r.id),
     ])]
     // Term ngắn/phổ biến ("51", "-", "_") khớp hàng trăm mã → `material_id.in.(…)` phình >13KB
@@ -391,7 +392,16 @@ async function getListCtx(req: Request): Promise<InboundListCtx> {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       if (!narErr) matIds = ((nar ?? []) as any[]).map(r => String(r.id))
     }
-    if (overCap || rcptLines.length > SEARCH_CAP) {
+    // Gõ ĐÚNG mã một mặt hàng bán chạy: mã nằm trong tem nên hơn 500 pallet khớp, nhưng phiếu của chúng đã được phủ bởi bộ lọc theo mã
+    // hàng ⇒ chỉ cần tìm pallet NGOÀI các mã đó. Vẫn quá nhiều mới là từ khoá chung (Gemini kiểm lại 16/12, R1-03: chặn oan).
+    if (palletRows.length > SEARCH_CAP && !overCap && matIds.length > 0 && matIds.length <= 300) {
+      const { data: rest, error: restErr } = await supabase.from('InventoryEntry').select('import_order_id')
+        .ilike('pallet_code', `%${search}%`).not('import_order_id', 'is', null).not('material_id', 'in', `(${matIds.join(',')})`).limit(SEARCH_CAP + 1)
+      if (restErr) throw pgError(restErr)
+      palletRows = (rest ?? []) as { import_order_id: string | null }[]
+    }
+    const orderIds = collectOrderIds()
+    if (overCap || palletRows.length > SEARCH_CAP || rcptLines.length > SEARCH_CAP) {
       tooBroad = `Từ khóa "${search}" quá chung (khớp trên ${SEARCH_CAP} mã hàng hoặc pallet). Gõ thêm ký tự để thu hẹp.`
     } else if (matIds.length + orderIds.length > 300) {
       tooBroad = `Từ khóa "${search}" quá chung (khớp ${matIds.length} mã hàng · ${orderIds.length} pallet). Gõ thêm ký tự để thu hẹp.`
@@ -474,7 +484,8 @@ export async function listOrders(req: Request, res: Response) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         rows.sort((a: any, b: any) => (pos.get(a.id) ?? 0) - (pos.get(b.id) ?? 0))
       }
-      ok(res, { items: await enrichOrders(rows), total, page: pageNum, limit: limitNum })
+      // total_pages do SQL tính (phiếu chung nằm trọn một trang nên số trang có thể ít hơn total / limit)
+      ok(res, { items: await enrichOrders(rows), total, total_pages: (pg as { total_pages?: number } | null)?.total_pages ?? null, page: pageNum, limit: limitNum })
       return
     }
 

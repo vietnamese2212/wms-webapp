@@ -138,6 +138,22 @@ export async function saveWarehouseMapFrame(req: Request, res: Response) {
     if (outside.length) {
       return fail(res, 409, 'LOCATIONS_OUTSIDE', `Có ${outside.length} vị trí đang nằm ngoài khung mới (${outside.slice(0, 5).map(o => o.location_code).join(', ')}${outside.length > 5 ? '…' : ''}) — gỡ hoặc dời chúng trước khi thu khung`)
     }
+    // Tường MỚI vẽ đè lên vị trí đang đặt — cùng luật ON_WALL của cửa đặt kệ (Gemini kiểm lại 16/12, R3-03). Chỉ xét ô tường mới: bản vẽ cũ lỡ
+    // có chỗ chồng thì vẫn lưu được phần khác.
+    const { data: curMap, error: curErr } = await supabase.from('warehouse_maps').select('blocked').eq('warehouse_id', wh.id).maybeSingle()
+    if (curErr) return fail(res, curErr)
+    const oldWall = new Set(((curMap?.blocked ?? []) as unknown as [number, number][]).map(p => `${p[0]},${p[1]}`))
+    const newWall = new Set(blocked.map(p => `${p[0]},${p[1]}`).filter(k => !oldWall.has(k)))
+    if (newWall.size) {
+      const placed = await fetchAllRowsParallel(() => supabase.from('Location').select('id, location_code, grid_x, grid_y, grid_w, grid_h')
+        .eq('warehouse_id', wh.id).eq('is_active', true).not('grid_x', 'is', null).order('id')) as { location_code: string; grid_x: number; grid_y: number; grid_w: number | null; grid_h: number | null }[]
+      const hit = placed.filter(l => {
+        for (let x = l.grid_x; x < l.grid_x + (l.grid_w ?? 1); x++) for (let y = l.grid_y; y < l.grid_y + (l.grid_h ?? 1); y++) if (newWall.has(`${x},${y}`)) return true
+        return false
+      })
+      if (hit.length)
+        return fail(res, 409, 'ON_WALL', `Tường mới vẽ đè lên ${hit.length} vị trí đang đặt (${hit.slice(0, 5).map(o => o.location_code).join(', ')}${hit.length > 5 ? '…' : ''}) — dời hoặc gỡ chúng khỏi bản vẽ trước`)
+    }
     const notes = typeof b.notes === 'string' ? b.notes.slice(0, 500) : null
     const now = new Date().toISOString()
     const { data, error } = await supabase.from('warehouse_maps')

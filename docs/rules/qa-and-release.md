@@ -34,3 +34,11 @@
 > Luật còn hiệu lực mà bản CLAUDE.md rút gọn ngày 16/11 không nhắc lại. Chép nguyên văn từ `docs/rules/claude-md-full-2026-11-16.md`.
 
 **PHÉP KIỂM CŨNG CÓ ĐIỂM MÙ THEO CHIỀU (chốt 07/09, memory `qa-blind-spot-by-verb`):** lưới id-rác quét route TỪ CODE nhưng chỉ khớp `router.get(` ⇒ mù với PUT/PATCH/DELETE — nơi 500 sống dai nhất (12 ca bị bỏ lọt suốt 17 ngày). Viết phép kiểm quét-từ-code thì liệt kê **đủ mọi động từ**, và tự hỏi "lưới này bỏ sót CHIỀU nào?", không chỉ "bỏ sót ROUTE nào". Cùng họ: chỉ soi đường ĐỌC mà không soi đường GHI (lỗ hổng phạm vi kho 06/09), chỉ soi FORM mà không soi UPLOAD (loại hàng mồ côi 07/09) — **hai cửa cùng một sổ mà khác luật** là mẫu tìm bug nhanh nhất.
+
+## Gemini kiểm lại bản sửa (user chốt 16/12/2026)
+
+Xong mỗi phần (module / đợt sửa): Claude sửa và tự kiểm → Gemini soát đúng các commit đó → Claude kiểm từng phát hiện, sửa → mới sang phần sau. Lượt đầu (16/12) bắt 18 lỗi trong 15 commit đã xanh mọi lưới, phần lớn là sót cửa và chặn oan.
+
+1. Viết `docs/plans/gemini-test-<ngày>-recheck/BRIEF.md` theo mẫu 2026-12-16, sửa bảng nhóm → commit.
+2. DB + backend tại máy đang chạy; chạy nền `node scripts/gemini/recheck.mjs <thư mục> <nhóm>`. Không sửa `backend/src` trong lúc chạy.
+3. Sửa xong thì chạy lại chính script của Gemini, đảo kỳ vọng thành hành vi đúng và thêm vào gói 79.

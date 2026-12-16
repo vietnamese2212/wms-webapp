@@ -777,7 +777,7 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
         const boxes   = pastedQty(cols[1] ?? '')
         const pallets = pastedQty(cols[2] ?? '')
         const mat = allMats.find(m =>
-          m.material_code === code && (!form.warehouse_type || m.category === form.warehouse_type)
+          m.material_code === code && (!form.warehouse_type || splitCategories(form.warehouse_type).includes(m.category ?? ''))
         )
         rows[startIdx + offset] = {
           material_code: code,

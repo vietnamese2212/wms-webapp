@@ -1089,7 +1089,7 @@ export function useInboundOrders(params?: { warehouse_id?: string; status?: stri
 
 // ── Nhập kho PHÂN TRANG SERVER (27/07) — user xem CẢ THÁNG+ (~500 phiếu/ngày) nên list
 // không thể trả toàn bộ. BE: RPC inbound_orders_page chọn trang id dưới DB. ──
-export interface InboundListPage { items: InboundOrder[]; total: number; page: number; limit: number }
+export interface InboundListPage { items: InboundOrder[]; total: number; total_pages?: number | null; page: number; limit: number }
 export interface InboundSummary {
   total_orders: number; sx: number; ncc: number; tf: number; rt: number; completed: number
   total_pallets: number; total_cartons: number
@@ -3694,7 +3694,7 @@ export function useGDOs(params?: { warehouse_id?: string; status?: string; trans
 }
 
 // ── Xuất kho PHÂN TRANG SERVER (28/07) — cùng khuôn Nhập kho ──
-export interface GdoListPage { items: GDO[]; total: number; page: number; limit: number }
+export interface GdoListPage { items: GDO[]; total: number; total_pages?: number | null; page: number; limit: number }
 // too_wide = phạm vi lọc vượt trần an toàn (số DÒNG HÀNG phải quét) → BE cố ý KHÔNG tính tổng
 // (các trường số trả null) để không chiếm DB của người khác; FE hiện "—" + hướng dẫn thu hẹp.
 export interface OutboundSummary {
@@ -5493,7 +5493,7 @@ export function useScanLogSearch(q: string, page: number, limit: number, enabled
     enabled: enabled && q.trim().length >= 2,
     queryFn: async () => {
       const { data } = await apiClient.get('/wms/outbound/scan-log/search', { params: { q, page, limit } })
-      return data.data as { rows: OutboundScanLogEntry[]; total: number; page: number; limit: number }
+      return data.data as { rows: OutboundScanLogEntry[]; total: number; total_pages?: number | null; page: number; limit: number }
     },
     staleTime: 30_000,
     placeholderData: keepPreviousData,

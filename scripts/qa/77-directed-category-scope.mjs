@@ -124,7 +124,7 @@ try {
 
   // [6] ST-38 (15/12): kế hoạch Tối ưu vị trí cắt theo Loại kho — trước đây chỉ cắt kho: người loại B xem / lập kế hoạch cho mã loại A.
   {
-    const [ent] = await restAll('InventoryEntry', `select=id,location_id&warehouse_id=eq.${wh.id}&location_id=not.is.null&limit=1`)
+    const [ent] = await restAll('InventoryEntry', `select=id,location_id&warehouse_id=eq.${wh.id}&location_id=not.is.null&material_id=eq.${mA.id}&limit=1`)
     const line = { material_id: mA.id, material_code: mA.material_code, entry_ids: [ent.id], from_location_id: ent.location_id, to_location_id: ent.location_id }
     const mk = await api('/wms/slotting/plans', 'POST', { warehouse_id: wh.id, name: `${TAG} slot A`, level: 'NORMAL', principle: 'FEFO', lines: [line] })
     const pid = mk.j?.data?.id

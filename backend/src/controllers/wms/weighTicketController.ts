@@ -1,3 +1,4 @@
+import { isInboundWeigh } from '../../utils/weighDirection'
 import { Request, Response } from 'express'
 import { maskServerMessage } from '../../utils/response'
 import { isDay } from '../../utils/dates'
@@ -175,11 +176,6 @@ export async function ingestWeighTickets(req: Request, res: Response) {
     }
     return ok(res, { upserted: rows.length, matched })
   } catch (e) { return fail(res, String(e)) }
-}
-
-/** Phiếu cân chiều NHẬP (nguyên văn phần mềm cân: 'Cân Nhập' / 'Cân Xuất'). Chiều trống = không kết luận. */
-function isInboundWeigh(direction: string | null): boolean {
-  return /nhập|nhap/i.test((direction ?? '').normalize('NFC'))
 }
 
 // Đắp ước tính KL HÀNG (kg) của chuyến đã gắn vào từng phiếu — đối chiếu với net_kg cân thực

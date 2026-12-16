@@ -333,7 +333,21 @@ async function withLotCheck(payload: FillDemandPayload, warehouseId: string, day
     }
     const feed = feedPending.get(r.material_id) ?? 0
     const pending = Math.max(0, Number(r.pending_base ?? 0) - stale) + feed
-    const short = Math.max(0, Number(r.demand_base ?? 0) - ok - pending)
+    // Nhiều mức %Date: lệnh đang treo che đúng MỨC mà lô của nó đạt (Gemini kiểm lại 16/12, R3-05). Trừ gộp cả mã thì lệnh hạ lô 55 % cho
+    // dòng ≥ 50 % che luôn dòng ≥ 80 % ⇒ "thiếu 0" mà dòng ≥ 80 % không có gì nhặt. Lệnh không ghi lô / việc hạ của chuyến: che mức nào cũng được.
+    if (grps.length > 1) {
+      const order = [...grps].sort((a, b) => capOf(a) - capOf(b))
+      const cover = (qty: number, fits: (g: Grp) => boolean) => {
+        for (const g of order) { if (qty <= 0) break; if (!fits(g)) continue; const t = Math.min(qty, Math.max(0, g.demand - g.covered)); g.covered += t; qty -= t }
+      }
+      const lines = (openByMat.get(r.material_id) ?? []).map(l => ({ d: nsxOf(l.required_date), q: Math.max(0, Number(l.qty_base ?? 0) - Number(l.qty_done_base ?? 0)) }))
+        .filter(l => !(l.d && staleDates.includes(l.d)))
+      for (const l of lines) if (l.d) cover(l.q, g => g.sorted.some(e => nsxOf(e.production_date) === l.d))
+      cover(lines.filter(l => !l.d).reduce((s, l) => s + l.q, 0) + feed, () => true)
+    }
+    const short = grps.length > 1
+      ? grps.reduce((s, g) => s + Math.max(0, g.demand - g.covered), 0)
+      : Math.max(0, Number(r.demand_base ?? 0) - ok - pending)
     r.stale_pending_base = stale
     r.stale_dates = staleDates
     r.feed_pending_base = feed

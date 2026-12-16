@@ -354,7 +354,7 @@ export async function getSupervision(req: Request, res: Response) {
     const myWhs = scopeWhIds(req)
     if (myWhs && !myWhs.includes(whId)) return fail(res, 'Kho này ngoài phạm vi được giao', 403)
     const days = Math.min(90, Math.max(1, Number(req.query.days ?? 7) || 7))
-    const { data, error } = await supabase.rpc('directed_supervision', { p_warehouse_id: whId, p_days: days })
+    const { data, error } = await supabase.rpc('directed_supervision', { p_warehouse_id: whId, p_days: days, p_categories: scopeCategoriesOf(req) ?? undefined })
     if (error) return fail(res, error)
     return ok(res, data ?? {})
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }

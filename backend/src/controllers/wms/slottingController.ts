@@ -789,13 +789,20 @@ export async function createPlan(req: Request, res: Response) {
     const entryIds = [...new Set(lines.flatMap(l => l.entry_ids))]
     const [locs, ents] = await Promise.all([
       fetchAllByIdChunks(toIds, c => supabase.from('Location').select('id, warehouse_id').in('id', c)),
-      fetchAllByIdChunks(entryIds, c => supabase.from('InventoryEntry').select('id, warehouse_id').in('id', c)),
+      fetchAllByIdChunks(entryIds, c => supabase.from('InventoryEntry').select('id, warehouse_id, material_id').in('id', c)),
     ])
     const badLoc = toIds.filter(id => (locs as { id: string; warehouse_id: string | null }[]).find(l => l.id === id)?.warehouse_id !== warehouse_id)
     const badEnt = entryIds.filter(id => (ents as { id: string; warehouse_id: string | null }[]).find(e => e.id === id)?.warehouse_id !== warehouse_id)
     if (badLoc.length || badEnt.length)
       return fail(res, 422, 'CROSS_WAREHOUSE',
         `Kế hoạch có ${badLoc.length} vị trí đích và ${badEnt.length} pallet không thuộc kho của kế hoạch (hoặc không tồn tại) — lập lại kế hoạch từ màn Tối ưu vị trí.`)
+
+    // Mã khai trên dòng phải là mã THẬT của pallet: phạm vi Loại kho bên dưới xét theo mã khai, khai mã FG01 mà đưa pallet PM01 là lọt
+    // (Gemini kiểm lại 16/12, R3-02).
+    const matOfEntry = new Map((ents as { id: string; material_id: string | null }[]).map(e => [e.id, e.material_id]))
+    const badMat = lines.filter(l => l.entry_ids.some(id => matOfEntry.get(id) !== l.material_id))
+    if (badMat.length)
+      return fail(res, 422, 'MATERIAL_MISMATCH', `Kế hoạch có ${badMat.length} dòng mà mã hàng không khớp pallet — lập lại kế hoạch từ màn Tối ưu vị trí.`)
 
     // ST-38 (15/12): mã của mọi dòng phải thuộc Loại kho người lập được giao (màn Xem trước đã cắt, thân request thì chưa);
     // kế hoạch nhớ tập Loại kho để cửa đọc / thực hiện cắt phạm vi.

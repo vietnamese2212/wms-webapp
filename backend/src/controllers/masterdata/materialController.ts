@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { ok, fail, failAny, type PgLikeError } from '../../utils/response'
 import { fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination'
 import { getMaterialCategoryRules, LEGACY_NO_SHELF_LIFE, LEGACY_PALLET_PER_EA } from '../../utils/warehouseTypeMeta'
-import { scopeCategoriesOf, categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
+import { scopeCategoriesOf, categoryAllowed, splitCategories, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { safeSearch, searchLooksLikeInjection, normalizeSearchTerm, SEARCH_INVALID_MSG } from '../../utils/search'
 import { parseListParam } from '../../utils/httpQuery'
 import { parseSheetByHeader, expandMergedCells, readWorkbookSafe, BAD_EXCEL_MSG, type FieldDef } from '../../utils/excelHeader'
@@ -212,7 +212,10 @@ export async function listMaterials(req: Request, res: Response) {
       if (active === 'true') query = query.eq('is_active', true)
       if (manufacturer_id) query = query.eq('manufacturer_id', String(manufacturer_id))
       if (storage_category) query = query.eq('storage_category', String(storage_category))
-      if (category) query = query.eq('category', String(category))
+      // Lệnh xe chở lẫn ('FG01+PM01') lọc mã theo MỘT trong các loại (Gemini kiểm lại 16/12, R1-02: eq cả chuỗi ghép ⇒ 0 mã)
+      const cats = splitCategories(String(category ?? ''))
+      if (cats.length === 1) query = query.eq('category', cats[0])
+      else if (cats.length > 1) query = query.or(`category.in.(${cats.map(c => `"${safeSearch(c)}"`).join(',')})`)
       // pallet_carrier=1: danh mục MÃ PALLET (vài dòng) cho sơ đồ xếp xe 3D lấy quy cách + màu vẽ.
       // KHÔNG cắt scope loại hàng cho nhánh này: quy cách pallet là tham số VẼ dùng chung — user
       // chỉ có scope Thành phẩm vẫn phải thấy pallet (mã pallet thường thuộc loại Thùng/bao bì).

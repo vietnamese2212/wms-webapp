@@ -1134,11 +1134,11 @@ export async function stocktakeEntry(req: Request, res: Response) {
 
   // ST-29 (15/12): người kiểm đếm theo số app LÚC QUÉT (expected_app_qty). Trong lúc đếm, chuyến xuất / mẻ có thể trừ tồn — so với số
   // LÚC LƯU thì thiếu thật bị che (đếm 40, app vừa về 40 ⇒ "khớp"), hoặc gắn cờ lên pallet đã xuất hết. Tồn đổi giữa hai lúc ⇒ 409, quét lại.
+  // Pallet không còn tồn để kiểm thì chặn DÙ client có gửi số lúc quét hay không (Gemini kiểm lại 16/12, R3-04).
+  const nowQty = Number(existing.cartons_remaining ?? 0)
+  if (!STOCKTAKE_COUNTABLE.includes(String((existing as { status?: string | null }).status ?? '')) || nowQty <= 0)
+    return fail(res, 409, 'STOCK_CHANGED', `Pallet ${existing.pallet_code} đã xuất hết hoặc không còn tồn để kiểm — không lưu kết quả. Quét pallet khác.`)
   if (expected_app_qty !== undefined && expected_app_qty !== null) {
-    const nowQty = Number(existing.cartons_remaining ?? 0)
-    const st = String((existing as { status?: string | null }).status ?? '')
-    if (!STOCKTAKE_COUNTABLE.includes(st) || nowQty <= 0)
-      return fail(res, 409, 'STOCK_CHANGED', `Pallet ${existing.pallet_code} vừa được xuất hết trong lúc kiểm — không lưu kết quả. Quét lại để kiểm pallet khác.`)
     if (Math.abs(nowQty - Number(expected_app_qty)) > 1e-9) {
       const mat = ((existing as unknown as { material?: MatUnits | null }).material ?? null)
       return fail(res, 409, 'STOCK_CHANGED', `Tồn của pallet ${existing.pallet_code} vừa đổi trong lúc kiểm (${qtyLabel(Number(expected_app_qty), mat)} → ${qtyLabel(nowQty, mat)}) — quét lại pallet rồi đếm theo số mới.`)

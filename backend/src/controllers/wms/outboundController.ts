@@ -1,3 +1,4 @@
+import { isInboundWeigh } from '../../utils/weighDirection'
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import * as XLSX from 'xlsx'
@@ -209,7 +210,12 @@ function dateRuleBelowError(inv: DateRulePallet, mat: MaterialShelfInfo | null, 
 async function splitAllowanceOf(
   item: DateRuleGateItem & { id: string; cartons_ordered?: number | null },
   mat: MaterialShelfInfo | null, inv: DateRulePallet,
-): Promise<number | null> {
+): Promise<number | null> { return (await splitStateOf(item, mat, inv))?.allow ?? null }
+/** Như splitAllowanceOf + tổng sổ quét của dòng (để biết có lượt quét khác đã đặt gạch mà chưa ghi sổ). */
+async function splitStateOf(
+  item: DateRuleGateItem & { id: string; cartons_ordered?: number | null },
+  mat: MaterialShelfInfo | null, inv: DateRulePallet,
+): Promise<{ allow: number; logged: number } | null> {
   const rule = dateRuleOf(item)
   if (!rule || rule.kind !== 'SPLIT') return null
   const rows = await fetchAllRowsParallel(() => supabase.from('OutboundScanEntry')
@@ -221,7 +227,38 @@ async function splitAllowanceOf(
     : []
   const byId = new Map(ents.map(e => [e.id, e]))
   const prior = rows.flatMap(r => { const p = r.inventory_entry_id ? byId.get(r.inventory_entry_id) : null; return p ? [{ pallet: p, qty: Number(r.cartons_scanned ?? 0) }] : [] })
-  return splitRuleAllowance(rule, Number(item.cartons_ordered ?? 0), prior, mat, inv)
+  return { allow: splitRuleAllowance(rule, Number(item.cartons_ordered ?? 0), prior, mat, inv) ?? 0, logged: rows.reduce((s, r) => s + Number(r.cartons_scanned ?? 0), 0) }
+}
+/**
+ * ĐẶT GẠCH cho dòng CHIA PHẦN (Gemini kiểm lại 16/12, R2-04): phần còn trống của pallet đọc từ sổ quét, mà lượt quét khác đặt gạch xong
+ * mới ghi sổ ⇒ hai người quét cùng lúc hai pallet 50 % đều thấy "phần không đòi mốc còn trống" và lấp luôn phần ≥ 90 %.
+ * Nay: đọc tổng đã đặt gạch + sổ quét; hai số lệch = có lượt đang ghi dở ⇒ chờ rồi đọc lại; khớp thì tính phần trống và ghi CÓ ĐIỀU KIỆN
+ * tổng vẫn như lúc đọc. Lệch mãi (dữ liệu cũ ghi tay không có dòng sổ) thì sau vài lượt vẫn cho đi với số đọc được, không khoá dòng.
+ */
+async function claimSplitQuota(
+  item: DateRuleGateItem & { id: string; cartons_ordered?: number | null }, mat: MaterialShelfInfo | null, inv: DateRulePallet,
+  want: number, ceiling: number, statusOf: (total: number) => string,
+): Promise<{ grant: number; total: number | null } | 'FULL' | 'SPLIT_FULL' | null> {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const { data: it, error } = await supabase.from('OutboundItem').select('cartons_scanned').eq('id', item.id).maybeSingle()
+    if (error) throw error
+    if (!it) return null
+    const cur = Number(it.cartons_scanned ?? 0)
+    if (ceiling - cur <= 0) return 'FULL'
+    const st = await splitStateOf(item, mat, inv)
+    const settled = !st || Math.abs(st.logged - cur) < 1e-6
+    if (settled || attempt >= 12) {
+      if (st && st.allow <= 0) return 'SPLIT_FULL'
+      const grant = Math.min(want, ceiling - cur, st ? st.allow : want)
+      const { data: applied, error: upErr } = await supabase.from('OutboundItem')
+        .update({ cartons_scanned: cur + grant, status: statusOf(cur + grant), updated_at: now() })
+        .eq('id', item.id).eq('cartons_scanned', cur).select('id')
+      if (upErr) throw upErr
+      if (applied?.length) return { grant, total: cur + grant }
+    }
+    await new Promise(r => setTimeout(r, 20 + Math.floor(Math.random() * (60 + attempt * 20))))
+  }
+  return null
 }
 function splitFullMsg(qr: string, item: DateRuleGateItem): string {
   const rule = dateRuleOf(item)
@@ -357,13 +394,14 @@ async function checkWeighGate(
   const plate = normalizePlate(licensePlate)
   if (!plate) return { ok: true, ticketId: null }   // chuyển nội bộ không biển số — đã có guard biển số riêng
   const { data: tks, error } = await supabase.from('WeighTicket')
-    .select('id, gdo_id, warehouse_id, is_complete, ticket_no, out_time')
+    .select('id, gdo_id, warehouse_id, is_complete, ticket_no, out_time, direction')
     .eq('weigh_date', todayVN()).eq('license_plate_norm', plate)
     .order('in_time', { ascending: false, nullsFirst: false }).limit(20)
   if (error) return { ok: true, ticketId: null }    // bảng chưa có → như trên, fail-open cửa sổ deploy
-  type Tk = { id: string; gdo_id: string | null; warehouse_id: string | null; is_complete: boolean | null; ticket_no: string | null; out_time: string | null }
-  // Phiếu thuộc kho này (phiếu chưa gắn kho vẫn tính — null-inclusive)
-  const ofWh = ((tks ?? []) as Tk[]).filter(t => !t.warehouse_id || t.warehouse_id === warehouseId)
+  type Tk = { id: string; gdo_id: string | null; warehouse_id: string | null; is_complete: boolean | null; ticket_no: string | null; out_time: string | null; direction: string | null }
+  // Phiếu thuộc kho này (phiếu chưa gắn kho vẫn tính — null-inclusive); bỏ phiếu CÂN NHẬP — xe chở hàng tới rồi lấy hàng đi thì lượt cân
+  // nhập không thay được cân bì cho chuyến xuất (cùng luật máy tự ghép phiếu; Gemini kiểm lại 16/12, R2-06)
+  const ofWh = ((tks ?? []) as Tk[]).filter(t => (!t.warehouse_id || t.warehouse_id === warehouseId) && !isInboundWeigh(t.direction))
   // Ưu tiên gắn phiếu CHƯA gắn chuyến, mới nhất trước (phiếu đã gắn đúng chuyến này thì khỏi gắn lại)
   const pick = (list: Tk[]) => list.find(t => !t.gdo_id)?.id ?? null
   // Luồng THƯỜNG (xe đang trong kho) qua rule khi:
@@ -3030,11 +3068,13 @@ export async function unassignGDO(req: Request, res: Response) {
   try {
     if (!(await guardGdoScope(req, res, req.params.id))) return
     const { data: gdo } = await supabase.from('GroupDeliveryOrder')
-      .select('assigned_at, started_at').eq('id', req.params.id).maybeSingle()
+      .select('assigned_at, started_at, status').eq('id', req.params.id).maybeSingle()
     // Chuyến không còn (đã xoá / link cũ) phải nói ĐÚNG lý do. Bản cũ nuốt lỗi `.single()` rồi rơi
     // vào nhánh dưới, trả "Đơn chưa được giao đơn" — người dùng hiểu là chuyến vẫn còn và đi tìm
     // nút giao đơn không tồn tại (đo 06/09, gói QA 52 phép [47]).
     if (!gdo) return fail(res, 'Không tìm thấy chuyến — có thể đã bị xoá', 404)
+    // Chuyến đã huỷ / hoàn thành: gỡ giao đơn sẽ ghi PENDING = HỒI SINH chuyến (Gemini kiểm lại 16/12, R2-05)
+    { const closedErr = closedTripError(gdo.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     if (!gdo.assigned_at) return fail(res, 'Đơn chưa được giao đơn', 400)
     if (gdo?.started_at)   return fail(res, 'Cần gỡ bắt đầu trước khi gỡ giao đơn', 400)
     const { error } = await supabase.from('GroupDeliveryOrder')
@@ -3398,11 +3438,23 @@ async function notifyForkliftDrivers(
 // "có khi đăng ký cổng nhưng không cân hoặc ngược lại"). Người duyệt có thể KHÁC người bấm
 // Bắt đầu: duyệt trước trên chuyến → công nhân start bình thường. Duyệt rule nào thoát rule đó.
 
+/** Bốn cửa duyệt / huỷ duyệt bỏ qua: chuyến đã đóng thì vết duyệt là chứng từ, không ghi đè / xoá (Gemini kiểm lại 16/12, R2-07).
+ *  Trả true khi được ghi; false = đã gửi lỗi. */
+async function waiveAllowed(req: Request, res: Response): Promise<boolean> {
+  if (!(await guardGdoScope(req, res, req.params.gdoId))) return false
+  const { data, error } = await supabase.from('GroupDeliveryOrder').select('status').eq('id', req.params.gdoId).maybeSingle()
+  if (error) { fail(res, error); return false }
+  if (!data) { fail(res, 'Không tìm thấy chuyến', 404); return false }
+  const closedErr = closedTripError(data.status)
+  if (closedErr) { fail(res, 409, 'TRIP_CLOSED', closedErr); return false }
+  return true
+}
+
 // POST /outbound/:gdoId/weigh-waive  { reason? } — CHỈ rule CÂN (outbound.weigh_waive)
 export async function waiveWeighGDO(req: Request, res: Response) {
   try {
     const { reason } = req.body as { reason?: string }
-    if (!(await guardGdoScope(req, res, req.params.gdoId))) return
+    if (!(await waiveAllowed(req, res))) return
     const { data, error } = await supabase.from('GroupDeliveryOrder')
       .update({
         weigh_waived_at: now(), weigh_waived_by: req.user?.name ?? null,
@@ -3420,7 +3472,7 @@ export async function waiveWeighGDO(req: Request, res: Response) {
 export async function waiveGateGDO(req: Request, res: Response) {
   try {
     const { reason } = req.body as { reason?: string }
-    if (!(await guardGdoScope(req, res, req.params.gdoId))) return
+    if (!(await waiveAllowed(req, res))) return
     const { data, error } = await supabase.from('GroupDeliveryOrder')
       .update({
         gate_waived_at: now(), gate_waived_by: req.user?.name ?? null,
@@ -3436,7 +3488,7 @@ export async function waiveGateGDO(req: Request, res: Response) {
 // DELETE /outbound/:gdoId/gate-waive — hủy duyệt bỏ qua cổng
 export async function unwaiveGateGDO(req: Request, res: Response) {
   try {
-    if (!(await guardGdoScope(req, res, req.params.gdoId))) return
+    if (!(await waiveAllowed(req, res))) return
     const { data, error } = await supabase.from('GroupDeliveryOrder')
       .update({ gate_waived_at: null, gate_waived_by: null, gate_waive_reason: null, updated_at: now() })
       .eq('id', req.params.gdoId).select('id').maybeSingle()
@@ -3449,7 +3501,7 @@ export async function unwaiveGateGDO(req: Request, res: Response) {
 // DELETE /outbound/:gdoId/weigh-waive — hủy duyệt (bấm nhầm; chuyến chưa bắt đầu mới có ý nghĩa)
 export async function unwaiveWeighGDO(req: Request, res: Response) {
   try {
-    if (!(await guardGdoScope(req, res, req.params.gdoId))) return
+    if (!(await waiveAllowed(req, res))) return
     const { data, error } = await supabase.from('GroupDeliveryOrder')
       .update({ weigh_waived_at: null, weigh_waived_by: null, weigh_waive_reason: null, updated_at: now() })
       .eq('id', req.params.gdoId).select('id').maybeSingle()
@@ -6936,9 +6988,11 @@ export async function scanItem(req: Request, res: Response) {
       .select('id').eq('item_id', itemId).eq('is_loose_picking', true).eq('loose_confirmed', false)
     const blockComplete = (unconfirmedLoose ?? []).length > 0
     const ordered = Number(item.cartons_ordered)
-    const claimed = await claimItemQuota(itemId, wanted, ordered,
-      loose_picking_mode ? () => 'IN_PROGRESS' : n => (n >= ordered && !blockComplete) ? 'COMPLETED' : 'IN_PROGRESS',
-      !loose_picking_mode && !blockComplete)
+    const statusOfTotal = loose_picking_mode ? () => 'IN_PROGRESS' : (n: number) => (n >= ordered && !blockComplete) ? 'COMPLETED' : 'IN_PROGRESS'
+    const claimed = splitAllow != null
+      ? await claimSplitQuota(item as DateRuleGateItem & { id: string }, shelfMat as MaterialShelfInfo | null, inv as DateRulePallet, wanted, ordered, statusOfTotal)
+      : await claimItemQuota(itemId, wanted, ordered, statusOfTotal, !loose_picking_mode && !blockComplete)
+    if (claimed === 'SPLIT_FULL') return fail(res, 400, 'DATE_RULE_SPLIT_FULL', splitFullMsg(qr, item as DateRuleGateItem))
     if (claimed === 'FULL') return fail(res, 'Mặt hàng đã đủ số lượng — người khác vừa quét xong', 400)
     if (claimed === null)   return fail(res, 'Dòng hàng này đang có nhiều người cùng quét — thử lại', 409)
     const to_take = claimed.grant

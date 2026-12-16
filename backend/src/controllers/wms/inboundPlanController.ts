@@ -579,17 +579,20 @@ export async function updatePlanLine(req: Request, res: Response) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: existing } = await supabase.from('inbound_plan_lines')
-      .select('id, date, warehouse_id, warehouse_type, vehicle_type, ncc_id, tms_order_id, material_id')
+      .select('id, date, warehouse_id, warehouse_type, vehicle_type, ncc_id, tms_order_id, material_id, planned_boxes')
       .eq('id', id).single()
     if (!existing) return fail(res, 'Không tìm thấy dòng kế hoạch', 404)
     // Scope: chỉ sửa dòng thuộc kho+loại trong phạm vi user
     if (!guardPlanWrite(req, res, existing.warehouse_id, existing.warehouse_type)) return
-    // Mã có thùng thì số gốc phải nguyên — cùng luật với createPlanLine / bulk (IN-02)
-    const matForQty = material_id !== undefined ? (material_id || null) : existing.material_id
-    if (planned_boxes != null && matForQty) {
-      const { data: m } = await supabase.from('Material').select('base_unit, entry_unit, units_per_carton').eq('id', matForQty).maybeSingle()
-      const ie = qtyIntegerError(Number(planned_boxes), (m ?? null) as MatUnits | null)
-      if (ie) return fail(res, ie, 422)
+    // Cửa thứ TƯ của cùng luật planLineMaterialError (Gemini kiểm lại 16/12, R1-01): xét giá trị SAU khi sửa — đổi mã mà không gửi lại số
+    // thì số cũ (12,5 kg) vẫn phải hợp với mã mới (có thùng ⇒ nguyên). Chỉ sửa trường khác (số PO, pallet…) thì không soi lại dòng cũ.
+    if (material_id !== undefined || planned_boxes !== undefined || warehouse_type !== undefined) {
+      const me = await planLineMaterialError([{
+        material_id: material_id !== undefined ? material_id : existing.material_id,
+        planned_boxes: planned_boxes !== undefined ? planned_boxes : existing.planned_boxes,
+        warehouse_type: warehouse_type !== undefined ? warehouse_type : existing.warehouse_type,
+      }], false)
+      if (me) return fail(res, me, 422)
     }
 
     const updates: Record<string, unknown> = { updated_by: user?.name || null, updated_at: now }

@@ -18,7 +18,7 @@ describe('nhặt lẻ chưa xác nhận', () => {
     expect(after).toMatch(/LOOSE_UNCONFIRMED/)
   })
   it('cả hai cửa soạn nhặt lẻ đều cộng vào cartons_scanned (tiền đề của hai luật trên)', () => {
-    expect(src).toMatch(/claimItemQuota\(itemId, wanted, ordered,\s*\n\s*loose_picking_mode/)
+    expect(src).toMatch(/statusOfTotal = loose_picking_mode \? \(\) => 'IN_PROGRESS'[\s\S]{0,500}claimItemQuota\(itemId, wanted, ordered, statusOfTotal/)
     expect(src).toMatch(/Cập nhật cartons_scanned của item theo delta \(chưa complete — loose chưa xác nhận\)\s*\n\s*if \(delta !== 0\) await addItemScanned/)
   })
 })

@@ -1658,7 +1658,7 @@ export default function Inbound() {
   const { data: pageData, isLoading, error: listErr } = useInboundOrdersPaged({ ...listParams, page, limit: pageSize })
   const serverOrders = pageData?.items ?? []
   const total        = pageData?.total ?? 0
-  const totalPages   = Math.max(1, Math.ceil(total / pageSize))
+  const totalPages   = Math.max(1, pageData?.total_pages ?? Math.ceil(total / pageSize))
   const { data: summary } = useInboundSummary(listParams)
   const { data: facets }  = useInboundFacets({
     warehouse_id:      effectiveWarehouseId,

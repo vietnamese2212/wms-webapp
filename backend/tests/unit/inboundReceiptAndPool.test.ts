@@ -22,7 +22,9 @@ describe('phiếu chung không bị cắt giữa hai trang', () => {
   it('inbound_orders_page lấy trọn nhóm theo dòng ĐẦU của nhóm (không LIMIT/OFFSET theo dòng)', () => {
     const sql = latestDef('inbound_orders_page')
     expect(sql).toMatch(/min\(rn\)\s+OVER\s*\(\s*PARTITION BY grp\s*\)/i)
-    expect(sql).toMatch(/gstart\s*>\s*GREATEST\(p_offset/i)
+    // R1-04 (Gemini kiểm lại 16/12): số trang đánh lại liền mạch — phiếu dài hơn cỡ trang không để lại trang rỗng
+    expect(sql).toMatch(/dense_rank\(\)\s+OVER\s*\(ORDER BY \(gstart - 1\)/i)
+    expect(sql).toMatch(/'total_pages'/)
     expect(sql).not.toMatch(/LIMIT\s+GREATEST\(p_limit/i)
   })
 })

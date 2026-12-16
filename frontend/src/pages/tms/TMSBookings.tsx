@@ -59,6 +59,7 @@ import { NppReturnTag } from '@/components/wms/InboundReturnPanel'
 import { formatDate, formatDateTime, normalizeLicensePlate, normalizePhone, isValidPhone } from '@/utils/formatters'
 import { isQtyLike } from '@/utils/inventoryMode'
 import { parseVnNumber as parseVnNumberShared } from '@/utils/vnNumber'
+import { planEditOps, pastedQty, type PlanEditExisting, type PlanEditRow } from '@/utils/planEditOps'
 import { splitCategories } from '@/utils/categoryScope'
 import type { TmsOrder, TmsVehicleSlot, DeliverySlot, TmsVehicleType, TmsVehicle, TransportCompany } from '@/types'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
@@ -740,7 +741,7 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
       const rows = [...prev]
       while (rows.length < startIdx + values.length) rows.push(EMPTY_PLAN_LINE())
       values.forEach((val, offset) => {
-        rows[startIdx + offset] = { ...rows[startIdx + offset], planned_boxes: val.trim().replace(/[^0-9]/g, '') }
+        rows[startIdx + offset] = { ...rows[startIdx + offset], planned_boxes: pastedQty(val) }
       })
       return rows
     })
@@ -755,7 +756,7 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
       const rows = [...prev]
       while (rows.length < startIdx + values.length) rows.push(EMPTY_PLAN_LINE())
       values.forEach((val, offset) => {
-        rows[startIdx + offset] = { ...rows[startIdx + offset], planned_pallets: val.trim().replace(/[^0-9]/g, '') }
+        rows[startIdx + offset] = { ...rows[startIdx + offset], planned_pallets: pastedQty(val) }
       })
       return rows
     })
@@ -773,8 +774,8 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
       lines.forEach((line, offset) => {
         const cols = line.split('\t')
         const code    = (cols[0] ?? '').trim()
-        const boxes   = (cols[1] ?? '').trim().replace(/[^0-9]/g, '')
-        const pallets = (cols[2] ?? '').trim().replace(/[^0-9]/g, '')
+        const boxes   = pastedQty(cols[1] ?? '')
+        const pallets = pastedQty(cols[2] ?? '')
         const mat = allMats.find(m =>
           m.material_code === code && (!form.warehouse_type || m.category === form.warehouse_type)
         )
@@ -855,35 +856,30 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
       gdo_refs: form.gdo_refs || null, notes: form.notes || null,
       priority: form.priority,
     }
-    // Quy đổi SL theo hệ số thùng/hộp của mã → phải có dữ liệu mã TRƯỚC khi lưu (không đợi query nền)
-    const saveMats = form.direction === 'INBOUND'
-      ? await fetchMaterialsByCodes(qc, planRows.map(r => r.material_code).filter(Boolean))
-      : new Map<string, MaterialLite>()
-    const saveMatById = new Map([...saveMats.values()].map(m => [m.id, m]))
     try {
+      // Quy đổi SL theo hệ số thùng/hộp của mã → phải có dữ liệu mã TRƯỚC khi lưu (không đợi query nền).
+      // Nằm trong try: tra lỗi thì hiện băng đỏ, không treo nút Lưu.
+      const saveMats = form.direction === 'INBOUND'
+        ? await fetchMaterialsByCodes(qc, planRows.map(r => r.material_code).filter(Boolean))
+        : new Map<string, MaterialLite>()
+      const saveMatById = new Map([...saveMats.values()].map(m => [m.id, m]))
       if (isEdit && order) {
         await updateOrder.mutateAsync({ id: order.id, ...payload })
         if (form.direction === 'INBOUND') {
-          const validRows = planRows.filter(r => r.material_id && Number(r.planned_boxes) > 0)
-          const keptIds = new Set(validRows.map(r => r.line_id).filter(Boolean))
-          const toDelete = (existingPlanLines as any[]).filter((l: any) => l.status !== 'CANCELLED' && !keptIds.has(l.id))
-          const toAdd    = validRows.filter(r => !r.line_id)
-          const toUpdate = validRows.filter(r => r.line_id)
+          // Ghép theo MÃ HÀNG + chạy THÊM → SỬA → XOÁ (utils/planEditOps.ts): xoá dòng cuối trước khi thêm làm backend xoá cả lệnh
+          const ops = planEditOps(existingPlanLines as PlanEditExisting[], planRows.map(r => ({
+            material_id: r.material_id, boxes: Number(r.planned_boxes), pallets: r.planned_pallets ? Number(r.planned_pallets) : null,
+          })))
+          const baseOf = (r: PlanEditRow) => qtyFromEntryBase(r.boxes, 0, saveMatById.get(r.material_id) ?? null)
           setPlanSaving(true)
-          await Promise.all([
-            ...toDelete.map((l: any) => deletePlanLine(l.id)),
-            ...toUpdate.map(r => updatePlanLine({ id: r.line_id!, planned_boxes: qtyFromEntryBase(Number(r.planned_boxes), 0, saveMatById.get(r.material_id) ?? null), ...(r.planned_pallets ? { planned_pallets: Number(r.planned_pallets) } : {}) })),
-          ])
-          if (toAdd.length > 0) {
+          if (ops.adds.length > 0) {
             await addPlanLines({
               tms_order_id: order.id,
-              lines: toAdd.map(r => ({
-                material_id:   r.material_id,
-                planned_boxes: qtyFromEntryBase(Number(r.planned_boxes), 0, saveMatById.get(r.material_id) ?? null),
-                ...(r.planned_pallets ? { planned_pallets: Number(r.planned_pallets) } : {}),
-              })),
+              lines: ops.adds.map(r => ({ material_id: r.material_id, planned_boxes: baseOf(r), ...(r.pallets ? { planned_pallets: r.pallets } : {}) })),
             })
           }
+          await Promise.all(ops.updates.map(r => updatePlanLine({ id: r.id, planned_boxes: baseOf(r), ...(r.pallets ? { planned_pallets: r.pallets } : {}) })))
+          await Promise.all(ops.deletes.map(id => deletePlanLine(id)))
           setPlanSaving(false)
         }
       } else {
@@ -3876,6 +3872,7 @@ function OrderDetailDialog({ order, onClose, warehouses, canUploadInbound, canEd
                     <MatCombobox
                       value={addCode}
                       onSelect={(code, id) => { setAddCode(code); setAddMatId(id); setAddError('') }}
+                      filterCategory={order?.warehouse_type || undefined}
                       inputClassName="h-7 w-36 shrink-0 rounded border border-slate-200 px-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-400"
                     />
                     <Input

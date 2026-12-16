@@ -3,10 +3,11 @@ import { randomUUID } from 'crypto'
 import { qtyEntryDecimal, qtyIntegerError, type MatUnits } from '../../utils/qtyUnits'
 import { requireBaseQty } from '../../utils/qtySemantics'
 import { supabase } from '../../lib/supabase'
-import { ok, fail } from '../../utils/response'
+import { ok, fail, failAny } from '../../utils/response'
 import { fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination'
 import { isUuid } from '../../utils/ids'
-import { categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
+import { isDay } from '../../utils/dates'
+import { categoryAllowed, CATEGORY_FORBIDDEN_MSG, splitCategories } from '../../utils/categoryScope'
 import { deleteVehicleSlotsAndRecount, releaseSlotsOfOrders } from '../../utils/bookingGuards'
 
 // ─── Scope kho+loại (mirror TMS orderController) — KH nhập chuyển kho gắn 1 kho đích ──
@@ -23,6 +24,36 @@ function guardPlanWrite(req: Request, res: Response, whId: string | null | undef
   if (!whInScope(req, whId)) { fail(res, 'Ngoài phạm vi kho được giao — không thể thao tác kế hoạch của kho này', 403); return false }
   if (!categoryAllowed(req, whType)) { fail(res, CATEGORY_FORBIDDEN_MSG, 403); return false }
   return true
+}
+
+/** Kiểm mã hàng của các dòng kế hoạch nhập — MỘT luật cho cả ba cửa thêm dòng (thêm một dòng · nạp Excel · thêm hàng vào lệnh ở
+ *  Đặt lịch xe): mã phải có thật, số theo đơn vị gốc phải nguyên khi mã có thùng, và mã phải thuộc đúng LOẠI KHO của dòng / lệnh.
+ *  Trước 16/12 cửa "thêm hàng vào lệnh" không kiểm loại kho (form Chi tiết đơn còn không lọc ô chọn mã theo loại kho) ⇒ lệnh RM01 nhận
+ *  mã PK01 (rà Gemini 10/12, Nhập kho). Trả câu lỗi (kèm "Dòng N" khi nhiều dòng) hoặc null. Test: tests/unit/planLineMaterials.test.ts */
+export async function planLineMaterialError(
+  lines: { material_id?: unknown; planned_boxes?: unknown; warehouse_type?: unknown }[], numbered = true,
+): Promise<string | null> {
+  const ids = [...new Set(lines.map(l => (l.material_id ? String(l.material_id) : '')).filter(Boolean))]
+  if (!ids.length) return null
+  type Mat = MatUnits & { id: string; material_code: string | null; category: string | null }
+  const rows = (await fetchAllByIdChunks(ids, c => supabase.from('Material')
+    .select('id, material_code, base_unit, entry_unit, units_per_carton, category').in('id', c).order('id'))) as Mat[]
+  const byId = new Map(rows.map(m => [m.id, m]))
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]
+    if (!l.material_id) continue
+    const at = numbered ? `Dòng ${i + 1}: ` : ''
+    const m = byId.get(String(l.material_id))
+    if (!m) return `${at}không tìm thấy mã hàng`
+    if (l.planned_boxes != null) {
+      const ie = qtyIntegerError(Number(l.planned_boxes), m)
+      if (ie) return `${at}${ie}`
+    }
+    // Lệnh xe có thể chở nhiều loại ('FG01+PM01') ⇒ mã thuộc MỘT trong các loại đó là đúng
+    const wt = l.warehouse_type ? String(l.warehouse_type) : ''
+    if (wt && m.category && !splitCategories(wt).includes(m.category)) return `${at}mã ${m.material_code ?? ''} thuộc loại kho ${m.category}, không thuộc ${wt}`
+  }
+  return null
 }
 
 const LINE_SELECT = `
@@ -119,12 +150,15 @@ async function findOrCreateTmsOrder(
 // ─── Helper: tính lại tổng TmsOrder từ plan lines (chỉ tính ACTIVE) ─────────
 // `actor` = tên người thao tác, để RPC nhả khung giờ ghi đúng vết ai nhả.
 async function recalcTmsOrder(tmsOrderId: string, actor: string | null = null): Promise<void> {
-  // Chỉ đếm ACTIVE lines — CANCELLED lines không tính vào kế hoạch
-  const { data: activeLines } = await supabase
+  // Chỉ đếm ACTIVE lines — CANCELLED lines không tính vào kế hoạch.
+  // Đọc LỖI thì phải NÉM, không coi như 0 dòng: bản cũ bỏ qua lỗi ⇒ "không còn dòng" ⇒ tự huỷ lệnh PENDING + nhả khung giờ
+  // chỉ vì một lần đọc hết giờ (rà Gemini 10/12, Nhập kho). fetchAllRowsParallel ném lỗi và không cắt ở 1.000 dòng.
+  const activeLines = await fetchAllRowsParallel(() => supabase
     .from('inbound_plan_lines')
-    .select('planned_boxes, planned_pallets, material:Material!material_id(base_unit, entry_unit, units_per_carton)')
+    .select('id, planned_boxes, planned_pallets, material:Material!material_id(base_unit, entry_unit, units_per_carton)')
     .eq('tms_order_id', tmsOrderId)
     .neq('status', 'CANCELLED')
+    .order('id'))
 
   // BASE UNIT: line = base per mã → cache cấp LỆNH (cross-mã) = thùng quy đổi
   const totalBoxes   = (activeLines ?? []).reduce((s, l) => s + qtyEntryDecimal(((l as { planned_boxes: number | null }).planned_boxes ?? 0), ((l as { material?: MatUnits | null }).material ?? null)), 0)
@@ -166,6 +200,8 @@ export async function listPlanLines(req: Request, res: Response) {
     if (!tms_order_id && (!from || !warehouse_id)) return fail(res, 'date_from và warehouse_id là bắt buộc', 400)
     // tms_order_id là cột uuid: giá trị rác → Postgres lỗi cast 22P02 → 500 thô (fuzz 26/07)
     if (tms_order_id && !isUuid(tms_order_id)) return fail(res, 'tms_order_id không hợp lệ', 400)
+    // Ngày rác ⇒ Postgres lỗi 22007 mà fetchAllRowsParallel làm mất mã lỗi ⇒ 500. Kiểm trước, trả 400.
+    if ((from && !isDay(from)) || (to && !isDay(to))) return fail(res, 'Ngày không đúng dạng YYYY-MM-DD', 400)
     // Scope: kho truyền vào ngoài phạm vi user → trả rỗng (không lộ kế hoạch kho khác)
     if (warehouse_id && !whInScope(req, warehouse_id)) return ok(res, [])
 
@@ -187,7 +223,7 @@ export async function listPlanLines(req: Request, res: Response) {
       return whInScope(req, row.warehouse_id) && categoryAllowed(req, row.warehouse_type)
     })
     return ok(res, scoped)
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // POST /api/wms/inbound-plan  (single line)
@@ -199,11 +235,8 @@ export async function createPlanLine(req: Request, res: Response) {
       ncc_id, material_id, po_number, planned_boxes, planned_pallets,
     } = req.body
     if (!date || !warehouse_id) return fail(res, 'date và warehouse_id là bắt buộc', 400)
-    if (planned_boxes != null && material_id) {
-      const { data: m } = await supabase.from('Material').select('base_unit, entry_unit, units_per_carton').eq('id', material_id).maybeSingle()
-      const ie = qtyIntegerError(Number(planned_boxes), (m ?? null) as MatUnits | null)
-      if (ie) return fail(res, ie, 422)
-    }
+    const me = await planLineMaterialError([{ material_id, planned_boxes, warehouse_type }], false)
+    if (me) return fail(res, me, 422)
     if (!guardPlanWrite(req, res, warehouse_id, warehouse_type || null)) return
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -237,7 +270,7 @@ export async function createPlanLine(req: Request, res: Response) {
       .from('inbound_plan_lines').select(LINE_SELECT).eq('id', id).single()
     if (fe) return fail(res, fe)
     return ok(res, data, 201)
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // POST /api/wms/inbound-plan/bulk
@@ -247,23 +280,9 @@ export async function bulkCreatePlanLines(req: Request, res: Response) {
     if (!Array.isArray(lines) || !lines.length) return fail(res, 'lines phải là array không rỗng', 400)
 
     // BASE UNIT: chốt planned_boxes SỐ NGUYÊN cho mã có entry (upload không lọt thùng lẻ → base lẻ).
-    // Nạp units theo lô (chunk 300, né cap URL) rồi validate từng dòng, báo lỗi kèm số dòng.
-    const matIds = [...new Set(lines.map(l => l.material_id).filter(Boolean) as string[])]
-    if (matIds.length) {
-      const matMap = new Map<string, MatUnits>()
-      for (let i = 0; i < matIds.length; i += 300) {
-        const { data } = await supabase.from('Material')
-          .select('id, base_unit, entry_unit, units_per_carton').in('id', matIds.slice(i, i + 300))
-        for (const m of (data ?? []) as (MatUnits & { id: string })[]) matMap.set(m.id, m)
-      }
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i]
-        if (l.planned_boxes != null && l.material_id) {
-          const ie = qtyIntegerError(Number(l.planned_boxes), matMap.get(String(l.material_id)) ?? null)
-          if (ie) return fail(res, `Dòng ${i + 1}: ${ie}`, 422)
-        }
-      }
-    }
+    // Nạp mã theo lô rồi kiểm từng dòng, báo lỗi kèm số dòng (planLineMaterialError — chung ba cửa).
+    const me = await planLineMaterialError(lines)
+    if (me) return fail(res, me, 422)
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const user = req.user
@@ -542,7 +561,7 @@ export async function bulkCreatePlanLines(req: Request, res: Response) {
     if (cancelledIds.length) await releaseSlotsOfOrders(cancelledIds, req.user?.name ?? null)
 
     return ok(res, { inserted: toInsert.length - raceUpdated, updated: toUpdate.length + raceUpdated, warnings }, 201)
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // PATCH /api/wms/inbound-plan/:id
@@ -627,7 +646,7 @@ export async function updatePlanLine(req: Request, res: Response) {
       .from('inbound_plan_lines').select(LINE_SELECT).eq('id', id).single()
     if (fe) return fail(res, fe)
     return ok(res, data)
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // DELETE /api/wms/inbound-plan/:id  — chỉ dùng khi nhập nhầm, TmsOrder phải PENDING
@@ -675,7 +694,7 @@ export async function deletePlanLine(req: Request, res: Response) {
     }
 
     return ok(res, { id })
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // PATCH /api/wms/inbound-plan/:id/cancel  — soft cancel, giữ lịch sử báo cáo
@@ -713,7 +732,7 @@ export async function cancelPlanLine(req: Request, res: Response) {
       .from('inbound_plan_lines').select(LINE_SELECT).eq('id', id).single()
     if (fe) return fail(res, fe)
     return ok(res, data)
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // POST /api/wms/inbound-plan/bulk-for-order
@@ -737,23 +756,9 @@ export async function bulkCreateForOrder(req: Request, res: Response) {
     if (tmsOrder.direction !== 'INBOUND') return fail(res, 'Chỉ tạo kế hoạch cho đơn hàng hướng nhập (INBOUND)', 400)
     if (!guardPlanWrite(req, res, tmsOrder.warehouse_id, tmsOrder.warehouse_type)) return
 
-    // BASE UNIT: planned_boxes = BASE — chốt SỐ NGUYÊN cho mã có entry (mirror bulkCreatePlanLines)
-    const matIds = [...new Set(lines.map(l => l.material_id).filter(Boolean))]
-    if (matIds.length) {
-      const matMap = new Map<string, MatUnits>()
-      for (let i = 0; i < matIds.length; i += 300) {
-        const { data } = await supabase.from('Material')
-          .select('id, base_unit, entry_unit, units_per_carton').in('id', matIds.slice(i, i + 300))
-        for (const m of (data ?? []) as (MatUnits & { id: string })[]) matMap.set(m.id, m)
-      }
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i]
-        if (l.planned_boxes != null && l.material_id) {
-          const ie = qtyIntegerError(Number(l.planned_boxes), matMap.get(String(l.material_id)) ?? null)
-          if (ie) return fail(res, `Dòng ${i + 1}: ${ie}`, 422)
-        }
-      }
-    }
+    // BASE UNIT + đúng loại kho của lệnh (planLineMaterialError — chung ba cửa)
+    const me = await planLineMaterialError(lines.map(l => ({ ...l, warehouse_type: tmsOrder.warehouse_type })))
+    if (me) return fail(res, me, 422)
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const user = req.user
@@ -775,9 +780,9 @@ export async function bulkCreateForOrder(req: Request, res: Response) {
 
     // Dòng KH đang có của lệnh → map theo mã (sẵn nhiều dòng trùng mã = double cũ → cập nhật dòng cũ nhất)
     type ExLine = { id: string; material_id: string | null; created_at: string }
-    const { data: exLines } = await supabase.from('inbound_plan_lines')
+    const exLines = await fetchAllRowsParallel(() => supabase.from('inbound_plan_lines')
       .select('id, material_id, created_at')
-      .eq('tms_order_id', tms_order_id).neq('status', 'CANCELLED')
+      .eq('tms_order_id', tms_order_id).neq('status', 'CANCELLED').order('id'))
     const exByMat = new Map<string, ExLine[]>()
     for (const e of (exLines ?? []) as ExLine[]) {
       if (!e.material_id) continue
@@ -845,5 +850,5 @@ export async function bulkCreateForOrder(req: Request, res: Response) {
     await recalcTmsOrder(tms_order_id)
 
     return ok(res, { inserted: toInsert.length, updated: toUpdate.length, warnings }, 201)
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return failAny(res, e) }
 }

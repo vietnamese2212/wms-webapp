@@ -3,6 +3,7 @@ import { get as idbGet, set as idbSet } from 'idb-keyval'
 import type { AxiosError } from 'axios'
 import { apiClient, OfflineError } from '@/api/client'
 import { queryClient } from '@/api/queryClient'
+import { invalidateInbound } from '@/api/inboundKeys'
 
 // ─── Hàng đợi quét offline ────────────────────────────────────────────────────
 // Nguyên tắc (rút bài học AppSheet "double lệnh, nhận cả 2"):
@@ -191,7 +192,7 @@ export async function processScanQueue(): Promise<void> {
       const [kind, orderId] = key.split(':')
       if (kind === 'inbound') {
         queryClient.invalidateQueries({ queryKey: ['inbound-order', orderId] })
-        queryClient.invalidateQueries({ queryKey: ['inbound-orders'] })
+        invalidateInbound(queryClient)
       } else {
         queryClient.invalidateQueries({ queryKey: ['gdo', orderId] })
         queryClient.invalidateQueries({ queryKey: ['gdos'] })

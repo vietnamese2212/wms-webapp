@@ -50,11 +50,13 @@ import { SingleSelect } from '@/components/shared/SingleSelect'
 import { LocationScanButton } from '@/components/wms/LocationScanButton'
 import { PutawayOption } from '@/components/wms/PutawayOption'
 import { LocationContents } from '@/components/wms/LocationContents'
-import type { PutawayHint } from '@/utils/putaway'
+import { putawayViolationOf, type PutawayHint } from '@/utils/putaway'
+import { PutawayViolationBox } from '@/components/wms/PutawayGate'
+import { sameLegacyNccGroup } from '@/utils/inboundGroup'
 import { InboundScanSheetById } from '@/components/wms/InboundScanSheet'
 import type { InboundOrder } from '@/types'
 import { unlockAudio } from '@/utils/audio'
-import { qtyEntryText, qtyUnitLabel, qtyEntryDecimal, unitCodeOf, qtyFromEntryBase, qtySplit, hasEntry, qtyMainUnits, type MatUnits } from '@/utils/qtyUnits'
+import { qtyEntryText, qtyUnitLabel, qtyEntryDecimal, unitCodeOf, qtyFromEntryBase, qtySplit, hasEntry, qtyMainUnits, matUnitsOf, QTY_CONVERTED_LABEL, QTY_CONVERTED_TIP, type MatUnits } from '@/utils/qtyUnits'
 import { QtyPackHintLine } from '@/components/shared/QtyText'
 import { pasteGrid, pasteNum } from '@/utils/excelPaste'
 import { inboundProgressOf, receiptProgressOf, type InboundProgressInfo } from '@/utils/inboundProgress'
@@ -104,8 +106,7 @@ type NccMatRow = {
 const emptyNccRow = (): NccMatRow => ({
   material_code: '', material_id: '', mat_name: '', mat_unit: '', unit_input: '', planned_qty: '', mat_units: null,
 })
-const matUnitsOf = (m: { base_unit?: string | null; entry_unit?: string | null; units_per_carton?: number | null } | null | undefined): MatUnits | null =>
-  m ? { base_unit: m.base_unit ?? null, entry_unit: m.entry_unit ?? null, units_per_carton: m.units_per_carton ?? null } : null
+// matUnitsOf (utils/qtyUnits): giữ cả id / mã / quy cách gợi ý — ô SL của mã đường / bột hiện "50 bao"
 
 // Dòng danh sách hàng NCC — memo hóa để gõ ô nào chỉ render lại dòng đó
 // (trước đây mỗi phím gõ re-render toàn bộ N dòng → form chậm khi paste nhiều dòng)
@@ -439,7 +440,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
     if (match) setWarehouseId(match.id)
   }, [open, warehouses, user?.warehouse_name, warehouseId])
 
-  const { mutate: createOrder, mutateAsync: createOrderAsync, isPending, error } = useCreateInboundOrder()
+  const { mutate: createOrder, mutateAsync: createOrderAsync, isPending, error, reset: resetCreateOrder } = useCreateInboundOrder()
   const { mutateAsync: updateOrderAsync } = useUpdateInboundOrder()
   const { mutateAsync: cancelOrderAsync }  = useCancelInboundOrder()
   const { mutateAsync: createGroupAsync }  = useCreateInboundGroup()
@@ -637,9 +638,17 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
     }))
   }
 
+  // Kho BẮT BUỘC cất đúng quy tắc mà vị trí mặc định vi phạm (422 PUTAWAY_VIOLATION ở cửa tạo / sửa nhóm) ⇒ hộp hai lối thoát:
+  // chọn vị trí khác, hoặc người có quyền chọn lý do rồi lưu lại kèm putaway_override_reason (bản cũ không gửi ⇒ người có quyền cũng kẹt)
+  const [multiPutBlock, setMultiPutBlock] = useState<string | null>(null)
+  const canPutawayOverride = can(user?.module_permissions as ModulePermissions | null ?? null, 'inbound', 'putaway_override')
+  useEffect(() => { setMultiPutBlock(null) }, [open, locationId, nccId])   // đổi vị trí / NCC = kết luận chặn cũ hết hiệu lực
+
   // ── NHẬP NHIỀU MÃ (26/11): MỘT request tạo cả nhóm (kiểm hết rồi ghi một lô — một dòng lỗi là không tạo gì);
   // Sửa nhóm = cập nhật / hủy dòng sẵn có như nhóm NCC + thêm mã mới vào CÙNG nhóm qua cửa nhóm.
-  async function handleMultiSubmit() {
+  // overrideReason: lý do duyệt cất khác quy tắc — truyền THẲNG từ nút lý do (không đọc state trong cùng lượt render).
+  // Lưu lại sau khi một bước giữa chừng bị từ chối KHÔNG làm lại bước đã xong (đổi vị trí nhóm, huỷ dòng — dòng đã huỷ là đã xoá).
+  async function handleMultiSubmit(overrideReason?: string) {
     const editing = !!editGroup?.length
     const group = editing ? (editGroup![0].receipt_group ?? null) : null
     if (!warehouseId) { setNccErr('Vui lòng chọn Kho'); return }
@@ -660,14 +669,22 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
         const locChanged = !!locationId && locationId !== origGroupLoc.current
         const nccChanged = (nccId || '') !== origGroupNcc.current
         const docChanged = docNo.trim() !== origDocNo.current
-        if (locChanged || nccChanged || docChanged)
+        if (locChanged || nccChanged || docChanged) {
           await patchGroup.mutateAsync({ group, ...(locChanged ? { location_id: locationId } : {}), ...(nccChanged ? { ncc_id: nccId || null } : {}),
-            ...(docChanged ? { doc_no: docNo.trim() || null } : {}) })
+            ...(docChanged ? { doc_no: docNo.trim() || null } : {}),
+            ...(locChanged && overrideReason ? { putaway_override_reason: overrideReason } : {}) })
+          // đã ghi ⇒ mốc so sánh mới, lưu lại lần sau không đổi lại lần nữa
+          if (locChanged) origGroupLoc.current = locationId
+          if (nccChanged) origGroupNcc.current = nccId || ''
+          if (docChanged) origDocNo.current = docNo.trim()
+        }
       }
       if (editing) {
         await Promise.all(editRows.filter(r => !r.toCancel).map(r =>
           updateOrderAsync({ id: r.id, import_date: importDate, shift_id: shiftId, notes: r.notes, planned_cartons: r.planned_cartons ?? undefined })))
-        await Promise.all(editRows.filter(r => r.toCancel && r.palletCount === 0).map(r => cancelOrderAsync(r.id)))
+        const cancelIds = new Set(editRows.filter(r => r.toCancel && r.palletCount === 0).map(r => r.id))
+        await Promise.all([...cancelIds].map(id => cancelOrderAsync(id)))
+        if (cancelIds.size) setEditRows(prev => prev.filter(r => !cancelIds.has(r.id)))   // phiếu huỷ là đã xoá — lưu lại không huỷ lần hai (404)
       }
       let newGroup: string | null = null
       if (validRows.length) {
@@ -675,6 +692,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
           warehouse_id: warehouseId, warehouse_type: subType, import_date: importDate, shift_id: shiftId,
           location_id: locationId || null, notes: notes || null, ncc_id: nccId || null, receipt_group: group,
           doc_no: group ? undefined : (docNo.trim() || null),
+          ...(overrideReason ? { putaway_override_reason: overrideReason } : {}),
           lines: validRows.map(r => ({ material_id: r.material_id, planned_cartons: Number(r.planned_qty) })),
         })
         newGroup = res.receipt_group ?? null
@@ -682,8 +700,13 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
       onClose()
       if (!editing && newGroup) navigate(`/wms/inbound/phieu/${newGroup}`)   // mở phiếu chung — một nút Quét cho mọi mã
     } catch (e) {
-      const msg = (e as AxiosError<{ error: { message: string } }>)?.response?.data?.error?.message
-      setNccErr(msg ?? 'Lỗi tạo nhóm phiếu')
+      const violation = putawayViolationOf(e)
+      if (violation) { setMultiPutBlock(violation); setNccErr('') }
+      else {
+        setMultiPutBlock(null)
+        const msg = (e as AxiosError<{ error: { message: string } }>)?.response?.data?.error?.message
+        setNccErr(msg ?? 'Lỗi tạo nhóm phiếu')
+      }
     } finally {
       setNccSaving(false)
     }
@@ -795,17 +818,20 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
   const factoryNoQr   = (([...materials, ...(pickedMat ? [pickedMat] : [])] as any[]).find(m => m.id === materialId)?.no_qr_tracking === true)
     || isQtyLike((warehouses as any[]).find(w => w.id === warehouseId)?.inventory_mode)
 
-  function handleFactorySubmit() {
+  // overrideReason: lý do duyệt cất khác quy tắc khi vị trí của phiếu bị kho chặn (cùng hộp với Nhập nhiều mã) — truyền THẲNG từ nút lý do
+  function handleFactorySubmit(overrideReason?: string) {
     if (!warehouseId || !subType || !materialId || (!factoryNoQr && !locationId) || !shiftId || !importDate) return
     createOrder(
       { warehouse_id: warehouseId, material_id: materialId, location_id: factoryNoQr ? undefined : (locationId || undefined),
         shift_id: shiftId || undefined, import_date: importDate, notes: notes || undefined,
         imported_by: importedByEmpId || undefined, source_type: 'FACTORY', warehouse_type: subType || undefined,
-        ncc_id: (showFactoryNcc && nccId) ? nccId : undefined },
+        ncc_id: (showFactoryNcc && nccId) ? nccId : undefined,
+        ...(overrideReason ? { putaway_override_reason: overrideReason } : {}) },
       { onSuccess: (data) => { onClose(); navigate(`/wms/inbound/${data.order.id}`) } }
     )
   }
 
+  const factoryPutBlock = putawayViolationOf(error)
   const apiError      = (error as AxiosError<{ error: { message: string } }>)?.response?.data?.error?.message
   const returnForm = useInboundReturnForm({
     active: open && !editGroup?.length && sourceType === 'RETURN',
@@ -826,7 +852,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
             {returnForm.isPending ? 'Đang lập…' : `Lập phiếu nhập trả${returnForm.totalRows ? ` (${returnForm.totalRows} dòng)` : ''}`}
           </Button>
         ) : sourceType === 'FACTORY' ? (
-          <Button size="sm" className="h-11 sm:h-9 px-4 text-xs" onClick={handleFactorySubmit}
+          <Button size="sm" className="h-11 sm:h-9 px-4 text-xs" onClick={() => handleFactorySubmit()}
             disabled={!warehouseId || !subType || !materialId || (!factoryNoQr && !locationId) || isPending}>
             {isPending ? 'Đang tạo...' : 'Tạo phiếu'}
           </Button>
@@ -867,7 +893,11 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
 
           {/* ─── FACTORY ─── */}
           {sourceType === 'FACTORY' && (<>
-            {apiError && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{apiError}</div>}
+            {apiError && !factoryPutBlock && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{apiError}</div>}
+            {factoryPutBlock && (
+              <PutawayViolationBox message={factoryPutBlock} canOverride={canPutawayOverride} busy={isPending}
+                onPickOther={resetCreateOrder} onReason={code => handleFactorySubmit(code)} />
+            )}
 
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -1423,6 +1453,11 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
             </div>
 
             {nccErr && <p className="text-xs text-red-500">{nccErr}</p>}
+            {multiPutBlock && sourceType === 'MULTI' && (
+              <PutawayViolationBox message={multiPutBlock} canOverride={canPutawayOverride} busy={nccSaving}
+                pickOtherLabel="Chọn vị trí mặc định khác" onPickOther={() => setMultiPutBlock(null)}
+                onReason={code => void handleMultiSubmit(code)} />
+            )}
 
             {showGroupUpload && (
               <UploadExcelDialog
@@ -1697,11 +1732,12 @@ export default function Inbound() {
     if (order.source_type === 'NCC' && gate) {
       try {
         const { data } = await apiClient.get('/wms/inbound-orders', { params: { gate_registration_id: gate } })
-        const group = ((data?.data ?? []) as InboundOrder[]).filter(o => o.source_type === 'NCC')
+        // cùng lượt xe VÀ cùng NCC — xe ghép nhiều NCC là nhiều nhóm (sameLegacyNccGroup)
+        const group = ((data?.data ?? []) as InboundOrder[]).filter(o => sameLegacyNccGroup(o, order))
         if (group.length > 0) { setEditNccGroup(group); return }
       } catch { /* fallback dưới */ }
       const key = inboundGroupKey(order)
-      const group = sortedOrders.filter(o => o.source_type === 'NCC' && inboundGroupKey(o) === key)
+      const group = sortedOrders.filter(o => sameLegacyNccGroup(o, order) && inboundGroupKey(o) === key)
       setEditNccGroup(group.length > 0 ? group : [order])
       return
     }
@@ -1860,7 +1896,8 @@ export default function Inbound() {
               className="w-full flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-50 hover:bg-slate-100 text-left"
               onClick={() => setLocOpen(v => !v)}>
               <MapPin className="h-3.5 w-3.5 text-slate-400" />
-              Vị trí hàng nhập ({locationSummary.length} vị trí) · {totalPallets} pallet · {totalCartons.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} thùng
+              {/* tổng nhiều mã = số QUY ĐỔI (mã kg / cái góp số gốc) — không gọi là "thùng" */}
+              Vị trí hàng nhập ({locationSummary.length} vị trí) · {totalPallets} pallet · <span title={QTY_CONVERTED_TIP}>{QTY_CONVERTED_LABEL} {totalCartons.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}</span>
               <ChevronDown className={`h-3 w-3 ml-auto transition-transform ${locOpen ? 'rotate-180' : ''}`} />
             </button>
             {locOpen && (
@@ -1882,7 +1919,7 @@ export default function Inbound() {
                     <tr className="text-slate-400 border-b">
                       <th className="py-1 pr-6 text-left font-medium">Vị trí</th>
                       <th className="py-1 pr-6 text-right font-medium">Pallet</th>
-                      <th className="py-1 text-right font-medium">Thùng nhập</th>
+                      <th className="py-1 text-right font-medium" title={QTY_CONVERTED_TIP}>{QTY_CONVERTED_LABEL}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1917,7 +1954,7 @@ export default function Inbound() {
         { label: 'TF',         value: srcCounts.tf },
         { label: 'RT',         value: srcCounts.rt },
         { label: 'Pallet',    value: totalPallets },
-        { label: 'Thực nhập',  value: totalCartons.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) },
+        { label: 'Thực nhập',  value: totalCartons.toLocaleString('vi-VN', { maximumFractionDigits: 1 }), tip: QTY_CONVERTED_TIP },
         { label: 'Hoàn thành', value: summary?.completed ?? 0 },
         ...(totalPages > 1 ? [{ label: 'Trang', value: `${page}/${totalPages}` }] : []),
       ]} />
@@ -2037,7 +2074,7 @@ export default function Inbound() {
         <ListFooter
           page={page} pageSize={pageSize} total={total} unit="dòng"   // phân trang theo DÒNG mã — phiếu chung nhiều dòng (26/11); ô Phiếu nhập ở dải tổng đếm phiếu
           onPageSize={n => setInbound({ pageSize: n, page: 1 })}
-          right={`${totalPallets} pallet · ${totalCartons.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} thùng`}
+          right={`${totalPallets} pallet · ${QTY_CONVERTED_LABEL} ${totalCartons.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}`}
         />
       )}
      </div>

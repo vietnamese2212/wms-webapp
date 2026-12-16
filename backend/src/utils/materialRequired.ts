@@ -3,6 +3,8 @@
 // số pallet / HSD / %Date tính sai, và mã không Loại hàng thì mọi phạm vi đều thấy. Một luật — cùng thứ tự kiểm với form
 // (frontend pages/masterdata/Materials.tsx `validate()`): phi hàng hoá chỉ cần Mã + Tên; bán thành phẩm theo semiFinishedFlagError;
 // pallet mang hàng không cần HSD / Pallet-EA. CHỈ áp mã MỚI — mã đã có (kể cả đang thiếu thông tin) sửa từng ô bằng file vẫn được.
+// 16/12: cùng luật là "Thiếu thông tin" của danh mục — bản FE frontend/src/utils/materialRequired.ts (test mirror
+// tests/mirror/materialRequired.mirror.test.ts) và cột SQL is_incomplete của materials_page / materials_summary (20261216mc). Sửa cả ba.
 export interface MaterialRequiredInput {
   category?: string | null
   base_unit?: string | null

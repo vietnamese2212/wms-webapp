@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-15T14:44:43.332Z · 137 bảng/view · 332 hàm · 0 enum
+// Sinh lúc 2026-12-16T02:14:47.398Z · 137 bảng/view · 332 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -8581,7 +8581,7 @@ export type Database = {
         Returns: Json
       }
       recall_breakdown: {
-        Args: { p_recall_id: string | null; p_wh_ids?: unknown | null }
+        Args: { p_recall_id: string | null; p_wh_ids?: unknown | null; p_cats?: unknown | null }
         Returns: Json
       }
       recount_slot: {

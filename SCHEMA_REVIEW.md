@@ -1103,6 +1103,13 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 16/12/2026 — Đợt rà Nhập kho: 7 file `20261216*`
+- `a_inbound_page_whole_receipt` · `b_inbound_summary_shared_pool_loc` · `mc_materials_incomplete_exemptions`: chỉ thay thân hàm đọc, áp trước hay sau bản code đều được.
+- `c_recall_breakdown_cats`: DROP bản 2 tham số rồi tạo bản có `p_cats` (mặc định NULL) — áp TRƯỚC bản code; bản code cũ vẫn gọi được.
+- `ma_material_units_reclassify_lock` · `mb_material_dich_guard_lock_parent`: thêm khoá dòng, không đổi kết quả.
+- `pa_pallet_print_qty_numeric`: đổi kiểu cột `PalletLabelPrint.qty` integer → numeric, Postgres viết lại cả bảng và khoá bảng trong lúc đó — **production:** áp lúc không ai in tem, TRƯỚC hoặc cùng bản code.
+- Không đổi dữ liệu. Chạy `npm run db:types` sau khi áp.
+
 ## 15/12/2026 (u) — Chuyển pallet đầu nhóm kéo cả nhóm đã dồn (`20261215u_move_group_rides_along.sql`)
 - `move_pallets_to_location` (chữ ký + chuỗi trả về giữ nguyên): tem con còn tồn (IN_STOCK / PARTIAL / QUARANTINE / LOOSE_PICKING), `parent_pallet_code` = mã đầu nhóm và đứng CÙNG ô với đầu nhóm thì đổi ô theo. Sức chứa vẫn đếm theo số pallet người gọi chọn; trần số mã tính cả mã của con. `fill_scan_apply` gọi hàm này nên Fill cũng kéo cả nhóm (ST-C04c).
 - **Production:** áp cùng lúc với bản code 15/12 (bản code mới ghi Sổ chuyển vị trí cho tem con; áp trước bản code thì con vẫn đi theo nhưng sổ chưa có dòng của con). Không đổi dữ liệu cũ: nhóm đang bị tách ô (con ở ô khác đầu nhóm) giữ nguyên.

@@ -3,7 +3,7 @@ import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
-import { ok, fail, isMissingRpc } from '../../utils/response'
+import { ok, fail, failAny, isMissingRpc } from '../../utils/response'
 import { parseInboundQR, type ParsedQR } from '../../utils/qrParser'
 import { getLabelFormat } from './systemSettingController'
 import { emitInboundChanged } from '../../lib/events'
@@ -11,8 +11,8 @@ import { effectiveNoQr } from '../../lib/inventoryMode'
 import { noQrPoolPolicy, nsxRequiredMessage } from '../../services/noQrPool'
 import { inboundOverPlanMode, inboundOverPlanModes, overPlanCap, overPlanError, overPlanMessage, receivedOfOrder } from '../../services/inboundOverPlan'
 import { effCartonsPerPallet } from '../../utils/palletCalc'
-import { fetchAllRowsParallel, fetchAllByIdChunks, fetchUpTo, LIST_TOO_LARGE_MSG, rowCapForBytes, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
-import { categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
+import { fetchAllRowsParallel, fetchAllByIdChunks, fetchUpTo, LIST_TOO_LARGE_MSG, rowCapForBytes, pgError, mapLimit, chunkForIn } from '../../utils/pagination'
+import { categoryAllowed, CATEGORY_FORBIDDEN_MSG, scopeCategoriesOf } from '../../utils/categoryScope'
 import { safeSearch, safeFilterValue } from '../../utils/search'
 import { isNccGoodsCategory, categoryRequiresNcc } from '../../utils/warehouseTypeMeta'
 import { hasEntry, qtyIntegerError, qtyLabel, qtyFromEntryBase, type MatUnits } from '../../utils/qtyUnits'
@@ -30,7 +30,7 @@ import { resolveActorId, actorUuid } from '../../utils/actor'
 import { hasPerm } from '../../middlewares/auth'
 import { maxSeqFor } from '../../utils/codeSeq'
 import { utcMs } from '../../utils/dates'
-import { returnHead, returnHoldQaId, logReturnScan, tripPalletShipped, tripPalletReturned, tripMaterialRoom, foreignPalletMsg, createReturnChild, failChild } from './inboundReturnController'
+import { returnHead, returnHoldQaId, logReturnScan, resyncReturnScan, tripPalletShipped, tripPalletReturned, tripMaterialRoom, foreignPalletMsg, createReturnChild, failChild } from './inboundReturnController'
 
 // Quyền duyệt cất khác quy tắc — kiểm TRONG controller vì route /scan gate bằng inbound.scan
 // (người quét bình thường vẫn phải vào được), quyền này chỉ mở thêm cửa vượt rào.
@@ -71,16 +71,21 @@ function guardWhCreate(req: Request, res: Response, warehouseId: string | null |
   }
   return true
 }
-// Gác theo id: phiếu nhập phải thuộc kho trong phạm vi user. Trả false + đã gửi 403 nếu chặn.
-async function guardInboundScope(req: Request, res: Response, id: string): Promise<boolean> {
+/** Phạm vi của MỘT phiếu nhập: kho được giao + loại kho được giao — một luật cho mọi cửa theo id phiếu (guardInboundScope, quét,
+ *  quét thử). Trước 16/12 các cửa ghi chỉ kiểm kho, không kiểm loại kho (chỉ màn chi tiết kiểm) ⇒ người chỉ được giao FG01 vẫn sửa /
+ *  quét / huỷ được phiếu RM01 qua API; quét thử còn không kiểm gì (rà Gemini 10/12, Nhập kho). Trả câu lỗi hoặc null. */
+function inboundScopeError(req: Request, o: { warehouse_id?: string | null; warehouse_type?: string | null } | null): string | null {
   const scope = scopeWhIds(req)
-  if (scope === null) return true
-  const { data } = await supabase.from('ProductionImport').select('warehouse_id').eq('id', id).maybeSingle()
-  const whId = (data as { warehouse_id: string | null } | null)?.warehouse_id ?? null
-  if (!whId || !scope.includes(whId)) {
-    fail(res, 403, 'FORBIDDEN', 'Ngoài phạm vi kho được giao — không thể thao tác phiếu nhập của kho này')
-    return false
-  }
+  if (scope !== null && (!o?.warehouse_id || !scope.includes(o.warehouse_id))) return 'Ngoài phạm vi kho được giao — không thể thao tác phiếu nhập của kho này'
+  if (o && !categoryAllowed(req, o.warehouse_type)) return CATEGORY_FORBIDDEN_MSG
+  return null
+}
+// Gác theo id: phiếu nhập phải thuộc kho + loại kho trong phạm vi user. Trả false + đã gửi 403 nếu chặn.
+async function guardInboundScope(req: Request, res: Response, id: string): Promise<boolean> {
+  if (scopeWhIds(req) === null && scopeCategoriesOf(req) === null) return true
+  const { data } = await supabase.from('ProductionImport').select('warehouse_id, warehouse_type').eq('id', id).maybeSingle()
+  const err = inboundScopeError(req, data as { warehouse_id: string | null; warehouse_type: string | null } | null)
+  if (err) { fail(res, 403, 'FORBIDDEN', err); return false }
   return true
 }
 
@@ -207,27 +212,30 @@ type OrderEntry = {
   machine_code: string | null
   location: { location_code: string; sub_code: string } | null
 }
-function computeOrderStats(
+export function computeOrderStats(
   order: Record<string, unknown>, entries: OrderEntry[], slotCount: number, gdoCartons: number | null,
 ): Record<string, unknown> {
   const cycles        = [...new Set(entries.map(e => e.cycle).filter((c): c is string => !!c))]
   const machine_codes = [...new Set(entries.map(e => e.machine_code).filter((m): m is string => !!m))]
 
-  // Aggregate theo location thực tế của từng pallet entry (không phụ thuộc vào order.location_id)
+  // Tính đúng số pallet và thùng cho shared POSM/Loscam pallet
+  const posmEntryId  = (order as any).posm_entry_id as string | null
+  const posmCartons  = (order as any).posm_cartons  as number | null
+  const materialCode = (order as any).material?.material_code as string | null
+
+  // Aggregate theo location thực tế của từng pallet entry (không phụ thuộc vào order.location_id).
+  // Pallet no-QR / POSM DÙNG CHUNG mà phiếu này tạo: chỉ tính PHẦN CỦA PHIẾU (posm_cartons), không cả pool — cùng luật ô tổng bên dưới
+  // và hàm SQL inbound_orders_summary (bản cũ cộng thô cả pool ⇒ bảng vị trí lệch ô tổng, rà Gemini 10/12).
+  const isSharedPool = (e: OrderEntry) => !!posmEntryId && posmCartons != null && !!materialCode && e.pallet_code === materialCode
   const locMap = new Map<string, { pallets: number; cartons: number }>()
   for (const e of entries) {
     const loc = e.location ? `${e.location.location_code}-${e.location.sub_code}` : '(chưa xác định)'
     const cur = locMap.get(loc) ?? { pallets: 0, cartons: 0 }
     cur.pallets++
-    cur.cartons += e.cartons_imported || 0
+    cur.cartons += isSharedPool(e) ? Number(posmCartons) : (e.cartons_imported || 0)
     locMap.set(loc, cur)
   }
   const entries_by_location = [...locMap.entries()].map(([loc, v]) => ({ loc, ...v }))
-
-  // Tính đúng số pallet và thùng cho shared POSM/Loscam pallet
-  const posmEntryId  = (order as any).posm_entry_id as string | null
-  const posmCartons  = (order as any).posm_cartons  as number | null
-  const materialCode = (order as any).material?.material_code as string | null
   let count        = entries.length
   let total_cartons = entries.reduce((sum, e) => sum + (e.cartons_imported || 0), 0)
 
@@ -262,10 +270,11 @@ async function attachCount(raw: unknown): Promise<Record<string, unknown>> {
   const locationId = order.location_id as string | null
   const fromGdoId = order.from_gdo_id as string | null
   const isTransfer = order.source_type === 'TRANSFER'
+  // Phiếu nhập > 1.000 pallet: đọc đủ (bản cũ một truy vấn ⇒ PostgREST cắt âm thầm ở 1.000, số pallet / tổng thùng sai — rà Gemini 10/12)
   const [entriesRes, slotsRes, gdoCartons] = await Promise.all([
-    supabase.from('InventoryEntry')
-      .select('import_order_id, pallet_code, cartons_imported, cycle, machine_code, location:Location(location_code, sub_code)')
-      .eq('import_order_id', order.id as string),
+    fetchAllRowsParallel(() => supabase.from('InventoryEntry')
+      .select('id, import_order_id, pallet_code, cartons_imported, cycle, machine_code, location:Location(location_code, sub_code)')
+      .eq('import_order_id', order.id as string).order('id')).then(data => ({ data })),
     locationId
       ? supabase.from('InventoryEntry').select('*', { count: 'exact', head: true })
           .eq('location_id', locationId).in('status', IN_SLOT_STATUSES).eq('stack_layer', 1).gt('cartons_remaining', 0)   // một luật chiếm ô (ST-03)
@@ -326,9 +335,10 @@ async function getListCtx(req: Request): Promise<InboundListCtx> {
 
   // Lọc theo warehouse_type lưu trực tiếp trên order
   // NATIONAL scope: không giới hạn category, chỉ lọc theo query param nếu có
-  const normCat = (c: string) => c === 'TP' ? 'Thành phẩm' : c === 'BAO_BI' ? 'Bao bì' : c
-  const isNational = req.user?.warehouse_scope === 'NATIONAL'
-  const scopeCategories = isNational ? [] : (req.user?.allowed_categories ?? []).map(normCat)
+  // Cùng luật với mọi cửa khác (scopeCategoriesOf). Lọc ?material_category NGOÀI phạm vi ⇒ rỗng: bản cũ có tham số này thì SQL bỏ qua
+  // phạm vi loại kho (`p_category IS NOT NULL OR …`) ⇒ người chỉ được giao FG01 gửi ?material_category=RM01 là xem được phiếu RM01.
+  const scopeCategories = scopeCategoriesOf(req) ?? []
+  if (material_category && scopeCategories.length > 0 && !scopeCategories.includes(material_category)) emptyScope = true
 
   // Date range – support legacy ?date= và ?date_from=/?date_to=. Chuẩn hoá về YYYY-MM-DD
   // (slice 10) để robust khi client lỡ gửi kèm time (vd "2026-06-18T00:00:00") → tránh nextDay
@@ -349,20 +359,24 @@ async function getListCtx(req: Request): Promise<InboundListCtx> {
   let searchOrderIds: string[] = []
   let tooBroad: string | null = null
   if (search) {
+    // Khớp quá SEARCH_CAP là tập đã bị CẮT TUỲ Ý (không ORDER BY) ⇒ báo từ khoá quá chung. Bản cũ lấy 500 mã bất kỳ rồi thu hẹp về mã có
+    // phiếu, còn < 300 nên coi là đủ: gõ "-" chỉ ra khoảng hai phần ba số phiếu mà không báo gì (rà Gemini 10/12).
+    const SEARCH_CAP = 500
     const [matRes, palletRes, rcptRes] = await Promise.all([
       supabase.from('Material').select('id')
-        .or(`material_code.ilike.%${safeSearch(search)}%,short_name.ilike.%${safeSearch(search)}%`).limit(500),
+        .or(`material_code.ilike.%${safeSearch(search)}%,short_name.ilike.%${safeSearch(search)}%`).limit(SEARCH_CAP + 1),
       // Tem pallet: quét/gõ mã tem (hoặc 1 đoạn) → ra phiếu nhập chứa pallet đó
       supabase.from('InventoryEntry').select('import_order_id')
-        .ilike('pallet_code', `%${search}%`).not('import_order_id', 'is', null).limit(500),
+        .ilike('pallet_code', `%${search}%`).not('import_order_id', 'is', null).limit(SEARCH_CAP + 1),
       // Phiếu chung (26/11): số phiếu app sinh hoặc Số chứng từ (số trên giấy) → mọi dòng mã của phiếu
       supabase.from('inbound_receipts').select('id')
         .or(`receipt_code.ilike.%${safeSearch(search)}%,doc_no.ilike.%${safeSearch(search)}%`).limit(20),
     ])
+    const overCap = (matRes.data ?? []).length > SEARCH_CAP || (palletRes.data ?? []).length > SEARCH_CAP
     let matIds = (matRes.data ?? []).map((m: { id: string }) => m.id)
     const rcptIds = ((rcptRes.data ?? []) as { id: string }[]).map(r => r.id)
     const rcptLines = rcptIds.length
-      ? ((await supabase.from('ProductionImport').select('id').in('receipt_group', rcptIds).limit(500)).data ?? []) as { id: string }[]
+      ? ((await supabase.from('ProductionImport').select('id').in('receipt_group', rcptIds).limit(SEARCH_CAP + 1)).data ?? []) as { id: string }[]
       : []
     const orderIds = [...new Set([
       ...((palletRes.data ?? []) as { import_order_id: string | null }[]).map(p => p.import_order_id).filter((v): v is string => !!v),
@@ -377,7 +391,9 @@ async function getListCtx(req: Request): Promise<InboundListCtx> {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       if (!narErr) matIds = ((nar ?? []) as any[]).map(r => String(r.id))
     }
-    if (matIds.length + orderIds.length > 300) {
+    if (overCap || rcptLines.length > SEARCH_CAP) {
+      tooBroad = `Từ khóa "${search}" quá chung (khớp trên ${SEARCH_CAP} mã hàng hoặc pallet). Gõ thêm ký tự để thu hẹp.`
+    } else if (matIds.length + orderIds.length > 300) {
       tooBroad = `Từ khóa "${search}" quá chung (khớp ${matIds.length} mã hàng · ${orderIds.length} pallet). Gõ thêm ký tự để thu hẹp.`
     } else {
       const filters = [`import_code.ilike.%${safeSearch(search)}%`]
@@ -407,7 +423,7 @@ async function inboundRpcFilterParams(ctx: InboundListCtx): Promise<Record<strin
   if (ctx.importer) {
     const { data: emps, error: empErr } = await supabase.from('Employee')
       .select('id').ilike('name', `%${safeSearch(ctx.importer)}%`).limit(100)
-    if (empErr) throw new Error(empErr.message)
+    if (empErr) throw pgError(empErr)
     importerIds = ((emps ?? []) as { id: string }[]).map(e => e.id)
   }
   return {
@@ -445,7 +461,7 @@ export async function listOrders(req: Request, res: Response) {
       const { data: pg, error: pgErr } = await supabase.rpc('inbound_orders_page', {
         p_offset: (pageNum - 1) * limitNum, p_limit: limitNum, ...rpcParams,
       })
-      if (pgErr) throw new Error(pgErr.message)
+      if (pgErr) throw pgError(pgErr)
       const ids   = ((pg as { ids?: string[] } | null)?.ids ?? [])
       const total = Number((pg as { total?: number } | null)?.total ?? 0)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -501,7 +517,7 @@ export async function listOrders(req: Request, res: Response) {
     // Post-filter: TRANSFER luôn hiển thị bất kể category scope của user
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let filtered: any[] = data ?? []
-    if (!material_category && ctx.scopeCategories.length > 0) {
+    if (ctx.scopeCategories.length > 0) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       filtered = filtered.filter((o: any) =>
         o.source_type === 'TRANSFER' || ctx.scopeCategories.includes(o.warehouse_type ?? '')
@@ -509,7 +525,7 @@ export async function listOrders(req: Request, res: Response) {
     }
 
     ok(res, await enrichOrders(filtered))
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ── Enrich list phiếu (dùng chung mode cũ trả mảng + mode phân trang): applyInboundMode +
@@ -574,8 +590,9 @@ async function enrichOrders(orders: any[]): Promise<any[]> {
     const codesByGdo = new Map<string, string[]>()
     if (transferGdoIds.length > 0) {
       // Phân trang (cap ~1000/response) — khoảng ngày rộng nhiều chuyến transfer → DO dễ vượt 1000
-      const dos = await fetchAllRowsParallel(() => supabase.from('OutboundDelivery')
-        .select('id, gdo_id, delivery_code').in('gdo_id', transferGdoIds).order('id'))
+      // + chia lô id (> ~300 chuyến chuyển kho trên một trang ⇒ URL quá dài ⇒ cả danh sách 500)
+      const dos = await fetchAllByIdChunks(transferGdoIds, c => supabase.from('OutboundDelivery')
+        .select('id, gdo_id, delivery_code').in('gdo_id', c).order('id'))
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const d of (dos ?? []) as any[]) {
         if (!d.delivery_code) continue
@@ -616,9 +633,9 @@ export async function listOrdersSummary(req: Request, res: Response) {
       return
     }
     const { data, error } = await supabase.rpc('inbound_orders_summary', await inboundRpcFilterParams(ctx))
-    if (error) throw new Error(error.message)
+    if (error) throw pgError(error)
     ok(res, data)
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ── Option filter Material / Chu kỳ / Máy — DISTINCT dưới DB theo filter NỀN (kho/loại/ngày).
@@ -635,9 +652,9 @@ export async function listOrdersFacets(req: Request, res: Response) {
       p_date_from:        ctx.from,
       p_date_to:          ctx.to,
     })
-    if (error) throw new Error(error.message)
+    if (error) throw pgError(error)
     ok(res, data)
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 export async function createOrder(req: Request, res: Response) {
@@ -779,7 +796,7 @@ export async function createOrder(req: Request, res: Response) {
       order: { ...(order as unknown as Record<string, unknown>), _count: { inventory_entries: 0 } },
       ...(putWarn ? { putaway_warning: putWarn } : {}),   // kho chỉ CẢNH BÁO: vẫn tạo nhưng nói ra
     })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── NHẬP NHIỀU MÃ — một chứng từ, nhiều mã, nhiều NCC (26/11) ─────────────────
@@ -1015,7 +1032,7 @@ export async function createOrderGroup(req: Request, res: Response) {
     if ('fatal' in r) return fail(res, r.fatal.status, r.fatal.code, r.fatal.message)
     emitInboundChanged()
     ok(res, { receipt_group: (r.orders[0] as { receipt_group?: string } | undefined)?.receipt_group ?? null, receipt_code: r.receipt_code, orders: r.orders, ...(prep.putWarn ? { putaway_warning: prep.putWarn } : {}) })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ── UPLOAD Excel (26/11 — user: "tính năng upload để làm cho nhanh"; chốt CHỈ TẠO NHÓM MỚI, loại kho THEO TỪNG MÃ) ──
@@ -1105,7 +1122,7 @@ export async function uploadOrderGroup(req: Request, res: Response) {
     const first = r.orders[0] as { id?: string; receipt_group?: string } | undefined
     ok(res, { inserted: r.orders.length, errors: [], warnings, receipt_group: first?.receipt_group ?? null, receipt_code: r.receipt_code, first_order_id: first?.id ?? null,
       ...(prep.putWarn ? { putaway_warning: prep.putWarn } : {}) })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ── THAO TÁC CẢ NHÓM (26/11 — user chốt: Huỷ cả nhóm · Hoàn thành cả nhóm · Sửa nhóm đổi NCC / vị trí → mọi phiếu chưa quét) ──
@@ -1171,6 +1188,18 @@ const brief = (o: GroupState) => ({ id: o.id, import_code: o.import_code, materi
 
 // POST /wms/inbound-orders/group/:group/cancel[?preview=1] — HUỶ CẢ NHÓM: xoá mọi phiếu ĐANG MỞ CHƯA CÓ HÀNG (như Huỷ ở từng phiếu);
 // phiếu đã có pallet / đã lưu thủ công / đã hoàn thành giữ lại và báo ra.
+/** Phiếu chung hết dòng ⇒ xoá luôn đầu phiếu (số phiếu không tái dùng). Một hàm cho huỷ cả nhóm và huỷ từng dòng: bản cũ huỷ từng
+ *  dòng (hộp Sửa nhóm huỷ lần lượt từng dòng) không dọn ⇒ đầu phiếu mồ côi (rà Gemini 10/12, Nhập kho). */
+async function dropEmptyReceiptHead(group: string | null | undefined): Promise<void> {
+  if (!group) return
+  const { count, error } = await supabase.from('ProductionImport').select('id', { count: 'exact', head: true }).eq('receipt_group', group)
+  if (error) throw error
+  if (!count) {
+    const { error: dErr } = await supabase.from('inbound_receipts').delete().eq('id', group)
+    if (dErr) throw dErr
+  }
+}
+
 export async function cancelOrderGroup(req: Request, res: Response) {
   try {
     const st = await loadGroupState(req, res, String(req.params.group)); if (!st) return
@@ -1184,14 +1213,11 @@ export async function cancelOrderGroup(req: Request, res: Response) {
         if (error) throw error
         return chunk.length
       })
-      // phiếu chung hết dòng ⇒ xoá luôn đầu phiếu (số phiếu không tái dùng)
-      const { count, error: cErr } = await supabase.from('ProductionImport').select('id', { count: 'exact', head: true }).eq('receipt_group', String(req.params.group))
-      if (cErr) throw cErr
-      if (!count) await supabase.from('inbound_receipts').delete().eq('id', String(req.params.group))
+      await dropEmptyReceiptHead(String(req.params.group))
       emitInboundChanged()
     }
     ok(res, { cancelled: will.length, kept: keep })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // POST /wms/inbound-orders/group/:group/complete[?preview=1] — HOÀN THÀNH CẢ NHÓM: mọi phiếu ĐANG MỞ ĐÃ NHẬN HÀNG ⇒ COMPLETED (CAS
@@ -1217,7 +1243,7 @@ export async function completeOrderGroup(req: Request, res: Response) {
       emitInboundChanged()
     }
     ok(res, { completed, kept: keep })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // PATCH /wms/inbound-orders/group/:group — Sửa nhóm đổi NCC / VỊ TRÍ MẶC ĐỊNH ⇒ áp cho MỌI phiếu đang mở CHƯA CÓ HÀNG (user chốt);
@@ -1260,8 +1286,10 @@ export async function patchOrderGroup(req: Request, res: Response) {
         location_id: b.location_id, updated_by: actorId, updated_at: now,
         location_history: appendLocHistory(histById.get(id) ?? { location_history: null }, code, 'detail', req.user),
       })
-      const results = await Promise.all(changed.map(o => supabase.from('ProductionImport')
-        .update(phieuPatch(o.id)).eq('id', o.id).eq('status', 'OPEN').select('id')))
+      // Mỗi dòng có location_history riêng nên không gộp được một lệnh; chạy tối đa 4 lệnh cùng lúc (nhóm vài trăm dòng ⇒ bản cũ bắn
+      // một lượt vài trăm request, chiếm hết khe PostgREST của cả app)
+      const results = await mapLimit(changed, 4, async o => await supabase.from('ProductionImport')
+        .update(phieuPatch(o.id)).eq('id', o.id).eq('status', 'OPEN').select('id'))
       for (const r of results) { if (r.error) throw r.error; locUpdated += (r.data ?? []).length }
     }
     if (b.ncc_id !== undefined && targets.length) {
@@ -1275,7 +1303,7 @@ export async function patchOrderGroup(req: Request, res: Response) {
     if (locUpdated || nccUpdated) emitInboundChanged()
     const kept = st.orders.filter(o => o.status === 'OPEN' && o.pallets > 0).map(brief)
     ok(res, { location_updated: locUpdated, ncc_updated: nccUpdated, kept })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Get single order ────────────────────────────────────────
@@ -1283,12 +1311,12 @@ export async function patchOrderGroup(req: Request, res: Response) {
 export async function getOrder(req: Request, res: Response) {
   try {
     if (!(await guardInboundScope(req, res, req.params.id))) return   // chống IDOR: chỉ đọc phiếu thuộc kho trong phạm vi
-    const [{ data: order, error: oErr }, { data: entries, error: eErr }] = await Promise.all([
+    // Pallet của phiếu đọc ĐỦ (fetchAllRowsParallel): phiếu > 1.000 pallet bản cũ chỉ hiện 1.000 (rà Gemini 10/12)
+    const [{ data: order, error: oErr }, entries] = await Promise.all([
       supabase.from('ProductionImport').select(ORDER_SELECT).eq('id', req.params.id).maybeSingle(),
-      supabase.from('InventoryEntry').select(ENTRY_SELECT).eq('import_order_id', req.params.id).order('created_at'),
+      fetchAllRowsParallel(() => supabase.from('InventoryEntry').select(ENTRY_SELECT).eq('import_order_id', req.params.id).order('created_at').order('id')),
     ])
     if (oErr) throw oErr
-    if (eErr) throw eErr
     if (!order) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy phiếu nhập')
     if (!categoryAllowed(req, (order as { warehouse_type?: string | null }).warehouse_type))
       return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
@@ -1362,7 +1390,7 @@ export async function getOrder(req: Request, res: Response) {
       over_plan: overPlan,
       receipt: rg ? (rcpt.get(rg) ?? null) : null,
     })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Update order header ─────────────────────────────────────
@@ -1405,7 +1433,7 @@ export async function updateOrder(req: Request, res: Response) {
     const withCount = await attachCount(updated)
     emitInboundChanged()
     ok(res, withCount)
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Lịch sử vị trí ──────────────────────────────────────────
@@ -1474,7 +1502,7 @@ export async function setOrderLocation(req: Request, res: Response) {
     emitInboundChanged()
     // Kho chưa bật "bắt buộc" → vẫn lưu nhưng NÓI RA (FE hiện banner vàng), không im lặng
     ok(res, put.warning ? { ...withCount, putaway_warning: put.warning } : withCount)
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Complete order ──────────────────────────────────────────
@@ -1538,7 +1566,7 @@ export async function completeOrder(req: Request, res: Response) {
     const withCount = await attachCount(updated)
     emitInboundChanged()
     ok(res, withCount)
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 /** Bước nối sau khi một / nhiều phiếu của lệnh TMS hoàn thành: mọi phiếu của lệnh xong ⇒ lệnh DONE (+ chuyến nguồn DELIVERED nếu
@@ -1631,7 +1659,7 @@ export async function getReceipt(req: Request, res: Response) {
       },
       lines, entries,
     })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Uncomplete order (revert COMPLETED → OPEN) ───────────────
@@ -1674,7 +1702,7 @@ export async function uncompleteOrder(req: Request, res: Response) {
     const withCount = await attachCount(updated)
     emitInboundChanged()
     ok(res, withCount)
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Cancel order ────────────────────────────────────────────
@@ -1684,7 +1712,7 @@ export async function cancelOrder(req: Request, res: Response) {
     if (!(await guardInboundScope(req, res, req.params.id))) return
     const { data: existing } = await supabase
       .from('ProductionImport')
-      .select('status, source_type, from_gdo_id, tms_order_id, posm_entry_id, return_id')
+      .select('status, source_type, from_gdo_id, tms_order_id, posm_entry_id, return_id, receipt_group')
       .eq('id', req.params.id).maybeSingle()
     if (!existing) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy phiếu nhập')
     if (existing.status === 'COMPLETED') return fail(res, 400, 'ALREADY_COMPLETED', 'Phiếu nhập đã hoàn thành, không thể hủy')
@@ -1713,6 +1741,7 @@ export async function cancelOrder(req: Request, res: Response) {
     }
     const { error } = await supabase.from('ProductionImport').delete().eq('id', req.params.id)
     if (error) throw error
+    await dropEmptyReceiptHead((existing as { receipt_group?: string | null }).receipt_group)
     if (returnId) {
       const { count } = await supabase.from('ProductionImport').select('id', { count: 'exact', head: true }).eq('return_id', returnId)
       if (!count) await supabase.from('inbound_return').delete().eq('id', returnId)
@@ -1744,7 +1773,7 @@ export async function cancelOrder(req: Request, res: Response) {
 
     emitInboundChanged()
     ok(res, { deleted: true })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Scan QR → create InventoryEntry ────────────────────────
@@ -1764,6 +1793,7 @@ export async function checkScanQR(req: Request, res: Response) {
       .select('id, import_code, status, source_type, return_id, material_id, warehouse_id, warehouse_type, location_id, location_history, material:Material(material_code, cartons_per_pallet), warehouse:Warehouse(id, nmsx_code)')
       .eq('id', order_id).maybeSingle()
     if (!order)                  return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy phiếu nhập')
+    { const se = inboundScopeError(req, order); if (se) return fail(res, 403, 'FORBIDDEN', se) }
     if (order.status !== 'OPEN') return fail(res, 400, 'ORDER_CLOSED', 'Phiếu nhập không còn ở trạng thái mở')
     if (!order.material_id)      return fail(res, 400, 'NO_MATERIAL', 'Phiếu nhập chưa có hàng hóa')
     const retHead = order.source_type === 'RETURN' ? await returnHead(order.return_id) : null
@@ -1788,7 +1818,7 @@ export async function checkScanQR(req: Request, res: Response) {
       // nơi mới biết). Dòng này được truyền THẲNG vào `guardPutaway({ loc })` để đỡ 1 round-trip,
       // nên cột nào thiếu ở đây là luật đó IM LẶNG KHÔNG CHẠY ở cửa quét — không có lỗi, không có
       // cảnh báo. Thêm thuộc tính mới vào `PutawayLoc` thì phải thêm vào câu select này.
-      supabase.from('Location').select('id, location_code, max_pallets, is_active, categories, slot_no_in, is_pick_face, max_materials').eq('id', location_id).maybeSingle(),
+      supabase.from('Location').select('id, warehouse_id, location_code, max_pallets, is_active, categories, slot_no_in, is_pick_face, max_materials').eq('id', location_id).maybeSingle(),
       isTransfer
         ? supabase.from('OutboundScanEntry').select('cartons_scanned').eq('pallet_code', parsed.pallet_code).order('created_at', { ascending: false }).limit(1).maybeSingle()
         : Promise.resolve({ data: null }),
@@ -1842,6 +1872,9 @@ export async function checkScanQR(req: Request, res: Response) {
       return fail(res, 409, 'DUPLICATE_PALLET', msg)
     }
     if (!location)      return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy vị trí kho')
+    // Vị trí phải thuộc kho của phiếu — cùng luật cửa lưu tay / đổi vị trí phiếu. Bản cũ cửa quét không kiểm: gọi API với id ô của kho
+    // khác là pallet mang kho A mà nằm ở ô kho B (rà Gemini 10/12, Nhập kho).
+    if (location.warehouse_id !== orderWarehouseId) return fail(res, 400, 'WRONG_WAREHOUSE', 'Vị trí không thuộc kho của phiếu')
     if (!location.is_active) return fail(res, 400, 'LOCATION_INACTIVE', 'Vị trí kho không hoạt động')
 
     // Chốt loại hàng ↔ loại vị trí (multi-loại: loại phiếu phải ∈ mảng; null = dùng chung mọi loại)
@@ -1902,7 +1935,7 @@ export async function checkScanQR(req: Request, res: Response) {
         required:  !!putPrev.error,
       },
     })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 export async function scanQR(req: Request, res: Response) {
@@ -1927,13 +1960,8 @@ export async function scanQR(req: Request, res: Response) {
     if (!order)                     return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy phiếu nhập')
     if (order.status !== 'OPEN')    return fail(res, 400, 'ORDER_CLOSED', 'Phiếu nhập không còn ở trạng thái mở')
     if (!order.material_id)         return fail(res, 400, 'NO_MATERIAL', 'Phiếu nhập chưa có hàng hóa')
-    // Scope kho inline từ order vừa tải (thay guardInboundScope — tránh query phiếu 2 lần, quét là hot-path)
-    {
-      const scope = scopeWhIds(req)
-      if (scope !== null && (!order.warehouse_id || !scope.includes(order.warehouse_id as string))) {
-        return fail(res, 403, 'FORBIDDEN', 'Ngoài phạm vi kho được giao — không thể thao tác phiếu nhập của kho này')
-      }
-    }
+    // Scope kho + loại kho inline từ order vừa tải (cùng luật guardInboundScope — tránh query phiếu 2 lần, quét là hot-path)
+    { const se = inboundScopeError(req, order); if (se) return fail(res, 403, 'FORBIDDEN', se) }
 
     // Parse QR
     const parsed = parseInboundQR(qr_code)
@@ -2115,6 +2143,9 @@ export async function scanQR(req: Request, res: Response) {
       return fail(res, 409, 'DUPLICATE_PALLET', msg)
     }
     if (!location)      return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy vị trí kho')
+    // Vị trí phải thuộc kho của phiếu — cùng luật cửa lưu tay / đổi vị trí phiếu. Bản cũ cửa quét không kiểm: gọi API với id ô của kho
+    // khác là pallet mang kho A mà nằm ở ô kho B (rà Gemini 10/12, Nhập kho).
+    if (location.warehouse_id !== orderWarehouseId) return fail(res, 400, 'WRONG_WAREHOUSE', 'Vị trí không thuộc kho của phiếu')
     if (!location.is_active) return fail(res, 400, 'LOCATION_INACTIVE', 'Vị trí kho không hoạt động')
 
     // Chốt loại hàng ↔ loại vị trí (defense-in-depth — FE đã lọc dropdown theo category).
@@ -2332,7 +2363,7 @@ export async function scanQR(req: Request, res: Response) {
 
     emitInboundChanged()
     await respond({ entry, warnings })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Manual scan (POSM / Loscam) — no QR format, location optional ───────────
@@ -2392,6 +2423,10 @@ export async function scanManual(req: Request, res: Response) {
     }
     // Phiếu trả theo chuyến: phần vượt "đã xuất − đã nhận về" của mã trên chuyến = HÀNG THỪA (đếm TRƯỚC khi ghi)
     const retHeadM = isReturn ? await returnHead((order as { return_id?: string | null }).return_id) : null
+    // Phiếu chưa lưu lần nào còn hiệu lực (chốt ở trên) ⇒ dòng sổ không-tem còn sót là của lần lưu đã mất pallet: dọn trước khi đếm
+    const returnIdM = (order as { return_id?: string | null }).return_id ?? null
+    if (isReturn && returnIdM)
+      await resyncReturnScan({ orderId: order_id, returnId: returnIdM, materialId: order.material_id, entryId: null, qtyBase: 0, actor: resolveActorId(req, employee_id) })
     const roomM = retHeadM?.gdo_id ? await tripMaterialRoom(retHeadM.gdo_id, order.material_id) : null
 
     // Tồn gộp THEO NSX (kho QTY_DATE, hoặc kho QR bật "Hàng không tem theo NSX" — 26/11, `noQrPoolPolicy`): pool tách
@@ -2507,7 +2542,7 @@ export async function scanManual(req: Request, res: Response) {
       ...(surplusM > 0 ? [`${qtyLabel(surplusM, (order as { material?: MatUnits | null }).material ?? undefined)} vượt số đã xuất trên chuyến — ghi là hàng THỪA.`] : []),
       ...(retWarn ? [retWarn] : []),
     ] })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Update a pallet entry ───────────────────────────────────
@@ -2521,7 +2556,7 @@ export async function updateEntry(req: Request, res: Response) {
 
     const [{ data: order }, { data: entry }] = await Promise.all([
       supabase.from('ProductionImport')
-        .select('status, warehouse_id, warehouse_type, source_type, planned_cartons, posm_entry_id, posm_cartons, created_by, imported_by, import_date, created_at, material:Material!material_id(material_code, category, base_unit, entry_unit, units_per_carton)')
+        .select('status, warehouse_id, warehouse_type, source_type, return_id, material_id, planned_cartons, posm_entry_id, posm_cartons, created_by, imported_by, import_date, created_at, material:Material!material_id(material_code, category, base_unit, entry_unit, units_per_carton)')
         .eq('id', order_id).maybeSingle(),
       supabase.from('InventoryEntry')
         .select('id, import_order_id, created_by, import_date, created_at, status, cartons_reserved, adjustment_qty, cartons_imported, cartons_remaining, material:Material!material_id(base_unit, entry_unit, units_per_carton)')
@@ -2572,6 +2607,12 @@ export async function updateEntry(req: Request, res: Response) {
     }
 
     const nowTs = new Date().toISOString()
+    // Phiếu trả về: sửa số ⇒ sổ nhận trả theo cùng số (resyncReturnScan)
+    const syncReturn = async (qtyBase: number) => {
+      const o = order as { return_id?: string | null; source_type?: string | null; material_id?: string | null }
+      if (o.source_type === 'RETURN' && o.return_id)
+        await resyncReturnScan({ orderId: order_id, returnId: o.return_id, materialId: o.material_id ?? null, entryId: isNoQrShared ? null : entryId, qtyBase, actor: resolveActorId(req, employee_id) })
+    }
 
     if (isNoQrShared) {
       // Sửa đóng góp no-QR → cộng/trừ delta vào entry chung (cho phép kể cả khi PARTIAL)
@@ -2608,8 +2649,10 @@ export async function updateEntry(req: Request, res: Response) {
         await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
       }
       if (!updatedEntry) return fail(res, 409, 'STOCK_CHANGED', 'Tồn POSM đang bận (nhiều người sửa) — thử lại')
-      await supabase.from('ProductionImport').update({ posm_cartons: newContribution, updated_at: nowTs }).eq('id', order_id)
+      const { error: cErr } = await supabase.from('ProductionImport').update({ posm_cartons: newContribution, updated_at: nowTs }).eq('id', order_id)
+      if (cErr) throw cErr
       emitInboundChanged()
+      await syncReturn(newContribution)
       // Trả về đóng góp của phiếu (không phải tổng entry chung) để detail hiển thị đúng
       return ok(res, { ...updatedEntry, cartons_imported: newContribution, cartons_remaining: newContribution })
     }
@@ -2636,8 +2679,9 @@ export async function updateEntry(req: Request, res: Response) {
     if (!updated) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
 
     emitInboundChanged()
+    if (cartons_imported !== undefined) await syncReturn(Number(cartons_imported))
     ok(res, updated)
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Permission helper ───────────────────────────────────────
@@ -2697,7 +2741,7 @@ export async function removeEntry(req: Request, res: Response) {
 
     const [{ data: order }, { data: entry }] = await Promise.all([
       supabase.from('ProductionImport')
-        .select('status, warehouse_id, posm_entry_id, posm_cartons, created_by, imported_by, import_date, created_at')
+        .select('status, warehouse_id, source_type, return_id, material_id, posm_entry_id, posm_cartons, created_by, imported_by, import_date, created_at')
         .eq('id', order_id).maybeSingle(),
       supabase.from('InventoryEntry')
         .select('id, import_order_id, created_by, import_date, created_at, status, cartons_reserved, adjustment_qty, cartons_imported, cartons_remaining')
@@ -2765,6 +2809,10 @@ export async function removeEntry(req: Request, res: Response) {
         .update({ posm_entry_id: null, posm_cartons: null, updated_at: nowTs })
         .eq('id', order_id)
       emitInboundChanged()
+      // Phiếu trả về: pallet có tem xoá thì khoá ngoại tự dọn dòng sổ; phần lưu thủ công không gắn pallet nên dọn tay
+      const o = order as { return_id?: string | null; source_type?: string | null; material_id?: string | null }
+      if (o.source_type === 'RETURN' && o.return_id)
+        await resyncReturnScan({ orderId: order_id, returnId: o.return_id, materialId: o.material_id ?? null, entryId: null, qtyBase: 0, actor: resolveActorId(req, employee_id) })
       return ok(res, { deleted: true })
     }
 
@@ -2777,7 +2825,7 @@ export async function removeEntry(req: Request, res: Response) {
 
     emitInboundChanged()
     ok(res, { deleted: true })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Bulk remove pallet entries ──────────────────────────────
@@ -2793,15 +2841,25 @@ export async function removeEntries(req: Request, res: Response) {
     }
 
     const { data: order } = await supabase
-      .from('ProductionImport').select('status, warehouse_id').eq('id', order_id).maybeSingle()
+      .from('ProductionImport').select('status, warehouse_id, posm_entry_id').eq('id', order_id).maybeSingle()
     if (!order)                  return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy phiếu nhập')
     if (order.status !== 'OPEN') return fail(res, 400, 'ORDER_CLOSED', 'Phiếu nhập đã đóng')
 
-    const { data: entries } = await supabase
+    // Chia lô id (bản cũ một .in() ⇒ vài trăm id là URL quá dài, lỗi bị bỏ qua ⇒ báo oan "Không tìm thấy pallet" — rà Gemini 10/12)
+    const ids = [...new Set(entry_ids.map(String))]
+    // Dòng tồn CHUNG của hàng không tem: xoá = rút PHẦN CỦA PHIẾU (cửa xoá một dòng), không xoá cả dòng — bản cũ xoá thẳng ⇒ mất luôn phần
+    // các phiếu khác đã góp vào cùng dòng (16/12)
+    const poolId = (order as { posm_entry_id?: string | null }).posm_entry_id
+    if (poolId && ids.includes(poolId)) {
+      if (ids.length > 1) return fail(res, 400, 'VALIDATION_ERROR', 'Phần lưu thủ công của phiếu phải xoá riêng, không chung với pallet có tem')
+      req.params.entryId = poolId
+      return removeEntry(req, res)
+    }
+    const entries = (await fetchAllByIdChunks(ids, c => supabase
       .from('InventoryEntry')
       .select('id, import_order_id, created_by, import_date, created_at, status, cartons_reserved, adjustment_qty')
-      .in('id', entry_ids)
-    if (!entries?.length) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
+      .in('id', c).order('id'))) as { id: string; import_order_id: string | null; created_by: string | null; import_date: string | null; created_at: string; status: string; cartons_reserved: number | null; adjustment_qty: number | null }[]
+    if (!entries.length) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
 
     const wrongOrder = entries.find(e => e.import_order_id !== order_id)
     if (wrongOrder) return fail(res, 400, 'ENTRY_NOT_IN_ORDER', 'Một số pallet không thuộc phiếu nhập này')
@@ -2813,13 +2871,15 @@ export async function removeEntries(req: Request, res: Response) {
     const inv = checkInventoryUnchanged(entries)
     if (!inv.allowed) return fail(res, 400, 'INVENTORY_CHANGED', inv.reason!)
 
-    const { error } = await supabase
-      .from('InventoryEntry').delete().in('id', entry_ids).eq('import_order_id', order_id)
-    if (error) return fail(res, error)   // 25/11 (X8): 23503 → 409
+    for (const c of chunkForIn(entries.map(e => e.id))) {
+      const { error } = await supabase
+        .from('InventoryEntry').delete().in('id', c).eq('import_order_id', order_id)
+      if (error) return fail(res, error)   // 25/11 (X8): 23503 → 409
+    }
 
     emitInboundChanged()
     ok(res, { deleted: entries.length })
-  } catch (e) { console.error(e); if (isQueryTimeout(e)) { fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return }; fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { console.error(e); failAny(res, e) }
 }
 
 // ─── Gợi ý vị trí cất hàng: ĐÃ GỠ 14/08 ──────────────────────

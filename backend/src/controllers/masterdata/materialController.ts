@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
-import { ok, fail, type PgLikeError } from '../../utils/response'
+import { ok, fail, failAny, type PgLikeError } from '../../utils/response'
 import { fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination'
 import { getMaterialCategoryRules, LEGACY_NO_SHELF_LIFE, LEGACY_PALLET_PER_EA } from '../../utils/warehouseTypeMeta'
 import { scopeCategoriesOf, categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
@@ -29,7 +29,7 @@ const baseUnitLockMsg = (reason: string) => `Mã ${reason} — không đổi đ�
 import { materialMissingFields, type MaterialRequiredInput } from '../../utils/materialRequired'
 import { palletQtyOnUnitChange } from '../../utils/palletCalc'
 import { hasEntry, unitLabel } from '../../utils/qtyUnits'
-import { splitEntryPack, declaredEntry } from '../../utils/materialUnits'
+import { splitEntryPack, declaredEntry, effectiveEntryPair, entryPairError } from '../../utils/materialUnits'
 import { loadMeasureUnitCodes } from '../../services/unitCatalog'
 
 /** Trạng thái đơn vị + số / pallet của một mã — dùng cho palletUnitFix. */
@@ -176,7 +176,7 @@ export async function listMaterialsSummary(req: Request, res: Response) {
     const { data, error } = await supabase.rpc('materials_summary', await matRpcParams(ctx))
     if (error) throw error
     return ok(res, data ?? {})
-  } catch (e) { console.error(e); return fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 export async function listMaterials(req: Request, res: Response) {
@@ -243,7 +243,7 @@ export async function listMaterials(req: Request, res: Response) {
     }
     const out = await fetchAllRowsParallel(buildQuery)
     ok(res, out)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 export async function getMaterial(req: Request, res: Response) {
@@ -256,7 +256,7 @@ export async function getMaterial(req: Request, res: Response) {
     if (error) throw error
     if (!data) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy hàng hóa')
     ok(res, data)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 /**
@@ -365,12 +365,13 @@ export async function createMaterial(req: Request, res: Response) {
     if (catErr) return fail(res, 400, 'VALIDATION_ERROR', catErr)
     const negErr = negativeNumberError(req.body as Record<string, unknown>)
     if (negErr) return fail(res, 400, 'VALIDATION_ERROR', negErr)
-    // Entry unit đòi hệ số 1 Entry = N Base (dùng lại units_per_carton)
-    if (entry_unit && !(Number(units_per_carton) > 0))
-      return fail(res, 400, 'VALIDATION_ERROR', 'Có Đơn vị nhập liệu (entry) thì hệ số "1 Entry = N Base" (ô Hộp/thùng) phải > 0')
-    // Entry PHẢI KHÁC Base — nếu bằng nhau thì nhân EA/thùng sẽ sai (vd Base=HOP không được Entry=HOP)
-    if (entry_unit && base_unit && String(entry_unit).trim().toUpperCase() === String(base_unit).trim().toUpperCase())
-      return fail(res, 400, 'VALIDATION_ERROR', 'Entry Unit phải KHÁC Base Unit (vd Base=HOP thì Entry không được HOP)')
+    // Entry unit đòi hệ số 1 Entry = N Base (dùng lại units_per_carton) + Entry PHẢI KHÁC Base (bằng nhau thì nhân EA/thùng sẽ sai) —
+    // cùng một luật với form sửa mã và nạp Excel (entryPairError)
+    {
+      const pairErr = entryPairError(effectiveEntryPair({ entry: entry_unit, factor: units_per_carton, base: base_unit }, null))
+      if (pairErr === 'factor') return fail(res, 400, 'VALIDATION_ERROR', 'Có Đơn vị nhập liệu (entry) thì hệ số "1 Entry = N Base" (ô Hộp/thùng) phải > 0')
+      if (pairErr === 'same') return fail(res, 400, 'VALIDATION_ERROR', 'Entry Unit phải KHÁC Base Unit (vd Base=HOP thì Entry không được HOP)')
+    }
 
     const short_name = buildShortName(material_description, material_code, custom_short_name)
     const palColor = parsePalletColor(req.body.pallet_color)
@@ -432,7 +433,7 @@ export async function createMaterial(req: Request, res: Response) {
       return fail(res, error)   // chốt chặn đơn vị của DB (trg_material_unit_kind) nói câu tiếng người ⇒ 409, không thành 500
     }
     ok(res, data)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 export async function updateMaterial(req: Request, res: Response) {
@@ -486,14 +487,13 @@ export async function updateMaterial(req: Request, res: Response) {
     if (entry_unit !== undefined || units_per_carton !== undefined || base_unit !== undefined) {
       const { data: cur } = await supabase.from('Material')
         .select('material_code, entry_unit, units_per_carton, pack_unit, pack_size, base_unit, cartons_per_pallet, cartons_per_pallet_mn, warehouse_pallet_overrides').eq('id', req.params.id).maybeSingle()
-      // Entry "như người dùng thấy" = entry unit thật hoặc quy cách gợi ý (form hiện cả hai ở cùng ô)
-      const curDecl  = declaredEntry(cur)
-      const effEntry = entry_unit !== undefined ? (entry_unit ? String(entry_unit).trim().toUpperCase() : null) : curDecl.entry
-      const effUpc   = units_per_carton !== undefined ? (units_per_carton != null ? Number(units_per_carton) : null) : curDecl.factor
-      const effBase  = base_unit !== undefined ? (base_unit ? String(base_unit).trim().toUpperCase() : null) : cur?.base_unit ?? null
-      if (effEntry && !(Number(effUpc) > 0))
+      // Entry "như người dùng thấy" = entry unit thật hoặc quy cách gợi ý (form hiện cả hai ở cùng ô) — cùng hàm với nạp Excel
+      const eff = effectiveEntryPair({ entry: entry_unit, factor: units_per_carton, base: base_unit }, cur)
+      const { entry: effEntry, factor: effUpc, base: effBase } = eff
+      const pairErr = entryPairError(eff)
+      if (pairErr === 'factor')
         return fail(res, 400, 'VALIDATION_ERROR', 'Có Đơn vị nhập liệu (entry) thì hệ số "1 Entry = N Base" (ô EA/thùng) phải > 0')
-      if (effEntry && effBase && effEntry === effBase)
+      if (pairErr === 'same')
         return fail(res, 400, 'VALIDATION_ERROR', 'Entry Unit phải KHÁC Base Unit (vd Base=HOP thì Entry không được HOP)')
       // 27/11: mã đơn vị đo (KG, L…) ⇒ Entry Unit khai ở form là quy cách GỢI Ý (pack_unit / pack_size), không phải entry unit
       const uc = splitEntryPack(effBase, effEntry, effUpc, await loadMeasureUnitCodes())
@@ -596,7 +596,7 @@ export async function updateMaterial(req: Request, res: Response) {
     if (error) return fail(res, error)   // chốt chặn đơn vị của DB (trg_material_unit_kind) ⇒ 409 kèm câu, không thành 500
     if (!data) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy hàng hóa')
     ok(res, data)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 export async function deleteMaterial(req: Request, res: Response) {
@@ -606,7 +606,7 @@ export async function deleteMaterial(req: Request, res: Response) {
     if (error) throw error
     if (!data) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy hàng hóa')
     ok(res, data)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 export async function listCategories(_req: Request, res: Response) {
@@ -617,7 +617,7 @@ export async function listCategories(_req: Request, res: Response) {
     if (error) throw error
     const cats = ((data ?? []) as { category: string }[]).map(r => r.category)
     ok(res, cats)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 // ─── Upload Excel: UPSERT Material theo material_code ────────────────────────
@@ -815,15 +815,17 @@ export async function uploadExcel(req: Request, res: Response) {
       // với form tạo/sửa mã (createMaterial): entry đòi hệ số > 0, entry ≠ base. Thiếu guard này
       // upload từng cho tạo mã khai entry mà không hệ số → app coi như không entry (phát hiện smoke 23/07).
       {
-        // Mã lặp nhiều dòng trong file: dòng trước đã đắp giá trị → tính vào hiệu lực (acc trước dbRow)
+        // Mã lặp nhiều dòng trong file: dòng trước đã đắp giá trị → tính vào hiệu lực (acc trước dbRow).
+        // Ô trống = giữ bản đang có, đọc như form (entry unit thật hoặc quy cách gợi ý) — cùng hàm effectiveEntryPair với form sửa mã.
         const acc = (upsertByCode.get(material_code) ?? insertByCode.get(material_code)) as Record<string, unknown> | undefined
-        const effEntry = entryUnit ?? (acc?.entry_unit as string | null | undefined) ?? dbRow?.entry_unit ?? null
-        const effBase  = baseUnit ?? (acc?.base_unit as string | null | undefined) ?? dbRow?.base_unit ?? null
-        const effUpc   = upc ?? (acc?.units_per_carton as number | null | undefined) ?? dbRow?.units_per_carton ?? null
-        if (effEntry && !(Number(effUpc) > 0)) {
+        const eff = effectiveEntryPair({ entry: entryUnit ?? undefined, factor: upc ?? undefined, base: baseUnit ?? undefined },
+          (acc ?? dbRow) as Parameters<typeof effectiveEntryPair>[1])
+        const { entry: effEntry, base: effBase } = eff
+        const pairErr = entryPairError(eff)
+        if (pairErr === 'factor') {
           errors.push(`${material_code} — có Entry Unit "${effEntry}" thì phải điền cột "Đv/Thùng" (số ${effBase ?? 'base'} trong 1 ${effEntry}) > 0`); continue
         }
-        if (effEntry && effBase && effEntry === effBase) {
+        if (pairErr === 'same') {
           errors.push(`${material_code} — Entry unit phải KHÁC Base unit (đang cùng "${effEntry}")`); continue
         }
       }
@@ -1000,7 +1002,7 @@ export async function uploadExcel(req: Request, res: Response) {
     await insertRecs(insertRecords.filter(r => !!r.dich_parent_id))
 
     ok(res, { inserted, updated, skipped, errors, warnings: palletNotes })
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 // GET /api/masterdata/materials/pack-hints — QUY CÁCH GỢI Ý của mã cân / đong (27/11: đường 1 bao = 20 kg) cho dòng "50 bao" ở mọi

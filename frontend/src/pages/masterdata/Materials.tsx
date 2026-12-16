@@ -26,7 +26,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { DetailSheet } from '@/components/shared/DetailSheet'
 import { formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
-import { getDecimalSep, sanitizeDecimalInput, parseDecimalInput, formatDecimalForInput } from '@/utils/decimalSep'
+import { getDecimalSep, sanitizeDecimalInput, formatDecimalForInput } from '@/utils/decimalSep'
 import {
   useMaterialsPaged, useMaterialsSummary, useWarehouses, useTransportCompanies,
   useCreateMaterial, useUpdateMaterial, useDeleteMaterial, useUploadMaterialsExcel,
@@ -45,6 +45,8 @@ import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes } from '@/api/producti
 import type { Material, WarehousePalletOverride, SupplierShelfLifeOverride } from '@/types'
 import { unitLabel, measureUnitCodes, qtyPackHint } from '@/utils/qtyUnits'
 import { palletQtyOnUnitChange } from '@/utils/palletCalc'
+import { EMPTY_MATERIAL_FORM, materialFormFields } from '@/utils/materialForm'
+import { materialMissingFields, categoryRuleOf } from '@/utils/materialRequired'
 
 type WhRow = { id: string; code: string; name: string }
 
@@ -71,42 +73,13 @@ function DRow({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 // ── Form state ───────────────────────────────────────────────────────────────
-const EMPTY_FORM = {
-  material_code: '',
-  material_description: '',
-  custom_short_name: '',
-  category: '',
-  product_type: '',
-  cartons_per_pallet: '',
-  units_per_carton: '',
-  pallet_per_ea: '',
-  base_unit: '',
-  entry_unit: '',
-  weight_kg: '',
-  shelf_life_days: '',
-  carton_length_mm: '',
-  carton_width_mm: '',
-  carton_height_mm: '',
-  max_stack_layers: '',
-  loose_stack_layers: '',
-  old_code: '',
-  batch_prefix: '',
-  notes: '',
-}
+// Trạng thái ô chữ + phần payload dựng từ chúng: utils/materialForm (ô trống ⇒ null = xoá, 16/12).
+const EMPTY_FORM = EMPTY_MATERIAL_FORM
 
 // Luật HSD / Pallet/EA bắt buộc đi theo CỜ per-Loại kho (LookupValue.meta, chỉnh trong tab Loại kho) —
 // needsShelfLife / needsPalletPerEa import từ utils/cargoCategory, truyền metaMap của useWhTypeMetaMap().
-
-// Mã hàng THIẾU dữ liệu bắt buộc → trả danh sách field thiếu (để tô đỏ + tooltip trong danh sách). Khớp luật form.
-function missingRequiredFields(m: Material, metaMap: WhTypeMetaMap): string[] {
-  const miss: string[] = []
-  if (!m.category) miss.push('Loại hàng')
-  if (!m.base_unit) miss.push('Base Unit')
-  if (m.cartons_per_pallet == null || Number(m.cartons_per_pallet) <= 0) miss.push('Thùng/pallet')
-  if (needsShelfLife(m.category, metaMap) && m.shelf_life_days == null) miss.push('HSD')
-  if (needsPalletPerEa(m.category, metaMap) && m.pallet_per_ea == null) miss.push('Pallet/EA')
-  return miss
-}
+// Mã hàng THIẾU dữ liệu bắt buộc (tô đỏ + tooltip trong danh sách): materialMissingFields của utils/materialRequired — bản FE của
+// luật BE (miễn mã phi hàng hoá / bán thành phẩm, pallet mang hàng không cần HSD / Pallet-EA), cùng luật cột is_incomplete của SQL.
 
 // ── Main component ───────────────────────────────────────────────────────────
 export default function Materials() {
@@ -457,27 +430,9 @@ export default function Materials() {
         .map(o => ({ transport_company_id: o.transport_company_id, shelf_life_days: Number(o.shelf_life_days) }))
 
       const payload = {
-        material_description:          form.material_description.trim(),
-        custom_short_name:             form.custom_short_name.trim() || undefined,
-        category:                      form.category || undefined,
-        product_type:                  form.product_type.trim() || undefined,
-        // BTP (dịch trong bồn) được để trống Thùng/pallet ⇒ gửi null, không ghi số 0 vô nghĩa
-        cartons_per_pallet:            semiFinished && !form.cartons_per_pallet ? null : Number(form.cartons_per_pallet),
-        units_per_carton:              form.units_per_carton ? Number(form.units_per_carton) : undefined,
-        pallet_per_ea:                 parseDecimalInput(form.pallet_per_ea, decSep) ?? undefined,
-        base_unit:                     form.base_unit.trim().toUpperCase() || null,
-        entry_unit:                    form.entry_unit.trim().toUpperCase() || null,
-        weight_kg:                     parseDecimalInput(form.weight_kg, decSep) ?? undefined,
-        shelf_life_days:               form.shelf_life_days ? Number(form.shelf_life_days) : undefined,
-        carton_length_mm:              parseDecimalInput(form.carton_length_mm, decSep),
-        carton_width_mm:               parseDecimalInput(form.carton_width_mm, decSep),
-        carton_height_mm:              parseDecimalInput(form.carton_height_mm, decSep),
-        max_stack_layers:              form.max_stack_layers ? Number(form.max_stack_layers) : null,
-        loose_stack_layers:            form.loose_stack_layers ? Number(form.loose_stack_layers) : null,
+        // ô chữ của form — ô trống gửi null (xoá); BTP / phi hàng hoá để trống Thùng/pallet ⇒ null, không ghi số 0 vô nghĩa
+        ...materialFormFields(form, decSep),
         stack_on_top:                  stackOnTop,
-        old_code:                      form.old_code.trim() || undefined,
-        batch_prefix:                  form.batch_prefix.trim().toUpperCase() || undefined,
-        notes:                         form.notes.trim() || undefined,
         no_qr_tracking:                noQr,
         is_non_stock:                  nonStock,
         is_pallet_carrier:             palletCarrier,
@@ -786,7 +741,7 @@ export default function Materials() {
                 <tr><td colSpan={colCount}><EmptyState title="Không có mã hàng" /></td></tr>
               ) : pageItems.map(mat => {
                 const hasOverrides = (mat.warehouse_pallet_overrides?.length ?? 0) > 0
-                const miss = missingRequiredFields(mat, whTypeMeta)
+                const miss = materialMissingFields(mat, categoryRuleOf(mat.category, whTypeMeta))
                 const dup  = isDupName(mat)
                 const tip = [miss.length ? `Thiếu: ${miss.join(', ')}` : '', dup ? 'Trùng Tên hàng với mã khác' : ''].filter(Boolean).join(' · ')
                 return (

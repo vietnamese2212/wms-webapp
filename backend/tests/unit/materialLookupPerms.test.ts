@@ -16,6 +16,13 @@ describe('quyền tìm mã hàng (C115)', () => {
   ])('production.%s (%s) tìm được mã', (action) => {
     expect(has('production', action)).toBe(true)
   })
+  // Rà Gemini 10/12 (Nhập kho): In tem pallet + Đặt lịch xe tra mã qua /masterdata/materials mà route không nhận quyền của hai màn này
+  it.each([
+    ['pallet_print', 'generate'], ['pallet_print', 'reprint'], ['pallet_print', 'history'], ['pallet_print', 'audit'],
+    ['tms_plan', 'view'], ['tms_plan', 'create'], ['tms_plan', 'edit'], ['tms_plan', 'upload_inbound'],
+  ])('%s.%s tìm được mã', (m, a) => {
+    expect(has(m, a)).toBe(true)
+  })
   it('mọi cặp trong danh sách là quyền có thật (ALL_PERMISSIONS)', () => {
     for (const [m, a] of MATERIAL_LOOKUP_PERMS) expect(ALL_PERMISSIONS[m as keyof typeof ALL_PERMISSIONS] ?? []).toContain(a)
   })

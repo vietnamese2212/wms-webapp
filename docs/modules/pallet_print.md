@@ -22,6 +22,13 @@ In tem pallet
 
 **Ghi Lịch sử in (19/11, C127):** mọi cửa in tem pallet đi qua `hooks/usePalletPrintLog` — ghi sổ TRƯỚC khi mở hộp in; hộp in đóng ⇒ hỏi "Tem đã in ra giấy chưa?", "Chưa in" gỡ đúng lần ghi (`DELETE /wms/pallet-prints/batch/:batchId`, chỉ lần in của chính mình, ≤ 30 phút, quyền generate / reprint); ghi / gỡ lỗi ⇒ băng đỏ. POST trả thêm `batch_id`.
 
+**Đợt sửa 16/12** (test `backend/tests/unit/palletPrint.test.ts`):
+- `PalletLabelPrint.qty` là `numeric` (migration `20261216pa`) — In lại ghi số tồn thập phân của pallet lẻ.
+- Tra sổ in theo TẬP mã pallet (In lại: cảnh báo "đã in"; Truy cứu: số lần in) đi `POST /wms/pallet-prints/lookup { qr_codes }` (≤ 1.000 mã / lần, cùng quyền với GET; FE `usePalletPrintsByCodes`). Không đưa danh sách mã lên query string: mã tem `;` dài ⇒ URL quá trần. Backend chia `.in()` bằng `chunkForIn`.
+- GET sổ in kiểm `date_from` / `date_to` là ngày có thật (`zPrintListQuery`).
+- Dựng QR / mã lô khi sinh tem: MỘT nguồn `frontend/src/utils/palletLabelCode.ts` (`clean` bỏ `_ ; khoảng trắng`; ô Máy tem V2 = 1 chữ cái qua `v2MachineChar`). Ô SL/pallet là `QtyInput` (thùng + hộp), giá trị vẫn là số gốc.
+- Truy vấn tồn kho của tab In lại / Truy cứu chỉ chạy khi đang ở tab đó.
+
 ## Actions
 
 view, **mỗi tab 1 quyền (02/07)**: generate=tab Sinh tem mới, reprint=tab In lại từ tồn kho + nút In lại trong Lịch sử, history=tab Lịch sử in, audit=tab Truy cứu 

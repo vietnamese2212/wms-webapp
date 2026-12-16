@@ -13,6 +13,7 @@ import { inboundPagedQueryOptions, inboundListParamsOf } from '@/api/hooks'
 import { connectRealtimeEvents, setSessionRevokedHandler } from '@/api/realtimeEvents'
 import { waitSelfPasswordChangeIdle } from '@/lib/selfPasswordChange'
 import { useAuthStore } from '@/stores/authStore'
+import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { setRealtimeAuth } from '@/lib/supabase'
 import { setUnitLabels, setPackHints } from '@/utils/qtyUnits'
@@ -68,9 +69,11 @@ export function Shell() {
     // Fires while user is still on the home/dashboard page.
     // Phải prefetch ĐÚNG key + ĐÚNG bộ lọc trang sẽ dùng (bản cũ gọi list KHÔNG tham số =
     // kéo cả bảng rồi vứt vì key ['inbound-orders', {}] không khớp key nào).
-    {
+    // CHỈ người xem được Nhập kho: bản cũ kéo trang 500 dòng cho MỌI tài khoản mở app (lái xe, chấm công…) —
+    // tốn một lượt hỏi DB nặng mỗi lần mở app mà máy chủ trả 403 hoặc người đó không bao giờ mở trang này.
+    const user = useAuthStore.getState().user
+    if (isAdmin(user) || can(user?.module_permissions as ModulePermissions | null ?? null, 'inbound', 'view')) {
       const f = useWmsFilterStore.getState().inbound
-      const user = useAuthStore.getState().user
       qc.prefetchQuery({
         ...inboundPagedQueryOptions({
           ...inboundListParamsOf(f, user?.warehouse_id),

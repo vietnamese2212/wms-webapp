@@ -310,6 +310,41 @@ export async function logReturnScan(r: { return_id: string; import_order_id: str
   return null
 }
 
+/** SỬA / XOÁ một lượt nhận ⇒ viết lại đúng phần sổ nhận trả của lượt đó. Trước 16/12 sửa số pallet hoặc xoá phần lưu thủ công chỉ
+ *  đổi TỒN, sổ giữ số cũ ⇒ báo cáo hàng trả / truy xuất lệch tồn, lưu lại lần nữa thì đếm hai lần và báo THỪA oan (rà Gemini 10/12).
+ *  `entryId` = pallet có tem; null = phần lưu thủ công của mã không theo tem (dòng sổ không có pallet). `qtyBase` 0 = xoá.
+ *  Chỉ viết lại lượt NÀY: phần THỪA của pallet khác không xếp loại lại. Ghi dòng mới TRƯỚC, xoá dòng cũ SAU — đứt giữa chừng thì lỗi
+ *  được ném ra và bấm Lưu lại là viết lại từ đầu, không mất dòng sổ. */
+export async function resyncReturnScan(r: { orderId: string; returnId: string; materialId: string | null; entryId: string | null; qtyBase: number; actor: string | null }): Promise<void> {
+  const sel = () => {
+    const q = db.from('inbound_return_scan').select('id, source_pallet_code, merged, qty_base, surplus').eq('import_order_id', r.orderId)
+    return r.entryId ? q.eq('entry_id', r.entryId) : q.is('entry_id', null)
+  }
+  const { data: old, error } = await sel()
+  if (error) throw error
+  const rows = old ?? []
+  // Pallet có tem mà sổ chưa từng ghi (lượt nhận cũ ghi sổ lỗi) ⇒ không biết tem gốc, không tự bịa dòng sổ
+  if (r.entryId && !rows.length) return
+  if (r.qtyBase > 0) {
+    const head = await returnHead(r.returnId)
+    const src = rows[0]?.source_pallet_code ?? null
+    const mine = rows.filter(x => !x.surplus).reduce((s, x) => s + Number(x.qty_base), 0)
+    let room: number | null = null
+    if (head?.gdo_id && r.materialId) {
+      room = r.entryId && src
+        ? Math.max(0, await tripPalletShipped(head.gdo_id, r.materialId, src) - await tripPalletReturned(head.gdo_id, src) + mine)
+        : await tripMaterialRoom(head.gdo_id, r.materialId) + mine
+    }
+    const warn = await logReturnScan({ return_id: r.returnId, import_order_id: r.orderId, entry_id: r.entryId, source_pallet_code: src,
+      merged: rows[0]?.merged ?? !r.entryId, qty_base: r.qtyBase, actor: r.actor, room })
+    if (warn) throw new Error(warn)
+  }
+  if (rows.length) {
+    const { error: dErr } = await db.from('inbound_return_scan').delete().in('id', rows.map(x => x.id))
+    if (dErr) throw dErr
+  }
+}
+
 // GET /wms/inbound-returns/by-order/:id — đầu phiếu + dòng khai + TEM GỐC của mã (để nhận hàng lẻ) cho màn chi tiết phiếu nhập
 export async function getReturnByOrder(req: Request, res: Response) {
   try {
@@ -558,12 +593,12 @@ export async function updateRecall(req: Request, res: Response) {
     return ok(res, data[0])
   } catch (e) { return failAny(res, e) }
 }
-// GET /wms/recalls/:id/breakdown — đợt đã thu được gì: theo mã · theo khách / NPP (trong phạm vi kho của người xem)
+// GET /wms/recalls/:id/breakdown — đợt đã thu được gì: theo mã · theo khách / NPP (trong phạm vi kho + loại kho của người xem)
 export async function recallBreakdown(req: Request, res: Response) {
   try {
     const { data: rc } = await db.from('recall_campaign').select('id, code, name, note, status, created_at, closed_at').eq('id', req.params.id).maybeSingle()
     if (!rc) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy đợt thu hồi')
-    const { data, error } = await db.rpc('recall_breakdown', { p_recall_id: rc.id, p_wh_ids: scopeOf(req) ?? undefined })
+    const { data, error } = await db.rpc('recall_breakdown', { p_recall_id: rc.id, p_wh_ids: scopeOf(req) ?? undefined, p_cats: scopeCategoriesOf(req) ?? undefined })
     if (error) throw error
     return ok(res, { recall: rc, ...((data ?? {}) as object) })
   } catch (e) { return failAny(res, e) }

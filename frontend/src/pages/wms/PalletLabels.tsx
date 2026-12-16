@@ -5,6 +5,7 @@ import { FloatingActionBar, FLOATING_BTN } from '@/components/shared/FloatingAct
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { Input } from '@/components/ui/input'
+import { QtyInput } from '@/components/shared/QtyInput'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SingleSelect } from '@/components/shared/SingleSelect'
@@ -19,11 +20,12 @@ import { PrintArea } from '@/components/shared/PrintArea'
 import { usePalletPrintLog } from '@/hooks/usePalletPrintLog'
 import { useWhTypeMetaMapFor, useIsNccAt } from '@/hooks/useWhTypeMeta'
 import { parseCodeFields, batchNoOptions } from '@/components/shared/palletLabel'
+import { toDdmmyy, toDisplayDate, toYymmdd, clean, buildQR, buildBatchV2, buildQRv2, v2MachineChar } from '@/utils/palletLabelCode'
 import { normalizeQR } from '@/utils/qr'
 import { qtyLabel, hasEntry, type MatUnits } from '@/utils/qtyUnits'
 import {
   useWarehouses, useMaterials, useMaterialsByCodes, useMaterialsByIds, useInventoryEntries, useInventoryFacets, type MaterialLite,
-  usePalletPrints, usePalletPrintsPaged, usePalletPrintFacets,
+  usePalletPrintsByCodes, usePalletPrintsPaged, usePalletPrintFacets,
   useTransportCompanies, useSystemSettings, useMachines, type PalletPrintRow,
 } from '@/api/hooks'
 import { PagerNav, ListFooter } from '@/components/shared/ListPager'
@@ -70,42 +72,7 @@ type LabelData = {
 
 type WarehouseLite = { id: string; code: string; name: string; warehouse_type?: string | null; nmsx_code?: string | null }
 
-// ddmmyy từ yyyy-mm-dd
-function toDdmmyy(iso: string): string {
-  if (!iso || iso.length < 10) return ''
-  const [y, m, d] = iso.split('-')
-  return `${d}${m}${y.slice(2)}`
-}
-function toDisplayDate(iso: string): string {
-  if (!iso || iso.length < 10) return iso
-  const [y, m, d] = iso.split('-')
-  return `${d}/${m}/${y}`
-}
-// Loại bỏ ký tự phá format QR (dấu _ và khoảng trắng)
-const clean = (s: string) => (s ?? '').trim().replace(/[_\s]+/g, '')
-
-// Chuỗi QR khớp 100% backend parseInboundQR (6 phần ngăn bởi _)
-function buildQR(p: { ddmmyy: string; code: string; cycle: string; machine: string; seq: string; nmsx: string }): string {
-  return [p.ddmmyy, clean(p.code), clean(p.cycle), clean(p.machine), p.seq, clean(p.nmsx)].join('_')
-}
-
-// ─── Sinh tem V2 (tem `;` đơn vị 2) — khớp backend parseV2 ─────
-function toYymmdd(iso: string): string {
-  if (!iso || iso.length < 10) return ''
-  const [y, m, d] = iso.split('-')
-  return `${y.slice(2)}${m}${d}`
-}
-// Mã lô V2: <mã tắt 2 ký tự><yymmdd><Máy 1 ký tự><SEQ 3 số> — vd TA260705A018
-function buildBatchV2(p: { prefix: string; yymmdd: string; machine: string; seq: number }): string {
-  return `${clean(p.prefix).toUpperCase()}${p.yymmdd}${clean(p.machine).toUpperCase()}${String(p.seq).padStart(3, '0')}`
-}
-// Chuỗi QR V2 in ra tem GIỮ NGUYÊN như nhà máy: MãHàng;QA;Mã lô;NSX;HSD;Mẻ;Giờ:Phút (7 đoạn).
-// QA + Giờ đệm space canh phải width 7 (giống "      1"); chỉ trim khi bóc tách/so khớp (normalizeQR).
-function buildQRv2(p: { code: string; qaOk: boolean; batch: string; nsxDisplay: string; hsdDisplay: string; hour: number; minSec: string }): string {
-  const qa = (p.qaOk ? '1' : '0').padStart(7, ' ')
-  const hr = String(p.hour).padStart(7, ' ')
-  return [clean(p.code), qa, p.batch, p.nsxDisplay, p.hsdDisplay, hr, p.minSec].join(';')
-}
+// Dựng chuỗi QR V1 (`_`) / V2 (`;`) + mã lô: MỘT nguồn ở utils/palletLabelCode.ts (test đối chiếu parseInboundQR ở backend).
 
 // ─── QR ảnh (dataURL — in ổn định) ────────────────────────────
 function QRImg({ value, px = 320 }: { value: string; px?: number }) {
@@ -375,6 +342,14 @@ export default function PalletLabels() {
     const upc = hasEntry(mat as MatUnits) ? Number(mat.units_per_carton) : 1
     setQty(eff > 0 ? String(eff * upc) : '')
   }, [mat, nmsxWarehouseId])
+  // Ô SL/pallet nhập theo ĐƠN VỊ NHẬP của mã (thùng + hộp lẻ; mã cân/đong: một ô số gốc) — giá trị giữ nguyên là số gốc.
+  // Bản cũ là ô số trần đứng cạnh "Thùng/pallet: 40": gõ 40 (ý là 40 thùng) thì tem ghi 40 hộp. 0 = để trống ô Số lượng trên tem.
+  const qtyField = (
+    <div className="space-y-1">
+      <Label className="text-xs">SL/pallet</Label>
+      <QtyInput compact value={Number(qty) || 0} mat={mat} onChange={b => setQty(b > 0 ? String(b) : '')} />
+    </div>
+  )
 
   // Tem V2: HSD tự tính = NSX + hạn dùng mã (shelf_life_days), user sửa tay thì ngừng đè
   useEffect(() => { setHsdEdited(false) }, [mat, prodDate])
@@ -389,7 +364,8 @@ export default function PalletLabels() {
   }, [isV2Format, hsdEdited, mat, prodDate])
 
   const genReady = !!(mat && prodDate && cycle.trim() && seg4.trim() && nmsx.trim())
-  const genReadyV2 = !!(mat && batchPrefix && prodDate && entryDateV2 && (v2FixedChar || machine.trim()) && hsdV2)
+  // Máy của tem V2 = đúng 1 CHỮ CÁI (v2MachineChar): ô Máy còn giữ giá trị form V1 đã nhớ (vd "1", "M1") cũng không lọt số vào mã lô
+  const genReadyV2 = !!(mat && batchPrefix && prodDate && entryDateV2 && (v2FixedChar || v2MachineChar(machine)) && hsdV2)
   const genLabels: LabelData[] = useMemo(() => {
     if (tab !== 'generate' || !mat) return []
     const start = parseInt(seqStart, 10) || 1
@@ -402,7 +378,7 @@ export default function PalletLabels() {
       const yymmdd = toYymmdd(entryDateV2)   // mã lô mang ngày NHẬP KHO (không phải NSX)
       const nsxDisp = toDisplayDate(prodDate)
       const hsdDisp = toDisplayDate(hsdV2)
-      const machineChar = v2FixedChar || clean(machine).toUpperCase().slice(0, 1)   // ký tự Loại kho (nếu khai) hoặc Máy
+      const machineChar = v2FixedChar || v2MachineChar(machine)   // ký tự Loại kho (nếu khai) hoặc Máy
       const hourNum = parseInt(hourV2, 10) || 1
       const minSec = minSecV2.trim() || '00:00'
       for (let i = 0; i < n; i++) {
@@ -459,7 +435,7 @@ export default function PalletLabels() {
 
   // F1 — cảnh báo trùng: QR sắp sinh đã có pallet trong tồn kho? (tránh in QR trùng pallet đang tồn)
   const genPrefix = isV2Format
-    ? (genReadyV2 && mat ? `${batchPrefix}${toYymmdd(entryDateV2)}${v2FixedChar || clean(machine).toUpperCase().slice(0, 1)}` : '')
+    ? (genReadyV2 && mat ? `${batchPrefix}${toYymmdd(entryDateV2)}${v2FixedChar || v2MachineChar(machine)}` : '')
     : (genReady && mat ? `${toDdmmyy(prodDate)}_${clean(mat.material_code)}_${clean(cycle)}_${clean(seg4)}_` : '')
   const { data: genDupData } = useInventoryEntries(
     { search: genPrefix, status: '', page: 1, limit: 500 },
@@ -508,10 +484,12 @@ export default function PalletLabels() {
   const [rpNccs, setRpNccs]         = useState<string[]>(SAVED.rpNccs ?? [])
   const [picked, setPicked]         = useState<Record<string, LabelData>>({})
 
+  // Truy vấn tồn kho của tab In lại CHỈ chạy khi đang ở tab đó (16/12): trước đây mở trang là bắn ngay 4 truy vấn tồn
+  // (bộ lọc + 500 pallet của In lại, ô quét rỗng, bộ lọc Truy cứu) dù người dùng chỉ vào Sinh tem / Lịch sử in.
   const rpFacets = useInventoryFacets({
     warehouse_ids: rpWh ? [rpWh] : undefined,
     categories: rpCats.length ? rpCats : undefined,
-  }).data
+  }, tab === 'reprint').data
   // Filter Tên hàng: tìm trên server (facet không còn nhồi cả danh mục mã hàng vào payload)
   const [rpMatTerm, setRpMatTerm] = useState('')
   const { data: rpMatRows = [], isFetching: rpMatLoading } = useMaterials(
@@ -527,7 +505,7 @@ export default function PalletLabels() {
     filter_machines: rpMachines.length ? rpMachines : undefined,
     ncc_ids: rpNccs.length ? rpNccs : undefined,
     status: '', page: 1, limit: 500,
-  })
+  }, tab === 'reprint')
   const invEntries = invData?.entries ?? []
   const invTotal = invData?.total ?? 0   // cảnh báo cụt nếu > số dòng tải (limit 500)
   const entryByCode = useMemo(() => {
@@ -552,7 +530,9 @@ export default function PalletLabels() {
   }
   // Quét / điền tay mã pallet (không phụ thuộc filter) — Enter để thêm
   const [palletQ, setPalletQ] = useState('')
-  const { data: scanData } = useInventoryEntries({ search: palletQ.trim().length >= 3 ? palletQ.trim() : undefined, status: '', page: 1, limit: 10 })
+  // Ô quét rỗng / dưới 3 ký tự thì KHÔNG hỏi tồn kho (bản cũ vẫn bắn truy vấn không bộ lọc mỗi lần mở trang)
+  const { data: scanData } = useInventoryEntries({ search: palletQ.trim().length >= 3 ? palletQ.trim() : undefined, status: '', page: 1, limit: 10 },
+    tab === 'reprint' && palletQ.trim().length >= 3)
   const scanEntries = (palletQ.trim().length >= 3 ? scanData?.entries ?? [] : []) as any[]
   function onScanEnter(ev: React.KeyboardEvent) {
     if (ev.key !== 'Enter') return
@@ -562,7 +542,7 @@ export default function PalletLabels() {
   }
   // Cảnh báo IN LẠI: pallet đã chọn nào từng được in trước đó (tránh in trùng tem)
   const pickedCodes = Object.keys(picked)
-  const { data: rpPrintLog = [] } = usePalletPrints({ qr_codes: pickedCodes.join(',') }, tab === 'reprint' && pickedCodes.length > 0)
+  const { data: rpPrintLog = [] } = usePalletPrintsByCodes(pickedCodes, tab === 'reprint' && pickedCodes.length > 0)
   const rpPrintCount = useMemo(() => {
     const m = new Map<string, number>()
     for (const r of rpPrintLog) m.set(r.qr_code, (m.get(r.qr_code) ?? 0) + 1)
@@ -585,7 +565,7 @@ export default function PalletLabels() {
   const auFacets = useInventoryFacets({
     warehouse_ids: auWh ? [auWh] : undefined,
     categories: auCats.length ? auCats : undefined,
-  }).data
+  }, tab === 'audit').data
   const [auMatTerm, setAuMatTerm] = useState('')
   const { data: auMatRows = [], isFetching: auMatLoading } = useMaterials(
     { search: auMatTerm || undefined, category: auCats.length === 1 ? auCats[0] : undefined, limit: 50 },
@@ -610,10 +590,7 @@ export default function PalletLabels() {
 
   // (2) Lấy log in cho đúng tập mã pallet đó → ghép số lần in (0 nếu chưa in)
   const auCodes = useMemo(() => auPallets.map(e => e.pallet_code), [auPallets])
-  const { data: auEvents = [] } = usePalletPrints(
-    { qr_codes: auCodes.join(',') },
-    tab === 'audit' && auReady && auCodes.length > 0,
-  )
+  const { data: auEvents = [] } = usePalletPrintsByCodes(auCodes, tab === 'audit' && auReady && auCodes.length > 0)
   const auEventMap = useMemo(() => {
     const m = new Map<string, PalletPrintRow[]>()
     for (const r of auEvents) { const a = m.get(r.qr_code) ?? []; a.push(r); m.set(r.qr_code, a) }
@@ -1028,8 +1005,8 @@ export default function PalletLabels() {
                   ) : (
                     <>
                       <Label className="text-xs">Máy <span className="text-red-500">*</span></Label>
-                      <Input maxLength={1} className="h-8 text-sm uppercase" placeholder="A" value={machine}
-                        onChange={e => setMachine(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 1))} />
+                      <Input maxLength={1} className="h-8 text-sm uppercase" placeholder="A" value={v2MachineChar(machine)}
+                        onChange={e => setMachine(v2MachineChar(e.target.value))} />
                     </>
                   )}
                 </div>
@@ -1083,7 +1060,7 @@ export default function PalletLabels() {
                   <Input className="h-8 text-sm" placeholder="05:26" value={minSecV2} onChange={e => setMinSecV2(e.target.value)} />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label className="text-xs">STT đầu</Label>
                   <Input type="number" min={1} className="h-8 text-sm" value={seqStart} onChange={e => setSeqStart(e.target.value)} />
@@ -1092,11 +1069,8 @@ export default function PalletLabels() {
                   <Label className="text-xs">Số pallet</Label>
                   <Input type="number" min={1} max={200} className="h-8 text-sm" value={count} onChange={e => setCount(e.target.value)} />
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">SL/pallet</Label>
-                  <Input type="number" min={0} className="h-8 text-sm" value={qty} onChange={e => setQty(e.target.value)} />
-                </div>
               </div>
+              {qtyField}
               {!genReadyV2 && <p className="flex items-start gap-1 text-[11px] text-amber-600"><AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Chọn đủ Mã hàng (có Mã tắt), {v2FixedChar ? '' : 'Máy, '}HSD để sinh tem.</p>}
               {genReadyV2 && genDupes.length > 0 && (
                 <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-800">
@@ -1184,7 +1158,7 @@ export default function PalletLabels() {
                   <p className="text-[10px] text-amber-600">Chưa có kho tổng nào có mã NMSX — đặt ở Cài đặt WMS → Kho (ô "Mã NMSX").</p>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label className="text-xs">Seq đầu</Label>
                   <Input type="number" min={1} className="h-8 text-sm" value={seqStart} onChange={e => setSeqStart(e.target.value)} />
@@ -1193,11 +1167,8 @@ export default function PalletLabels() {
                   <Label className="text-xs">Số pallet</Label>
                   <Input type="number" min={1} max={200} className="h-8 text-sm" value={count} onChange={e => setCount(e.target.value)} />
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">SL/pallet</Label>
-                  <Input type="number" min={0} className="h-8 text-sm" value={qty} onChange={e => setQty(e.target.value)} />
-                </div>
               </div>
+              {qtyField}
               {!genReady && <p className="flex items-start gap-1 text-[11px] text-amber-600"><AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Chọn đủ Mã hàng, {temSegLabels(genIsNcc).cycle}, {temSegLabels(genIsNcc).machine}, NMSX để sinh tem.</p>}
               {genReady && genDupes.length > 0 && (
                 <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-800">

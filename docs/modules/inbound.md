@@ -86,6 +86,8 @@ Trước đó (10/07 → 19/11) `createOrder` chặn kho phụ (`Warehouse.paren
   - **Trang "Hàng trả về"** (`/wms/inbound-returns`, menu Nhập hàng, quyền `inbound.view`): mỗi dòng một phiếu (RT / NPP chuyển về), lọc ngày · kho · dạng · lý do · đợt; dải tổng bằng SQL (RPC `inbound_return_report`, thực nhận RT = sổ nhận trả, TF = dòng tồn); lọc một đợt ⇒ dải "đã thu cả đợt" theo mã; Xuất Excel quyền `inbound.export`. Đợt sau (user hoãn): MỤC TIÊU thu hồi từ truy xuất lô (đã xuất cho ai bao nhiêu ⇒ còn phải thu).
 - **Để sau:** đối chiếu dòng trả ZRE1 của SAP (user: không quan tâm) · pallet Loscam (ZRE3 — đi được qua phiếu trả theo chuyến hoặc Nhập SX nhập tay). Gói QA 62.
 
+- **Đợt sửa 16/12 (rà Gemini):** phạm vi một phiếu = kho + loại kho, một hàm `inboundScopeError` cho mọi cửa theo id phiếu. Danh sách phân trang theo DÒNG nhưng phiếu chung luôn nằm trọn trên trang chứa dòng đầu của nó. Sửa / xoá lượt nhận của phiếu trả về viết lại sổ nhận trả của đúng lượt đó (`resyncReturnScan`); phần THỪA của pallet khác không xếp loại lại. Tìm kiếm khớp trên 500 mã hoặc pallet ⇒ báo từ khoá quá chung.
+
 ## Actions
 
 view, create, edit, scan, edit_pallet, force_edit_pallet, delete_pallet, force_delete_pallet, cancel, complete, uncomplete 

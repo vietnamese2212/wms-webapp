@@ -16,13 +16,15 @@ import { OfflineError } from '@/api/client'
 import { playBeep } from '@/utils/audio'
 import { qtyLabel, hasEntry } from '@/utils/qtyUnits'
 import { QtyInput } from '@/components/shared/QtyInput'
-import { normalizeQR, isValidDMY } from '@/utils/qr'
+import { normalizeQR } from '@/utils/qr'
+import { validateInboundTem, scanLocParams, type TemCheck } from '@/utils/inboundScan'
 import { effCartonsPerPallet } from '@/utils/palletCalc'
 import { requiresNcc, isNccCategory } from '@/utils/cargoCategory'
 import { useWhTypeMetaMapFor } from '@/hooks/useWhTypeMeta'
 import { PutawayOption } from '@/components/wms/PutawayOption'
 import { LocationContents } from '@/components/wms/LocationContents'
-import { PUTAWAY_OVERRIDE_REASONS, type PutawayHint } from '@/utils/putaway'
+import { putawayViolationOf, type PutawayHint } from '@/utils/putaway'
+import { PutawayViolationBox } from '@/components/wms/PutawayGate'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import type { InboundOrder } from '@/types'
@@ -59,69 +61,16 @@ function ScanFeedback({ state }: { state: FeedbackState }) {
 }
 
 // ─── QR validation ────────────────────────────────────────────
+// Luật kiểm tem nằm ở utils/inboundScan.ts (validateInboundTem — cấu trúc tem qua isValidTem, trùng tem qua normalizeQR).
 
-type ValidationResult =
-  | { ok: true; msg: string }
-  | { ok: false; msg: string }
-
-// Tem V2 (`;` — đơn vị 2): Mã hàng;QA;Mã lô;NSX;HSD;Mẻ;Giờ:Phút — khớp backend parseInboundQR nhánh v2
-function validateQRv2(raw: string, order: InboundOrder): ValidationResult {
-  const parts = raw.trim().split(';').map(p => p.trim())
-  if (parts.length < 5) {
-    return { ok: false, msg: `Định dạng QR không hợp lệ (${parts.length} phần, cần ≥5: Mã hàng;QA;Mã lô;NSX;HSD)` }
-  }
-  const [qrMatRaw, qaStr, batch, nsx, hsd] = parts
-  if (!batch) return { ok: false, msg: 'QR thiếu mã lô (phần 3)' }
-  if (!isValidDMY(nsx ?? '')) return { ok: false, msg: `NSX không hợp lệ — cần dd/mm/yyyy (nhận được: "${nsx ?? ''}")` }
-  if (!isValidDMY(hsd ?? '')) return { ok: false, msg: `HSD không hợp lệ — cần dd/mm/yyyy (nhận được: "${hsd ?? ''}")` }
-  const qrMat    = (qrMatRaw ?? '').toUpperCase()
-  const orderMat = (order.material?.material_code ?? '').trim().toUpperCase()
-  if (orderMat && qrMat !== orderMat) {
-    return { ok: false, msg: `Sai mã hàng — QR: "${qrMatRaw}", phiếu: "${order.material?.material_code}"` }
-  }
-  const norm = normalizeQR(raw)
-  const alreadyIn = order.inventory_entries?.some(e => e.pallet_code === norm)
-  if (alreadyIn) return { ok: false, msg: 'Pallet này đã được nhập trong phiếu' }
-  return { ok: true, msg: `Hợp lệ · ${order.material?.material_code} · QA ${qaStr === '1' ? 'OK' : 'X'} · HSD ${hsd}` }
-}
+type ValidationResult = TemCheck
+const validateQR = validateInboundTem
 
 /** Mã hàng ghi trên tem (hai định dạng `_` và `;` — cùng cách tách với validateQR). Dùng cho "Quét cả nhóm" chọn đúng phiếu. */
 export function qrMaterialCodeOf(raw: string): string | null {
   const s = raw.trim()
   const code = s.includes(';') ? s.split(';')[0] : s.split('_')[1]
   return code ? code.trim().toUpperCase() : null
-}
-
-function validateQR(raw: string, order: InboundOrder): ValidationResult {
-  if (raw.includes(';')) return validateQRv2(raw, order)
-  const parts = raw.split('_')
-  if (parts.length < 6) {
-    return { ok: false, msg: `Định dạng QR không hợp lệ (${parts.length} phần, cần ≥6: ddmmyy_Hàng_CK_Máy_STT_NMSX)` }
-  }
-  // Validate date field ddmmyy
-  const datePart = parts[0] ?? ''
-  if (datePart.length === 6) {
-    const dd = parseInt(datePart.slice(0, 2), 10)
-    const mm = parseInt(datePart.slice(2, 4), 10)
-    const yy = 2000 + parseInt(datePart.slice(4, 6), 10)
-    if (mm < 1 || mm > 12) {
-      return { ok: false, msg: `Ngày QR không hợp lệ: tháng ${mm} không tồn tại (${datePart})` }
-    }
-    const d = new Date(Date.UTC(yy, mm - 1, dd))
-    if (d.getUTCMonth() !== mm - 1 || d.getUTCDate() !== dd) {
-      return { ok: false, msg: `Ngày QR không hợp lệ: ${dd}/${mm}/${datePart.slice(4)} không tồn tại` }
-    }
-  }
-  const qrMat   = (parts[1] ?? '').trim().toUpperCase()
-  const orderMat = (order.material?.material_code ?? '').trim().toUpperCase()
-  if (orderMat && qrMat !== orderMat) {
-    return { ok: false, msg: `Sai mã hàng — QR: "${parts[1]}", phiếu: "${order.material?.material_code}"` }
-  }
-  const alreadyIn = order.inventory_entries?.some(e => e.pallet_code === raw)
-  if (alreadyIn) {
-    return { ok: false, msg: 'Pallet này đã được nhập trong phiếu' }
-  }
-  return { ok: true, msg: `Hợp lệ · ${order.material?.material_code}` }
 }
 
 // ─── Scan overlay (camera stays mounted to avoid repeated permission prompts) ──
@@ -303,14 +252,14 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
           setTimeout(() => { scannerRef.current?.resume(); setFeedback(null) }, warns.length ? 4000 : 1500)
         },
         onError: (err) => {
-          const ax = err as AxiosError<{ error: { code?: string; message: string } }>
+          const violation = putawayViolationOf(err)
           // Kho BẮT BUỘC cất đúng quy tắc và vị trí này vi phạm → GIỮ NGUYÊN lượt quét để người
           // quét đổi vị trí hoặc (nếu có quyền) chọn lý do rồi Lưu lại. Không xóa pendingQR, không
           // xếp hàng đợi offline: đây là từ chối có chủ đích của server, không phải lỗi mạng.
           // (Cố ý KHÔNG gọi check-scan trước mỗi lượt để đỡ 1 round-trip trên PDA — ô bị chặn đã
           //  bị gạch sẵn trong picker, nên rơi vào đây là ca hiếm.)
-          if (ax?.response?.data?.error?.code === 'PUTAWAY_VIOLATION') {
-            setPutawayBlock(ax.response!.data.error.message)
+          if (violation) {
+            setPutawayBlock(violation)
             setFeedback(null)
             return
           }
@@ -618,33 +567,9 @@ export function InboundScanSheet({ order, onClose, employeeId, allLocations, onL
               Hai lối thóat: đổi vị trí (ai cũng làm được) hoặc chọn lý do (cần quyền duyệt).
               KHÔNG có lối "cứ Lưu đại" — nếu không thì công tắc bắt buộc thành trang trí. */}
           {putawayBlock && (
-            <div className="rounded-lg bg-red-50 border border-red-300 px-3 py-2.5 space-y-2">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-red-800">Không cất được vào vị trí này</p>
-                  <p className="text-xs text-red-700 mt-0.5">{putawayBlock}</p>
-                </div>
-              </div>
-              <button type="button" onClick={() => { setPutawayBlock(null); setShowLocPicker(true) }}
-                className="w-full h-9 rounded-md border border-red-300 bg-white text-xs font-medium text-red-700">
-                Chọn vị trí khác
-              </button>
-              {canPutawayOverride && (
-                <div className="pt-1 border-t border-red-200">
-                  <p className="text-[11px] text-red-700 mb-1">Hoặc duyệt cất khác quy tắc — chọn lý do:</p>
-                  <div className="grid grid-cols-2 gap-1">
-                    {PUTAWAY_OVERRIDE_REASONS.map(r => (
-                      <button key={r.code} type="button"
-                        onClick={() => { setPutawayReason(r.code); handleSave(r.code) }}
-                        className="h-9 px-2 rounded-md border border-red-300 bg-white text-[11px] text-red-700 text-left">
-                        {r.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <PutawayViolationBox message={putawayBlock} canOverride={canPutawayOverride}
+              onPickOther={() => { setPutawayBlock(null); setShowLocPicker(true) }}
+              onReason={code => { setPutawayReason(code); handleSave(code) }} />
           )}
 
           {/* Merge warning banner */}
@@ -699,12 +624,10 @@ export function InboundGroupScanSheet({ orders, onClose, employeeId, initialScan
     const code = initialScan ? qrMaterialCodeOf(initialScan) : null
     return { order: (code ? byCode.get(code) : undefined) ?? scanable[0], raw: initialScan, src: initialScan ? 'wedge' : undefined, n: 0 }
   })
-  const first = scanable[0]
   const [locTerm, setLocTerm] = useState('')
   const locTermDeb = useDebouncedValue(locTerm, 250)
-  const { data: allLocations = [] } = useLocationsReal(first?.warehouse_id
-    ? { warehouse_id: first.warehouse_id, ...(first.warehouse_type ? { category: first.warehouse_type } : {}), search: locTermDeb || undefined, limit: 300 }
-    : undefined)
+  // Vị trí theo loại kho của PHIẾU ĐANG QUÉT (không phải dòng đầu nhóm) — nhóm nạp Excel mang loại kho theo từng mã
+  const { data: allLocations = [] } = useLocationsReal(scanLocParams(cur.order, locTermDeb, /* limit */ 300))
 
   if (!cur.order) {
     return createPortal(
@@ -750,17 +673,7 @@ export function InboundScanSheetById({ importId, employeeId, onClose }: { import
   // TÌM TRÊN SERVER (luật danh mục lớn) — xem ghi chú ở picker vị trí bên trên
   const [locTerm, setLocTerm] = useState('')
   const locTermDeb = useDebouncedValue(locTerm, 250)
-  const { data: allLocations = [] } = useLocationsReal(
-    order?.warehouse_id
-      ? {
-          warehouse_id: order.warehouse_id,
-          ...(order.warehouse_type ? { category: order.warehouse_type } : {}),
-          ...(order.material_id ? { material_id: order.material_id } : {}),
-          // 300 (17/08): kho cỡ thường thấy TRỌN danh sách — ★ trên đầu, ô chặn cuối (BE sort)
-          search: locTermDeb || undefined, limit: 300,
-        }
-      : undefined
-  )
+  const { data: allLocations = [] } = useLocationsReal(scanLocParams(order, locTermDeb, /* limit */ 300, true))
 
   if (!order) {
     return createPortal(

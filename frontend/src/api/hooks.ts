@@ -20,6 +20,7 @@ import type { WhTypeMeta } from '@/utils/cargoCategory'
 import type { EditSig } from '@/components/tms/dispatchEdit'
 import { qtyEntryDecimal, unitCodeOf, type MatUnits } from '@/utils/qtyUnits'
 import { fetchAllPages } from './fetchAllPages'
+import { invalidateInbound } from './inboundKeys'
 
 const delay = (ms = 600) => new Promise((r) => setTimeout(r, ms))
 
@@ -254,7 +255,12 @@ export function useLogPalletPrints() {
   return useMutation({
     mutationFn: (body: { mode: 'GENERATE' | 'REPRINT'; labels: Record<string, unknown>[] }) =>
       apiClient.post('/wms/pallet-prints', body).then(r => r.data.data as { logged: number; batch_id?: string }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['pallet-prints'] }),
+    // Đủ 3 khoá như useCancelPalletPrintBatch — thiếu 2 khoá sau thì Lịch sử in (trang + ô lọc) không hiện lần in vừa xong
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pallet-prints'] })
+      qc.invalidateQueries({ queryKey: ['pallet-prints-paged'] })
+      qc.invalidateQueries({ queryKey: ['pallet-print-facets'] })
+    },
   })
 }
 /** Gỡ MỘT lần ghi in của chính mình (≤ 30 phút) khi hộp in bị huỷ / chưa in ra giấy — C127 */
@@ -315,13 +321,36 @@ export function usePalletPrintFacets(params: { date_from?: string; date_to?: str
   })
 }
 
-export function usePalletPrints(params: { qr_code?: string; qr_codes?: string; search?: string; date_from?: string; date_to?: string; categories?: string; cycles?: string; machines?: string; nmsx?: string; material_codes?: string }, enabled = true) {
+// Tra sổ in theo TẬP mã pallet thì dùng usePalletPrintsByCodes — `qr_codes` không còn đi trên URL (16/12).
+export function usePalletPrints(params: { qr_code?: string; search?: string; date_from?: string; date_to?: string; categories?: string; cycles?: string; machines?: string; nmsx?: string; material_codes?: string }, enabled = true) {
   return useQuery({
     queryKey: ['pallet-prints', params],
     enabled,
     queryFn: async () => {
       const { data } = await apiClient.get('/wms/pallet-prints', { params })
       return data.data as PalletPrintRow[]
+    },
+  })
+}
+/** Trần số mã mỗi lần gọi — khớp PRINT_LOOKUP_MAX của backend (palletPrintController). */
+const PRINT_LOOKUP_MAX = 1000
+/**
+ * Sổ in của MỘT TẬP mã pallet (In lại: cảnh báo "đã in"; Truy cứu: số lần in) — mã đi trong THÂN request
+ * (POST /wms/pallet-prints/lookup). Bản cũ nhồi tới 500 mã vào query string: mã tem `;` dài ~66 ký tự ⇒ URL ~43 KB,
+ * quá trần ~14–16 KB của máy chủ ⇒ request đứt, màn hình báo "chưa in" sai. Khoá bắt đầu 'pallet-prints' để
+ * realtime + useLogPalletPrints làm mới được.
+ */
+export function usePalletPrintsByCodes(codes: string[], enabled = true) {
+  return useQuery({
+    queryKey: ['pallet-prints', 'by-codes', codes],
+    enabled: enabled && codes.length > 0,
+    queryFn: async () => {
+      const out: PalletPrintRow[] = []
+      for (let i = 0; i < codes.length; i += PRINT_LOOKUP_MAX) {
+        const { data } = await apiClient.post('/wms/pallet-prints/lookup', { qr_codes: codes.slice(i, i + PRINT_LOOKUP_MAX) })
+        out.push(...(data.data as PalletPrintRow[]))
+      }
+      return out
     },
   })
 }
@@ -982,8 +1011,9 @@ export function useCreateMaterial() {
   return useMutation({
     mutationFn: (body: {
       material_code: string; material_description: string
-      custom_short_name?: string; category?: string; product_type?: string
-      unit?: string; manufacturer_id?: string; notes?: string; old_code?: string
+      // null = ô để trống (16/12: form gửi null, không gửi undefined — utils/materialForm)
+      custom_short_name?: string | null; category?: string | null; product_type?: string | null
+      unit?: string; manufacturer_id?: string; notes?: string | null; old_code?: string | null
       weight_kg?: number | null; cartons_per_pallet?: number | null
       units_per_carton?: number | null; shelf_life_days?: number | null; no_qr_tracking?: boolean
       pallet_per_ea?: number | null
@@ -998,9 +1028,10 @@ export function useUpdateMaterial() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, ...body }: {
-      id: string; material_description?: string; custom_short_name?: string
-      category?: string; product_type?: string; unit?: string
-      manufacturer_id?: string; notes?: string; old_code?: string
+      // null = xoá ô (16/12: form gửi null cho ô để trống — undefined bị JSON bỏ nên API hiểu là "không đổi")
+      id: string; material_description?: string; custom_short_name?: string | null
+      category?: string | null; product_type?: string | null; unit?: string
+      manufacturer_id?: string; notes?: string | null; old_code?: string | null
       weight_kg?: number | null; cartons_per_pallet?: number | null
       units_per_carton?: number | null; shelf_life_days?: number | null
       is_active?: boolean; no_qr_tracking?: boolean; pallet_per_ea?: number | null
@@ -1210,8 +1241,9 @@ export function useCreateInboundOrder() {
       tms_order_id?: string
       planned_cartons?: number
       ncc_id?: string
+      putaway_override_reason?: string   // vị trí của phiếu bị kho chặn + người có quyền duyệt cất khác quy tắc
     }) => apiClient.post('/wms/inbound-orders', body).then((r) => r.data.data),
-    onSuccess: (data) => { warnPutaway(data); qc.invalidateQueries({ queryKey: ['inbound-orders'] }) },
+    onSuccess: (data) => { warnPutaway(data); invalidateInbound(qc) },
   })
 }
 
@@ -1227,7 +1259,7 @@ export function useCreateInboundGroup() {
       doc_no?: string | null; source_type?: 'FACTORY' | 'NCC'; gate_registration_id?: string | null   // phiếu chung (26/11)
       lines: { material_id: string; planned_cartons: number }[]
     }) => apiClient.post('/wms/inbound-orders/group', body).then((r) => r.data.data as { receipt_group: string; receipt_code: string | null; orders: InboundOrder[]; putaway_warning?: string }),
-    onSuccess: (data) => { warnPutaway(data); qc.invalidateQueries({ queryKey: ['inbound-orders'] }); qc.invalidateQueries({ queryKey: ['inbound-receipt'] }) },
+    onSuccess: (data) => { warnPutaway(data); invalidateInbound(qc); qc.invalidateQueries({ queryKey: ['inbound-receipt'] }) },
   })
 }
 
@@ -1241,7 +1273,7 @@ export function useUploadInboundGroup() {
       return (await apiClient.post(`/wms/inbound-orders/group/upload${preflight ? '?preflight=1' : ''}`, body, { headers, timeout: 120000 })).data.data as
         UploadResult & Partial<UploadPreflight> & { first_order_id?: string | null; receipt_group?: string | null; receipt_code?: string | null }
     },
-    onSuccess: (_d, v) => { if (!v.preflight) qc.invalidateQueries({ queryKey: ['inbound-orders'] }) },
+    onSuccess: (_d, v) => { if (!v.preflight) invalidateInbound(qc) },
   })
 }
 
@@ -1254,7 +1286,7 @@ export interface InboundGroupBrief {
  *  preview = máy chủ trả danh sách sẽ làm / giữ lại, không ghi (hộp xác nhận liệt kê). */
 export function useInboundGroupActs() {
   const qc = useQueryClient()
-  const inv = () => { qc.invalidateQueries({ queryKey: ['inbound-orders'] }); qc.invalidateQueries({ queryKey: ['inbound-order'] }); qc.invalidateQueries({ queryKey: ['inbound-receipt'] }) }
+  const inv = () => { invalidateInbound(qc); qc.invalidateQueries({ queryKey: ['inbound-order'] }); qc.invalidateQueries({ queryKey: ['inbound-receipt'] }) }
   const cancel = useMutation({
     mutationFn: async ({ group, preview }: { group: string; preview: boolean }) =>
       (await apiClient.post(`/wms/inbound-orders/group/${group}/cancel${preview ? '?preview=1' : ''}`, {})).data.data as
@@ -1268,7 +1300,7 @@ export function useInboundGroupActs() {
     onSuccess: (_d, v) => { if (!v.preview) inv() },
   })
   const patch = useMutation({
-    mutationFn: async ({ group, ...body }: { group: string; location_id?: string; ncc_id?: string | null; doc_no?: string | null }) =>
+    mutationFn: async ({ group, ...body }: { group: string; location_id?: string; ncc_id?: string | null; doc_no?: string | null; putaway_override_reason?: string }) =>
       (await apiClient.patch(`/wms/inbound-orders/group/${group}`, body)).data.data as { location_updated: number; ncc_updated: number; kept: InboundGroupBrief[] },
     onSuccess: inv,
   })
@@ -1333,7 +1365,8 @@ export function useCreateReturn() {
     mutationFn: (body: { warehouse_id: string; gdo_id?: string; ship_to_code?: string; ship_to_name?: string; reason_code: string; reason?: string; recall_id?: string; qa_hold: boolean; lines: { od_number?: string | null; material_id: string; qty_base: number }[] }) =>
       apiClient.post('/wms/inbound-returns', { ...body, qty_semantics: 'base' }).then(r => r.data.data as { return_id: string; return_code: string; imports: { id: string; import_code: string; material_id: string }[] }),
     onSuccess: () => {
-      for (const k of ['inbound-orders', 'inbound-orders-paged', 'inbound-summary', 'inbound-facets', 'inbound-return-trips', 'inbound-return-trip', 'inbound-return-report', 'recall-breakdown']) qc.invalidateQueries({ queryKey: [k] })
+      invalidateInbound(qc)
+      for (const k of ['inbound-return-trips', 'inbound-return-trip', 'inbound-return-report', 'recall-breakdown']) qc.invalidateQueries({ queryKey: [k] })
     },
   })
 }
@@ -1445,7 +1478,7 @@ export function useReturnLoose() {
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ['inbound-order', v.orderId] })
       qc.invalidateQueries({ queryKey: ['inbound-return-by-order', v.orderId] })
-      qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+      invalidateInbound(qc)
       qc.invalidateQueries({ queryKey: ['inbound-return-report'] })
     },
   })
@@ -1457,7 +1490,7 @@ export function useUpdateInboundOrder() {
     mutationFn: ({ id, ...body }: { id: string; planned_pallets?: number; planned_cartons?: number | null; shift_id?: string; import_date?: string; notes?: string }) =>
       apiClient.patch(`/wms/inbound-orders/${id}`, body).then((r) => r.data.data),
     onSuccess: (_d, v) => {
-      qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+      invalidateInbound(qc)
       qc.invalidateQueries({ queryKey: ['inbound-order', v.id] })
     },
   })
@@ -1501,7 +1534,7 @@ export function useSetInboundOrderLocation() {
     onSettled: () => {
       // Chỉ invalidate list ở nền (cho trang DS nếu đang mở). Detail đã cập nhật qua cache +
       // realtime tự reconcile → tránh refetch getOrder chặn.
-      qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+      invalidateInbound(qc)
     },
   })
 }
@@ -1511,7 +1544,7 @@ export function useCompleteInboundOrder() {
   return useMutation({
     mutationFn: (id: string) => apiClient.post(`/wms/inbound-orders/${id}/complete`).then((r) => r.data.data),
     onSuccess: (_d, id) => {
-      qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+      invalidateInbound(qc)
       qc.invalidateQueries({ queryKey: ['inbound-order', id] })
       tmsOrdersInvalidate(qc)
       qc.invalidateQueries({ queryKey: ['tms-orders-transfer'] })
@@ -1525,7 +1558,7 @@ export function useUncompleteInboundOrder() {
   return useMutation({
     mutationFn: (id: string) => apiClient.post(`/wms/inbound-orders/${id}/uncomplete`).then((r) => r.data.data),
     onSuccess: (_d, id) => {
-      qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+      invalidateInbound(qc)
       qc.invalidateQueries({ queryKey: ['inbound-order', id] })
       tmsOrdersInvalidate(qc)
       qc.invalidateQueries({ queryKey: ['tms-orders-transfer'] })
@@ -1540,7 +1573,7 @@ export function useCancelInboundOrder() {
     mutationFn: (id: string) => apiClient.post(`/wms/inbound-orders/${id}/cancel`).then((r) => r.data.data),
     onSuccess: (_d, id) => {
       useActiveInboundStore.getState().unpin(id)
-      qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+      invalidateInbound(qc)
       qc.invalidateQueries({ queryKey: ['inbound-order', id] })
       // Hủy phiếu hoàn tồn + gỡ dòng panel Nhận chuyển kho (cancel-cascade có thể đổi cả TmsOrder/GDO)
       qc.invalidateQueries({ queryKey: ['inventory-entries'] })
@@ -1557,7 +1590,7 @@ export function useCancelInboundOrder() {
 // + trang Tồn kho — invalidate cùng lượt cho chính user, không chờ realtime/refetchInterval
 function invalidateAfterPalletMutation(qc: ReturnType<typeof useQueryClient>, orderId: string) {
   qc.invalidateQueries({ queryKey: ['inbound-order', orderId] })
-  qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+  invalidateInbound(qc)
   qc.invalidateQueries({ queryKey: ['inventory-entries'] })
   qc.invalidateQueries({ queryKey: ['inventory-summary'] })
 }
@@ -7365,7 +7398,7 @@ export function useConfirmTransferReceipt() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tms-orders-transfer'] })
       qc.invalidateQueries({ queryKey: ['gdos'] })
-      qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+      invalidateInbound(qc)
     },
   })
 }
@@ -7391,7 +7424,7 @@ export function useCancelTransferReceipt() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tms-orders-transfer'] })
       qc.invalidateQueries({ queryKey: ['gdos'] })
-      qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+      invalidateInbound(qc)
       qc.invalidateQueries({ queryKey: ['inbound-by-gdo'] })
     },
   })
@@ -7404,7 +7437,7 @@ export function useCreateOneInbound() {
       apiClient.post(`/tms/orders/${tmsOrderId}/create-one-inbound`, body).then(r => r.data.data),
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ['inbound-by-gdo'] })
-      qc.invalidateQueries({ queryKey: ['inbound-orders'] })
+      invalidateInbound(qc)
       qc.invalidateQueries({ queryKey: ['transfer-goods', v.tmsOrderId] })
     },
   })

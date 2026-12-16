@@ -44,6 +44,16 @@ export const PUTAWAY_OVERRIDE_REASONS = [
   { code: 'OTHER',     label: 'Khác' },
 ] as const
 
+/**
+ * Máy chủ từ chối cất vì kho BẮT BUỘC cất đúng quy tắc mà vị trí vi phạm (422 PUTAWAY_VIOLATION) ⇒ trả câu báo của máy chủ;
+ * lỗi khác ⇒ null. Màn nhận lỗi này mở hộp hai lối thoát (`PutawayViolationBox`: chọn vị trí khác / người có quyền chọn lý do rồi
+ * gửi lại kèm `putaway_override_reason`) — không in lỗi cụt, không thì người có quyền duyệt cũng bị kẹt.
+ */
+export function putawayViolationOf(err: unknown): string | null {
+  const e = (err as { response?: { data?: { error?: { code?: string; message?: string } } } } | null | undefined)?.response?.data?.error
+  return e?.code === 'PUTAWAY_VIOLATION' ? (e.message || 'Vị trí vi phạm quy tắc cất hàng của kho') : null
+}
+
 export const blockLabel =(c: PutawayBlockCode | null | undefined) => (c ? PUTAWAY_BLOCK_LABEL[c] ?? c : '')
 export const blockShort = (c: PutawayBlockCode | null | undefined) => (c ? PUTAWAY_BLOCK_SHORT[c] ?? c : '')
 

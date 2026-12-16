@@ -39,6 +39,11 @@ export function chunkForIn<T extends string>(values: T[], maxItems = 300, maxByt
  * @param ids       Tập id cần lọc.
  * @param makeQuery Nhận 1 LÔ id, trả query MỚI (đã .select + .in(col, chunk) + .order ổn định).
  */
+/** Lỗi PostgREST ⇒ Error GIỮ mã Postgres (22007, 22P02…): failAny(res, e) đọc mã để trả 400 thay vì 500 (rà Gemini 10/12, Nhập kho). */
+export function pgError(e: { message: string; code?: string | null; details?: string | null }): Error & { code: string | null; details: string | null } {
+  return Object.assign(new Error(e.message), { code: e.code ?? null, details: e.details ?? null })
+}
+
 export async function fetchAllByIdChunks(
   ids: string[], makeQuery: (chunk: string[]) => SupaQuery, chunkSize = 300,
 ): Promise<any[]> {
@@ -82,7 +87,7 @@ export async function fetchUpTo(
   const out: any[] = []
   for (let p = 0; out.length <= max; p++) {
     const r = await makeQuery().range(p * pageSize, p * pageSize + pageSize - 1)
-    if (r.error) throw new Error(r.error.message)
+    if (r.error) throw pgError(r.error)
     const arr = r.data ?? []
     out.push(...arr)
     if (arr.length < pageSize) break
@@ -212,7 +217,7 @@ export async function fetchAllRowsParallel(
 ): Promise<any[]> {
   const page = async (p: number) => {
     const r = await makeQuery().range(p * pageSize, p * pageSize + pageSize - 1)
-    if (r.error) throw new Error(r.error.message)
+    if (r.error) throw pgError(r.error)
     return (r.data ?? []) as any[]
   }
   const first = await page(0)

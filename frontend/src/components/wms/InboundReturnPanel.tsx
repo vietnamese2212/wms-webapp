@@ -15,6 +15,11 @@ import { SingleSelect } from '@/components/shared/SingleSelect'
 import { useReturnByOrder, useReturnLoose, useNppReturn, useTagNppReturn, useReturnReasons, useRecalls } from '@/api/hooks'
 import { qtyLabel, type MatUnits } from '@/utils/qtyUnits'
 import { formatDate } from '@/utils/formatters'
+import { normalizeQR } from '@/utils/qr'
+import { putawayViolationOf } from '@/utils/putaway'
+import { PutawayViolationBox } from '@/components/wms/PutawayGate'
+import { useAuthStore } from '@/stores/authStore'
+import { can, type ModulePermissions } from '@/config/permissions'
 import type { InboundOrder } from '@/types'
 
 const TH = 'px-2 py-1 text-left text-[10px] font-medium text-slate-500 whitespace-nowrap bg-slate-50'
@@ -92,21 +97,30 @@ export function InboundReturnPanel({ order, canScan, noQr }: { order: InboundOrd
   const r = q.data
   const mat = order.material as MatUnits | null
   const isOpen = order.status === 'OPEN'
-  const [loose, setLoose] = useState<{ code: string; qty: number; nsx: string } | null>(null)   // nsx '' = theo tem gốc
+  const [loose, setLooseRaw] = useState<{ code: string; qty: number; nsx: string } | null>(null)   // nsx '' = theo tem gốc
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
+  // Kho BẮT BUỘC cất đúng quy tắc mà vị trí của phiếu vi phạm (422 PUTAWAY_VIOLATION) — người có quyền chọn lý do rồi nhận lại
+  const [putBlock, setPutBlock] = useState<string | null>(null)
+  const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
+  const canPutawayOverride = can(perms, 'inbound', 'putaway_override')
+  // Đổi tem / NSX / số lượng = lượt nhận khác ⇒ kết luận chặn của lượt trước hết hiệu lực
+  const setLoose = (v: { code: string; qty: number; nsx: string } | null) => { setLooseRaw(v); setPutBlock(null) }
   const recv = useReturnLoose()
   const head = order.inbound_return
   if (order.source_type !== 'RETURN') return null
 
-  async function saveLoose() {
+  // reason truyền THẲNG (không đọc state) — bấm nút lý do là gửi luôn trong cùng lượt render
+  async function saveLoose(reason?: string) {
     if (!loose) return
     setErr('')
     try {
-      const d = await recv.mutateAsync({ orderId: order.id, source_pallet_code: loose.code.trim(), qty_base: loose.qty, location_id: order.location_id!, production_date: loose.nsx || undefined })
+      const d = await recv.mutateAsync({ orderId: order.id, source_pallet_code: normalizeQR(loose.code), qty_base: loose.qty, location_id: order.location_id!, production_date: loose.nsx || undefined, putaway_override_reason: reason })
       setOk(`Đã nhận ${qtyLabel(loose.qty, mat)} vào tem con ${d.pallet_code}${d.warnings.length ? ` — ${d.warnings.join(' · ')}` : ''}. In tem: In tem pallet → In lại.`)
       setLoose(null)
     } catch (e) {
+      const violation = putawayViolationOf(e)
+      if (violation) { setPutBlock(violation); return }
       setErr((e as AxiosError<{ error?: { message?: string } }>).response?.data?.error?.message ?? 'Không nhận được hàng lẻ')
     }
   }
@@ -168,7 +182,7 @@ export function InboundReturnPanel({ order, canScan, noQr }: { order: InboundOrd
         description="Hàng lẻ trả về không có tem riêng — app tạo tem con (.N) mang đúng lô / NSX / HSD của tem gốc, đặt tại vị trí của phiếu."
         footer={<>
           <Button variant="outline" size="sm" className="h-8" onClick={() => setLoose(null)} disabled={recv.isPending}>Hủy</Button>
-          <Button size="sm" className="h-8" disabled={!loose || !loose.code.trim() || !(loose.qty > 0) || recv.isPending} onClick={() => void saveLoose()}>
+          <Button size="sm" className="h-8" disabled={!loose || !loose.code.trim() || !(loose.qty > 0) || recv.isPending || !!putBlock} onClick={() => void saveLoose()}>
             {recv.isPending ? 'Đang nhận…' : 'Nhận vào kho'}
           </Button>
         </>}>
@@ -190,6 +204,11 @@ export function InboundReturnPanel({ order, canScan, noQr }: { order: InboundOrd
             </div>
             <div className="text-slate-500">Vị trí: <span className="font-mono font-semibold text-slate-700">{order.location?.location_code ?? '—'}</span>{(head?.qa_hold ?? r?.qa_hold) ? ' · gắn QA giữ (X)' : ''}</div>
             {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-red-700 whitespace-pre-wrap">{err}</div>}
+            {/* Hàng lẻ đặt ở vị trí của phiếu — đổi vị trí ở trang phiếu; người có quyền duyệt thì chọn lý do ngay tại đây */}
+            {putBlock && (
+              <PutawayViolationBox message={putBlock} canOverride={canPutawayOverride} busy={recv.isPending}
+                onReason={code => void saveLoose(code)} />
+            )}
           </div>
         )}
       </FormSheet>

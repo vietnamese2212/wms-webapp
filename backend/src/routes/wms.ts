@@ -169,8 +169,14 @@ router.delete('/pallet-prints/batch/:batchId', requireAnyPerm(['pallet_print', '
   validate({ params: z.object({ batchId: z.string().uuid() }) }), palletPrint.cancelPrintBatch)
 // list dùng cho tab Lịch sử in + Truy cứu + chọn tem In lại — anyOf theo tab
 // (phải khai TRƯỚC '/pallet-prints' để không bị nuốt bởi route cùng prefix)
-router.get('/pallet-prints/facets', requireAnyPerm(['pallet_print', 'view'], ['pallet_print', 'history'], ['pallet_print', 'audit'], ['pallet_print', 'reprint']), palletPrint.listPrintFacets)
-router.get('/pallet-prints',  requireAnyPerm(['pallet_print', 'view'], ['pallet_print', 'history'], ['pallet_print', 'audit'], ['pallet_print', 'reprint']), palletPrint.listPrints)
+// 16/12: ngày lọc không có thật (date_from=abc / 2026-02-31) trước đây ném RangeError ⇒ 500 — nay 400 tại biên.
+router.get('/pallet-prints/facets', requireAnyPerm(['pallet_print', 'view'], ['pallet_print', 'history'], ['pallet_print', 'audit'], ['pallet_print', 'reprint']),
+  validate({ query: palletPrint.zPrintListQuery }), palletPrint.listPrintFacets)
+router.get('/pallet-prints',  requireAnyPerm(['pallet_print', 'view'], ['pallet_print', 'history'], ['pallet_print', 'audit'], ['pallet_print', 'reprint']),
+  validate({ query: palletPrint.zPrintListQuery }), palletPrint.listPrints)
+// Tra sổ in theo TẬP mã pallet — mã trong THÂN request (500 mã tem V2 trên URL ≈ 43 KB ⇒ request đứt). Chỉ đọc: cùng quyền với GET.
+router.post('/pallet-prints/lookup', requireAnyPerm(['pallet_print', 'view'], ['pallet_print', 'history'], ['pallet_print', 'audit'], ['pallet_print', 'reprint']),
+  validate({ body: palletPrint.zPrintLookup }), palletPrint.lookupPrints)
 
 // Dồn / Tách pallet
 router.get('/pallet-ops',          requirePerm('pallet_ops', 'view'),    palletOps.listOps)
@@ -208,10 +214,12 @@ router.delete('/zones/:id',  requirePerm('wms_settings', 'manage_zone'), zone.de
 // Sửa/xóa dòng KH nhập cũng nằm trong flow "Sửa đơn" của TMS Bookings (FE gate tms_plan.edit)
 // → nhận thêm tms_plan.edit, tránh user có quyền Sửa đơn bấm lưu bị 403 giữa chừng.
 // inbound_plan chỉ còn view + edit (create/delete/cancel đã bỏ — mồ côi, không UI nào cấp trải nghiệm dùng).
-router.get('/inbound-plan',         requireAnyPerm(['inbound_plan', 'view'],   ['tms_plan', 'view']),           inboundPlan.listPlanLines)
+// + inbound.create: form Nhập kho đọc kế hoạch nhập của lệnh để điền sẵn (rà Gemini 10/12 — người nhập kho bị 403).
+router.get('/inbound-plan',         requireAnyPerm(['inbound_plan', 'view'],   ['tms_plan', 'view'], ['inbound', 'create']), inboundPlan.listPlanLines)
 router.post('/inbound-plan',        requirePerm('tms_plan', 'upload_inbound'),   inboundPlan.createPlanLine)
 router.post('/inbound-plan/bulk',           requirePerm('tms_plan', 'upload_inbound'), inboundPlan.bulkCreatePlanLines)
-router.post('/inbound-plan/bulk-for-order', requirePerm('tms_plan', 'upload_inbound'),   inboundPlan.bulkCreateForOrder)
+// Thêm / Sửa đơn nhập ở Đặt lịch xe (nút gác tms_plan.create / tms_plan.edit) ghi dòng hàng qua route này ⇒ nhận cả hai quyền đó
+router.post('/inbound-plan/bulk-for-order', requireAnyPerm(['tms_plan', 'upload_inbound'], ['tms_plan', 'create'], ['tms_plan', 'edit']), inboundPlan.bulkCreateForOrder)
 router.patch('/inbound-plan/:id',        requireAnyPerm(['inbound_plan', 'edit'], ['tms_plan', 'upload_inbound'], ['tms_plan', 'edit']), inboundPlan.updatePlanLine)
 router.patch('/inbound-plan/:id/cancel', requireAnyPerm(['tms_plan', 'upload_inbound'], ['tms_plan', 'edit']), inboundPlan.cancelPlanLine)
 router.delete('/inbound-plan/:id',       requireAnyPerm(['tms_plan', 'upload_inbound'], ['tms_plan', 'edit']), inboundPlan.deletePlanLine)
@@ -281,7 +289,7 @@ router.get('/inventory/pallet-ledger',             requireAnyPerm(['inventory', 
 router.get('/inventory',                          inventory.listInventory)
 router.get('/inventory/:id',                      inventory.getInventoryEntry)
 // 29/09: vé đẩy file Excel > 4MB thẳng lên Storage (Vercel chặn thân > 4,5MB) — ai có quyền nạp bất kỳ cửa Excel nào thì xin được vé
-router.post('/uploads/sign', requireAnyPerm(['outbound', 'import'], ['external_do_sap', 'create'], ['external_khvc', 'create'], ['inventory', 'import'], ['materials', 'import'], ['locations', 'import'], ['freight', 'manage'], ['warehouse_cost', 'edit'], ['production', 'manage_recipe']),
+router.post('/uploads/sign', requireAnyPerm(['outbound', 'import'], ['external_do_sap', 'create'], ['external_khvc', 'create'], ['inventory', 'import'], ['materials', 'import'], ['locations', 'import'], ['freight', 'manage'], ['warehouse_cost', 'edit'], ['production', 'manage_recipe'], ['inbound', 'create']),
   validate({ body: z.object({ filename: zText(1, 200) }) }), signExcelUpload)
 router.post('/inventory/upload',                  requirePerm('inventory', 'import'), upload.single('file'), excelFromStorage, inventory.uploadExcel)
 // Tra pallet theo QR — dùng chung 2 màn: Kiểm kê (stocktake.scan) + Chuyển vị trí quét QR

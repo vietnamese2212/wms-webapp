@@ -1,7 +1,7 @@
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
-import { ok, fail } from '../../utils/response'
+import { ok, fail, failAny } from '../../utils/response'
 import { fetchAllRowsParallel } from '../../utils/pagination'
 import { categoryAllowed } from '../../utils/categoryScope'
 
@@ -34,7 +34,7 @@ export async function listManufacturers(req: Request, res: Response) {
       return { ...rest, _count: { materials: extractCount(Material) } }
     })
     ok(res, result)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 export async function getManufacturer(req: Request, res: Response) {
@@ -49,7 +49,7 @@ export async function getManufacturer(req: Request, res: Response) {
     if (!mfr) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy nhà máy')
     // IN-08: mã hàng cắt theo loại kho được giao (cùng luật danh sách Mã hàng)
     ok(res, { ...mfr, materials: (mats ?? []).filter(m => categoryAllowed(req, (m as { category?: string | null }).category)) })
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 export async function createManufacturer(req: Request, res: Response) {
@@ -70,7 +70,7 @@ export async function createManufacturer(req: Request, res: Response) {
       throw error
     }
     ok(res, data)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 export async function updateManufacturer(req: Request, res: Response) {
@@ -85,7 +85,7 @@ export async function updateManufacturer(req: Request, res: Response) {
     if (error) throw error
     if (!data) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy nhà máy')
     ok(res, data)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }
 
 export async function deleteManufacturer(req: Request, res: Response) {
@@ -95,5 +95,5 @@ export async function deleteManufacturer(req: Request, res: Response) {
     if (error) throw error
     if (!data) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy nhà máy')
     ok(res, data)
-  } catch (e) { console.error(e); fail(res, 500, 'SERVER_ERROR', 'Lỗi server') }
+  } catch (e) { return failAny(res, e) }
 }

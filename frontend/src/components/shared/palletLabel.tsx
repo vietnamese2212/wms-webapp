@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import QRCode from 'qrcode'
 import { temSegLabels } from '@/utils/cargoCategory'
 import { PrintArea } from '@/components/shared/PrintArea'
+import { toDisplayDate } from '@/utils/palletLabelCode'
 
 // ─── Dữ liệu 1 tem ────────────────────────────────────────────
 export type LabelData = {
@@ -26,50 +27,14 @@ export type LabelData = {
   nccName?: string        // tên NCC để HIỂN THỊ (QR vẫn mang mã NCC ở đoạn 4)
 }
 
-export function toDdmmyy(iso: string): string {
-  if (!iso || iso.length < 10) return ''
-  const [y, m, d] = iso.split('-')
-  return `${d}${m}${y.slice(2)}`
-}
-export function toDisplayDate(iso: string): string {
-  if (!iso || iso.length < 10) return iso
-  const [y, m, d] = iso.split('-')
-  return `${d}/${m}/${y}`
-}
-// Loại bỏ ký tự phá format QR (dấu _ và khoảng trắng)
-export const clean = (s: string) => (s ?? '').trim().replace(/[_\s]+/g, '')
-
-// Chuỗi QR khớp 100% backend parseInboundQR (6 phần ngăn bởi _)
-export function buildQR(p: { ddmmyy: string; code: string; cycle: string; machine: string; seq: string; nmsx: string }): string {
-  return [p.ddmmyy, clean(p.code), clean(p.cycle), clean(p.machine), p.seq, clean(p.nmsx)].join('_')
-}
-
-// ─── Sinh tem V2 (tem `;` đơn vị 2) ───────────────────────────
-export function toYymmdd(iso: string): string {
-  if (!iso || iso.length < 10) return ''
-  const [y, m, d] = iso.split('-')
-  return `${y.slice(2)}${m}${d}`
-}
-// Mã lô V2: <mã tắt 2 ký tự><yymmdd><Máy 1 ký tự><SEQ 3 số> — vd TA260705A018 (khớp qrParser V2_BATCH_RE)
-export function buildBatchV2(p: { prefix: string; yymmdd: string; machine: string; seq: string | number }): string {
-  const n = typeof p.seq === 'number' ? p.seq : parseInt(String(p.seq), 10)
-  const seqStr = Number.isNaN(n) ? String(p.seq) : String(n).padStart(3, '0')
-  return `${clean(p.prefix).toUpperCase()}${p.yymmdd}${clean(p.machine).toUpperCase()}${seqStr}`
-}
+// Dựng chuỗi QR / mã lô khi sinh tem: MỘT nguồn ở utils/palletLabelCode.ts (hàm thuần, có test đối chiếu parseInboundQR).
+export { toDdmmyy, toDisplayDate, toYymmdd, clean, buildQR, buildBatchV2, buildQRv2 } from '@/utils/palletLabelCode'
 /**
  * Số MẺ tối đa trong 1 ca sản xuất (đoạn 6 của tem V2). Khai ở đây làm MỘT NGUỒN cho ô chọn Mẻ
  * bên trang In tem — trước 14/08 con số 10 nằm thẳng trong JSX của form, sửa phải mò trong UI.
  */
 export const MAX_BATCH_NO = 10
 export const batchNoOptions = (): string[] => Array.from({ length: MAX_BATCH_NO }, (_, i) => String(i + 1))
-
-// Chuỗi QR V2 in ra tem GIỮ NGUYÊN như nhà máy: MãHàng;QA;Mã lô;NSX;HSD;Mẻ;Giờ:Phút (7 đoạn).
-// QA + Giờ ĐỆM SPACE canh phải width 7 (giống tem thật "      1") — KHÔNG trim khi in; chỉ trim khi bóc tách/so khớp (normalizeQR).
-export function buildQRv2(p: { code: string; qaOk: boolean; batch: string; nsxDisplay: string; hsdDisplay: string; hour: number; minSec: string }): string {
-  const qa = (p.qaOk ? '1' : '0').padStart(7, ' ')
-  const hr = String(p.hour).padStart(7, ' ')
-  return [clean(p.code), qa, p.batch, p.nsxDisplay, p.hsdDisplay, hr, p.minSec].join(';')
-}
 
 // Bóc các trường hiển thị từ 1 mã pallet, đúng cả 2 format (khớp backend qrParser).
 // QR ảnh luôn mã hóa nguyên văn pallet_code nên scan không phụ thuộc hàm này — đây chỉ để in phần CHỮ.

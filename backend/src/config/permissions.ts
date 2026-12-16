@@ -50,8 +50,13 @@ export const ALL_PERMISSIONS: Record<string, string[]> = {
 /** Quyền được TÌM MÃ HÀNG (`GET /masterdata/materials`) — ô chọn mã nằm trong form của nhiều module (lớp lỗi C115: route tra cứu của
  *  module khác không nhận quyền của module mới ⇒ chỉ superadmin chọn được mã). Thêm form mới có ô chọn mã ⇒ thêm quyền gác form đó vào đây.
  *  Sản xuất: Mở / Sửa mẻ (open_batch) · QA LẬP mẻ ở kho không định mức (approve_qa, 27/11) · sửa định mức / danh sách NVL của mẻ
- *  (edit_requirement) · Định mức (manage_recipe) · hạn lưu bồn ở Cài đặt MES (configure). Test: tests/unit/materialLookupPerms.test.ts */
+ *  (edit_requirement) · Định mức (manage_recipe) · hạn lưu bồn ở Cài đặt MES (configure).
+ *  In tem pallet: cả 4 tab tra mã (tạo tem, in lại, lịch sử, đối soát). Đặt lịch xe: bảng hàng của đơn nhập (xem / tạo / sửa / nạp
+ *  kế hoạch nhập) — thiếu thì vai thật thấy ô chọn mã trống và số lượng không quy đổi thùng (rà Gemini 10/12, Nhập kho).
+ *  Test: tests/unit/materialLookupPerms.test.ts */
 export const MATERIAL_LOOKUP_PERMS: [string, string][] = [
   ['materials', 'view'], ['inbound', 'view'], ['inbound', 'create'], ['external_do_sap', 'create'],
   ['production', 'open_batch'], ['production', 'approve_qa'], ['production', 'edit_requirement'], ['production', 'manage_recipe'], ['production', 'configure'],
+  ['pallet_print', 'generate'], ['pallet_print', 'reprint'], ['pallet_print', 'history'], ['pallet_print', 'audit'],
+  ['tms_plan', 'view'], ['tms_plan', 'create'], ['tms_plan', 'edit'], ['tms_plan', 'upload_inbound'],
 ]

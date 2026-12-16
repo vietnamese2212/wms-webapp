@@ -116,6 +116,20 @@ function packFields(m?: MatUnits | null): { unit: string; size: number } | null 
 }
 
 /**
+ * Rút từ một dòng mã hàng (API, ô chọn mã…) đúng các trường MatUnits — GIỮ cả định danh (id, material_code) và quy cách gợi ý
+ * (pack_unit, pack_size): thiếu chúng là ô số lượng mất dòng "50 bao" (packFields không tra được gợi ý đã nạp lúc khởi động).
+ * Form gom hàng (Nhập NCC / Nhập nhiều mã / Sửa nhóm) từng tự chép chỉ 3 trường đơn vị nên mã đường / bột mất gợi ý bao.
+ */
+export function matUnitsOf(m: MatUnits | null | undefined): MatUnits | null {
+  if (!m) return null
+  return {
+    base_unit: m.base_unit ?? null, entry_unit: m.entry_unit ?? null, units_per_carton: m.units_per_carton ?? null,
+    pack_unit: m.pack_unit ?? null, pack_size: m.pack_size ?? null,
+    id: m.id ?? null, material_code: m.material_code ?? null,
+  }
+}
+
+/**
  * QUY CÁCH GỢI Ý của mã cân / đong — user 27/11: "hàng NVL như đường trắng: key 1000 kg sẽ giữ là 1000 kg, chỉ gợi ý là 50 bao
  * thôi, kg vẫn là đơn vị chính"; còn hàng thành phẩm 1 thùng = 48 hộp thì "60 hộp = 1 thùng + 12 hộp" (thùng là entry unit thật).
  * PHÂN BIỆT bằng ĐƠN VỊ GỐC: đơn vị đo (cờ ở danh mục Đơn vị tính) ⇒ "1 bao = 20 kg" nằm ở pack_unit / pack_size, KHÔNG phải entry

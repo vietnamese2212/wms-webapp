@@ -908,6 +908,14 @@ const RULES = [
       l => /\bfail\(res, String\(e\)\)/.test(l) && !/^\s*(\/\/|\*)/.test(l), s),
   },
   {
+    // 16/12 (rà Gemini 10/12, Nhập kho): catch chung `fail(res, 500, 'SERVER_ERROR', 'Lỗi server')` biến MỌI lỗi thành 500 — lỗi Postgres do
+    // đầu vào (ngày rác 22007, id rác 22P02, rào DB "MÃ: câu") không thành 400/409. Nhập kho đã dọn 22 chỗ; chỗ mới dùng failAny(res, e).
+    key: 'fail_generic_server_error_catch',
+    label: "catch trả cứng `fail(res, 500, 'SERVER_ERROR', 'Lỗi server')` — lỗi do đầu vào thành 500; dùng `failAny(res, e)` (utils/response) để fail() dịch mã PG + quá hạn 503",
+    count: (s) => countMatches(['backend/src'], ['.ts'],
+      l => /fail\(res, 500, 'SERVER_ERROR', 'Lỗi server'\)/.test(l) && !/^\s*(\/\/|\*)/.test(l), s),
+  },
+  {
     key: 'fail_db_error_message',
     // 13/10 (C54 lặp dạng chị em): lượt QA đêm gặp statement timeout ở /inventory/stocktake-entries ⇒ 500 DB_ERROR thay vì 503 — 41 chỗ
     // `fail(res, 500, 'DB_ERROR', err.message)` không qua được `fail_stringified_error`. Hàm `fail` cục bộ 4 đối số trong controller

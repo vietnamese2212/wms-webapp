@@ -3027,7 +3027,7 @@ async function moveTripsDateInner(req: Request, res: Response) {
         const { data: slots, error: sErr } = await db.from('TmsVehicleSlot').select('id, order_id').in('order_id', [...gcOfOrder.keys()]).not('slot_id', 'is', null)
         if (sErr) throw sErr
         for (const s of slots ?? []) {
-          const { error } = await db.rpc('book_vehicle_slot', { p_vslot_id: s.id, p_new_slot_id: null, p_plate: null, p_status: 'PENDING', p_actor: actor })
+          const { error } = await db.rpc('vehicle_slot_release', { p_vslot_id: s.id, p_actor: actor })
           if (error) throw error
           released++
           const gc = gcOfOrder.get(s.order_id) ?? ''

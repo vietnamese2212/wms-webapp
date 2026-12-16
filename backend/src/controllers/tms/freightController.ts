@@ -11,6 +11,7 @@
  */
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
+import { isDay } from '../../utils/dates'
 import { db } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { tmsScopeWhIds } from '../../utils/tmsScope'
@@ -254,10 +255,12 @@ function cellDay(v: unknown): string | null | undefined {
     const d = new Date(ms); if (Number.isNaN(d.getTime())) return undefined
     return d.toISOString().slice(0, 10)
   }
+  // ngày có thật trên lịch: "31/02/2026" đúng dạng mà đi tiếp là Postgres báo lỗi ⇒ người dùng thấy "Lỗi hệ thống"
+  const real = (day: string) => (isDay(day) ? day : undefined)
   const s = String(v).trim()
-  const m1 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if (m1) return s
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return real(s)
   const m2 = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s)
-  if (m2) return `${m2[3]}-${m2[2].padStart(2, '0')}-${m2[1].padStart(2, '0')}`
+  if (m2) return real(`${m2[3]}-${m2[2].padStart(2, '0')}-${m2[1].padStart(2, '0')}`)
   return undefined
 }
 

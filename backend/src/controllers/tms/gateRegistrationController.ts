@@ -611,6 +611,10 @@ export async function updateGateRegistration(req: Request, res: Response) {
     }
   }
 
+  // Xoá trắng biển số ⇒ lượt cổng không còn khớp booking nào mà vẫn giữ lệnh / khung của biển cũ
+  if (license_plate !== undefined && before.license_plate && !normalizePlate(license_plate))
+    return apiErr(res, 'PLATE_REQUIRED', 'Không được bỏ trống biển số — nhập biển mới, hoặc xoá lượt đăng ký này', 400)
+
   const patch: Record<string, unknown> = {
     updated_by: userName,
     updated_at: new Date().toISOString(),
@@ -744,7 +748,7 @@ export async function doEntry(req: Request, res: Response) {
   const r = reg as { tms_order_id: string | null; tms_order_ids: string | null; tms_vehicle_slot_id: string | null }
   const allOrderIds = getAllOrderIds(r)
   await Promise.all([
-    ...allOrderIds.map(oid => supabase.from('TmsOrder').update({ export_status: 'Đang xuất', updated_at: now }).eq('id', oid)),
+    refreshExportStatus(allOrderIds),   // theo MỌI lượt cổng của lệnh — lệnh hai xe, xe một đã ra thì xe hai vào / huỷ vào không kéo lệnh lùi (16/12)
     ...(r.tms_vehicle_slot_id ? [updateVSlotGateStatus(r.tms_vehicle_slot_id, { gate_export_status: 'Đang xuất', gate_entry_at: ts, updated_at: now })] : []),
   ])
 
@@ -837,7 +841,7 @@ export async function doExit(req: Request, res: Response) {
   const r = reg as { tms_order_id: string | null; tms_order_ids: string | null; tms_vehicle_slot_id: string | null }
   const allOrderIds = getAllOrderIds(r)
   await Promise.all([
-    ...allOrderIds.map(oid => supabase.from('TmsOrder').update({ export_status: 'Đã xuất', updated_at: now }).eq('id', oid)),
+    refreshExportStatus(allOrderIds),   // theo MỌI lượt cổng của lệnh — lệnh hai xe, xe một đã ra thì xe hai vào / huỷ vào không kéo lệnh lùi (16/12)
     ...(r.tms_vehicle_slot_id ? [updateVSlotGateStatus(r.tms_vehicle_slot_id, { gate_export_status: 'Đã xuất', gate_exit_at: ts, updated_at: now })] : []),
   ])
 
@@ -878,7 +882,7 @@ export async function doRevertEntry(req: Request, res: Response) {
   const r = reg as { tms_order_id: string | null; tms_order_ids: string | null; tms_vehicle_slot_id: string | null }
   const allOrderIds = getAllOrderIds(r)
   await Promise.all([
-    ...allOrderIds.map(oid => supabase.from('TmsOrder').update({ export_status: 'Đăng ký', updated_at: now }).eq('id', oid)),
+    refreshExportStatus(allOrderIds),   // theo MỌI lượt cổng của lệnh — lệnh hai xe, xe một đã ra thì xe hai vào / huỷ vào không kéo lệnh lùi (16/12)
     ...(r.tms_vehicle_slot_id ? [updateVSlotGateStatus(r.tms_vehicle_slot_id, { gate_export_status: 'Đăng ký', gate_entry_at: null, updated_at: now })] : []),
   ])
 
@@ -912,7 +916,7 @@ export async function doRevertExit(req: Request, res: Response) {
   const r = reg as { tms_order_id: string | null; tms_order_ids: string | null; tms_vehicle_slot_id: string | null }
   const allOrderIds = getAllOrderIds(r)
   await Promise.all([
-    ...allOrderIds.map(oid => supabase.from('TmsOrder').update({ export_status: 'Đang xuất', updated_at: now }).eq('id', oid)),
+    refreshExportStatus(allOrderIds),   // theo MỌI lượt cổng của lệnh — lệnh hai xe, xe một đã ra thì xe hai vào / huỷ vào không kéo lệnh lùi (16/12)
     ...(r.tms_vehicle_slot_id ? [updateVSlotGateStatus(r.tms_vehicle_slot_id, { gate_export_status: 'Đang xuất', gate_exit_at: null, updated_at: now })] : []),
   ])
 
@@ -1055,7 +1059,7 @@ export async function relinkAfterDelete(
         gate.status === 'IN'        ? 'Đang xuất' :
         gate.status === 'COMPLETED' ? 'Đã xuất'   : 'Đăng ký'
       if (!oldOrderIds.includes(planFallback.id)) {
-        ops.push(supabase.from('TmsOrder').update({ export_status: exportStatus, updated_at: now }).eq('id', planFallback.id) as unknown as Promise<unknown>)
+        ordersToRecalculate.add(planFallback.id)
       }
       for (const oldId of oldOrderIds) {
         if (oldId !== planFallback.id) ordersToRecalculate.add(oldId)
@@ -1115,7 +1119,7 @@ export async function relinkAfterDelete(
       // Update export_status của order mới được link vào group này
       for (const vs of group) {
         if (!oldOrderIds.includes(vs.order_id)) {
-          ops.push(supabase.from('TmsOrder').update({ export_status: exportStatus, updated_at: now }).eq('id', vs.order_id) as unknown as Promise<unknown>)
+          ordersToRecalculate.add(vs.order_id)
         }
       }
       // Đánh dấu recalculate cho order cũ bị de-link

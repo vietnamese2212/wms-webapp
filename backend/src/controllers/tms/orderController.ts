@@ -12,7 +12,8 @@ import { uuidList, isUuid } from '../../utils/ids'
 import { fetchUpTo, LIST_TOO_LARGE_MSG, LIST_ROW_CAP, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { fetchAllByIdChunks as fetchByIdChunks } from '../../utils/pagination'
 import { parseListParam } from '../../utils/httpQuery'
-import { heldSlotsByOrderId, releaseSlotsOfOrders, slotHeldBlockingDate } from '../../utils/bookingGuards'
+import { relinkGatesByPlate } from './vehicleSlotController'
+import { heldSlotsByOrderId, slotHeldBlockingDate } from '../../utils/bookingGuards'
 import { getReceiptRatingCfg } from '../../utils/settings'
 import { carrierMayTouch, type CarrierOrderRow } from '../../utils/carrierScope'
 import { maxSeqFor } from '../../utils/codeSeq'
@@ -723,12 +724,7 @@ export async function updateOrder(req: Request, res: Response) {
     // ĐỔI KHO khi xe đang giữ khung: khung giờ thuộc kho CŨ ⇒ xe chiếm chỗ kho này mà chạy tới kho kia (16/12, TMS-11; cùng luật với đổi ngày)
     if (warehouse_id !== undefined && warehouse_id !== existing.warehouse_id && (await heldSlotsByOrderId([id])).get(id)?.length)
       return fail(res, 422, 'BOOKING_SLOT_HELD_WAREHOUSE', 'Xe của lệnh đang giữ khung giờ ở kho hiện tại — nhả khung giờ trước rồi mới đổi kho.')
-    const cancelling = status === 'CANCELLED' && existing.status !== 'CANCELLED'
-    if (cancelling) {
-      const { data: arrived, error: aErr } = await supabase.from('TmsVehicleSlot').select('id').eq('order_id', id).in('status', ['ARRIVED', 'DONE']).limit(1)
-      if (aErr) return fail(res, aErr)
-      if (arrived?.length) return fail(res, 409, 'VEHICLE_ARRIVED', 'Xe của lệnh đã đến kho / đã làm hàng — không huỷ lệnh được nữa.')
-    }
+    const cancelling = status === 'CANCELLED' && existing.status !== 'CANCELLED', reviving = status !== undefined && status !== 'CANCELLED' && existing.status === 'CANCELLED'
     // `date` là NGÀY NGHIỆP VỤ (chuỗi 'YYYY-MM-DD' giờ VN) nên so thẳng với todayVN() là đúng.
     // `eta` thì KHÁC: nó là MỐC THỜI GIAN (ISO UTC). Cắt 10 ký tự đầu = lấy ngày theo ĐỒNG HỒ UTC
     // rồi đem so với ngày theo ĐỒNG HỒ VN — từ 00:00 đến 07:00 giờ VN, ngày UTC vẫn còn là HÔM QUA,
@@ -757,6 +753,17 @@ export async function updateOrder(req: Request, res: Response) {
     if (priority        !== undefined) updates.priority        = priority === true || priority === 'true'
     if (eta             !== undefined) updates.eta             = eta || null
 
+    // HUỶ = nhả khung + dòng kế hoạch nhập huỷ theo, một giao dịch khoá lệnh (RPC) — ĐVVT đang đặt khung xen giữa thì hoặc được nhả cùng, hoặc nhận
+    // "lệnh đã huỷ". Trước: lệnh đã huỷ vẫn chiếm chỗ của xe thật, và kế hoạch của nó vẫn nằm trong Báo cáo nhập.
+    if (cancelling) {
+      const { data: cRaw, error: cErr } = await supabase.rpc('tms_order_cancel', { p_id: id, p_actor: user?.name ?? '' })
+      if (cErr) return fail(res, cErr)
+      const c = (cRaw ?? {}) as { result?: string; plates?: string[] }
+      if (c.result === 'NOT_FOUND') return fail(res, 'Không tìm thấy đơn hàng', 404)
+      if (c.result === 'VEHICLE_ARRIVED') return fail(res, 409, 'VEHICLE_ARRIVED', 'Xe của lệnh đã đến kho / đã làm hàng — không huỷ lệnh được nữa.')
+      for (const p of new Set(c.plates ?? [])) await relinkGatesByPlate(p, id)
+      delete updates.status
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await supabase.from('TmsOrder')
       .update(updates).eq('id', id).select('id').maybeSingle()
@@ -768,8 +775,12 @@ export async function updateOrder(req: Request, res: Response) {
       const { error: lineErr } = await supabase.from('inbound_plan_lines').update({ ...lineSync, updated_by: user?.name || null, updated_at: now }).eq('tms_order_id', id)
       if (lineErr) return fail(res, lineErr)
     }
-    // lệnh huỷ thì NHẢ khung giờ (trước: lệnh đã huỷ vẫn chiếm chỗ của xe thật, mà màn hình không còn nút nào để nhả)
-    if (cancelling) await releaseSlotsOfOrders([id], user?.name ?? null)
+    // khôi phục lệnh đã huỷ ⇒ dòng kế hoạch bị huỷ CÙNG lệnh sống lại (dòng người huỷ riêng trước đó thì không)
+    if (reviving) {
+      const { error: lvErr } = await supabase.from('inbound_plan_lines').update({ status: 'ACTIVE', cancel_reason: null, updated_by: user?.name || null, updated_at: now })
+        .eq('tms_order_id', id).eq('status', 'CANCELLED').eq('cancel_reason', 'Huỷ cùng lệnh vận chuyển')
+      if (lvErr) return fail(res, lvErr)
+    }
     const { data: full, error: rErr } = await supabase.from('TmsOrder').select(ORDER_SELECT).eq('id', id).single()
     if (rErr) return fail(res, rErr)
     return ok(res, full)

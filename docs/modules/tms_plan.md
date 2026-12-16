@@ -64,3 +64,4 @@ vận bấm "Đã giao" (hoặc "Hoàn tác") ngay trên hành trình xe trong c
 - Đổi kho khi xe đang giữ khung ⇒ 422. Huỷ lệnh thì khung được nhả; xe đã đến thì không huỷ được. Đổi ngày / kho của lệnh nhập kéo dòng kế hoạch đi theo.
 - "Trả lại" khung chỉ khi xe chưa đến, và xoá sạch tài xế, lượt cổng, "Đã giao". "Thu hồi" (quyền riêng) gỡ được cả xe đã đến, trừ xe đã làm hàng xong.
 - Chuỗi tình trạng xe: kho nhận của lệnh chuyển kho cũng xem được.
+- Nhả khung ở mọi cửa (Trả lại, Thu hồi, huỷ lệnh, đổi ngày ở bàn ghép xe, đồng bộ kế hoạch) đi qua RPC `vehicle_slot_release`. Lệnh đã huỷ không đặt khung được. Huỷ lệnh nhập thì dòng kế hoạch huỷ theo; khôi phục lệnh thì các dòng đó sống lại.

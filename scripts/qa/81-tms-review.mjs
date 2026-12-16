@@ -162,6 +162,14 @@ try {
   const row = (rp.j?.data ?? []).find(r => r.material_code === matNo.material_code)
   check('[14] Đổi ngày + kho của lệnh nhập ⇒ dòng kế hoạch đi theo · Báo cáo nhập: mã không tem đã nhận đủ ⇒ 100 % (cũ: thực nhận 0)', mvD.s === 200 && ln?.date === D2 && ln?.warehouse_id === WN && row?.pct === 100, `đổi=${err(mvD)} dòng=${JSON.stringify(ln)} báo cáo=${rp.s} ${JSON.stringify(row ?? null)?.slice(0, 160)}`)
 
+  // huỷ lệnh nhập rồi khôi phục: dòng huỷ CÙNG lệnh sống lại, dòng người huỷ riêng từ trước thì không
+  const own = randomUUID()
+  await restWrite('inbound_plan_lines', 'POST', null, { id: own, date: D2, warehouse_id: WN, ncc_id: CO[0].id, material_id: matNo.id, planned_boxes: 5, tms_order_id: oIn.id, status: 'CANCELLED', cancel_reason: 'QA81 bỏ riêng', created_at: now(), updated_at: now() })
+  const cI = await api(`/tms/orders/${oIn.id}`, 'PATCH', { status: 'CANCELLED' }), l1 = await restAll('inbound_plan_lines', `select=id,status&tms_order_id=eq.${oIn.id}`)
+  const rI = await api(`/tms/orders/${oIn.id}`, 'PATCH', { status: 'PENDING' }), l2 = await restAll('inbound_plan_lines', `select=id,status&tms_order_id=eq.${oIn.id}`)
+  check('[14b] Huỷ lệnh nhập ⇒ dòng kế hoạch huỷ theo; khôi phục lệnh ⇒ dòng sống lại, dòng đã bỏ riêng từ trước vẫn huỷ', cI.s === 200 && l1.every(x => x.status === 'CANCELLED') && rI.s === 200 && l2.filter(x => x.status === 'ACTIVE').length === 1 && l2.find(x => x.id === own)?.status === 'CANCELLED',
+    `huỷ=${err(cI)} ${l1.map(x => x.status)} khôi phục=${err(rI)} ${l2.map(x => x.status)}`)
+
   // ── GỢI Ý BOOKING · XẾP LẠI NHÓM CŨ ──
   const DT = VN(1)
   await restWrite('SlotTemplate', 'DELETE', `warehouse_id=eq.${WN}`)

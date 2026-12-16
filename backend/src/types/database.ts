@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-16T05:27:45.144Z · 138 bảng/view · 349 hàm · 0 enum
+// Sinh lúc 2026-12-16T06:00:50.519Z · 138 bảng/view · 351 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7668,7 +7668,7 @@ export type Database = {
         Returns: number
       }
       delivery_slots_reapply: {
-        Args: { p_warehouse_id: string | null; p_vehicle_type_id: string | null; p_cargo_type: string | null }
+        Args: { p_warehouse_id: string | null; p_vehicle_type_id: string | null; p_cargo_types: unknown | null }
         Returns: number
       }
       directed_board: {
@@ -8739,6 +8739,10 @@ export type Database = {
         Args: { arg1: string | null; arg2: string | null }
         Returns: boolean
       }
+      tms_order_cancel: {
+        Args: { p_id: string | null; p_actor: string | null }
+        Returns: Json
+      }
       tms_order_delete: {
         Args: { p_id: string | null }
         Returns: string
@@ -8802,6 +8806,10 @@ export type Database = {
       vehicle_model_refs: {
         Args: { p_id: string | null }
         Returns: Json
+      }
+      vehicle_slot_release: {
+        Args: { p_vslot_id: string | null; p_actor: string | null }
+        Returns: string
       }
       warehouse_cost_vouchers: {
         Args: { p_from: string | null; p_to: string | null; p_wh_ids?: unknown | null; p_warehouse_id?: string | null; p_search?: string | null; p_page?: number | null; p_page_size?: number | null }

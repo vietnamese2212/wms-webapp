@@ -14,6 +14,7 @@
 // Ngữ nghĩa THỐNG NHẤT ở mọi cửa = CHẶN + bắt nhả khung trước, KHÔNG tự nhả hộ (mất chỗ âm thầm
 // còn tệ hơn — chỗ đã nhả có thể bị xe khác lấy mất ngay, không lấy lại được).
 import { supabase } from '../lib/supabase'
+import { relinkGatesByPlate } from '../controllers/tms/vehicleSlotController'
 
 export type HeldSlot = {
   group_code: string
@@ -106,22 +107,22 @@ export async function deleteVehicleSlotsAndRecount(orderIds: string[]): Promise<
  * (lệnh huỷ rồi thì màn hình không cho thao tác nữa). Đường XOÁ dòng kế hoạch thì đã nhả đúng
  * (`deleteVehicleSlotsAndRecount`) — hai đường cùng hậu quả mà chỉ một đường dọn.
  *
- * Đi qua RPC `book_vehicle_slot(…, p_new_slot_id = NULL)` như nút "Trả lại khung giờ" của người
- * dùng: RPC khoá dòng + đếm SỐNG + tự `recount_slot`, nên không bao giờ làm trôi bộ đếm.
+ * Đi qua CHÍNH hàm của nút "Trả lại khung giờ" (RPC `vehicle_slot_release`): khoá dòng + đếm SỐNG, xoá tài xế / lượt cổng, tách
+ * nhóm chạy chung — rồi xếp lại booking cho các lượt cổng cùng biển số.
  */
 export async function releaseSlotsOfOrders(orderIds: string[], actor: string | null): Promise<number> {
   const ids = [...new Set(orderIds.filter(Boolean))]
   if (!ids.length) return 0
   let released = 0
   for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await supabase.from('TmsVehicleSlot')
-      .select('id').in('order_id', ids.slice(i, i + 300)).not('slot_id', 'is', null)
-    for (const v of ((data ?? []) as { id: string }[])) {
-      const { error } = await supabase.rpc('book_vehicle_slot', {
-        p_vslot_id: v.id, p_new_slot_id: null, p_plate: null, p_status: 'PENDING', p_actor: actor,
-      })
-      if (error) console.error('[bookingGuards] nhả khung giờ:', error.message)
-      else released++
+    const { data, error: rErr } = await supabase.from('TmsVehicleSlot')
+      .select('id, order_id').in('order_id', ids.slice(i, i + 300)).not('slot_id', 'is', null)
+    if (rErr) throw new Error(rErr.message)
+    for (const v of ((data ?? []) as { id: string; order_id: string }[])) {
+      const { data: plate, error } = await supabase.rpc('vehicle_slot_release', { p_vslot_id: v.id, p_actor: actor ?? '' })
+      if (error) { console.error('[bookingGuards] nhả khung giờ:', error.message); continue }
+      released++
+      if (plate) await relinkGatesByPlate(String(plate), v.order_id)
     }
   }
   return released

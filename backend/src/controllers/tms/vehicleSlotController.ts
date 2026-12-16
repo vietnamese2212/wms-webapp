@@ -70,7 +70,7 @@ const isVslotStatus = (v: unknown): v is typeof VSLOT_STATUSES[number] =>
 // KHÔNG thể overbooking và booked_count không lệch (chỉ là cache, capacity dựa đếm sống).
 
 // Helper: tìm gate_regs theo plate+date+warehouse, gom nhóm theo criteria của gate_reg rồi relink
-async function relinkGatesByPlate(plate: string, orderId: string) {
+export async function relinkGatesByPlate(plate: string, orderId: string) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: ord } = await supabase.from('TmsOrder')
     .select('date, warehouse_id')
@@ -192,7 +192,7 @@ export async function updateVehicleSlot(req: Request, res: Response) {
         // (dữ liệu nạp trước khi có cột này) → không gác, giữ hành vi cũ.
         {
           const { data: ord } = await supabase.from('TmsOrder')
-            .select('booking_category, plan_dropped, order_code, warehouse_id, date').eq('id', existing.order_id as string).maybeSingle()
+            .select('booking_category, plan_dropped, order_code, warehouse_id, date, status').eq('id', existing.order_id as string).maybeSingle()
           // KHUNG GIỜ PHẢI CÙNG KHO + CÙNG NGÀY với lệnh (rà Gemini TMS-03): picker chỉ liệt kê khung của
           // order.warehouse_id + order.date, nhưng API nhận slot_id bất kỳ ⇒ xe kho A chiếm chỗ kho B.
           const mismatch = slotOrderMismatch(newSlot as SlotKey, ord as SlotKey | null)
@@ -207,6 +207,9 @@ export async function updateVehicleSlot(req: Request, res: Response) {
             return fail(res, 422, 'TMS_PLAN_DROPPED',
               `Lệnh ${(ord as { order_code?: string | null }).order_code ?? ''} đã NGỪNG HIỆU LỰC (Kế hoạch xuất không còn Số xe này)`
               + ' — không đặt được khung giờ. Đưa Số xe trở lại Kế hoạch xuất trước, rồi đặt lịch.')
+          // Lệnh ĐÃ HUỶ cũng vậy (16/12): huỷ là đã nhả chỗ, đặt lại được là chỗ ma. DB kiểm lại dưới khoá (trg_tms_vslot_order_rail)
+          if ((ord as { status?: string | null } | null)?.status === 'CANCELLED')
+            return fail(res, 422, 'ORDER_CANCELLED', `Lệnh ${(ord as { order_code?: string | null }).order_code ?? ''} đã huỷ — không đặt được khung giờ.`)
           const cua = (ord as { booking_category?: string | null } | null)?.booking_category ?? null
           const slotCargo = (newSlot as { cargo_type?: string | null }).cargo_type ?? null
           if (cua && slotCargo && slotCargo !== 'ALL' && slotCargo !== cua)
@@ -240,8 +243,8 @@ export async function updateVehicleSlot(req: Request, res: Response) {
         .select('direction, warehouse_type, booking_category, warehouse_id, date').eq('id', existing.order_id).single()
       const primary = (po ?? null) as ConsolOrder | null
       const { data: secondaryOrders } = await supabase.from('TmsOrder')
-        .select('order_code, direction, warehouse_type, booking_category, plan_dropped, warehouse_id, date, ncc_id').in('id', consolidationIds)
-      const secs = (secondaryOrders ?? []) as (ConsolOrder & { ncc_id?: string | null })[]
+        .select('order_code, direction, warehouse_type, booking_category, plan_dropped, warehouse_id, date, ncc_id, status').in('id', consolidationIds)
+      const secs = (secondaryOrders ?? []) as (ConsolOrder & { ncc_id?: string | null; status?: string | null })[]
       // ĐVVT chỉ gom lệnh của CHÍNH công ty mình (cùng luật với orderAllowed ở đầu file)
       const otherCarrier = req.user?.ncc_id ? secs.find(o => o.ncc_id !== req.user!.ncc_id) : undefined
       if (otherCarrier) return fail(res, 403, 'FORBIDDEN', `Không gom được Số xe ${otherCarrier.order_code ?? ''} — ${CARRIER_FORBIDDEN.toLowerCase()}.`)
@@ -265,9 +268,9 @@ export async function updateVehicleSlot(req: Request, res: Response) {
 
       // Nhánh gom ghi THẲNG slot_id sang vslot đơn phụ ⇒ đơn phụ đã NGỪNG HIỆU LỰC cũng chiếm chỗ
       // được qua cửa này, lách gác "lệnh NGỪNG" ở trên.
-      const chet = secs.find(o => o.plan_dropped)
-      if (chet) return fail(res, 422, 'TMS_PLAN_DROPPED',
-        `Không gom được Số xe ${chet.order_code ?? ''} — lệnh đã NGỪNG HIỆU LỰC (Kế hoạch xuất không còn Số xe này).`)
+      const chet = secs.find(o => o.plan_dropped || o.status === 'CANCELLED')
+      if (chet) return fail(res, 422, chet.plan_dropped ? 'TMS_PLAN_DROPPED' : 'ORDER_CANCELLED',
+        `Không gom được Số xe ${chet.order_code ?? ''} — lệnh ${chet.plan_dropped ? 'đã NGỪNG HIỆU LỰC (Kế hoạch xuất không còn Số xe này)' : 'đã huỷ'}.`)
 
       // CỬA đặt lịch: xe chạy chung là 1 xe VẬT LÝ nên chỉ đậu MỘT cửa. warehouse_type ở trên KHÔNG
       // chặn được vì đó là hàng xe CHỞ (chuỗi ghép) — cửa là trường RIÊNG, giá trị ĐƠN.
@@ -452,19 +455,16 @@ export async function releaseVehicleSlot(req: Request, res: Response) {
   return releaseInternal(req, res, { skipTimeCheck: false })
 }
 
-// Dùng chung cho release/revoke: nhả slot NGUYÊN TỬ qua book_vehicle_slot(new_slot=NULL),
-// xử lý nhóm gom, xoá thông tin tài xế/cổng. revoke bỏ qua kiểm tra giờ.
+// Dùng chung cho release/revoke (RPC vehicle_slot_release). revoke bỏ qua kiểm tra giờ.
 async function releaseInternal(req: Request, res: Response, opts: { skipTimeCheck: boolean }) {
   try {
     const { id } = req.params
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const user = req.user
-    const now = new Date().toISOString()
     if (!(await guardSlotWh(req, res, id))) return
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: existing, error: fetchErr } = await supabase.from('TmsVehicleSlot')
-      .select('id, slot_id, status, order_id, license_plate, consolidation_group_id, is_consolidation_primary').eq('id', id).maybeSingle()
+      .select('id, slot_id, status, order_id').eq('id', id).maybeSingle()
     if (fetchErr) return fail(res, fetchErr)
     if (!existing) return fail(res, 'Không tìm thấy vehicle slot', 404)
 
@@ -485,51 +485,13 @@ async function releaseInternal(req: Request, res: Response, opts: { skipTimeChec
       }
     }
 
-    // Nhả slot NGUYÊN TỬ (set slot_id=null, plate=null, status PENDING, recount slot cũ)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error: rpcErr } = await (supabase.rpc as any)('book_vehicle_slot', {
-      p_vslot_id: id, p_new_slot_id: null, p_plate: null, p_status: 'PENDING', p_actor: user?.name || null,
-    })
+    // Nhả khung + tách khỏi nhóm chạy chung + xoá tài xế / lượt cổng / "Đã giao" + đếm lại khung — một giao dịch, dùng chung với huỷ lệnh và đổi kế hoạch
+    const { data: oldPlate, error: rpcErr } = await supabase.rpc('vehicle_slot_release', { p_vslot_id: id, p_actor: user?.name ?? '' })
     if (rpcErr) return fail(res, rpcErr)
-
-    // Xử lý group consolidation: dòng này tách ra, các dòng còn lại giữ nguyên
-    const groupId = existing.consolidation_group_id as string | null
-    if (groupId) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: mates } = await supabase.from('TmsVehicleSlot')
-        .select('id, is_consolidation_primary')
-        .eq('consolidation_group_id', groupId)
-        .neq('id', id)
-      const mateList = (mates ?? []) as { id: string; is_consolidation_primary: boolean }[]
-      if (mateList.length === 1) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await supabase.from('TmsVehicleSlot').update({
-          consolidation_group_id: null, is_consolidation_primary: false, updated_at: now,
-        }).eq('id', mateList[0].id)
-      } else if (mateList.length >= 2 && (existing.is_consolidation_primary as boolean)) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await supabase.from('TmsVehicleSlot').update({
-          is_consolidation_primary: true, updated_at: now,
-        }).eq('id', mateList[0].id)
-      }
-    }
-
-    // Xoá thông tin tài xế/cổng + cờ nhóm (slot/biển/status đã do RPC xử lý)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await supabase.from('TmsVehicleSlot')
-      .update({
-        // dòng xe về trạng thái trống: tài xế, lượt cổng và "Đã giao" là của chuyến vừa nhả, không để dính sang xe đặt sau
-        driver_name: null, driver_phone: null, gate_registration_id: null, delivered_at: null, delivered_by: null, delivery_note: null,
-        consolidation_group_id: null, is_consolidation_primary: false,
-        gate_export_status: null, gate_registered_at: null, gate_entry_at: null, gate_exit_at: null,
-        updated_at: now,
-      })
-      .eq('id', id)
-      .select('*, slot:DeliverySlot!slot_id(id, date, time_from, time_to, direction, cargo_type, max_vehicles, booked_count)')
-      .single()
+      .select('*, slot:DeliverySlot!slot_id(id, date, time_from, time_to, direction, cargo_type, max_vehicles, booked_count)').eq('id', id).single()
     if (error) return fail(res, error)
-    const oldPlate = existing.license_plate as string | null
-    if (oldPlate) await relinkGatesByPlate(oldPlate, existing.order_id as string)
+    if (oldPlate) await relinkGatesByPlate(String(oldPlate), existing.order_id as string)
     return ok(res, data)
   } catch (e) { return fail(res, String(e)) }
 }

@@ -272,9 +272,7 @@ export async function syncTmsPlanFromKhvc(req: Request, groupCodes: string[]): P
     for (let i = 0; i < booked.length; i += 8) {
       const batch = booked.slice(i, i + 8)
       const oks = await Promise.all(batch.map(async s => {
-        const { error } = await supabase.rpc('book_vehicle_slot', {
-          p_vslot_id: s.id, p_new_slot_id: null, p_plate: null, p_status: 'PENDING', p_actor: actor,
-        })
+        const { error } = await supabase.rpc('vehicle_slot_release', { p_vslot_id: s.id, p_actor: actor })
         if (error) { console.error('[tmsPlanSync] nhả khung giờ:', error.message); out.errors.push(`nhả khung giờ ${s.order_id}: ${error.message}`); return null }
         return s.order_id
       }))
@@ -322,13 +320,9 @@ export async function releaseBookingsFor(list: { orderId: string; gc: string; gd
     const free = mine.filter(s => !s.gate_registration_id && (s.slot_id || s.license_plate))
     let released = 0
     for (const s of free) {
-      if (s.slot_id) {
-        const { error } = await supabase.rpc('book_vehicle_slot', { p_vslot_id: s.id, p_new_slot_id: null, p_plate: null, p_status: 'PENDING', p_actor: actor ?? '' })
-        if (error) { res.errors.push(`nhả khung giờ ${r.gc}: ${error.message}`); continue }
-        released++
-      }
-      const { error: cErr } = await supabase.from('TmsVehicleSlot').update({ license_plate: null, driver_name: null, driver_phone: null, status: 'PENDING', updated_at: t }).eq('id', s.id)
-      if (cErr) res.errors.push(`xoá biển số / tài xế ${r.gc}: ${cErr.message}`)
+      const { error } = await supabase.rpc('vehicle_slot_release', { p_vslot_id: s.id, p_actor: actor ?? '' })
+      if (error) { res.errors.push(`nhả khung giờ / xoá biển số ${r.gc}: ${error.message}`); continue }
+      if (s.slot_id) released++
     }
     if (free.length || atGate.length) {
       res.rebooked++

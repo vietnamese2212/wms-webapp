@@ -1103,6 +1103,12 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 16/12/2026 — Rào khung giờ ↔ lệnh: `20261216j_slot_order_rails`
+- Trigger `trg_tms_vslot_order_rail` (gán khung: lệnh còn hiệu lực, đúng kho, đúng ngày) · `trg_tms_order_slot_rail` (đổi kho / ngày khi đang giữ khung, trừ lệnh tự sinh) · `trg_carrier_share_cap` (tổng tỷ trọng ≤ 100 %).
+- RPC `vehicle_slot_release` · `tms_order_cancel`; `book_vehicle_slot` khoá lệnh trước; `delivery_slots_reapply` nhận nhiều cụm.
+- Chỉ mục duy nhất `uq_slot_template_key`. **Trước khi áp DB chính: kiểm khung giờ mẫu trùng** (nhóm kho · loại xe · loại hàng · thứ · giờ có > 1 dòng) và gộp tay, nếu không chỉ mục không tạo được. Staging: 0 nhóm trùng.
+- Áp sau `20261216i`, **trước bản code**. Đã áp staging 16/12; chưa áp DB chính.
+
 ## 16/12/2026 — Rà Cổng · Lệnh VC · Khung giờ · Cước: `20261216i_tms_gate_slots_orders`
 - `gate_tree` / `gate_leaves_page` tách chuỗi loại kho ghép; chỉ mục GIN `idx_gate_reg_order_ids` + RPC `tms_orders_refresh_export`.
 - RPC một giao dịch: `tms_orders_create` · `tms_order_delete` · `tms_vehicle_slot_delete` · `delivery_slots_generate` · `delivery_slots_reapply` · `freight_apply_estimates` · `freight_tariffs_upsert`; `slot_templates_in_use`, `vehicle_model_refs`.

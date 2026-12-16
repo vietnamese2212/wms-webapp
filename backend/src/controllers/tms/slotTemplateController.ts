@@ -43,10 +43,9 @@ function vnToday(): string {
  * Gọi sau MỌI thay đổi mẫu (cả cụm / sửa lẻ / xoá). Ném lỗi để caller trả fail.
  */
 async function reapplyFutureSlots(warehouse_id: string, vehicle_type_id: string, cargo_types: (string | null | undefined)[]): Promise<void> {
-  for (const c of new Set(cargo_types.map(x => x || 'ALL'))) {
-    const { error } = await supabase.rpc('delivery_slots_reapply', { p_warehouse_id: warehouse_id, p_vehicle_type_id: vehicle_type_id, p_cargo_type: c })
-    if (error) throw new Error(error.message)
-  }
+  // nhiều cụm (đổi loại hàng của một khung) thì áp trong CÙNG một lượt — lần lượt từng cụm là mất khung
+  const { error } = await supabase.rpc('delivery_slots_reapply', { p_warehouse_id: warehouse_id, p_vehicle_type_id: vehicle_type_id, p_cargo_types: [...new Set(cargo_types.map(x => x || 'ALL'))] })
+  if (error) throw new Error(error.message)
 }
 /** Xoá hẳn các mẫu không còn lịch nào trỏ tới; mẫu còn lịch cũ dùng thì ở lại trạng thái TẮT. Trả số mẫu đã xoá. */
 async function dropUnusedTemplates(ids: string[]): Promise<number> {
@@ -61,6 +60,8 @@ async function dropUnusedTemplates(ids: string[]): Promise<number> {
   }
   return del.length
 }
+/** Loại hàng của khung: trống = mọi loại ('ALL'). */
+const cargoOf = (v: string | null | undefined): string => String(v ?? '').trim() || 'ALL'
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 /** Khung giờ (kho · loại xe · loại hàng · giờ) đã có ở thứ nào trong `days` — null nếu không trùng. Trùng là sức chứa thật của kho âm thầm gấp đôi. */
 async function duplicateSlotDays(k: { warehouse_id: string; vehicle_type_id: string; cargo_type: string; time_from: string; time_to: string }, days: number[], exceptId?: string): Promise<string | null> {
@@ -115,7 +116,8 @@ function slotShapeError(days: number[], time_from: string, time_to: string, max_
   const bad = days.filter(d => !Number.isInteger(d) || d < 0 || d > 6)
   if (bad.length) return `Thứ không hợp lệ (${bad.join(', ')}) — chỉ nhận CN và T2..T7 (mã 0 = Chủ Nhật, 1..6 = T2..T7)`
   const f = (time_from || '').slice(0, 5), t = (time_to || '').slice(0, 5)
-  if (!/^\d{2}:\d{2}$/.test(f) || !/^\d{2}:\d{2}$/.test(t)) return 'Giờ phải theo dạng HH:MM'
+  const HM = /^([01]\d|2[0-3]):[0-5]\d$/
+  if (!HM.test(f) || !HM.test(t)) return 'Giờ phải theo dạng HH:MM, từ 00:00 tới 23:59'
   if (f >= t) return `Giờ kết thúc phải sau giờ bắt đầu (${f}–${t})`
   const mv = Number(max_vehicles)
   if (!Number.isInteger(mv) || mv < 0) return 'Số xe tối đa phải là số nguyên ≥ 0 (đặt 0 để khóa khung giờ)'
@@ -124,10 +126,11 @@ function slotShapeError(days: number[], time_from: string, time_to: string, max_
 
 export async function createSlotTemplate(req: Request, res: Response) {
   try {
-    const { warehouse_id, vehicle_type_id, cargo_type = 'ALL', days_of_week, time_from, time_to, max_vehicles } = req.body as {
-      warehouse_id: string; vehicle_type_id: string; cargo_type?: string
+    const { warehouse_id, vehicle_type_id, days_of_week, time_from, time_to, max_vehicles } = req.body as {
+      warehouse_id: string; vehicle_type_id: string
       days_of_week: number[]; time_from: string; time_to: string; max_vehicles: number
     }
+    const cargo_type = cargoOf((req.body as { cargo_type?: string }).cargo_type)
     // `max_vehicles: 0` là GIÁ TRỊ HỢP LỆ ("khoá khung giờ") — `!max_vehicles` coi 0 là thiếu, nên
     // cửa lẻ từng không khoá được khung trong khi cửa lưới thì khoá được. Lại "hai cửa một sổ".
     if (!warehouse_id || !vehicle_type_id || !days_of_week?.length || !time_from || !time_to
@@ -158,7 +161,9 @@ export async function createSlotTemplate(req: Request, res: Response) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await supabase.from('SlotTemplate')
       .insert(rows).select('*, vehicle_type:VehicleType(id, code, name)')
+    if (error?.code === '23505') return fail(res, `Khung giờ ${f}–${t} vừa được người khác thêm — tải lại danh sách`, 409)   // uq_slot_template_key
     if (error) return fail(res, error)
+    await reapplyFutureSlots(warehouse_id, vehicle_type_id, [cargo_type])   // ngày đã sinh lịch cũng có khung mới, như cửa lưới và cửa sửa
     return ok(res, data, 201)
   } catch (e) { return fail(res, String(e)) }
 }
@@ -175,9 +180,11 @@ export async function updateSlotTemplate(req: Request, res: Response) {
       .select('warehouse_id, vehicle_type_id, cargo_type, day_of_week, time_from, time_to, max_vehicles').eq('id', id).maybeSingle()
     if (!cur) return fail(res, 'Không tìm thấy khung giờ', 404)
     if (!guardWh(req, res, cur.warehouse_id)) return
-    if (scopeCategoriesOf(req) && !guardCargo(req, res, cargo_type !== undefined ? cargo_type : cur.cargo_type)) return
+    // CẢ loại hiện tại lẫn loại mới: chỉ hỏi loại mới thì người được giao FG01 chuyển được khung PM01 sang FG01, mất khung của PM01
+    if (!guardCargo(req, res, cur.cargo_type)) return
+    if (cargo_type !== undefined && !guardCargo(req, res, cargoOf(cargo_type))) return
     // Cùng luật với cửa thêm và cửa lưới (16/12, TMS-11): giờ đúng dạng và không ngược, số xe nguyên ≥ 0, không trùng khung đã có
-    const next = { time_from: String(time_from ?? cur.time_from).slice(0, 5), time_to: String(time_to ?? cur.time_to).slice(0, 5), cargo_type: (cargo_type ?? cur.cargo_type) || 'ALL' }
+    const next = { time_from: String(time_from ?? cur.time_from).slice(0, 5), time_to: String(time_to ?? cur.time_to).slice(0, 5), cargo_type: cargoOf(cargo_type ?? cur.cargo_type) }
     if (time_from !== undefined || time_to !== undefined || max_vehicles !== undefined) {
       const shapeErr = slotShapeError([cur.day_of_week], next.time_from, next.time_to, max_vehicles ?? cur.max_vehicles)
       if (shapeErr) return fail(res, shapeErr, 400)
@@ -190,7 +197,7 @@ export async function updateSlotTemplate(req: Request, res: Response) {
     if (time_from    !== undefined) updates.time_from    = next.time_from
     if (time_to      !== undefined) updates.time_to      = next.time_to
     if (max_vehicles !== undefined) updates.max_vehicles = Number(max_vehicles)
-    if (cargo_type   !== undefined) updates.cargo_type   = cargo_type
+    if (cargo_type   !== undefined) updates.cargo_type   = next.cargo_type
     if (is_active    !== undefined) updates.is_active    = is_active
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await supabase.from('SlotTemplate')
@@ -237,8 +244,9 @@ export async function deleteSlotTemplate(req: Request, res: Response) {
  */
 export async function batchUpsertSlotTemplates(req: Request, res: Response) {
   try {
-    const { warehouse_id, vehicle_type_id, cargo_type = 'ALL', days_of_week, time_slots } = req.body as {
-      warehouse_id: string; vehicle_type_id: string; cargo_type?: string
+    const cargo_type = cargoOf((req.body as { cargo_type?: string }).cargo_type)
+    const { warehouse_id, vehicle_type_id, days_of_week, time_slots } = req.body as {
+      warehouse_id: string; vehicle_type_id: string
       days_of_week: number[]; time_slots: { time_from: string; time_to: string; max_vehicles: number }[]
     }
     if (!warehouse_id || !vehicle_type_id || !days_of_week?.length || !time_slots?.length)
@@ -260,7 +268,7 @@ export async function batchUpsertSlotTemplates(req: Request, res: Response) {
     const key = (d: number, f: string, t: string) => `${d}|${hhmm(f)}|${hhmm(t)}`
 
     const { data: existing, error: exErr } = await supabase.from('SlotTemplate')
-      .select('id, day_of_week, time_from, time_to')
+      .select('id, day_of_week, time_from, time_to, is_active')
       .eq('warehouse_id', warehouse_id).eq('vehicle_type_id', vehicle_type_id).eq('cargo_type', cargo_type)
     if (exErr) return fail(res, exErr)
     const existMap = new Map((existing ?? []).map((e: { id: string; day_of_week: number; time_from: string; time_to: string }) => [key(e.day_of_week, e.time_from, e.time_to), e.id]))
@@ -283,11 +291,16 @@ export async function batchUpsertSlotTemplates(req: Request, res: Response) {
     const removedIds = [...existMap.entries()].filter(([k]) => !desired.has(k)).map(([, id]) => id)
     const keptIds = [...existMap].filter(([k]) => desired.has(k))
     // Cụm ĐÃ CÓ khung ⇒ đây là SỬA (đổi số xe, bỏ khung) — đòi quyền sửa; cụm mới tinh thì quyền thêm là đủ (16/12, TMS-14: trước chỉ hỏi quyền thêm)
+    const liveCluster = (existing ?? []).some((e: { is_active?: boolean | null }) => e.is_active)   // cụm đã xoá còn bản TẮT giữ lịch cũ — tạo lại là thêm mới
     const perms = req.user?.module_permissions?.tms_slots ?? []
-    if (req.user?.is_superadmin !== true && !perms.includes(existMap.size ? 'edit' : 'create'))
-      return fail(res, 403, 'FORBIDDEN', existMap.size ? 'Cụm khung giờ này đã có — cần quyền Sửa khung giờ để lưu' : 'Cần quyền Thêm khung giờ')
+    if (req.user?.is_superadmin !== true && !perms.includes(liveCluster ? 'edit' : 'create'))
+      return fail(res, 403, 'FORBIDDEN', liveCluster ? 'Cụm khung giờ này đã có — cần quyền Sửa khung giờ để lưu' : 'Cần quyền Thêm khung giờ')
 
-    if (toInsert.length) { const { error } = await supabase.from('SlotTemplate').insert(toInsert); if (error) return fail(res, error) }
+    // hai người cùng lưu một cụm mới: người sau bỏ qua khung người trước vừa thêm (uq_slot_template_key), rồi số xe của mình ghi ở bước dưới
+    if (toInsert.length) {
+      const { error } = await supabase.from('SlotTemplate').upsert(toInsert, { onConflict: 'warehouse_id,vehicle_type_id,cargo_type,day_of_week,time_from,time_to', ignoreDuplicates: true })
+      if (error) return fail(res, error)
+    }
 
     // Cập nhật max + bật lại cho các dòng đã có nằm trong lưới — gom theo số xe, mỗi giá trị một câu
     const updated = keptIds.length

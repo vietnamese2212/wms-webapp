@@ -4,7 +4,7 @@
 // [3] MES-07: phần "Nạp bồn" của báo cáo NVL ghi ĐVT của sổ bồn (L) cạnh số lít, ĐVT kế hoạch mẻ ở cột riêng
 // [4] MES-03 (user 15/12 "làm theo bạn"): mẻ nạp nhiều bồn ⇒ kết luận QA của mẻ = kết luận xấu nhất trong các bồn còn dịch
 // Kho / mã / bồn dựng riêng (tiền tố QA70), dọn 0 sót.
-import { login, api, check, finish, restAll, restWrite } from './lib.mjs'
+import { login, api, check, finish, restAll, restWrite, blankRecipe } from './lib.mjs'
 
 console.log('── GÓI 70 · CHỐT SỔ BỒN / SỔ ĐÓNG GÓI ──')
 const todayVN = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -25,6 +25,7 @@ async function cleanup(WP, WC, MAT) {
     }
     if (tIds.length) await restWrite('production_tank', 'DELETE', `id=in.(${tIds.join(',')})`).catch(() => {})
   }
+  if (MAT) await restWrite('production_recipe', 'DELETE', `material_id=eq.${MAT}`).catch(() => {})
   if (MAT) await restWrite('Material', 'DELETE', `id=eq.${MAT}`).catch(() => {})
   await restWrite('Warehouse', 'DELETE', `id=in.(${[WC, WP].filter(Boolean).join(',')})`).catch(() => {})
 }
@@ -35,6 +36,7 @@ async function mkSite(tag, matUnit, extra = {}) {
   await restWrite('Warehouse', 'POST', null, { id: WC, code: `QA70${tag}CB`, name: `QA70 ${tag} CB`, warehouse_type: 'CENTRAL', inventory_mode: 'QR', parent_warehouse_id: WP, updated_at: ts() })
   await restWrite('Material', 'POST', null, { id: MAT, material_code: `QA70${tag}BTP`, material_description: `QA70 BTP ${tag}`, short_name: `QA70 BTP ${tag}`,
     base_unit: matUnit, is_semi_finished: true, tank_hold_hours: 48, updated_at: ts(), ...extra })
+  await blankRecipe(MAT)
   return { WP, WC, MAT }
 }
 

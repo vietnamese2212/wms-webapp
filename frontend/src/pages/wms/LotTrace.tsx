@@ -23,6 +23,7 @@ import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { saveWorkbook } from '@/utils/saveExcel'
+import { qtyLabel } from '@/utils/qtyUnits'
 import { sanitizeRows } from '@/utils/excelSafe'
 import { exportErrorMessage } from '@/api/fetchAllPages'
 import { toast } from '@/components/ui/use-toast'
@@ -31,7 +32,7 @@ import { apiClient } from '@/api/client'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import {
-  useLotTrace, fetchLotTraceForExport, type LotTraceQuery, useMaterials, useInvestigatePreview, useCreateInvestigation, useSystemSettings,
+  useLotTrace, fetchLotTraceForExport, type LotTraceQuery, useMaterials, useMaterialsByCodes, useInvestigatePreview, useCreateInvestigation, useSystemSettings,
   useTraceInvestigations, useTraceInvestigation, useTraceRuns, useTraceRunPallets, useTraceSuggest,
   type TraceSuggestKind, type TraceShipment, type TraceStock,
   type CartonMatch, type TraceInvestigation, type TraceRun, type InvestigateTrace,
@@ -689,7 +690,7 @@ function InvestigateForm({ open, onClose }: { open: boolean; onClose: () => void
                         </TableCell>
                         <TableCell className={TD}>{run.start_at ? `${ts(run.start_at)} → ${run.end_at ? formatTimestampTime(run.end_at) : '…'}` : '—'}</TableCell>
                         <TableCell className={`${TD} tabular-nums`}>{run.pallet_count != null ? num(run.pallet_count) : '—'}</TableCell>
-                        <TableCell className={`${TD} tabular-nums`}>{run.qty_total != null ? num(run.qty_total) : '—'}</TableCell>
+                        <TableCell className={`${TD} tabular-nums`}>{run.qty_conv != null ? Number(run.qty_conv).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) : '—'}</TableCell>
                         <TableCell className={TD}>{run.opened_by_name ?? <span className="text-slate-300">—</span>}</TableCell>
                         <TableCell className={TD}>
                           <button onClick={e => { e.stopPropagation(); setViewRunId(viewRunId === run.id ? null : run.id) }}
@@ -813,6 +814,8 @@ function buildJourney(matched: CartonMatch[], trace: InvestigateTrace | null | u
 
 function JourneyTable({ matched, trace }: { matched: CartonMatch[]; trace: InvestigateTrace | null | undefined }) {
   const rows = buildJourney(matched, trace)
+  const unitOf = useMatUnitOf(matched.map(m => m.material_code))
+  const matOfPallet = new Map(matched.map(m => [m.pallet_code, m.material_code]))
   if (!rows.length) return <div className="px-3 py-4 text-[11px] text-slate-400">Sổ này chưa có pallet nào.</div>
   return (
     <Table className="min-w-full [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
@@ -839,7 +842,7 @@ function JourneyTable({ matched, trace }: { matched: CartonMatch[]; trace: Inves
               <TableCell className={TD}>{e.when ? ts(e.when) : <span className="text-slate-300">hiện tại</span>}</TableCell>
               <TableCell className={`${TD} ${e.label === 'ĐANG TỒN' ? 'text-green-600 font-semibold' : ''}`}>{e.label}</TableCell>
               <TableCell className={`${TD} max-w-[280px] truncate`}>{e.place}</TableCell>
-              <TableCell className={`${TD} font-semibold tabular-nums`}>{e.qty != null ? num(e.qty) : '—'}</TableCell>
+              <TableCell className={`${TD} font-semibold tabular-nums`}>{e.qty != null ? qtyLabel(Number(e.qty), unitOf(matOfPallet.get(p.pallet))) : '—'}</TableCell>
             </TableRow>
           ))
         ))}
@@ -848,7 +851,15 @@ function JourneyTable({ matched, trace }: { matched: CartonMatch[]; trace: Inves
   )
 }
 
+/** Quy cách thùng của các mã trên bảng: cột lưu là đơn vị GỐC, nhãn "SL (quy đổi)" phải in "N thùng + M hộp" (C2) */
+function useMatUnitOf(codes: (string | null)[]) {
+  const { data } = useMaterialsByCodes(codes.filter((c): c is string => !!c))
+  const m = useMemo(() => new Map((data ?? []).map(x => [x.material_code, x])), [data])
+  return (code: string | null | undefined) => m.get(code ?? '')
+}
+
 function MatchTable({ rows }: { rows: CartonMatch[] }) {
+  const unitOf = useMatUnitOf(rows.map(r => r.material_code))
   if (!rows.length) return <div className="px-2 py-3 text-[11px] text-slate-400">Sổ này chưa có pallet nào.</div>
   return (
     <Table className="min-w-full [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100">
@@ -866,7 +877,7 @@ function MatchTable({ rows }: { rows: CartonMatch[] }) {
             <TableCell className={TD}>
               {m.prod_start_at ? `${ts(m.prod_start_at)} → ${m.prod_end_at ? formatTimestampTime(m.prod_end_at) : '…'}` : '—'}
             </TableCell>
-            <TableCell className={`${TD} font-semibold tabular-nums`}>{m.qty_cartons != null ? num(m.qty_cartons) : '—'}</TableCell>
+            <TableCell className={`${TD} font-semibold tabular-nums`}>{m.qty_cartons != null ? qtyLabel(Number(m.qty_cartons), unitOf(m.material_code)) : '—'}</TableCell>
             <TableCell className={TD}>{m.packed_by_name ?? <span className="text-slate-300">—</span>}</TableCell>
           </TableRow>
         ))}

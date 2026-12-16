@@ -3,14 +3,14 @@
 // Sơ đồ xếp từ trên xuống theo chặng (utils/batchTankPlan): cột Base = mẻ BTP, cột Dịch = mẻ dịch gắn với nó, ô Hoà chung dùng chung cho cả cặp.
 // Ô ĐẦU của nhánh = bồn chọn lúc mở mẻ (ghi qua mes_batch_update, bồn đầu tiên nuôi mã lô); các ô SAU ghi qua mes_batch_set_stage_tanks.
 // Mỗi mẻ lưu bằng cửa của chính nó; lỗi giữa chừng thì form báo đỏ, bấm Lưu lại chỉ ghi phần còn lại.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AxiosError } from 'axios'
 import { ArrowDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { useProductionBatch, useProductionTanks, useSetStageTanks, useTankTypes, useUpdateBatch, type BatchDetail, type StageWarning } from '@/api/productionHooks'
-import { planBands, planMachinesInto, planStart, singleStepView, type PlanNode, type PlanView } from '@/utils/batchTankPlan'
+import { mixOwner, planBands, planMachinesInto, planStart, singleStepView, stagePicks, type PlanNode, type PlanView } from '@/utils/batchTankPlan'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const nf = (n: number) => Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 1 })
@@ -45,16 +45,17 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
   const startOf = (d: BatchDetail) => planStart(view, d.part === 'DICH' ? 'DICH' : 'BASE')
   const ownerOf = (n: PlanNode): BatchDetail | null => n.branch === 'MIX' || (n.branch ?? 'BASE') === selfPart ? batch : other
   const [pick, setPick] = useState<Record<string, string[]>>({})
+  // 16/12 (rà Gemini): ô người dùng ĐÃ chọn — mẻ liên quan tải xong sau đó chỉ điền các ô còn lại, không xoá lựa chọn dở
+  const touched = useRef(new Set<string>())
+  const choose = (nodeId: string, ids: string[]) => { touched.current.add(nodeId); setPick(p => ({ ...p, [nodeId]: ids })) }
   const [err, setErr] = useState('')
   const [warn, setWarn] = useState<StageWarning[] | null>(null)
+  const plans = mates.map(d => ({ id: d.id, locked: !!d.stage_locked, startNode: startOf(d)?.id ?? null, firstTanks: firstOf(d), plan: (d.stage_plan ?? []).map(s => ({ node_id: s.node_id, tanks: s.tanks.map(t => t.id) })) }))
+  const mixId = mixOwner(view, plans), mixLock = mates.find(d => d.id === mixId) ?? null
+  useEffect(() => { touched.current = new Set(); setErr(''); setWarn(null) }, [open, batch.id])
   useEffect(() => {
     if (!open) return
-    const p: Record<string, string[]> = {}
-    for (const d of [...mates].reverse()) {       // mẻ đang mở ghi sau cùng ⇒ ô Hoà chung lấy theo nó
-      const st = startOf(d); if (st) p[st.id] = firstOf(d)
-      for (const s of d.stage_plan ?? []) p[s.node_id] = s.tanks.map(t => t.id)
-    }
-    setPick(p); setErr(''); setWarn(null)
+    setPick(cur => stagePicks(view, plans, batch.id, cur, touched.current))
   }, [open, batch.id, other?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const used = useMemo(() => new Set(Object.values(pick).flat()), [pick])
   const tyName = (c: string | null) => (c ? types.find(t => t.code === c)?.name ?? c : '')
@@ -77,8 +78,10 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
       const ws: StageWarning[] = []
       for (const d of mates) {
         const x = dirtyOf(d), st = startOf(d)
-        if (x.first && st) await update.mutateAsync({ id: d.id, tank_ids: pick[st.id] })
-        if (x.stage) ws.push(...((await save.mutateAsync({ id: d.id, stages: (d.stage_plan ?? []).map(s => ({ node_id: s.node_id, tank_ids: pick[s.node_id] ?? [] })) })).warnings ?? []))
+        const stages = (d.stage_plan ?? []).map(s => ({ node_id: s.node_id, tank_ids: pick[s.node_id] ?? [] }))
+        // đổi cả bồn chặng đầu lẫn chặng sau ⇒ MỘT lệnh: hoán hai bồn cho nhau mà lưu hai lệnh thì lệnh đầu vướng "bồn đang ở chặng kia"
+        if (x.first && st) ws.push(...((await update.mutateAsync({ id: d.id, tank_ids: pick[st.id], ...(x.stage ? { stages } : {}) })).stage_warnings ?? []))
+        else if (x.stage) ws.push(...((await save.mutateAsync({ id: d.id, stages })).warnings ?? []))
       }
       if (ws.length) setWarn(ws); else onClose()
     } catch (e) { setErr(apiMsg(e)) }
@@ -88,7 +91,8 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
     const owner = ownerOf(n)
     const isStart = !!owner && startOf(owner)?.id === n.id
     const c = owner ? caps(owner) : null
-    const edit = !!c && !warn && (isStart ? c.first : c.stage)
+    const follow = n.branch === 'MIX' && mixLock && !c?.locked ? mixLock : null   // mẻ này còn sửa được nhưng ô Hoà chung phải theo mẻ kia
+    const edit = !!c && !warn && !follow && (isStart ? c.first : c.stage)
     const ids = pick[n.id] ?? []
     const pinned = n.pinned ?? []
     const opts = live.filter(t => (!n.type || (t.tank_type ?? null) === n.type) && (!pinned.length || pinned.includes(t.id)))
@@ -112,16 +116,17 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
                 <span key={id} data-tank={codeOf(id)} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900">
                   <span className="font-mono font-semibold">{codeOf(id)}</span>
                   {isStart && i === 0 && <span className="rounded bg-sky-600 px-1 text-[10px] font-bold leading-4 text-white" title="Mã lô lấy mã của bồn đầu tiên">mã lô</span>}
-                  {edit && <button type="button" onClick={() => setPick(p => ({ ...p, [n.id]: ids.filter(x => x !== id) }))} aria-label={`Bỏ bồn ${codeOf(id)}`} className="touch-target -mr-1 inline-flex items-center justify-center rounded p-0.5 hover:bg-slate-100"><X className="h-3 w-3" /></button>}
+                  {edit && <button type="button" onClick={() => choose(n.id, ids.filter(x => x !== id))} aria-label={`Bỏ bồn ${codeOf(id)}`} className="touch-target -mr-1 inline-flex items-center justify-center rounded p-0.5 hover:bg-slate-100"><X className="h-3 w-3" /></button>}
                 </span>
               ))}
               {edit && (opts.length > 0 || !ids.length) && (
                 <div className="w-full min-w-0">
-                  <SingleSelect value="" onChange={v => { if (v) setPick(p => ({ ...p, [n.id]: [...ids, v] })) }} searchable={opts.length > 8} triggerClassName="h-9 sm:h-8 text-xs bg-white"
+                  <SingleSelect value="" onChange={v => { if (v) choose(n.id, [...ids, v]) }} searchable={opts.length > 8} triggerClassName="h-9 sm:h-8 text-xs bg-white"
                     placeholder={opts.length ? (ids.length ? 'Thêm bồn' : 'Chọn bồn') : 'Chưa có bồn đúng loại'} options={opts} />
                 </div>
               )}
               {!edit && !ids.length && <span className="text-xs text-slate-400">—</span>}
+              {follow && <span className="w-full text-[10px] text-slate-500" data-testid="stage-mix-follow">Theo mẻ <span className="font-mono">{follow.batch_code}</span> (đã đổ bồn)</span>}
             </div>
           )}
         </div>
@@ -152,7 +157,7 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
         )}
         {selfPart === 'BASE' && rel.length > 1 && (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600" data-testid="stage-rel-pick">Mẻ dịch:
-            {rel.map(s => <button key={s.id} type="button" onClick={() => setRelId(s.id)} aria-pressed={s.id === pickedRel?.id}
+            {rel.map(s => <button key={s.id} type="button" onClick={() => { view.nodes.filter(n => n.branch === 'DICH').forEach(n => touched.current.delete(n.id)); setRelId(s.id) }} aria-pressed={s.id === pickedRel?.id}
               className={`touch-target rounded-md border px-2 py-0.5 font-mono font-semibold ${s.id === pickedRel?.id ? 'border-amber-500 bg-amber-100 text-amber-900' : 'border-slate-200 bg-white text-slate-700'}`}>{s.batch_code}</button>)}
           </div>
         )}

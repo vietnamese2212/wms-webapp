@@ -285,7 +285,7 @@ function ProductionBatchDetail() {
     { key: 'label', label: L.label, done: labelsOk, detail: labelsOk ? `${g?.label_count} tem` : undefined },
     { key: 'pour', label: L.pour, done: scannedAll, detail: labelsOk ? `${g?.scanned}/${g?.label_count}` : undefined },
     { key: 'fill', label: L.fill, done: hasFill },
-    { key: 'tankqa', label: L.tankqa, done: hasFill && b.qa_status === 'RELEASED', bad: b.qa_status === 'REJECTED' },
+    { key: 'tankqa', label: g?.empty_no_qa ? 'Chưa chấm QA bồn' : L.tankqa, done: hasFill && b.qa_status === 'RELEASED', bad: b.qa_status === 'REJECTED' || !!g?.empty_no_qa },
     { key: 'close', label: L.close, done: !!g && g.log_pending === false,
       detail: batchForms.length ? `${batchForms.filter(d => closedForms.has(d.code)).length}/${batchForms.length} phiếu` : undefined },
   ]
@@ -519,6 +519,7 @@ function ProductionBatchDetail() {
               </button>
               <span data-stage={stageOf(g?.stage)} className={`font-semibold font-mono text-xs sm:text-sm leading-tight break-all whitespace-normal sm:whitespace-nowrap sm:shrink-0 min-w-0 ${stageText(g?.stage)}`}>{b.batch_code}</span>
               <StageBadge stage={g?.stage} step={g?.step} title={stageOf(g?.stage) === 'rejected' && b.qa_note ? `QA loại: ${b.qa_note}` : undefined} />
+              {g?.empty_no_qa && <StatusBadge tone="amber" title="Dịch đã rót / xả hết mà QA chưa chấm ở bồn — bồn trống nên không chấm lại được">Chưa chấm QA</StatusBadge>}
               <span className="hidden sm:inline-flex items-center gap-2 shrink-0">{pinInfo}</span>
             </div>
             <div className="hidden 2xl:block min-w-0 mr-auto empty:hidden">{dichLine}</div>

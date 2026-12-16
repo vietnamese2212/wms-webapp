@@ -1103,6 +1103,14 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 16/12/2026 — Rà Sản xuất · Sổ đóng gói: `20261216k_mes_review_rails`
+
+- **Hàm mới:** `mes_route_reaches` · `mes_tank_qa_gate` · `mes_batch_sync_qa` · `mes_tank_stage_use` · `packing_runs_agg` · `packing_run_update`. Thay thân 16 hàm bồn / mẻ + trigger `packing_log_run_must_be_open` (nay chặn cả dòng mang máy cũ của trang).
+- **Index:** `idx_prod_batch_stage_tank_recent (tank_id, created_at DESC)` thay `idx_prod_batch_stage_tank_tank`.
+- **Dữ liệu:** chạy `mes_batch_sync_qa` một lần cho mẻ đang có dịch. Không xoá gì.
+- **Luật mới ở DB:** mã chưa có công thức đang dùng thì `mes_batch_create` từ chối (`MES_NO_RECIPE`) — trước khi lên DB chính, đếm mã BTP / mã dịch đang chạy mà chưa có công thức.
+- Áp **trước bản code**: bản code cũ chạy được với hàm mới (tham số `qa_gate` gửi thừa bị bỏ qua). Đã áp staging 16/12; chưa áp DB chính.
+
 ## 16/12/2026 — Rào khung giờ ↔ lệnh: `20261216j_slot_order_rails`
 - Trigger `trg_tms_vslot_order_rail` (gán khung: lệnh còn hiệu lực, đúng kho, đúng ngày) · `trg_tms_order_slot_rail` (đổi kho / ngày khi đang giữ khung, trừ lệnh tự sinh) · `trg_carrier_share_cap` (tổng tỷ trọng ≤ 100 %).
 - RPC `vehicle_slot_release` · `tms_order_cancel`; `book_vehicle_slot` khoá lệnh trước; `delivery_slots_reapply` nhận nhiều cụm.

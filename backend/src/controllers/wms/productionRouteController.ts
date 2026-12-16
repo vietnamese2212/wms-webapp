@@ -169,12 +169,13 @@ async function btpRoutesOf(ids: string[]) {
 }
 
 // GET /wms/production/btp-routes — mọi mã BTP kèm các mã dịch con + quy trình đã khai (tab "Quy trình theo mã" của Cài đặt MES)
-export async function listBtpRoutes(_req: Request, res: Response) {
+export async function listBtpRoutes(req: Request, res: Response) {
   try {
     const { data: mats, error } = await db.from('Material').select(BTP_COLS)
       .eq('is_semi_finished', true).order('material_code').limit(1000)   // ≤1000: mã BTP + mã dịch của nhà máy (vài chục – vài trăm)
     if (error) return fail(res, error)
-    const rows = (mats ?? []) as BtpRow[]
+    // 16/12 (rà Gemini): cắt phạm vi Loại kho như danh sách công thức và cửa ghi
+    const rows = ((mats ?? []) as BtpRow[]).filter(m => categoryAllowed(req, m.category))
     const btps = rows.filter(m => !m.dich_parent_id)
     const links = await btpRoutesOf(btps.map(m => m.id))
     return ok(res, btps.map(m => ({
@@ -194,6 +195,7 @@ export async function getBtpRoutes(req: Request, res: Response) {
     if (error) return fail(res, error)
     const m = m0 as BtpRow | null
     if (!m) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mã hàng')
+    if (!categoryAllowed(req, m.category)) return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
     const ownerId = m.dich_parent_id ?? m.id
     const links = await btpRoutesOf([ownerId])
     const rIds = links.map(l => l.route_id)

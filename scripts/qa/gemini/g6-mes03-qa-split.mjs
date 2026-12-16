@@ -1,5 +1,5 @@
 // Tái hiện MES-03: Hai nguồn sự thật QA (production_batch.qa_status vs tank_lot.qa_status) lệch nhau ở mẻ nhiều bồn
-import { login, api, check, finish, restAll, restWrite } from '../lib.mjs'
+import { login, api, check, finish, restAll, restWrite, blankRecipe } from '../lib.mjs'
 
 const WP = 'GEM6_M3_P', WC = 'GEM6_M3_CB', MAT = 'GEM6_M3_BTP'
 const todayVN = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -17,6 +17,7 @@ async function cleanup() {
     await restWrite('production_batch', 'DELETE', `id=in.(${bIds.join(',')})`).catch(() => {})
   }
   if (tIds.length) await restWrite('production_tank', 'DELETE', `id=in.(${tIds.join(',')})`).catch(() => {})
+  await restWrite('production_recipe', 'DELETE', `material_id=eq.${MAT}`).catch(() => {})
   await restWrite('Material', 'DELETE', `id=eq.${MAT}`).catch(() => {})
   await restWrite('Warehouse', 'DELETE', `id=in.(${WC},${WP})`).catch(() => {})
 }
@@ -30,6 +31,7 @@ try {
   await restWrite('Material', 'POST', null, [
     { id: MAT, material_code: 'GEM6M3BTP', material_description: 'GEM6 BTP test', short_name: 'GEM6 BTP', base_unit: 'L', is_semi_finished: true, tank_hold_hours: 48, updated_at: ts() },
   ])
+  await blankRecipe(MAT)   // 16/12: máy chủ chặn mở mẻ khi mã chưa có công thức
 
   const rT1 = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'GEM6-T1', capacity: 1000, unit: 'L', tank_type: 'ASEP' })
   const rT2 = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'GEM6-T2', capacity: 1000, unit: 'L', tank_type: 'ASEP' })

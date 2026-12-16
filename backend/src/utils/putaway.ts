@@ -195,19 +195,7 @@ export function applyPutawayBody(
 // ─── RÚT BÁN THÀNH PHẨM CHƯA QA THẢ — 2 tầng Kho + Loại kho (MES 14/11) ──────────────────────────
 // user chốt 14/11: mặc định CHO RÓT, CHỈ CẢNH BÁO. Loại kho = `Material.category` của mã BTP trong bồn.
 export const PRODUCTION_QA_GATES = ['OFF', 'WARN', 'BLOCK'] as const
-export type ProductionQaGate = typeof PRODUCTION_QA_GATES[number]
-export function resolveProductionQaGate(
-  wh: Record<string, unknown> | null | undefined,
-  typeRows: WhTypeConfigRow[] | null | undefined,
-  category: string | null | undefined,
-): { gate: ProductionQaGate; source: 'WAREHOUSE' | 'TYPE' } {
-  const row = typeRowOf(typeRows, category)
-  const v = mergedConfig(wh, row).production_qa_gate
-  return {
-    gate: (PRODUCTION_QA_GATES as readonly unknown[]).includes(v) ? v as ProductionQaGate : 'WARN',
-    source: !!row && row.production_qa_gate != null ? 'TYPE' : 'WAREHOUSE',
-  }
-}
+// Ghép hai tầng Kho + Loại kho: hàm DB mes_tank_qa_gate, gọi trong giao dịch rút bồn (16/12 — trước đọc ở đây rồi gửi vào, bồn đổi lô giữa chừng là rút theo mức cũ).
 
 // ─── Trần số mã của MỘT VỊ TRÍ (26/08) ───────────────────────────────────────
 // Ngữ nghĩa user chốt — cố ý CHỈ 2 trạng thái, KHÔNG kế thừa tầng nào:
@@ -644,7 +632,7 @@ export const WH_TYPE_CFG_COLS = [
   'loose_mode', 'loose_max_cartons',   // nhặt lẻ tự sinh 2 tầng (24/08) — validate ở applyPutawayBody
   'work_mode', 'lower_from_level',     // cách làm việc 2 tầng (10/09, Directed Work 1c) — xem resolveWorkMode
   'auto_fill',                         // tự ra lệnh fill hàng nhặt lẻ (15/09) — xem resolveAutoFill
-  'production_qa_gate',                // MES 14/11: rút BTP chưa QA thả — xem resolveProductionQaGate
+  'production_qa_gate',                // MES 14/11: rút BTP chưa QA thả — xem hàm DB mes_tank_qa_gate
   'noqr_date_tracking',                // 26/11: hàng không tem ở kho QR theo NSX — xem resolveNoQrDateTracking
   'inbound_over_plan',                 // 26/11: nhập vượt số kế hoạch (ALLOW / BLOCK, null = như cũ) — xem resolveInboundOverPlan
 ] as const

@@ -16,7 +16,7 @@ export const BATCH_STAGE: Record<BatchStage, { label: string; tone: BadgeTone; r
   wait_qa:   { label: 'Chờ QA duyệt', tone: 'purple', row: 'review',     dot: 'bg-purple-500', tip: 'Trưởng ca đã duyệt (duyệt 1) — chờ QA duyệt phiếu (duyệt 2)' },
   working:   { label: 'Đang làm',     tone: 'amber',  row: 'inProgress', dot: 'bg-amber-500',  tip: 'Đang làm: mở phiếu → cấp nguyên liệu → in tem pallet → check trước khi đổ bồn trộn → nạp BTP vào bồn (cột Tình trạng ghi bước đang tới)' },
   filled:    { label: 'Chờ QA bồn',   tone: 'blue',   row: 'full',       dot: 'bg-blue-500',   tip: 'Đã nạp BTP vào bồn (xong phần sản xuất) — chờ QA kết luận ở bồn' },
-  closing:   { label: 'Chờ đóng phiếu', tone: 'pink', row: 'scanDone',   dot: 'bg-pink-500',   tip: 'QA bồn đạt — chờ đóng phiếu theo dõi (ghi đủ ô bắt buộc, QA đóng phiếu) để xong mẻ' },
+  closing:   { label: 'Chờ đóng phiếu', tone: 'pink', row: 'scanDone',   dot: 'bg-pink-500',   tip: 'QA bồn đạt (hoặc dịch đã ra hết) — chờ đóng phiếu theo dõi (ghi đủ ô bắt buộc, QA đóng phiếu) để xong mẻ' },
   released:  { label: 'QA đạt',       tone: 'green',  row: 'assigned',   dot: 'bg-green-500',  tip: 'QA bồn đạt, phiếu đã đóng — dịch còn trong bồn: chuyển sang chặng kế / rót tiếp' },
   // 2/12 (user: "khi xác nhận rót xong hoặc xả thì bồn trống — coi như xong"): dịch của mẻ ở mọi bồn đã về 0
   done:      { label: 'Xong',         tone: 'sky',    row: 'completed',  dot: 'bg-sky-500',    tip: 'Dịch của mẻ đã ra khỏi bồn hết (rót xong / xả bỏ), phiếu đã đóng — mẻ xong' },

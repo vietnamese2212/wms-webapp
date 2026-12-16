@@ -47,7 +47,7 @@
 //        Bắt đầu KHÔNG biển số ⇒ 200; kho thường không ship-to vẫn bắt biển số ⇒ 400
 // Fixture QA63: kho cha QA63_PARENT + kho phụ QA63_CB (+ QA63_CB2 để thử chéo kho) · mã NVL/BTP QA63* · tem QA63_* — dọn bằng PostgREST.
 import { randomUUID } from 'crypto'
-import { login, api, rawFetch, restAll, restWrite, check, finish, BASE, authToken } from './lib.mjs'
+import { login, api, rawFetch, restAll, restWrite, blankRecipe, check, finish, BASE, authToken } from './lib.mjs'
 import { createRequire } from 'module'
 const XLSX = createRequire(new URL('../../backend/package.json', import.meta.url))('xlsx')
 
@@ -160,6 +160,7 @@ try {
     MAT(M_BTP2, 'QA63BTP2', 'QA63 dịch khác', 'L', null, null, true),
     MAT(M_EA, 'QA63EA1', 'QA63 hàng chiếc', 'EA'),
   ])
+  await blankRecipe(M_BTP, M_BTP2)   // mẻ ở các mục trước [10] không cần bàn nguyên liệu
   const E = (id, pallet, qty, wh, nsx, exp, extra = {}) => ({ id, pallet_code: pallet, material_id: M_RM, cartons_imported: qty, cartons_remaining: qty, status: 'IN_STOCK',
     warehouse_id: wh, production_date: `${nsx}T00:00:00`, expiry_date: exp, import_date: todayVN, qa_status_id: null, created_at: ts(), updated_at: ts(), ...extra })
   await restWrite('InventoryEntry', 'POST', null, [
@@ -651,6 +652,7 @@ try {
   const rcRm = await RC(M_RM, 'QA63 NVL', [{ material_id: M_EA, qty: 1 }])
   check('10a. Định mức chứa chính mã BTP ⇒ 422; mã EA ⇒ 422; mã NGUYÊN LIỆU tính KG ⇒ 422 NOT_SEMI_FINISHED (C117)',
     rcBad.s === 422 && rcEa.s === 422 && rcRm.s === 422 && rcRm.j?.error?.code === 'NOT_SEMI_FINISHED', `http=${rcBad.s}/${rcEa.s}/${rcRm.s} ${rcRm.j?.error?.code}`)
+  await restWrite('production_recipe', 'PATCH', `id=eq.QABLANK_${M_BTP2}`, { is_active: false, is_default: false })   // từ đây M_BTP2 chạy công thức thật
   const rcOk = await RC(M_BTP2, 'Chuẩn', [{ material_id: M_RM, qty: 5 }, { material_id: M_EA, qty: 2 }], { note: 'QA63' })
   const RCP1 = rcOk.j?.data?.id
   const rcGet = await api(`/wms/production/recipes/${RCP1}`)
@@ -680,7 +682,9 @@ try {
   check('10f. Yêu cầu chứa chính mã BTP ⇒ 422; trùng mã ⇒ 422', rqSelf.s === 422 && rqDup.s === 422, `http=${rqSelf.s}/${rqDup.s}`)
   const apOk = await api(`/wms/production/batches/${BW.id}/apply-recipe`, 'POST', { replace: true })
   const board3 = (await api(`/wms/production/batches/${BW.id}`)).j?.data?.board ?? []
+  await restWrite('production_recipe', 'PATCH', `id=eq.QABLANK_${M_BTP}`, { is_active: false })   // mã không còn công thức đang dùng nào
   const apNone = await api(`/wms/production/batches/${B1.id}/apply-recipe`, 'POST', {})
+  await restWrite('production_recipe', 'PATCH', `id=eq.QABLANK_${M_BTP}`, { is_active: true })
   check('10g. Chép lại định mức ⇒ yêu cầu về 15 / 6; mã chưa khai định mức ⇒ 409 MES_NO_RECIPE',
     apOk.s === 200 && num(board3.find(r => r.material_id === M_RM)?.required) === 15 && num(board3.find(r => r.material_id === M_EA)?.required) === 6 && apNone.s === 409 && apNone.j?.error?.code === 'MES_NO_RECIPE',
     `http=${apOk.s}/${apNone.s} ${apNone.j?.error?.code}`)
@@ -691,7 +695,7 @@ try {
   const rl = await api(`/wms/production/recipes?material_id=${M_BTP2}`)
   const defs = (rl.j?.data ?? []).filter(r => r.is_default).map(r => r.id)
   check('10k. Một mã BTP có 2 công thức; đặt mặc định công thức mới ⇒ đúng MỘT mặc định; trùng tên (khác hoa thường) ⇒ 409 MES_DUPLICATE_NAME',
-    rc2.s === 201 && (rl.j?.data ?? []).length === 2 && defs.length === 1 && defs[0] === RCP2 && rcDupName.s === 409 && rcDupName.j?.error?.code === 'MES_DUPLICATE_NAME',
+    rc2.s === 201 && (rl.j?.data ?? []).filter(r => r.is_active).length === 2 && defs.length === 1 && defs[0] === RCP2 && rcDupName.s === 409 && rcDupName.j?.error?.code === 'MES_DUPLICATE_NAME',
     `http=${rc2.s}/${rl.s}/${rcDupName.s} defs=${JSON.stringify(defs)} ${rcDupName.j?.error?.code}`)
   const bv = await api('/wms/production/batches', 'POST', NEW({ material_id: M_BTP2, planned_qty: 200, recipe_id: RCP1, tank_id: T4.id }))
   const BV = bv.j?.data
@@ -1922,7 +1926,7 @@ try {
       //    list_only đúng theo dữ liệu (công thức CÓ số ⇒ false, dù số bị ẩn); có quyền ⇒ đủ số
       const getAs = async (tk, p) => { const r = await fetch(`${BASE}/api${p}`, { headers: { Authorization: `Bearer ${tk}` } }); return { s: r.status, j: await r.json().catch(() => null) } }
       const allR = [...((await api(`/wms/production/recipes?material_id=${M_BTP}`)).j?.data ?? []), ...((await api(`/wms/production/recipes?material_id=${M_BTP2}`)).j?.data ?? [])]
-      const withQ = allR.find(r => r.base_qty != null)
+      const withQ = allR.find(r => r.base_qty != null && !r.id.startsWith('QABLANK_'))
       const tcList = tkTC && withQ ? await getAs(tkTC, `/wms/production/recipes?material_id=${withQ.material_id}`) : { s: 0 }
       const tcRow = (tcList.j?.data ?? []).find(r => r.id === withQ?.id)
       const tcOne = tkTC && withQ ? await getAs(tkTC, `/wms/production/recipes/${withQ.id}`) : { s: 0 }

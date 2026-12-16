@@ -1,5 +1,5 @@
 // Tái hiện MES-07: mes_consumption_raw (part=fill) xuất qty theo LÍT nhưng cột unit lại lấy Material.base_unit = KG
-import { login, api, check, finish, restAll, restWrite } from '../lib.mjs'
+import { login, api, check, finish, restAll, restWrite, blankRecipe } from '../lib.mjs'
 
 const WP = 'GEM6_M7_P', WC = 'GEM6_M7_CB', MAT = 'GEM6_M7_BTP'
 const todayVN = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -17,6 +17,7 @@ async function cleanup() {
     await restWrite('production_batch', 'DELETE', `id=in.(${bIds.join(',')})`).catch(() => {})
   }
   if (tIds.length) await restWrite('production_tank', 'DELETE', `id=in.(${tIds.join(',')})`).catch(() => {})
+  await restWrite('production_recipe', 'DELETE', `material_id=eq.${MAT}`).catch(() => {})
   await restWrite('Material', 'DELETE', `id=eq.${MAT}`).catch(() => {})
   await restWrite('Warehouse', 'DELETE', `id=in.(${WC},${WP})`).catch(() => {})
 }
@@ -31,6 +32,7 @@ try {
     id: MAT, material_code: 'GEM6M7BTP', material_description: 'GEM6 BTP KG', short_name: 'GEM6 BTP KG',
     base_unit: 'KG', is_semi_finished: true, liters_per_kg: 1.5, tank_hold_hours: 48, updated_at: ts(),
   })
+  await blankRecipe(MAT)   // 16/12: máy chủ chặn mở mẻ khi mã chưa có công thức
 
   const rT = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'GEM6-T7', capacity: 1000, unit: 'L', tank_type: 'ASEP' })
   const T = rT.j?.data

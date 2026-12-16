@@ -47,3 +47,27 @@ export const planMachinesInto = (v: PlanView, nodeId: string): string[] => [...n
 
 /** mẻ không có quy trình: một ô duy nhất */
 export const singleStepView = (part: 'BASE' | 'DICH', type: string | null): PlanView => ({ nodes: [{ id: '_first', kind: 'tank', name: 'Bồn', type, branch: part }], edges: [] })
+
+/** Một mẻ trên form "Bồn của mẻ": bồn chặng đầu + bồn các chặng sau đã lưu; locked = đã đổ vào bồn (chỉ xem). */
+export interface MatePlan { id: string; locked: boolean; startNode: string | null; firstTanks: string[]; plan: { node_id: string; tanks: string[] }[] }
+
+/** Mẻ GIỮ ô Hoà chung: ô đó là MỘT bồn cho cả cặp mẻ BTP + mẻ dịch, nên mẻ nào đã đổ bồn thì mẻ kia theo đúng bồn mẻ đó đã chọn (16/12). */
+export const mixOwner = (view: PlanView, mates: MatePlan[]): string | null => {
+  const mix = new Set(view.nodes.filter(n => n.branch === 'MIX').map(n => n.id))
+  return mates.find(d => d.locked && d.plan.some(s => mix.has(s.node_id) && s.tanks.length))?.id ?? null
+}
+
+/** Bồn điền sẵn vào từng ô. Ô hai mẻ cùng có (Hoà chung): mẻ đã đổ bồn thắng, rồi tới mẻ đang mở form. Ô người dùng ĐÃ chọn (touched) giữ nguyên
+ *  khi mẻ liên quan tải xong sau — trừ ô Hoà chung đã bị mẻ kia giữ. */
+export function stagePicks(view: PlanView, mates: MatePlan[], selfId: string, cur: Record<string, string[]>, touched: ReadonlySet<string>): Record<string, string[]> {
+  const owner = mixOwner(view, mates)
+  const rank = (d: MatePlan) => (d.id === owner ? 2 : d.id === selfId ? 1 : 0)
+  const out: Record<string, string[]> = {}
+  for (const d of [...mates].sort((a, b) => rank(a) - rank(b))) {
+    if (d.startNode) out[d.startNode] = d.firstTanks
+    for (const s of d.plan) out[s.node_id] = s.tanks
+  }
+  const held = new Set(owner ? view.nodes.filter(n => n.branch === 'MIX').map(n => n.id) : [])
+  for (const k of touched) if (k in cur && !held.has(k)) out[k] = cur[k]
+  return out
+}

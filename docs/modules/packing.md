@@ -25,4 +25,10 @@ Sổ đóng gói (menu Kho WMS) — số hóa sổ đóng gói viết tay tại 
 
 ## Actions
 
-view, **record**=quét mở/đóng pallet, **open_run**=mở/đóng/sửa/hủy TRANG SỔ (lệnh — nút Giờ kết thúc; hủy chỉ khi 0 pallet và lượng rút bồn thuần = 0 — 25/11, hàm `packing_run_cancel`), **edit**=sửa giờ SX/số thùng sau đóng (nguồn → MANUAL), **cancel**=hủy dòng ghi nhầm (giữ vết), **export**=Xuất Excel sổ. ⚠️ **"SL (quy đổi)" = THÙNG quy đổi per mã (`qty_conv`, BE tính sống trong `aggRuns`), KHÔNG in `qty_total` (Σ BASE) dưới nhãn đó** — ca đêm 20/09 pallet 190 thùng × 24 hộp hiện "4.560" ở list/band/export (C2 tái phát); gói 22 [9b] gác 
+view, **record**=quét mở/đóng pallet, **open_run**=mở/đóng/sửa/hủy TRANG SỔ (lệnh — nút Giờ kết thúc; hủy chỉ khi 0 pallet và lượng rút bồn thuần = 0 — 25/11, hàm `packing_run_cancel`), **edit**=sửa giờ SX/số thùng sau đóng (nguồn → MANUAL), **cancel**=hủy dòng ghi nhầm (giữ vết), **export**=Xuất Excel sổ. ⚠️ **"SL (quy đổi)" = THÙNG quy đổi per mã (`qty_conv`, BE tính sống trong `aggRuns`), KHÔNG in `qty_total` (Σ BASE) dưới nhãn đó** — ca đêm 20/09 pallet 190 thùng × 24 hộp hiện "4.560" ở list/band/export (C2 tái phát); gói 22 [9b] gác
+
+## Sửa trang sổ và tổng của trang (16/12, rà Gemini)
+
+- Sửa trang đi qua một hàm DB `packing_run_update`: khoá trang, rồi mới đếm pallet và lượng rút bồn, rồi ghi. Đã có pallet thì chỉ sửa được ghi chú; đã khai lượng rút thì không đổi bồn; đổi sang máy đang có trang mở chung mã thì 409 `RUN_DUP` như lúc mở trang.
+- Trang vừa đổi máy đúng lúc có người quét: dòng pallet mang máy cũ bị từ chối (`RUN_CHANGED`), quét lại là được.
+- Tổng của trang (pallet, số gốc, số thùng) cộng trong DB bằng `packing_runs_agg`. `qty_total` là số theo đơn vị GỐC; dưới nhãn "quy đổi" phải in `qty_conv`. Form sửa trang một mã nhập "N thùng + M hộp".

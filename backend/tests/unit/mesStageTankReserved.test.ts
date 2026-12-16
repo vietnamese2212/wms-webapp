@@ -31,8 +31,9 @@ describe('MES — chọn bồn chặng sau', () => {
     expect(read('frontend/src/pages/wms/ProductionBatches.tsx')).toContain('r.now_tanks.join')
   })
   it('Sổ đóng gói: bồn trống chỉ được mẻ đang mở chọn cho chặng chưa phải cuối thì không hiện', () => {
+    // 16/12: đếm trong DB (hàm mes_tank_stage_use) — kéo dòng về là bị cắt ở 1.000; hành vi đo ở gói 82 [14]
     const c = read('backend/src/controllers/wms/productionController.ts')
-    expect(c).toContain("for (const id of midOnly) if (!lastToo.has(id)) bad.add(id)")
+    expect(c).toContain('if (r.is_mid && !r.is_final) bad.add(r.tank_id)')
   })
   it('quét tem đã cấp hết ⇒ PALLET_EMPTY nói rõ; form nạp bồn nhắc khi nạp nhiều hơn phần còn lại của mẻ', () => {
     expect(read('backend/src/controllers/wms/productionController.ts')).toContain("'PALLET_EMPTY'")

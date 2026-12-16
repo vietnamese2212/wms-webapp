@@ -23,8 +23,7 @@ import { invalidatePutawayConfig } from '../../services/putawayContext'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { rotationConfigOf } from './outboundController'
 import { qaHoldIds } from '../../services/qaStatus'
-import { qaGateOfTank } from '../../services/productionGate'
-import { fetchAllRowsParallel } from '../../utils/pagination'
+import { fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination'
 import { computePctDate, type MaterialShelfInfo } from '../../utils/shelfLife'
 import {
   rotationSortKey, rotationDateOf, isRotationViolation, isPickEligible, isRotationReason, availableOf, ROTATION_DATE_LABEL, ROTATION_LABEL,
@@ -260,7 +259,7 @@ export async function getBatch(req: Request, res: Response) {
       // 30/11: mẻ dịch ĐỨNG RIÊNG — mẻ dịch trả mẻ BTP nó gắn vào (nếu có), mẻ BTP trả các mẻ dịch đang gắn
       b.part === 'DICH'
         ? (b.parent_batch_id ? db.from('production_batch').select(SIB).eq('id', b.parent_batch_id).limit(1) : Promise.resolve({ data: [], error: null }))
-        : db.from('production_batch').select(SIB).eq('parent_batch_id', b.id).order('created_at').limit(5),
+        : db.from('production_batch').select(SIB).eq('parent_batch_id', b.id).neq('status', 'CANCELLED').order('created_at').limit(100),
       // mã dịch là mã CON của mã BTP: mẻ BTP ⇒ các mã dịch của mã (nút "Mở mẻ dịch"); mẻ dịch ⇒ mã BTP cha
       dichParentId
         ? db.from('Material').select('id, material_code, short_name, dich_default').eq('id', dichParentId).limit(1)
@@ -319,7 +318,8 @@ export async function getBatch(req: Request, res: Response) {
 
 // POST /wms/production/batches/:id/stage-tanks — khai BỒN CỦA CÁC CHẶNG SAU (1/12; thay trọn danh sách). Phải chọn xong trước khi in tem;
 // đã đổ vào bồn thì không sửa (hàm mes_batch_set_stage_tanks kiểm). Trả cảnh báo khi mẻ khác đang mở cũng chọn bồn đó (không giữ chỗ).
-export const zBatchStageTanks = z.object({ stages: z.array(z.object({ node_id: zText(1, 40), tank_ids: z.array(zText(1, 64)).max(12) })).max(40) })
+const zStages = z.array(z.object({ node_id: zText(1, 40), tank_ids: z.array(zText(1, 64)).max(12) })).max(40)
+export const zBatchStageTanks = z.object({ stages: zStages })
 export async function setBatchStageTanks(req: Request, res: Response) {
   try {
     const b = await loadBatch(req.params.id)
@@ -430,6 +430,8 @@ export const zBatchUpdate = z.object({
   extra_forms: z.array(zText(1, 20)).max(20).optional(),   // phiếu bổ sung — lưu CÙNG lệnh sửa (25/11 F9: trước là hai API nối nhau)
   // 30/11: quy đổi lít + hạn lưu của mẻ — đổi được tới khi nạp bồn (null = bỏ, lấy theo mã lúc nạp)
   liters_per_kg: z.number().positive().max(100).nullable().optional(), hold_hours: z.number().int().min(1).max(8760).nullable().optional(),
+  // 16/12: form "Gắn bồn" đổi bồn chặng đầu VÀ các chặng sau trong một lệnh (hoán hai bồn cho nhau thì hai lệnh nối nhau không lưu được)
+  stages: zStages.optional(),
 })
 export async function updateBatch(req: Request, res: Response) {
   try {
@@ -465,6 +467,7 @@ export async function updateBatch(req: Request, res: Response) {
     if (body.tank_ids !== undefined) p.tank_ids = body.tank_ids
     else if (body.tank_id !== undefined) p.tank_id = body.tank_id
     if (body.extra_forms !== undefined) p.extra_forms = body.extra_forms
+    if (body.stages !== undefined) p.stages = body.stages
     if (body.liters_per_kg !== undefined) p.liters_per_kg = body.liters_per_kg
     if (body.hold_hours !== undefined) p.hold_hours = body.hold_hours
     const { data, error } = await db.rpc('mes_batch_update', { p: p as Json })
@@ -1402,13 +1405,9 @@ export async function listTanks(req: Request, res: Response) {
     if (rtErr) throw rtErr
     const typeRank = routeTypeRanks((routeRows ?? []).map(r => parseRouteGraph(r.graph)))
     const liveBatches = [...new Set(lots.map(l => l.batch_id))]
-    const moves: TankMove[] = []
-    for (let i = 0; i < liveBatches.length; i += 300) {
-      const { data, error: me } = await db.from('tank_movement').select('batch_id, tank_id, ref_tank_id, kind, qty, machine_code, off_route, created_at')
-        .in('batch_id', liveBatches.slice(i, i + 300)).in('kind', ['FILL', 'TRANSFER_IN']).order('created_at').limit(1000)
-      if (me) throw me
-      moves.push(...((data ?? []) as TankMove[]))
-    }
+    // 16/12 (rà Gemini): mỗi mẻ vài dòng sổ bồn ⇒ một lô 300 mẻ vượt 1.000 dòng là PostgREST cắt âm thầm — nạp đủ trang
+    const moves = await fetchAllByIdChunks(liveBatches, chunk => db.from('tank_movement').select('batch_id, tank_id, ref_tank_id, kind, qty, machine_code, off_route, created_at')
+      .in('batch_id', chunk).in('kind', ['FILL', 'TRANSFER_IN']).order('created_at').order('id')) as TankMove[]
     const tankCode = new Map((tanks ?? []).map(t => [t.id, t.code]))
     const strange = [...new Set(moves.flatMap(m => [m.tank_id, m.ref_tank_id]).filter((x): x is string => !!x && !tankCode.has(x)))]
     for (let i = 0; i < strange.length; i += 300) {   // bồn ngoài danh sách đang xem (đã ngừng / kho khác) — chỉ lấy mã để in đường đi
@@ -1419,11 +1418,9 @@ export async function listTanks(req: Request, res: Response) {
     const paths = batchTankPaths(moves, id => (id ? tankCode.get(id) ?? null : null))
     // 2/12 ĐƯỜNG SẮP ĐI: bồn đã chọn trên mẻ cho các chặng sau (kế hoạch) — sơ đồ chỉ vẽ khi bấm một bồn, nét khác hẳn đường đã đi
     const stageTanks = new Map<string, string[]>()   // batch|node → bồn
-    for (let i = 0; i < liveBatches.length; i += 300) {
-      const { data, error: se2 } = await db.from('production_batch_stage_tank').select('batch_id, node_id, tank_id').in('batch_id', liveBatches.slice(i, i + 300)).limit(3000)
-      if (se2) throw se2
-      for (const r of data ?? []) { const k = r.batch_id + '|' + r.node_id; const a = stageTanks.get(k); if (a) a.push(r.tank_id); else stageTanks.set(k, [r.tank_id]) }
-    }
+    const picked = await fetchAllByIdChunks(liveBatches, chunk => db.from('production_batch_stage_tank').select('batch_id, node_id, tank_id')
+      .in('batch_id', chunk).order('batch_id').order('node_id').order('sort_order').order('tank_id')) as { batch_id: string; node_id: string; tank_id: string }[]
+    for (const r of picked) { const k = r.batch_id + '|' + r.node_id; const a = stageTanks.get(k); if (a) a.push(r.tank_id); else stageTanks.set(k, [r.tank_id]) }
     const now = Date.now()
     // 29/11 QUY TRÌNH BỒN: mỗi lô kèm CHẶNG đang đứng (tên ô của sơ đồ mẻ giữ lúc mở) + có phải chặng cuối không; mã hiển thị = mã HIỆU LỰC
     // của lô trong bồn (bồn hoà chung: lô Dịch mang mã BTP); QA đọc theo lô TRONG BỒN. Sơ đồ đầy đủ không trả về (nặng, không cần).
@@ -1553,17 +1550,12 @@ export async function updateTank(req: Request, res: Response) {
     if (body.capacity !== undefined) p.capacity = body.capacity
     if (body.is_active !== undefined) p.is_active = body.is_active
     if (body.note !== undefined) p.note = body.note ?? null
+    if (body.tank_type) p.tank_type = body.tank_type   // 16/12 (rà Gemini): cùng giao dịch — trước là câu UPDATE rời, đổi được cả loại của bồn đang chứa dịch
     const { data, error } = await db.rpc('mes_tank_update', { p: p as Json })
     if (error) {
       const m = MES_RE.exec(String(error.message ?? ''))
       if (m?.[1] === 'TANK_NOT_EMPTY') return fail(res, 409, 'TANK_NOT_EMPTY', m[2].trim())
       return mesFail(res, error)
-    }
-    // loại bồn: cột riêng, ghi SAU khi hàm sửa bồn đã qua mọi kiểm (hàm lỗi ⇒ chưa ghi gì)
-    if (body.tank_type !== undefined) {
-      const { data: tt, error: te } = await db.from('production_tank').update({ tank_type: body.tank_type || null, updated_at: nowIso() }).eq('id', t.id).select('*').maybeSingle()
-      if (te) return fail(res, te)
-      if (tt) return ok(res, tt)
     }
     return ok(res, data)
   } catch (e) { return failAny(res, e) }
@@ -1707,7 +1699,7 @@ export async function drawTank(req: Request, res: Response) {
     if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
     if (!(body.qty > 0) && !body.finish) return fail(res, 422, 'MES_QTY', 'Nhập lượng đã rót (lớn hơn 0), hoặc chọn Rót xong')
     const { data, error } = await db.rpc('mes_tank_draw', { p: { tank_id: t.id, qty: round3(body.qty), finish: body.finish === true,
-      machine_code: body.machine_code ?? null, reason: body.reason ?? null, qa_gate: await qaGateOfTank(t.id), ...actor(req) } })
+      machine_code: body.machine_code ?? null, reason: body.reason ?? null, ...actor(req) } })
     if (error) return mesFail(res, error)
     return ok(res, data)
   } catch (e) { return failAny(res, e) }
@@ -2269,18 +2261,12 @@ async function tanksNotDrawable(tanks: { id: string; tank_type: string | null }[
   // 1/12 (user đồng ý đề xuất): bồn TRỐNG cùng LOẠI với bồn chặng cuối (Asep 1 / Asep 2 so với Asep hoà chung) vẫn hiện ở ô chọn của Sổ đóng gói.
   // Mẻ đang mở đã chọn bồn cho từng chặng ⇒ bồn trống chỉ được chọn cho chặng CHƯA phải cuối (và không mẻ nào chọn nó cho chặng cuối) thì ẩn.
   const empty = tanks.filter(t => !filled.has(t.id) && !bad.has(t.id)).map(t => t.id)
-  const midOnly = new Set<string>(), lastToo = new Set<string>()
+  // Đếm trong DB (mes_tank_stage_use): mẻ nạp xong vẫn OPEN nên bảng này chỉ có dài thêm — kéo về đây là vượt 1.000 dòng, mất đúng bồn của mẻ mới.
   for (let i = 0; i < empty.length; i += 300) {
-    const { data, error } = await db.from('production_batch_stage_tank').select('tank_id, node_id, batch:production_batch!inner(status, route_graph)')
-      .in('tank_id', empty.slice(i, i + 300)).eq('batch.status', 'OPEN').limit(2000)
+    const { data, error } = await db.rpc('mes_tank_stage_use', { p_ids: empty.slice(i, i + 300) })
     if (error) throw error
-    for (const r of (data ?? []) as unknown as { tank_id: string; node_id: string; batch: { route_graph: unknown } | null }[]) {
-      const g = parseRouteGraph(r.batch?.route_graph)
-      if (!g) continue
-      if (routeIsFinal(g, r.node_id)) lastToo.add(r.tank_id); else midOnly.add(r.tank_id)
-    }
+    for (const r of (data ?? []) as { tank_id: string; is_final: boolean; is_mid: boolean }[]) if (r.is_mid && !r.is_final) bad.add(r.tank_id)
   }
-  for (const id of midOnly) if (!lastToo.has(id)) bad.add(id)
   return bad
 }
 async function tankTypeError(code: string | null | undefined): Promise<string | null> {

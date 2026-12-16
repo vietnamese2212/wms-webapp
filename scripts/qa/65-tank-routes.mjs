@@ -24,7 +24,7 @@
 //        ghi được, ở MỌI cửa (form Mã hàng · cửa Sản xuất · Excel); Excel có 4 cột MES, sai một dòng là cả file không ghi; mẻ dịch đứng riêng GẮN / GỠ
 //        được vào mẻ BTP sau khi mở, cùng luật với lúc mở kèm
 // Fixture QA65: kho cha QA65_PARENT + kho phụ QA65_CB · mã QA65* · bồn QA65-* · quy trình tên "QA65 …" — dọn bằng PostgREST.
-import { login, api, restAll, restWrite, restRpc, check, finish, BASE, authToken } from './lib.mjs'
+import { login, api, restAll, restWrite, blankRecipe, restRpc, check, finish, BASE, authToken } from './lib.mjs'
 import { createRequire } from 'module'
 import { randomUUID } from 'crypto'
 const XLSX = createRequire(new URL('../../backend/package.json', import.meta.url))('xlsx')
@@ -81,6 +81,7 @@ try {
     MAT(M_BTP, 'QA65BTP', 'QA65 SP thạch (base)', true, 1), MAT(M_PLAIN, 'QA65PLAIN', 'QA65 sữa tươi', true, 1), MAT(M_OLD, 'QA65OLD', 'QA65 mã chưa khai quy trình', true, 1),
     MAT(M_L, 'QA65LIT', 'QA65 mã chưa khai quy đổi lít', true), MAT(M_RM, 'QA65RM', 'QA65 NVL', false),
   ])
+  await blankRecipe(M_BTP, M_PLAIN, M_OLD, M_L)
 
   // ── [1] LOẠI BỒN ──
   const types = await api('/wms/production/tank-types')
@@ -149,6 +150,7 @@ try {
   const d1c = await mk('QA65DICH', 'QA65 dịch thạch', { dich_parent_id: M_BTP })
   const d2c = await mk('QA65DICH2', 'QA65 dịch nha đam', { dich_parent_id: M_BTP })
   const M_DICH = d1c.j?.data?.id, M_DICH2 = d2c.j?.data?.id
+  await blankRecipe(M_DICH, M_DICH2)
   check('[3a] tạo mã dịch NGAY TRONG mã BTP qua cửa Mã hàng: mã đầu tiên tự là mặc định, mã sau thì không', okS(d1c) && d1c.j?.data?.dich_parent_id === M_BTP && d1c.j?.data?.dich_default === true
     && okS(d2c) && d2c.j?.data?.dich_default === false, `${d1c.s} ${msg(d1c)} / ${d2c.s} ${msg(d2c)}`)
   const sd = await api(`/masterdata/materials/${M_DICH2}`, 'PUT', { dich_default: true })

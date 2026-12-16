@@ -124,6 +124,14 @@ function BatchCard({ b, highlight, onTraceFg }: { b: GenealogyBatch; highlight?:
           )}
           <p className="font-semibold text-slate-600 mb-0.5">Đã đóng gói ({b.runs.length} trang sổ · {fgCount} tem thành phẩm)</p>
           {!b.runs.length && <p className="text-slate-400">Chưa trang Sổ đóng gói nào khai rút bán thành phẩm của mẻ này.</p>}
+          {!!b.direct_draws?.length && (
+            <div className="mb-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-900" data-testid="gen-direct-draws">
+              <p className="font-semibold">Rót khai thẳng ở bồn — không có trang sổ nên không nối được tới tem thành phẩm</p>
+              {b.direct_draws.map((d, i) => (
+                <p key={i}>{formatDateTime(d.at)} · bồn <span className="font-mono">{d.tank_code}</span>{d.machine_code ? ` · máy ${d.machine_code}` : ''} · <b className="tabular-nums">{nf(d.qty)}</b> {unitCode(d.unit)}{d.by_name ? ` · ${d.by_name}` : ''}</p>
+              ))}
+            </div>
+          )}
           {b.runs.map(r => (
             <div key={r.run_id} className="border-t border-slate-100 py-1">
               <div className="text-slate-600">

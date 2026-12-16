@@ -271,6 +271,13 @@ export async function restRpc(fn, args = {}) {
   }
 }
 
+/** 16/12: máy chủ chặn mở mẻ khi mã chưa có công thức đang dùng (MES_NO_RECIPE). Gói nào không kiểm về công thức thì gắn cho mã BTP / mã dịch của mình
+ *  một công thức KHÔNG DÒNG — bàn nguyên liệu của mẻ vẫn trống như trước. Dọn: xoá production_recipe theo material_id trước khi xoá Material. */
+export async function blankRecipe(...materialIds) {
+  await restWrite('production_recipe', 'POST', null, materialIds.filter(Boolean).map(id => ({
+    id: `QABLANK_${id}`, material_id: id, name: 'QA công thức trống', base_qty: 1, is_active: true, is_default: true, updated_at: new Date().toISOString() })))
+}
+
 export function chunk(arr, n = 300) {
   const out = []
   for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n))

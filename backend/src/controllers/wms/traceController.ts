@@ -219,6 +219,15 @@ async function attachWarehouseNames<T extends { warehouse_id: string | null }>(
   }))
 }
 
+/** Σ thùng quy đổi của từng sổ (cột "SL (quy đổi)") — `qty_total` là số theo đơn vị GỐC, in dưới nhãn đó là sai hàng chục lần. */
+async function attachQtyConv<T extends { id: string }>(rows: T[]): Promise<(T & { qty_conv: number })[]> {
+  if (!rows.length) return []
+  const { data, error } = await supabase.rpc('packing_runs_agg', { p_run_ids: rows.map(r => r.id).slice(0, 1000) })
+  if (error) throw error
+  const m = new Map(((data ?? []) as { run_id: string; qty_conv: number }[]).map(x => [x.run_id, Number(x.qty_conv)]))
+  return rows.map(r => ({ ...r, qty_conv: m.get(r.id) ?? 0 }))
+}
+
 // GET /wms/trace/runs?machine=&cycle=&date=[&material_code=] — GỢI Ý SỔ ĐÓNG GÓI khớp điều kiện.
 // Cửa sổ ±3 ngày quanh ngày in phun (tem pallet lệch được 1–3 ngày); chu kỳ so dạng chuẩn
 // ("07" ≡ "7"); sổ gần ngày nhập nhất xếp lên đầu để user xem rồi tự chọn.
@@ -254,7 +263,7 @@ export async function listCandidateRuns(req: Request, res: Response) {
     // Kho SX theo KÝ HIỆU NMSX trên tem (B, D… — Warehouse.nmsx_code), user bổ sung 01/09
     const nmsx = String(q.nmsx ?? '').trim().toUpperCase()
     if (nmsx) named = named.filter(r => (r.warehouse_nmsx ?? '').toUpperCase() === nmsx)
-    return ok(res, named)
+    return ok(res, await attachQtyConv(named))
   } catch (e) { return failAny(res, e) }
 }
 
@@ -287,7 +296,7 @@ export async function getRunPallets(req: Request, res: Response) {
     if (!run) return fail(res, 'Không tìm thấy sổ đóng gói', 404, 'NOT_FOUND')
     const pallets = await runLogs(id)
     if (typeof pallets === 'string') return fail(res, pallets)
-    const [runNamed] = await attachWarehouseNames([run as unknown as RunRow])
+    const [runNamed] = await attachQtyConv(await attachWarehouseNames([run as unknown as RunRow]))
     return ok(res, { run: runNamed, pallets })
   } catch (e) { return failAny(res, e) }
 }

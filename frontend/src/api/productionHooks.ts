@@ -153,6 +153,8 @@ export interface BatchGate {
   stage_missing?: string[]
   /** 26/11: phiếu CHÍNH chưa mở (chưa bấm Bắt đầu) ⇒ chưa cấp NVL được (kho chặn theo bước); tên phiếu chưa mở; còn phiếu chưa đóng */
   need_open?: boolean; open_forms?: string | null; log_pending?: boolean
+  /** 16/12: dịch đã ra khỏi bồn hết mà QA chưa từng chấm (kho không chặn rút / xả bỏ) */
+  empty_no_qa?: boolean
   /** tình trạng của mẻ (18/11) — cùng hàm mes_batch_stage với danh sách */
   stage?: string
   /** BƯỚC ĐANG TỚI (18/11 d; 26/11 Mở phiếu trước Cấp NVL, Đóng phiếu cuối): lead · qa · log · rm · label · pour · fill · tankqa · close; mẻ xong / huỷ = null — dải bước + cột Tình trạng
@@ -263,6 +265,8 @@ export interface GenealogyBatch {
   status: BatchStatus; qa_status: BatchQa; material_code: string; material_name: string | null; base_unit: string | null
   materials: { pallet_code: string; material_code: string; material_name: string | null; base_unit: string | null; production_date: string | null; batch_lot: string | null; ncc_name: string | null; qty: number; source: 'SCAN' | 'LOT'; at: string }[]
   runs: { run_id: string; run_date: string; machine_code: string; material_codes: string[]; warehouse_id: string; tank_code: string | null; qty: number; pallets: string[] }[]
+  /** 16/12: lượng rót khai thẳng ở bồn ("Xác nhận rót"), không qua trang Sổ đóng gói */
+  direct_draws?: { tank_code: string; qty: number; unit: string | null; machine_code: string | null; at: string; by_name: string | null }[]
   /** 29/11: phiếu Base / Dịch · đường đi qua các bồn (nạp · chuyển, kèm máy UHT) */
   part?: BatchPart; parent_batch_id?: string | null; route_name?: string | null
   tank_path?: { kind: 'FILL' | 'TRANSFER_IN'; tank_code: string; from_tank_code: string | null; step: string | null; qty: number; machine_code: string | null; off_route: boolean; at: string }[]
@@ -430,7 +434,7 @@ export interface BatchInput { part?: BatchPart; parent_batch_id?: string; liters
   /** 27/11 kho không định mức: danh sách mã QA đối chiếu với phiếu chế biến (thay danh sách của công thức) */
   items?: { material_id: string }[] }
 export const useCreateBatch = () => useProdMutation((b: BatchInput) => post<BatchDetail & { dich_id?: string | null; dich_code?: string | null }>('/wms/production/batches', b))
-export const useUpdateBatch = () => useProdMutation(({ id, ...b }: { id: string } & Partial<Omit<BatchInput, 'warehouse_id' | 'machine_code' | 'shift' | 'note' | 'recipe_id' | 'dich' | 'route_id' | 'part' | 'parent_batch_id' | 'dich_required'>> & { machine_code?: string | null; shift?: string | null; note?: string | null }) => patch<BatchDetail & { relabel?: boolean }>(`/wms/production/batches/${id}`, b))
+export const useUpdateBatch = () => useProdMutation(({ id, ...b }: { id: string } & Partial<Omit<BatchInput, 'warehouse_id' | 'machine_code' | 'shift' | 'note' | 'recipe_id' | 'dich' | 'route_id' | 'part' | 'parent_batch_id' | 'dich_required'>> & { machine_code?: string | null; shift?: string | null; note?: string | null; stages?: { node_id: string; tank_ids: string[] }[] }) => patch<BatchDetail & { relabel?: boolean; stage_warnings?: StageWarning[] }>(`/wms/production/batches/${id}`, b))
 /** đặt phiếu bổ sung của mẻ (trưởng ca · QA) — phiếu đã ghi không bỏ được */
 export const useSetBatchForms = () => useProdMutation(({ id, forms }: { id: string; forms: string[] }) => apiClient.put(`/wms/production/batches/${id}/forms`, { forms }).then(r => r.data.data as { extra_forms: string[] }))
 // ── Luồng của mẻ (17/11): hai bước duyệt · tem pallet · bấm ghi giờ · đổ bồn · QA ở bồn ──

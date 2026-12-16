@@ -1,15 +1,14 @@
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
-import { supabase } from '../../lib/supabase'
+import { supabase, db } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { normalizeQR, parseInboundQR } from '../../utils/qrParser'
-import { fetchAllByIdChunks } from '../../utils/pagination'
-import { qtyEntryDecimal, type MatUnits } from '../../utils/qtyUnits'
+import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 import { activeMachineCodes } from './machineController'
 import { getRetentionDays, getPackingMaxMaterials } from '../../utils/settings'
 import { tankForRunError, round3 } from './productionController'
-import { qaGateOfTank } from '../../services/productionGate'
 import { resolveActorId, resolveActorName } from '../../utils/actor'
+import type { Json } from '../../types/database'
 
 // ─── SỔ ĐÓNG GÓI ĐIỆN TỬ (11/08/2026) — số hóa sổ đóng gói viết tay tại xưởng ──
 // 1 pallet = 1 dòng packing_logs. Quét tem lúc BẮT ĐẦU xếp → mở sổ (OPEN);
@@ -354,7 +353,9 @@ export async function openLog(req: Request, res: Response) {
   if (error) {
     if (error.code === '23505') return fail(res, 409, 'ALREADY_LOGGED', 'Tem này vừa được người khác ghi sổ')
     // MES-05 (14/12): trigger trg_packing_log_run_open — trang vừa đóng / huỷ giữa lúc đọc và lúc ghi
-    if (/MESERR:RUN_NOT_OPEN/.test(error.message ?? '')) return fail(res, 409, 'RUN_NOT_OPEN', 'Trang sổ vừa đóng / huỷ — chọn trang đang mở')
+    // 16/12: trang vừa được đổi máy ⇒ RUN_CHANGED (pallet lấy máy của trang)
+    const m = /MESERR:(RUN_NOT_OPEN|RUN_CHANGED)\|([\s\S]+)$/.exec(error.message ?? '')
+    if (m) return fail(res, 409, m[1], m[2].trim())
     return fail(res, error.message, 500)
   }
   try { await cleanupOldPhotos() } catch (e) { console.error('[packing] cleanup lỗi:', e) }
@@ -456,36 +457,15 @@ export async function updateLog(req: Request, res: Response) {
 // màn hình dán nhãn "SL (quy đổi)"; trước 20/09 FE in thẳng qty_sum dưới nhãn đó (pallet 190 thùng → "4.560").
 type RunAgg = { pallet_count: number; pallet_open: number; qty_sum: number; qty_conv: number }
 
-// Σ thùng + đếm pallet SỐNG (không tính CANCELLED) của các trang — dùng cho board/list/close
-// full=false (mặc định — list/board): CHỈ kéo 3 cột đếm/cộng, KHÔNG trả pallets về client.
-// Check-app 13/08 dữ liệu lớn đo được: trang list 50 trang × 60 pallet kèm `select('*')`
-// = 2,2MB/response (trang thật 100-150 pallet sẽ VƯỢT trần 4,5MB Vercel) — trong khi bảng
-// nhóm FE chỉ dùng pallet_count. full=true chỉ cho getRun (detail cần pallet + ảnh).
-async function aggRuns(runIds: string[], full = false): Promise<Map<string, RunAgg & { pallets: LogRow[] }>> {
-  const out = new Map<string, RunAgg & { pallets: LogRow[] }>()
-  if (!runIds.length) return out
-  const logs = await fetchAllByIdChunks(runIds, chunk =>
-    supabase.from('packing_logs').select(full ? '*' : 'run_id, status, qty_cartons, material_code')
-      .in('run_id', chunk).neq('status', 'CANCELLED').order('open_scan_at'))
-  // Quy cách từng mã để quy đổi hộp → thùng (một trang có thể nhiều mã, mỗi mã một hệ số)
-  const codes = [...new Set((logs as { material_code?: string | null }[]).map(l => l.material_code).filter((c): c is string => !!c))]
-  const units = new Map<string, MatUnits>()
-  if (codes.length) {
-    const mats = await fetchAllByIdChunks(codes, chunk =>
-      supabase.from('Material').select('material_code, base_unit, entry_unit, units_per_carton').in('material_code', chunk).order('material_code'))
-    for (const m of mats as (MatUnits & { material_code: string })[]) units.set(m.material_code, m)
+// Σ thùng + đếm pallet SỐNG (không tính CANCELLED) của các trang — board / danh sách / đóng trang.
+// 16/12 (rà Gemini): cộng trong DB (packing_runs_agg) — danh sách 200 trang × 100 pallet trước đây kéo 20.000 dòng qua ~20 lượt gọi chỉ để cộng.
+async function aggRuns(runIds: string[]): Promise<Map<string, RunAgg>> {
+  const out = new Map<string, RunAgg>()
+  for (let i = 0; i < runIds.length; i += 500) {
+    const { data, error } = await db.rpc('packing_runs_agg', { p_run_ids: runIds.slice(i, i + 500) })
+    if (error) throw error   // lỗi đọc ⇒ báo lỗi, không hiện / chốt trang với tổng 0
+    for (const r of (data ?? []) as ({ run_id: string } & RunAgg)[]) out.set(r.run_id, { pallet_count: Number(r.pallet_count), pallet_open: Number(r.pallet_open), qty_sum: Number(r.qty_sum), qty_conv: Number(r.qty_conv) })
   }
-  for (const l of logs as (LogRow & { run_id: string })[]) {
-    const a = out.get(l.run_id) ?? { pallet_count: 0, pallet_open: 0, qty_sum: 0, qty_conv: 0, pallets: [] }
-    a.pallet_count++
-    if (l.status === 'OPEN') a.pallet_open++
-    const q = Number(l.qty_cartons ?? 0)
-    a.qty_sum += q
-    a.qty_conv += qtyEntryDecimal(q, units.get(l.material_code ?? '') ?? null)
-    a.pallets.push(l)
-    out.set(l.run_id, a)
-  }
-  for (const a of out.values()) a.qty_conv = Math.round(a.qty_conv * 1000) / 1000
   return out
 }
 
@@ -534,10 +514,11 @@ export async function getRun(req: Request, res: Response) {
   if (!run) return fail(res, 'Không tìm thấy trang sổ', 404)
   const scope = scopeWhIds(req)
   if (scope !== null && !scope.includes(run.warehouse_id as string)) return fail(res, 'Kho ngoài phạm vi được gán', 403)
-  const agg = await aggRuns([id], true)   // detail: đủ pallet rows + ảnh
+  const [agg, pallets] = await Promise.all([aggRuns([id]),
+    fetchAllRowsParallel(() => supabase.from('packing_logs').select('*').eq('run_id', id).neq('status', 'CANCELLED').order('open_scan_at').order('id')) as Promise<LogRow[]>])
   const a = agg.get(id)
-  await attachPhotoUrls(a?.pallets ?? [])
-  await attachReceived(a?.pallets ?? [])   // đối chiếu: pallet nào kho ĐÃ quét nhập (xác nhận lần 2)
+  await attachPhotoUrls(pallets)
+  await attachReceived(pallets)   // đối chiếu: pallet nào kho ĐÃ quét nhập (xác nhận lần 2)
   const live = run.status === 'OPEN'
   const [{ data: tank }, { data: draws }] = await Promise.all([
     run.tank_id ? supabase.from('production_tank').select('id, code, name, unit').eq('id', run.tank_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -552,7 +533,7 @@ export async function getRun(req: Request, res: Response) {
     qty_total: live ? (a?.qty_sum ?? 0) : (run.qty_total ?? a?.qty_sum ?? 0),
     qty_conv: a?.qty_conv ?? 0,
     pallet_open: a?.pallet_open ?? 0,
-    pallets: a?.pallets ?? [],
+    pallets,
   })
 }
 
@@ -720,7 +701,6 @@ export async function closeRun(req: Request, res: Response) {
     const { data: r, error: rErr } = await supabase.rpc('mes_close_run', { p: {
       run_id: id, end_at: endIso, qty_total: a?.qty_sum ?? 0, pallet_count: a?.pallet_count ?? 0,
       closed_by: req.user?.sub ?? null, closed_by_name: req.user?.name ?? null, tank_qty: tankQty,
-      qa_gate: tankQty ? await qaGateOfTank(String(run.tank_id)) : 'WARN',
       finish: finish === true,   // 2/12 RÓT XONG: phần còn lại trong bồn ghi xả bỏ (mes_tank_finish — cùng hàm với cửa ở mẻ / bồn)
       actor_id: resolveActorId(req), actor_name: resolveActorName(req),
     } })
@@ -758,7 +738,8 @@ async function recountClosedRun(id: string, before: RunAgg | undefined): Promise
   const after = (await aggRuns([id])).get(id)
   const qty = after?.qty_sum ?? 0, cnt = after?.pallet_count ?? 0
   if (qty === (before?.qty_sum ?? 0) && cnt === (before?.pallet_count ?? 0)) return null
-  await supabase.from('packing_runs').update({ qty_total: qty, pallet_count: cnt, updated_at: new Date().toISOString() }).eq('id', id)
+  const { error } = await supabase.from('packing_runs').update({ qty_total: qty, pallet_count: cnt, updated_at: new Date().toISOString() }).eq('id', id)
+  if (error) throw error
   return { qty_total: qty, pallet_count: cnt, pallet_open: after?.pallet_open ?? 0 }
 }
 
@@ -774,7 +755,7 @@ export async function redrawRun(req: Request, res: Response) {
   if (run.status !== 'CLOSED') return fail(res, 409, 'MES_RUN_NOT_CLOSED', 'Chỉ sửa lượng rút của trang sổ ĐÃ ĐÓNG — trang đang mở thì khai khi bấm Giờ kết thúc')
   if (!run.tank_id) return fail(res, 409, 'MES_NO_TANK', 'Trang sổ chưa gắn bồn — gắn bồn (Sửa trang sổ) rồi mới khai lượng rút')
   const { data: r, error } = await supabase.rpc('mes_run_redraw', { p: {
-    run_id: id, tank_qty: round3(tank_qty), reason, qa_gate: await qaGateOfTank(String(run.tank_id)),
+    run_id: id, tank_qty: round3(tank_qty), reason,
     actor_id: resolveActorId(req), actor_name: resolveActorName(req),
   } })
   if (error) {
@@ -794,7 +775,7 @@ export async function updateRun(req: Request, res: Response) {
   if (whOutOfScope(req, run.warehouse_id)) return fail(res, 'Kho ngoài phạm vi được gán', 403)
   if (run.status === 'CANCELLED') return fail(res, 409, 'CANCELLED', 'Trang sổ đã hủy — không sửa được')
 
-  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+  const patch: Record<string, unknown> = {}
   if (shift !== undefined) patch.shift = typeof shift === 'string' && shift.trim() ? shift.trim().slice(0, 40) : null
   if (cycle !== undefined) {
     if (typeof cycle !== 'string' || !cycle.trim()) return fail(res, 'Chu kỳ không được trống', 422)
@@ -826,46 +807,22 @@ export async function updateRun(req: Request, res: Response) {
   }
   if (note !== undefined) patch.note = typeof note === 'string' ? note.trim().slice(0, 500) : null
 
-  // KHÓA SỬA KHI ĐÃ CÓ DỮ LIỆU QUÉT (user chốt 15/08): trang đã có pallet ghi vào ⇒ chỉ sửa được
-  // GHI CHÚ; muốn sửa Ca/Chu kỳ/Máy/Giờ/Tổng phải HỦY HẾT pallet đã quét trước. Lý do: mỗi pallet
-  // đã KẾ THỪA máy+kho của trang và đã đối chiếu chu kỳ lúc quét — sửa trang sau đó làm dữ liệu
-  // đã ghi mâu thuẫn với chính trang chứa nó (và không có đường nào sửa ngược lại pallet).
-  // So theo GIÁ TRỊ (không theo sự hiện diện của field) → client gửi nguyên giá trị cũ kèm ghi
-  // chú mới vẫn lưu được, không 409 oan.
-  const LOCKED_LABEL: Record<string, string> = {
-    shift: 'Ca sản xuất', cycle: 'Chu kỳ', machine_code: 'Máy',
-    start_at: 'Giờ bắt đầu', end_at: 'Giờ kết thúc', qty_total: 'Tổng sản lượng',
-  }
-  const changed = Object.keys(LOCKED_LABEL).filter(k => {
-    if (!(k in patch)) return false
-    const a = patch[k], b = (run as Record<string, unknown>)[k]
-    if (k === 'start_at' || k === 'end_at')
-      return (a == null ? null : new Date(String(a)).getTime()) !== (b == null ? null : new Date(String(b)).getTime())
-    if (k === 'qty_total') return Number(a ?? 0) !== Number(b ?? 0)
-    return (a ?? null) !== (b ?? null)
-  })
-  // MES 14/11: đổi bồn của trang — chỉ khi trang CHƯA khai lượng rút (vết rút đã gắn bồn cũ)
   if (tank_id !== undefined && (tank_id || null) !== (run.tank_id ?? null)) {
     if (tank_id !== null && tank_id !== '' && typeof tank_id !== 'string') return fail(res, 'Bồn không hợp lệ', 422)
-    const { count: draws } = await supabase.from('tank_movement').select('id', { count: 'exact', head: true }).eq('packing_run_id', id)
-    if ((draws ?? 0) > 0) return fail(res, 409, 'RUN_TANK_LOCKED', 'Trang sổ đã khai lượng rút từ bồn — không đổi bồn được')
     if (tank_id) {
       const tErr = await tankForRunError(String(tank_id), String(run.warehouse_id))
       if (tErr) return fail(res, 422, 'TANK_INVALID', tErr)
     }
     patch.tank_id = tank_id || null
   }
-
-  if (changed.length) {
-    const { count } = await supabase.from('packing_logs')
-      .select('id', { count: 'exact', head: true }).eq('run_id', id).neq('status', 'CANCELLED')
-    if ((count ?? 0) > 0)
-      return fail(res, 409, 'RUN_LOCKED_HAS_PALLETS',
-        `Trang sổ đã có ${count} pallet quét vào — chỉ sửa được Ghi chú. Muốn sửa ${changed.map(k => LOCKED_LABEL[k]).join(' · ')} thì phải hủy hết pallet đã quét trước.`)
+  // 16/12 (rà Gemini): MỘT giao dịch khoá trang rồi mới kiểm — đã có pallet thì chỉ sửa được ghi chú (user chốt 15/08), đã khai lượng rút thì không
+  // đổi bồn, máy mới không được có trang mở chung mã. Trước đây đếm bằng hai câu rời, lỗi đếm bị nuốt thành 0 ⇒ lọt hết rào khi DB quá tải.
+  const { data, error } = await db.rpc('packing_run_update', { p: { run_id: id, patch } as Json })
+  if (error) {
+    const m = /MESERR:([A-Z_]+)\|([\s\S]+)$/.exec(error.message ?? '')
+    if (m) return fail(res, m[1] === 'NOT_FOUND' ? 404 : m[1] === 'TIME_ORDER' ? 422 : 409, m[1], m[2].trim())
+    return fail(res, error)
   }
-
-  const { data, error } = await supabase.from('packing_runs').update(patch).eq('id', id).select('*').single()
-  if (error) return fail(res, error.message, 500)
   return ok(res, data)
 }
 

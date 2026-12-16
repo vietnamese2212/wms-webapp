@@ -1377,7 +1377,7 @@ function CloseRunSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =
           </p>
           <p className="text-slate-600 pt-1">
             Sẽ chốt: <b className="tabular-nums">{run.pallet_count ?? 0}</b> pallet ·
-            Tổng sản lượng <b className="tabular-nums">{Number(run.qty_total ?? 0).toLocaleString('vi-VN')}</b> <span title={QTY_CONVERTED_TIP}>(quy đổi)</span>
+            Tổng sản lượng <b className="tabular-nums" data-testid="close-run-total">{Number(run.qty_conv ?? 0).toLocaleString('vi-VN')}</b> <span title={QTY_CONVERTED_TIP}>(quy đổi)</span>
           </p>
         </div>
         {(run.pallet_open ?? 0) > 0 && (
@@ -1425,7 +1425,9 @@ function RunEditSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =>
   const [machine, setMachine] = useState(run.machine_code)
   const [sd, setSd] = useState(s0.d); const [st, setSt] = useState(s0.t)
   const [ed, setEd] = useState(e0.d); const [et, setEt] = useState(e0.t)
-  const [qtyTotal, setQtyTotal] = useState(run.qty_total != null ? String(run.qty_total) : '')
+  const [qtyTotal, setQtyTotal] = useState(vnNumberInput(run.qty_total))   // đơn vị GỐC (cột lưu) — không bao giờ là số thùng quy đổi
+  const codes = runCodes(run)
+  const mat = useMatUnits(codes).get(codes.length === 1 ? codes[0] : '')
   const [note, setNote] = useState(run.note ?? '')
   // kho có danh mục máy → sửa máy cũng phải chọn trong danh mục (máy hiện tại của trang nếu lạc
   // danh mục thì vẫn ghim vào options để hiển thị — BE sẽ chặn khi đổi sang giá trị lạ)
@@ -1460,8 +1462,8 @@ function RunEditSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =>
       if (!ei) { onError('Giờ kết thúc dạng HH:MM (hoặc để trống)'); return }
       if (ei < si) { onError('Giờ kết thúc đang TRƯỚC giờ bắt đầu — sản xuất qua ngày mới thì chỉnh Ngày kết thúc'); return }
     }
-    const q = qtyTotal.trim() === '' ? undefined : Number(qtyTotal.replace(',', '.'))
-    if (q !== undefined && (!Number.isFinite(q) || q < 0)) { onError('Tổng sản lượng phải là số không âm'); return }
+    const q = qtyTotal.trim() === '' ? undefined : parseVnNumber(qtyTotal)
+    if (q === null || (q !== undefined && q < 0)) { onError('Tổng sản lượng phải là số không âm'); return }
     if (!cycle.trim()) { onError('Nhập Chu kỳ'); return }
     if (!machine.trim()) { onError('Nhập Máy'); return }
     upd.mutate({
@@ -1527,8 +1529,11 @@ function RunEditSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =>
         </div>
         {run.status === 'CLOSED' && (
           <div>
-            <p className="text-xs font-medium text-slate-700 mb-1" title={QTY_CONVERTED_TIP}>Tổng sản lượng ({QTY_CONVERTED_LABEL})</p>
-            <Input value={qtyTotal} onChange={e => setQtyTotal(e.target.value)} disabled={locked} inputMode="decimal" className="h-9 w-36 text-sm tabular-nums" />
+            <p className="text-xs font-medium text-slate-700 mb-1">Tổng sản lượng{codes.length > 1 ? ' (đơn vị gốc, cộng các mã)' : ''}</p>
+            {/* trang một mã ⇒ nhập "N thùng + M hộp" như từng pallet; trang nhiều mã ⇒ số theo đơn vị gốc */}
+            {codes.length === 1
+              ? <QtyInput disabled={locked} value={parseVnNumber(qtyTotal) ?? 0} mat={mat} compact className="max-w-[260px]" onChange={b => setQtyTotal(vnNumberInput(b))} />
+              : <Input value={qtyTotal} onChange={e => setQtyTotal(e.target.value)} disabled={locked} inputMode="decimal" className="h-9 w-52 text-sm tabular-nums" data-testid="run-edit-total" />}
             <p className="text-[10px] text-slate-400 mt-0.5">Số máy tính = Σ số lượng pallet trong trang — chỉ sửa khi cần chốt khác</p>
           </div>
         )}
@@ -1798,7 +1803,7 @@ function RunDetailSheet({ id, h, onDone }: { id: string; h: RunTableHandlers; on
               <b className="tabular-nums" title={codes.length > 1 ? codes.map(c => `${c}: ${qtyLabel(perMat.get(c) ?? 0, matUnit.get(c))}`).join(' · ') : QTY_CONVERTED_TIP}>
                 {codes.length === 1
                   ? qtyLabel(Number(run.qty_total ?? 0), matUnit.get(codes[0]))
-                  : <>{Number(run.qty_total ?? 0).toLocaleString('vi-VN')} <span className="font-normal text-slate-500">(quy đổi)</span></>}
+                  : <>{Number(run.qty_conv ?? 0).toLocaleString('vi-VN')} <span className="font-normal text-slate-500">(quy đổi)</span></>}
                 {codes.length > 1 && <span className="ml-1 font-normal text-slate-500">({codes.map(c => `${c.slice(-4)}: ${qtyLabel(perMat.get(c) ?? 0, matUnit.get(c))}`).join(' · ')})</span>}
               </b>
             } />

@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-16T06:00:50.519Z · 138 bảng/view · 351 hàm · 0 enum
+// Sinh lúc 2026-12-16T07:40:16.571Z · 138 bảng/view · 357 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -8167,6 +8167,10 @@ export type Database = {
         Args: { p_ids: unknown | null }
         Returns: Json
       }
+      mes_batch_sync_qa: {
+        Args: { p_ids: unknown | null }
+        Returns: undefined
+      }
       mes_batch_tanks: {
         Args: { p_batch: string | null }
         Returns: unknown
@@ -8355,6 +8359,10 @@ export type Database = {
         Args: { p_graph: Json | null; p_node: string | null }
         Returns: Json
       }
+      mes_route_reaches: {
+        Args: { p_graph: Json | null; p_from: string | null; p_to: string | null }
+        Returns: boolean
+      }
       mes_route_save: {
         Args: { p: Json | null }
         Returns: Json
@@ -8423,9 +8431,17 @@ export type Database = {
         Args: { p: Json | null }
         Returns: Json
       }
+      mes_tank_qa_gate: {
+        Args: { p_tank: string | null }
+        Returns: string
+      }
       mes_tank_room_check: {
         Args: { p_tank: string | null; p_wh: string | null; p_material: string | null; p_planned: number | null; p_exclude: string | null }
         Returns: number
+      }
+      mes_tank_stage_use: {
+        Args: { p_ids: unknown | null }
+        Returns: Record<string, unknown>[]
       }
       mes_tank_take: {
         Args: { p: Json | null }
@@ -8566,6 +8582,14 @@ export type Database = {
       packing_run_cancel: {
         Args: { p: Json | null }
         Returns: Json
+      }
+      packing_run_update: {
+        Args: { p: Json | null }
+        Returns: Json
+      }
+      packing_runs_agg: {
+        Args: { p_run_ids: unknown | null }
+        Returns: Record<string, unknown>[]
       }
       packing_runs_received: {
         Args: { p_run_ids: unknown | null }

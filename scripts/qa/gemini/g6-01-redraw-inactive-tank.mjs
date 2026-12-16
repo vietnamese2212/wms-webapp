@@ -1,5 +1,5 @@
 // Tái hiện G6-01 (lớp C20): mes_run_redraw không kiểm production_tank.is_active nên trả dịch sống vào bồn ĐÃ NGỪNG DÙNG
-import { login, api, check, finish, restAll, restWrite } from '../lib.mjs'
+import { login, api, check, finish, restAll, restWrite, blankRecipe } from '../lib.mjs'
 
 const WP = 'GEM6_G1_P', WC = 'GEM6_G1_CB', MAT = 'GEM6_G1_BTP', FG = 'GEM6FG1'
 const todayVN = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -20,6 +20,7 @@ async function cleanup() {
     await restWrite('production_batch', 'DELETE', `id=in.(${bIds.join(',')})`).catch(() => {})
   }
   if (tIds.length) await restWrite('production_tank', 'DELETE', `id=in.(${tIds.join(',')})`).catch(() => {})
+  await restWrite('production_recipe', 'DELETE', `material_id=eq.${MAT}`).catch(() => {})
   await restWrite('Material', 'DELETE', `id=eq.${MAT}`).catch(() => {})
   await restWrite('Warehouse', 'DELETE', `id=in.(${WC},${WP})`).catch(() => {})
 }
@@ -34,6 +35,7 @@ try {
     id: MAT, material_code: 'GEM6G1BTP', material_description: 'GEM6 BTP G1', short_name: 'GEM6 BTP G1',
     base_unit: 'L', is_semi_finished: true, tank_hold_hours: 48, updated_at: ts(),
   })
+  await blankRecipe(MAT)   // 16/12: máy chủ chặn mở mẻ khi mã chưa có công thức
 
   const rT = await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: 'GEM6-T8', capacity: 1000, unit: 'L', tank_type: 'ASEP' })
   const T = rT.j?.data

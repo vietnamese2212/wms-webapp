@@ -24,6 +24,28 @@ kho chế biến là kho phụ nội bộ; nguyên liệu → mẻ → bồn →
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn MES `frontend/src/help/guides/mes.ts` + ảnh `public/guide/mes/` — đổi giao diện / tên nút MES thì chụp lại ảnh + sửa chữ bài)
 <!-- giao-thoa:end -->
 
+## LUẬT CHỐT DƯỚI KHOÁ · KẾT LUẬN QA CỦA MẺ · SỬA BỒN (16/12 — rà Gemini 13 mục; migration `20261216k_mes_review_rails`)
+
+| Tình huống | Kết quả |
+|---|---|
+| Huỷ nạp khi bồn có trang Sổ đóng gói mở | 409 `MES_RUN_OPEN` |
+| Huỷ chuyển khi bồn nguồn đã ngừng / đã đặt cho mẻ mã khác, hoặc bồn đích có trang mở | 409 `MES_TANK_INACTIVE` / `MES_MIX_MATERIAL` / `MES_RUN_OPEN` |
+| Sửa giảm lượng rút mà bồn đã đặt cho mẻ mã khác | 409 `MES_MIX_MATERIAL` |
+| Đổi loại bồn còn dịch / đã đặt cho mẻ chưa nạp | 409 `TANK_NOT_EMPTY` |
+| Đổi loại bồn mà quy trình đang chỉ định, hoặc mẻ đang chạy còn phải tới | 409 `MES_TANK_IN_USE` nêu tên quy trình / mẻ |
+| Ngừng dùng bồn như trên | Chặn khi đó là bồn DUY NHẤT của chặng; chặng còn bồn khác thì cho (bồn hỏng phải ngừng được) |
+| Đổi bồn chặng đầu sang bồn đang là chặng sau của chính mẻ | 422 `MES_DUPLICATE`; form Gắn bồn gửi cả hai phần trong một lệnh (`PATCH /batches/:id` kèm `stages`) nên hoán hai bồn cho nhau được |
+| Nạp THÊM vào lô đã Đạt | Lô và mẻ về Chờ QA |
+| Chuyển sang chặng cần QA · xả hết bồn còn chờ QA | Kết luận của mẻ tính lại ngay theo các bồn còn dịch (`mes_batch_sync_qa`). Mẻ Không đạt thì chỉ QA đổi được |
+| Dịch ra hết khi QA chưa chấm (kho không chặn rút, hoặc xả bỏ) | Tình trạng **Xong** (còn phiếu thì Chờ đóng phiếu), kèm nhãn "Chưa chấm QA" (`gate.empty_no_qa`) |
+| Mẻ Không đạt đã xả hết | Vẫn ghi QA loại; không đòi QA chấm bồn trống |
+| Một trong hai mẻ BTP / dịch đã đổ bồn | Ô Hoà chung của mẻ kia theo đúng bồn mẻ đó đã chọn |
+
+- **Mức chặn QA khi rút** (Kho + Loại kho) tính trong `mes_tank_take` bằng `mes_tank_qa_gate`, sau khi khoá bồn. Máy chủ không đọc trước và không gửi vào nữa (đã bỏ `services/productionGate.ts`). Bồn có lô của nhiều mã thì lấy mức chặt nhất.
+- **Thứ tự khoá:** mọi bồn liên quan một lượt theo id → mẻ → lô. Mở kèm mẻ dịch khoá bồn của cả hai mẻ ngay đầu hàm.
+- **Gia phả:** tra từ một mẻ dịch ra mẻ BTP và mọi mẻ dịch chưa huỷ cùng gắn vào nó; lượng rót khai thẳng ở bồn hiện thành khối riêng vì không nối được tới tem thành phẩm.
+- Test: `scripts/qa/82-mes-review.mjs` (37 phép, 29 đỏ trên bản cũ) · `backend/tests/unit/mesReviewGuards.test.ts`.
+
 ## MÃ DỊCH TỰ ĐẶT <mã BTP>.1, .2 · FORM CỦA MÃ BTP CHỈ CÒN Ô CẦN KHAI (30/11 e — user)
 
 - **Mã dịch tự đặt** (user: "mã dịch mới là mã dùng mã của BTP và thêm ký tự .1, .2"): `POST /wms/production/btp/:id/dich-codes` không gửi `material_code` ⇒ server đặt `<mã BTP>.<n>`, n = số lớn nhất đang có + 1 (`utils/dichCode.nextDichCode`, bản FE cùng tên để in trước — test mirror). Màn hình không còn ô gõ mã dịch. Mã dịch đã có từ trước giữ nguyên mã; API / Excel vẫn nhận mã đặt tay.
@@ -196,7 +218,7 @@ Mỗi mẻ mang **tháng SX** `production_batch.prod_period` dạng `YYYY-MM`. C
 - Mã (BTP hoặc dịch) chưa có công thức đang dùng ⇒ form Mở mẻ chặn: băng đỏ `batch-no-recipe` chỉ chỗ khai (Sản xuất (MES) → Định mức). Kho không định mức cũng cần công thức (chỉ danh sách mã). Sửa mẻ không xét lại.
 - Mọi điều kiện của nút lưu nằm ở MỘT hàm thuần `frontend/src/utils/batchOpenBlockers.ts`; form in danh sách đó (`batch-blockers`, "còn N việc"). Thêm điều kiện mới ⇒ thêm vào hàm này, không thêm vào `canSave`.
 - Lúc mở mẻ chỉ chọn bồn của CHẶNG ĐẦU (vd Trộn); bồn Đệm / Asep chọn lúc chuyển bồn — form ghi rõ (`batch-first-step-only`).
-- CHƯA LÀM: chặn ở server (`mes_batch_create`). Gói 63 mở khoảng 35 mẻ không công thức nên phải sửa gói và chạy lại (lượt nặng) cùng lúc.
+- Máy chủ chặn cùng luật từ 16/12: `mes_batch_create` trả 409 `MES_NO_RECIPE`. Gói QA không kiểm về công thức thì gắn công thức không dòng cho mã của mình (`blankRecipe` trong `scripts/qa/lib.mjs`).
 
 ## THIẾU MẺ DỊCH ⇒ CHẶN NẠP BỒN · MỘT MẺ BTP NHIỀU MẺ DỊCH (30/11 c — user chốt 5 lựa chọn; migration `20261130c_mes_dich_block_multi`)
 
@@ -611,7 +633,7 @@ Nhà máy sữa: NVL → **mẻ chế biến** → bán thành phẩm (BTP) tron
   - Huỷ dòng rút = hoàn đúng dòng tồn + giữ vết (quyền `reverse` riêng — chưa tự cấp cho chức danh nào). 25/11: phần không tái dùng được ⇒ hàng chặn của đúng lô (mục HÀNG CHẶN).
   - Dòng tồn đã vào mẻ không xoá được (FK RESTRICT — chuỗi truy xuất).
 - **Bồn** (`production_tank` + `tank_lot` + `tank_movement`): một bồn một mã BTP (chặn trộn mã), đơn vị bồn = base của mã BTP (L/KG), chặn vượt sức chứa (khoá dòng bồn). Nhiều mẻ chung một bồn được ⇒ mọi lần lấy ra (`mes_tank_take`: rút cho trang sổ · xả · điều chỉnh giảm · chuyển đi) **chia theo tỷ lệ lượng còn của từng mẻ**, làm tròn 3 số lẻ, phần dư vào lô lớn nhất. Chuyển bồn giữ lúc nạp + hạn lưu gốc (trộn thì hạn theo phần cũ nhất). Điều chỉnh mức bắt buộc lý do.
-- **Sổ đóng gói rút từ bồn:** trang sổ chọn bồn của chính kho hoặc kho phụ trực thuộc (`tanks-for-run`); đóng trang khai lượng rút ⇒ hàm `mes_close_run` đóng trang + rút bồn trong MỘT giao dịch. Rút gặp lô chưa QA thả ⇒ công tắc 2 tầng Kho + Loại kho `production_qa_gate` (OFF / WARN mặc định / BLOCK — `services/productionGate.ts`); quá hạn lưu ⇒ chỉ cảnh báo; cảnh báo lưu vào `tank_movement.warning`. **Lô QA LOẠI (REJECTED) khác lô CHỜ QA (14/11, C111):** không nạp vào bồn, bồn đang chứa nó không rút cho đóng gói được BẤT KỂ công tắc (409 `MES_QA_REJECTED`) — công tắc chỉ nói về lô HOLD; xả bỏ / chuyển / điều chỉnh vẫn làm được. Lượng bồn giữ tối đa 3 số lẻ (`round3` ở controller + lưới tổng phần chia trong `mes_tank_take`). Form Giờ kết thúc của trang GẮN BỒN bắt khai lượng rút (0 = không rút) — để trống từng đóng trang âm thầm, mất đường truy xuất.
+- **Sổ đóng gói rút từ bồn:** trang sổ chọn bồn của chính kho hoặc kho phụ trực thuộc (`tanks-for-run`); đóng trang khai lượng rút ⇒ hàm `mes_close_run` đóng trang + rút bồn trong MỘT giao dịch. Rút gặp lô chưa QA thả ⇒ công tắc 2 tầng Kho + Loại kho `production_qa_gate` (OFF / WARN mặc định / BLOCK — hàm DB `mes_tank_qa_gate`); quá hạn lưu ⇒ chỉ cảnh báo; cảnh báo lưu vào `tank_movement.warning`. **Lô QA LOẠI (REJECTED) khác lô CHỜ QA (14/11, C111):** không nạp vào bồn, bồn đang chứa nó không rút cho đóng gói được BẤT KỂ công tắc (409 `MES_QA_REJECTED`) — công tắc chỉ nói về lô HOLD; xả bỏ / chuyển / điều chỉnh vẫn làm được. Lượng bồn giữ tối đa 3 số lẻ (`round3` ở controller + lưới tổng phần chia trong `mes_tank_take`). Form Giờ kết thúc của trang GẮN BỒN bắt khai lượng rút (0 = không rút) — để trống từng đóng trang âm thầm, mất đường truy xuất.
 - **Sửa / khai bù lượng rút SAU khi trang đã đóng (14/11 tối, user chốt "Sửa được"):** `POST /wms/packing-runs/:id/tank-draw` `{ tank_qty (TỔNG mới, 0 = không rút), reason }` — quyền `packing.edit`, hàm `mes_run_redraw`. Sổ bồn CHỈ GHI THÊM: tăng ⇒ rút thêm phần chênh qua `mes_tank_take` (cùng luật QA, chia theo tỷ lệ các mẻ ĐANG trong bồn); giảm ⇒ trả phần chênh về bồn chia theo tỷ lệ lượng thuần trang đã rút của từng mẻ (dòng DRAW dấu +, kèm lý do; lô đã cạn thì mở lại, giữ lúc nạp + hạn lưu gốc). Chặn: trang đang mở (409 `MES_RUN_NOT_CLOSED`) · chưa gắn bồn · bồn nay đã chứa mã khác (cả rút thêm lẫn trả về — 25/11 X4; trước chỉ chặn trả về) · vượt sức chứa · rút thêm quá lượng bồn có. Mọi chỗ đọc "trang rút bao nhiêu từ mẻ nào" phải cộng ĐẠI SỐ các dòng DRAW (`mes_genealogy` chỉ nối cặp có lượng thuần > 0 và trang chưa hủy; FE `runDrawn`). **Hủy trang sổ (25/11, X3 — user chốt):** chỉ khi 0 pallet VÀ lượng rút bồn thuần = 0 — còn rút ⇒ 409 `RUN_HAS_TANK_DRAW` "sửa lượng rút về 0 trước" (hàm `packing_run_cancel` khoá trang, cùng khoá với `mes_run_redraw`); trước đây trang đã đóng có rút mà 0 pallet vẫn hủy được ⇒ bồn hụt vĩnh viễn.
 - **Lô QA loại ⇒ muốn dùng lại (kể cả hạ cấp) thì QA đổi kết luận ở trang Bồn (17/11; trước đó ở trang mẻ)** — không có đường vòng nào khác (user xác nhận 14/11 tối). Hạ cấp (KPH) KHÔNG có trạng thái riêng — user chốt 14/11: "không cần, bấm Thả là được"; đừng đề xuất lại.
 - **Truy xuất sản xuất:** `GET /wms/production/genealogy?kind=BATCH|FG_PALLET|RM_PALLET` (hàm `mes_genealogy`) — phạm vi = kho được giao + kho phụ trực thuộc (chỉ đọc). Đi tiếp từ pallet TP tới NPP / xe = `lot_trace` sẵn có.

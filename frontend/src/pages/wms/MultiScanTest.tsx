@@ -4,7 +4,7 @@
 // Engine: MẶC ĐỊNH zxing-wasm (bắt được nhiều mã 1D nhất trong 1 khung — xem ghi chú EN_CHOICE
 // trong start()); BarcodeDetector native chỉ còn là lựa chọn để so sánh.
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Copy, Flashlight, FlashlightOff, Pause, Play, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Cctv, Copy, Flashlight, FlashlightOff, Pause, Play, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { unlockAudio, playBeep } from '@/utils/audio'
 import { isValidTem } from '@/utils/qr'
@@ -13,6 +13,8 @@ import { registerHit, MIN_HITS_1D, type ScanEntry } from '@/utils/scanDedupe'
 // độ phân giải/tryHarder, nhưng ĐỪNG khai lại danh sách format kẻo lệch với luồng thật.
 import { NATIVE_FORMATS, ZXING_FORMATS, ZXING_MIN_LINE_COUNT } from '@/utils/scanEngine'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
+import { openCognexCam, type CognexCam } from '@/utils/cognexCam'
+import CognexInfoBar from '@/components/wms/CognexInfoBar'
 
 // 2/12: tab thử "Camera xe nâng" (camera gắn trên xe tự bắt tem pallet + nhãn vị trí) — nạp riêng, chỉ khi mở tab
 const ForkliftCamTest = lazy(() => import('@/components/wms/ForkliftCamTest'))
@@ -117,6 +119,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   const wrapRef    = useRef<HTMLDivElement>(null)
 
   const streamRef   = useRef<MediaStream | null>(null)
+  const cognexRef   = useRef<CognexCam | null>(null)   // đang lấy hình từ đầu đọc Cognex (null = camera của máy)
   const stoppedRef  = useRef(true)
   const pausedRef   = useRef(false)
   const detectorRef = useRef<BarcodeDetectorInstance | null>(null)
@@ -268,6 +271,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       setTimeout(loop, 150)
       return
     }
+    if (cognexRef.current && !cognexRef.current.hasNewFrame(video)) { setTimeout(loop, 15); return }
     const t0 = performance.now()
     try {
       const found = await detectFrame(video)
@@ -287,7 +291,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   }
 
   // ── Mở / đóng camera ─────────────────────────────────────────────────────────
-  async function start() {
+  async function start(source: 'cam' | 'cognex' = 'cam') {
     setError(null)
     unlockAudio()
     try {
@@ -322,16 +326,18 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       }
       setEngine(eff)
 
-      const stream = await navigator.mediaDevices.getUserMedia({
+      if (source === 'cognex') cognexRef.current = await openCognexCam()
+      const stream = cognexRef.current?.stream ?? await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } },
       })
       await attachStream(stream)
       if (!sessionStartRef.current) sessionStartRef.current = Date.now()
       setLens('wide')
 
-      // Dò ống kính góc siêu rộng (nhãn chỉ có sau khi đã cấp quyền camera)
+      // Dò ống kính góc siêu rộng (nhãn chỉ có sau khi đã cấp quyền camera) — Cognex chỉ có một ống kính
       let ultraDevId: string | null = null
-      try {
+      if (source === 'cognex') setUltraId(null)
+      else try {
         const devs = await navigator.mediaDevices.enumerateDevices()
         const ultra = devs.find(d => d.kind === 'videoinput' && /ultra|siêu r|góc r|0\.5|wide angle/i.test(d.label))
         ultraDevId = ultra?.deviceId ?? null
@@ -348,8 +354,9 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       setRunning(true)
       setPaused(false)
       loop()
-    } catch {
-      setError('Không thể mở camera. Kiểm tra quyền truy cập camera.')
+    } catch (e) {
+      setError(source === 'cognex' && e instanceof Error ? e.message : 'Không thể mở camera. Kiểm tra quyền truy cập camera.')
+      cognexRef.current?.stop(); cognexRef.current = null
     }
   }
 
@@ -440,6 +447,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
     setTorchOn(false)
     streamRef.current?.getTracks().forEach(t => t.stop())
     streamRef.current = null
+    cognexRef.current?.stop(); cognexRef.current = null
     const video = videoRef.current
     if (video) video.srcObject = null
     const ctx = overlayRef.current?.getContext('2d')
@@ -450,6 +458,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
     endSessionRef.current()   // rời trang khi đang quét → vẫn chốt phiên
     stoppedRef.current = true
     streamRef.current?.getTracks().forEach(t => t.stop())
+    cognexRef.current?.stop()
   }, [])
 
   // Một nút về đúng bộ thiết lập ĐÃ ĐO là bắt mã vạch tốt nhất — thóat cảnh loay hoay trong tổ hợp
@@ -539,9 +548,15 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
                 <Button size="sm" variant="destructive" className="h-7 px-2 text-xs !min-h-0" onClick={stop}>Dừng camera</Button>
               </>
             ) : (
-              <Button size="sm" className="h-7 px-3 text-xs !min-h-0 bg-blue-600 hover:bg-blue-700" onClick={start}>
-                <Play className="h-3.5 w-3.5 mr-1" />Bắt đầu quét
-              </Button>
+              <>
+                <Button size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0" data-testid="scan-cognex"
+                  title="Lấy hình từ đầu đọc Cognex nối vào máy tính này" onClick={() => void start('cognex')}>
+                  <Cctv className="h-3.5 w-3.5 mr-1" />Cognex
+                </Button>
+                <Button size="sm" className="h-7 px-3 text-xs !min-h-0 bg-blue-600 hover:bg-blue-700" onClick={() => void start()}>
+                  <Play className="h-3.5 w-3.5 mr-1" />Bắt đầu quét
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -551,7 +566,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
             {/* Camera + overlay */}
             <div className="lg:w-[55%] shrink-0">
               {/* mobile: cao tối đa 48vh (khỏi chiếm hết màn) · sm+: khung 4/3 · lg: dọc 3/4 */}
-              <div ref={wrapRef} className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 h-[48vh] sm:h-auto sm:aspect-[4/3] lg:aspect-[3/4]">
+              <div ref={wrapRef} className={`relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 h-[48vh] sm:h-auto ${running && cognexRef.current ? 'sm:aspect-[5/4]' : 'sm:aspect-[4/3] lg:aspect-[3/4]'}`}>
                 <video ref={videoRef} className="absolute inset-0 w-full h-full object-contain" playsInline muted />
                 <canvas ref={overlayRef} className="absolute inset-0 w-full h-full pointer-events-none" />
 
@@ -606,6 +621,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
                 )}
               </div>
 
+              {running && cognexRef.current && <CognexInfoBar cam={cognexRef.current} />}
               {/* Thông số đo — để so sánh giữa các máy */}
               <div className="mt-2 flex items-center gap-2 flex-wrap text-[10px] text-slate-500">
                 {running && (

@@ -129,3 +129,15 @@ Tab **"Camera xe nâng"** của trang Quét loạt (`/wms/multi-scan`, chỉ sup
 - Số đo trên clip mẫu của user (camera trên giá nâng, khung 608 px ngang): tem pallet cạnh ~52–62 px đọc được lúc tiến tới và lúc lùi ra; trong lúc chở camera áp sát hàng nên không thấy tem; nhãn vị trí trên trụ kệ quá nhỏ, KHÔNG đọc được ⇒ muốn chạy thật phải in nhãn vị trí to hơn.
 - **Mô phỏng luồng Nhập (2/12, user: "mô phỏng trước, chưa áp dụng gì quá mạnh"):** khối `ForkliftCamSim.tsx` trong tab hỏi `POST /wms/forklift-cam/simulate-inbound` (quyền `inbound.view`, CHỈ ĐỌC — test khoá không có lệnh ghi) cho từng cặp "pallet X đặt ở Y" (camera suy ra hoặc gõ tay). Luật trả lời "sổ đang ghi gì · nhắc tại xe · khi tự ghi" ở hàm thuần `backend/src/utils/forkliftCamSim.ts`, mỗi nhánh ứng với một trong 20 quyết định user tích 2/12 (ghi ở đầu file + memory `forklift-camera-plan-2026-12-02`). Chưa có cửa nào ghi tồn từ camera.
 - **Rà soát tình huống 2/12 (Claude + Gemini 4 Hydrogen):** `docs/plans/FORKLIFT_CAM_REVIEW_2026-12-02.md`. 39 ca chạy thật ở `backend/tests/unit/forkliftCamScenarios.test.ts` — ca đúng chạy bằng `it`, ca còn sai (LỖ ĐÃ BIẾT) chạy bằng `it.fails`; sửa luật làm ca nào đúng thì bỏ cờ `gap` của ca đó. Lỗ lớn nhất: mọi QR không phải tem đều thành "nhãn vị trí" (QR vỏ thùng, biển PCCC, tem in lỗi) ⇒ phải tách ba loại mã theo danh mục vị trí của kho. Sửa luật nào thì chạy lại file này trước.
+
+---
+
+# Đầu đọc Cognex DataMan làm camera (16/12/2026)
+
+Nút **Cognex** ở cả hai tab của `/wms/multi-scan`. Trình duyệt không nói chuyện được với đầu đọc (TCP 23) nên cần cầu nối chạy trên CÙNG máy tính: `scripts/cognex/noi-cognex.cmd` (hoặc `node scripts/cognex/bridge.mjs`, đổi địa chỉ bằng `COGNEX_HOST`, cho thêm trang web bằng `COGNEX_ORIGINS`).
+- `frontend/src/utils/cognexCam.ts` vẽ hình lên canvas rồi `captureStream()` ⇒ ra một `MediaStream` như webcam: engine, khung màu, gom mã, luật xe nâng dùng nguyên. Màn khác muốn có Cognex thì gọi `openCognexCam()`, đừng viết đường thứ hai.
+- **Phải hỏi `hasNewFrame(video)` trước khi giải:** Cognex chỉ ~6 khung/s, vòng quét chạy nhanh hơn nhiều ⇒ một khung bị giải nhiều lần và mã rác đủ `MIN_HITS_1D` để được nhận.
+- **Phóng 2× trước khi tìm mã** (đo bằng khung mô phỏng rộng 1,2 m, tem 88 mm 33 ô ≈ 2,8 px/ô, hơi nhòe: nguyên cỡ 1/12, phóng 2× 12/12). Hình xin bằng BMP vì đầu đọc nén JPEG mất ~150 ms (3 → 6 khung/s).
+- Sáng tự chỉnh ở app (`nextLight` + `lightToCamera`), không dùng auto của đầu đọc. Số "Độ nét" để vặn ống kính. Cấu hình chỉ nằm ở bộ nhớ tạm, không `CONFIG.SAVE`.
+- **Quang học:** cảm biến 1280×1024, tem 88 mm cần khung ngang ≤ ~1,2 m. Khung 1,2 × 0,96 m ở khoảng cách: ống 6 mm ≈ 1,06 m · 8 mm ≈ 1,4 m · 12 mm ≈ 2,1 m.
+- Test: `backend/tests/unit/cognexCam.test.ts`. Chưa ghi dữ liệu, chưa nối luồng thật.

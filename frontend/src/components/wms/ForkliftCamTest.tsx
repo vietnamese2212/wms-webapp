@@ -1,13 +1,15 @@
 // Tab THỬ "Camera xe nâng" của trang Quét loạt (2/12 — user: gắn camera lên xe nâng để tự bắt tem pallet + nhãn vị trí, người lái khỏi quét).
-// Độc lập: KHÔNG ghi DB. Hai nguồn hình: camera của máy (gắn lên giá càng) hoặc MỘT CLIP quay sẵn (chạy lại để soi luật).
+// Độc lập: KHÔNG ghi DB. Ba nguồn hình: camera của máy (gắn lên giá càng), đầu đọc Cognex (utils/cognexCam.ts), hoặc MỘT CLIP quay sẵn (chạy lại để soi luật).
 // Luật lấy / đặt tính theo lúc CÀNG ĐỔI TRẠNG THÁI (utils/forkliftCam.ts — hàm thuần, có test). Tín hiệu càng: user chốt 2/12 chỉ có camera ⇒
 // đoán từ độ nét ảnh, hoặc bấm tay để giả lập. Sau này lắp cảm biến ở giá càng thì tín hiệu cảm biến thay vào đúng chỗ `loaded` của camStep.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Copy, Film, Play, Trash2, Volume2, VolumeX } from 'lucide-react'
+import { Cctv, Copy, Film, Play, Trash2, Volume2, VolumeX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { unlockAudio, playBeep } from '@/utils/audio'
 import { createScanEngine, drawBoxes, type Box, type ScanEngine } from '@/utils/scanEngine'
 import ForkliftCamSim from '@/components/wms/ForkliftCamSim'
+import CognexInfoBar from '@/components/wms/CognexInfoBar'
+import { openCognexCam, type CognexCam } from '@/utils/cognexCam'
 import {
   camStep, camFlush, camChooseLoc, camKindOf, newCamState, CAM_DEFAULTS, CAM_EVENT_LABEL, UNKNOWN_PALLET, type CamConfig, type CamEvent, type CamState,
   blurLoadStep, frameSharpness, boxLuma, newBlurState, BLUR_DEFAULTS, BLUR_FRAME_HEIGHT, BLUR_BOX, type BlurState,
@@ -24,6 +26,7 @@ type LoadSource = 'image' | 'manual'
 
 export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
   const videoRef = useRef<HTMLVideoElement>(null), overlayRef = useRef<HTMLCanvasElement>(null), wrapRef = useRef<HTMLDivElement>(null), fileRef = useRef<HTMLInputElement>(null)
+  const cognexRef = useRef<CognexCam | null>(null)
   const streamRef = useRef<MediaStream | null>(null), engineRef = useRef<ScanEngine | null>(null), stoppedRef = useRef(true)
   const stateRef = useRef<CamState>(newCamState()), srcRef = useRef<'cam' | 'clip' | null>(null), clipUrlRef = useRef<string | null>(null)
   const framesRef = useRef({ total: 0, withCode: 0 }), voiceRef = useRef(true)
@@ -82,6 +85,7 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
     const video = videoRef.current
     if (stoppedRef.current || !video) return
     if (video.readyState < 2 || (srcRef.current === 'cam' && document.hidden)) { setTimeout(loop, 150); return }
+    if (cognexRef.current && !cognexRef.current.hasNewFrame(video)) { setTimeout(loop, 15); return }
     try {
       const found = await engineRef.current!.detect(video)
       // clip: mốc thời gian = thời gian của clip (chạy lại ra đúng một kết quả); camera: giờ thật
@@ -99,14 +103,15 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
     if (!stoppedRef.current) setTimeout(loop, 30)
   }
 
-  async function begin(kind: 'cam' | 'clip', file?: File) {
+  async function begin(kind: 'cam' | 'clip', file?: File, cognex = false) {
     setError(null); unlockAudio(); stop(true)
     const video = videoRef.current
     if (!video) return
     try {
       engineRef.current = engineRef.current ?? await createScanEngine('QR')
       if (kind === 'cam') {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } } })
+        if (cognex) cognexRef.current = await openCognexCam()
+        const stream = cognexRef.current?.stream ?? await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } } })
         streamRef.current = stream; video.srcObject = stream; video.loop = false
       } else if (file) {
         clipUrlRef.current = URL.createObjectURL(file); video.srcObject = null; video.src = clipUrlRef.current
@@ -117,18 +122,23 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
       stateRef.current = newCamState(); framesRef.current = { total: 0, withCode: 0 }; blurRef.current = newBlurState(); loadLogRef.current = []
       srcRef.current = kind; setSource(kind); stoppedRef.current = false; setTick(v => v + 1)
       loop()
-    } catch { setError(kind === 'cam' ? 'Không mở được camera. Kiểm tra quyền truy cập camera.' : 'Không phát được clip này.') }
+    } catch (e) {
+      cognexRef.current?.stop(); cognexRef.current = null
+      if (cognex && e instanceof Error) { setError(e.message); return }
+      setError(kind === 'cam' ? 'Không mở được camera. Kiểm tra quyền truy cập camera.' : 'Không phát được clip này.')
+    }
   }
   function stop(clear: boolean) {
     if (!stoppedRef.current && srcRef.current) react(camFlush(stateRef.current, cfgRef.current))   // đang quay mà dừng: chốt lượt đặt đang gom nhãn
     stoppedRef.current = true
     streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null
+    cognexRef.current?.stop(); cognexRef.current = null
     const video = videoRef.current
     if (video) { video.pause(); if (clear) { video.srcObject = null; video.removeAttribute('src'); video.load() } }
     if (clear && clipUrlRef.current) { URL.revokeObjectURL(clipUrlRef.current); clipUrlRef.current = null }
     srcRef.current = null; setSource(null)
   }
-  useEffect(() => () => { stoppedRef.current = true; streamRef.current?.getTracks().forEach(t => t.stop()); if (clipUrlRef.current) URL.revokeObjectURL(clipUrlRef.current); try { window.speechSynthesis?.cancel() } catch { /* bỏ qua */ } }, [])
+  useEffect(() => () => { stoppedRef.current = true; cognexRef.current?.stop(); streamRef.current?.getTracks().forEach(t => t.stop()); if (clipUrlRef.current) URL.revokeObjectURL(clipUrlRef.current); try { window.speechSynthesis?.cancel() } catch { /* bỏ qua */ } }, [])
 
   const s = stateRef.current
   const blur = blurRef.current
@@ -171,14 +181,17 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
               onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void begin('clip', f) }} />
             <Button size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0" onClick={() => fileRef.current?.click()}><Film className="h-3.5 w-3.5 mr-1" />Chạy trên clip</Button>
             {source ? <Button size="sm" variant="destructive" className="h-7 px-2 text-xs !min-h-0" onClick={() => stop(true)}>Dừng</Button>
-              : <Button size="sm" className="h-7 px-3 text-xs !min-h-0 bg-blue-600 hover:bg-blue-700" onClick={() => void begin('cam')}><Play className="h-3.5 w-3.5 mr-1" />Mở camera</Button>}
+              : <>
+                <Button size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0" data-testid="fork-cognex" title="Lấy hình từ đầu đọc Cognex nối vào máy tính này" onClick={() => void begin('cam', undefined, true)}><Cctv className="h-3.5 w-3.5 mr-1" />Cognex</Button>
+                <Button size="sm" className="h-7 px-3 text-xs !min-h-0 bg-blue-600 hover:bg-blue-700" onClick={() => void begin('cam')}><Play className="h-3.5 w-3.5 mr-1" />Mở camera</Button>
+              </>}
           </div>
         </div>
 
         <div className="flex-1 min-h-0 overflow-auto">
           <div className="flex flex-col lg:flex-row gap-3 p-2 sm:p-3">
             <div className="lg:w-[45%] shrink-0">
-              <div ref={wrapRef} className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 h-[42vh] sm:h-auto sm:aspect-[4/3] lg:aspect-[3/4]">
+              <div ref={wrapRef} className={`relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 h-[42vh] sm:h-auto ${source && cognexRef.current ? 'sm:aspect-[5/4]' : 'sm:aspect-[4/3] lg:aspect-[3/4]'}`}>
                 <video ref={videoRef} className="absolute inset-0 w-full h-full object-contain" playsInline muted />
                 <canvas ref={overlayRef} className="absolute inset-0 w-full h-full pointer-events-none" />
                 <div className="absolute top-2 left-2 right-2 flex flex-col gap-1 pointer-events-none" data-testid="fork-status">
@@ -197,6 +210,7 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
                 {error && <div className="absolute inset-0 bg-slate-900 flex items-center justify-center p-4"><p className="text-red-300 text-xs text-center">{error}</p></div>}
               </div>
 
+              {source && cognexRef.current && <CognexInfoBar cam={cognexRef.current} />}
               <div className="mt-2 rounded-lg border border-slate-200 p-2 space-y-1.5" data-testid="fork-load">
                 <div className="flex items-center gap-2 flex-wrap text-[10px] text-slate-600">
                   <span className="font-semibold text-slate-700">Càng có hàng hay trống</span>

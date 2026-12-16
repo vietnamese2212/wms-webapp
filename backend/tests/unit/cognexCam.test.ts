@@ -1,0 +1,56 @@
+// Cognex làm camera (frontend/src/utils/cognexCam.ts): phần tính thuần — tự chỉnh sáng và số độ nét để vặn ống kính.
+import { describe, it, expect } from 'vitest'
+import { lightToCamera, nextLight, focusScore } from '../../../frontend/src/utils/cognexCam'
+
+describe('lightToCamera', () => {
+  it('luôn nằm trong giới hạn của DataMan 362 và giữ đúng tích sáng', () => {
+    for (const l of [0.2, 0.7, 1, 12, 15, 60, 120, 300, 900, 1240, 3100]) {
+      const c = lightToCamera(l)
+      expect(c.exposure).toBeGreaterThanOrEqual(100); expect(c.exposure).toBeLessThanOrEqual(100000)
+      expect(c.gain).toBeGreaterThanOrEqual(1); expect(c.gain).toBeLessThanOrEqual(31)
+      expect(Math.abs((c.exposure / 1000) * c.gain - l) / l).toBeLessThan(0.02)
+    }
+  })
+  it('thiếu sáng thì tăng khuếch đại trước khi phơi dài hơn 15 ms', () => {
+    expect(lightToCamera(60)).toEqual({ exposure: 15000, gain: 4 })
+    expect(lightToCamera(99999)).toEqual({ exposure: 100000, gain: 31 })
+  })
+})
+
+describe('nextLight', () => {
+  const settle = (scene: number, start: number) => {   // scene = mức xám trên mỗi đơn vị sáng
+    let l = start, n = 0
+    for (; n < 30; n++) { const next = nextLight(l, Math.min(255, scene * l), 190); if (next === l) break; l = next }
+    return { bright: Math.min(255, scene * l), n }
+  }
+  it('từ tối đen hay cháy trắng đều về mức sáng đích, không dao động', () => {
+    for (const [scene, start] of [[0.2, 60], [3, 60], [100, 60], [1, 3000], [60, 900]]) {
+      const r = settle(scene, start)
+      expect(r.n).toBeLessThan(20)
+      expect(Math.abs(r.bright - 190)).toBeLessThanOrEqual(190 * 0.12)
+    }
+  })
+  it('che kín ống kính thì dừng ở mức tối đa', () => {
+    let l = 60
+    for (let i = 0; i < 20; i++) l = nextLight(l, 0, 190)
+    expect(l).toBe(3100)
+  })
+})
+
+describe('focusScore', () => {
+  const N = 96
+  const bars = (blur: number, hi: number) => {
+    const raw = Array.from({ length: N * N }, (_, i) => (Math.floor((i % N) / 8) % 2 ? hi : 20))
+    if (!blur) return raw
+    return raw.map((_, i) => { const y = Math.floor(i / N), x = i % N; let s = 0, n = 0; for (let k = -blur; k <= blur; k++) if (x + k >= 0 && x + k < N) { s += raw[y * N + x + k]; n++ } return s / n })
+  }
+  it('càng nhòe số càng thấp', () => {
+    const s = [0, 1, 2, 4].map(b => focusScore(bars(b, 200), N, N))
+    expect(s[0]).toBe(100)
+    for (let i = 1; i < s.length; i++) expect(s[i]).toBeLessThan(s[i - 1])
+  })
+  it('không đổi theo độ sáng của khung', () => {
+    expect(Math.abs(focusScore(bars(2, 110), N, N) - focusScore(bars(2, 220), N, N))).toBeLessThanOrEqual(2)
+  })
+  it('khung đen không báo nét', () => expect(focusScore(new Array(N * N).fill(8), N, N)).toBe(0))
+})

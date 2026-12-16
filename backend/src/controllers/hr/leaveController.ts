@@ -57,73 +57,28 @@ function sharesKho(ctx: ApproverCtx, empScope: string | null, empWhs: Set<string
   for (const w of ctx.whs) if (empWhs.has(w)) return true
   return false
 }
-// Đơn nghỉ phép trùng/chồng ngày của CÙNG nhân viên (bỏ qua đơn đã Từ chối). Trả đơn đầu tiên bị trùng.
-async function overlappingLeave(employeeId: string, dateFrom: string, dateTo: string, excludeId?: string) {
-  let q = supabase.from('LeaveRequest').select('id, date_from, date_to, status')
-    .eq('employee_id', employeeId).neq('status', 'REJECTED')
-    .lte('date_from', dateTo).gte('date_to', dateFrom)   // overlap: existing.from <= new.to AND existing.to >= new.from
-  if (excludeId) q = q.neq('id', excludeId)
-  const { data } = await q
-  return ((data ?? []) as { id: string; date_from: string; date_to: string }[])[0] ?? null
-}
+/** Trần độ dài một đơn: mỗi ngày của đơn sinh một dòng công khi duyệt, gõ nhầm năm (2026 → 2062) là đẻ hàng vạn dòng. */
+const MAX_LEAVE_DAYS = 366
+const leaveDays = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
+const tooLong = (from: string, to: string): string | null =>
+  leaveDays(from, to) > MAX_LEAVE_DAYS ? `Một đơn nghỉ tối đa ${MAX_LEAVE_DAYS} ngày — kiểm tra lại năm của Đến ngày` : null
 
-// liệt kê các ngày YYYY-MM-DD trong khoảng [from, to] (bao gồm 2 đầu)
-function eachDate(from: string, to: string): string[] {
-  const out: string[] = []
-  const d = new Date(`${from}T00:00:00Z`)
-  const end = new Date(`${to}T00:00:00Z`)
-  while (d <= end) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1) }
-  return out
-}
-
-// Khi duyệt: tự ghi chấm công LEAVE cho mọi ngày trong đơn.
-// Trả về các ngày đã có chấm công KHÁC LEAVE (bị ghi đè) để cảnh báo.
-async function applyLeaveAttendance(leave: {
-  employee_id: string; warehouse_id: string | null; date_from: string; date_to: string
-}): Promise<{ work_date: string; prev_kind: string }[]> {
-  const days = eachDate(leave.date_from, leave.date_to)
-  if (!days.length) return []
-  const { data: existing } = await supabase.from('Attendance')
-    .select('id, work_date, kind').eq('employee_id', leave.employee_id).in('work_date', days)
-  const exMap = new Map(((existing ?? []) as { id: string; work_date: string; kind: string }[]).map(r => [r.work_date, r]))
-  const ts = new Date().toISOString()
-  const conflicts: { work_date: string; prev_kind: string }[] = []
-  await Promise.all(days.map(async day => {
-    const ex = exMap.get(day)
-    if (ex) {
-      if (ex.kind !== 'LEAVE') conflicts.push({ work_date: day, prev_kind: ex.kind })
-      await supabase.from('Attendance').update({
-        kind: 'LEAVE', ot_hours: 0, early_leave_hours: 0,
-        warehouse_id: leave.warehouse_id || null, updated_at: ts,
-      }).eq('id', ex.id)
-    } else {
-      await supabase.from('Attendance').insert({
-        id: randomUUID(), employee_id: leave.employee_id, warehouse_id: leave.warehouse_id || null,
-        work_date: day, kind: 'LEAVE', ot_hours: 0, early_leave_hours: 0,
-        note: 'Tự động từ nghỉ phép đã duyệt', created_at: ts, updated_at: ts,
-      })
-    }
-  }))
-  return conflicts.sort((a, b) => a.work_date.localeCompare(b.work_date))
-}
-
-// Khi gỡ duyệt / xóa / đổi ngày đơn ĐÃ DUYỆT: gỡ chấm công LEAVE đã tự tạo cho các ngày
-// KHÔNG còn đơn APPROVED nào khác phủ (tránh xóa nhầm chấm công của đơn chồng ngày khác).
-async function clearLeaveAttendance(leave: {
-  id: string; employee_id: string; date_from: string; date_to: string
-}): Promise<void> {
-  const days = eachDate(leave.date_from, leave.date_to)
-  if (!days.length) return
-  const { data: others } = await supabase.from('LeaveRequest')
-    .select('date_from, date_to')
-    .eq('employee_id', leave.employee_id).eq('status', 'APPROVED').neq('id', leave.id)
-  const covered = new Set<string>()
-  for (const o of (others ?? []) as { date_from: string; date_to: string }[])
-    for (const d of eachDate(o.date_from, o.date_to)) covered.add(d)
-  const toClear = days.filter(d => !covered.has(d))
-  if (!toClear.length) return
-  await supabase.from('Attendance').delete()
-    .eq('employee_id', leave.employee_id).in('work_date', toClear).eq('kind', 'LEAVE')
+/** Nhân viên mà người này DUYỆT được: chức danh cấp dưới (directOnly = chỉ trực tiếp) ∩ chung kho — cùng luật canApprove, tính MỘT lượt cho cả
+ *  danh sách. Trước 16/12 danh sách "Chờ tôi duyệt" hỏi từng đơn (2 lượt gọi DB mỗi đơn, trên toàn bộ đơn từ trước tới nay). */
+async function approvableEmployeeIds(sub: string | undefined, directOnly: boolean): Promise<string[]> {
+  const ctx = await approverContext(sub)
+  if (!ctx.job_title_id) return []
+  const pm = await loadParentMap()
+  const jts = [...pm.keys()].filter(jt => jtUnder(pm, ctx.job_title_id as string, jt, directOnly))
+  if (!jts.length) return []
+  const emps = await fetchAllByIdChunks(jts, chunk => supabase.from('Employee').select('id, warehouse_scope').in('job_title_id', chunk).order('id')) as { id: string; warehouse_scope: string | null }[]
+  if (ctx.scope === 'NATIONAL') return emps.map(e => e.id)
+  const whs = [...ctx.whs]
+  const access = whs.length
+    ? await fetchAllRowsParallel(() => supabase.from('UserWarehouseAccess').select('employee_id').in('warehouse_id', whs).order('id')) as { employee_id: string }[]
+    : []
+  const inWh = new Set(access.map(a => a.employee_id))
+  return emps.filter(e => e.warehouse_scope === 'NATIONAL' || inWh.has(e.id)).map(e => e.id)
 }
 
 // 1 nhân viên có dưới quyền duyệt của approver không
@@ -180,8 +135,14 @@ async function listLeavesPaged(req: Request, res: Response) {
   const q = req.query as Record<string, string | undefined>
   const pageNum  = Math.max(1, parseInt(String(q.page ?? '1'), 10) || 1)
   const pageSize = Math.min(500, Math.max(1, parseInt(String(q.page_size ?? '100'), 10) || 100))
-  const scope = await leaveScopeEmpIds(req, q.warehouse_id)
+  let scope = await leaveScopeEmpIds(req, q.warehouse_id)
   if (scope === 'FORBIDDEN') return fail(res, 403, 'FORBIDDEN', 'Ngoài phạm vi kho được giao')
+  // "Chờ tôi duyệt": chỉ đơn của người mình duyệt được (superadmin duyệt được mọi đơn)
+  if (q.to_approve === 'true' && userOf(req).is_superadmin !== true) {
+    const mine = await approvableEmployeeIds(userOf(req).sub, q.direct === 'true')
+    const inScope = scope === null ? null : new Set(scope)
+    scope = inScope ? mine.filter(id => inScope.has(id)) : mine
+  }
 
   const { data, error } = await supabase.rpc('hr_leaves_page', {
     p_scope_emp_ids: scope,
@@ -219,16 +180,18 @@ async function listLeavesPaged(req: Request, res: Response) {
 export async function listLeaves(req: Request, res: Response) {
   try {
     if (req.query.page) return await listLeavesPaged(req, res)
-    const { warehouse_id, department_id, employee_id, status, date_from, date_to, to_approve, direct } = req.query as Record<string, string>
+    const { warehouse_id, department_id, employee_id, status, date_from, date_to } = req.query as Record<string, string>
     // SCOPE KHO (RULE user): chỉ thấy đơn của NV thuộc kho được giao + đơn của chính mình.
     // Thiếu lớp này thì ai có `leave.view` (10/19 chức danh) đọc được đơn nghỉ + LÝ DO của toàn công ty
     // (verify runtime 26/07 đã rò thật). Superadmin / NATIONAL → không giới hạn.
     const sc = await leaveScopeEmpIds(req, warehouse_id)
     if (sc === 'FORBIDDEN') return fail(res, 'Ngoài phạm vi kho được giao', 403)
-    const scopeEmpIds: string[] | null = sc
+    // superadmin / toàn quốc mà lọc Kho: vẫn lọc theo kho ĐƯỢC GIAO của người nghỉ (đơn tự nộp thường không khai kho)
+    const scopeEmpIds: string[] | null = sc === null && warehouse_id
+      ? [...new Set((await fetchAllRowsParallel(() => supabase.from('UserWarehouseAccess').select('employee_id').eq('warehouse_id', warehouse_id).order('id')) as { employee_id: string }[]).map(a => a.employee_id))]
+      : sc
     const buildQuery = () => {
       let q = supabase.from('LeaveRequest').select(LEAVE_SELECT).order('date_from', { ascending: false })
-      if (warehouse_id) q = q.eq('warehouse_id', warehouse_id)
       if (employee_id)  q = q.eq('employee_id', employee_id)
       if (status)       q = q.eq('status', status)
       // overlap khoảng ngày: date_from <= to AND date_to >= from
@@ -253,13 +216,6 @@ export async function listLeaves(req: Request, res: Response) {
     let withEmp = await attachEmployees(rows)
     if (department_id) {
       withEmp = withEmp.filter(r => (r.employee as { department_id?: string } | null)?.department_id === department_id)
-    }
-    // chỉ đơn của người dưới quyền (chức danh dưới + chung kho); direct=chỉ cấp dưới trực tiếp
-    if (to_approve === 'true') {
-      const ctx = await approverContext(userOf(req).sub)
-      const pm = await loadParentMap()
-      const flags = await Promise.all(withEmp.map(r => canApprove(ctx, (r as { employee_id: string }).employee_id, pm, direct === 'true')))
-      withEmp = withEmp.filter((_, i) => flags[i])
     }
     return ok(res, withEmp)
   } catch (e) { return fail(res, String(e)) }
@@ -286,8 +242,11 @@ export async function createLeave(req: Request, res: Response) {
     if (leave_type !== undefined && leave_type !== null && leave_type !== '' && !isLeaveType(leave_type))
       return fail(res, `Loại nghỉ không hợp lệ (chỉ nhận: ${LEAVE_TYPE_VALUES.join(', ')})`, 400)
 
-    const dup = await overlappingLeave(empId, date_from, date_to)
-    if (dup) return fail(res, `Nhân viên đã có đơn nghỉ phép trùng/chồng ngày (${dup.date_from} → ${dup.date_to}). Không thể tạo trùng.`, 409)
+    const long = tooLong(date_from, date_to)
+    if (long) return fail(res, long, 400)
+    // Kho ghi trên đơn phải trong phạm vi người nộp; trùng ngày với đơn khác do trigger `leave_no_overlap` chặn (409 LEAVE_OVERLAP) — hai lượt bấm cùng lúc cũng chỉ một đơn vào được
+    if (warehouse_id && !(u.is_superadmin === true || u.warehouse_scope === 'NATIONAL' || (u.warehouse_ids ?? []).includes(warehouse_id)))
+      return fail(res, 'Ngoài phạm vi kho được giao', 403)
 
     const now = new Date().toISOString()
     const { data, error } = await supabase.from('LeaveRequest').insert({
@@ -314,62 +273,35 @@ export async function updateLeave(req: Request, res: Response) {
     const { date_from, date_to, leave_type, reason } = req.body as {
       date_from?: string; date_to?: string; leave_type?: string; reason?: string
     }
-    const datesChanged = date_from !== undefined || date_to !== undefined
     for (const [k, v] of [['Từ ngày', date_from], ['Đến ngày', date_to]] as const)
       if (v !== undefined && !isDay(v))
         return fail(res, `${k} phải theo dạng NĂM-THÁNG-NGÀY (2026-09-07) và là ngày có thật`, 400)
-    // old = trạng thái trước khi sửa (để đồng bộ lại chấm công nếu đơn đã DUYỆT đổi ngày)
-    let old: { id: string; employee_id: string; date_from: string; date_to: string; status: string } | null = null
-    if (datesChanged) {
-      const { data: cur } = await supabase.from('LeaveRequest')
-        .select('id, employee_id, date_from, date_to, status').eq('id', id).maybeSingle()
-      if (!cur) return fail(res, 'Không tìm thấy đơn', 404)
-      old = cur as { id: string; employee_id: string; date_from: string; date_to: string; status: string }
-      // ĐỔI NGÀY TRÊN ĐƠN ĐÃ DUYỆT = TỰ CẤP THÊM NGÀY NGHỈ. Bản cũ cho sửa xong vẫn giữ nguyên
-      // trạng thái ĐÃ DUYỆT và ghi thẳng chấm công theo ngày mới: người chỉ có quyền "xin nghỉ" nới
-      // đơn của chính mình từ 1 ngày lên 7 ngày mà không ai duyệt lại (đo 06/09, gói QA 51 [16b]).
-      // Muốn đổi ngày thì đơn phải quay về CHỜ DUYỆT để cấp trên xét lại — trừ người có quyền duyệt.
-      if (old.status === 'APPROVED') {
-        const u = userOf(req)
-        const mayApprove = u.is_superadmin === true
-          || (await canApprove(await approverContext(u.sub), old.employee_id, await loadParentMap(), false))
-        if (!mayApprove) {
-          return fail(res, 'Đơn đã được duyệt — không tự đổi ngày được. '
-            + 'Hãy nhờ người duyệt đơn sửa, hoặc huỷ đơn rồi tạo đơn mới cho khoảng ngày cần nghỉ.', 403)
-        }
-      }
-      const nf = date_from ?? old.date_from, nt = date_to ?? old.date_to
-      if (nt < nf) return fail(res, 'Đến ngày phải >= Từ ngày', 400)
-      const dup = await overlappingLeave(old.employee_id, nf, nt, id)
-      if (dup) return fail(res, `Trùng/chồng ngày với đơn nghỉ phép khác (${dup.date_from} → ${dup.date_to}).`, 409)
-    }
-    const updates: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: userOf(req).name || null }
-    if (date_from  !== undefined) updates.date_from  = date_from
-    if (date_to    !== undefined) updates.date_to    = date_to
-    // Đơn ĐÃ DUYỆT mà đổi khoảng ngày thì cái đã được duyệt không còn là cái đang có hiệu lực —
-    // dù người sửa CHÍNH LÀ người duyệt được. Đưa về CHỜ DUYỆT để có một lượt xét lại tường minh,
-    // thay vì đơn 1 ngày lặng lẽ thành đơn 7 ngày mà vẫn mang dấu "đã duyệt" (gói QA 51 phép [16]).
-    if (datesChanged && old?.status === 'APPROVED') {
-      updates.status = 'PENDING'
-      updates.approved_by = null
-      updates.approved_at = null
-    }
-    if (leave_type !== undefined) {
-      // Sổ loại nghỉ là DANH SÁCH ĐÓNG — gọi thẳng API không được ghi giá trị ngoài sổ
-      if (!isLeaveType(leave_type))
-        return fail(res, `Loại nghỉ không hợp lệ (chỉ nhận: ${LEAVE_TYPE_VALUES.join(', ')})`, 400)
-      updates.leave_type = leave_type
-    }
-    if (reason     !== undefined) updates.reason     = reason || null
-    const { data, error } = await supabase.from('LeaveRequest').update(updates).eq('id', id).select(LEAVE_SELECT).maybeSingle()
+    if (leave_type !== undefined && !isLeaveType(leave_type))
+      return fail(res, `Loại nghỉ không hợp lệ (chỉ nhận: ${LEAVE_TYPE_VALUES.join(', ')})`, 400)
+    const { data: cur } = await supabase.from('LeaveRequest').select('employee_id, date_from, date_to').eq('id', id).maybeSingle()
+    if (!cur) return fail(res, 'Không tìm thấy đơn nghỉ', 404)
+    const c = cur as { employee_id: string; date_from: string; date_to: string }
+    const long = tooLong(date_from ?? c.date_from, date_to ?? c.date_to)
+    if (long) return fail(res, long, 400)
+    const u = userOf(req)
+    const mayApprove = u.is_superadmin === true
+      || (await canApprove(await approverContext(u.sub), c.employee_id, await loadParentMap(), false))
+    // Đơn ĐÃ DUYỆT mà đổi khoảng ngày HOẶC LOẠI NGHỈ (không lương → phép năm) là đổi thứ đã được duyệt: chỉ người duyệt được, và đơn về
+    // CHỜ DUYỆT + gỡ công nghỉ đã sinh — tất cả trong một giao dịch (gói QA 51 [16][16b], gói 83 [3]).
+    const patch: Record<string, string> = {}
+    if (date_from  !== undefined) patch.date_from  = date_from
+    if (date_to    !== undefined) patch.date_to    = date_to
+    if (leave_type !== undefined) patch.leave_type = leave_type
+    if (reason     !== undefined) patch.reason     = String(reason ?? '')
+    const { data: r, error } = await supabase.rpc('leave_update', { p_id: id, p_patch: patch, p_may_approve: mayApprove, p_actor: u.name || null })
     if (error) return fail(res, error)
-    if (!data) return fail(res, 'Không tìm thấy đơn nghỉ', 404)
-
-    // Đơn đã DUYỆT mà đổi ngày → GỠ chấm công nghỉ của khoảng ngày cũ. KHÔNG ghi lại theo ngày mới:
-    // đơn vừa quay về CHỜ DUYỆT ở trên, mà công nghỉ là hệ quả của việc ĐƯỢC DUYỆT. Bản cũ ghi
-    // luôn ngày mới nên bảng công tự mọc thêm ngày nghỉ chưa ai duyệt (3 → 5 dòng, phép [16]).
-    // Lượt duyệt lại sẽ sinh công nghỉ theo khoảng ngày mới.
-    if (datesChanged && old?.status === 'APPROVED') await clearLeaveAttendance(old)
+    if (!r) return fail(res, 'Không tìm thấy đơn nghỉ', 404)
+    const why = (r as { error?: string }).error
+    if (why === 'RANGE') return fail(res, 'Đến ngày phải >= Từ ngày', 400)
+    if (why) return fail(res, 'Đơn đã được duyệt — không tự đổi ngày / loại nghỉ được. '
+      + 'Hãy nhờ người duyệt đơn sửa, hoặc huỷ đơn rồi tạo đơn mới cho khoảng ngày cần nghỉ.', 403)
+    const { data, error: readErr } = await supabase.from('LeaveRequest').select(LEAVE_SELECT).eq('id', id).single()
+    if (readErr) return fail(res, readErr)
     const [withEmp] = await attachEmployees([data as { employee_id: string }])
     return ok(res, withEmp)
   } catch (e) { return fail(res, String(e)) }
@@ -379,7 +311,8 @@ export async function updateLeave(req: Request, res: Response) {
 export async function decideLeave(req: Request, res: Response) {
   try {
     const { id } = req.params
-    const { status } = req.body as { status?: 'APPROVED' | 'REJECTED' }
+    // expect = trạng thái người bấm đang nhìn: hai quản lý bấm ngược nhau thì người sau được báo, không đè im
+    const { status, expect } = req.body as { status?: 'APPROVED' | 'REJECTED'; expect?: string }
     if (status !== 'APPROVED' && status !== 'REJECTED') return fail(res, 'status phải là APPROVED hoặc REJECTED', 400)
     const u = userOf(req)
 
@@ -393,26 +326,16 @@ export async function decideLeave(req: Request, res: Response) {
       if (!(await canApprove(ctx, empId, pm, false))) return fail(res, 'Chỉ cấp trên (cùng kho) của nhân viên này mới được duyệt', 403)
     }
 
-    const { data, error } = await supabase.from('LeaveRequest').update({
-      status,
-      approved_by: u.name || null,
-      approved_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(), updated_by: u.name || null,
-    }).eq('id', id).select(LEAVE_SELECT).single()
+    // Đổi trạng thái + ghi / gỡ công nghỉ trong MỘT giao dịch; công đã chấm bị đè được giữ lại và trả về khi gỡ duyệt
+    const { data: r, error } = await supabase.rpc('leave_decide', { p_id: id, p_status: status, p_expect: typeof expect === 'string' ? expect : null, p_actor: u.name || null })
     if (error) return fail(res, error)
-
-    // Duyệt → tự ghi chấm công LEAVE; thu thập ngày bị ghi đè để cảnh báo.
-    // Từ chối (kể cả gỡ duyệt một đơn từng APPROVED) → gỡ chấm công LEAVE đã tạo.
-    let conflicts: { work_date: string; prev_kind: string }[] = []
-    const lv = data as { id: string; employee_id: string; warehouse_id: string | null; date_from: string; date_to: string }
-    if (status === 'APPROVED') {
-      conflicts = await applyLeaveAttendance(lv)
-    } else {
-      await clearLeaveAttendance(lv)
-    }
+    if (!r) return fail(res, 'Không tìm thấy đơn', 404)
+    const { conflicts, scheduled } = r as { conflicts: { work_date: string; prev_kind: string }[]; scheduled: { work_date: string; layout: string | null; published: boolean }[] }
+    const { data, error: readErr } = await supabase.from('LeaveRequest').select(LEAVE_SELECT).eq('id', id).single()
+    if (readErr) return fail(res, readErr)
 
     const [withEmp] = await attachEmployees([data as { employee_id: string }])
-    return ok(res, { ...withEmp, conflicts })
+    return ok(res, { ...withEmp, conflicts, scheduled })
   } catch (e) { return fail(res, String(e)) }
 }
 
@@ -420,13 +343,10 @@ export async function deleteLeave(req: Request, res: Response) {
   try {
     const { id } = req.params
     if (!(await guardLeaveScope(req, res, id))) return
-    // Lấy trước khi xóa: nếu đơn đã DUYỆT thì gỡ luôn chấm công LEAVE đã tự tạo
-    const { data: cur } = await supabase.from('LeaveRequest')
-      .select('id, employee_id, date_from, date_to, status').eq('id', id).maybeSingle()
-    const { error } = await supabase.from('LeaveRequest').delete().eq('id', id)
+    // Xoá đơn ĐÃ DUYỆT gỡ luôn công nghỉ đã sinh — cùng giao dịch
+    const { data: gone, error } = await supabase.rpc('leave_delete', { p_id: id })
     if (error) return fail(res, error)
-    const c = cur as { id: string; employee_id: string; date_from: string; date_to: string; status: string } | null
-    if (c && c.status === 'APPROVED') await clearLeaveAttendance(c)
+    if (!gone) return fail(res, 'Không tìm thấy đơn', 404)
     return ok(res, { deleted: true })
   } catch (e) { return fail(res, String(e)) }
 }

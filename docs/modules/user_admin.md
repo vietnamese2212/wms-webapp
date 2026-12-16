@@ -36,3 +36,10 @@ view, create, edit, set_password, **unlock**=Mở khoá đăng nhập (tài kho�
 - Tự đổi mật khẩu (`POST /auth/change-password`) trả kèm token mới ⇒ phiên đang dùng không bị đăng xuất (`authStore.applySession`). Gõ sai mật khẩu hiện tại ⇒ **400 `WRONG_PASSWORD`** (trước đây 401 làm app đăng xuất người đang gõ). Lỗi ghi mật khẩu không còn bị bỏ qua.
 - Phát phiên (đăng nhập · `/me` · tự đổi) qua MỘT hàm `issueSession` ở `authController` (trước đây chép hai bản).
 - Lưới: test `backend/tests/unit/sessionAge.test.ts` · gói 43 mục [4].
+
+## Xoá tài khoản · phiên đăng nhập (16/12)
+
+- Xoá hẳn chỉ cho tài khoản tạo dưới 30 ngày, chưa từng đăng nhập, chưa có công / đơn nghỉ / phân công / nhập xuất. Còn lại là ẩn (khôi phục được). Không tự xoá, tự tạm dừng tài khoản đang đăng nhập.
+- `/auth/me` lỗi đọc DB ⇒ 503 `SESSION_UNAVAILABLE`, máy khách giữ phiên đang dùng. 401 chỉ khi tài khoản bị khoá / xoá / đổi mật khẩu.
+- Tên đăng nhập bỏ khoảng trắng hai đầu, duy nhất không phân biệt hoa thường. `Employee.warehouse_id` (kho chính cũ) không còn được giao thì không vào phiên.
+- Kho của tài khoản ghi qua `employee_set_warehouses` (một giao dịch).

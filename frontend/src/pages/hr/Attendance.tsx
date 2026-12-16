@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { SingleSelect } from '@/components/shared/SingleSelect'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SavedViews } from '@/components/shared/SavedViews'
 import { useSavedViewsStore } from '@/stores/savedViewsStore'
@@ -28,6 +29,7 @@ import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { formatDate } from '@/utils/formatters'
+import { apiErrorMessage } from '@/utils/apiError'
 import { getHoliday } from '@/utils/vnHolidays'
 import { LeaveSection, CreateLeaveDialog } from './LeaveManagement'
 import { ATTENDANCE_KINDS, shiftOptions, shiftLabel, shiftShort, shiftCell } from '@/config/shifts'
@@ -41,11 +43,13 @@ const kindVariant = (k: string): 'info' | 'success' | 'warning' | 'slate' =>
 const TODAY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const MONTH_START = () => { const d = TODAY(); return d.slice(0, 8) + '01' }
 
-// tổng công 1 ngày (giờ): nghỉ phép = 0; còn lại = 8h + OT − về sớm
-const rowTotal = (r: { kind: string; ot_hours: number; early_leave_hours: number }) =>
-  r.kind === 'LEAVE' ? 0 : Math.round((8 + (r.ot_hours || 0) - (r.early_leave_hours || 0)) * 10) / 10
-// đơn vị công = giờ ÷ 8 (decimal, làm tròn 2 chữ số)
-const toCong = (hours: number) => Math.round((hours / 8) * 100) / 100
+// `std` = giờ công chuẩn một ngày (Cài đặt WMS → Hệ thống). Mọi con số trên trang dùng CÙNG một giờ chuẩn: trước 16/12 ô tổng đọc cấu hình còn
+// từng dòng đóng cứng 8 ⇒ đổi cấu hình là tổng không bằng các dòng cộng lại.
+// tổng công 1 ngày (giờ): nghỉ phép = 0; còn lại = giờ chuẩn + OT − về sớm
+const rowTotal = (r: { kind: string; ot_hours: number; early_leave_hours: number }, std: number) =>
+  r.kind === 'LEAVE' ? 0 : Math.round((std + (r.ot_hours || 0) - (r.early_leave_hours || 0)) * 10) / 10
+// đơn vị công = giờ ÷ giờ chuẩn (làm tròn 2 chữ số): một ngày đủ giờ luôn là 1 công
+const toCong = (hours: number, std: number) => Math.round((hours / std) * 100) / 100
 // liệt kê ngày YYYY-MM-DD trong [from, to]
 function eachDate(from: string, to: string): string[] {
   const out: string[] = []
@@ -108,6 +112,7 @@ function MySection() {
   const perms = user?.module_permissions as ModulePermissions | null ?? null
   const canEditPast = can(perms, 'attendance', 'edit')
   const canRequestLeave = can(perms, 'leave', 'request')
+  const stdHours = useStandardWorkHours()
   const upsert = useUpsertAttendance()
   const del = useDeleteAttendance()
 
@@ -161,7 +166,7 @@ function MySection() {
   const approvedLeave = selLeave === 'APPROVED'                 // đã duyệt nghỉ → khỏi chấm công
   const locked = (isPast && !canEditPast) || approvedLeave
   const isLeave = kind === 'LEAVE'
-  const totalCong = isLeave ? 0 : Math.round((8 + ot - early) * 10) / 10
+  const totalCong = isLeave ? 0 : Math.round((stdHours + ot - early) * 10) / 10
   // Chỉ cho chọn "Nghỉ phép" khi ngày đó đã có đơn nghỉ (chờ/đã duyệt) hoặc bản ghi sẵn là LEAVE
   const canPickLeave = !!selLeave || selEntry?.kind === 'LEAVE'
   const kindOptions = canPickLeave ? KINDS : KINDS.filter(k => k.value !== 'LEAVE')
@@ -174,12 +179,12 @@ function MySection() {
     if (!sel || locked) return
     setErr(null)
     try { await upsert.mutateAsync({ employee_id: user?.id, warehouse_id: user?.warehouse_id, work_date: sel, kind, ot_hours: ot, early_leave_hours: early }) }
-    catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    catch (e) { setErr(apiErrorMessage(e)) }
   }
   async function remove() {
     if (!selEntry) return
     setErr(null)
-    try { await del.mutateAsync(selEntry.id); setSel(null) } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    try { await del.mutateAsync(selEntry.id); setSel(null) } catch (e) { setErr(apiErrorMessage(e)) }
   }
 
   return (
@@ -211,7 +216,7 @@ function MySection() {
               const isToday = ds === today
               const isFuture = ds > today
               const isSel = ds === sel
-              const cong = e ? toCong(rowTotal(e)) : 0
+              const cong = e ? toCong(rowTotal(e, stdHours), stdHours) : 0
               const hol = getHoliday(ds, holidayOverrides)
               return (
                 <button key={ds} type="button" disabled={isFuture}
@@ -279,7 +284,7 @@ function MySection() {
                       <Input type="number" min={0} step={0.5} value={early || ''} disabled={locked || isLeave || ot > 0}
                         onChange={e => pickEarly(Number(e.target.value) || 0)} className="h-8 text-sm disabled:bg-slate-100" /></div>
                   </div>
-                  <div className="text-xs text-slate-600">Tổng công: <b className="text-slate-800">{toCong(totalCong)} công</b> <span className="text-[10px] text-slate-400">({totalCong}h{!isLeave && ot > 0 ? ` · OT ${ot}` : ''}{!isLeave && early > 0 ? ` · về sớm ${early}` : ''})</span></div>
+                  <div className="text-xs text-slate-600">Tổng công: <b className="text-slate-800">{toCong(totalCong, stdHours)} công</b> <span className="text-[10px] text-slate-400">({totalCong}h{!isLeave && ot > 0 ? ` · OT ${ot}` : ''}{!isLeave && early > 0 ? ` · về sớm ${early}` : ''})</span></div>
                   <div className="flex gap-2 pt-1">
                     <Button onClick={save} disabled={upsert.isPending || locked} className="h-8 flex-1"><Save className="h-4 w-4 mr-1" />{selEntry ? 'Cập nhật' : 'Lưu'}</Button>
                     {selEntry && <Button variant="outline" onClick={remove} disabled={del.isPending || locked} className="h-8 text-red-600"><Trash2 className="h-4 w-4" /></Button>}
@@ -317,7 +322,7 @@ function MyRangeSheet({ employeeId }: { employeeId?: string }) {
       workDays++; ot += r.ot_hours || 0; early += r.early_leave_hours || 0
     }
     const hours = workDays * stdHours + ot - early
-    return { workDays, ot, early, leave, cong: toCong(hours) }
+    return { workDays, ot, early, leave, cong: toCong(hours, stdHours) }
   }, [rows, stdHours])
 
   return (
@@ -347,7 +352,7 @@ function MyRangeSheet({ employeeId }: { employeeId?: string }) {
 }
 
 // ─── Bảng công chung (ma trận người × ngày + raw data) ───────────────────────
-type MatrixRow = { id: string; name: string; code: string; job: string | null; byDate: Map<string, AttendanceRow>; hours: number; missingDays: string[] }
+type MatrixRow = { id: string; name: string; code: string; job: string | null; byDate: Map<string, AttendanceRow>; left: boolean; hours: number; missingDays: string[] }
 
 function TeamSection({ perms }: { perms: ModulePermissions | null }) {
   const canEdit = can(perms, 'attendance', 'edit')
@@ -400,12 +405,12 @@ function TeamSection({ perms }: { perms: ModulePermissions | null }) {
     let hours = 0
     for (const d of dates) {
       const r = recByKey.get(`${e.id}|${d}`)
-      if (r) { byDate.set(d, r); hours += rowTotal(r) }
+      if (r) { byDate.set(d, r); hours += rowTotal(r, stdHours) }
     }
-    const missingDays = dates.filter(d => isWorkDay(d) && !byDate.has(d))
-    return { id: e.id, name: e.name, code: e.code, job: e.job, byDate, hours, missingDays }
+    const missingDays = e.left ? [] : dates.filter(d => isWorkDay(d) && !byDate.has(d))   // đã nghỉ việc: không tính thiếu công
+    return { id: e.id, left: !!e.left, name: e.name, code: e.code, job: e.job, byDate, hours, missingDays }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [mx?.employees, dates.join(','), recByKey, today])
+  }), [mx?.employees, dates.join(','), recByKey, today, stdHours])
 
   // MỌI ô tổng đếm trên TOÀN BỘ bộ lọc (server), không phải trang đang xem
   const totalMissing = mx?.missing_total ?? 0
@@ -414,7 +419,7 @@ function TeamSection({ perms }: { perms: ModulePermissions | null }) {
     ot:       mx?.ot ?? 0,
     early:    mx?.early ?? 0,
     leave:    mx?.leave_days ?? 0,
-    cong:     toCong((mx?.work_days ?? 0) * stdHours + (mx?.ot ?? 0) - (mx?.early ?? 0)),
+    cong:     toCong((mx?.work_days ?? 0) * stdHours + (mx?.ot ?? 0) - (mx?.early ?? 0), stdHours),
   }
 
   const defs: FilterDef[] = [
@@ -435,6 +440,12 @@ function TeamSection({ perms }: { perms: ModulePermissions | null }) {
   const activeViewId = savedViews.find(v => JSON.stringify(v.filters) === JSON.stringify(viewSnapshot))?.id ?? null
 
   // Xuất = dòng công của MỌI nhân viên trong bộ lọc (duyệt hết trang người) — trước 20/11 chỉ người của trang đang xem.
+  // Xoá công là dữ liệu tính lương: hỏi lại, và báo khi máy chủ từ chối (trước đây bấm thùng rác là xoá ngay, lỗi thì im)
+  async function removeRow(r: AttendanceRow) {
+    if (await confirmDialog({ title: `Xoá công ngày ${formatDate(r.work_date)} của ${r.employee?.name ?? ''}?`, danger: true }) === null) return
+    try { await del.mutateAsync(r.id) }
+    catch (e) { toast({ variant: 'destructive', title: 'Không xoá được dòng công', description: apiErrorMessage(e) }) }
+  }
   const [exporting, setExporting] = useState(false)
   async function exportExcel() {
     setExporting(true)
@@ -507,8 +518,8 @@ function TeamSection({ perms }: { perms: ModulePermissions | null }) {
 
       {isLoading ? <p className="text-xs text-slate-400 py-8 text-center">Đang tải…</p>
         : view === 'matrix'
-          ? <MatrixTable emps={matrixEmps} dates={dates} isWorkDay={isWorkDay} dense={dense} />
-          : <AttTable rows={filtered} onDelete={canEdit ? (id => del.mutate(id)) : undefined} showName dense={dense} />}
+          ? <MatrixTable emps={matrixEmps} dates={dates} isWorkDay={isWorkDay} dense={dense} std={stdHours} />
+          : <AttTable rows={filtered} onDelete={canEdit ? (r => void removeRow(r)) : undefined} showName dense={dense} />}
 
       {/* Phân trang theo NGƯỜI — chuẩn dùng chung mọi list page */}
       <div className="shrink-0">
@@ -522,7 +533,7 @@ function TeamSection({ perms }: { perms: ModulePermissions | null }) {
 }
 
 // Ma trận: dòng = người (roster), cột = từng ngày; ô có ca = đã chấm, ô trống ngày làm việc = chưa chấm (đỏ)
-function MatrixTable({ emps, dates, isWorkDay, dense }: { emps: MatrixRow[]; dates: string[]; isWorkDay: (ds: string) => boolean; dense: boolean }) {
+function MatrixTable({ emps, dates, isWorkDay, dense, std }: { emps: MatrixRow[]; dates: string[]; isWorkDay: (ds: string) => boolean; dense: boolean; std: number }) {
   const pad = dense ? 'py-0.5' : 'py-1'
   return (
     <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-lg">
@@ -547,7 +558,7 @@ function MatrixTable({ emps, dates, isWorkDay, dense }: { emps: MatrixRow[]; dat
             <TableEmptyRow colSpan={dates.length + 5}>Không có nhân viên phù hợp</TableEmptyRow>
           ) : emps.map(g => (
             <tr key={g.id} className="hover:bg-slate-50/60">
-              <td className={`px-2 ${pad} sticky left-0 z-10 bg-white border-r border-slate-200 font-medium text-slate-700 whitespace-nowrap max-w-[160px] truncate`} title={g.name}>{g.name}</td>
+              <td className={`px-2 ${pad} sticky left-0 z-10 bg-white border-r border-slate-200 font-medium text-slate-700 whitespace-nowrap max-w-[160px] truncate`} title={g.left ? `${g.name} — đã nghỉ việc / tạm dừng` : g.name}>{g.name}{g.left && <span className="ml-1 text-[10px] font-normal text-slate-400">(đã nghỉ)</span>}</td>
               <td className={`px-2 ${pad} font-mono text-slate-500 border-r border-slate-100 whitespace-nowrap`}>{g.code}</td>
               <td className={`px-2 ${pad} text-slate-600 border-r border-slate-200 whitespace-nowrap max-w-[140px] truncate`} title={g.job ?? ''}>{g.job ?? '—'}</td>
               {dates.map(d => {
@@ -562,7 +573,7 @@ function MatrixTable({ emps, dates, isWorkDay, dense }: { emps: MatrixRow[]; dat
                     </td>
                   )
                 }
-                const missing = isWorkDay(d)
+                const missing = !g.left && isWorkDay(d)
                 return (
                   <td key={d} className={`px-1 ${pad} text-center border-r border-slate-100 ${missing ? 'bg-red-50' : ''}`} title={missing ? 'Chưa chấm công' : ''}>
                     <span className={missing ? 'text-red-400' : 'text-slate-300'}>{missing ? '–' : '·'}</span>
@@ -570,7 +581,7 @@ function MatrixTable({ emps, dates, isWorkDay, dense }: { emps: MatrixRow[]; dat
                 )
               })}
               <td className={`px-2 ${pad} text-right border-l border-slate-200 tabular-nums font-semibold ${g.missingDays.length ? 'text-red-600' : 'text-slate-400'}`}>{g.missingDays.length || '—'}</td>
-              <td className={`px-2 ${pad} text-right sticky right-0 z-10 bg-white border-l border-slate-200 font-semibold text-slate-700 tabular-nums`}>{toCong(g.hours)}</td>
+              <td className={`px-2 ${pad} text-right sticky right-0 z-10 bg-white border-l border-slate-200 font-semibold text-slate-700 tabular-nums`}>{toCong(g.hours, std)}</td>
             </tr>
           ))}
         </tbody>
@@ -579,7 +590,8 @@ function MatrixTable({ emps, dates, isWorkDay, dense }: { emps: MatrixRow[]; dat
   )
 }
 
-function AttTable({ rows, onDelete, showName, dense }: { rows: AttendanceRow[]; onDelete?: (id: string) => void; showName: boolean; dense?: boolean }) {
+function AttTable({ rows, onDelete, showName, dense }: { rows: AttendanceRow[]; onDelete?: (r: AttendanceRow) => void; showName: boolean; dense?: boolean }) {
+  const std = useStandardWorkHours()
   const pad = dense ? 'py-1' : 'py-1.5'
   return (
     <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-lg">
@@ -612,9 +624,9 @@ function AttTable({ rows, onDelete, showName, dense }: { rows: AttendanceRow[]; 
               <td className={`px-2 ${pad}`}><Badge variant={kindVariant(r.kind)}>{kindLabel(r.kind)}</Badge></td>
               <td className={`px-2 ${pad} text-right tabular-nums`}>{r.ot_hours > 0 ? r.ot_hours : '—'}</td>
               <td className={`px-2 ${pad} text-right tabular-nums`}>{r.early_leave_hours > 0 ? r.early_leave_hours : '—'}</td>
-              <td className={`px-2 ${pad} text-right tabular-nums text-slate-500`}>{rowTotal(r)}h</td>
-              <td className={`px-2 ${pad} text-right tabular-nums font-semibold text-slate-700`}>{toCong(rowTotal(r))}</td>
-              {onDelete && <td className={`px-2 ${pad} text-right`}><button onClick={() => onDelete(r.id)} className="text-slate-400 hover:text-red-600 hover:bg-red-50 rounded p-1"><Trash2 className="h-3.5 w-3.5" /></button></td>}
+              <td className={`px-2 ${pad} text-right tabular-nums text-slate-500`}>{rowTotal(r, std)}h</td>
+              <td className={`px-2 ${pad} text-right tabular-nums font-semibold text-slate-700`}>{toCong(rowTotal(r, std), std)}</td>
+              {onDelete && <td className={`px-2 ${pad} text-right`}><button onClick={() => onDelete(r)} className="text-slate-400 hover:text-red-600 hover:bg-red-50 rounded p-1"><Trash2 className="h-3.5 w-3.5" /></button></td>}
             </tr>
           ))}
         </tbody>

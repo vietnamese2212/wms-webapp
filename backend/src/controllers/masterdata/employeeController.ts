@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination'
 import { safeSearch } from '../../utils/search'
+import { utcMs } from '../../utils/dates'
 import { passwordError } from '../../utils/passwordPolicy'
 import { logAdmin, diffFields, ADMIN_AUDIT_ACTIONS } from '../../services/adminAudit'
 
@@ -128,6 +129,13 @@ function generateTempPassword(): string {
   }
   return chars.join('')
 }
+
+/** Ô chữ của hồ sơ: bỏ khoảng trắng hai đầu, rỗng ⇒ null. Đăng nhập tự bỏ khoảng trắng người dùng gõ, nên tên đăng nhập lưu kèm khoảng trắng
+ *  là tài khoản không bao giờ vào được; và '' lưu hai lần thì vấp khoá duy nhất. */
+const txt = (v: unknown): string | null => (v === null || v === undefined ? null : String(v).trim() || null)
+
+/** Kho của tài khoản: thay trọn danh sách trong MỘT giao dịch (hai lượt xoá + ghi hỏng giữa chừng là mất sạch kho). */
+const setWarehousesOf = (empId: string, ids: string[]) => supabase.rpc('employee_set_warehouses', { p_employee: empId, p_warehouses: [...new Set(ids)] })
 
 interface EmpRow {
   id: string; name: string; employee_code: string; email: string | null; phone: string | null
@@ -352,7 +360,7 @@ export async function createEmployee(req: Request, res: Response) {
       ncc_id?: string | null; is_driver?: boolean; manager_id?: string | null
     }
 
-    if (!name || !employee_code) return fail(res, 'name và employee_code là bắt buộc', 400)
+    if (!txt(name) || !txt(employee_code)) return fail(res, 'name và employee_code là bắt buộc', 400)
     // Tài khoản mới cũng phải có kho ngay từ đầu — xem emptyScopeError. `warehouse_ids` mặc định `[]`
     // nên nếu không chặn ở đây thì "tạo tài khoản rồi gán kho sau" chính là đường sinh ra kẽ hở.
     if (await emptyScopeError(res, '', warehouse_scope ?? 'ASSIGNED', warehouse_ids, allowed_categories)) return
@@ -406,8 +414,8 @@ export async function createEmployee(req: Request, res: Response) {
     const now = new Date().toISOString()
     const actor = req.user?.name || null
     const { error } = await supabase.from('Employee').insert({
-      id: empId, name, employee_code,
-      email: email || null, phone: phone || null,
+      id: empId, name: String(name).trim(), employee_code: String(employee_code).trim(),
+      email: txt(email), phone: txt(phone),
       department_id: department_id || null,
       job_title_id:  job_title_id  || null,
       allowed_categories: defaultCategories,
@@ -427,11 +435,7 @@ export async function createEmployee(req: Request, res: Response) {
     if (warehouse_ids.length > 0) {
       // KHÔNG nuốt lỗi: ghi kho hỏng mà vẫn trả 201 là đẻ ra tài khoản 0 kho — trạng thái mà
       // emptyScopeError vừa cấm ở ngay đầu hàm này.
-      const { error: waErr } = await supabase.from('UserWarehouseAccess').insert(
-        warehouse_ids.map(wid => ({
-          id: randomUUID(), employee_id: empId, warehouse_id: wid,
-        }))
-      )
+      const { error: waErr } = await setWarehousesOf(empId, warehouse_ids)
       if (waErr) return fail(res, `Tạo tài khoản xong nhưng KHÔNG gán được kho: ${waErr.message}`, 500)
     }
 
@@ -539,10 +543,12 @@ export async function updateEmployee(req: Request, res: Response) {
     // Build update object explicitly — exclude undefined fields so Supabase doesn't overwrite them with null
     // (quyền nằm trên JobTitle, không phải Employee — không đụng module_permissions ở đây)
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: req.user?.name || null }
-    if (name              !== undefined) updates.name              = name
-    if (phone             !== undefined) updates.phone             = phone
-    if (email             !== undefined) updates.email             = email
-    if (employee_code     !== undefined) updates.employee_code     = employee_code
+    if (name              !== undefined) updates.name              = txt(name)
+    if (phone             !== undefined) updates.phone             = txt(phone)
+    if (email             !== undefined) updates.email             = txt(email)
+    if (employee_code     !== undefined) updates.employee_code     = txt(employee_code)
+    if ((name !== undefined && !updates.name) || (employee_code !== undefined && !updates.employee_code)) return fail(res, 'Tên và mã nhân viên không được để trống', 400)
+    if (is_active === false && id === req.user?.sub) return fail(res, 'Không thể tự tạm dừng tài khoản đang đăng nhập', 400)
     if (department_id     !== undefined) updates.department_id     = department_id
     if (job_title_id      !== undefined) updates.job_title_id      = job_title_id
     if (allowed_categories !== undefined) updates.allowed_categories = allowed_categories
@@ -555,6 +561,8 @@ export async function updateEmployee(req: Request, res: Response) {
     // Bản TRƯỚC để ghi sổ quản trị (chỉ các cột có thể đổi ở đây + kho hiện gán)
     const beforeRows = await fetchFull({ ids: [id], include_deleted: true })
     const beforeRow = beforeRows[0] as (typeof beforeRows[number] & { warehouse_access?: { warehouse_id: string }[] }) | undefined
+    if (!beforeRow) return fail(res, 'Không tìm thấy nhân viên — có thể đã bị xoá, hãy tải lại trang', 404)
+    if (is_active === true && beforeRow.deleted_at) return fail(res, 'Tài khoản đã bị xoá — dùng Khôi phục trước khi bật lại', 409)
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await supabase.from('Employee')
@@ -563,15 +571,8 @@ export async function updateEmployee(req: Request, res: Response) {
     if (error) return fail(res, error)
 
     if (warehouse_ids !== undefined) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await supabase.from('UserWarehouseAccess').delete().eq('employee_id', id)
-      if (warehouse_ids.length > 0) {
-        // Xoá xong mà ghi lại hỏng = tài khoản mất sạch kho ÂM THẦM → phải báo, không nuốt.
-        const { error: waErr } = await supabase.from('UserWarehouseAccess').insert(
-          warehouse_ids.map(wid => ({ id: randomUUID(), employee_id: id, warehouse_id: wid }))
-        )
-        if (waErr) return fail(res, `Không gán lại được kho cho tài khoản: ${waErr.message}`, 500)
-      }
+      const { error: waErr } = await setWarehousesOf(id, warehouse_ids)
+      if (waErr) return fail(res, waErr)
     }
 
     const rows = await fetchFull({ ids: [id] })
@@ -712,22 +713,24 @@ export async function unlockAccount(req: Request, res: Response) {
 
 // ─── Delete ───────────────────────────────────────────────────────────────────
 
-async function employeeHasHistory(id: string): Promise<boolean> {
-  // Các bảng dùng TEXT column (không phải FK constraint) — phải check thủ công
+/** Xoá cứng chỉ dành cho tài khoản vừa tạo nhầm. Bảng công, đơn nghỉ có khoá ngoại ON DELETE CASCADE: xoá cứng người từng đi làm là MẤT LUÔN
+ *  bảng công của họ (trước 16/12 chỉ kiểm nhập / tồn / quét xuất ⇒ nhân viên không quét hàng bị xoá sạch công). Đã từng đăng nhập ⇒ có thể để lại
+ *  tên ở bất kỳ sổ nào (cột *_by không khoá ngoại) ⇒ chỉ ẩn. Đếm lỗi thì ném — không đếm được không có nghĩa là "chưa có gì". */
+const HARD_DELETE_DAYS = 30
+async function employeeHasHistory(id: string, createdAt: string | null): Promise<boolean> {
+  // sổ đăng nhập có hạn giữ, nên tài khoản cũ luôn coi là có lịch sử
+  if (!createdAt || Date.now() - utcMs(createdAt) > HARD_DELETE_DAYS * 86_400_000) return true
+  const head = { count: 'exact' as const, head: true }
   const checks = await Promise.all([
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    supabase.from('ProductionImport')
-      .select('id', { count: 'exact', head: true })
-      .or(`imported_by.eq.${id},created_by.eq.${id}`),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    supabase.from('InventoryEntry')
-      .select('id', { count: 'exact', head: true })
-      .eq('created_by', id),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    supabase.from('OutboundScanEntry')
-      .select('id', { count: 'exact', head: true })
-      .eq('scanned_by', id),
+    supabase.from('auth_login_events').select('id', head).eq('employee_id', id).eq('ok', true).is('reason', null),
+    supabase.from('Attendance').select('id', head).eq('employee_id', id),
+    supabase.from('LeaveRequest').select('id', head).eq('employee_id', id),
+    supabase.from('WorkAssignment').select('id', head).eq('employee_id', id),
+    supabase.from('ProductionImport').select('id', head).or(`imported_by.eq.${id},created_by.eq.${id}`),
+    supabase.from('InventoryEntry').select('id', head).eq('created_by', id),
+    supabase.from('OutboundScanEntry').select('id', head).eq('scanned_by', id),
   ])
+  for (const c of checks) if (c.error) throw c.error
   return checks.some(r => (r.count ?? 0) > 0)
 }
 
@@ -736,8 +739,9 @@ export async function deleteEmployee(req: Request, res: Response) {
     if (await blockIfTargetSuperadmin(req, res)) return
     if (await blockIfOutOfScope(req, res, req.params.id)) return
     const { id } = req.params
+    if (id === req.user?.sub) return fail(res, 'Không thể tự xoá tài khoản đang đăng nhập', 400)
     // Nhãn cho sổ quản trị lấy TRƯỚC khi xoá (xoá cứng xong thì không còn tên)
-    const { data: tgt } = await supabase.from('Employee').select('employee_code, name').eq('id', id).maybeSingle()
+    const { data: tgt } = await supabase.from('Employee').select('employee_code, name, created_at').eq('id', id).maybeSingle()
     // Không có người này thì không có gì để xoá — và tuyệt đối không ghi một dòng "đã xoá nhân sự"
     // vào NHẬT KÝ QUẢN TRỊ cho một id không tồn tại (đo 07/09: sổ ghi 1 dòng cho id ma). Nhật ký là
     // chứng cứ ai làm gì; bơm vào đó việc chưa từng xảy ra là làm hỏng đúng thứ dùng để tra cứu.
@@ -745,7 +749,7 @@ export async function deleteEmployee(req: Request, res: Response) {
     const label = `${(tgt as { employee_code: string }).employee_code} · ${(tgt as { name: string }).name}`
     const audit = (mode: 'soft' | 'hard') => logAdmin(req, { action: 'EMPLOYEE_DELETE', target_type: 'Employee', target_id: id, target_label: label, after: { deleted: mode } })
 
-    const hasHistory = await employeeHasHistory(id)
+    const hasHistory = await employeeHasHistory(id, (tgt as { created_at: string | null }).created_at)
     if (hasHistory) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { error: softErr } = await supabase.from('Employee')
@@ -820,15 +824,8 @@ export async function setWarehouseAccess(req: Request, res: Response) {
     const { data: beforeWa } = await supabase.from('UserWarehouseAccess').select('warehouse_id').eq('employee_id', id).limit(1000)
     const beforeIds = ((beforeWa ?? []) as { warehouse_id: string }[]).map(w => w.warehouse_id).sort()
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await supabase.from('UserWarehouseAccess').delete().eq('employee_id', id)
-    if (warehouse_ids.length > 0) {
-      // Như updateEmployee: đã xoá phạm vi cũ, ghi lại hỏng mà im lặng = mất sạch kho âm thầm.
-      const { error: waErr } = await supabase.from('UserWarehouseAccess').insert(
-        warehouse_ids.map(wid => ({ id: randomUUID(), employee_id: id, warehouse_id: wid }))
-      )
-      if (waErr) return fail(res, `Không đặt được phạm vi kho: ${waErr.message}`, 500)
-    }
+    const { error: waErr } = await setWarehousesOf(id, warehouse_ids)
+    if (waErr) return fail(res, waErr)
 
     const rows = await fetchFull({ ids: [id] })
     const afterIds = [...warehouse_ids].sort()

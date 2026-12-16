@@ -1103,6 +1103,13 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 16/12/2026 — Nhân sự: đơn nghỉ, bảng công, phiếu phân công ghi trong một giao dịch (`20261216r_hr_review_rails.sql`)
+
+- Cột mới `Attendance.replaced jsonb` (công bị đơn nghỉ đè, gỡ duyệt thì trả lại). Trigger `trg_leave_no_overlap` (một người không có hai đơn chồng ngày), `trg_attendance_default_warehouse` (dòng công luôn có kho).
+- Hàm mới: `leave_decide` · `leave_update` · `leave_delete` · `hr_sheet_upsert` · `hr_sheet_set_positions` · `hr_sheet_apply_auto` · `hr_shift_history` · `hr_layout_set_skills` · `hr_layout_set_job_titles` · `hr_employee_set_skills` · `employee_set_warehouses` · `hr_attendance_report`. Thay `hr_attendance_matrix`, `hr_leaves_page`.
+- Chỉ mục duy nhất `Employee_email_lower_key` (lower + bỏ khoảng trắng): DB nào còn hai tài khoản chỉ khác hoa thường thì migration chỉ cảnh báo, không tạo chỉ mục — sửa tên đăng nhập trùng rồi chạy lại khối DO đó.
+- Dòng công cũ không có kho được điền lại lúc áp. Đơn nghỉ chồng ngày đã có sẵn giữ nguyên (trigger chỉ xét lượt ghi mới).
+
 ## 16/12/2026 — Gemini kiểm lại Sản xuất: `20261216l_mes_review_locks`
 
 - Thay thân `mes_batch_sync_qa` · `mes_tank_qa` · `mes_tank_update` · `mes_route_save` · `packing_runs_agg`. Không đổi bảng, không đổi dữ liệu.

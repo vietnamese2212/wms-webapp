@@ -28,6 +28,7 @@ import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useSavedViewsStore } from '@/stores/savedViewsStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { formatDate, formatTimestampDate } from '@/utils/formatters'
+import { apiErrorMessage } from '@/utils/apiError'
 
 import { LEAVE_TYPES, leaveTypeLabel as typeLabel } from '@/config/leaveTypes'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
@@ -62,24 +63,15 @@ export function LeaveSection() {
 
   // "Chờ tôi duyệt" BỎ QUA khoảng ngày mặc định: đơn chờ duyệt từ năm trước vẫn phải hiện ra,
   // không được để mặc định "từ đầu năm" giấu mất việc cần làm (tập chờ duyệt vốn nhỏ).
-  // ⇒ Chế độ này giữ đường MẢNG (cần `canApprove` theo cấp dưới, không đưa vào RPC được);
-  //   danh sách thường đi đường PHÂN TRANG SERVER (mặc định lọc CẢ NĂM = 6.001 đơn ≈ 3,8MB,
-  //   sát trần 4,5MB của Vercel — đo 28/07).
-  const { data: leavesRaw = [], isLoading: loadingMine, error: mineErr } = useLeaves(
-    { warehouse_id: wh || undefined, department_id: dept || undefined, status: status || undefined,
-      to_approve: true, direct: direct || undefined },
-    mine,
-  )
-  const { data: pageData, isFetching: loadingPage, error: pageErr } = useLeavesPaged(
-    { warehouse_id: wh || undefined, department_id: dept || undefined, jt: jt || undefined,
-      status: status || undefined, date_from: from || undefined, date_to: to || undefined,
-      page: f.page, page_size: f.pageSize },
-    !mine,
-  )
-  // chế độ "chờ tôi duyệt": tập nhỏ nên lọc chức danh ở client là đủ
-  const leaves = mine ? (jt ? leavesRaw.filter(l => l.employee?.job_title === jt) : leavesRaw) : (pageData?.items ?? [])
-  const isLoading = mine ? loadingMine : loadingPage
-  const listErr = mine ? mineErr : pageErr
+  // Cả hai chế độ đi chung đường PHÂN TRANG SERVER; "Chờ tôi duyệt" mặc định chỉ đơn Chờ duyệt của người mình duyệt được.
+  const listParams = {
+    warehouse_id: wh || undefined, department_id: dept || undefined, jt: jt || undefined,
+    ...(mine ? { to_approve: true, direct: direct || undefined, status: status || 'PENDING' }
+      : { status: status || undefined, date_from: from || undefined, date_to: to || undefined }),
+  }
+  const { data: pageData, isFetching: loadingPage, isLoading: firstLoad, error: listErr } = useLeavesPaged({ ...listParams, page: f.page, page_size: f.pageSize })
+  const leaves = pageData?.items ?? []
+  const isLoading = firstLoad
   const decide = useDecideLeave()
   const del    = useDeleteLeave()
   const [err, setErr] = useState<string | null>(null)
@@ -87,17 +79,10 @@ export function LeaveSection() {
   const [openCreate, setOpenCreate] = useState(false)
 
   // Ô tổng: khi phân trang phải lấy số của TOÀN BỘ bộ lọc từ server (đếm trên `leaves` = đếm 1 trang)
-  const counts = mine
-    ? {
-      total: leaves.length,
-      pending: leaves.filter(l => l.status === 'PENDING').length,
-      approved: leaves.filter(l => l.status === 'APPROVED').length,
-      rejected: leaves.filter(l => l.status === 'REJECTED').length,
-    }
-    : {
-      total: pageData?.total ?? 0, pending: pageData?.pending ?? 0,
-      approved: pageData?.approved ?? 0, rejected: pageData?.rejected ?? 0,
-    }
+  const counts = {
+    total: pageData?.total ?? 0, pending: pageData?.pending ?? 0,
+    approved: pageData?.approved ?? 0, rejected: pageData?.rejected ?? 0,
+  }
 
   const defs: FilterDef[] = [
     { key: 'warehouse', label: 'Kho', type: 'single', value: wh, onChange: v => setLeave({ warehouseId: v, page: 1 }), allLabel: 'Tất cả kho',
@@ -123,10 +108,7 @@ export function LeaveSection() {
   }
   async function doExport() {
     // Phân trang rồi thì phải duyệt HẾT trang — lấy `leaves` là file Excel bị cắt theo trang đang xem.
-    const all = mine ? leaves : await fetchAllLeaves({
-      warehouse_id: wh || undefined, department_id: dept || undefined, jt: jt || undefined,
-      status: status || undefined, date_from: from || undefined, date_to: to || undefined,
-    })
+    const all = await fetchAllLeaves(listParams)
     const sheet = all.map(l => ({
       'Nhân viên': l.employee?.name ?? '', 'Mã NV': l.employee?.employee_code ?? '',
       'Chức danh': l.employee?.job_title ?? '', 'Từ ngày': formatDate(l.date_from), 'Đến ngày': formatDate(l.date_to),
@@ -140,24 +122,21 @@ export function LeaveSection() {
     saveWorkbook(wb, `nghi_phep_${TODAY()}.xlsx`)
   }
 
-  async function onDecide(id: string, s: 'APPROVED' | 'REJECTED') {
+  async function onDecide(l: LeaveRow, s: 'APPROVED' | 'REJECTED') {
     setErr(null); setWarn(null)
     try {
-      const r = await decide.mutateAsync({ id, status: s })
-      if (s === 'APPROVED' && r.conflicts?.length) {
-        const days = r.conflicts.map(c => `${formatDate(c.work_date)} (${KIND_LABEL[c.prev_kind] ?? c.prev_kind})`).join(', ')
-        setWarn(`Đã duyệt và ghi đè chấm công thành Nghỉ phép. Trước đó các ngày sau đã chấm công khác: ${days}`)
-      }
+      const r = await decide.mutateAsync({ id: l.id, status: s, expect: l.status })
+      const notes: string[] = []
+      if (r.conflicts?.length) notes.push(`Các ngày đã chấm công được đổi thành Nghỉ phép: ${r.conflicts.map(c => `${formatDate(c.work_date)} (${KIND_LABEL[c.prev_kind] ?? c.prev_kind})`).join(', ')} — gỡ duyệt thì công cũ trở lại.`)
+      if (r.scheduled?.length) notes.push(`${l.employee?.name ?? 'Nhân viên'} đang có trong lịch phân công: ${r.scheduled.map(x => `${formatDate(x.work_date)} · ${x.layout ?? '—'}${x.published ? ' (đã phát hành)' : ''}`).join(', ')} — cần xếp lại người.`)
+      if (notes.length) setWarn(`Đã duyệt. ${notes.join(' ')}`)
     }
-    catch (e) {
-      const ax = e as { response?: { data?: { error?: { message?: string } } } }
-      setErr(ax.response?.data?.error?.message ?? String((e as { message?: string })?.message ?? e))
-    }
+    catch (e) { setErr(apiErrorMessage(e)) }
   }
   async function onDelete(l: LeaveRow) {
     if (await confirmDialog({ title: `Xóa đơn nghỉ của ${l.employee?.name ?? ''}?`, danger: true }) === null) return
     setErr(null)
-    try { await del.mutateAsync(l.id) } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    try { await del.mutateAsync(l.id) } catch (e) { setErr(apiErrorMessage(e)) }
   }
 
   return (
@@ -165,13 +144,13 @@ export function LeaveSection() {
       <div className="flex flex-wrap items-center gap-2 shrink-0">
         {canApprove && (
           <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
-            <input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} className="h-3.5 w-3.5 rounded accent-sky-600" />
+            <input type="checkbox" checked={mine} onChange={e => { setMine(e.target.checked); setLeave({ page: 1 }) }} className="h-3.5 w-3.5 rounded accent-sky-600" />
             Chờ tôi duyệt
           </label>
         )}
         {canApprove && mine && (
           <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
-            <input type="checkbox" checked={direct} onChange={e => setDirect(e.target.checked)} className="h-3.5 w-3.5 rounded accent-sky-600" />
+            <input type="checkbox" checked={direct} onChange={e => { setDirect(e.target.checked); setLeave({ page: 1 }) }} className="h-3.5 w-3.5 rounded accent-sky-600" />
             Chỉ cấp dưới trực tiếp
           </label>
         )}
@@ -234,7 +213,7 @@ export function LeaveSection() {
               <th className="text-left px-2 py-2 font-medium">Trạng thái</th>
               <th className="text-left px-2 py-2 font-medium">Người duyệt</th>
               <th className="text-left px-2 py-2 font-medium">Tạo lúc</th>
-              <th className="px-2 py-2"></th>
+              <th className="px-2 py-2 sticky right-0 z-30 bg-slate-50"></th>
             </tr>
           </thead>
           <tbody className={`divide-y divide-slate-100 ${dense ? '[&_td]:py-1' : '[&_td]:py-2'}`}>
@@ -256,11 +235,11 @@ export function LeaveSection() {
                   <td className="px-2"><Badge variant={meta.variant}>{meta.label}</Badge></td>
                   <td className="px-2 text-slate-500">{l.approved_by || '—'}</td>
                   <td className="px-2 text-slate-400 tabular-nums">{l.created_at ? formatTimestampDate(l.created_at, true) : '—'}</td>
-                  <td className="px-2 text-right">
+                  <td className="px-2 text-right sticky right-0 z-10 bg-white">
                     {canApprove && l.status === 'PENDING' && (
                       <>
-                        <button onClick={() => onDecide(l.id, 'APPROVED')} disabled={decide.isPending} title="Duyệt" className="text-green-600 hover:bg-green-50 rounded p-1"><Check className="h-4 w-4" /></button>
-                        <button onClick={() => onDecide(l.id, 'REJECTED')} disabled={decide.isPending} title="Từ chối" className="text-red-500 hover:bg-red-50 rounded p-1"><X className="h-4 w-4" /></button>
+                        <button onClick={() => onDecide(l, 'APPROVED')} disabled={decide.isPending} title="Duyệt" className="text-green-600 hover:bg-green-50 rounded p-1"><Check className="h-4 w-4" /></button>
+                        <button onClick={() => onDecide(l, 'REJECTED')} disabled={decide.isPending} title="Từ chối" className="text-red-500 hover:bg-red-50 rounded p-1"><X className="h-4 w-4" /></button>
                       </>
                     )}
                     {canDelete && <button onClick={() => onDelete(l)} disabled={del.isPending} title="Xóa" className="text-slate-400 hover:text-red-600 hover:bg-red-50 rounded p-1"><Trash2 className="h-3.5 w-3.5" /></button>}
@@ -270,15 +249,12 @@ export function LeaveSection() {
             })}
           </tbody>
         </table>
-        {/* "Chờ tôi duyệt" là tập nhỏ (không phân trang) → chỉ hiện pager ở danh sách thường */}
-        {!mine && <PagerNav page={f.page} totalPages={Math.max(1, Math.ceil(counts.total / f.pageSize))} onPage={p => setLeave({ page: p })} />}
+        <PagerNav page={f.page} totalPages={Math.max(1, Math.ceil(counts.total / f.pageSize))} onPage={p => setLeave({ page: p })} />
       </div>
-      {!mine && (
-        <ListFooter
-          page={f.page} pageSize={f.pageSize} total={counts.total} unit="đơn nghỉ"
-          onPageSize={n => setLeave({ pageSize: n, page: 1 })}
-          right={loadingPage ? 'đang tải…' : undefined} />
-      )}
+      <ListFooter
+        page={f.page} pageSize={f.pageSize} total={counts.total} unit="đơn nghỉ"
+        onPageSize={n => setLeave({ pageSize: n, page: 1 })}
+        right={loadingPage ? 'đang tải…' : undefined} />
 
       {openCreate && <CreateLeaveDialog wh={wh} dept={dept} onClose={() => setOpenCreate(false)} />}
     </div>
@@ -334,10 +310,7 @@ export function CreateLeaveDialog({ wh, dept, onClose, fixedEmployeeId }: { wh: 
         date_from: from, date_to: to, leave_type: ltype, reason: reason || undefined,
       })
       onClose()
-    } catch (e) {
-      const ax = e as { response?: { data?: { error?: { message?: string } } } }
-      setErr(ax.response?.data?.error?.message ?? String((e as { message?: string })?.message ?? e))
-    }
+    } catch (e) { setErr(apiErrorMessage(e)) }
   }
 
   return (

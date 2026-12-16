@@ -11,6 +11,7 @@ import {
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { SHIFT_CODES, shiftShort } from '@/config/shifts'
+import { apiErrorMessage } from '@/utils/apiError'
 
 // Ca lấy từ sổ ca dùng chung (config/shifts.ts); ô này dùng nhãn NGẮN + có lựa chọn "không gắn ca"
 const SHIFT_OPTS: { value: string; label: string }[] = [
@@ -47,18 +48,18 @@ export function JobTitleSkillSection({ jobTitleId }: { jobTitleId: string }) {
     if (!name.trim()) return
     setErr(null)
     try { await createSkill.mutateAsync({ job_title_id: jobTitleId, name: name.trim(), shift_tag: shift || null, sort_order: skills.length }); setName(''); setShift('') }
-    catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    catch (e) { setErr(apiErrorMessage(e)) }
   }
   function startEdit(s: SkillRow) { setEditId(s.id); setEName(s.name); setEShift(s.shift_tag ?? '') }
   async function saveEdit(id: string) {
     setErr(null)
     try { await updateSkill.mutateAsync({ id, name: eName.trim(), shift_tag: eShift || null }); setEditId(null) }
-    catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    catch (e) { setErr(apiErrorMessage(e)) }
   }
   async function remove(s: SkillRow) {
     if (await ask({ title: `Xóa vị trí "${s.name}"?`, danger: true }) === null) return
     setErr(null)
-    try { await deleteSkill.mutateAsync(s.id) } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    try { await deleteSkill.mutateAsync(s.id) } catch (e) { setErr(apiErrorMessage(e)) }
   }
 
   return (
@@ -148,7 +149,7 @@ export function EmployeeSkillSection({ employeeId }: { employeeId: string }) {
     try {
       const list = Object.entries(edits).filter(([, p]) => p > 0).map(([skill_id, priority]) => ({ skill_id, priority }))
       await setSkills.mutateAsync({ employee_id: employeeId, skills: list }); setDirty(false)
-    } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    } catch (e) { setErr(apiErrorMessage(e)) }
   }
 
   if (isLoading) return <p className="text-xs text-slate-400">Đang tải kỹ năng…</p>

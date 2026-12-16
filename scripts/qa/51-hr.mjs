@@ -312,12 +312,14 @@ let LV1 = null
     await restWrite('Attendance', 'DELETE', `employee_id=eq.${U1}`).catch(() => {})
   }
 
-  // Từ chối phải gỡ ĐÚNG các ngày không còn đơn nào phủ (dựng 1 đơn khác phủ 1 ngày ở giữa)
+  // Từ chối phải gỡ ĐÚNG các ngày không còn đơn nào phủ. Từ 16/12 hai đơn chồng ngày bị chặn ở DB (trigger leave_no_overlap) nên đơn
+  // thứ hai không dựng được nữa — ghi thẳng vào bảng cũng phải bị từ chối.
   const LV_KHAC = randomUUID()
-  await restWrite('LeaveRequest', 'POST', null, {
+  const chong = await restWrite('LeaveRequest', 'POST', null, {
     id: LV_KHAC, employee_id: E5, warehouse_id: WH_A.id, date_from: LV_DAYS[1], date_to: LV_DAYS[1],
     leave_type: 'SICK', status: 'APPROVED', created_at: now(), updated_at: now(),
-  })
+  }).then(() => null, e => String(e))
+  check('[17a] Ghi thẳng vào bảng một đơn chồng ngày → DB từ chối', /LEAVE_OVERLAP/.test(chong ?? ''), chong ? 'bị chặn' : 'ghi được')
   await api(`/hr/leaves/${LV1}/decide`, 'PATCH', { status: 'APPROVED' })
   const phuTruoc = new Set((await restAll('Attendance', `select=work_date&employee_id=eq.${E5}&kind=eq.LEAVE`)).map(a => a.work_date))
   r = await api(`/hr/leaves/${LV1}/decide`, 'PATCH', { status: 'REJECTED' })
@@ -403,7 +405,8 @@ let SH_MAIN = null
   // Phiếu ngày HÔM TRƯỚC: xếp tay E2 vào CA3 để thử luật nghỉ giữa ca
   const p0 = await api('/hr/sheets', 'POST', { layout_id: LAY, work_date: D_PREV })
   const SH_PREV = p0.j?.data?.id
-  await api(`/hr/sheets/${SH_PREV}/assign-one`, 'POST', { employee_id: E2, skill_id: SK_CA3 })
+  // CA3 không nằm trong layout này (từ 16/12 cửa xếp tay chỉ nhận vị trí của layout) ⇒ dựng thẳng dòng của hôm trước
+  await restWrite('WorkAssignment', 'POST', null, { id: randomUUID(), sheet_id: SH_PREV, employee_id: E2, skill_id: SK_CA3, status: 'ASSIGNED', is_manual: true, created_at: now(), updated_at: now() })
 
   // Người nghỉ phép đã duyệt đúng ngày phiếu chính
   const lvE4 = await api('/hr/leaves', 'POST', { employee_id: E4, warehouse_id: WH_A.id, date_from: D_MAIN, date_to: D_MAIN })
@@ -554,20 +557,25 @@ let SH_MAIN = null
   await restWrite('Skill', 'DELETE', `id=eq.${SK_DEL}`).catch(() => {})
 }
 
-// ═══ E. QUY TẮC NGHỈ GIỮA CA (bảng TOÀN CỤC — chỉ đụng cặp mã giả) ══════════
+// ═══ E. QUY TẮC NGHỈ GIỮA CA (bảng TOÀN CỤC — chỉ đụng một cặp ca CHƯA có luật, xong xoá) ══════════
 {
-  const seedTruoc = (await restAll('ShiftRestRule', 'select=id')).length
-  let r = await api('/hr/shift-rules', 'POST', { from_shift: `${P}A`, to_shift: `${P}B` })
+  const coSan = await restAll('ShiftRestRule', 'select=id,from_shift,to_shift')
+  const seedTruoc = coSan.length
+  const CA = ['HC', 'CA1', 'CA2', 'CA3']
+  const [F1, T1] = CA.flatMap(f => CA.filter(t => t !== f).map(t => [f, t])).find(([f, t]) => !coSan.some(x => x.from_shift === f && x.to_shift === t))
+  const la = await api('/hr/shift-rules', 'POST', { from_shift: `${P}A`, to_shift: F1 })
+  check('[46a] Quy tắc với mã ca lạ → chặn 400', la.s === 400, `s=${la.s}`)
+  let r = await api('/hr/shift-rules', 'POST', { from_shift: F1, to_shift: T1 })
   const RULE = r.j?.data?.id
   check('[46] Thêm quy tắc nghỉ giữa ca → lưu và hiện ở danh sách',
     (r.s === 200 || r.s === 201) && (await api('/hr/shift-rules', 'GET')).j?.data?.some(x => x.id === RULE), `s=${r.s}`)
 
-  r = await api('/hr/shift-rules', 'POST', { from_shift: `${P}A`, to_shift: `${P}B` })
+  r = await api('/hr/shift-rules', 'POST', { from_shift: F1, to_shift: T1 })
   seen500('POST /hr/shift-rules (trùng cặp ca)', r)
   check('[47] Thêm TRÙNG cặp ca đã có → báo "đã có rồi", không "Lỗi hệ thống"', r.s >= 400 && r.s < 500, `s=${r.s} ${msg(r)}`)
   if (r.j?.data?.id) await restWrite('ShiftRestRule', 'DELETE', `id=eq.${r.j.data.id}`).catch(() => {})
 
-  r = await api('/hr/shift-rules', 'POST', { from_shift: `${P}A`, to_shift: `${P}A` })
+  r = await api('/hr/shift-rules', 'POST', { from_shift: F1, to_shift: F1 })
   check('[48] Ca trước và ca sau trùng nhau → chặn 400', r.s === 400, `s=${r.s}`)
 
   r = await api(`/hr/shift-rules/${RULE}`, 'DELETE')

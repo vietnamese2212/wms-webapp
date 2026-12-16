@@ -3220,7 +3220,7 @@ export type AttendanceMatrixParams = {
   page?: number; page_size?: number
 }
 export type AttendanceMatrixResult = {
-  employees: { id: string; name: string; code: string; job: string | null }[]
+  employees: { id: string; name: string; code: string; job: string | null; left?: boolean }[]   // left = đã nghỉ việc / tạm dừng, hiện vì có công trong khoảng lọc
   rows: AttendanceRow[]
   total: number; roster_total: number; missing_total: number
   work_days: number; leave_days: number; ot: number; early: number
@@ -7915,7 +7915,7 @@ export type LeaveRow = {
   created_at: string
   employee: { id: string; name: string; employee_code: string; department_id: string | null; job_title: string | null } | null
 }
-export function useLeaves(params: { warehouse_id?: string; department_id?: string; employee_id?: string; status?: string; date_from?: string; date_to?: string; to_approve?: boolean; direct?: boolean }, enabled = true) {
+export function useLeaves(params: { warehouse_id?: string; department_id?: string; employee_id?: string; status?: string; date_from?: string; date_to?: string }, enabled = true) {
   return useQuery({
     queryKey: ['hr-leaves', params],
     enabled,
@@ -7935,7 +7935,7 @@ export interface LeavesPage {
 }
 export type LeavesPageParams = {
   warehouse_id?: string; department_id?: string; employee_id?: string; jt?: string
-  status?: string; date_from?: string; date_to?: string; page: number; page_size: number
+  status?: string; date_from?: string; date_to?: string; to_approve?: boolean; direct?: boolean; page: number; page_size: number
 }
 export function useLeavesPaged(params: LeavesPageParams, enabled = true) {
   return useQuery({
@@ -7957,32 +7957,32 @@ export async function fetchAllLeaves(params: Omit<LeavesPageParams, 'page' | 'pa
     return { rows: d.items ?? [], total: d.total ?? 0 }
   }, { pageSize: 500 })
 }
+// Đơn nghỉ đổi là bảng công đổi theo (duyệt sinh công nghỉ, xoá / từ chối gỡ công)
+function invalidateLeaves(qc: ReturnType<typeof useQueryClient>) {
+  for (const k of ['hr-leaves', 'hr-leaves-paged', 'hr-attendance', 'hr-attendance-matrix', 'hr-att-report']) qc.invalidateQueries({ queryKey: [k] })
+}
 export function useCreateLeave() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: { employee_id?: string; warehouse_id?: string; date_from: string; date_to: string; leave_type?: string; reason?: string }) =>
       apiClient.post('/hr/leaves', body).then(r => r.data.data),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['hr-leaves'] }),
+    onSettled: () => invalidateLeaves(qc),
   })
 }
-export type DecideLeaveResult = LeaveRow & { conflicts: { work_date: string; prev_kind: string }[] }
+export type DecideLeaveResult = LeaveRow & { conflicts: { work_date: string; prev_kind: string }[]; scheduled?: { work_date: string; layout: string | null; published: boolean }[] }
 export function useDecideLeave() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, status }: { id: string; status: 'APPROVED' | 'REJECTED' }) =>
-      apiClient.patch(`/hr/leaves/${id}/decide`, { status }).then(r => r.data.data as DecideLeaveResult),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['hr-leaves'] })
-      qc.invalidateQueries({ queryKey: ['hr-attendance'] })
-      qc.invalidateQueries({ queryKey: ['hr-att-report'] })
-    },
+    mutationFn: ({ id, status, expect }: { id: string; status: 'APPROVED' | 'REJECTED'; expect?: string }) =>
+      apiClient.patch(`/hr/leaves/${id}/decide`, { status, expect }).then(r => r.data.data as DecideLeaveResult),
+    onSettled: () => invalidateLeaves(qc),
   })
 }
 export function useDeleteLeave() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiClient.delete(`/hr/leaves/${id}`).then(r => r.data.data),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['hr-leaves'] }),
+    onSettled: () => invalidateLeaves(qc),
   })
 }
 
@@ -8035,8 +8035,8 @@ export function useDeleteLayout() {
 export function useSetLayoutSkills() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ layout_id, skills }: { layout_id: string; skills: { skill_id: string; required_count: number; sort_order?: number; note?: string }[] }) =>
-      apiClient.put(`/hr/layouts/${layout_id}/skills`, { skills }).then(r => r.data.data),
+    mutationFn: ({ layout_id, skills, keep_others }: { layout_id: string; keep_others?: boolean; skills: { skill_id: string; required_count: number; sort_order?: number; note?: string }[] }) =>
+      apiClient.put(`/hr/layouts/${layout_id}/skills`, { skills, keep_others }).then(r => r.data.data),
     onSettled: (_d, _e, v) => { qc.invalidateQueries({ queryKey: ['hr-layout', v.layout_id] }); qc.invalidateQueries({ queryKey: ['hr-layouts'] }) },
   })
 }
@@ -8101,7 +8101,7 @@ export function useAutoAssign() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ sheetId, demands }: { sheetId: string; demands?: { skill_id: string; required_count: number; note?: string }[] }) =>
-      apiClient.post(`/hr/sheets/${sheetId}/auto-assign`, { demands }).then(r => r.data.data as { assigned: number; on_leave: number; shortfalls: { skill_id: string; required: number; short: number }[] }),
+      apiClient.post(`/hr/sheets/${sheetId}/auto-assign`, { demands }).then(r => r.data.data as { assigned: number; on_leave: number; busy_elsewhere?: number; shortfalls: { skill_id: string; required: number; short: number }[] }),
     onSettled: (_d, _e, v) => { qc.invalidateQueries({ queryKey: ['hr-sheet', v.sheetId] }); qc.invalidateQueries({ queryKey: ['hr-sheets'] }) },
   })
 }
@@ -8184,14 +8184,14 @@ export function useUpsertAttendance() {
   return useMutation({
     mutationFn: (body: { employee_id?: string; warehouse_id?: string; work_date: string; kind: string; ot_hours?: number; early_leave_hours?: number; note?: string }) =>
       apiClient.post('/hr/attendance', body).then(r => r.data.data),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['hr-attendance'] }),
+    onSettled: () => { for (const k of ['hr-attendance', 'hr-attendance-matrix', 'hr-att-report']) qc.invalidateQueries({ queryKey: [k] }) },
   })
 }
 export function useDeleteAttendance() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiClient.delete(`/hr/attendance/${id}`).then(r => r.data.data),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['hr-attendance'] }),
+    onSettled: () => { for (const k of ['hr-attendance', 'hr-attendance-matrix', 'hr-att-report']) qc.invalidateQueries({ queryKey: [k] }) },
   })
 }
 export type AttReportRow = {

@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
-import { fetchAllRowsParallel, fetchAllByIdChunks, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
+import { fetchAllRowsParallel, fetchAllByIdChunks, fetchUpTo, isQueryTimeout, LIST_TOO_LARGE_MSG, QUERY_TIMEOUT_MSG, rowCapForBytes } from '../../utils/pagination'
 import { parseListParam } from '../../utils/httpQuery'
 import { getStandardWorkHours } from '../../utils/settings'
 import { isDay } from '../../utils/dates'
@@ -192,7 +192,10 @@ export async function listAttendance(req: Request, res: Response) {
       // gộp nhiều lô → sort lại work_date desc cho ổn định
       ;(data as { work_date: string }[]).sort((a, b) => (a.work_date < b.work_date ? 1 : a.work_date > b.work_date ? -1 : 0))
     } else {
-      data = await fetchAllRowsParallel(makeBase)
+      const CAP = rowCapForBytes(450)
+      const up = await fetchUpTo(makeBase, CAP)
+      if (up.truncated) return fail(res, 400, 'RANGE_TOO_WIDE', LIST_TOO_LARGE_MSG(CAP))
+      data = up.rows
     }
     let rows = await attachEmp((data ?? []) as { employee_id: string }[])
     if (department_id) rows = rows.filter(r => (r.employee as { department_id?: string } | null)?.department_id === department_id)
@@ -224,6 +227,16 @@ export async function upsertAttendance(req: Request, res: Response) {
     if (!isSelfToday && !hasAttEdit(u)) return fail(res, 'Ngày đã qua hoặc của người khác — cần quyền "Sửa công" (attendance.edit)', 403)
     const outOfScope = await forbidOutOfScopeEmployee(req, empId)
     if (outOfScope) return fail(res, outOfScope, 403)
+    // Người TỰ chấm (không có quyền Sửa công): màn hình khoá ngày đã có đơn nghỉ được duyệt, và chỉ cho chọn "Nghỉ phép" khi đã gửi đơn —
+    // cửa ghi phải cùng luật, nếu không gọi thẳng là tự cho mình một ngày nghỉ không ai duyệt.
+    if (!hasAttEdit(u)) {
+      const { data: lv, error: lvErr } = await supabase.from('LeaveRequest').select('status')
+        .eq('employee_id', empId).neq('status', 'REJECTED').lte('date_from', work_date).gte('date_to', work_date)
+      if (lvErr) return fail(res, lvErr)
+      const sts = ((lv ?? []) as { status: string }[]).map(r => r.status)
+      if (sts.includes('APPROVED')) return fail(res, 'Ngày này có đơn nghỉ đã duyệt — không cần chấm công. Nếu vẫn đi làm, nhờ quản lý sửa công.', 409)
+      if (kind === 'LEAVE' && !sts.length) return fail(res, 'Muốn chấm Nghỉ phép thì gửi đơn xin nghỉ trước', 409)
+    }
 
     // ── Rule loại công ──
     let ot = Number(ot_hours) || 0
@@ -241,7 +254,8 @@ export async function upsertAttendance(req: Request, res: Response) {
     const { data: existing } = await supabase.from('Attendance').select('id').eq('employee_id', empId).eq('work_date', work_date).maybeSingle()
     const payload = {
       kind, ot_hours: ot, early_leave_hours: early,
-      note: note || null, warehouse_id: warehouse_id || null, updated_at: now(),
+      note: note || null, warehouse_id: warehouse_id || null, updated_at: now(),   // kho trống / không còn được giao: trigger attendance_default_warehouse tự suy
+      replaced: null,   // chấm lại bằng tay thì bản bị đơn nghỉ đè không còn giá trị
     }
     if (existing) {
       const { data, error } = await supabase.from('Attendance').update(payload).eq('id', (existing as { id: string }).id).select(SEL).single()
@@ -264,7 +278,7 @@ export async function upsertAttendance(req: Request, res: Response) {
           return ok(res, r)
         }
       }
-      return fail(res, ins.error.message)
+      return fail(res, ins.error)
     }
     const [r] = await attachEmp([ins.data as { employee_id: string }])
     return ok(res, r, 201)
@@ -281,29 +295,12 @@ export async function reportAttendance(req: Request, res: Response) {
     // Cắt theo scope kho của user (giống listAttendance — báo cáo cũng là dữ liệu nhân sự)
     const scRep = await scopedEmployeeIds(req, warehouse_id)
     if (scRep.forbidden) return fail(res, scRep.forbidden, 403)
-    const empIds = scRep.empIds
-    // Phân trang né cap ~1000; kho nhiều NV → chunk empIds 300/lô (né URL dài). Tổng hợp không cần thứ tự.
-    const makeQ = () => supabase.from('Attendance').select('employee_id, warehouse_id, kind, ot_hours, early_leave_hours')
-      .gte('work_date', date_from).lte('work_date', date_to).order('id')
-    const data = empIds
-      ? (empIds.length ? await fetchAllByIdChunks(empIds, chunk => makeQ().in('employee_id', chunk)) : [])
-      : await fetchAllRowsParallel(makeQ)
-    const rows = (data ?? []) as { employee_id: string; kind: string; ot_hours: number; early_leave_hours: number }[]
-
-    type Agg = { employee_id: string; ca1: number; ca2: number; ca3: number; hc: number; leave: number; ot_hours: number; early_hours: number }
-    const map = new Map<string, Agg>()
-    for (const r of rows) {
-      const a = map.get(r.employee_id) ?? { employee_id: r.employee_id, ca1: 0, ca2: 0, ca3: 0, hc: 0, leave: 0, ot_hours: 0, early_hours: 0 }
-      if (r.kind === 'CA1') a.ca1++; else if (r.kind === 'CA2') a.ca2++; else if (r.kind === 'CA3') a.ca3++
-      else if (r.kind === 'HC') a.hc++; else if (r.kind === 'LEAVE') a.leave++
-      a.ot_hours += Number(r.ot_hours) || 0
-      a.early_hours += Number(r.early_leave_hours) || 0
-      map.set(r.employee_id, a)
-    }
-    let list = await attachEmp([...map.values()])
-    if (department_id) list = list.filter(r => (r.employee as { department_id?: string } | null)?.department_id === department_id)
+    // Cộng ở DB (một lời gọi): 3.000 người × 1 năm ≈ 1 triệu dòng công, kéo về đếm là quá giờ
+    const { data, error } = await supabase.rpc('hr_attendance_report', { p_scope_ids: scRep.empIds, p_dept: department_id || null, p_from: date_from, p_to: date_to })
+    if (error) return fail(res, error)
+    const list = (data ?? []) as { employee_id: string; ca1: number; ca2: number; ca3: number; hc: number; leave: number; ot_hours: number; early_hours: number; employee: { name?: string } | null }[]
     // work_days = ca1+ca2+ca3+hc
-    const nameOf = (r: { employee: unknown }) => ((r.employee as { name?: string } | null)?.name ?? '')
+    const nameOf = (r: { employee: { name?: string } | null }) => r.employee?.name ?? ''
     // Tổng công (giờ) = giờ công chuẩn × số ngày công + OT − về sớm.
     // Giờ chuẩn là THAM SỐ (SystemSetting `standard_work_hours`, mặc định 8) — khác ca/khác đơn vị là khác.
     const stdHours = await getStandardWorkHours()

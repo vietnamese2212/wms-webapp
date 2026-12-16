@@ -105,15 +105,10 @@ export async function setLayoutJobTitles(req: Request, res: Response) {
     const { id } = req.params
     if (!(await layoutInScope(req, res, id))) return
     const { job_title_ids } = req.body as { job_title_ids?: string[] }
-    await supabase.from('WorkLayoutJobTitle').delete().eq('layout_id', id)
-    const ids = [...new Set((job_title_ids ?? []).filter(Boolean))]
-    if (ids.length) {
-      const { error } = await supabase.from('WorkLayoutJobTitle').insert(
-        ids.map(jt => ({ id: randomUUID(), layout_id: id, job_title_id: jt, created_at: now() }))
-      )
-      if (error) return fail(res, error)
-    }
-    await supabase.from('WorkLayout').update({ updated_at: now(), updated_by: actorOf(req) }).eq('id', id)
+    if (!Array.isArray(job_title_ids)) return fail(res, 'job_title_ids phải là mảng chức danh (mảng rỗng = bỏ hết)', 400)
+    const ids = [...new Set(job_title_ids.filter(Boolean))]
+    const { error } = await supabase.rpc('hr_layout_set_job_titles', { p_layout: id, p_job_titles: ids, p_actor: actorOf(req) })
+    if (error) return fail(res, error)
     return ok(res, { layout_id: id, count: ids.length })
   } catch (e) { return fail(res, String(e)) }
 }
@@ -176,17 +171,12 @@ export async function setLayoutSkills(req: Request, res: Response) {
     // Kiểm mẫu CÓ THẬT + đúng phạm vi trước khi xoá-ghi-lại: bản cũ nhận id lạ rồi vấp khoá ngoại
     // → 500 "Lỗi hệ thống" (đo 06/09, gói QA 51 phép [27]).
     if (!(await layoutInScope(req, res, id))) return
-    const { skills } = req.body as { skills?: { skill_id: string; required_count: number; sort_order?: number; note?: string }[] }
-    await supabase.from('WorkLayoutSkill').delete().eq('layout_id', id)
-    const valid = (skills ?? []).filter(s => s.skill_id && s.required_count > 0)
-    if (valid.length) {
-      const { error } = await supabase.from('WorkLayoutSkill').insert(valid.map((s, i) => ({
-        id: randomUUID(), layout_id: id, skill_id: s.skill_id, required_count: s.required_count,
-        sort_order: s.sort_order ?? i, note: s.note || null, created_at: now(), updated_at: now(),
-      })))
-      if (error) return fail(res, error)
-    }
-    await supabase.from('WorkLayout').update({ updated_at: now(), updated_by: actorOf(req) }).eq('id', id)
+    // keep_others = lưu từ PHIẾU của một ngày: chỉ cập nhật vị trí có số; vị trí hôm đó để 0 không bị gỡ khỏi layout mẫu
+    const { skills, keep_others } = req.body as { skills?: { skill_id: string; required_count: number; sort_order?: number; note?: string }[]; keep_others?: boolean }
+    if (!Array.isArray(skills)) return fail(res, 'skills phải là mảng vị trí (mảng rỗng = bỏ hết)', 400)
+    const valid = skills.filter(s => s.skill_id && Number(s.required_count) > 0)
+    const { error } = await supabase.rpc('hr_layout_set_skills', { p_layout: id, p_skills: valid, p_keep_others: keep_others === true, p_actor: actorOf(req) })
+    if (error) return fail(res, error)
     return ok(res, { layout_id: id, count: valid.length })
   } catch (e) { return fail(res, String(e)) }
 }

@@ -122,6 +122,7 @@ export async function createJobTitle(req: Request, res: Response) {
       in_chart?: boolean
       landing_page?: string | null
       is_forklift_driver?: boolean
+      is_driver?: boolean
     }
     if (!name || !department_id) return fail(res, 'name và department_id là bắt buộc', 400)
     const escErr = escalationError(req, module_permissions)
@@ -140,6 +141,8 @@ export async function createJobTitle(req: Request, res: Response) {
         in_chart: in_chart ?? false,
         module_permissions: module_permissions ?? {},
         landing_page: 'skip' in lp ? null : lp.value,
+        // form Thêm gửi cả hai cờ vai trò; is_driver từng bị bỏ qua ⇒ tạo chức danh tài xế xong phải vào Sửa tick lại (C5)
+        is_driver: req.body.is_driver === true,
         is_forklift_driver: req.body.is_forklift_driver === true,
         created_at: now, updated_at: now,
         created_by: actor, updated_by: actor,

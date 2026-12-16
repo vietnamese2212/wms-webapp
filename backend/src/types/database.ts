@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-16T07:40:16.571Z · 138 bảng/view · 357 hàm · 0 enum
+// Sinh lúc 2026-12-16T10:06:33.861Z · 138 bảng/view · 372 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -59,6 +59,7 @@ export type Database = {
           created_at: string
           updated_at: string
           warehouse_id: string | null
+          replaced: Json | null
         }
         Insert: {
           id: string
@@ -71,6 +72,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           warehouse_id?: string | null
+          replaced?: Json | null
         }
         Update: {
           id?: string
@@ -83,6 +85,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           warehouse_id?: string | null
+          replaced?: Json | null
         }
         Relationships: []
       }
@@ -7767,6 +7770,10 @@ export type Database = {
         Args: { p: string | null }
         Returns: unknown
       }
+      employee_set_warehouses: {
+        Args: { p_employee: string | null; p_warehouses: unknown | null }
+        Returns: number
+      }
       erp_in_khvc_mismatch: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -7955,12 +7962,52 @@ export type Database = {
         Args: { p_scope_ids: unknown | null; p_wh: string | null; p_dept: string | null; p_jt_name: string | null; p_search: string | null; p_from: string | null; p_to: string | null; p_work_dates: unknown | null; p_status: string | null; p_offset: number | null; p_limit: number | null }
         Returns: Json
       }
+      hr_attendance_report: {
+        Args: { p_scope_ids: unknown | null; p_dept: string | null; p_from: string | null; p_to: string | null }
+        Returns: Json
+      }
+      hr_employee_set_skills: {
+        Args: { p_employee: string | null; p_scope: unknown | null; p_skills: Json | null }
+        Returns: number
+      }
       hr_employees_page: {
         Args: { p_scope_ids: unknown | null; p_dept: string | null; p_jt_id: string | null; p_wh: string | null; p_search: string | null; p_active: string | null; p_incl_deleted: boolean | null; p_status: string | null; p_offset: number | null; p_limit: number | null }
         Returns: Json
       }
+      hr_layout_set_job_titles: {
+        Args: { p_layout: string | null; p_job_titles: unknown | null; p_actor: string | null }
+        Returns: number
+      }
+      hr_layout_set_skills: {
+        Args: { p_layout: string | null; p_skills: Json | null; p_keep_others: boolean | null; p_actor: string | null }
+        Returns: number
+      }
       hr_leaves_page: {
         Args: { p_scope_emp_ids: unknown | null; p_warehouse: string | null; p_dept: string | null; p_employee: string | null; p_jt_name: string | null; p_status: string | null; p_from: string | null; p_to: string | null; p_offset: number | null; p_limit: number | null }
+        Returns: Json
+      }
+      hr_sheet_apply_auto: {
+        Args: { p_sheet: string | null; p_claim: string | null; p_rows: Json | null; p_drop_manual: unknown | null; p_actor: string | null }
+        Returns: undefined
+      }
+      hr_sheet_lock_draft: {
+        Args: { p_sheet: string | null }
+        Returns: unknown
+      }
+      hr_sheet_put_demands: {
+        Args: { p_sheet: string | null; p_demands: Json | null }
+        Returns: undefined
+      }
+      hr_sheet_set_positions: {
+        Args: { p_sheet: string | null; p_employee: string | null; p_skills: unknown | null; p_actor: string | null }
+        Returns: number
+      }
+      hr_sheet_upsert: {
+        Args: { p_layout: string | null; p_date: string | null; p_create_only: boolean | null; p_set_note: boolean | null; p_note: string | null; p_demands: Json | null; p_actor: string | null }
+        Returns: Json
+      }
+      hr_shift_history: {
+        Args: { p_employees: unknown | null; p_from: string | null; p_to: string | null; p_exclude: string | null }
         Returns: Json
       }
       immutable_unaccent: {
@@ -8025,6 +8072,22 @@ export type Database = {
       }
       khvc_facets: {
         Args: { p_whs?: unknown | null }
+        Returns: Json
+      }
+      leave_clear_attendance: {
+        Args: { p_leave: string | null; p_employee: string | null; p_from: string | null; p_to: string | null }
+        Returns: undefined
+      }
+      leave_decide: {
+        Args: { p_id: string | null; p_status: string | null; p_expect: string | null; p_actor: string | null }
+        Returns: Json
+      }
+      leave_delete: {
+        Args: { p_id: string | null }
+        Returns: boolean
+      }
+      leave_update: {
+        Args: { p_id: string | null; p_patch: Json | null; p_may_approve: boolean | null; p_actor: string | null }
         Returns: Json
       }
       like_esc: {

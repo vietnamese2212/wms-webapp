@@ -58,6 +58,9 @@ async function manageableJobTitleIds(req: Request): Promise<Set<string> | null> 
   return new Set(await scopeJobTitleIds(jtId))   // self + cấp dưới
 }
 
+/** Ca của vị trí: rỗng = không gắn ca; mã lạ thì xếp tự động không xếp vào tầng nào ⇒ vị trí thiếu người mãi. */
+const SHIFT_TAGS = ['CA1', 'CA2', 'CA3', 'HC']
+const badShift = (t: unknown): boolean => !(t === undefined || t === null || t === '' || SHIFT_TAGS.includes(String(t)))
 const NO_PERM_MSG = 'Chỉ được sửa Danh mục Vị trí/Skill của chức danh cấp dưới bạn'
 
 // ─── Skill (Vị trí phân công / kỹ năng) — thuộc Chức danh ────────────────────
@@ -95,7 +98,8 @@ export async function createSkill(req: Request, res: Response) {
     const { job_title_id, name, shift_tag, sort_order } = req.body as {
       job_title_id?: string; name?: string; shift_tag?: string | null; sort_order?: number
     }
-    if (!job_title_id || !name?.trim()) return fail(res, 'job_title_id và name là bắt buộc', 400)
+    if (!job_title_id || typeof name !== 'string' || !name.trim()) return fail(res, 'job_title_id và name là bắt buộc', 400)
+    if (badShift(shift_tag)) return fail(res, `Ca không hợp lệ (chỉ nhận: ${SHIFT_TAGS.join(', ')})`, 400)
     const allowed = await writableJobTitleIds(req)
     if (allowed && !allowed.has(job_title_id)) return fail(res, NO_PERM_MSG, 403)
     const now = new Date().toISOString()
@@ -122,6 +126,8 @@ export async function updateSkill(req: Request, res: Response) {
     const { name, shift_tag, sort_order, is_active } = req.body as {
       name?: string; shift_tag?: string | null; sort_order?: number; is_active?: boolean
     }
+    if (name !== undefined && (typeof name !== 'string' || !name.trim())) return fail(res, 'Tên vị trí không được để trống', 400)
+    if (badShift(shift_tag)) return fail(res, `Ca không hợp lệ (chỉ nhận: ${SHIFT_TAGS.join(', ')})`, 400)
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: actorOf(req) }
     if (name       !== undefined) updates.name       = name.trim()
     if (shift_tag  !== undefined) updates.shift_tag  = shift_tag || null
@@ -143,11 +149,16 @@ export async function deleteSkill(req: Request, res: Response) {
       const jt = (sk as { job_title_id: string | null } | null)?.job_title_id
       if (!jt || !allowed.has(jt)) return fail(res, NO_PERM_MSG, 403)
     }
-    const [{ count: esCount }, { count: dmCount }] = await Promise.all([
+    const uses = await Promise.all([
       supabase.from('EmployeeSkill').select('id', { count: 'exact', head: true }).eq('skill_id', id),
       supabase.from('WorkAssignmentDemand').select('id', { count: 'exact', head: true }).eq('skill_id', id),
+      // layout mẫu và phiếu cũ cũng là "đang dùng": xoá cứng thì vị trí rụng khỏi layout không ai biết
+      supabase.from('WorkLayoutSkill').select('id', { count: 'exact', head: true }).eq('skill_id', id),
+      supabase.from('WorkAssignment').select('id', { count: 'exact', head: true }).eq('skill_id', id),
     ])
-    if ((esCount ?? 0) > 0 || (dmCount ?? 0) > 0) {
+    const bad = uses.find(u => u.error)
+    if (bad?.error) return fail(res, bad.error)   // không đếm được thì không được xoá
+    if (uses.some(u => (u.count ?? 0) > 0)) {
       const { error } = await supabase.from('Skill')
         .update({ is_active: false, updated_at: new Date().toISOString(), updated_by: actorOf(req) }).eq('id', id)
       if (error) return fail(res, error)
@@ -197,6 +208,8 @@ export async function setEmployeeSkills(req: Request, res: Response) {
   try {
     const { id } = req.params
     const { skills } = req.body as { skills?: { skill_id: string; priority: number }[] }
+    // Thiếu trường này mà coi là danh sách rỗng thì một lượt gọi lỗi xoá sạch kỹ năng của người ta
+    if (!Array.isArray(skills)) return fail(res, 'skills phải là mảng vị trí (mảng rỗng = bỏ hết)', 400)
 
     const { data: emp } = await supabase.from('Employee').select('job_title_id').eq('id', id).maybeSingle()
     // Phân biệt "không có người này" với "người này chưa có chức danh": bản cũ trả cùng một câu
@@ -219,22 +232,16 @@ export async function setEmployeeSkills(req: Request, res: Response) {
     // vị trí ẩn (scopeIds giữ nguyên cho bước delete) — ẩn vị trí không được khoá luôn đường dọn.
     const assignableIds = new Set(scopeRows.filter(s => s.is_active !== false).map(s => s.id))
 
-    if (scopeIds.size) await supabase.from('EmployeeSkill').delete().eq('employee_id', id).in('skill_id', [...scopeIds])
     // Gửi trùng cùng một vị trí (bấm 2 lần / danh sách lặp) là ý muốn GÁN MỘT LẦN, không phải lỗi
     // hệ thống — bản cũ để nguyên rồi vấp khoá trùng ở DB (phép [6]).
     const seen = new Set<string>()
-    const valid = (skills ?? []).filter(s => {
+    const valid = skills.filter(s => {
       if (!assignableIds.has(s.skill_id) || !(s.priority > 0) || seen.has(s.skill_id)) return false
       seen.add(s.skill_id)
       return true
     })
-    if (valid.length) {
-      const now = new Date().toISOString()
-      const { error } = await supabase.from('EmployeeSkill').insert(
-        valid.map(s => ({ id: randomUUID(), employee_id: id, skill_id: s.skill_id, priority: s.priority, created_at: now, updated_at: now }))
-      )
-      if (error) return fail(res, error)
-    }
+    const { error } = await supabase.rpc('hr_employee_set_skills', { p_employee: id, p_scope: [...scopeIds], p_skills: valid.map(s => ({ skill_id: s.skill_id, priority: Math.min(3, Math.round(Number(s.priority))) })) })
+    if (error) return fail(res, error)
     return ok(res, { employee_id: id, count: valid.length })
   } catch (e) { return fail(res, String(e)) }
 }

@@ -1,8 +1,7 @@
 import { Request, Response } from 'express'
-import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
-import { fetchAllRowsParallel } from '../../utils/pagination'
+import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 import { layoutSkillsDetailed, layoutJobTitleIds, whInHrScope, hrScopeWhIds, HR_WH_DENY } from './layoutController'
 import { loadShiftRuleMap } from './shiftRuleController'
 import { isDay } from '../../utils/dates'
@@ -75,19 +74,19 @@ export async function listSheets(req: Request, res: Response) {
     const ids = sheets.map(s => s.id)
     // tên layout
     const lIds = [...new Set(sheets.map(s => s.layout_id).filter(Boolean))] as string[]
-    const { data: layouts } = lIds.length ? await supabase.from('WorkLayout').select('id, name').in('id', lIds) : { data: [] }
-    const lMap = new Map((layouts ?? []).map((l: { id: string; name: string }) => [l.id, l.name]))
+    const layouts = await fetchAllByIdChunks(lIds, chunk => supabase.from('WorkLayout').select('id, name').in('id', chunk).order('id')) as { id: string; name: string }[]
+    const lMap = new Map(layouts.map(l => [l.id, l.name]))
     // tên kho
     const wIds = [...new Set(sheets.map(s => s.warehouse_id).filter(Boolean))]
-    const { data: whs } = wIds.length ? await supabase.from('Warehouse').select('id, name').in('id', wIds) : { data: [] }
-    const wMap = new Map((whs ?? []).map((w: { id: string; name: string }) => [w.id, w.name]))
+    const whs = await fetchAllByIdChunks(wIds, chunk => supabase.from('Warehouse').select('id, name').in('id', chunk).order('id')) as { id: string; name: string }[]
+    const wMap = new Map(whs.map(w => [w.id, w.name]))
 
     // đếm demand + assignment cho từng sheet — phân trang (khoảng ngày rộng × NV/ngày dễ >1000 → đếm thiếu)
     const [demands, asgs] = await Promise.all([
-      fetchAllRowsParallel(() => supabase.from('WorkAssignmentDemand')
-        .select('sheet_id, required_count').in('sheet_id', ids).order('id')),
-      fetchAllRowsParallel(() => supabase.from('WorkAssignment')
-        .select('sheet_id, status').in('sheet_id', ids).order('id')),
+      fetchAllByIdChunks(ids, chunk => supabase.from('WorkAssignmentDemand')
+        .select('sheet_id, required_count').in('sheet_id', chunk).order('id')),
+      fetchAllByIdChunks(ids, chunk => supabase.from('WorkAssignment')
+        .select('sheet_id, status').in('sheet_id', chunk).order('id')),
     ])
     const demandBy = new Map<string, number>()
     for (const d of (demands ?? []) as { sheet_id: string; required_count: number }[])
@@ -119,17 +118,16 @@ export async function getSheet(req: Request, res: Response) {
     if (error) return fail(res, error)
     if (!sheet) return fail(res, 'Không tìm thấy phiếu', 404)
 
-    const [{ data: demands }, { data: asgs }, skills] = await Promise.all([
+    // kho đông: một phiếu có thể > 1.000 dòng (cả người chưa phân) — đọc đủ trang, tra tên theo lô 300
+    const [{ data: demands }, asgs, skills] = await Promise.all([
       supabase.from('WorkAssignmentDemand').select('id, skill_id, required_count, note').eq('sheet_id', id),
-      supabase.from('WorkAssignment').select('id, employee_id, skill_id, status, is_manual, note').eq('sheet_id', id),
+      fetchAllRowsParallel(() => supabase.from('WorkAssignment').select('id, employee_id, skill_id, status, is_manual, note').eq('sheet_id', id).order('id')),
       sheetSkills((sheet as { layout_id: string | null }).layout_id),
     ])
 
     // gắn thông tin NV
     const empIds = [...new Set(((asgs ?? []) as { employee_id: string }[]).map(a => a.employee_id))]
-    const { data: emps } = empIds.length
-      ? await supabase.from('Employee').select('id, name, employee_code, job_title_id').in('id', empIds)
-      : { data: [] as { id: string; name: string; employee_code: string; job_title_id: string | null }[] }
+    const emps = await fetchAllByIdChunks(empIds, chunk => supabase.from('Employee').select('id, name, employee_code, job_title_id').in('id', chunk).order('id')) as { id: string; name: string; employee_code: string; job_title_id: string | null }[]
     const jtIds = [...new Set((emps ?? []).map((e: { job_title_id: string | null }) => e.job_title_id).filter(Boolean))] as string[]
     const { data: jts } = jtIds.length ? await supabase.from('JobTitle').select('id, name').in('id', jtIds) : { data: [] }
     const jtMap  = new Map((jts ?? []).map((j: { id: string; name: string }) => [j.id, j.name]))
@@ -160,53 +158,21 @@ export async function upsertSheet(req: Request, res: Response) {
     if (!layout_id || !work_date) return fail(res, 'layout_id, work_date là bắt buộc', 400)
     if (!isDay(work_date)) return fail(res, 'Ngày làm việc phải theo dạng NĂM-THÁNG-NGÀY (2026-09-07) và là ngày có thật', 400)
 
+    if (demands !== undefined && !Array.isArray(demands)) return fail(res, 'demands phải là mảng vị trí', 400)
     // kho lấy từ layout
     const { data: layout } = await supabase.from('WorkLayout').select('id, warehouse_id').eq('id', layout_id).maybeSingle()
     if (!layout) return fail(res, 'Không tìm thấy layout', 404)
-    const warehouse_id = (layout as { warehouse_id: string }).warehouse_id
-    if (!whInHrScope(req, warehouse_id)) return fail(res, HR_WH_DENY, 403)
+    if (!whInHrScope(req, (layout as { warehouse_id: string }).warehouse_id)) return fail(res, HR_WH_DENY, 403)
 
-    // tìm phiếu sẵn có (ngày + layout) — mỗi layout chỉ 1 phiếu/ngày
-    const { data: existing } = await supabase.from('WorkAssignmentSheet').select('id, status')
-      .eq('work_date', work_date).eq('layout_id', layout_id).maybeSingle()
-    // tạo mới: nếu đã có phiếu cho (ngày+layout) → chặn, không tạo trùng
-    if (create_only && existing) return fail(res, 'Ngày này đã có phiếu cho layout đã chọn — không thể tạo trùng.', 409)
-
-    let sheetId: string
-    const isNew = !existing
-    if (existing) {
-      // KHOÁ PHÁT HÀNH phải kín ở MỌI cửa. Ba đường xếp người đã trả 409 đúng, riêng đường này để
-      // lọt: sửa được ghi chú và XOÁ SẠCH yêu cầu vị trí của phiếu đã phát hành — người đã đọc lịch
-      // phân công thấy một đằng, phiếu thành một nẻo (đo 06/09, gói QA 51 phép [44]).
-      if ((existing as { status: string }).status === 'PUBLISHED')
-        return fail(res, 'Phiếu đã phát hành — Hoàn tác trước khi sửa', 409)
-      sheetId = (existing as { id: string }).id
-      await supabase.from('WorkAssignmentSheet').update({ note: note ?? null, updated_at: now(), updated_by: u.name || null }).eq('id', sheetId)
-    } else {
-      sheetId = randomUUID()
-      const { error } = await supabase.from('WorkAssignmentSheet').insert({
-        id: sheetId, work_date, warehouse_id, layout_id, status: 'DRAFT', note: note ?? null,
-        created_at: now(), updated_at: now(), created_by: u.name || null, updated_by: u.name || null,
-      })
-      if (error) return fail(res, error)
-    }
-
-    // demands: dùng demands truyền lên; nếu tạo mới mà không truyền → đổ từ layout
-    let demandRows: { skill_id: string; required_count: number; note?: string }[] | undefined = demands
-    if (demandRows === undefined && isNew) {
-      const ls = await layoutSkillsDetailed(layout_id)
-      demandRows = ls.map(r => ({ skill_id: r.skill_id, required_count: r.required_count, note: r.note ?? undefined }))
-    }
-    if (demandRows !== undefined) {
-      await supabase.from('WorkAssignmentDemand').delete().eq('sheet_id', sheetId)
-      const valid = demandRows.filter(d => d.skill_id && d.required_count > 0)
-      if (valid.length) {
-        await supabase.from('WorkAssignmentDemand').insert(valid.map(d => ({
-          id: randomUUID(), sheet_id: sheetId, skill_id: d.skill_id, required_count: d.required_count,
-          note: d.note || null, created_at: now(), updated_at: now(),
-        })))
-      }
-    }
+    // Một giao dịch: tìm-hoặc-tạo phiếu (mỗi layout 1 phiếu/ngày) + thay yêu cầu vị trí. Phiếu ĐÃ PHÁT HÀNH bị khoá (409 SHEET_PUBLISHED),
+    // create_only mà đã có ⇒ 409 SHEET_EXISTS. Tạo mới không gửi demands ⇒ đổ từ layout.
+    const { data: r, error } = await supabase.rpc('hr_sheet_upsert', {
+      p_layout: layout_id, p_date: work_date, p_create_only: create_only === true, p_set_note: note !== undefined, p_note: note ?? null,
+      p_demands: demands ?? null, p_actor: u.name || null,
+    })
+    if (error) return fail(res, error)
+    if (!r) return fail(res, 'Không tìm thấy layout', 404)
+    const { id: sheetId, is_new: isNew } = r as { id: string; is_new: boolean }
     return ok(res, { id: sheetId }, isNew ? 201 : 200)
   } catch (e) { return fail(res, String(e)) }
 }
@@ -227,17 +193,19 @@ export async function autoAssign(req: Request, res: Response) {
     const { data: claimed } = await supabase.from('WorkAssignmentSheet')
       .update({ updated_at: now() })
       .eq('id', id).eq('updated_at', (sheet as { updated_at: string }).updated_at)
-      .select('id')
+      .select('updated_at')
     if (!claimed?.length) return fail(res, 'Phiếu đang được người khác thao tác — tải lại rồi thử lại', 409)
+    let claim = (claimed[0] as { updated_at: string }).updated_at   // hr_sheet_apply_auto so lại mốc này: ai sửa / phát hành phiếu trong lúc máy tính thì lượt này bỏ
 
     // Gộp lưu yêu cầu vào luôn (1 round-trip): nếu body có demands → cập nhật trước khi xếp
     const bodyDemands = (req.body as { demands?: { skill_id: string; required_count: number; note?: string }[] })?.demands
     if (Array.isArray(bodyDemands)) {
-      await supabase.from('WorkAssignmentDemand').delete().eq('sheet_id', id)
-      const valid = bodyDemands.filter(d => d.skill_id && d.required_count > 0)
-      if (valid.length) await supabase.from('WorkAssignmentDemand').insert(valid.map(d => ({
-        id: randomUUID(), sheet_id: id, skill_id: d.skill_id, required_count: d.required_count, note: d.note || null, created_at: now(), updated_at: now(),
-      })))
+      const { layout_id: lid, work_date: wd } = sheet as { layout_id: string; work_date: string }
+      const { error: dmErr } = await supabase.rpc('hr_sheet_upsert', { p_layout: lid, p_date: wd, p_create_only: false, p_set_note: false, p_note: null, p_demands: bodyDemands, p_actor: userOf(req).name || null })
+      if (dmErr) return fail(res, dmErr)
+      const { data: again, error: agErr } = await supabase.from('WorkAssignmentSheet').select('updated_at').eq('id', id).single()
+      if (agErr) return fail(res, agErr)
+      claim = (again as { updated_at: string }).updated_at
     }
 
     const { data: demands } = await supabase.from('WorkAssignmentDemand').select('skill_id, required_count').eq('sheet_id', id)
@@ -275,7 +243,20 @@ export async function autoAssign(req: Request, res: Response) {
           .eq('status', 'APPROVED').lte('date_from', work_date).gte('date_to', work_date).in('employee_id', chunk).order('id'))
       : []
     const onLeave = new Set((leaves ?? []).map((l: { employee_id: string }) => l.employee_id))
-    const available = candidateIds.filter((eid: string) => !onLeave.has(eid))
+
+    // ── 3b. Ca đã xếp của các ứng viên ở PHIẾU KHÁC: cả tháng + một ngày hai đầu (luật nghỉ giữa ca nhìn cả hôm trước lẫn hôm sau) ──
+    const dayShift = (n: number) => { const d = new Date(`${work_date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+    const prevDate = dayShift(-1), nextDate = dayShift(1)
+    const [yy, mm] = work_date.split('-').map(Number)
+    const monthStart = `${work_date.slice(0, 7)}-01`, monthEnd = new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10)
+    const { data: hist, error: histErr } = candidateIds.length
+      ? await supabase.rpc('hr_shift_history', { p_employees: candidateIds, p_from: prevDate < monthStart ? prevDate : monthStart, p_to: nextDate > monthEnd ? nextDate : monthEnd, p_exclude: id })
+      : { data: [], error: null }
+    if (histErr) return fail(res, histErr)
+    const history = (hist ?? []) as { e: string; d: string; w: string; s: string | null; n: number }[]
+    // Cùng ngày đã có việc ở phiếu khác (layout khác / kho khác) ⇒ máy không xếp thêm: một người không đứng hai nơi. Muốn kiêm thì quản lý xếp tay.
+    const busyElsewhere = new Set(history.filter(h => h.d === work_date).map(h => h.e))
+    const available = candidateIds.filter((eid: string) => !onLeave.has(eid) && !busyElsewhere.has(eid))
 
     // empSkills: empId -> Map(skillId -> priority) (chỉ NV ứng viên + skill trong layout)
     const empSkills = new Map<string, Map<string, number>>()
@@ -287,16 +268,18 @@ export async function autoAssign(req: Request, res: Response) {
     }
 
     // ── 4. Giữ các dòng xếp tay (is_manual) → khóa NV + giảm demand ──
-    const { data: prevAsg } = await supabase.from('WorkAssignment').select('employee_id, skill_id, status, is_manual').eq('sheet_id', id)
+    const prevAsg = await fetchAllRowsParallel(() => supabase.from('WorkAssignment').select('employee_id, skill_id, status, is_manual').eq('sheet_id', id).order('id'))
     const prevRows = (prevAsg ?? []) as { employee_id: string; skill_id: string | null; status: string; is_manual: boolean }[]
-    const manualRows = prevRows.filter(a => a.is_manual && a.status === 'ASSIGNED' && a.skill_id)
+    // Đơn nghỉ duyệt SAU khi xếp tay: người đó thành "Nghỉ phép", chỗ xếp tay bỏ ra cho người khác (trước đây vừa được xếp vừa ghi nghỉ)
+    const dropManual = [...new Set(prevRows.filter(a => a.is_manual && onLeave.has(a.employee_id)).map(a => a.employee_id))]
+    const manualRows = prevRows.filter(a => a.is_manual && a.status === 'ASSIGNED' && a.skill_id && !onLeave.has(a.employee_id))
     // "Bỏ người này" (dòng thủ công UNASSIGNED) cũng là một QUYẾT ĐỊNH của người điều hành, y như
     // xếp tay — bản cũ chỉ khoá người được xếp tay nên bước xếp tự động vẫn nhặt họ vào, để lại
     // phiếu TỰ MÂU THUẪN: cùng một người vừa "bỏ" vừa "được xếp" (gói QA 51 phép [39]). Người đọc
     // phiếu không có cách nào biết dòng nào mới là thật.
     const lockedEmp = new Set([
       ...manualRows.map(a => a.employee_id),
-      ...prevRows.filter(a => a.is_manual && a.status === 'UNASSIGNED').map(a => a.employee_id),
+      ...prevRows.filter(a => a.is_manual && a.status === 'UNASSIGNED' && !onLeave.has(a.employee_id)).map(a => a.employee_id),
     ])
     const remainingNeed = new Map<string, number>()
     for (const d of demandList) remainingNeed.set(d.skill_id, d.required_count)
@@ -305,32 +288,16 @@ export async function autoAssign(req: Request, res: Response) {
     // ── 4b. Ràng buộc nghỉ giữa ca: ca ngày D-1 cấm 1 số ca ngày D (đọc từ ShiftRestRule) ──
     const shiftTagOf = new Map(layoutSkills.map(s => [s.skill_id, s.shift_tag]))
     const restRules = await loadShiftRuleMap()   // from_shift -> Set(to_shift bị cấm)
-    const empPrevShifts = new Map<string, Set<string>>()
-    if (restRules.size && candidateIds.length) {
-      const prevDate = (() => { const d = new Date(`${work_date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10) })()
-      const { data: pSheets } = await supabase.from('WorkAssignmentSheet').select('id').eq('warehouse_id', warehouse_id).eq('work_date', prevDate)
-      const pSheetIds = (pSheets ?? []).map((s: { id: string }) => s.id)
-      if (pSheetIds.length) {
-        // Chunk candidateIds + phân trang (nhân sự đông → phân công ngày trước >1000 dòng)
-        const pAsg = await fetchByChunks(candidateIds, chunk => supabase.from('WorkAssignment')
-          .select('employee_id, skill_id')
-          .in('sheet_id', pSheetIds).eq('status', 'ASSIGNED').in('employee_id', chunk).order('id'))
-        const pSkillIds = [...new Set(((pAsg ?? []) as { skill_id: string | null }[]).map(a => a.skill_id).filter(Boolean))] as string[]
-        const { data: pSkills } = pSkillIds.length ? await supabase.from('Skill').select('id, shift_tag').in('id', pSkillIds) : { data: [] }
-        const pShiftOf = new Map(((pSkills ?? []) as { id: string; shift_tag: string | null }[]).map(s => [s.id, s.shift_tag]))
-        for (const a of (pAsg ?? []) as { employee_id: string; skill_id: string | null }[]) {
-          const tag = a.skill_id ? pShiftOf.get(a.skill_id) : null
-          if (!tag) continue
-          const set = empPrevShifts.get(a.employee_id) ?? new Set<string>()
-          set.add(tag); empPrevShifts.set(a.employee_id, set)
-        }
-      }
+    const empPrevShifts = new Map<string, Set<string>>(), empNextShifts = new Map<string, Set<string>>()
+    if (restRules.size) for (const h of history) {
+      if (!h.s || (h.d !== prevDate && h.d !== nextDate)) continue
+      const m = h.d === prevDate ? empPrevShifts : empNextShifts
+      m.set(h.e, (m.get(h.e) ?? new Set<string>()).add(h.s))
     }
     const violatesRest = (eid: string, todayTag: string | null): boolean => {
       if (!todayTag) return false
-      const prev = empPrevShifts.get(eid)
-      if (!prev) return false
-      for (const f of prev) if (restRules.get(f)?.has(todayTag)) return true
+      for (const f of empPrevShifts.get(eid) ?? []) if (restRules.get(f)?.has(todayTag)) return true
+      for (const t of empNextShifts.get(eid) ?? []) if (restRules.get(todayTag)?.has(t)) return true   // lịch hôm sau đã xếp trước
       return false
     }
 
@@ -338,30 +305,11 @@ export async function autoAssign(req: Request, res: Response) {
     // Đếm số lần mỗi ứng viên đã được xếp từng shift_tag trong THÁNG của work_date,
     // cùng kho, mọi phiếu (DRAFT+PUBLISHED), trừ chính phiếu này. Dùng làm tie-breaker.
     const monthLoad = new Map<string, Map<string, number>>() // empId -> (shift_tag -> count)
-    if (candidateIds.length) {
-      const [yy, mm] = work_date.split('-').map(Number)
-      const pad = (n: number) => String(n).padStart(2, '0')
-      const monthStart = `${yy}-${pad(mm)}-01`
-      const nextMonthStart = mm === 12 ? `${yy + 1}-01-01` : `${yy}-${pad(mm + 1)}-01`
-      const { data: mSheets } = await supabase.from('WorkAssignmentSheet').select('id')
-        .eq('warehouse_id', warehouse_id).gte('work_date', monthStart).lt('work_date', nextMonthStart).neq('id', id)
-      const mSheetIds = (mSheets ?? []).map((s: { id: string }) => s.id)
-      if (mSheetIds.length) {
-        // Chunk + phân trang (NV × ngày trong tháng dễ >1000 → cân bằng tải tháng tính sai)
-        const mAsg = await fetchByChunks(candidateIds, chunk => supabase.from('WorkAssignment')
-          .select('employee_id, skill_id')
-          .in('sheet_id', mSheetIds).eq('status', 'ASSIGNED').in('employee_id', chunk).order('id'))
-        const mSkillIds = [...new Set(((mAsg ?? []) as { skill_id: string | null }[]).map(a => a.skill_id).filter(Boolean))] as string[]
-        const { data: mSkills } = mSkillIds.length ? await supabase.from('Skill').select('id, shift_tag').in('id', mSkillIds) : { data: [] }
-        const mShiftOf = new Map(((mSkills ?? []) as { id: string; shift_tag: string | null }[]).map(s => [s.id, s.shift_tag]))
-        for (const a of (mAsg ?? []) as { employee_id: string; skill_id: string | null }[]) {
-          const tag = a.skill_id ? mShiftOf.get(a.skill_id) : null
-          if (!tag) continue
-          const m = monthLoad.get(a.employee_id) ?? new Map<string, number>()
-          m.set(tag, (m.get(tag) ?? 0) + 1)
-          monthLoad.set(a.employee_id, m)
-        }
-      }
+    for (const h of history) {
+      if (!h.s || h.w !== warehouse_id || h.d < monthStart || h.d > monthEnd) continue
+      const m = monthLoad.get(h.e) ?? new Map<string, number>()
+      m.set(h.s, (m.get(h.s) ?? 0) + Number(h.n))
+      monthLoad.set(h.e, m)
     }
     const tagLoad = (eid: string, tag: string | null) => (tag ? (monthLoad.get(eid)?.get(tag) ?? 0) : 0)
     const caLoad = (eid: string) => tagLoad(eid, 'CA1') + tagLoad(eid, 'CA2') + tagLoad(eid, 'CA3')   // tổng ngày ĐI CA trong tháng
@@ -496,28 +444,29 @@ export async function autoAssign(req: Request, res: Response) {
     }
     for (const [sid, n] of remainingNeed) remainingNeed.set(sid, n - (filledBySkill.get(sid) ?? 0))
 
-    // ── 6. Ghi DB: xóa các dòng auto cũ (giữ manual), tạo mới ──
-    await supabase.from('WorkAssignment').delete().eq('sheet_id', id).eq('is_manual', false)
-    const rows: Record<string, unknown>[] = []
+    // ── 6. Ghi DB trong MỘT giao dịch: xoá dòng auto cũ (giữ manual) + ghi dòng mới; phiếu đã phát hành / vừa bị sửa ⇒ 409, không ghi gì ──
+    const rows: { employee_id: string; skill_id: string | null; status: string }[] = []
     // auto assigned (1 dòng / vị trí)
     for (const { eid, sid } of autoRows)
-      rows.push({ id: randomUUID(), sheet_id: id, employee_id: eid, skill_id: sid, status: 'ASSIGNED', is_manual: false, created_at: now(), updated_at: now() })
+      rows.push({ employee_id: eid, skill_id: sid, status: 'ASSIGNED' })
     // nghỉ phép
     for (const eid of candidateIds.filter((x: string) => onLeave.has(x)))
-      rows.push({ id: randomUUID(), sheet_id: id, employee_id: eid, skill_id: null, status: 'LEAVE', is_manual: false, created_at: now(), updated_at: now() })
+      rows.push({ employee_id: eid, skill_id: null, status: 'LEAVE' })
     // chưa phân (available nhưng không được xếp & không bị khóa)
     for (const eid of available)
       if (!assignedEmp.has(eid))
-        rows.push({ id: randomUUID(), sheet_id: id, employee_id: eid, skill_id: null, status: 'UNASSIGNED', is_manual: false, created_at: now(), updated_at: now() })
-    if (rows.length) await supabase.from('WorkAssignment').insert(rows)
+        rows.push({ employee_id: eid, skill_id: null, status: 'UNASSIGNED' })
+    const { error: apErr } = await supabase.rpc('hr_sheet_apply_auto', { p_sheet: id, p_claim: claim, p_rows: rows, p_drop_manual: dropManual, p_actor: userOf(req).name || null })
+    if (apErr) return fail(res, apErr)
 
     // shortfalls
     const shortfalls = demandList.map(d => ({
       skill_id: d.skill_id, required: d.required_count, short: Math.max(0, remainingNeed.get(d.skill_id) ?? 0),
     })).filter(s => s.short > 0)
 
-    await supabase.from('WorkAssignmentSheet').update({ updated_at: now(), updated_by: userOf(req).name || null }).eq('id', id)
-    return ok(res, { assigned: assignedEmp.size, on_leave: onLeave.size, shortfalls })
+    // assigned = người THẬT SỰ có việc (không đếm người bị quản lý bỏ ra); busy_elsewhere = đủ điều kiện nhưng đã có việc ở phiếu khác cùng ngày
+    const working = new Set([...manualRows.map(a => a.employee_id), ...autoRows.map(a => a.eid)])
+    return ok(res, { assigned: working.size, on_leave: onLeave.size, busy_elsewhere: busyElsewhere.size, shortfalls })
   } catch (e) { return fail(res, String(e)) }
 }
 
@@ -535,25 +484,14 @@ export async function assignOne(req: Request, res: Response) {
     if (sh.status === 'PUBLISHED') return fail(res, 'Phiếu đã phát hành — Hoàn tác trước khi sửa', 409)
     { const notIn = await employeeNotInSheetWarehouse(employee_id, sh.warehouse_id); if (notIn) return fail(res, notIn, 422) }   // G7-02
 
-    // KHÔNG dùng `.maybeSingle()` ở đây: một người CÓ THỂ giữ nhiều vị trí trong cùng một phiếu
-    // (đo staging 07/09: 11/79 dòng thuộc cặp (phiếu, người) có >1 dòng, do bước xếp tự động).
-    // Gặp 2 dòng thì `.maybeSingle()` trả data=null KÈM error — mà error không được đọc — nên nhánh
-    // dưới INSERT thêm dòng thứ ba: bấm "gán 1 vị trí" lại ĐẺ RA vị trí (gói QA 51 phép [40]).
-    const { data: rows } = await supabase.from('WorkAssignment').select('id, status, skill_id')
-      .eq('sheet_id', id).eq('employee_id', employee_id).order('created_at')
-    const list = (rows ?? []) as { id: string; status: string; skill_id: string | null }[]
-    // Ưu tiên đúng dòng của vị trí đang gán (thao tác lặp không đổi gì), sau đó mới tới dòng đầu —
-    // giữ nguyên ngữ nghĩa cũ "gán vị trí = ĐỔI chỗ của người này", không phải thêm chỗ.
-    const existing = list.find(r => (r.skill_id ?? null) === (skill_id || null)) ?? list[0] ?? null
-    const status = skill_id ? 'ASSIGNED' : 'UNASSIGNED'
-    if (existing) {
-      // không cho ghi đè dòng nghỉ phép tự động
-      await supabase.from('WorkAssignment').update({ skill_id: skill_id || null, status, is_manual: true, updated_at: now() }).eq('id', existing.id)
-    } else {
-      await supabase.from('WorkAssignment').insert({
-        id: randomUUID(), sheet_id: id, employee_id, skill_id: skill_id || null, status, is_manual: true, created_at: now(), updated_at: now(),
-      })
-    }
+    // Ngữ nghĩa giữ nguyên: "gán vị trí" = ĐỔI chỗ của người này, không thêm chỗ. Người đang giữ nhiều vị trí thì giữ các vị trí khác, đổi đúng một
+    // (đúng vị trí đang gán nếu đã có, không thì vị trí đầu) — gói QA 51 phép [40]. Ghi qua cùng một hàm DB với nút nhiều vị trí.
+    const { data: rows } = await supabase.from('WorkAssignment').select('skill_id')
+      .eq('sheet_id', id).eq('employee_id', employee_id).eq('status', 'ASSIGNED').order('created_at')
+    const held = ((rows ?? []) as { skill_id: string | null }[]).map(r => r.skill_id).filter((x): x is string => !!x)
+    const next = !skill_id ? held.slice(1) : held.includes(skill_id) ? held : [skill_id, ...held.slice(1)]
+    const { error } = await supabase.rpc('hr_sheet_set_positions', { p_sheet: id, p_employee: employee_id, p_skills: next, p_actor: userOf(req).name || null })
+    if (error) return fail(res, error)
     return ok(res, { employee_id, skill_id: skill_id || null })
   } catch (e) { return fail(res, String(e)) }
 }
@@ -570,20 +508,11 @@ export async function setPositions(req: Request, res: Response) {
     if (sh.status === 'PUBLISHED') return fail(res, 'Phiếu đã phát hành — Hoàn tác trước khi sửa', 409)
     { const notIn = await employeeNotInSheetWarehouse(employee_id, sh.warehouse_id); if (notIn) return fail(res, notIn, 422) }   // G7-02
 
-    // thay toàn bộ phân công của NV này trong phiếu bằng danh sách vị trí mới (mỗi vị trí 1 dòng)
-    await supabase.from('WorkAssignment').delete().eq('sheet_id', id).eq('employee_id', employee_id)
-    const ids = [...new Set((skill_ids ?? []).filter(Boolean))]
-    const ts = now()
-    if (ids.length) {
-      await supabase.from('WorkAssignment').insert(ids.map(sk => ({
-        id: randomUUID(), sheet_id: id, employee_id, skill_id: sk, status: 'ASSIGNED', is_manual: true, created_at: ts, updated_at: ts,
-      })))
-    } else {
-      await supabase.from('WorkAssignment').insert({
-        id: randomUUID(), sheet_id: id, employee_id, skill_id: null, status: 'UNASSIGNED', is_manual: true, created_at: ts, updated_at: ts,
-      })
-    }
-    await supabase.from('WorkAssignmentSheet').update({ updated_at: ts, updated_by: userOf(req).name || null }).eq('id', id)
+    // Thay toàn bộ vị trí của người này trong MỘT giao dịch (khoá phiếu, kiểm chưa phát hành, chặn người đang nghỉ phép, vị trí phải thuộc layout)
+    if (!Array.isArray(skill_ids)) return fail(res, 'skill_ids phải là mảng vị trí (mảng rỗng = bỏ người này)', 400)
+    const ids = [...new Set(skill_ids.filter(Boolean))]
+    const { error } = await supabase.rpc('hr_sheet_set_positions', { p_sheet: id, p_employee: employee_id, p_skills: ids, p_actor: userOf(req).name || null })
+    if (error) return fail(res, error)
     return ok(res, { employee_id, count: ids.length })
   } catch (e) { return fail(res, String(e)) }
 }
@@ -608,9 +537,12 @@ export async function publishSheet(req: Request, res: Response) {
 export async function deleteSheet(req: Request, res: Response) {
   try {
     const { id } = req.params
-    if (!(await sheetInScope(req, res, id))) return
-    const { error } = await supabase.from('WorkAssignmentSheet').delete().eq('id', id)
+    const sh = await sheetInScope(req, res, id)
+    if (!sh) return
+    // Khoá phát hành kín cả cửa XOÁ: người ta đang làm theo lịch này — điều kiện nằm trong chính câu xoá
+    const { data: gone, error } = await supabase.from('WorkAssignmentSheet').delete().eq('id', id).neq('status', 'PUBLISHED').select('id')
     if (error) return fail(res, error)
+    if (!gone?.length) return fail(res, 'Phiếu đã phát hành — Hoàn tác trước khi xoá', 409)
     return ok(res, { deleted: true })
   } catch (e) { return fail(res, String(e)) }
 }

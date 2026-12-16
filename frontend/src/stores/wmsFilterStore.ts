@@ -777,7 +777,7 @@ function initialFilters() {
     // Nghỉ phép mặc định = TỪ ĐẦU NĂM đến hôm nay. Trước đây để TRỐNG = kéo TOÀN BỘ lịch sử đơn
     // nghỉ mỗi lần mở trang; vài trăm nhân sự × vài năm là vượt trần 10.000 dòng → trang chết hẳn
     // (400 "thu hẹp khoảng ngày") chứ không chỉ chậm. Cần xem năm cũ thì tự nới khoảng ngày.
-    leave: { warehouseId: '', deptId: '', jt: '', status: '', from: today().slice(0, 4) + '-01-01', to: today(), page: 1, pageSize: 100 },
+    leave: { warehouseId: '', deptId: '', jt: '', status: '', from: today().slice(0, 4) + '-01-01', to: '', page: 1, pageSize: 100 },   // không chặn 'đến ngày': đơn nghỉ luôn xin cho ngày tới
     doSap: { search: '', dateFrom: '', dateTo: '', source: '', plant: '', shipto: '', material: '', od: '', inPlan: '', used: '', flow: [], dispatch: '', deliveryFrom: '', deliveryTo: '', createdFrom: '', createdTo: '', soCreatedFrom: '', soCreatedTo: '', page: 1, pageSize: 50 },
     soLines: { search: '', dateFrom: '', dateTo: '', plant: '', status: ['OPEN'], flow: [], page: 1, pageSize: 50 },
     freight: { tab: 'tariffs' as const, warehouseId: '', companyId: '', modelId: '', search: '', page: 1, pageSize: 100 },
@@ -872,6 +872,9 @@ export const useWmsFilterStore = create<WmsFilterState>()(
         // Mẻ chế biến (16/11): mốc 'đến ngày' đã qua (nhớ từ hôm trước) ⇒ bỏ mốc — danh sách mẻ luôn thấy mẻ mới mở hôm nay
         const prod = merged.production as { dateTo?: string } | undefined
         if (prod?.dateTo && prod.dateTo < today()) prod.dateTo = ''
+        // Nghỉ phép (16/12): cùng lý do — đơn vừa gửi là cho ngày mai, mốc 'đến ngày' cũ giấu luôn đơn đó khỏi danh sách của người gửi và người duyệt
+        const leave = merged.leave as { to?: string } | undefined
+        if (leave?.to && leave.to <= today()) leave.to = ''
         return merged as unknown as WmsFilterState
       },
     }

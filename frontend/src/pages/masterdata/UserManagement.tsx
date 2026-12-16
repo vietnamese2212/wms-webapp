@@ -301,8 +301,9 @@ function EmployeeFormDialog({ emp, open, onClose }: { emp: EmployeeRecord | null
   function handleSubmit() {
     const payload: Record<string, unknown> = {
       name,
-      email: email || undefined,
-      phone: phone || undefined,
+      // Sửa: xoá trắng ô là muốn BỎ giá trị (null); gửi undefined thì máy chủ giữ giá trị cũ mà vẫn báo đã lưu
+      email: email.trim() || (isEdit ? null : undefined),
+      phone: phone.trim() || (isEdit ? null : undefined),
       department_id: deptId || null,
       job_title_id: jobTitleId || null,
       // Dọn giá trị ngoài danh mục hiện hành (taxonomy cũ NVL/Bao bì còn sót trong DB)

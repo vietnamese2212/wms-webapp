@@ -34,6 +34,8 @@ import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { useAuthStore } from '@/stores/authStore'
 import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
 import { formatDate, formatDateTime, formatTimestampDate } from '@/utils/formatters'
+import { apiErrorMessage } from '@/utils/apiError'
+import { toast } from '@/components/ui/use-toast'
 
 // nhãn ca lấy từ sổ ca dùng chung (config/shifts.ts) — ô ma trận dùng nhãn NGẮN
 const shiftOf = (t: string | null) => (t ? shiftShort(t) : '')
@@ -115,7 +117,7 @@ function ShiftRulesTab({ canManage }: { canManage: boolean }) {
   async function add() {
     setErr(null)
     try { await create.mutateAsync({ from_shift: from, to_shift: to }) }
-    catch (e) { setErr(String((e as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ?? (e as { message?: string })?.message ?? e)) }
+    catch (e) { setErr(apiErrorMessage(e)) }
   }
 
   // gom theo from_shift để hiển thị "làm X → cấm Y, Z"
@@ -326,8 +328,7 @@ function CreateSheetDialog({ warehouses, defaultWh, onClose, onCreated }: {
       const r = await upsert.mutateAsync({ layout_id: layoutId, work_date: date, create_only: true })
       onCreated(r.id)
     } catch (e) {
-      const msg = (e as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ?? (e as { message?: string })?.message ?? String(e)
-      setErr(msg)
+      setErr(apiErrorMessage(e))
     } finally { setSaving(false) }
   }
 
@@ -375,6 +376,7 @@ function SheetPanel({ sheetId, warehouses, perms, onBack }: { sheetId: string; w
   const canEdit    = can(perms, 'work_assignment', 'edit')
   const canPublish = can(perms, 'work_assignment', 'publish')
   const canDelete  = can(perms, 'work_assignment', 'delete')
+  const canLayout  = can(perms, 'work_assignment', 'manage_layout')   // Lưu từ phiếu chỉ cập nhật layout mẫu khi có quyền Layout
 
   const upsert = useUpsertSheet()
   const setLayoutSkills = useSetLayoutSkills()
@@ -418,22 +420,22 @@ function SheetPanel({ sheetId, warehouses, perms, onBack }: { sheetId: string; w
     setErr(null)
     try {
       const list = demandList()
-      // 2 thao tác độc lập → chạy song song cho nhanh
-      await Promise.all([
-        upsert.mutateAsync({ layout_id: sheet!.layout_id!, work_date: sheet!.work_date, demands: list }),
-        setLayoutSkills.mutateAsync({ layout_id: sheet!.layout_id!, skills: list.map((d, i) => ({ skill_id: d.skill_id, required_count: d.required_count, sort_order: i, note: d.note })) }),
-      ])
-    } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+      // phiếu trước, layout sau: phiếu không lưu được (đã phát hành) thì không đụng layout mẫu.
+      // keep_others: vị trí hôm nay để 0 chỉ là hôm nay không cần — không gỡ nó khỏi layout của mọi ngày sau.
+      await upsert.mutateAsync({ layout_id: sheet!.layout_id!, work_date: sheet!.work_date, demands: list })
+      if (canLayout && list.length) await setLayoutSkills.mutateAsync({ keep_others: true, layout_id: sheet!.layout_id!, skills: list.map((d, i) => ({ skill_id: d.skill_id, required_count: d.required_count, sort_order: i, note: d.note })) })
+    } catch (e) { setErr(apiErrorMessage(e)) }
   }
   async function runAuto() {
     if (locked) return   // đã phát hành → không cho tự xếp (phải Hoàn tác)
     setErr(null); setAssigning(true)
     try {
       // gộp lưu yêu cầu + tự xếp trong 1 request
-      await auto.mutateAsync({ sheetId: sheet!.id, demands: demandList() })
+      const r = await auto.mutateAsync({ sheetId: sheet!.id, demands: demandList() })
+      if (r.busy_elsewhere) toast({ title: `${r.busy_elsewhere} người đã có việc ở phiếu khác cùng ngày`, description: 'Máy không xếp họ thêm vào phiếu này.' })
       await refetch()   // chờ tải lại kết quả trước khi chuyển bước (tránh hiện "chưa có kết quả")
       setStep('result')
-    } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    } catch (e) { setErr(apiErrorMessage(e)) }
     finally { setAssigning(false) }
   }
   async function changePositions(employee_id: string, skill_ids: string[]) {
@@ -450,17 +452,17 @@ function SheetPanel({ sheetId, warehouses, perms, onBack }: { sheetId: string; w
       return { ...old, assignments: [...others, ...rows] }
     })
     try { await setPositions.mutateAsync({ sheet_id: sheet!.id, employee_id, skill_ids }) }
-    catch (e) { setErr(String((e as { message?: string })?.message ?? e)); refetch() }
+    catch (e) { setErr(apiErrorMessage(e)); refetch() }
   }
   async function onDelete() {
     if (await confirmDialog({ title: 'Xóa phiếu phân công này?', danger: true }) === null) return
-    try { await del.mutateAsync(sheet!.id); onBack() } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    try { await del.mutateAsync(sheet!.id); onBack() } catch (e) { setErr(apiErrorMessage(e)) }
   }
   // Phát hành (nếu chưa) rồi mở lịch — không cho xem lịch khi chưa phát hành
   async function publishAndView() {
     setErr(null)
     try { if (!published) await publish.mutateAsync({ id: sheet!.id, publish: true }); setShowImg(true) }
-    catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    catch (e) { setErr(apiErrorMessage(e)) }
   }
 
   // thứ tự vị trí: ca (CA1<CA2<CA3) trên cùng, rồi HC, rồi khác — trong cùng nhóm theo sort_order
@@ -490,7 +492,7 @@ function SheetPanel({ sheetId, warehouses, perms, onBack }: { sheetId: string; w
   if (step === 'demand' && canCreate) {
     actionItems.push({
       key: 'save', icon: Save, label: 'Lưu',
-      tip: locked ? 'Đã phát hành — bấm Hoàn tác để sửa' : 'Lưu yêu cầu nhân lực vào layout',
+      tip: locked ? 'Đã phát hành — bấm Hoàn tác để sửa' : canLayout ? 'Lưu yêu cầu vào phiếu này và cập nhật số người của layout mẫu' : 'Lưu yêu cầu vào phiếu này',
       disabled: locked, busy: upsert.isPending || setLayoutSkills.isPending,
       onClick: () => { void saveLayout() },
     })
@@ -519,11 +521,12 @@ function SheetPanel({ sheetId, warehouses, perms, onBack }: { sheetId: string; w
     actionItems.push({
       key: 'unpublish', icon: Undo2, label: 'Hoàn tác', tip: 'Hoàn tác phát hành để sửa lại phiếu',
       disabled: publish.isPending,
-      onClick: () => publish.mutate({ id: sheet.id, publish: false }),
+      onClick: () => publish.mutate({ id: sheet.id, publish: false }, { onError: e => setErr(apiErrorMessage(e)) }),
     })
   if (canDelete)
     actionItems.push({
-      key: 'delete', icon: Trash2, label: 'Xóa phiếu', tip: 'Xóa phiếu phân công này (không hoàn tác được)',
+      key: 'delete', icon: Trash2, label: 'Xóa phiếu', tip: locked ? 'Đã phát hành — bấm Hoàn tác trước khi xoá' : 'Xóa phiếu phân công này (không hoàn tác được)',
+      disabled: locked,
       danger: true, className: 'border-red-200 text-red-600 hover:bg-red-50',
       onClick: () => { void onDelete() },
     })
@@ -810,7 +813,7 @@ function LayoutTab({ canCreate }: { canCreate: boolean }) {
   async function removeLayout(id: string, name: string) {
     if (await confirmDialog({ title: `Xóa layout "${name}"?`, danger: true }) === null) return
     setErr(null)
-    try { await del.mutateAsync(id); setForm(null) } catch (e) { setErr(String((e as { message?: string })?.message ?? e)) }
+    try { await del.mutateAsync(id); setForm(null) } catch (e) { setErr(apiErrorMessage(e)) }
   }
 
   return (
@@ -898,7 +901,9 @@ function LayoutFormDialog({ warehouseId, warehouseName, layoutId, onClose, onSav
   }, [layout])
 
   // danh mục skill của các chức danh đã chọn (gồm cả skill kế thừa từ cấp dưới, gộp theo skill_id)
-  const { data: catalog = [] } = useSkills({ job_title_ids: jts.join(','), with_descendants: true }, jts.length > 0)
+  const { data: catalog = [], isLoading: catalogLoading, isError: catalogErr } = useSkills({ job_title_ids: jts.join(','), with_descendants: true }, jts.length > 0)
+  // danh mục vị trí chưa về mà bấm Lưu thì danh sách gửi đi rỗng = xoá sạch vị trí của layout
+  const catalogReady = jts.length === 0 || (!catalogLoading && !catalogErr)
 
   async function submit() {
     if (!name.trim()) { setErr('Nhập tên layout'); return }
@@ -913,7 +918,7 @@ function LayoutFormDialog({ warehouseId, warehouseName, layoutId, onClose, onSav
       await setJts.mutateAsync({ layout_id: id!, job_title_ids: jts })
       await setSkills.mutateAsync({ layout_id: id!, skills })
       onSaved()
-    } catch (e) { setErr(String((e as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ?? (e as { message?: string })?.message ?? e)) }
+    } catch (e) { setErr(apiErrorMessage(e)) }
     finally { setSaving(false) }
   }
 
@@ -925,7 +930,7 @@ function LayoutFormDialog({ warehouseId, warehouseName, layoutId, onClose, onSav
       footer={<>
         {isEdit && onDelete && <Button variant="outline" className="h-8 text-red-600" onClick={onDelete}><Trash2 className="h-3.5 w-3.5 mr-1" />Xóa</Button>}
         <Button variant="outline" className="h-8" onClick={onClose}>Hủy</Button>
-        <Button className="h-8" onClick={submit} disabled={!name.trim() || saving}><Save className="h-3.5 w-3.5 mr-1" />{saving ? 'Đang lưu…' : (isEdit ? 'Lưu' : 'Tạo')}</Button>
+        <Button className="h-8" onClick={submit} disabled={!name.trim() || saving || !catalogReady || (isEdit && !layout)}><Save className="h-3.5 w-3.5 mr-1" />{saving ? 'Đang lưu…' : (isEdit ? 'Lưu' : 'Tạo')}</Button>
       </>}
     >
         {isEdit && !layout ? <p className="text-xs text-slate-400 py-6 text-center">Đang tải…</p> : (

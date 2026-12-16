@@ -24,12 +24,21 @@ function escapeLikeEmail(raw: string): string {
   return raw.trim().replace(/[\\%_]/g, m => '\\' + m)
 }
 
+/** DB không đọc được lúc phát phiên. Phân biệt với "tài khoản bị khoá": trả 503 để máy khách giữ nguyên phiên đang dùng.
+ *  Trước 16/12 lỗi đọc bị bỏ qua ⇒ /me trả 401 (đăng xuất CẢ KHO và xoá luôn lượt quét đang chờ gửi trên máy), hoặc phát phiên mới với
+ *  danh sách kho rỗng / quyền rỗng ⇒ mọi màn hình trống tới lượt làm mới kế tiếp. */
+class SessionUnavailable extends Error {}
+const SESSION_BUSY_MSG = 'Máy chủ đang bận — chưa làm mới được phiên đăng nhập, thử lại sau ít phút'
+const sessionFail = (res: Response, e: unknown) =>
+  e instanceof SessionUnavailable ? fail(res, 503, 'SESSION_UNAVAILABLE', SESSION_BUSY_MSG) : fail(res, String(e))
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function getWarehouseIds(employeeId: string): Promise<string[]> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data } = await supabase.from('UserWarehouseAccess')
+  const { data, error } = await supabase.from('UserWarehouseAccess')
     .select('warehouse_id')
     .eq('employee_id', employeeId)
+  if (error) throw new SessionUnavailable(error.message)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return ((data ?? []) as any[]).map((r: { warehouse_id: string }) => r.warehouse_id)
 }
@@ -123,7 +132,7 @@ export async function login(req: Request, res: Response) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: emps, error: lookupErr } = await supabase.from('Employee')
-      .select('id, name, employee_code, email, warehouse_scope, warehouse_id, allowed_categories, password, is_active, module_permissions, job_title_id, ncc_id, is_superadmin')
+      .select('id, name, employee_code, email, warehouse_scope, warehouse_id, allowed_categories, password, is_active, deleted_at, module_permissions, job_title_id, ncc_id, is_superadmin')
       .ilike('email', escapeLikeEmail(email))
       .limit(1)
 
@@ -147,14 +156,14 @@ export async function login(req: Request, res: Response) {
       return fail(res, 'Tên đăng nhập hoặc mật khẩu không đúng', 401)   // message y như cũ — không tiết lộ tài khoản có tồn tại
     }
     // Đã chứng minh biết đúng mật khẩu → giờ mới báo trạng thái tài khoản (an toàn tiết lộ)
-    if (!emp.is_active) { await throttle('log', 'INACTIVE', emp.id); return fail(res, 'Tài khoản đã bị vô hiệu hóa. Liên hệ quản trị viên.', 403) }
+    if (!emp.is_active || emp.deleted_at) { await throttle('log', 'INACTIVE', emp.id); return fail(res, 'Tài khoản đã bị vô hiệu hóa. Liên hệ quản trị viên.', 403) }
     await throttle('ok', null, emp.id)
     return ok(res, await issueSession(emp))
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return sessionFail(res, e) }
 }
 
 // Cột Employee mà một phiên cần (login · me · tự đổi mật khẩu dùng chung)
-const SESSION_EMP_COLS = 'id, name, employee_code, email, warehouse_scope, warehouse_id, allowed_categories, is_active, module_permissions, job_title_id, ncc_id, is_superadmin'
+const SESSION_EMP_COLS = 'id, name, employee_code, email, warehouse_scope, warehouse_id, allowed_categories, is_active, deleted_at, module_permissions, job_title_id, ncc_id, is_superadmin'
 
 /** Phát phiên: kho được giao + chức danh + kho chính chạy song song ⇒ quyền (superadmin = mọi quyền, còn lại theo chức danh)
  *  ⇒ { token, realtime_token, user }. MỘT chỗ cho đăng nhập, làm mới (/me) và tự đổi mật khẩu — trước 19/11 chép hai bản. */
@@ -165,8 +174,9 @@ async function issueSession(emp: any) {
     getWarehouseIds(emp.id),
     emp.job_title_id
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ? supabase.from('JobTitle').select('module_permissions, name, is_driver, landing_page, department_id, Department:department_id(name, is_carrier)').eq('id', emp.job_title_id).single().then((r: any) => r.data)
+      ? supabase.from('JobTitle').select('module_permissions, name, is_driver, landing_page, department_id, Department:department_id(name, is_carrier)').eq('id', emp.job_title_id).maybeSingle().then((r: any) => { if (r.error) throw new SessionUnavailable(r.error.message); return r.data })
       : Promise.resolve(null),
+    // "kho chính" là cột cũ, form không còn cập nhật: người đã chuyển kho mà cột còn trỏ kho cũ thì không dùng làm kho mặc định
     emp.warehouse_id
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ? supabase.from('Warehouse').select('name').eq('id', emp.warehouse_id).single().then((r: any) => r.data)
@@ -175,10 +185,12 @@ async function issueSession(emp: any) {
   let modulePerms: Record<string, string[]> = {}
   if (emp.is_superadmin === true) modulePerms = ALL_PERMISSIONS as Record<string, string[]>
   else if (jtData?.module_permissions && Object.keys(jtData.module_permissions).length > 0) modulePerms = jtData.module_permissions
+  if (emp.warehouse_id && emp.is_superadmin !== true && emp.warehouse_scope !== 'NATIONAL' && warehouseIds.length && !warehouseIds.includes(emp.warehouse_id))
+    emp = { ...emp, warehouse_id: null }
   return {
     token: buildToken(emp, warehouseIds, modulePerms),
     realtime_token: buildRealtimeToken(emp.id),
-    user: buildUserObj(emp, warehouseIds, modulePerms, whData?.name, jtData),
+    user: buildUserObj(emp, warehouseIds, modulePerms, emp.warehouse_id ? whData?.name : undefined, jtData),
   }
 }
 
@@ -190,20 +202,21 @@ export async function me(req: Request, res: Response) {
     if (!userId) return fail(res, 'Unauthorized', 401)
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: emps } = await supabase.from('Employee')
+    const { data: emps, error: empErr } = await supabase.from('Employee')
       .select(`${SESSION_EMP_COLS}, password_changed_at`)
       .eq('id', userId).limit(1)
+    if (empErr) return sessionFail(res, new SessionUnavailable(empErr.message))
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const emp = (emps as any[])?.[0]
-    if (!emp || !emp.is_active) return fail(res, 'Tài khoản không tồn tại hoặc đã bị vô hiệu hóa', 401)
+    if (!emp || !emp.is_active || emp.deleted_at) return fail(res, 'Tài khoản không tồn tại hoặc đã bị vô hiệu hóa', 401)
     // (19/11) mật khẩu đổi SAU lúc phát token này ⇒ phiên cũ hết hiệu lực (máy khác đang mở bị đăng xuất ở lần làm mới kế tiếp).
     // Trước đây /me cấp token MỚI cho mọi token còn hạn ⇒ đổi mật khẩu không đá được phiên nào.
     if (tokenBeforePasswordChange(req.user?.iat, emp.password_changed_at)) return fail(res, 401, 'PASSWORD_CHANGED', PASSWORD_CHANGED_MSG)
 
     // Re-resolve permissions fresh from DB (same as login) so permission changes take effect on next refresh
     return ok(res, await issueSession(emp))
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return sessionFail(res, e) }
 }
 
 // ─── POST /api/auth/change-password ─────────────────────────────────────────
@@ -214,10 +227,11 @@ export async function changePassword(req: Request, res: Response) {
     if (!userId) return fail(res, 'Unauthorized', 401)
 
     const { old_password, new_password } = req.body as { old_password?: string; new_password?: string }
-    if (!old_password || !new_password) return fail(res, 'Thiếu thông tin', 400)
+    if (typeof old_password !== 'string' || typeof new_password !== 'string' || !old_password || !new_password) return fail(res, 'Thiếu thông tin', 400)
 
-    const { data: emps } = await supabase.from('Employee')
+    const { data: emps, error: empErr } = await supabase.from('Employee')
       .select('id, password, email, employee_code').eq('id', userId).limit(1)
+    if (empErr) return sessionFail(res, new SessionUnavailable(empErr.message))
 
     const emp = (emps as { id: string; password: string | null; email: string | null; employee_code: string }[] | null)?.[0]
     if (!emp)          return fail(res, 'Không tìm thấy tài khoản', 404)
@@ -239,5 +253,5 @@ export async function changePassword(req: Request, res: Response) {
     if (!upd?.length) return fail(res, 'Không tìm thấy tài khoản', 404)
     // phiên ĐANG dùng nhận token mới (phát sau lần đổi) ⇒ người vừa đổi không bị đăng xuất
     return ok(res, { message: 'Đổi mật khẩu thành công', ...(await issueSession(upd[0])) })
-  } catch (e) { return fail(res, String(e)) }
+  } catch (e) { return sessionFail(res, e) }
 }

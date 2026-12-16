@@ -48,7 +48,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { useScanCodeTypes } from '@/hooks/useScanCodeTypes'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
-import { useTanksForRun } from '@/api/productionHooks'
+import { useTanksForRun, type RunTank } from '@/api/productionHooks'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 
 const todayVN = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -1228,8 +1228,7 @@ function OpenRunSheet({ whOpts, onDone, onError }: {
         {runTanks.length > 0 && (
           <div>
             <p className="text-xs font-medium text-slate-700 mb-1">Rút bán thành phẩm từ bồn</p>
-            <SingleSelect options={[{ value: '', label: '— Không gắn bồn —' }, ...runTanks.map(t => ({ value: t.id, label: t.code, sub: `${t.warehouse?.name ?? ''} · ${t.unit}` }))]}
-              value={tankId} onChange={setTankId} placeholder="Không gắn bồn" triggerClassName="w-full h-9" />
+            <RunTankSelect tanks={runTanks} value={tankId} onChange={setTankId} />
             <p className="text-[10px] text-slate-400 mt-0.5">Gắn bồn để nối pallet thành phẩm với mẻ chế biến (truy xuất lô); lượng rút khai lúc bấm Giờ kết thúc</p>
           </div>
         )}
@@ -1265,6 +1264,16 @@ function runDrawn(run: PackingRun): { total: number; byBatch: Map<string, number
   for (const d of run.tank_draws ?? []) { const k = d.batch?.batch_code ?? ''; m.set(k, (m.get(k) ?? 0) - Number(d.qty)) }
   for (const [k, q] of m) { const r = Math.round(q * 1000) / 1000; if (r > 0) m.set(k, r); else m.delete(k) }
   return { total: Math.round([...m.values()].reduce((s, q) => s + q, 0) * 1000) / 1000, byBatch: m }
+}
+
+/** Ô chọn bồn của trang sổ — chung cho Mở trang và Sửa trang. `current` = bồn trang đang gắn mà danh sách chọn được không còn (ngừng dùng / không ở chặng cuối):
+ *  vẫn hiện để biết đang gắn bồn nào, không chọn lại được. */
+function RunTankSelect({ tanks, value, onChange, current, disabled }: {
+  tanks: RunTank[]; value: string; onChange: (id: string) => void; current?: { id: string; code: string } | null; disabled?: boolean
+}) {
+  const lost = current && !tanks.some(t => t.id === current.id) ? [{ value: current.id, label: current.code, sub: 'đang gắn — nay không chọn được nữa' }] : []
+  return <SingleSelect options={[{ value: '', label: '— Không gắn bồn —' }, ...lost, ...tanks.map(t => ({ value: t.id, label: t.code, sub: `${t.warehouse?.name ?? ''} · ${t.unit}` }))]}
+    value={value} onChange={onChange} disabled={disabled} placeholder="Không gắn bồn" triggerClassName="w-full h-9" />
 }
 
 // ─── Sheet SỬA LƯỢNG RÚT BỒN của trang ĐÃ ĐÓNG (14/11 tối — user: "Sửa được") ─────────
@@ -1444,9 +1453,17 @@ function RunEditSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =>
   // RUN_LOCKED_HAS_PALLETS); FE khóa ô + gửi mỗi note để người dùng không gõ xong mới bị chặn.
   const locked = (run.pallet_count ?? 0) > 0
 
+  // BỒN (16/12): mở trang quên chọn bồn thì gắn ở đây — gắn được cả khi trang đã có pallet hoặc đã đóng (pallet không kế thừa gì từ bồn);
+  // trang đã khai lượng rút thì khoá, vì dòng rút trong sổ bồn gắn với bồn cũ (BE: 409 RUN_TANK_LOCKED).
+  const { data: fresh } = usePackingRun(run.id)   // dòng danh sách không mang mã bồn + lượng rút
+  const runTanks = useTanksForRun(run.warehouse_id).data ?? []
+  const [tankId, setTankId] = useState(run.tank_id ?? '')
+  const tankDrawn = (fresh?.tank_draws ?? []).length > 0
+  const tankPatch = tankId !== (run.tank_id ?? '') ? { tank_id: tankId || null } : {}
+
   function save() {
     if (locked) {
-      upd.mutate({ id: run.id, note: note.trim() || null }, {
+      upd.mutate({ id: run.id, note: note.trim() || null, ...tankPatch }, {
         onSuccess: () => onDone(),
         onError: (e) => onError(apiMsg(e, 'Không lưu được — thử lại')),
       })
@@ -1469,7 +1486,7 @@ function RunEditSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =>
     upd.mutate({
       id: run.id, shift: shift.trim() || null, cycle: cycle.trim(), machine_code: machine.trim(),
       start_at: si, ...(ei !== undefined ? { end_at: ei } : {}),
-      ...(q !== undefined ? { qty_total: q } : {}),
+      ...(q !== undefined ? { qty_total: q } : {}), ...tankPatch,
       note: note.trim() || null,
     }, {
       onSuccess: () => onDone(),
@@ -1491,7 +1508,7 @@ function RunEditSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =>
         {locked && (
           <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1.5 flex items-start gap-1">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <span>Trang sổ đã có <b>{run.pallet_count}</b> pallet quét vào — <b>chỉ sửa được Ghi chú</b>.
+            <span>Trang sổ đã có <b>{run.pallet_count}</b> pallet quét vào — <b>chỉ sửa được {runTanks.length > 0 || run.tank_id ? 'Bồn và Ghi chú' : 'Ghi chú'}</b>.
               Pallet đã lấy Máy + Chu kỳ theo trang này, nên muốn sửa các thông tin đó phải <b>hủy hết pallet đã quét</b> trước.</span>
           </p>
         )}
@@ -1527,6 +1544,14 @@ function RunEditSheet({ run, onDone, onError }: { run: PackingRun; onDone: () =>
             <Input value={et} onChange={e => setEt(maskHHMM(e.target.value))} disabled={locked} placeholder="HH:MM" inputMode="numeric" className="h-9 w-24 text-sm tabular-nums text-center" />
           </div>
         </div>
+        {(runTanks.length > 0 || !!run.tank_id) && (
+          <div data-testid="run-edit-tank">
+            <p className="text-xs font-medium text-slate-700 mb-1">Rút bán thành phẩm từ bồn</p>
+            <RunTankSelect tanks={runTanks} value={tankId} onChange={setTankId} current={fresh?.tank} disabled={!fresh || tankDrawn} />
+            <p className="text-[10px] text-slate-400 mt-0.5">{tankDrawn ? 'Trang đã khai lượng rút từ bồn này — không đổi bồn được'
+              : run.status === 'CLOSED' ? 'Gắn bồn rồi lưu, sau đó mở trang và bấm "Sửa lượng rút bồn" để khai lượng đã rút' : 'Lượng rút khai lúc bấm Giờ kết thúc'}</p>
+          </div>
+        )}
         {run.status === 'CLOSED' && (
           <div>
             <p className="text-xs font-medium text-slate-700 mb-1">Tổng sản lượng{codes.length > 1 ? ' (đơn vị gốc, cộng các mã)' : ''}</p>

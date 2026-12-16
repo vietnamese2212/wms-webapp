@@ -8731,7 +8731,7 @@ export function useUpdatePackingRun() {
   return useMutation({
     mutationFn: ({ id, ...body }: {
       id: string; shift?: string | null; cycle?: string | null; machine_code?: string
-      start_at?: string | null; end_at?: string | null; qty_total?: number; note?: string | null
+      start_at?: string | null; end_at?: string | null; qty_total?: number; note?: string | null; tank_id?: string | null
     }) =>
       apiClient.patch(`/wms/packing-runs/${id}`, body).then(r => r.data.data as PackingRun),
     onSettled: () => invalidatePacking(qc),

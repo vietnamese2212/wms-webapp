@@ -238,6 +238,17 @@ try {
       JSON.stringify({ d: [ag?.pallet_count, ag?.pallet_open, ag?.qty_total, ag?.qty_conv], l: [lst?.pallet_count, lst?.qty_total, lst?.qty_conv] }))
     const cl = await closeRun(run, 40), r3 = await P({ tank_id: t2.id })
     check('[09] Trang đã khai lượng rút ⇒ không đổi bồn', cl.s === 200 && code(r3) === 'RUN_TANK_LOCKED', `${err(cl)} | ${err(r3)}`)
+    // mở trang quên chọn bồn: đóng xong, đã có pallet, vẫn gắn bồn được ở form Sửa trang rồi khai bù lượng rút
+    const ft = await tank('TRON'), fm = await open([ft], plain)
+    await fill(fm, ft)
+    const forgot = await runOf(null)
+    await restWrite('packing_logs', 'POST', null, [logRow(forgot, 1)])
+    await closeRun(forgot)
+    const F = x => api(`/wms/packing-runs/${forgot.id}`, 'PATCH', x), dr = q0 => api(`/wms/packing-runs/${forgot.id}/tank-draw`, 'POST', { tank_qty: q0, reason: 'QA82 khai bù' })
+    const f0 = await dr(60), f1 = await F({ tank_id: ft.id, note: 'QA82 gắn bù' }), f2 = await dr(60), f3 = await F({ tank_id: null })
+    const linked = (await gene(fm))[0]?.runs?.find(r => r.run_id === forgot.id)
+    check('[sửa trang] Quên chọn bồn lúc mở: gắn bồn vào trang đã đóng có pallet ⇒ khai bù được lượng rút, gia phả nối mẻ ⇄ pallet; khai rồi thì không gỡ bồn',
+      code(f0) === 'MES_NO_TANK' && f1.s === 200 && f2.s === 200 && Number(linked?.qty) === 60 && linked.pallets.length === 1 && code(f3) === 'RUN_TANK_LOCKED', [f0, f1, f2, f3].map(err).join(' | '))
     const p = await runOf(null, { machine_code: 'M71' }), q = await runOf(null, { machine_code: 'M72' })
     const r4 = await api(`/wms/packing-runs/${q.id}`, 'PATCH', { machine_code: 'M71' })
     check('[09] Đổi trang sang máy đang có trang mở chung mã ⇒ 409 RUN_DUP (cùng luật với mở trang)', r4.s === 409 && code(r4) === 'RUN_DUP', err(r4))

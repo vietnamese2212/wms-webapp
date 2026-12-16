@@ -32,3 +32,4 @@ view, **record**=quét mở/đóng pallet, **open_run**=mở/đóng/sửa/hủy 
 - Sửa trang đi qua một hàm DB `packing_run_update`: khoá trang, rồi mới đếm pallet và lượng rút bồn, rồi ghi. Đã có pallet thì chỉ sửa được ghi chú; đã khai lượng rút thì không đổi bồn; đổi sang máy đang có trang mở chung mã thì 409 `RUN_DUP` như lúc mở trang.
 - Trang vừa đổi máy đúng lúc có người quét: dòng pallet mang máy cũ bị từ chối (`RUN_CHANGED`), quét lại là được.
 - Tổng của trang (pallet, số gốc, số thùng) cộng trong DB bằng `packing_runs_agg`. `qty_total` là số theo đơn vị GỐC; dưới nhãn "quy đổi" phải in `qty_conv`. Form sửa trang một mã nhập "N thùng + M hộp". Trang chốt tay (không pallet nào) quy số thùng từ tổng đã chốt.
+- Form Sửa trang có ô chọn bồn (`RunTankSelect`, chung với form Mở trang): mở trang quên chọn bồn thì gắn bù được, kể cả trang đã có pallet hoặc đã đóng; gắn xong dùng "Sửa lượng rút bồn" để khai bù. Trang đã khai lượng rút thì ô khoá. Test: gói 82 [sửa trang].

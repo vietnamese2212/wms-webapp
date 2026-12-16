@@ -25,7 +25,7 @@ import { fetchAllRowsParallel, fetchAllByIdChunks, mapLimit, fetchUpTo, LIST_TOO
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { safeFilterValue, safeSearch, searchLooksLikeInjection } from '../../utils/search'
 import { warehouseRequiresCartonScan, warehouseCartonScanPolicy } from '../../utils/cartonScan'
-import { reconcileFromSap, type OdKey } from '../../services/outboundReconcile'
+import { reconcileFromSap, reportAddedLines, type OdKey } from '../../services/outboundReconcile'
 import { deliveriesByDo } from '../../services/doLookup'
 import { logOutboundEvents, actorOf, type OutboundEventInput } from '../../services/outboundEvents'
 import { syncTmsPlanFromKhvc } from '../../services/tmsPlanSync'
@@ -5041,10 +5041,16 @@ export async function uploadVl06o(req: Request, res: Response) {
     let inserted = 0, updated = 0, noop = 0
     const toWrite: Record<string, unknown>[] = []
     const updatedKeys: OdKey[] = []   // dòng SỬA (đổi cột nghiệp vụ) → reconcile
+    const addedKeys: OdKey[] = []     // dòng MỚI của DO đã có trong sổ → dội xuống chuyến (cùng luật cửa ZSD02)
+    const priorDos = new Set((priorRows ?? []).map(p => String(p.od_number)))
     for (const rec of records) {
       const key = `${rec.od_number}__${rec.od_item}`
       const prior = priorByKey.get(key)
-      if (!prior) { toWrite.push({ id: randomUUID(), ...rec }); inserted++; continue }
+      if (!prior) {
+        toWrite.push({ id: randomUUID(), ...rec }); inserted++
+        if (priorDos.has(String(rec.od_number))) addedKeys.push({ od_number: String(rec.od_number), od_item: String(rec.od_item) })
+        continue
+      }
       if (!prior.dead && prior.hash === bizHash(rec)) { noop++; continue }   // NO-OP: giữ id/created_at/updated_at cũ (không ghi)
       // UPDATE: GIỮ id cũ (không churn), created_at DB giữ (không đưa vào payload); SAP/Excel đè lại → gỡ cờ sửa tay.
       // Dòng đã xoá mềm mà file lại có ⇒ sống lại (24/10, cùng luật cửa ZSD02)
@@ -5131,6 +5137,9 @@ export async function uploadVl06o(req: Request, res: Response) {
 
     // ── KÍCH HOẠT chuyến đang CHỜ DỮ LIỆU — dùng chung với cửa ZSD02 (22/09) ──
     const activated = await activateAwaitingForDos(req, fileDos, 'uploadVl06o')
+    const { chain, chain_error, added_tasks } = await chainSapLineChanges(req, [...updatedKeys, ...addedKeys].map(k => k.od_number), [...addedKeys, ...updatedKeys], req.user?.name || 'SAP-UPLOAD')
+    if (chain_error) warnings.push(`Chưa dội xong chuyến Xuất kho / lệnh VC theo đơn SAP đổi: ${chain_error}`)
+    if (added_tasks) warnings.push(`SAP thêm ${added_tasks} dòng hàng vào DO của chuyến đang xuất / đã xong — xem Dữ liệu bên ngoài → Cần xử lý.`)
 
     const deliveries = new Set(records.map(r => r.od_number)).size
     // Nhắc khai map SAP→kho: còn dòng chưa map được thì phần đó CHƯA được siết theo kho
@@ -5139,7 +5148,7 @@ export async function uploadVl06o(req: Request, res: Response) {
     return ok(res, {
       rows: records.length, inserted, updated, noop, obsoleted: removedKeys.length, deliveries, skipped_no_key: skippedNoKey,
       sap_unmapped: sapUnmapped,
-      reconcile, reconcile_error, ...(activated ? { activated } : {}),
+      reconcile, reconcile_error, ...(activated ? { activated } : {}), ...(chain ? { chain } : {}), ...(chain_error ? { chain_error } : {}),
       warning_count: warnings.length, warnings: warnings.slice(0, 50),
     })
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
@@ -5425,6 +5434,36 @@ export async function replanKhvcGroups(req: Request, groupCodes: string[], healD
   }
   const swept = await sweepOrphanDeliveries([...new Set(lines.map(l => l.do_no).filter(Boolean))])
   return { replanned: replanGcs.length, deleted_or_tasked: report, derive, tasks: tasks.length, ...(tmsDrop ? { tms_plan_drop: tmsDrop } : {}), ...(swept ? { orphan_dos_cleaned: swept } : {}), ...(errors.length ? { errors } : {}) }
+}
+
+/** DỘI XUỐNG CHUYẾN sau khi dòng DO SAP đổi / thêm — MỘT chỗ cho ba cửa ghi sổ DO: nạp ZSD02 · nạp VL06O · thêm tay (16/12, SAP-14: hai cửa sau
+ *  từng không dội gì nên dòng SAP thêm không bao giờ tới chuyến).
+ *  24/10 (rà chuỗi điều vận): reconcile chỉ vá dòng hàng ĐÃ CÓ của chuyến; dòng mới không vào, lệnh VC giữ pallet / tấn cũ. Số xe chưa bắt đầu / tạm
+ *  dừng ⇒ dựng lại dòng hàng theo dữ liệu hiện tại, giữ phần kho đã làm; chuyến đang xuất / đã xong không dựng lại (kho đang cầm) — lệnh VC cập nhật
+ *  số, dòng THÊM thành việc ở Cần xử lý (`reportAddedLines`). Lỗi không làm hỏng thao tác ghi sổ: trả `chain_error` để màn báo. */
+export async function chainSapLineChanges(req: Request, touchedOds: string[], addedKeys: OdKey[], actor: string): Promise<{ chain: { replanned: number; tms_updated: number } | null; chain_error: string | null; added_tasks: number }> {
+  const ods = [...new Set(touchedOds.filter(Boolean))]
+  const errs: string[] = []
+  let chain: { replanned: number; tms_updated: number } | null = null, added_tasks = 0
+  if (!ods.length) return { chain, chain_error: null, added_tasks }
+  try {
+    const kl = (await fetchAllByIdChunks(ods, c => supabase.from('khvc_lines').select('group_code').in('do_no', c).neq('sync_status', 'OBSOLETE').order('group_code'))) as { group_code: string }[]
+    const gcs = [...new Set(kl.map(k => k.group_code).filter(Boolean))]
+    if (gcs.length) {
+      const gd = (await fetchAllByIdChunks(gcs, c => supabase.from('GroupDeliveryOrder').select('group_code, status, plan_dropped').in('group_code', c).order('group_code'))) as { group_code: string; status: string; plan_dropped: boolean | null }[]
+      const open = gd.filter(g => !g.plan_dropped && (g.status === 'PENDING' || g.status === 'PAUSED')).map(g => g.group_code)
+      const rest = gd.filter(g => !g.plan_dropped && !open.includes(g.group_code)).map(g => g.group_code)
+      const CAP = 150   // ~0,2 s / xe — nạp quá đông xe một lượt thì phần dư người bấm Thử lại ở Điều vận
+      const rp = open.length ? await replanKhvcGroups(req, open.slice(0, CAP)) : null
+      const tms = rest.length ? await syncTmsPlanFromKhvc(req, rest) : null
+      errs.push(...(((rp?.errors as string[] | undefined) ?? [])), ...(tms?.errors ?? []))
+      if (open.length > CAP) errs.push(`${open.length - CAP} Số xe chưa dội (vượt ${CAP} xe một lượt) — vào Điều vận bấm Thử lại / mở kế hoạch ngày đó`)
+      chain = { replanned: Math.min(open.length, CAP), tms_updated: tms?.updated ?? 0 }
+    }
+  } catch (e) { errs.push(e instanceof Error ? e.message : String(e)); console.error('[chainSapLineChanges] dội chuyến theo SAP đổi:', e) }
+  try { const al = await reportAddedLines(addedKeys, { actor }); added_tasks = al.review + al.recon }
+  catch (e) { errs.push(`báo dòng SAP thêm: ${e instanceof Error ? e.message : String(e)}`); console.error('[chainSapLineChanges] dòng SAP thêm:', e) }
+  return { chain, chain_error: errs.length ? errs.join(' · ') : null, added_tasks }
 }
 
 // DỌN DO MỒ CÔI (probe 02/08 C5b): replan/upload trên chuyến PENDING = XÓA chuyến cũ rồi TẠO lại.

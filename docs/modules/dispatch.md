@@ -866,3 +866,11 @@ các lần nạp). Phần chạm bàn điều vận:
     thêm cờ mới để khỏi ngập hàng chờ.
   - Gói 59 [7i–7j] (Tạm dừng đã quét 8 ⇒ chọn C 2 bị 409 · chọn B 8 ⇒ đổi số, giữ 8 đã quét, C TO_POOL) · test đơn vị splitOnLocked.
 - **Để sau:** nhập trả gắn chuyến gốc · cả xe quay về (user: "thi thoảng mới có").
+
+## 16/12 — SAP tách DO của xe đã chốt · đổi ĐVVT xe đã chốt trong lúc Sửa (rà Gemini)
+- "DO nào thay DO nào" đọc MỘT nguồn: khung nhìn `od_replacement_edges` (SQL) / `services/odLineage.replacementEdges` (TS). Không tự đọc `replaced_by_od` (chỉ giữ DO thay đầu tiên).
+- DO gốc còn ở Kế hoạch xuất ⇒ MỌI DO tách ra đứng ở "Đã điều". DO gốc đang Không điều ⇒ mọi DO tách ra mang dấu đó.
+- `khvc/renumber` và `khvc/remove` thuê kế hoạch chứa xe (`withGroupPlanLease`), cập nhật xe trên bàn (tải, cước, bản chụp Sửa, tổng kết). Đổi số đưa đủ các DO được chọn lên xe, mỗi DO mang tải của nó. Xe đang mở khoá ⇒ 409 `TRIP_IN_EDIT`.
+- `loadCandidates({ ownGcs })`: dòng Kế hoạch xuất của chính kế hoạch đang sửa không làm đơn thành "đã điều".
+- Đổi ĐVVT / dòng xe của xe đã chốt: RPC `dispatch_apply_fleet` ghi xe + Kế hoạch xuất + chuyến + lệnh vận chuyển một giao dịch, kiểm lại trạng thái chuyến trong khoá; sau đó cập nhật bản chụp và tính lại cước chuyến.
+- "Thử lại" (`resync-outbound`) chỉ dội Số xe kế hoạch đã ghi; chuyến đang xuất / đã xong chỉ đồng bộ lệnh vận chuyển.

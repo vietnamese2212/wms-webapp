@@ -2100,6 +2100,7 @@ const CHANGE_LABEL: Record<string, { label: string; cls: string }> = {
   QTY_INCREASE:     { label: 'SAP tăng SL',     cls: 'bg-amber-100 text-amber-700' },
   QTY_DECREASE:     { label: 'SAP giảm SL',     cls: 'bg-amber-100 text-amber-700' },
   LINE_REMOVED:     { label: 'SAP bỏ dòng',     cls: 'bg-red-100 text-red-700' },
+  LINE_ADDED:       { label: 'SAP thêm dòng',   cls: 'bg-amber-100 text-amber-700' },
   MATERIAL_CHANGED: { label: 'SAP đổi mã',      cls: 'bg-red-100 text-red-700' },
   ATTR_CHANGED:     { label: 'Đổi batch/%Date', cls: 'bg-slate-100 text-slate-600' },
   SHIPTO_CHANGED:   { label: 'SAP đổi khách',   cls: 'bg-red-100 text-red-700' },

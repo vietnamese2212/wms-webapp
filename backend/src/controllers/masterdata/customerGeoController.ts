@@ -72,20 +72,14 @@ export async function setCustomerLocation(req: Request, res: Response) {
 // GET /masterdata/customers/geo-status — đếm đã/chưa định vị + máy định vị có sẵn sàng không (để nút nói thẳng)
 export async function customerGeoStatus(_req: Request, res: Response) {
   try {
-    const [{ count: total, error: e1 }, { data: src, error: e2 }, { count: untried, error: e3 }, provider] = await Promise.all([
-      db.from('Customer').select('id', { count: 'exact', head: true }).eq('is_active', true),
-      db.from('Customer').select('geo_source').eq('is_active', true).not('geo_lat', 'is', null).limit(1000),
-      // khách máy CHƯA THỬ (có địa chỉ, chưa ghim, chưa có lần thử nào) — nút Định vị tự động đếm số này; số còn lại là máy đã thử mà không ra ⇒ chấm tay
-      db.from('Customer').select('id', { count: 'exact', head: true }).eq('is_active', true).is('geo_lat', null).not('address', 'is', null).is('geo_at', null),
-      geoProviderStatus(),
-    ])
-    if (e1) return fail(res, e1)
-    if (e2) return fail(res, e2)
-    if (e3) return fail(res, e3)
-    const by: Record<string, number> = {}
-    for (const r of src ?? []) { const k = r.geo_source ?? '?'; by[k] = (by[k] ?? 0) + 1 }
-    const located = (src ?? []).length
-    return ok(res, { total_active: total ?? 0, located, remaining: Math.max(0, (total ?? 0) - located), untried: untried ?? 0, by_source: by, provider })
+    // đếm trong DB (16/12, SAP-07 — bản kéo dòng về đếm cắt ở 1.000 khách). `untried` = khách máy CHƯA THỬ (có địa chỉ, chưa ghim, chưa có lần thử
+    // nào) — nút Định vị tự động đếm số này; số còn lại là máy đã thử mà không ra ⇒ chấm tay
+    const [{ data, error }, provider] = await Promise.all([db.rpc('customer_counts'), geoProviderStatus()])
+    if (error) return fail(res, error)
+    const c = (data ?? {}) as { active?: number; untried?: number; by_geo?: Record<string, number> }
+    const by = c.by_geo ?? {}, total = c.active ?? 0
+    const located = Object.values(by).reduce((s, n) => s + n, 0)
+    return ok(res, { total_active: total, located, remaining: Math.max(0, total - located), untried: c.untried ?? 0, by_source: by, provider })
   } catch (e) { return fail(res, e instanceof Error ? e.message : String(e), 500) }
 }
 
@@ -123,8 +117,11 @@ export async function geocodeCustomers(req: Request, res: Response) {
         // địa chỉ không ghi Phường/Xã (11/334 trên staging) ⇒ máy OSM lấy tên phường từ cột ward_code của SAP ("H.Phòng-Ngô Quyền")
         const p = await geocodeAddress(addr, { ward: wardFromSapCode(r.ward_code), province: r.region_name })
         if (!p) { await markTried(r.id, addr); failed.push({ id: r.id, ship_to_code: r.ship_to_code, reason: source === 'OSM' ? 'Không tìm thấy phường/xã trong địa chỉ trên OpenStreetMap' : 'Dịch vụ không tìm thấy địa chỉ' }); continue }
-        const { error: eu } = await db.from('Customer').update({ geo_lat: p.lat, geo_lng: p.lng, geo_source: source, geo_accuracy_m: p.accuracy_m, geo_address: addr, geo_at: now(), geo_by: by, updated_at: now() }).eq('id', r.id)
+        // lượt máy chạy vài phút: trong lúc đó người chấm ghim tay / GPS thì ghim của người thắng (16/12, SAP-15 — trước máy ghi đè bằng tâm phường)
+        const { data: hit, error: eu } = await db.from('Customer').update({ geo_lat: p.lat, geo_lng: p.lng, geo_source: source, geo_accuracy_m: p.accuracy_m, geo_address: addr, geo_at: now(), geo_by: by, updated_at: now() })
+          .eq('id', r.id).or(`geo_source.is.null,geo_source.in.(${MACHINE_GEO_SOURCES.join(',')})`).select('id')
         if (eu) { failed.push({ id: r.id, ship_to_code: r.ship_to_code, reason: eu.message }); continue }
+        if (!hit?.length) { failed.push({ id: r.id, ship_to_code: r.ship_to_code, reason: 'Vừa có người chấm vị trí — giữ ghim của người' }); continue }
         done.push({ id: r.id, ship_to_code: r.ship_to_code, lat: p.lat, lng: p.lng })
       } catch (e) {
         if (e instanceof GeoNotConfigured) return fail(res, 422, 'GEO_NOT_CONFIGURED', e.message)

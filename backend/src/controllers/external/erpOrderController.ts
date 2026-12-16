@@ -6,9 +6,9 @@ import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail, failAny } from '../../utils/response'
 import { safeFilterValue } from '../../utils/search'
-import { fetchAllRowsParallel } from '../../utils/pagination'
 import { reconcileFromSap, type OdKey } from '../../services/outboundReconcile'
 import { deliveriesByDo, itemsByOds } from '../../services/doLookup'
+import { chainSapLineChanges } from '../wms/outboundController'
 import { qtyIntegerError, type MatUnits } from '../../utils/qtyUnits'
 import { parseListParam } from '../../utils/httpQuery'
 import { isFlow } from '../../services/zsd02Parse'
@@ -32,6 +32,10 @@ async function qtyBaseIntError(materialCode: unknown, qtyBase: unknown): Promise
 // 800 ≈ 9KB URL (đo 27/07: 1000 giá trị 9 ký tự = 9,8KB OK · 1300 = 12,7KB đứt kết nối).
 // Cap cũ 1500 vượt ngưỡng → lọc rộng sẽ lỗi thay vì hiện cảnh báo "thu hẹp ngày".
 const PLAN_FILTER_CAP = 800
+
+/** Phần của câu truy vấn PostgREST mà bộ lọc cần — khai hẹp để MỘT hàm lọc dùng cho cả danh sách lẫn bước dò "Sử dụng" (kiểu đầy đủ của
+ *  thư viện lồng quá sâu, TS2589). Trước 16/12 mỗi nơi một bản chép tay: bước dò quên Ngày giao / Phân loại / Nhà máy được giao. */
+interface Filterable { gte(c: string, v: string): this; lte(c: string, v: string): this; eq(c: string, v: string | boolean): this; ilike(c: string, v: string): this; or(f: string): this }
 
 // Đối chiếu SAP↔WMS sau khi SỬA/XÓA raw tay (AUGMENT — lỗi engine KHÔNG làm hỏng thao tác CRUD raw).
 async function reconcileQuiet(keys: OdKey[], actor: string | null) {
@@ -91,118 +95,74 @@ export async function listDoSap(req: Request, res: Response) {
     const pageSize = Math.min(200, Math.max(1, Number(req.query.page_size) || 50))
     if (flows && !flows.length) return ok(res, { items: [], total: 0, page, page_size: pageSize })
     const s = q && q.trim() ? safeFilterValue(q.trim()) : ''
+    const plants = await allowedPlants(req)
     const gteFrom = date_from ? new Date(`${date_from}T00:00:00+07:00`).toISOString() : ''
     const lteTo   = date_to   ? new Date(`${date_to}T23:59:59.999+07:00`).toISOString() : ''
 
     // Search bắt: DO / mã hàng / tên hàng / ship-to / batch + **SỐ XE (KH)**: tra khvc_lines group_code ~ q
     // → od_number các DO trên số xe đó (bounded — số xe cụ thể ~ vài DO; cap 300 chống URL dài). Ghép vào OR.
-    let searchOr = ''
+    let searchOr = '', searchDos = 0
     if (s) {
       const parts = [`od_number.ilike.%${s}%`, `material_code.ilike.%${s}%`, `material_name.ilike.%${s}%`, `ship_to_name.ilike.%${s}%`, `batch.ilike.%${s}%`]
       const { data: klSearch } = await supabase.from('khvc_lines').select('do_no').ilike('group_code', `%${s}%`).limit(400)
       const planDos = [...new Set((klSearch ?? []).map(r => String((r as { do_no: string }).do_no)).filter(d => /^[\w.-]+$/.test(d)))].slice(0, 300)
       if (planDos.length) parts.push(`od_number.in.(${planDos.join(',')})`)
+      searchDos = planDos.length
       searchOr = parts.join(',')
     }
 
-    // ── Filter chéo "Trong kế hoạch" (in_plan: '1'=có / '0'=không) ──
-    // Ngữ nghĩa: DO của cửa sổ đang xem CÓ/KHÔNG khớp khvc_lines.do_no (bất kể ngày nạp kế hoạch).
-    // Scalable: chỉ lấy tập DO CỦA CỬA SỔ (đã date-gate) rồi hỏi khvc — KHÔNG kéo cả bảng khvc.
-    let restrictOds: string[] | null = null
-    let planWarning: string | null = null
-    if (in_plan === '1' || in_plan === '0') {
-      const winRows = await fetchAllRowsParallel(() => {
-        // Bộ lọc inline (KHÔNG tách helper generic — builder supabase deep-instantiate → TS2589)
-        let wq = supabase.from('erp_outbound_orders').select('od_number')
-        if (gteFrom) wq = wq.gte('created_at', gteFrom)
-        if (lteTo)   wq = wq.lte('created_at', lteTo)
-        if (created_from) wq = wq.gte('od_created_at', created_from)
-        if (created_to)   wq = wq.lte('od_created_at', created_to)
-        if (so_created_from) wq = wq.gte('so_created_at', so_created_from)
-        if (so_created_to)   wq = wq.lte('so_created_at', so_created_to)
-        if (od_number)     wq = wq.ilike('od_number', `%${safeFilterValue(od_number)}%`)
-        if (material_code) wq = wq.ilike('material_code', `%${safeFilterValue(material_code)}%`)
-        if (ship_to_code)  wq = wq.eq('ship_to_code', ship_to_code)
-        if (plant)         wq = wq.eq('plant', plant)
-        if (source)        wq = wq.eq('source', source)
-        if (batch)         wq = wq.ilike('batch', `%${safeFilterValue(batch)}%`)
-        if (searchOr) wq = wq.or(searchOr)
-        return wq.order('od_number')
-      }) as { od_number: string }[]
-      const windowDos = [...new Set(winRows.map(r => String(r.od_number ?? '')).filter(Boolean))]
-      const planned = new Set<string>()
-      for (let i = 0; i < windowDos.length; i += 300) {
-        const { data } = await supabase.from('khvc_lines').select('do_no').in('do_no', windowDos.slice(i, i + 300))
-        for (const r of (data ?? []) as { do_no: string }[]) planned.add(String(r.do_no))
-      }
-      restrictOds = in_plan === '1' ? windowDos.filter(d => planned.has(d)) : windowDos.filter(d => !planned.has(d))
-      if (restrictOds.length > PLAN_FILTER_CAP) {
-        planWarning = `Khoảng ngày quá rộng để lọc theo kế hoạch (${restrictOds.length} DO) — thu hẹp Ngày nạp rồi lọc lại.`
-        restrictOds = null
-      } else if (restrictOds.length === 0) {
-        return ok(res, { items: [], total: 0, page, page_size: pageSize, plan_filter_warning: planWarning ?? undefined })
-      }
+    // Bộ lọc của màn — dùng cho danh sách VÀ cho bước dò "Sử dụng" bên dưới
+    const applyFilters = <T>(q0: T): T => {
+      let f = q0 as unknown as Filterable
+      if (gteFrom) f = f.gte('created_at', gteFrom)
+      if (lteTo)   f = f.lte('created_at', lteTo)
+      if (od_number)     f = f.ilike('od_number', `%${safeFilterValue(od_number)}%`)
+      if (od_number_eq)  f = f.eq('od_number', od_number_eq)   // editor gom theo DO — khớp CHÍNH XÁC (ilike substring làm DO khác chiếm chỗ trang 200)
+      if (material_code) f = f.ilike('material_code', `%${safeFilterValue(material_code)}%`)
+      if (ship_to_code)  f = f.eq('ship_to_code', ship_to_code)
+      if (plant)         f = f.eq('plant', plant)
+      if (source)        f = f.eq('source', source)
+      if (batch)         f = f.ilike('batch', `%${safeFilterValue(batch)}%`)
+      if (flows?.length) f = f.or(`flow.in.(${flows.join(',')})`)   // đã whitelist ở trên
+      if (dispatchStatus) f = f.eq('sap_dispatch_status', dispatchStatus)
+      if (delivery_from) f = f.gte('delivery_date', delivery_from)
+      if (delivery_to)   f = f.lte('delivery_date', delivery_to)
+      if (created_from)  f = f.gte('od_created_at', created_from)
+      if (created_to)    f = f.lte('od_created_at', created_to)
+      if (so_created_from) f = f.gte('so_created_at', so_created_from)
+      if (so_created_to)   f = f.lte('so_created_at', so_created_to)
+      // "Trong kế hoạch": cờ `in_khvc` do trigger giữ đúng (DO đang có dòng Kế hoạch xuất còn hiệu lực). 16/12 (SAP-06): bản cũ kéo mọi DO của cửa
+      // sổ về đối chiếu tay, và đếm cả dòng Kế hoạch xuất đã hết hiệu lực
+      if (in_plan === '1' || in_plan === '0') f = f.eq('in_khvc', in_plan === '1')
+      if (searchOr) f = f.or(searchOr)
+      if (plants) f = f.or(plantOrFilter(plants))   // nhiều .or() = AND với nhau (mỗi or= là 1 điều kiện riêng)
+      return f as unknown as T
     }
 
     // ── Filter "Sử dụng" (used: '1'=DO còn trong chuyến Xuất / '0'=không — tìm DO có KH nhưng chuyến đã xóa) ──
-    // Cùng pattern window+cap: tập DO của cửa sổ → hỏi OutboundDelivery.delivery_code (ilike chunk 40, như enrich).
+    // Tập DO của cửa sổ → hỏi chuyến. Dò từng trang và DỪNG ngay khi vượt trần (bảng hàng triệu dòng: không kéo hết về mới biết là quá rộng).
+    let restrictOds: string[] | null = null
+    let planWarning: string | null = null
     if (used === '1' || used === '0') {
-      let windowDos: string[]
-      if (restrictOds) {
-        windowDos = restrictOds
-      } else {
-        const winRows = await fetchAllRowsParallel(() => {
-          let wq = supabase.from('erp_outbound_orders').select('od_number')
-          if (gteFrom) wq = wq.gte('created_at', gteFrom)
-          if (lteTo)   wq = wq.lte('created_at', lteTo)
-          if (created_from) wq = wq.gte('od_created_at', created_from)
-          if (created_to)   wq = wq.lte('od_created_at', created_to)
-          if (so_created_from) wq = wq.gte('so_created_at', so_created_from)
-          if (so_created_to)   wq = wq.lte('so_created_at', so_created_to)
-          if (od_number)     wq = wq.ilike('od_number', `%${safeFilterValue(od_number)}%`)
-          if (material_code) wq = wq.ilike('material_code', `%${safeFilterValue(material_code)}%`)
-          if (ship_to_code)  wq = wq.eq('ship_to_code', ship_to_code)
-          if (plant)         wq = wq.eq('plant', plant)
-          if (source)        wq = wq.eq('source', source)
-          if (batch)         wq = wq.ilike('batch', `%${safeFilterValue(batch)}%`)
-          if (searchOr) wq = wq.or(searchOr)
-          return wq.order('od_number')
-        }) as { od_number: string }[]
-        windowDos = [...new Set(winRows.map(r => String(r.od_number ?? '')).filter(Boolean))]
+      const cap = PLAN_FILTER_CAP - searchDos   // danh sách này và số DO tìm theo Số xe cùng nằm trên một URL
+      const windowDos = new Set<string>()
+      for (let from = 0; windowDos.size <= cap; from += 1000) {
+        const { data: pg, error: wErr } = await applyFilters(supabase.from('erp_outbound_orders').select('od_number')).order('od_number').order('id').range(from, from + 999)
+        if (wErr) throw wErr
+        for (const r of (pg ?? []) as { od_number: string | null }[]) if (r.od_number) windowDos.add(String(r.od_number))
+        if ((pg ?? []).length < 1000) break
       }
-      if (windowDos.length > PLAN_FILTER_CAP) {
-        planWarning = `Khoảng ngày quá rộng để lọc Sử dụng (${windowDos.length} DO) — thu hẹp Ngày nạp rồi lọc lại.`
+      if (windowDos.size > cap) {
+        planWarning = `Khoảng ngày quá rộng để lọc Sử dụng (hơn ${cap} DO) — thu hẹp ngày rồi lọc lại.`
       } else {
         const usedWin = new Set((await deliveriesByDo(windowDos)).flatMap(d => d.dos))
-        restrictOds = used === '1' ? windowDos.filter(d => usedWin.has(d)) : windowDos.filter(d => !usedWin.has(d))
-        if (restrictOds.length === 0) {
-          return ok(res, { items: [], total: 0, page, page_size: pageSize, plan_filter_warning: planWarning ?? undefined })
-        }
+        restrictOds = [...windowDos].filter(d => usedWin.has(d) === (used === '1'))
+        if (restrictOds.length === 0) return ok(res, { items: [], total: 0, page, page_size: pageSize })
       }
     }
 
-    let query = supabase.from('erp_outbound_orders').select('*', { count: 'exact' })
-    if (gteFrom) query = query.gte('created_at', gteFrom)
-    if (lteTo)   query = query.lte('created_at', lteTo)
-    if (od_number)     query = query.ilike('od_number', `%${safeFilterValue(od_number)}%`)
-    if (od_number_eq)  query = query.eq('od_number', od_number_eq)   // editor gom theo DO — khớp CHÍNH XÁC (ilike substring làm DO khác chiếm chỗ trang 200)
-    if (material_code) query = query.ilike('material_code', `%${safeFilterValue(material_code)}%`)
-    if (ship_to_code)  query = query.eq('ship_to_code', ship_to_code)
-    if (plant)         query = query.eq('plant', plant)
-    if (source)        query = query.eq('source', source)
-    if (batch)         query = query.ilike('batch', `%${safeFilterValue(batch)}%`)
-    if (flows?.length) query = query.or(`flow.in.(${flows.join(',')})`)   // đã whitelist ở trên
-    if (dispatchStatus) query = query.eq('sap_dispatch_status', dispatchStatus)
-    if (delivery_from) query = query.gte('delivery_date', delivery_from)
-    if (delivery_to)   query = query.lte('delivery_date', delivery_to)
-    if (created_from)  query = query.gte('od_created_at', created_from)
-    if (created_to)    query = query.lte('od_created_at', created_to)
-    if (so_created_from) query = query.gte('so_created_at', so_created_from)
-    if (so_created_to)   query = query.lte('so_created_at', so_created_to)
-    if (searchOr) query = query.or(searchOr)
+    let query = applyFilters(supabase.from('erp_outbound_orders').select('*', { count: 'exact' }))
     if (restrictOds) query = query.in('od_number', restrictOds)
-    const plants = await allowedPlants(req)
-    if (plants) query = query.or(plantOrFilter(plants))   // nhiều .or() = AND với nhau (mỗi or= là 1 điều kiện riêng)
     query = query.order('od_number', { ascending: true }).order('od_item', { ascending: true })
       .range((page - 1) * pageSize, page * pageSize - 1)
 
@@ -219,8 +179,9 @@ export async function listDoSap(req: Request, res: Response) {
       const klChunks: string[][] = []
       for (let i = 0; i < dos.length; i += 100) klChunks.push(dos.slice(i, i + 100))
       const klResults = await Promise.all(klChunks.map(chunk =>
-        supabase.from('khvc_lines').select('do_no, group_code, export_date').in('do_no', chunk)
+        supabase.from('khvc_lines').select('do_no, group_code, export_date').in('do_no', chunk).neq('sync_status', 'OBSOLETE')
       ))
+      for (const r of klResults) if (r.error) throw r.error
       for (const r of klResults)
         for (const k of (r.data ?? []) as { do_no: string; group_code: string | null; export_date: string | null }[]) {
           const key = String(k.do_no)
@@ -292,18 +253,10 @@ export async function doSapCoverage(req: Request, res: Response) {
 // GET /external/do-sap/facets — giá trị lọc (plant, source, ship_to) — gọn, lấy distinct từ trang đầu lớn
 export async function doSapFacets(req: Request, res: Response) {
   try {
-    // Phân trang né cap-1000: .limit(5000) KHÔNG vượt cap PostgREST (~1000) → facet thiếu giá trị khi bảng >1000 dòng
-    const all = await fetchAllRowsParallel(() => supabase.from('erp_outbound_orders').select('plant, source, ship_to_code, ship_to_name, flow').order('id'))
-    const allowed = await allowedPlants(req)
-    // SAP-05 (14/12, rà Gemini): cắt DÒNG theo plant trước khi rút mọi ô lọc — bản cũ chỉ cắt danh sách plant, còn khách giao / nguồn / flow
-    // của plant khác vẫn lộ
-    const data = (all ?? []).filter(r => plantAllowed(allowed, r.plant))
-    const plants = [...new Set(data.map(r => r.plant).filter(Boolean))].sort()
-    const sources = [...new Set((data ?? []).map(r => r.source).filter(Boolean))].sort()
-    const flows = [...new Set((data ?? []).map(r => r.flow).filter(Boolean))].sort()
-    const shiptos = [...new Map((data ?? []).filter(r => r.ship_to_code).map(r => [r.ship_to_code, r.ship_to_name])).entries()]
-      .map(([code, name]) => ({ code, name })).sort((a, b) => String(a.code).localeCompare(String(b.code)))
-    return ok(res, { plants, sources, shiptos, flows })
+    // DB gom giá trị khác nhau (16/12, SAP-06) — bản cũ kéo CẢ bảng về mỗi lần mở tab. Cắt theo plant được giao ngay trong câu (SAP-05).
+    const { data, error } = await supabase.rpc('do_sap_facets', { p_plants: await allowedPlants(req) })
+    if (error) throw error
+    return ok(res, data)
   } catch (e) { return failAny(res, e) }
 }
 
@@ -330,7 +283,10 @@ export async function createDoSap(req: Request, res: Response) {
     const row = { id: randomUUID(), ...fields, source: fields.source ?? 'MANUAL', uploaded_by: req.user?.name ?? null, updated_at: now(), manual_edited_at: now() }
     const { data, error } = await supabase.from('erp_outbound_orders').insert(row).select().single()
     if (error) throw error
-    return ok(res, data, 201)
+    // thêm tay một dòng vào DO ĐÃ lên chuyến ⇒ chuyến phải nhận (hoặc thành việc Cần xử lý) như hai cửa nạp file
+    const actor = req.user?.name || 'DO-SAP-EDIT'
+    const { chain, chain_error, added_tasks } = await chainSapLineChanges(req, [String(fields.od_number)], [{ od_number: String(fields.od_number), od_item: String(fields.od_item) }], actor)
+    return ok(res, { ...(data as Record<string, unknown>), ...(chain ? { chain } : {}), ...(chain_error ? { chain_error } : {}), ...(added_tasks ? { added_tasks } : {}) }, 201)
   } catch (e) { return failAny(res, e) }
 }
 
@@ -339,26 +295,28 @@ export async function updateDoSap(req: Request, res: Response) {
   try {
     const fields = pickFields(req.body as Record<string, unknown>)
     if (!Object.keys(fields).length) return fail(res, 'Không có trường nào để cập nhật', 400)
+    const { data: cur, error: cErr } = await supabase.from('erp_outbound_orders').select('od_number, od_item, plant, material_code, qty_base').eq('id', req.params.id).maybeSingle()
+    if (cErr) throw cErr
+    if (!cur) return fail(res, 'Không tìm thấy dòng', 404)
     {
       const plants = await allowedPlants(req)
       if (plants) {
-        const { data: cur } = await supabase.from('erp_outbound_orders').select('plant').eq('id', req.params.id).maybeSingle()
-        if (!cur) return fail(res, 'Không tìm thấy dòng', 404)
         if (!plantAllowed(plants, cur.plant) || ('plant' in fields && !plantAllowed(plants, fields.plant))) return fail(res, PLANT_FORBIDDEN, 403)
+        // dòng không nhà máy thì kho nào cũng thấy / sửa được ⇒ người phạm vi kho không được xoá trắng ô này (cùng luật cửa thêm tay)
+        if ('plant' in fields && !fields.plant && cur.plant) return fail(res, 400, 'PLANT_REQUIRED', 'Không được bỏ trống Nhà máy (plant) của dòng')
       }
     }
+    for (const k of ['od_number', 'od_item'] as const) if (k in fields && !fields[k]) return fail(res, 'Thiếu Delivery (DO) hoặc Item', 400)
     // BASE UNIT: sửa qty_base cho mã có entry → phải nguyên (lấy material_code từ body nếu đổi, ngược lại từ dòng hiện tại)
-    if ('qty_base' in fields) {
-      const { data: cur } = await supabase.from('erp_outbound_orders').select('material_code').eq('id', req.params.id).maybeSingle()
-      const qErr = await qtyBaseIntError(fields.material_code ?? cur?.material_code, fields.qty_base)
+    // đổi MÃ mà không gửi số lượng cũng phải kiểm: số lẻ hợp lệ của mã cũ (kg) có thể sai với mã mới (hộp)
+    if ('qty_base' in fields || 'material_code' in fields) {
+      const qErr = await qtyBaseIntError('material_code' in fields ? fields.material_code : cur.material_code, 'qty_base' in fields ? fields.qty_base : cur.qty_base)
       if (qErr) return fail(res, qErr, 422)
     }
     // Đổi khóa (od_number, od_item) → chặn trùng dòng khác (unique index; báo 409 rõ thay vì 500 khó hiểu)
     if ('od_number' in fields || 'od_item' in fields) {
-      const { data: cur } = await supabase.from('erp_outbound_orders')
-        .select('od_number, od_item').eq('id', req.params.id).maybeSingle()
-      const od = (fields.od_number ?? cur?.od_number) as string | null
-      const item = (fields.od_item ?? cur?.od_item) as string | null
+      const od = (fields.od_number ?? cur.od_number) as string | null
+      const item = (fields.od_item ?? cur.od_item) as string | null
       if (od && item) {
         const { data: dup } = await supabase.from('erp_outbound_orders').select('id')
           .eq('od_number', od).eq('od_item', item).neq('id', req.params.id).maybeSingle()
@@ -375,8 +333,12 @@ export async function updateDoSap(req: Request, res: Response) {
     // "Cần xử lý" — bản trước lưu xong trả 200 trơn nên người sửa tưởng đã xong, quay lại Hoàn thành
     // chuyến vẫn bị chặn y như cũ (đo thật trong diễn tập 10/09). Có số này thì màn hình nói được
     // "n thay đổi cần duyệt ở tab Cần xử lý".
-    const rec = await reconcileQuiet([{ od_number: String(data.od_number), od_item: String(data.od_item) }], req.user?.name ?? null)
-    return ok(res, { ...(data as Record<string, unknown>), reconcile: rec })
+    // đổi số DO / số dòng ⇒ chuyến đang trỏ khoá CŨ cũng phải đối chiếu (với nó, dòng SAP vừa biến mất)
+    const keys: OdKey[] = [{ od_number: String(data.od_number), od_item: String(data.od_item) }]
+    if (String(cur.od_number) !== String(data.od_number) || String(cur.od_item) !== String(data.od_item)) keys.push({ od_number: String(cur.od_number), od_item: String(cur.od_item) })
+    const rec = await reconcileQuiet(keys, req.user?.name ?? null)
+    const { chain_error } = await chainSapLineChanges(req, keys.map(k => k.od_number), keys.slice(0, 1), req.user?.name || 'DO-SAP-EDIT')
+    return ok(res, { ...(data as Record<string, unknown>), reconcile: rec, ...(chain_error ? { chain_error } : {}) })
   } catch (e) { return failAny(res, e) }
 }
 

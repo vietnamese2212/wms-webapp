@@ -419,17 +419,10 @@ export async function khvcFacets(req: Request, res: Response) {
     // SAP-05: ô lọc chỉ mang giá trị của kho được giao (bản cũ lộ mã kho + tên NPP của kho khác)
     const scopeCodes = await allowedWhCodes(req)
     if (scopeCodes && !scopeCodes.length) return ok(res, { warehouses: [], veh_types: [], sources: [], npps: [] })
-    // Phân trang né cap-1000: .limit(5000) KHÔNG vượt cap PostgREST (~1000) → facet thiếu giá trị khi bảng >1000 dòng
-    const data = await fetchAllRowsParallel(() => {
-      let q = supabase.from('khvc_lines').select('warehouse_code, veh_type, source, npp')
-      if (scopeCodes) q = q.in('warehouse_code', scopeCodes)
-      return q.order('id')
-    })
-    const warehouses = [...new Set((data ?? []).map(r => r.warehouse_code).filter(Boolean))].sort()
-    const vehTypes = [...new Set((data ?? []).map(r => r.veh_type).filter(Boolean))].sort()
-    const sources = [...new Set((data ?? []).map(r => r.source).filter(Boolean))].sort()
-    const npps = [...new Set((data ?? []).map(r => r.npp).filter(Boolean))].sort()
-    return ok(res, { warehouses, veh_types: vehTypes, sources, npps })
+    // DB gom giá trị khác nhau (16/12, SAP-06) — bản cũ kéo cả bảng về mỗi lần mở tab
+    const { data, error } = await supabase.rpc('khvc_facets', { p_whs: scopeCodes })
+    if (error) throw error
+    return ok(res, data)
   } catch (e) { return failAny(res, e) }
 }
 

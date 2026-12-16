@@ -58,3 +58,8 @@ chỉ bớt 15 %). Bật cờ (7–365 ngày, staging 30) ⇒ dòng có `created
 `updated_at`); cột đã tách giữ nguyên, panel chi tiết dòng đọc cột trước và báo "đã quá hạn giữ bản chép". `rawStale` của cửa nạp KHÔNG dựng lại
 raw cho dòng `_v:0` (chỉ dòng đổi nghiệp vụ mới ghi lại cả dòng). Dòng ZSD02 / SO cũ hơn cờ `sap_lines` (365–3650 ngày) được lưu trữ ra tệp rồi
 xoá khỏi DB — xem `docs/modules/wms_settings.md` mục "Thời gian lưu dữ liệu".
+
+## 16/12 — dòng SAP THÊM vào DO đã lên chuyến
+- Ba cửa ghi sổ DO (nạp ZSD02 · nạp VL06O · thêm / sửa tay) cùng gọi `chainSapLineChanges`: chuyến chờ / tạm dừng dựng lại dòng hàng ngay; chuyến đang xuất ⇒ việc `LINE_ADDED` ("SAP thêm dòng") ở Cần xử lý; chuyến đã xong ⇒ chỉ ghi đối soát.
+- "Áp SAP" trên việc này đòi kho Tạm dừng chuyến trước (409 `TRIP_RUNNING`), rồi dựng lại chuyến, phần đã quét giữ nguyên.
+- Bộ lọc "Trong kế hoạch" đọc cờ `in_khvc`; ô lọc lấy từ RPC `do_sap_facets` / `khvc_facets`.

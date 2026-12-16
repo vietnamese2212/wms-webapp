@@ -11,7 +11,7 @@
 import { randomUUID } from 'crypto'
 import { supabase } from '../lib/supabase'
 import { fetchAllByIdChunks, mapLimit } from '../utils/pagination'
-import { itemsByOds, type ItemOfOd } from './doLookup'
+import { deliveriesByDo, itemsByOds, type ItemOfOd } from './doLookup'
 import { loosePalletRemainder, looseConfigOf, type MatPalletUnits } from '../controllers/wms/outboundController'
 import { sendPushToPerm } from './pushService'
 
@@ -35,6 +35,52 @@ const keyOf = (od: string, item: string) => `${od}__${item}`
 const gdoClosed = (g: Pick<GdoInfo, 'status' | 'scan_completed_at'> | undefined) => !!g?.scan_completed_at || g?.status === 'COMPLETED'
 const joinDistinct = (vals: (string | null | undefined)[]) =>
   [...new Set(vals.map(v => String(v ?? '').trim()).filter(Boolean))].join(' | ') || null
+
+/** SAP THÊM DÒNG HÀNG vào DO đang nằm trên chuyến ĐANG XUẤT hoặc ĐÃ XONG (16/12, SAP-14). Dòng mới không có dòng hàng nào của chuyến trỏ tới nên
+ *  `reconcileFromSap` không thấy, còn đường dựng lại chuyến chỉ chạy cho chuyến chờ / tạm dừng ⇒ trước đây hàng thêm rơi mất im lặng. Chuyến đang
+ *  xuất ⇒ việc OPEN (cổng SAP ở kho chặn hoàn thành tới khi quyết); chuyến đã xong ⇒ chỉ ghi đối soát. Mỗi (chuyến, DO, dòng) báo một lần. */
+export async function reportAddedLines(keys: OdKey[], opts: { actor: string | null }): Promise<{ review: number; recon: number }> {
+  const out = { review: 0, recon: 0 }
+  const ods = [...new Set(keys.map(k => k.od_number).filter(Boolean))]
+  if (!ods.length) return out
+  const on = (await deliveriesByDo(ods)).filter(d => d.status === 'IN_PROGRESS' || d.status === 'COMPLETED')
+  if (!on.length) return out
+  const gdoIds = [...new Set(on.map(d => d.gdo_id))]
+  const want = new Set(on.flatMap(d => d.dos))
+  const hot = keys.filter(k => want.has(k.od_number))
+  const [items, raws, olds] = await Promise.all([
+    itemsByOds(hot.map(k => k.od_number)),
+    fetchAllByIdChunks([...new Set(hot.map(k => k.od_number))], c => supabase.from('erp_outbound_orders').select('od_number, od_item, material_code, material_name, qty_base, sync_status').in('od_number', c).order('id')) as Promise<{ od_number: string; od_item: string; material_code: string | null; material_name: string | null; qty_base: number | null; sync_status: string | null }[]>,
+    fetchAllByIdChunks(gdoIds, c => supabase.from('reconcile_tasks').select('gdo_id, od_number, od_item').eq('change_type', 'LINE_ADDED').in('gdo_id', c).order('id')) as Promise<{ gdo_id: string | null; od_number: string | null; od_item: string | null }[]>,
+  ])
+  const mats = new Set((await fetchAllByIdChunks([...new Set(raws.map(r => r.material_code).filter((x): x is string => !!x))], c => supabase.from('Material').select('material_code').in('material_code', c).eq('is_non_stock', true).order('material_code')) as { material_code: string }[]).map(m => m.material_code))
+  const rawBy = new Map(raws.map(r => [keyOf(r.od_number, r.od_item), r]))
+  const onTrip = new Set(items.flatMap(i => (i.od_refs ?? []).map(r => `${i.do_id}|${keyOf(r.od_number, r.od_item)}`)))
+  // chuyến dựng không qua SAP (dòng hàng không mang od_refs) thì không có mốc để nói "chưa có dòng này"
+  const linked = new Set(items.flatMap(i => (i.od_refs ?? []).map(r => `${i.do_id}|${r.od_number}`)))
+  const seen = new Set(olds.map(o => `${o.gdo_id}|${keyOf(String(o.od_number), String(o.od_item))}`))
+  const t = now()
+  const tasks: Record<string, unknown>[] = []
+  for (const d of on) for (const k of hot) {
+    if (!linked.has(`${d.do_id}|${k.od_number}`)) continue
+    const key = keyOf(k.od_number, k.od_item), raw = rawBy.get(key)
+    if (!raw || raw.sync_status === 'OBSOLETE' || !(Number(raw.qty_base) > 0) || mats.has(String(raw.material_code))) continue   // mã phi hàng hoá không lên chuyến
+    if (onTrip.has(`${d.do_id}|${key}`) || seen.has(`${d.gdo_id}|${key}`)) continue
+    seen.add(`${d.gdo_id}|${key}`)
+    const closed = d.status === 'COMPLETED'
+    const what = `SAP thêm dòng ${raw.material_code ?? '?'} × ${Number(raw.qty_base)} (base) vào DO ${k.od_number} khi chuyến ${closed ? 'đã hoàn thành' : 'đang xuất'} — chuyến chưa có dòng này`
+    tasks.push({ id: randomUUID(), item_id: null, gdo_id: d.gdo_id, group_code: d.group_code, material_code: raw.material_code, material_name: raw.material_name, od_number: k.od_number, od_item: k.od_item,
+      change_type: 'LINE_ADDED', zone: closed ? 'Z4' : 'Z2', old_ordered: 0, new_ordered: Number(raw.qty_base), scanned: 0, actor: opts.actor, created_at: t, updated_at: t,
+      ...(closed ? { action: 'RECONCILE_ONLY', status: 'RESOLVED', detail: `${what}. Chỉ đối soát; phần thêm cần một chuyến khác hoặc báo SAP.` }
+        : { action: 'NEEDS_REVIEW', status: 'OPEN', detail: `${what}. Giao thêm trên xe này: kho Tạm dừng chuyến rồi bấm "Áp SAP" (chuyến nhận dòng mới, phần đã quét giữ nguyên). Không giao: "Giữ WMS" + báo SAP.` }) })
+    if (closed) out.recon++; else out.review++
+  }
+  for (let i = 0; i < tasks.length; i += 500) {
+    const { error } = await supabase.from('reconcile_tasks').insert(tasks.slice(i, i + 500))
+    if (error) throw new Error(error.message)
+  }
+  return out
+}
 
 // Đối chiếu 1 loạt (od,item) đã đổi → xử các item bị ảnh hưởng. Trả tổng kết theo action.
 export async function reconcileFromSap(changedKeys: OdKey[], opts: { actor: string | null }): Promise<ReconcileSummary> {

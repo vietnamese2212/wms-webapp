@@ -186,11 +186,15 @@ describe('HOÃN / KHÔNG ĐIỀU (user 27/09: "đơn key một ngày nhưng đi�
 
 describe('DO TẠO LẠI – ĐÃ ĐIỀU (user chốt 28/09): OD mới thay OD cũ đã lên xe ⇒ tab Đã điều, không vào đợt ghép', () => {
   it('OD cũ nằm trong Kế hoạch xuất ⇒ OD mới bị loại, kind REDO_DISPATCHED, câu nêu OD cũ + xe; OD cũ chưa lên xe ⇒ không có dấu', () => {
-    const redo = redoDispatchedOf([{ od_number: '1', replaced_by_od: '11' }, { od_number: '2', replaced_by_od: '22' }], [{ do_no: '1', group_code: 'K_X_280926_4' }])
+    const redo = redoDispatchedOf([{ old_od: '1', new_od: '11' }, { old_od: '2', new_od: '22' }], [{ do_no: '1', group_code: 'K_X_280926_4' }])
     expect([...redo]).toEqual([['11', 'thay OD 1 · xe K_X_280926_4']])
     const s = splitPool([row('11'), row('22')], DAY, { ...none, redo })
     expect([...s.include.keys()]).toEqual(['22'])
     expect(s.excluded).toEqual([{ od_number: '11', kind: 'REDO_DISPATCHED', info: 'thay OD 1 · xe K_X_280926_4' }])
+  })
+  it('SAP TÁCH 1 → N (16/12, SAP-09): MỌI DO con đứng ở "Đã điều" khi DO gốc còn trên xe', () => {
+    const redo = redoDispatchedOf([{ old_od: '1', new_od: '11' }, { old_od: '1', new_od: '12' }], [{ do_no: '1', group_code: 'K_X_280926_4' }])
+    expect([...redo.keys()].sort()).toEqual(['11', '12'])
   })
   it('LUÔN báo kể cả OD tồn đọng; thắng dấu Không điều; thua OD mới tự đã trong KH xuất (cờ SAP đã post không còn thắng — 03/10 tối)', () => {
     const redo = new Map([['1', 'thay OD 0 · xe G'], ['2', 'x'], ['3', 'y']])
@@ -214,6 +218,10 @@ describe('SAP thay OD đang Không điều (user chốt 27/09 khuya: "chuyển d
   it('OD mới đã có dấu riêng ở kho đó ⇒ giữ dấu đó; hai OD cũ cùng thay bằng một OD mới ⇒ một dấu; kho khác vẫn chuyển', () => {
     const out = holdsToCarry([h('1', null), h('2', null), h('3', null, 'W2')], [['1', '11'], ['2', '11'], ['3', '33']], [{ warehouse_id: 'W1', od_number: '33' }], '2026-09-27')
     expect(out.map(x => [x.warehouse_id, x.od_number])).toEqual([['W1', '11'], ['W2', '33']])
+  })
+  it('SAP TÁCH 1 → N (16/12, SAP-09): MỌI DO con nhận dấu — trước chỉ DO đầu, DO con còn lại tự quay về tab Điều', () => {
+    const out = holdsToCarry([h('1', null)], [['1', '11'], ['1', '12'], ['1', '11']], [], '2026-09-27')
+    expect(out.map(x => x.od_number)).toEqual(['11', '12'])
   })
 })
 

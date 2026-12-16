@@ -125,7 +125,7 @@ export default function Dispatch() {
   const perms = (user?.module_permissions as ModulePermissions | null) ?? null
   const canPlan = can(perms, 'dispatch', 'plan'), canConfirm = can(perms, 'dispatch', 'confirm'), canExport = can(perms, 'dispatch', 'export')
   // 03/10 đợt 2: gỡ / đổi số DO trên sổ Kế hoạch xuất từ bàn điều vận — người chốt kế hoạch hoặc người quản sổ KH xuất (BE requireAnyPerm cùng cặp)
-  const canActKhvc = canConfirm || can(perms, 'external_khvc', 'delete')
+  const canActKhvc = canConfirm || can(perms, 'external_khvc', 'delete'), canRenumberKhvc = canConfirm || can(perms, 'external_khvc', 'edit')
   const f = useWmsFilterStore(s => s.dispatch)
   const setF = useWmsFilterStore(s => s.setDispatch)
   const day = f.planDate || tomorrowVN()
@@ -854,7 +854,7 @@ export default function Dispatch() {
             </div>
           ) : (<>
             {showReview && (
-              <DispatchReviewTable plan={plan} editable={editing && canPlan} flags={flags} onGrouped={ids => { setFocusTrips(ids); setF({ tab: 'board' }) }} canAct={canActKhvc}
+              <DispatchReviewTable plan={plan} editable={editing && canPlan} flags={flags} onGrouped={ids => { setFocusTrips(ids); setF({ tab: 'board' }) }} canAct={canActKhvc} canRenumber={canRenumberKhvc}
                 hidden={hidden} otherPlanId={otherPlan?.id ?? null} otherPoolCount={otherPlan?.summary ? (otherPlan.summary.unreviewed_ods ?? otherPlan.summary.pool_ods ?? null) : null} onSwitchSegment={s => setF({ segment: s, planId: '', reviewTab: 'GO' })} />
             )}
             {tab === 'board' && planEmpty && (

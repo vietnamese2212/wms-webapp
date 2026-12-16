@@ -85,37 +85,39 @@ export function splitPool(
 }
 
 /** OD mới → câu "thay OD cũ · xe G" cho mọi OD mới mà OD cũ nó thay ĐÃ nằm trong Kế hoạch xuất (luật 5 của splitPool).
- *  `olds` = dòng erp_outbound_orders có replaced_by_od; `khvc` = dòng Kế hoạch xuất (chưa OBSOLETE) của các OD cũ đó. */
-export function redoDispatchedOf(olds: { od_number: string; replaced_by_od: string }[], khvc: { do_no: string; group_code: string }[]): Map<string, string> {
+ *  `olds` = cạnh cũ → mới (`services/odLineage` — đủ mọi DO khi SAP tách 1 → N); `khvc` = dòng Kế hoạch xuất (chưa OBSOLETE) của các OD cũ đó. */
+export function redoDispatchedOf(olds: { old_od: string; new_od: string }[], khvc: { do_no: string; group_code: string }[]): Map<string, string> {
   const gc = new Map<string, string>()
   for (const k of khvc) if (!gc.has(k.do_no)) gc.set(k.do_no, k.group_code)
   const by = new Map<string, string[]>()
   for (const o of olds) {
-    const g = gc.get(o.od_number)
+    const g = gc.get(o.old_od)
     if (!g) continue
-    const l = by.get(o.replaced_by_od) ?? []
-    const s = `thay OD ${o.od_number} · xe ${g}`
+    const l = by.get(o.new_od) ?? []
+    const s = `thay OD ${o.old_od} · xe ${g}`
     if (!l.includes(s)) l.push(s)
-    by.set(o.replaced_by_od, l)
+    by.set(o.new_od, l)
   }
   return new Map([...by].map(([od, l]) => [od, l.join(' · ')]))
 }
 
 /** OD đang "Không điều" / "Không điều ngày này" mà SAP THAY bằng OD mới (sửa SO) ⇒ dấu chuyển sang OD mới (user chốt 27/09
  *  khuya). Chỉ dấu CÒN HIỆU LỰC (không ngày, hoặc ngày điều lại SAU hôm nay); OD mới đã có dấu riêng ở kho đó thì giữ dấu đó;
- *  một (kho, OD mới) chỉ một dấu. Trả các dòng cần thêm (chưa có id — nơi ghi tự cấp). */
+ *  một (kho, OD mới) chỉ một dấu. SAP tách 1 → N thì MỌI DO con nhận dấu (16/12 — trước chỉ DO đầu, DO con còn lại tự về tab Điều). Trả các dòng cần thêm (chưa có id — nơi ghi tự cấp). */
 export type HoldRow = { warehouse_id: string; od_number: string; hold_until: string | null; reason: string; created_by: string | null }
 export function holdsToCarry(oldHolds: HoldRow[], pairs: [string, string][], existing: { warehouse_id: string; od_number: string }[], today: string): HoldRow[] {
-  const byOld = new Map(pairs)
+  const byOld = new Map<string, string[]>()
+  for (const [a, b] of pairs) { const l = byOld.get(a) ?? []; if (!l.includes(b)) l.push(b); byOld.set(a, l) }
   const seen = new Set(existing.map(h => `${h.warehouse_id}|${h.od_number}`))
   const out: HoldRow[] = []
   for (const h of oldHolds) {
-    const to = byOld.get(h.od_number)
-    if (!to || !(h.hold_until == null || h.hold_until > today)) continue
-    const k = `${h.warehouse_id}|${to}`
-    if (seen.has(k)) continue
-    seen.add(k)
-    out.push({ warehouse_id: h.warehouse_id, od_number: to, hold_until: h.hold_until, reason: `${h.reason} (thay cho OD ${h.od_number})`.slice(0, 500), created_by: h.created_by })
+    if (!(h.hold_until == null || h.hold_until > today)) continue
+    for (const to of byOld.get(h.od_number) ?? []) {
+      const k = `${h.warehouse_id}|${to}`
+      if (seen.has(k)) continue
+      seen.add(k)
+      out.push({ warehouse_id: h.warehouse_id, od_number: to, hold_until: h.hold_until, reason: `${h.reason} (thay cho OD ${h.od_number})`.slice(0, 500), created_by: h.created_by })
+    }
   }
   return out
 }

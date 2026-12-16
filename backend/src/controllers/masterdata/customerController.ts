@@ -12,7 +12,7 @@ import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { isQueryTimeout, QUERY_TIMEOUT_MSG, fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination'
-import { safeSearch, searchLooksLikeInjection } from '../../utils/search'
+import { searchLooksLikeInjection } from '../../utils/search'
 import { parseListParam } from '../../utils/httpQuery'
 import { isPreflight, buildPreflight } from '../../utils/uploadPreflight'
 import { logAdmin, diffFields } from '../../services/adminAudit'
@@ -188,28 +188,16 @@ export async function parseMaxCustomersByCategory(raw: unknown): Promise<{ map: 
 // Phân trang SERVER (danh mục sẽ vượt nghìn dòng khi mở rộng kênh bán lẻ) — range + count exact.
 export async function listCustomers(req: Request, res: Response) {
   try {
-    const search = req.query.search ? String(req.query.search).slice(0, 120) : ''
-    if (search && searchLooksLikeInjection(search)) return fail(res, 400, 'BAD_ID', 'Từ khoá tìm kiếm không hợp lệ')
-    const channels = parseListParam(req.query.channel) ?? []
-    const hasChannel = req.query.has_channel === undefined ? null : String(req.query.has_channel) === '1'
-    const whId = req.query.warehouse_id ? String(req.query.warehouse_id) : null
-    if (whId && (whId.length > 100 || searchLooksLikeInjection(whId))) return fail(res, 400, 'BAD_ID', 'Mã kho không hợp lệ')
-    const active = req.query.active === undefined ? null : String(req.query.active) === '1'
+    const flt = customerFilterArgs(req.query as Record<string, unknown>)
+    if ('err' in flt) return fail(res, 400, 'BAD_ID', flt.err)
     const pageSize = Math.min(500, Math.max(1, Number(req.query.page_size ?? 200) || 200))
     const page = Math.max(1, Number(req.query.page ?? 1) || 1)
-
-    const hasRule = req.query.has_rule === undefined ? null : String(req.query.has_rule) === '1'
 
     // MỘT lời gọi trả dòng + tổng + các mức đã khai của từng khách (RPC `customer_page`).
     // Bản cũ dùng 2 truy vấn PostgREST và ô band KHÔNG phân trang ⇒ dính trần 1000 dòng, cắt ÂM
     // THẦM khi danh mục vượt nghìn khách. Đính mức theo từng trang cũng là thêm round-trip.
     const { data, error } = await supabase.rpc('customer_page', {
-      p_search: search || null,
-      p_channels: channels.length ? channels : null,
-      p_has_channel: hasChannel,
-      p_warehouse_id: whId,
-      p_active: active,
-      p_has_rule: hasRule,
+      ...flt.args,
       p_limit: pageSize,
       p_offset: (page - 1) * pageSize,
     })
@@ -353,7 +341,8 @@ export async function createCustomer(req: Request, res: Response) {
       action: 'CUSTOMER_CREATE', target_type: 'Customer', target_id: row.id,
       target_label: `${row.ship_to_code} — ${row.name}`, after: parsed.patch,
     })
-    return ok(res, row, 201)
+    // khách có kênh ⇒ đơn đang mở của ship-to này nhận mức của kênh NGAY, như sửa / hàng loạt (16/12, SAP-15: cửa tạo và cửa ngừng từng quên)
+    return ok(res, { ...row, ...(row.channel ? { date_rule_applied: await autoApplyNow(req, [row.ship_to_code]) } : {}) }, 201)
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
 
@@ -403,7 +392,7 @@ export async function deactivateCustomer(req: Request, res: Response) {
       action: 'CUSTOMER_UPDATE', target_type: 'Customer', target_id: id,
       target_label: `${row.ship_to_code} — ${row.name}`, before: { is_active: true }, after: { is_active: false },
     })
-    return ok(res, row)
+    return ok(res, { ...row, date_rule_applied: await autoApplyNow(req, [row.ship_to_code]) })
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
 
@@ -412,6 +401,18 @@ export async function deactivateCustomer(req: Request, res: Response) {
  * Dùng chung cho "đổi kênh/kho/ngừng" và "đặt mức" — hai bản chép tay của cùng một phép chọn là
  * hai cách hiểu "chọn tất cả" khác nhau, đúng lúc người dùng đang áp cho nghìn dòng.
  */
+type CustomerFilterArgs = { p_search: string | null; p_channels: string[] | null; p_has_channel: boolean | null; p_warehouse_id: string | null; p_active: boolean | null; p_has_rule: boolean | null }
+/** Bộ lọc trang Khách hàng → tham số của `customer_pick` (DB). MỘT bản cho cả danh sách lẫn "chọn tất cả theo bộ lọc" — 16/12 (SAP-07): bản
+ *  riêng của thao tác hàng loạt quên `has_rule`, lọc "Chưa khai mức date" rồi đặt 60 % đè luôn khách đã khai riêng 80 %. */
+function customerFilterArgs(f: Record<string, unknown>): { args: CustomerFilterArgs } | { err: string } {
+  const search = f.search ? String(f.search).slice(0, 120) : ''
+  if (search && searchLooksLikeInjection(search)) return { err: 'Từ khoá tìm kiếm không hợp lệ' }
+  const wh = f.warehouse_id ? String(f.warehouse_id) : null
+  if (wh && (wh.length > 100 || searchLooksLikeInjection(wh))) return { err: 'Mã kho không hợp lệ' }
+  const flag = (v: unknown) => (v === undefined || v === null || v === '' ? null : v === true || String(v) === '1')
+  const chs = parseListParam(f.channel) ?? []
+  return { args: { p_search: search || null, p_channels: chs.length ? chs : null, p_has_channel: flag(f.has_channel), p_warehouse_id: wh, p_active: flag(f.active), p_has_rule: flag(f.has_rule) } }
+}
 async function resolveBulkTargets(
   body: { ids?: unknown; filter?: unknown },
 ): Promise<{ idList: string[]; byFilter: boolean } | { err: { status: number; code: string; msg: string } }> {
@@ -429,21 +430,11 @@ async function resolveBulkTargets(
     return { idList: [...new Set(ids as string[])], byFilter: false }
   }
 
-  const f = (body.filter ?? {}) as Record<string, unknown>
-  const search = f.search ? String(f.search).slice(0, 120) : ''
-  if (search && searchLooksLikeInjection(search)) return bad('Từ khoá tìm kiếm không hợp lệ', 400, 'BAD_ID')
-  let q = supabase.from('Customer').select('id')
-  if (search) { const s = safeSearch(search); q = q.or(`ship_to_code.ilike.%${s}%,name.ilike.%${s}%`) }
-  const chs = parseListParam(f.channel) ?? []
-  if (chs.length) q = q.filter('channel', 'in', `(${chs.map(c => `"${c.replace(/"/g, '')}"`).join(',')})`)
-  if (f.has_channel !== undefined && f.has_channel !== null)
-    q = q.filter('channel', String(f.has_channel) === '1' || f.has_channel === true ? 'not.is' : 'is', null)
-  if (f.warehouse_id) q = q.filter('warehouse_id', 'eq', String(f.warehouse_id))
-  if (f.active !== undefined && f.active !== null)
-    q = q.filter('is_active', 'eq', String(f.active) === '1' || f.active === true)
-  const { data, error } = await q.limit(5000)
+  const flt = customerFilterArgs((body.filter ?? {}) as Record<string, unknown>)
+  if ('err' in flt) return bad(flt.err, 400, 'BAD_ID')
+  const { data, error } = await supabase.rpc('customer_ids_by_filter', flt.args)
   if (error) return bad(error.message, 500, 'INTERNAL')
-  return { idList: ((data ?? []) as { id: string }[]).map(r => r.id), byFilter: true }
+  return { idList: (data ?? []) as string[], byFilter: true }
 }
 
 // ─── PATCH /masterdata/customers/bulk — SETUP NHANH (user chốt 11/09) ─────────────────────────
@@ -521,14 +512,13 @@ export async function listCustomerChannels(_req: Request, res: Response) {
   try {
     const [chRes, custRes, ruleRes] = await Promise.all([
       supabase.from('LookupValue').select('id, value, meta, sort_order').eq('type', 'customer_channel').order('sort_order'),
-      supabase.from('Customer').select('channel').eq('is_active', true),
+      supabase.rpc('customer_counts'),
       supabase.from('date_rule_master').select('id, scope_key, category, rule').eq('scope', 'CHANNEL'),
     ])
     if (chRes.error) return fail(res, chRes.error)
     if (ruleRes.error) return fail(res, ruleRes.error)
-    const counts = new Map<string, number>()
-    for (const c of ((custRes.data ?? []) as { channel: string | null }[]))
-      if (c.channel) counts.set(c.channel, (counts.get(c.channel) ?? 0) + 1)
+    if (custRes.error) return fail(res, custRes.error)
+    const counts = new Map<string, number>(Object.entries(((custRes.data ?? {}) as { by_channel?: Record<string, number> }).by_channel ?? {}))
     const rulesOf = new Map<string, MasterRuleRow[]>()
     for (const r of ((ruleRes.data ?? []) as Array<{ id: string; scope_key: string; category: string | null; rule: unknown }>)) {
       rulesOf.set(r.scope_key, [...(rulesOf.get(r.scope_key) ?? []), { id: r.id, category: r.category, rule: r.rule }])
@@ -747,23 +737,11 @@ export const replaceDateRules = (scope: MasterScope) => async (req: Request, res
 
     const t = now()
     const actor = req.user?.name ?? null
-    // XOÁ TRƯỚC rồi mới ghi: đổi một dòng từ FG02 sang FG01 trong khi FG01 cũ đang bị xoá sẽ đụng
-    // unique nếu làm ngược (cùng bẫy đã gặp ở phiếu Chi phí kho).
-    const keepCats = new Set([...wanted.values()].map(r => r.category ?? ''))
-    const dropIds = before.filter(r => !keepCats.has(r.category ?? '')).map(r => r.id)
-    for (let i = 0; i < dropIds.length; i += 300) {
-      const { error } = await supabase.from('date_rule_master').delete().in('id', dropIds.slice(i, i + 300))
-      if (error) return fail(res, error)
-    }
-    if (wanted.size) {
-      const payload = [...wanted.values()].map(r => ({
-        id: before.find(b => (b.category ?? '') === (r.category ?? ''))?.id ?? randomUUID(),
-        scope, scope_key: key, category: r.category, rule: r.rule,
-        created_by: actor, updated_by: actor, created_at: t, updated_at: t,
-      }))
-      const { error } = await supabase.from('date_rule_master').upsert(payload, { onConflict: 'id' })
-      if (error) return fail(res, error)
-    }
+    // Thay trọn trong MỘT giao dịch (16/12, SAP-15): trước xoá rồi chèn hai lệnh rời, hỏng ở lệnh sau là khách / kênh mất sạch mức
+    const { error: wErr } = await supabase.rpc('date_rule_master_write', { p_scope: scope, p_keys: [key], p_all: true, p_category: null, p_rows: [...wanted.values()].map(r => ({
+      id: before.find(b => (b.category ?? '') === (r.category ?? ''))?.id ?? randomUUID(),
+      scope_key: key, category: r.category, rule: r.rule, created_by: actor, updated_by: actor, created_at: t })) })
+    if (wErr) return fail(res, wErr)
 
     await logAdmin(req, {
       action: 'DATE_RULE_MASTER', target_type: 'DateRuleMaster', target_id: `${scope}:${key}`,
@@ -811,25 +789,11 @@ export async function bulkSetDateRule(req: Request, res: Response) {
     let updated = 0
     for (let i = 0; i < idList.length; i += 300) {
       const chunk = idList.slice(i, i + 300)
-      // XOÁ trước rồi ghi lại: tránh phải suy đoán cách ON CONFLICT khớp chỉ mục NULLS NOT DISTINCT,
-      // và cũng là đường DUY NHẤT để "xoá mức" đi qua cùng một khối mã.
-      let del = supabase.from('date_rule_master').delete()
-        .eq('scope', 'CUSTOMER').in('scope_key', chunk)
-      del = rawCat ? del.eq('category', rawCat) : del.is('category', null)
-      const { error: delErr } = await del
-      if (delErr) return fail(res, delErr)
-
-      if (rule) {
-        const payload = chunk.map(id => ({
-          id: randomUUID(), scope: 'CUSTOMER', scope_key: id, category: rawCat, rule,
-          created_by: actor, updated_by: actor, created_at: t, updated_at: t,
-        }))
-        const { data, error } = await supabase.from('date_rule_master').insert(payload).select('id')
-        if (error) return fail(res, error)
-        updated += (data ?? []).length
-      } else {
-        updated += chunk.length
-      }
+      // xoá + ghi lại của mỗi lô trong một giao dịch (RPC) — kind rỗng thì chỉ xoá
+      const { data, error } = await supabase.rpc('date_rule_master_write', { p_scope: 'CUSTOMER', p_keys: chunk, p_all: false, p_category: rawCat,
+        p_rows: rule ? chunk.map(id => ({ id: randomUUID(), scope_key: id, category: rawCat, rule, created_by: actor, updated_by: actor, created_at: t })) : [] })
+      if (error) return fail(res, error)
+      updated += rule ? Number(data) || 0 : chunk.length
     }
 
     await logAdmin(req, {

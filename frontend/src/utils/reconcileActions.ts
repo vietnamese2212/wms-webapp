@@ -5,6 +5,7 @@
 // 422) + "Giữ WMS", không có lối "Đã xử lý tay" mà chính câu lỗi bảo người dùng bấm (08/10).
 // PLAN_PULLED (17/10): điều vận rút xe khi chuyến đã quét / đang xuất — kho trả hàng (xoá QR / gỡ nhặt lẻ) rồi "Đã xử lý tay"; bàn xác nhận lại
 // cùng Số xe thì việc tự đóng. Không có gì để "Áp SAP".
+// LINE_ADDED (16/12): SAP thêm dòng vào DO của chuyến đang xuất — "Áp SAP" dựng lại chuyến với dòng mới; BE đòi kho Tạm dừng trước (409).
 export const HAND_ONLY_CHANGES: ReadonlySet<string> = new Set(['MATERIAL_CHANGED', 'SHIPTO_CHANGED', 'PLAN_PULLED'])
 
 export interface ReconcileTaskLike {

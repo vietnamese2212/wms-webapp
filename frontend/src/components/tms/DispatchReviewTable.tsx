@@ -119,9 +119,10 @@ const TABS: { k: St; seg?: DispatchSegment; label: string; tip: string }[] = [
   { k: 'ISSUE', label: 'Cần xử lý', tip: 'Việc phải quyết cho đơn ĐÃ VÀO Kế hoạch xuất của kho (mọi ngày) sau khi ZSD02 đổi: SAP bỏ / thay DO · họ hàng của DO đã đi · số lượng đổi sau khi kho quét. Dòng tự hết khi xử xong.' },
 ]
 
-export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct = false, hidden = new Set<string>(), otherPlanId = null, otherPoolCount = null, onSwitchSegment }: {
+export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct = false, canRenumber = false, hidden = new Set<string>(), otherPlanId = null, otherPoolCount = null, onSwitchSegment }: {
   plan: DispatchPlan; editable: boolean; flags: Map<string, DispatchOdFlag>; onGrouped: (newTripIds: string[]) => void   // xe vừa tạo — bàn mở nhóm của chúng
-  canAct?: boolean   // dispatch.confirm hoặc external_khvc.delete — gỡ / đổi số DO trên sổ Kế hoạch xuất (03/10 đợt 2)
+  canAct?: boolean   // dispatch.confirm hoặc external_khvc.delete — GỠ DO khỏi sổ Kế hoạch xuất (03/10 đợt 2)
+  canRenumber?: boolean   // dispatch.confirm hoặc external_khvc.edit — ĐỔI SỐ DO (cùng cặp quyền với route)
   hidden?: Set<string>                 // "Không liên quan" của người xem (03/10 tối)
   otherPlanId?: string | null          // kế hoạch của MẢNG KIA cùng kho × ngày (đích của "Lấy sang"); null = bên kia chưa lập
   otherPoolCount?: number | null       // số đơn khung chờ bên kia — in trên tab mảng kia
@@ -623,7 +624,7 @@ export function DispatchReviewTable({ plan, editable, flags, onGrouped, canAct =
         </div>}
       </div>
 
-      {st === 'ISSUE' ? <DispatchDecisionQueue warehouseId={plan.warehouse_id} planId={editable ? plan.id : null} canAct={canAct} canPlan={editable} /> : <>
+      {st === 'ISSUE' ? <DispatchDecisionQueue warehouseId={plan.warehouse_id} planId={editable ? plan.id : null} canAct={canAct} canRenumber={canRenumber} canPlan={editable} /> : <>
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
         <ResizableTable key={`${st}|${editable}`} storageKey={`dispatch_review_cols_${st}_v${showBy ? 5 : 4}`} cols={cols}>
           <TableBody>

@@ -4,7 +4,7 @@ import { Request, Response } from 'express'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { safeFilterValue } from '../../utils/search'
-import { loosePalletRemainder, looseConfigOf, clearSapIssueCache, guardGdoScope, closedTripError, type MatPalletUnits } from './outboundController'
+import { loosePalletRemainder, looseConfigOf, clearSapIssueCache, guardGdoScope, closedTripError, chainSapLineChanges, type MatPalletUnits } from './outboundController'
 import { replanGdoTasks } from '../../services/directedTasks'
 import { scopeWarehouseIdsOf, scopeCategoriesOf, categoryTextOrScopeFilter, categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 
@@ -130,7 +130,17 @@ export async function resolveReconcileTask(req: Request, res: Response) {
     }
     if (task.status === 'RESOLVED') return fail(res, 'Việc này đã được xử lý', 409)
 
-    if (resolution === 'apply') {
+    // SAP THÊM DÒNG (16/12): chuyến chưa có dòng hàng nào để sửa ⇒ dựng lại chuyến theo dữ liệu SAP hiện tại, giữ phần kho đã làm. Chuyến đang xuất thì
+    // kho phải Tạm dừng trước — cùng luật với mọi cửa đổi kế hoạch của chuyến đang chạy.
+    if (resolution === 'apply' && task.change_type === 'LINE_ADDED') {
+      const { data: g, error: gErr } = await supabase.from('GroupDeliveryOrder').select('status').eq('id', String(task.gdo_id)).maybeSingle()
+      if (gErr) return fail(res, gErr)
+      if (!g) return fail(res, 'Chuyến đã không còn tồn tại', 404)
+      { const closedErr = closedTripError(g.status as string | null); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
+      if (g.status === 'IN_PROGRESS') return fail(res, 409, 'TRIP_RUNNING', 'Chuyến đang xuất — kho bấm Tạm dừng chuyến rồi "Áp SAP" để chuyến nhận dòng mới (phần đã quét giữ nguyên).')
+      const { chain, chain_error } = await chainSapLineChanges(req, [String(task.od_number)], [], req.user?.name || 'SAP-APPLY')
+      if (chain_error || !chain?.replanned) return fail(res, 409, 'REPLAN_FAILED', `Chuyến chưa nhận được dòng mới${chain_error ? `: ${chain_error}` : ' (DO không có trong Kế hoạch xuất của chuyến này)'}`)
+    } else if (resolution === 'apply') {
       // Áp SAP vào đơn WMS — CHỈ khi an toàn (không mất dữ liệu đã quét)
       if (task.change_type === 'MATERIAL_CHANGED')
         return fail(res, 'Đổi mã hàng phải xử tay ở Xuất kho (QR khác) — dùng "Đã xử lý tay" sau khi sửa.', 422)

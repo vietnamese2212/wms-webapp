@@ -448,6 +448,16 @@ try {
   check('7k. DO đã xoá mềm xuất hiện lại y hệt trong file ⇒ ACTIVE trở lại, đếm "sửa" (không phải "không đổi")',
     up7k.s === 200 && od1b7k?.sync_status === 'ACTIVE' && !od1b7k?.replaced_by_od && up7k.j?.data?.od?.updated === 1 && up7k.j?.data?.od?.noop === 0,
     `http=${up7k.s} od1b=${JSON.stringify(od1b7k)} od=${JSON.stringify({ upd: up7k.j?.data?.od?.updated, noop: up7k.j?.data?.od?.noop })}`)
+  // [7l] (16/12, SAP-09) DO đang "Không điều" mà SAP TÁCH thành hai ⇒ CẢ HAI DO con giữ dấu (bản cũ: chỉ DO đầu, DO kia tự về tab Điều)
+  {
+    const ODH = 'QA59OD7', rowH = (od, q) => row({ so: 'QA59SO7', od, mat: FIX.MAT_POOL, su: suThung, soq: q, factor, bunit: bu })
+    await upload('/external/do-sap/upload-zsd02', xlsxOf([rowH(ODH, 10)]), 'qa59-7l0.xlsx', { kind: 'PARTIAL' })
+    await restWrite('dispatch_od_hold', 'POST', null, { id: randomUUID(), warehouse_id: QA61WH, od_number: ODH, hold_until: null, reason: 'QA59 NPP nghỉ', created_by: 'QA59', updated_at: new Date().toISOString() })
+    const upH = await upload('/external/do-sap/upload-zsd02', xlsxOf([rowH('QA59OD7B', 6), rowH('QA59OD7C', 4)]), 'qa59-7l.xlsx', { kind: 'PARTIAL' })
+    const hs = (await restAll('dispatch_od_hold', `select=od_number&od_number=like.QA59OD7*`)).map(x => x.od_number).sort()
+    check('7l. DO "Không điều" bị SAP tách B + C ⇒ cả B lẫn C mang dấu Không điều', upH.s === 200 && hs.includes('QA59OD7B') && hs.includes('QA59OD7C'), `http=${upH.s} ${upH.j?.error?.message ?? ''} dấu=${hs}`)
+    await restWrite('dispatch_od_hold', 'DELETE', 'od_number=like.QA59OD7*')
+  }
   // [7i–7j] (24/10, user: "SAP tách đơn cả trước và sau khi điều vận sắp lịch, và cả khi kho xếp hàng") — A 10 thùng trên Số xe đã vào Kế
   //  hoạch xuất, kho Tạm dừng sau khi quét 8; SAP xoá A tạo B 8 + C 2 ⇒ Đổi số DO CHỌN DO ở lại xe: chọn C (2 < 8 đã quét) ⇒ 409 không ghi gì;
   //  chọn B ⇒ đổi số, phần đã quét chuyển sang B (không quét lại), C về Chờ điều (cạnh phả hệ TO_POOL). Bản trước: chuyến đã bắt đầu ⇒ 409

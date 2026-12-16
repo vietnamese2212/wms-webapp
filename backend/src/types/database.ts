@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-16T03:43:32.244Z · 137 bảng/view · 332 hàm · 0 enum
+// Sinh lúc 2026-12-16T04:28:03.730Z · 138 bảng/view · 339 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7510,6 +7510,13 @@ export type Database = {
       }
     }
     Views: {
+      od_replacement_edges: {
+        Row: {
+          old_od: string | null
+          new_od: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       adjust_inventory_atomic: {
@@ -7588,9 +7595,21 @@ export type Database = {
         Args: { p_warehouse_ids: unknown | null; p_categories: unknown | null; p_today: string | null; p_material_codes: unknown | null }
         Returns: Json
       }
+      customer_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      customer_ids_by_filter: {
+        Args: { p_search: string | null; p_channels: unknown | null; p_has_channel: boolean | null; p_warehouse_id: string | null; p_active: boolean | null; p_has_rule: boolean | null }
+        Returns: unknown
+      }
       customer_page: {
         Args: { p_search?: string | null; p_channels?: unknown | null; p_has_channel?: boolean | null; p_warehouse_id?: string | null; p_active?: boolean | null; p_has_rule?: boolean | null; p_limit?: number | null; p_offset?: number | null }
         Returns: Json
+      }
+      customer_pick: {
+        Args: { p_search: string | null; p_channels: unknown | null; p_has_channel: boolean | null; p_warehouse_id: string | null; p_active: boolean | null; p_has_rule: boolean | null }
+        Returns: unknown[]
       }
       customer_seed_candidates: {
         Args: { p_days?: number | null }
@@ -7636,6 +7655,10 @@ export type Database = {
         Args: { p: Json | null }
         Returns: boolean
       }
+      date_rule_master_write: {
+        Args: { p_scope: string | null; p_keys: unknown | null; p_all: boolean | null; p_category: string | null; p_rows: Json | null }
+        Returns: number
+      }
       date_rule_valid: {
         Args: { p: Json | null }
         Returns: boolean
@@ -7646,6 +7669,10 @@ export type Database = {
       }
       directed_supervision: {
         Args: { p_warehouse_id: string | null; p_days?: number | null; p_categories?: unknown | null }
+        Returns: Json
+      }
+      dispatch_apply_fleet: {
+        Args: { p_trip_id: string | null; p_trip: Json | null; p_dvvt: string | null; p_veh_type: string | null; p_actor: string | null }
         Returns: Json
       }
       dispatch_chain_audit: {
@@ -7723,6 +7750,10 @@ export type Database = {
       dispatch_trip_khvc_mismatch: {
         Args: { p_plan_id?: string | null }
         Returns: number
+      }
+      do_sap_facets: {
+        Args: { p_plants?: unknown | null }
+        Returns: Json
       }
       do_tokens: {
         Args: { p: string | null }
@@ -7970,6 +8001,10 @@ export type Database = {
       }
       jobtitle_set_department: {
         Args: { p_id: string | null; p_dept: string | null; p_actor: string | null }
+        Returns: Json
+      }
+      khvc_facets: {
+        Args: { p_whs?: unknown | null }
         Returns: Json
       }
       like_esc: {
@@ -8717,7 +8752,7 @@ export type Database = {
         Returns: boolean
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {

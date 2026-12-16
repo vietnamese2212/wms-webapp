@@ -49,9 +49,10 @@ export function gdoStage(status: string | null | undefined): { col: 'B' | 'C' | 
   return { col: 'B', label: status ? 'Chờ xuất' : 'Chưa có chuyến', tone: 'slate' }
 }
 
-export function DispatchDecisionQueue({ warehouseId, planId, canAct, canPlan }: {
+export function DispatchDecisionQueue({ warehouseId, planId, canAct, canRenumber, canPlan }: {
   warehouseId: string; planId: string | null
-  canAct: boolean    // dispatch.confirm hoặc external_khvc.delete/edit — gỡ / đổi số trên sổ Kế hoạch xuất
+  canAct: boolean    // dispatch.confirm hoặc external_khvc.delete — gỡ DO khỏi sổ Kế hoạch xuất
+  canRenumber: boolean   // dispatch.confirm hoặc external_khvc.edit — đổi số DO
   canPlan: boolean   // dispatch.plan — Ngoài app / Xác nhận đơn bổ sung (đi qua kế hoạch đang mở)
 }) {
   const q = useDispatchDecisions(warehouseId)
@@ -151,7 +152,7 @@ export function DispatchDecisionQueue({ warehouseId, planId, canAct, canPlan }: 
                     )}
                     {(r.kind === 'GONE' || r.kind === 'REPLACED') && (st.col === 'B' || (r.kind === 'REPLACED' && r.gdo_status === 'PAUSED')) && (
                       <div className="flex flex-wrap gap-1.5">
-                        {r.kind === 'REPLACED' && canAct && (
+                        {r.kind === 'REPLACED' && canRenumber && (
                           <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={busy || !freeNew.length || r.any_merge} onClick={() => void doRenumber(r)}
                             title={r.any_merge ? 'SAP gộp nhiều DO cũ thành một — gỡ từng DO cũ rồi điều DO mới' : !freeNew.length ? 'DO mới không còn trống (đã vào KH xuất / đang trên xe nháp / Ngoài app / không ACTIVE)' : r.new_ods.length > 1 ? 'SAP tách — chọn DO nào ở lại xe, DO còn lại về Chờ điều' : 'Kế hoạch xuất, chuyến và bàn cùng đổi sang số DO mới; chuyến dựng lại'}>
                             {r.new_ods.length > 1 ? `Đổi số DO (chọn DO ở lại xe)` : 'Đổi số DO'}
@@ -159,7 +160,7 @@ export function DispatchDecisionQueue({ warehouseId, planId, canAct, canPlan }: 
                         )}
                         {canAct && st.col === 'B' && <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={busy} onClick={() => { setReason(r.kind === 'GONE' ? 'SAP đã bỏ DO' : `SAP thay bằng ${r.new_ods.map(n => n.od).join(', ')} — điều lại DO mới trên bàn`); setDlg(r) }}
                           title="Gỡ DO khỏi Số xe trong Kế hoạch xuất (có lý do, nhật ký chuyến). DO mới (nếu có) về tab Điều để ghép lại.">Gỡ khỏi kế hoạch</Button>}
-                        {!canAct && <span className="text-slate-500">Cần quyền Xác nhận điều vận hoặc sửa Kế hoạch xuất.</span>}
+                        {!canAct && !canRenumber && <span className="text-slate-500">Cần quyền Xác nhận điều vận hoặc sửa Kế hoạch xuất.</span>}
                       </div>
                     )}
                     {(r.kind === 'GONE' || r.kind === 'REPLACED') && st.col === 'D' && (

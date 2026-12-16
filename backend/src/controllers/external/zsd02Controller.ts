@@ -17,8 +17,7 @@ import { expandMergedCells, readWorkbookSafe, parseSheetByHeader, BAD_EXCEL_MSG 
 import { getSapDoSource } from '../../utils/settings'
 import { reconcileFromSap, type OdKey } from '../../services/outboundReconcile'
 import { deliveriesByDo } from '../../services/doLookup'
-import { sapScopeCheck, activateAwaitingForDos, replanKhvcGroups } from '../wms/outboundController'
-import { syncTmsPlanFromKhvc } from '../../services/tmsPlanSync'
+import { sapScopeCheck, activateAwaitingForDos, chainSapLineChanges } from '../wms/outboundController'
 import { loadSapFlowMap, makeDvvtResolver } from '../../services/sapFlow'
 import { upsertCustomerGeo } from '../../services/customerGeo'
 import { autoApplyAfterConfigChange, warehousesWithPolicyOn } from '../../services/dateRuleApply'
@@ -183,9 +182,10 @@ export async function uploadZsd02(req: Request, res: Response) {
     // chuyến Xuất kho của OD đó không bao giờ nhận dòng này. Ghi riêng để dội lại chuyến (cuối hàm).
     const priorDos = new Set(priorOd.map(p => String(p.od_number)))
     const addedLineOds = new Set<string>()
+    const addedKeys: OdKey[] = []
     for (const rec of out.od) {
       const prior = priorByKey.get(`${rec.od_number}__${rec.od_item}`)
-      if (!prior) { odWrite.push({ id: randomUUID(), ...rec }); odInserted++; if (priorDos.has(String(rec.od_number))) addedLineOds.add(String(rec.od_number)); continue }
+      if (!prior) { odWrite.push({ id: randomUUID(), ...rec }); odInserted++; if (priorDos.has(String(rec.od_number))) { addedLineOds.add(String(rec.od_number)); addedKeys.push({ od_number: String(rec.od_number), od_item: String(rec.od_item) }) } continue }
       // 24/10: dòng đã XOÁ MỀM mà file lại có ⇒ SO trong file là bản cuối ⇒ SỐNG LẠI (kể cả y hệt nội dung cũ — trước đây rơi vào NO-OP nên
       // DO nằm OBSOLETE mãi, SO trong file không còn DO nào sống)
       if (!prior.dead && prior.hash === bizHash(rec as Record<string, unknown>, ZSD02_BIZ)) {
@@ -347,14 +347,17 @@ export async function uploadZsd02(req: Request, res: Response) {
     }
     // OD đang "Không điều" / "Không điều ngày này" mà SAP thay bằng OD mới ⇒ dấu CHUYỂN sang OD mới (user chốt 27/09 khuya) —
     // không chuyển thì OD mới vào lại tab Điều như đơn chưa ai quyết, người đã bảo "không điều" phải quyết lại lần nữa
-    if (repPairs.length) {
-      const oldHolds = (await fetchAllByIdChunks(repPairs.map(([a]) => a), c => db.from('dispatch_od_hold')
+    // mọi cặp cũ → mới của lượt nạp, kể cả DO tách thứ 2..N (`repPairs` chỉ giữ DO đầu); DO cũ đã xuất (AFTER_POST) thì người quyết, không chép dấu
+    const carryPairs: [string, string][] = [...repPairs, ...sc.edges.filter(e => e.kind !== 'AFTER_POST').map(e => [e.old_od, e.new_od] as [string, string])]
+    if (carryPairs.length) {
+      const oldHolds = (await fetchAllByIdChunks(uniqStr(carryPairs.map(([a]) => a)), c => db.from('dispatch_od_hold')
         .select('warehouse_id, od_number, hold_until, reason, created_by').in('od_number', c).order('od_number'))) as HoldRow[]
       if (oldHolds.length) {
-        const have = (await fetchAllByIdChunks(repPairs.map(([, b]) => b), c => db.from('dispatch_od_hold').select('warehouse_id, od_number').in('od_number', c).order('od_number'))) as { warehouse_id: string; od_number: string }[]
-        const ins = holdsToCarry(oldHolds, repPairs, have, vnDayOf(new Date()) ?? '').map(h => ({ ...h, id: randomUUID(), updated_at: t }))
+        const have = (await fetchAllByIdChunks(uniqStr(carryPairs.map(([, b]) => b)), c => db.from('dispatch_od_hold').select('warehouse_id, od_number').in('od_number', c).order('od_number'))) as { warehouse_id: string; od_number: string }[]
+        const ins = holdsToCarry(oldHolds, carryPairs, have, vnDayOf(new Date()) ?? '').map(h => ({ ...h, id: randomUUID(), updated_at: t }))
         if (ins.length) {
-          const { error } = await db.from('dispatch_od_hold').insert(ins)
+          // hai lượt nạp cùng lúc chép cùng một dấu ⇒ bỏ qua dòng đã có, không hỏng cả lượt nạp (23505)
+          const { error } = await db.from('dispatch_od_hold').upsert(ins, { onConflict: 'warehouse_id,od_number', ignoreDuplicates: true })
           if (error) throw error
           warnings.push(`${ins.length} OD mới thay cho OD đang "Không điều" — giữ nguyên dấu Không điều trên OD mới.`)
         }
@@ -396,34 +399,9 @@ export async function uploadZsd02(req: Request, res: Response) {
       catch (e) { reconcile_error = String(e); console.error('[reconcileFromSap] uploadZsd02:', e) }
     }
     const activated = await activateAwaitingForDos(req, fileDos, 'uploadZsd02')
-    // 24/10 (rà chuỗi điều vận): SAP sửa số lượng / thêm dòng cho OD đã nằm trên xe ⇒ reconcile chỉ vá dòng hàng ĐÃ CÓ của chuyến; dòng mới
-    // không vào, lệnh VC giữ pallet / tấn cũ. Dội lại các Số xe chưa bắt đầu / tạm dừng chứa các OD đó (dựng lại dòng hàng theo ZSD02 hiện tại,
-    // giữ phần kho đã làm — luật gộp 23/10); chuyến đang xuất / đã xong không dội (kho đang cầm — reconcile + Cần xử lý lo) nhưng lệnh VC
-    // cập nhật số. Lỗi không làm hỏng lượt nạp: trả `chain_error` để màn báo.
-    let chain: { replanned: number; tms_updated: number } | null = null
-    let chain_error: string | null = null
-    {
-      const touchedOds = uniqStr([...updatedKeys.map(k => k.od_number), ...addedLineOds])
-      if (touchedOds.length && !isPreflight(req)) {
-        try {
-          const kl = (await fetchAllByIdChunks(touchedOds, c => db.from('khvc_lines').select('group_code').in('do_no', c).neq('sync_status', 'OBSOLETE').order('group_code'))) as { group_code: string }[]
-          const gcs = uniqStr(kl.map(k => k.group_code))
-          if (gcs.length) {
-            const gd = (await fetchAllByIdChunks(gcs, c => db.from('GroupDeliveryOrder').select('group_code, status, plan_dropped').in('group_code', c).order('group_code'))) as { group_code: string; status: string; plan_dropped: boolean | null }[]
-            const open = gd.filter(g => !g.plan_dropped && (g.status === 'PENDING' || g.status === 'PAUSED')).map(g => g.group_code)
-            const rest = gd.filter(g => !g.plan_dropped && !open.includes(g.group_code)).map(g => g.group_code)
-            const CAP = 150   // ~0,2 s / xe — nạp quá đông xe một lượt thì phần dư người bấm Thử lại ở Điều vận
-            const rp = open.length ? await replanKhvcGroups(req, open.slice(0, CAP)) : null
-            const tms = rest.length ? await syncTmsPlanFromKhvc(req, rest) : null
-            const errs = [...(((rp?.errors as string[] | undefined) ?? [])), ...(tms?.errors ?? [])]
-            if (open.length > CAP) errs.push(`${open.length - CAP} Số xe chưa dội (vượt ${CAP} xe một lượt) — vào Điều vận bấm Thử lại / mở kế hoạch ngày đó`)
-            chain = { replanned: Math.min(open.length, CAP), tms_updated: tms?.updated ?? 0 }
-            if (errs.length) chain_error = errs.join(' · ')
-          }
-        } catch (e) { chain_error = e instanceof Error ? e.message : String(e); console.error('[uploadZsd02] dội chuyến theo SAP đổi:', e) }
-      }
-      if (chain_error) warnings.push(`Chưa dội xong chuyến Xuất kho / lệnh VC theo đơn SAP đổi: ${chain_error}`)
-    }
+    const { chain, chain_error, added_tasks } = await chainSapLineChanges(req, [...updatedKeys.map(k => k.od_number), ...addedLineOds], [...addedKeys, ...updatedKeys], actor || 'SAP-UPLOAD')
+    if (chain_error) warnings.push(`Chưa dội xong chuyến Xuất kho / lệnh VC theo đơn SAP đổi: ${chain_error}`)
+    if (added_tasks) warnings.push(`SAP thêm ${added_tasks} dòng hàng vào DO của chuyến đang xuất / đã xong — xem Dữ liệu bên ngoài → Cần xử lý.`)
     // Khoảng Ngày giao của file — tab "Chưa có OD" lọc theo Ngày giao (không có Ngày nạp) nên FE đặt bộ lọc theo đây
     // để dòng vừa nạp hiện ngay (user 29/09: "tab nào lấy dữ liệu ZSD02 thì làm tương tự")
     const days = out.so.map(r => r.delivery_date).filter((d): d is string => typeof d === 'string' && d.length === 10).sort()

@@ -2193,6 +2193,124 @@ try {
       `first=${pB2.s} again=${again.s}/${again.j?.error?.code} forced=${forced.s} ${forced.j?.error?.message ?? ''}`)
     await restWrite('erp_outbound_orders', 'DELETE', `od_number=eq.${ODR3}`).catch(() => {})
 
+    // ── [18g–18m] RÀ GEMINI 16/12 (SAP-08 · 09 · 13 · N1 · N3 · 15): SAP TÁCH DO của xe đã chốt + đổi ĐVVT xe đã chốt trong lúc Sửa ──
+    await cleanupTrips()
+    const qty18 = await restAll('erp_outbound_orders', `select=id,qty_base&od_number=in.(${OD.join(',')})`)   // các mục trước đã sửa SL — trả nguyên cuối khối
+    for (const [i, od] of OD.entries()) await restWrite('erp_outbound_orders', 'PATCH', `od_number=eq.${od}`, { sync_status: 'ACTIVE', replaced_by_od: null, qty_base: PAL[i] * perPallet, updated_at: nowIso() })
+    await restWrite('erp_outbound_orders', 'PATCH', `od_number=like.QA61OD16*`, { sync_status: 'OBSOLETE', updated_at: nowIso() })
+    {
+      const SPB = 'QA61SPB', SPC = 'QA61SPC'
+      await restWrite('erp_outbound_orders', 'DELETE', `od_number=in.(${SPB},${SPC})`).catch(() => {})
+      const pG = await mkPlan(PLAN_BODY), GID = pG.j?.data?.id ?? ''
+      const cfG = await api(`/tms/dispatch/plans/${GID}/confirm`, 'POST', {})
+      const G0 = await planOf(GID)
+      const tA = tripOfOd(G0, OD[0]), tC = tripOfOd(G0, OD[2])
+      const gcA = tA?.group_code ?? '', gcC = tC?.group_code ?? ''
+      const od3 = (await restAll('erp_outbound_orders', `select=*&od_number=eq.${OD[2]}&limit=1`))[0] ?? {}
+      const { id: _i, od_number: _o, in_khvc: _k, created_at: _c, ...od3x } = od3
+      const mkSplit = (od, pal) => restWrite('erp_outbound_orders', 'POST', null, { ...od3x, id: crypto.randomUUID(), od_number: od, qty_base: pal * perPallet, sync_status: 'ACTIVE', replaced_by_od: null, replaced_at: null, updated_at: nowIso() })
+      await mkSplit(SPB, 2); await mkSplit(SPC, 1)
+      await restWrite('erp_outbound_orders', 'PATCH', `od_number=eq.${OD[2]}`, { sync_status: 'OBSOLETE', replaced_by_od: SPB, replaced_at: nowIso(), updated_at: nowIso() })
+      for (const n of [SPB, SPC]) await restWrite('od_lineage', 'POST', null, { id: crypto.randomUUID(), old_od: OD[2], new_od: n, kind: 'SPLIT', so_number: 'QA61SO3', so_item: '10', updated_at: nowIso() })
+
+      const p2 = await mkPlan({ warehouse_id: WH, plan_date: DAY2 })
+      const ex2 = (p2.j?.data?.params?.excluded ?? []).filter(x => x.kind === 'REDO_DISPATCHED').map(x => x.od_number).sort()
+      const syG = await api(`/tms/dispatch/plans/${GID}/sync`)
+      await api(`/tms/dispatch/plans/${p2.j?.data?.id}`, 'DELETE')
+      check('18g. SAP tách DO đã điều A → B + C: CẢ B lẫn C đứng ở "Đã điều" của kế hoạch mới (trước chỉ B, C vào thẳng tab Điều ⇒ điều hai lần) · /sync không báo C là OD mới',
+        cfG.s === 200 && !!gcA && !!gcC && gcA !== gcC && p2.s === 201 && ex2.join(',') === [SPB, SPC].join(',') && !rowOf(p2.j?.data, SPB) && !rowOf(p2.j?.data, SPC)
+        && syG.s === 200 && !(syG.j?.data?.new_od_numbers ?? []).some(o => [SPB, SPC].includes(o)),
+        `confirm=${cfG.s} ${cfG.j?.error?.message ?? ''} gc=${gcA}/${gcC} p2=${p2.s} redo=${ex2} C trong kế hoạch=${!!rowOf(p2.j?.data, SPC)} new=${JSON.stringify(syG.j?.data?.new_od_numbers)}`)
+
+      // mở khoá xe ⇒ cửa ngoài bàn bị chặn; trên bàn thì "Thay bằng" chạy được (trước 409 vì Kế hoạch xuất còn giữ dòng của chính xe đó)
+      const renG = (ods) => api('/tms/dispatch/khvc/renumber', 'POST', { warehouse_id: WH, od_number: OD[2], group_code: gcC, new_ods: ods })
+      const ro = await api(`/tms/dispatch/plans/${GID}/reopen`, 'POST', { trip_ids: [tC?.id] })
+      const inEd = await renG([SPB, SPC])
+      const inEdRm = await api('/tms/dispatch/khvc/remove', 'POST', { warehouse_id: WH, od_number: OD[2], group_code: gcC })
+      const rpG = await api(`/tms/dispatch/plans/${GID}/replace-od`, 'POST', { od_number: OD[2], new_od: SPB })
+      await restWrite('erp_outbound_orders', 'PATCH', `od_number=eq.${SPB}`, { qty_base: 2.5 * perPallet, updated_at: nowIso() })
+      const rsG = await api(`/tms/dispatch/plans/${GID}/resync-od`, 'POST', { od_number: SPB })
+      await restWrite('erp_outbound_orders', 'PATCH', `od_number=eq.${SPB}`, { qty_base: 2 * perPallet, updated_at: nowIso() })
+      const rst = await api(`/tms/dispatch/plans/${GID}/edit`, 'POST', { action: 'restore' })
+      check('18h. Xe đang mở khoá: đổi số / gỡ DO từ Cần xử lý → 409 TRIP_IN_EDIT (bàn và bản chụp đang khác nhau) · trên bàn "Thay bằng B" → 200 · "Cập nhật theo SAP" → 200 · Khôi phục → xe về A',
+        ro.s === 200 && inEd.s === 409 && inEd.j?.error?.code === 'TRIP_IN_EDIT' && inEdRm.s === 409 && inEdRm.j?.error?.code === 'TRIP_IN_EDIT' && rpG.s === 200 && !!tripOfOd(rpG.j?.data, SPB)
+        && rsG.s === 200 && Number(rsG.j?.data?.resynced?.pallets_after) === 2.5 && rst.s === 200 && tripOfOd(rst.j?.data, OD[2])?.status === 'CONFIRMED',
+        `reopen=${ro.s} ren=${inEd.s}/${inEd.j?.error?.code} rm=${inEdRm.s}/${inEdRm.j?.error?.code} replace=${rpG.s} ${rpG.j?.error?.message ?? ''} resync=${rsG.s} ${rsG.j?.error?.message ?? ''} after=${rsG.j?.data?.resynced?.pallets_after} restore=${rst.s} ${rst.j?.error?.message ?? ''}`)
+
+      const rn2 = await renG([SPB, SPC])
+      const G1 = await planOf(GID), tC1 = tripOfOd(G1, SPB)
+      const ro2 = await api(`/tms/dispatch/plans/${GID}/reopen`, 'POST', { trip_ids: [tC?.id] })
+      const other = tC1?.transport_company_id === HA.id ? DA : HA
+      const sw2 = await api(`/tms/dispatch/trips/${tC?.id}`, 'PATCH', { transport_company_id: other.id })
+      const cf2 = await api(`/tms/dispatch/plans/${GID}/confirm`, 'POST', {})
+      const khG = (await restAll('khvc_lines', `select=do_no,dvvt&group_code=eq.${gcC}&sync_status=neq.OBSOLETE&order=do_no`))
+      check('18i. Đổi số A → B + C trên xe đã chốt: bàn mang ĐỦ hai DO với tải của từng DO (2 + 1 pallet, xe 3) · mở khoá đổi ĐVVT rồi Lưu → Kế hoạch xuất còn cả B lẫn C (trước: C bị xoá im lặng)',
+        rn2.s === 200 && !rn2.j?.data?.replan_error && (tC1?.ods ?? []).map(o => `${o.od_number}:${Number(o.pallets)}`).sort().join(',') === `${SPB}:2,${SPC}:1` && Number(tC1?.pallets) === 3 && tC1?.status === 'CONFIRMED'
+        && ro2.s === 200 && sw2.s === 200 && cf2.s === 200 && khG.map(k => k.do_no).join(',') === `${SPB},${SPC}` && khG.every(k => k.dvvt === other.name),
+        `ren=${rn2.s} ${rn2.j?.error?.message ?? rn2.j?.data?.replan_error ?? ''} bàn=${(tC1?.ods ?? []).map(o => `${o.od_number}:${o.pallets}`)} xe=${tC1?.pallets}/${tC1?.status} reopen=${ro2.s} sw=${sw2.s} save=${cf2.s} ${cf2.j?.error?.message ?? ''} kh=${JSON.stringify(khG)}`)
+
+      // SAP-13 — đang Sửa (xe C mở khoá), đổi ĐVVT xe A đã chốt: ba sổ + cước chuyến theo ĐVVT mới, Khôi phục KHÔNG kéo bàn về ĐVVT cũ
+      const ro3 = await api(`/tms/dispatch/plans/${GID}/reopen`, 'POST', { trip_ids: [tC?.id] })
+      const oA = tripOfOd(await planOf(GID), OD[0])?.transport_company_id === HA.id ? DA : HA
+      const sw3 = await api(`/tms/dispatch/trips/${tA?.id}`, 'PATCH', { transport_company_id: oA.id })
+      const gA = (await restAll('GroupDeliveryOrder', `select=id,dvvt,freight_estimated,freight_detail&group_code=eq.${gcA}&plan_dropped=eq.false`))[0]
+      const rst3 = await api(`/tms/dispatch/plans/${GID}/edit`, 'POST', { action: 'restore' })
+      const tA3 = tripOfOd(await planOf(GID), OD[0])
+      const khA = await restAll('khvc_lines', `select=dvvt&group_code=eq.${gcA}&sync_status=neq.OBSOLETE`)
+      const tmA = (await restAll('TmsOrder', `select=ncc_id&order_code=eq.${gcA}`))[0]
+      check('18j. Đang Sửa mà đổi ĐVVT xe đã chốt KHÁC rồi Khôi phục: bàn · Kế hoạch xuất · chuyến · lệnh VC cùng ĐVVT mới (trước: bàn về ĐVVT cũ, ba sổ giữ mới) · cước chuyến Xuất kho tính theo ĐVVT mới',
+        ro3.s === 200 && sw3.s === 200 && sw3.j?.data?.status === 'CONFIRMED' && rst3.s === 200 && tA3?.transport_company_id === oA.id && khA.length > 0 && khA.every(k => k.dvvt === oA.name) && gA?.dvvt === oA.name && tmA?.ncc_id === oA.id
+        && gA?.freight_detail?.transport_company_id === oA.id && Number(gA?.freight_estimated) === Number(sw3.j?.data?.freight_estimated),
+        `reopen=${ro3.s} sw=${sw3.s} ${sw3.j?.error?.message ?? ''} restore=${rst3.s} bàn=${tA3?.transport_company_id === oA.id} kh=${JSON.stringify(khA)} gdo=${gA?.dvvt} tms=${tmA?.ncc_id === oA.id} cước=${gA?.freight_estimated}/${sw3.j?.data?.freight_estimated} coDetail=${gA?.freight_detail?.transport_company_id === oA.id}`)
+      // kho bấm Bắt đầu đúng lúc người đổi ĐVVT ⇒ RPC kiểm lại trong khoá, không ghi gì
+      await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${gA?.id}`, { status: 'IN_PROGRESS', started_at: nowIso(), updated_at: nowIso() })
+      const rpcB = await restWrite('rpc/dispatch_apply_fleet', 'POST', null, { p_trip_id: tA?.id, p_trip: { ...tA3, ods: undefined }, p_dvvt: 'QA61 SAI', p_veh_type: null, p_actor: 'QA61' })
+      const khA2 = await restAll('khvc_lines', `select=dvvt&group_code=eq.${gcA}&sync_status=neq.OBSOLETE`)
+      check('18k. Chuyến vừa bắt đầu xuất → dispatch_apply_fleet trả blocked, Kế hoạch xuất không đổi',
+        (Array.isArray(rpcB) ? rpcB[0] : rpcB)?.blocked === 'IN_PROGRESS' && khA2.every(k => k.dvvt === oA.name), `rpc=${JSON.stringify(rpcB)} kh=${JSON.stringify(khA2)}`)
+
+      // SAP-N3 — Thử lại dội xuống: chuyến đang xuất không đẻ việc đối soát mỗi lần bấm; xe không đổi trạng thái
+      const tk0 = (await restAll('reconcile_tasks', `select=id&group_code=like.${PREFIX}*`)).length
+      const rr1 = await api(`/tms/dispatch/plans/${GID}/resync-outbound`, 'POST', {})
+      const rr2 = await api(`/tms/dispatch/plans/${GID}/resync-outbound`, 'POST', {})
+      const tk1 = (await restAll('reconcile_tasks', `select=id&group_code=like.${PREFIX}*`)).length
+      check('18l. "Thử lại" hai lần khi một chuyến đang xuất → 200, không lỗi, 0 việc đối soát mới', rr1.s === 200 && rr2.s === 200 && !rr2.j?.data?.replan_error && tk1 === tk0,
+        `rr=${rr1.s}/${rr2.s} err=${rr2.j?.data?.replan_error ?? ''} việc ${tk0}→${tk1}`)
+      await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${gA?.id}`, { status: 'PENDING', started_at: null, updated_at: nowIso() })
+
+      // SAP-N1 — /sync tự chữa KHÔNG chen vào khi kế hoạch đang có người thuê (đang Xác nhận)
+      await restWrite('dispatch_trip', 'PATCH', `id=eq.${tA?.id}`, { status: 'DRAFT', updated_at: nowIso() })
+      await restWrite('dispatch_plan', 'PATCH', `id=eq.${GID}`, { busy_until: new Date(Date.now() + 120_000).toISOString(), busy_token: 'qa61-probe' })
+      const h1 = await api(`/tms/dispatch/plans/${GID}/sync`)
+      const st1 = (await restAll('dispatch_trip', `select=status&id=eq.${tA?.id}`))[0]?.status
+      await restWrite('dispatch_plan', 'PATCH', `id=eq.${GID}`, { busy_until: null, busy_token: null })
+      const h2 = await api(`/tms/dispatch/plans/${GID}/sync`)
+      const st2 = (await restAll('dispatch_trip', `select=status&id=eq.${tA?.id}`))[0]?.status
+      check('18m. /sync tự chữa trạng thái xe: kế hoạch đang có người thuê → không đụng (xe vẫn nháp) · thả ra → xe về Đã chốt như cũ',
+        h1.s === 200 && st1 === 'DRAFT' && h2.s === 200 && st2 === 'CONFIRMED', `bận=${h1.s}/${st1} rảnh=${h2.s}/${st2}`)
+
+      // gỡ DO cuối của xe từ Cần xử lý ⇒ xe bỏ, tổng kết kế hoạch theo kịp (trước: tổng số xe / pallet của kế hoạch đứng số cũ)
+      const rmB = await api('/tms/dispatch/khvc/remove', 'POST', { warehouse_id: WH, od_number: SPB, group_code: gcC, reason: 'QA61' })
+      const G4 = await planOf(GID), tC4 = tripOfOd(G4, SPC)
+      const rmC2 = await api('/tms/dispatch/khvc/remove', 'POST', { warehouse_id: WH, od_number: SPC, group_code: gcC, reason: 'QA61' })
+      const G5 = await planOf(GID)
+      check('18n. Gỡ B khỏi xe B + C: tải xe tính lại còn 1 pallet, tổng kết theo kịp · gỡ nốt C → xe bỏ, kế hoạch còn 1 xe đã chốt',
+        rmB.s === 200 && Number(tC4?.pallets) === 1 && rmC2.s === 200 && Number(G5?.summary?.confirmed) === 1 && G5?.trips?.find(t => t.id === tC?.id)?.status === 'DISCARDED' && Number(G5?.summary?.pallets) === Number(tripOfOd(G5, OD[0])?.pallets),
+        `rmB=${rmB.s} ${rmB.j?.error?.message ?? ''} xe=${tC4?.pallets} rmC=${rmC2.s} ${rmC2.j?.error?.message ?? ''} sum=${JSON.stringify({ c: G5?.summary?.confirmed, p: G5?.summary?.pallets })} xeC=${G5?.trips?.find(t => t.id === tC?.id)?.status}`)
+
+      // SAP-15 — đánh dấu Ngoài app đơn cuối của xe nháp duy nhất ⇒ trạng thái kế hoạch chốt lại (như cửa Hoãn) + có vết trên Số xe
+      const ro5 = await api(`/tms/dispatch/plans/${GID}/reopen`, 'POST', { trip_ids: [tA?.id] })
+      const odsA = tripOfOd(await planOf(GID), OD[0])?.ods?.map(o => o.od_number) ?? []
+      const g5 = await api(`/tms/dispatch/plans/${GID}/outside`, 'POST', { od_numbers: odsA, reason: 'QA61 tự đi' })
+      const evO = await restAll('outbound_events', `select=event_type,detail&group_code=eq.${gcA}&event_type=in.(PLAN_OD_HELD,PLAN_TRIP_DISCARDED)`)
+      check('18o. Ngoài app rút hết đơn của xe → vết rút đơn + bỏ xe trên Số xe (trước không có vết nào)',
+        ro5.s === 200 && g5.s === 200 && evO.filter(e => e.event_type === 'PLAN_OD_HELD' && /Ngoài app/.test(e.detail ?? '')).length === odsA.length && evO.some(e => e.event_type === 'PLAN_TRIP_DISCARDED' && /Ngoài app/.test(e.detail ?? '')),
+        `reopen=${ro5.s} outside=${g5.s} ${g5.j?.error?.message ?? ''} vết=${JSON.stringify(evO.map(e => e.event_type))}`)
+      await restWrite('erp_outbound_orders', 'DELETE', `od_number=in.(${SPB},${SPC})`).catch(() => {})
+      await restWrite('dispatch_od_outside', 'DELETE', `warehouse_id=eq.${WH}&od_number=like.QA61*`).catch(() => {})
+      for (const q of qty18) await restWrite('erp_outbound_orders', 'PATCH', `id=eq.${q.id}`, { sync_status: 'ACTIVE', replaced_by_od: null, qty_base: q.qty_base, updated_at: nowIso() })
+    }
+
     // ── [19] MẢNG Trung chuyển / Bán hàng (03/10 tối — user: "một kế hoạch tổng, mỗi người lo một mảng; khách setting Trung chuyển tự vào
     // Trung chuyển, còn lại Bán hàng; user lấy được DO của bên kia; lên kế hoạch riêng cho hai mảng") + "Không liên quan" theo từng người ──
     await cleanupTrips()

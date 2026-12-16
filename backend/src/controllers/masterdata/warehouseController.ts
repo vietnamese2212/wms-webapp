@@ -587,8 +587,9 @@ export async function putWarehouseTypeConfigs(req: Request, res: Response) {
       }
       if (raw.batch_char !== undefined && raw.batch_char !== null && raw.batch_char !== '') {
         const bc = String(raw.batch_char).trim().toUpperCase()
-        if (!/^[A-Z0-9]$/.test(bc))
-          return fail(res, 422, 'INVALID_INPUT', `${code}: Ký tự mã lô phải là 1 chữ cái hoặc số`)
+        // chữ số làm mã lô thành TA2607051018 — không bóc lại được Máy và số thứ tự pallet (cùng luật v2MachineChar ở form In tem)
+        if (!/^[A-Z]$/.test(bc))
+          return fail(res, 422, 'INVALID_INPUT', `${code}: Ký tự mã lô phải là 1 chữ cái A–Z`)
         patch.batch_char = bc
       }
       let ord = prevOrder.get(code) ?? null

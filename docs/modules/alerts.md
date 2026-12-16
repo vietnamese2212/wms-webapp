@@ -40,3 +40,9 @@ Thêm nguồn shelf-life mới (vd theo kho) ⇒ sửa `inventory_expiry_calc` (
 và bảng tin mỗi 2 phút (~25 KB + ~3 KB, 60 lượt gọi Vercel / giờ / tab) và tải lại danh sách sau mỗi lượt kích hoạt quét nền. Nay
 `refetchInterval: pollUnlessRealtime(<kênh>, 120_000)` (`api/realtimeEvents.ts`): kênh sống ⇒ 15 phút / lần làm lưới cuối, kênh đứt ⇒
 2 phút như cũ. Lượt quét nền chỉ tải lại khi kênh chung đứt; bấm "Quét lại" (fresh) vẫn tải lại.
+
+## 16/12 — quét nhiều máy chủ, dấu "Đã biết", cảnh báo bảo mật
+
+- Lượt quét giành quyền ở DB (`alert_scan_claim`): nhiều bản Vercel cùng quét thì một bản chạy, chuông chỉ báo một lần.
+- Cảnh báo đang mở: lượt quét chỉ ghi lại tiêu đề, mức và lần thấy gần nhất; không đụng `ack_*`, `first_seen`, `pushed_at`. Lỗi đọc DB thì bỏ lượt, không coi là "chưa có cảnh báo nào".
+- `AUTH_LOCKOUT`, `ADMIN_NEW_IP` (nêu tên đăng nhập, IP quản trị): danh sách, "Đã biết" và chuông chỉ cho người có quyền xem Quản lý người dùng.

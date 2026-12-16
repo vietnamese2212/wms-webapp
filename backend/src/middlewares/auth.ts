@@ -85,6 +85,14 @@ export function failClosedScope(u: JwtPayload): JwtPayload {
   return { ...u, warehouse_ids: [NO_WAREHOUSE_ID] }
 }
 
+/** Tài khoản nhà xe (`ncc_id`) chưa được giao kho nào: ở TMS cắt theo CÔNG TY nên `failClosedScope` để yên, nhưng ở module Kho / Nhân sự không có
+ *  phép cắt theo công ty ⇒ danh sách kho trống bị hiểu là toàn quốc (tồn kho, Tổng quan, KPI của cả công ty). Gắn ở cửa /api/wms, /api/hr (16/12). */
+export function carrierNoWarehouse(req: Request, _res: Response, next: NextFunction) {
+  const u = req.user
+  if (u?.ncc_id && u.is_superadmin !== true && u.warehouse_scope !== 'NATIONAL' && !(u.warehouse_ids?.length > 0)) req.user = { ...u, warehouse_ids: [NO_WAREHOUSE_ID] }
+  next()
+}
+
 export function verifyToken(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization
   if (!header?.startsWith('Bearer ')) {

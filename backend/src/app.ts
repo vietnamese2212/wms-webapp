@@ -11,7 +11,7 @@ import hrRouter from './routes/hr'
 import integrationRouter from './routes/integration'
 import externalRouter from './routes/external'
 import notifyRouter from './routes/notify'
-import { verifyToken } from './middlewares/auth'
+import { carrierNoWarehouse, verifyToken } from './middlewares/auth'
 import { supabase } from './lib/supabase'
 import { recordServerError } from './utils/response'
 import { searchLooksLikeInjection } from './utils/search'
@@ -204,9 +204,9 @@ app.use('/api', (req, res, next) => {
 // (xem middlewares/asyncErrors.ts — đo 07/09: body sai kiểu ở một route làm lambda treo 60s).
 app.use('/api/auth',       catchAsyncErrors(authRouter))
 app.use('/api/masterdata', verifyToken, catchAsyncErrors(masterdataRouter))
-app.use('/api/wms',        verifyToken, catchAsyncErrors(wmsRouter))
+app.use('/api/wms',        verifyToken, carrierNoWarehouse, catchAsyncErrors(wmsRouter))
 app.use('/api/tms',        verifyToken, catchAsyncErrors(tmsRouter))
-app.use('/api/hr',         verifyToken, catchAsyncErrors(hrRouter))
+app.use('/api/hr',         verifyToken, carrierNoWarehouse, catchAsyncErrors(hrRouter))
 app.use('/api/external',   verifyToken, catchAsyncErrors(externalRouter))   // Dữ liệu bên ngoài (ERP/SAP)
 app.use('/api/notify',     verifyToken, catchAsyncErrors(notifyRouter))     // Web Push — thiết bị của chính user
 // Cổng tích hợp ERP: auth RIÊNG bằng API key (requireApiKey trong router), KHÔNG dùng verifyToken.

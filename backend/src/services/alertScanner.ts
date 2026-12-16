@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase'
 import { computePctDate, type SupplierOverride } from '../utils/shelfLife'
 import { qtyLabel } from '../utils/qtyUnits'
 import { utcMs } from '../utils/dates'
+import { fetchAllByIdChunks, fetchAllRowsParallel } from '../utils/pagination'
 import { recordBackgroundFailure } from '../utils/response'
 import { sendPushToPerm } from './pushService'
 
@@ -82,6 +83,8 @@ export function invalidateAlertThresholdsCache(): void { _thCache = null }
 // PACKING_UNRECEIVED → filter rule mới bị lọc rớt âm thầm). Thêm rule mới = thêm vào mảng này.
 export const ALERT_RULES = ['EXPIRY', 'GATE_DWELL', 'TRIP_LATE', 'WEIGH_DIFF', 'BE_ERRORS', 'PACKING_UNRECEIVED', 'AUTH_LOCKOUT', 'ADMIN_NEW_IP'] as const
 export type AlertRule = typeof ALERT_RULES[number]
+/** Rule nêu tên đăng nhập / IP quản trị: danh sách + chuông chỉ tới người có quyền Quản lý người dùng. */
+export const SECURITY_RULES = ['AUTH_LOCKOUT', 'ADMIN_NEW_IP'] as const satisfies readonly AlertRule[]
 export interface AlertCandidate {
   rule: AlertRule
   dedup_key: string
@@ -251,12 +254,14 @@ async function ruleWeighDiff(TH: AlertThresholds): Promise<AlertCandidate[]> {
   type Est = { gdo_id: string; kg_planned: number | null; kg_actual: number | null; items_total: number; items_missing: number }
   const estById = new Map<string, Est>()
   for (let i = 0; i < gdoIds.length; i += 300) {
-    const { data: ests } = await supabase.rpc('gdo_weight_estimates', { p_gdo_ids: gdoIds.slice(i, i + 300) })
+    const { data: ests, error: estErr } = await supabase.rpc('gdo_weight_estimates', { p_gdo_ids: gdoIds.slice(i, i + 300) })
+    if (estErr) throw estErr   // đọc lỗi mà coi là "không có số" ⇒ lượt quét tự đóng mọi cảnh báo lệch cân đang mở
     for (const e of ((ests ?? []) as Est[])) estById.set(e.gdo_id, e)
   }
-  const { data: gdos } = await supabase.from('GroupDeliveryOrder')
-    .select('id, group_code, warehouse_id, warehouse_type').in('id', gdoIds.slice(0, 300))
-  const gdoById = new Map((gdos ?? []).map(g => [g.id as string, g]))
+  // đủ mọi chuyến (chia lô 300): chuyến thiếu kho thì cảnh báo thành "toàn hệ thống", kho nào cũng thấy
+  const gdos = await fetchAllByIdChunks(gdoIds, chunk => supabase.from('GroupDeliveryOrder')
+    .select('id, group_code, warehouse_id, warehouse_type').in('id', chunk).order('id')) as { id: string; group_code: string; warehouse_id: string | null; warehouse_type: string | null }[]
+  const gdoById = new Map(gdos.map(g => [g.id, g]))
 
   const out: AlertCandidate[] = []
   for (const tk of tickets) {
@@ -381,6 +386,10 @@ export async function runAlertScan(force = false): Promise<void> {
   if (Date.now() - _lastScanAt < min) return
   _lastScanAt = Date.now()
   try {
+    // Vercel chạy nhiều bản song song, mỗi bản có mốc riêng trong bộ nhớ: giành lượt ở DB để chỉ một bản quét + báo chuông.
+    // Lỗi giành lượt (hàm chưa có / DB bận) ⇒ quét như cũ.
+    const { data: mine, error: claimErr } = await supabase.rpc('alert_scan_claim', { p_min_seconds: Math.floor(min / 1000) - 1 })
+    if (!claimErr && mine === false) return
     const TH = await getAlertThresholds()
     const found: AlertCandidate[] = []
     const okRules: AlertRule[] = []
@@ -415,17 +424,15 @@ export async function runAlertScan(force = false): Promise<void> {
       for (const f of found) if (f.warehouse_id && !f.warehouse_name) f.warehouse_name = nameOf.get(String(f.warehouse_id)) ?? null
     }
 
-    // Nạp dòng hiện có theo dedup_key (kể cả đã resolved — unique toàn cục) — chunk 300
+    // Nạp dòng hiện có theo dedup_key (kể cả đã resolved — unique toàn cục)
     type ExRow = { id: string; dedup_key: string; first_seen: string; pushed_at: string | null
       ack_by: string | null; ack_at: string | null; resolved_at: string | null }
     const exByKey = new Map<string, ExRow>()
     const keys = found.map(f => f.dedup_key)
-    for (let i = 0; i < keys.length; i += 300) {
-      const { data } = await supabase.from('alert_events')
-        .select('id, dedup_key, first_seen, pushed_at, ack_by, ack_at, resolved_at')
-        .in('dedup_key', keys.slice(i, i + 300)).limit(1000)
-      for (const r of ((data ?? []) as ExRow[])) exByKey.set(r.dedup_key, r)
-    }
+    // Khoá dài ~80 ký tự: 300 khoá một lượt là URL 24 KB ⇒ PostgREST từ chối, và lỗi đó từng bị bỏ qua ⇒ từ ~150 cảnh báo mở trở lên thì MỖI
+    // lượt quét coi tất cả là mới: báo chuông lại cả loạt và mất dấu "Đã biết" (16/12). Chia lô theo độ dài URL, lỗi đọc thì ném.
+    for (const r of await fetchAllByIdChunks(keys, chunk => supabase.from('alert_events')
+      .select('id, dedup_key, first_seen, pushed_at, ack_by, ack_at, resolved_at').in('dedup_key', chunk).order('id')) as ExRow[]) exByKey.set(r.dedup_key, r)
 
     // Upsert theo dedup_key — FULL RECORD merge trong JS (chuẩn upload): dòng cũ giữ first_seen/
     // pushed_at/ack; dòng resolved tái xuất hiện = ĐỢT MỚI (first_seen mới, push lại, xóa ack).
@@ -440,25 +447,19 @@ export async function runAlertScan(force = false): Promise<void> {
         id, rule: f.rule, dedup_key: f.dedup_key, severity: f.severity,
         warehouse_id: f.warehouse_id, warehouse_name: f.warehouse_name ?? null, category: f.category,
         title: f.title, detail: f.detail, object_url: f.object_url,
-        first_seen: isNew ? t : ex!.first_seen,
         last_seen: t,
-        pushed_at: isNew ? null : ex!.pushed_at,
-        ack_by: isNew ? null : ex!.ack_by,
-        ack_at: isNew ? null : ex!.ack_at,
         resolved_at: null,
-        created_at: isNew ? t : undefined,   // undefined = không đưa vào payload (giữ cũ)
         updated_at: t,
+        // Dòng cũ: KHÔNG gửi first_seen / pushed_at / ack_* — người dùng vừa bấm "Đã biết" giữa lượt quét thì ghi lại bản đọc trước đó là mất dấu
+        ...(isNew ? { first_seen: t, pushed_at: null, ack_by: null, ack_at: null, created_at: t } : {}),
       }
     })
     for (let i = 0; i < rows.length; i += 500) {
-      const batch = rows.slice(i, i + 500).map(r => {
-        if (r.created_at === undefined) { const { created_at: _drop, ...rest } = r; return rest }
-        return r
-      })
+      const batch = rows.slice(i, i + 500)
       // Cùng lô lẫn dòng có/không created_at → PostgREST dựng cột theo HỢP các key (bẫy NULL-đè).
       // Tách 2 lô theo hình dạng để không đè created_at cũ thành NULL.
-      const withCreated = batch.filter(r => 'created_at' in r && (r as { created_at?: string }).created_at !== undefined)
-      const withoutCreated = batch.filter(r => !('created_at' in r) || (r as { created_at?: string }).created_at === undefined)
+      const withCreated = batch.filter(r => 'created_at' in r)
+      const withoutCreated = batch.filter(r => !('created_at' in r))
       for (const part of [withCreated, withoutCreated]) {
         if (!part.length) continue
         const { error } = await supabase.from('alert_events').upsert(part, { onConflict: 'dedup_key' })
@@ -468,9 +469,9 @@ export async function runAlertScan(force = false): Promise<void> {
 
     // Tự đóng: dòng OPEN của các rule ĐÃ QUÉT OK mà không còn trong kết quả
     const liveKeys = new Set(found.map(f => f.dedup_key))
-    const { data: openRows } = await supabase.from('alert_events')
-      .select('id, dedup_key, rule').in('rule', okRules).is('resolved_at', null).limit(5000)
-    let closable = ((openRows ?? []) as { id: string; dedup_key: string; rule: string }[])
+    const openRows = await fetchAllRowsParallel(() => supabase.from('alert_events')
+      .select('id, dedup_key, rule').in('rule', okRules).is('resolved_at', null).order('id'))
+    let closable = (openRows as { id: string; dedup_key: string; rule: string }[])
       .filter(r => !liveKeys.has(r.dedup_key))
     // Chế độ GIỮ LẠI (Cài đặt ngưỡng): xe ĐÃ RA thì cảnh báo KHÔNG tự đóng — người vận hành xem
     // rồi tự "Đã biết". Chỉ miễn đóng đúng ca "đã ra"; dòng rớt khỏi ứng viên vì lý do khác
@@ -503,7 +504,8 @@ export async function runAlertScan(force = false): Promise<void> {
       const first = list[0]
       const crit = list.filter(a => a.severity === 'CRITICAL').length
       const whLabel = first.warehouse_name ?? (first.warehouse_id ? 'kho ?' : 'toàn hệ thống')
-      await sendPushToPerm('alerts', 'view', first.warehouse_id, {
+      const security = (SECURITY_RULES as readonly string[]).includes(first.rule)
+      await sendPushToPerm(security ? 'user_admin' : 'alerts', 'view', first.warehouse_id, {
         title: `${whLabel}: ${list.length} cảnh báo mới${crit ? ` (${crit} nghiêm trọng)` : ''}`,
         body: list.slice(0, 3).map(a => `· ${a.title}`).join('\n') + (list.length > 3 ? `\n… +${list.length - 3}` : ''),
         url: '/wms/alerts',

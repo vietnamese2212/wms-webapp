@@ -1103,6 +1103,12 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 16/12/2026 — Dashboard · KPI · Giám sát · Chi phí kho · Cảnh báo (`20261216s_dashboard_review.sql`)
+
+- Thay thân 6 hàm số liệu: `dashboard_stats`, `control_tower_stats`, `control_tower_resources`, `warehouse_productivity`, `warehouse_kpi`, `service_level` (chữ ký giữ nguyên). "Trong ngày" tính theo ngày Việt Nam qua hàm mới `vn_day_start(date)`; bỏ pallet `origin='SPLIT'` khỏi mọi số NHẬP. Xoá `dashboard_cache` lúc áp để số tính lại theo luật mới.
+- Trigger `trg_warehouse_cost_period_open` (chặn ghi vào kỳ đã chốt, mọi cửa) + `trg_warehouse_cost_lock_wait`. Hàm `warehouse_cost_voucher_save`, `warehouse_cost_put`, `alert_scan_claim`.
+- Số nhập / tấn / công của các kỳ ĐÃ QUA sẽ khác bản cũ: hàng nhập 0–7 giờ sáng chuyển về đúng ngày, pallet tách không còn đếm đôi.
+
 ## 16/12/2026 — Nhân sự: đơn nghỉ, bảng công, phiếu phân công ghi trong một giao dịch (`20261216r_hr_review_rails.sql`)
 
 - Cột mới `Attendance.replaced jsonb` (công bị đơn nghỉ đè, gỡ duyệt thì trả lại). Trigger `trg_leave_no_overlap` (một người không có hai đơn chồng ngày), `trg_attendance_default_warehouse` (dòng công luôn có kho).

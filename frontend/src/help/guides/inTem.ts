@@ -1,6 +1,6 @@
 // BÀI HƯỚNG DẪN: In tem pallet — sinh tem mới cho NVL / bao bì, in lại, lịch sử in, truy cứu (19/11).
 // Ảnh chụp trên Preview bằng tài khoản chức danh "Phó phòng QA"; 4 tem mẫu Đường trắng Lot L2611 (NCC Thành Thành Công)
-// và lịch sử in của chúng đã xoá sau khi chụp. Ảnh ở public/guide/in-tem/. Đổi giao diện In tem ⇒ chụp lại + sửa chữ.
+// và lịch sử in của chúng đã xoá sau khi chụp. 16/12 chụp lại 03–06 trên app tại máy (ô SL/pallet mới, tem in số lượng kèm đơn vị). Ảnh ở public/guide/in-tem/. Đổi giao diện In tem ⇒ chụp lại + sửa chữ.
 import type { Guide, GuideImage } from '../types'
 
 const d = (file: string, alt: string): GuideImage => ({ src: `/guide/in-tem/${file}.jpg`, alt })
@@ -11,7 +11,7 @@ export const IN_TEM_GUIDE: Guide = {
   title: 'In tem pallet nguyên liệu, bao bì',
   category: 'Kho (WMS)',
   module: 'pallet_print',
-  updated: '19-11-2026',
+  updated: '16-12-2026',
   summary: 'Sinh tem QR cho pallet hàng NCC (Lot · NCC · nơi nhận), in lại tem bị rách / mất, xem ai đã in tem nào, lúc nào.',
   sections: [
     {
@@ -50,7 +50,7 @@ export const IN_TEM_GUIDE: Guide = {
             '- **Lot***: số lô của NCC (in trên bao).',
             '- **NCC***: nhà cung cấp. Tem in tên NCC; mã QR mang mã NCC — lúc nhập kho app tự gắn NCC và hạn dùng theo NCC cho pallet.',
             '- **Nơi nhận (NMSX)***: kho nhận hàng (vd **B — Kho Ba Vì**).',
-            '- **Seq đầu**: số pallet đầu tiên (thường 1). **Số pallet**: số tem cần in. **SL/pallet**: app tự điền theo Mã hàng, sửa nếu pallet không đầy; tem in kèm đơn vị, vd **40 thùng + 24 hộp** hoặc **1.000 kg**.',
+            '- **Seq đầu**: số pallet đầu tiên (thường 1). **Số pallet**: số tem cần in. **SL/pallet**: app tự điền theo Mã hàng, sửa nếu pallet không đầy; tem in kèm đơn vị, vd **40 thùng + 24 hộp** hoặc **1.000 kg (50 bao)**.',
             'Bên phải hiện trước 4 tem một trang A4. Trùng số pallet đã có trong kho thì app báo vàng — đổi **Seq đầu**.',
           ],
           images: [d('04-lot-ncc-nmsx', 'Lot L2611, NCC Thành Thành Công, Nơi nhận B — Kho Ba Vì')],

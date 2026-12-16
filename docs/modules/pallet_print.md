@@ -33,4 +33,6 @@ In tem pallet
 
 ## Actions
 
-view, **mỗi tab 1 quyền (02/07)**: generate=tab Sinh tem mới, reprint=tab In lại từ tồn kho + nút In lại trong Lịch sử, history=tab Lịch sử in, audit=tab Truy cứu 
+view, **mỗi tab 1 quyền (02/07)**: generate=tab Sinh tem mới, reprint=tab In lại từ tồn kho + nút In lại trong Lịch sử, history=tab Lịch sử in, audit=tab Truy cứu
+
+- **16/12:** "Ký tự mã lô" của Loại kho chỉ nhận chữ cái A–Z (form Cài đặt WMS + máy chủ), cùng luật ô Máy của tem chấm phẩy.

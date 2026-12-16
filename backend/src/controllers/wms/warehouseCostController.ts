@@ -18,7 +18,7 @@ import type { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination'
-import { maskServerMessage, pgUserError, type PgLikeError } from '../../utils/response'
+import { maskServerMessage, pgUserError, raisedUserError, type PgLikeError } from '../../utils/response'
 import { parseSheetByHeader, expandMergedCells, readWorkbookSafe, BAD_EXCEL_MSG, type FieldDef } from '../../utils/excelHeader'
 import { parseListParam } from '../../utils/httpQuery'
 import { isPreflight, buildPreflight } from '../../utils/uploadPreflight'
@@ -28,6 +28,8 @@ const ok = (res: Response, data: unknown) => res.json({ success: true, data })
 // Nhận CẢ đối tượng lỗi Postgres — xem `pgUserError` (utils/response): trùng khoá kê khai, id sai
 // dạng… là lỗi ĐẦU VÀO, phải trả 4xx nói rõ, không phải "Lỗi hệ thống".
 const fail = (res: Response, message: string | PgLikeError, status = 500, code = 'COST_ERROR') => {
+  const raised = typeof message === 'object' ? raisedUserError(message) : null   // rào DB tự nói: PERIOD_LOCKED, CONCURRENT_SAVE
+  if (raised) return res.status(raised.status).json({ success: false, error: { code: raised.code, message: raised.message } })
   const mapped = typeof message === 'object' ? pgUserError(message) : null
   if (mapped) return res.status(mapped.status).json({ success: false, error: { code: (message as PgLikeError).code ?? code, message: mapped.message } })
   const msg = typeof message === 'string' ? message : (message.message ?? 'ERROR')
@@ -103,8 +105,9 @@ type ItemRow = { value: string; sort_order: number; meta: { label?: string; is_l
 type Item = { code: string; label: string; is_labor: boolean; group: string | null; sort_order: number }
 
 async function costItems(): Promise<Item[]> {
-  const { data } = await supabase.from('LookupValue')
+  const { data, error } = await supabase.from('LookupValue')
     .select('value, sort_order, meta').eq('type', 'cost_item').order('sort_order')
+  if (error) throw new Error(error.message)
   return ((data ?? []) as ItemRow[]).map(i => ({
     code: i.value,
     label: i.meta?.label ?? i.value,
@@ -116,7 +119,8 @@ async function costItems(): Promise<Item[]> {
 
 /** Các (kho|'*') đã CHỐT trong kỳ — ghi vào là 409. */
 async function lockedKeys(period: string): Promise<Set<string>> {
-  const { data } = await supabase.from('warehouse_cost_locks').select('warehouse_id').eq('period', period)
+  const { data, error } = await supabase.from('warehouse_cost_locks').select('warehouse_id').eq('period', period)
+  if (error) throw new Error(error.message)   // đọc lỗi không có nghĩa là "chưa chốt" (DB còn trigger warehouse_cost_period_open gác lần cuối)
   return new Set(((data ?? []) as { warehouse_id: string | null }[]).map(r => r.warehouse_id ?? '*'))
 }
 
@@ -343,7 +347,9 @@ export async function saveVoucher(req: Request, res: Response) {
     const b = req.body as {
       period?: string; warehouse_id?: string | null
       lines?: Array<{ id?: string; cost_item?: string; amount?: number | string; note?: string | null }>
+      base?: Array<{ cost_item: string; updated_at: string | null }>   // các dòng lúc MỞ phiếu — để biết người khác có lưu chen vào không
     }
+    if (!Array.isArray(b.lines)) return fail(res, 'Thiếu danh sách dòng chi phí (lines)', 400, 'BAD_LINES')   // thiếu ≠ rỗng: rỗng là xoá hết phiếu
     const period = monthOf(b.period)
     if (!period) return fail(res, 'Chưa chọn kỳ (tháng)', 400, 'BAD_PERIOD')
     const wid = b.warehouse_id && b.warehouse_id !== '__shared__' ? String(b.warehouse_id) : null
@@ -353,9 +359,9 @@ export async function saveVoucher(req: Request, res: Response) {
 
     const codes = new Map((await costItems()).map(i => [i.code, i]))
     const seen = new Set<string>()
-    type Line = { id?: string; cost_item: string; amount: number; note: string | null }
+    type Line = { cost_item: string; amount: number; note: string | null }
     const lines: Line[] = []
-    for (const raw of b.lines ?? []) {
+    for (const raw of b.lines) {
       const item = String(raw.cost_item ?? '').trim()
       if (!item) continue                                    // dòng trống (người dùng thêm rồi bỏ)
       const it = codes.get(item)
@@ -364,7 +370,7 @@ export async function saveVoucher(req: Request, res: Response) {
       seen.add(item)
       const amount = parseAmount(raw.amount)
       if (amount == null || amount < 0) return fail(res, `Số tiền của "${it.label}" không hợp lệ`, 400, 'BAD_AMOUNT')
-      lines.push({ id: raw.id ? String(raw.id) : undefined, cost_item: item, amount, note: raw.note ? String(raw.note) : null })
+      lines.push({ cost_item: item, amount, note: raw.note ? String(raw.note) : null })
     }
 
     if (wid !== null) {
@@ -373,57 +379,13 @@ export async function saveVoucher(req: Request, res: Response) {
       if (!w) return fail(res, 'Không tìm thấy kho', 404, 'NOT_FOUND')
     }
 
-    const now = new Date().toISOString(), who = userName(req)
-    /**
-     * Ghép theo KHOẢN MỤC chứ không theo id client gửi lên: khoản mục MỚI là khoá nghiệp vụ trong
-     * một phiếu. Ghép theo id thì màn hình mở lâu (id cũ) gặp phiếu vừa bị người khác sửa sẽ đòi
-     * INSERT trên khoản mục đã tồn tại → 23505. Ghép theo khoản mục thì lưu lại lần nữa là HỘI TỤ.
-     * Xoá TRƯỚC rồi mới upsert: đổi khoản mục dòng A thành khoản mục của dòng B (đang bị xoá) mà
-     * làm ngược thứ tự là đụng unique (kho, kỳ, khoản mục).
-     */
-    async function applyOnce(): Promise<{ saved: number; deleted: number; amount: number; conflict?: boolean; err?: string }> {
-      let cur = supabase.from('warehouse_costs').select('*').eq('period', period)
-      cur = wid === null ? cur.is('warehouse_id', null) : cur.eq('warehouse_id', wid)
-      const { data: exRows, error: exErr } = await cur
-      if (exErr) return { saved: 0, deleted: 0, amount: 0, err: exErr.message }
-      const ex = (exRows ?? []) as Array<Record<string, unknown> & { id: string; cost_item: string }>
-      const exByItem = new Map(ex.map(r => [r.cost_item, r]))
-
-      const wantItems = new Set(lines.map(l => l.cost_item))
-      const toDelete = ex.filter(r => !wantItems.has(r.cost_item)).map(r => r.id)
-      // Ô trống giữ giá trị cũ: dựng bản ghi ĐẦY ĐỦ từ dòng cũ rồi mới đắp — upsert thiếu cột
-      // NOT NULL là 23502, mà thiếu cột thường thì bị ghi NULL đè (bài học chuẩn upload).
-      const payload = lines.map(l => {
-        const old = exByItem.get(l.cost_item)
-        return {
-          ...(old ?? { created_at: now, created_by: who }),
-          id: old?.id ?? randomUUID(),
-          warehouse_id: wid, period, cost_item: l.cost_item, amount: l.amount, note: l.note,
-          updated_at: now, updated_by: who,
-        }
-      })
-
-      for (let i = 0; i < toDelete.length; i += 300) {
-        const { error } = await supabase.from('warehouse_costs').delete().in('id', toDelete.slice(i, i + 300))
-        if (error) return { saved: 0, deleted: 0, amount: 0, err: error.message }
-      }
-      for (let i = 0; i < payload.length; i += 500) {
-        const { error } = await supabase.from('warehouse_costs').upsert(payload.slice(i, i + 500), { onConflict: 'id' })
-        if (error?.code === '23505') return { saved: 0, deleted: 0, amount: 0, conflict: true }
-        if (error) return { saved: 0, deleted: 0, amount: 0, err: error.message }
-      }
-      return { saved: payload.length, deleted: toDelete.length, amount: payload.reduce((s, p) => s + p.amount, 0) }
-    }
-
-    let r = await applyOnce()
-    if (r.conflict) {                       // người khác vừa lưu đúng phiếu này → đọc lại rồi thử LẠI
-      await new Promise(s => setTimeout(s, 100 + Math.floor(Math.random() * 300)))   // jitter, tránh dồn cục
-      r = await applyOnce()
-    }
-    if (r.conflict)
-      return fail(res, 'Phiếu vừa được người khác lưu — mở lại phiếu để xem số mới nhất rồi lưu lại', 409, 'CONCURRENT_SAVE')
-    if (r.err) return fail(res, r.err)
-    return ok(res, { period, warehouse_id: wid, saved: r.saved, deleted: r.deleted, amount: r.amount })
+    // Ghép theo KHOẢN MỤC (khoá nghiệp vụ trong một phiếu), xoá dòng không còn + ghi dòng còn lại trong MỘT giao dịch ở DB.
+    // `base` lệch với phiếu hiện tại ⇒ 409 CONCURRENT_SAVE: trước 16/12 người lưu sau xoá luôn dòng người trước vừa thêm mà không ai biết.
+    const base = Array.isArray(b.base) ? b.base.map(x => ({ cost_item: String(x.cost_item), updated_at: x.updated_at })) : null
+    const { data: r, error } = await supabase.rpc('warehouse_cost_voucher_save', { p_wh: wid, p_period: period, p_lines: lines, p_base: base, p_actor: userName(req) })
+    if (error) return fail(res, error)
+    const out = r as { saved: number; deleted: number }
+    return ok(res, { period, warehouse_id: wid, saved: out.saved, deleted: out.deleted, amount: lines.reduce((s, l) => s + l.amount, 0) })
   } catch (e) { return fail(res, String(e)) }
 }
 
@@ -546,6 +508,9 @@ export async function saveCostItem(req: Request, res: Response) {
     if (b.code) {   // SỬA: giữ nguyên mã (dòng chi phí đang trỏ vào mã đó), chỉ đổi nhãn/cờ/thứ tự
       const cur = items.find(i => i.code === b.code)
       if (!cur) return fail(res, 'Không tìm thấy khoản mục', 404, 'NOT_FOUND')
+      // hai khoản mục cùng tên thì file Excel khai theo TÊN rơi vào khoản mục nào không biết trước
+      if (items.some(i => i.code !== b.code && i.label.toLowerCase() === label.toLowerCase()))
+        return fail(res, `Đã có khoản mục tên "${label}"`, 409, 'DUPLICATE')
       const { error } = await supabase.from('LookupValue')
         .update({
           meta: { label, is_labor: b.is_labor === true, group: cur.group },
@@ -577,8 +542,9 @@ export async function deleteCostItem(req: Request, res: Response) {
   try {
     const code = String(req.params.code ?? '')
     // Đang có dòng chi phí dùng mã này thì KHÔNG cho xoá — xoá đi là mất tên của số đã khai.
-    const { count } = await supabase.from('warehouse_costs')
+    const { count, error: cntErr } = await supabase.from('warehouse_costs')
       .select('id', { count: 'exact', head: true }).eq('cost_item', code)
+    if (cntErr) return fail(res, cntErr)   // không đếm được thì không xoá
     if ((count ?? 0) > 0)
       return fail(res, `Đang có ${count} dòng chi phí dùng khoản mục này — đổi TÊN thay vì xoá`, 409, 'IN_USE')
     const { error } = await supabase.from('LookupValue').delete().eq('type', 'cost_item').eq('value', code)
@@ -608,7 +574,6 @@ export async function copyPreviousMonth(req: Request, res: Response) {
     })
     const has = new Set(cur.map(r => `${r.warehouse_id ?? '*'}|${r.cost_item}`))
 
-    const now = new Date().toISOString()
     const who = userName(req)
     let skippedExisting = 0, skippedLocked = 0
     const payload = []
@@ -619,16 +584,14 @@ export async function copyPreviousMonth(req: Request, res: Response) {
       const key = `${wid ?? '*'}|${r.cost_item}`
       if (has.has(key)) { skippedExisting++; continue }
       payload.push({
-        id: randomUUID(), warehouse_id: wid, period, cost_item: r.cost_item,
-        amount: Number(r.amount) || 0, note: r.note,
-        created_at: now, created_by: who, updated_at: now, updated_by: who,
+        warehouse_id: wid, period, cost_item: r.cost_item, amount: Number(r.amount) || 0, note: r.note,
       })
     }
-    for (let i = 0; i < payload.length; i += 500) {
-      const { error } = await supabase.from('warehouse_costs').insert(payload.slice(i, i + 500))
-      if (error) return fail(res, error)
-    }
-    return ok(res, { period, from: prev, copied: payload.length, skipped_existing: skippedExisting, skipped_locked: skippedLocked })
+    // Đắp trong một giao dịch, dòng người khác vừa khai thì giữ nguyên (hai người cùng bấm Chép không lỗi dở dang)
+    const { data: put, error } = await supabase.rpc('warehouse_cost_put', { p_rows: payload, p_mode: 'FILL', p_actor: who })
+    if (error) return fail(res, error)
+    const copied = Number((put as { inserted?: number } | null)?.inserted ?? 0)
+    return ok(res, { period, from: prev, copied, skipped_existing: skippedExisting + (payload.length - copied), skipped_locked: skippedLocked })
   } catch (e) { return fail(res, String(e)) }
 }
 
@@ -758,18 +721,12 @@ export async function uploadCostExcel(req: Request, res: Response) {
     }))
     if (!list.length) return fail(res, 'Không có dòng nào hợp lệ để ghi', 400, 'NO_VALID_ROW')
 
-    const now = new Date().toISOString()
-    const who = userName(req)
-    const payload = list.map(l => ({
-      id: idByKey.get(`${l.period}|${l.warehouse_id ?? '*'}|${l.cost_item}`) ?? randomUUID(),
-      warehouse_id: l.warehouse_id, period: l.period, cost_item: l.cost_item, amount: l.amount, note: l.note,
-      created_at: now, created_by: who, updated_at: now, updated_by: who,
-    }))
-    for (let i = 0; i < payload.length; i += 500) {
-      const { error } = await supabase.from('warehouse_costs').upsert(payload.slice(i, i + 500), { onConflict: 'id' })
-      if (error) return fail(res, error)
-    }
-    return ok(res, { inserted: toInsert, updated: toUpdate, skipped: errors.length, errors })
+    // Một giao dịch: hỏng giữa chừng không để lại nửa file. Ô ghi chú trống giữ ghi chú cũ, người tạo dòng giữ nguyên.
+    const payload = list.map(l => ({ warehouse_id: l.warehouse_id, period: l.period, cost_item: l.cost_item, amount: l.amount, note: l.note }))
+    const { data: put, error } = await supabase.rpc('warehouse_cost_put', { p_rows: payload, p_mode: 'UPSERT', p_actor: userName(req) })
+    if (error) return fail(res, error)
+    const n = put as { inserted: number; updated: number }
+    return ok(res, { inserted: n.inserted, updated: n.updated, skipped: errors.length, errors })
   } catch (e) { return fail(res, String(e)) }
 }
 

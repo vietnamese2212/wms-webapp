@@ -9,7 +9,8 @@
 // chưa đủ (cùng luật với tab Năng suất, `stripCost`).
 import type { Request, Response } from 'express'
 import { supabase } from '../../lib/supabase'
-import { ok, fail } from '../../utils/response'
+import { ok, fail, failAny, isMissingRpc } from '../../utils/response'
+import { isDay } from '../../utils/dates'
 import { scopeCategoriesOf } from '../../utils/categoryScope'
 import { logAdmin } from '../../services/adminAudit'
 import {
@@ -31,7 +32,6 @@ function canSeeCost(req: Request): boolean {
   return req.user?.is_superadmin === true || !!perms?.warehouse_cost?.includes('view')
 }
 
-const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))
 const dayCount = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1
 /** Cộng/trừ ngày trên chuỗi YYYY-MM-DD (UTC thuần, không dính DST). */
 function addDays(ymd: string, n: number): string {
@@ -77,6 +77,7 @@ async function callKpi(args: Record<string, unknown>, ttl: number, from: string,
   const a = { ...args, p_from: from, p_to: to }
   const { data, error } = await supabase.rpc('warehouse_kpi_cached', { ...a, p_ttl_seconds: ttl })
   if (!error && data) return data as RpcOut
+  if (error && !isMissingRpc(error)) throw error   // quá giờ thì báo quá tải, không chạy lại bản không cache
   // Nhánh dự phòng cửa sổ triển khai (bản _cached chưa apply) — số liệu như nhau, không cache
   const { data: raw, error: rawErr } = await supabase.rpc('warehouse_kpi', a)
   if (rawErr) throw rawErr
@@ -137,7 +138,7 @@ export async function getKpi(req: Request, res: Response) {
   try {
     const q = req.query as { date_from?: string; date_to?: string; compare?: string }
     const from = String(q.date_from ?? '').trim(), to = String(q.date_to ?? '').trim()
-    if (!isDate(from) || !isDate(to)) return fail(res, 'date_from, date_to (YYYY-MM-DD) là bắt buộc', 400, 'BAD_DATE')
+    if (!isDay(from) || !isDay(to)) return fail(res, 'date_from, date_to (YYYY-MM-DD) là bắt buộc', 400, 'BAD_DATE')
     if (from > to) return fail(res, 'Khoảng ngày không hợp lệ: "Từ ngày" lớn hơn "Đến ngày"', 400, 'BAD_RANGE')
     const days = dayCount(from, to)
     // Trần TRÒN 2 NĂM (user 09/09: 1/1 năm này → 31/12 năm sau = 731 ngày kể cả nhuận)
@@ -184,7 +185,7 @@ export async function getKpi(req: Request, res: Response) {
         cost_shared: showCost ? Number(cur.cost_shared ?? 0) : 0, cost_hidden: !showCost, cached: !!cur.cached,
       },
     })
-  } catch (e) { return fail(res, e instanceof Error ? e.message : String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // GET /wms/kpi/series?warehouse_id&grain=day|week|month|year&date_from&date_to&compare=none|prev|yoy
@@ -203,7 +204,7 @@ export async function getKpiSeries(req: Request, res: Response) {
     const grain = String(q.grain ?? 'month').trim() as Grain
     if (!['day', 'week', 'month', 'year'].includes(grain)) return fail(res, 'grain phải là day | week | month | year', 400, 'BAD_GRAIN')
     const from = String(q.date_from ?? '').trim(), to = String(q.date_to ?? '').trim()
-    if (!isDate(from) || !isDate(to)) return fail(res, 'date_from, date_to (YYYY-MM-DD) là bắt buộc', 400, 'BAD_DATE')
+    if (!isDay(from) || !isDay(to)) return fail(res, 'date_from, date_to (YYYY-MM-DD) là bắt buộc', 400, 'BAD_DATE')
     if (from > to) return fail(res, 'Khoảng ngày không hợp lệ: "Từ" lớn hơn "Đến"', 400, 'BAD_RANGE')
     const cmpRaw = String(q.compare ?? 'none').trim()
     if (!['none', 'prev', 'yoy'].includes(cmpRaw)) return fail(res, 'compare phải là none | prev | yoy', 400, 'BAD_COMPARE')
@@ -242,7 +243,7 @@ export async function getKpiSeries(req: Request, res: Response) {
       buckets: toBuckets(cur),
       compare: prev && cmp ? { mode: cmpRaw, from: cmp.from, to: cmp.to, buckets: toBuckets(prev) } : null,
     })
-  } catch (e) { return fail(res, e instanceof Error ? e.message : String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // GET /wms/kpi/targets — cấu hình thô (form đọc để sửa)
@@ -253,7 +254,7 @@ export async function getKpiTargets_(req: Request, res: Response) {
     // Người bị giới hạn kho chỉ thấy ghi đè của kho mình
     const by_warehouse = scope ? Object.fromEntries(Object.entries(t.by_warehouse).filter(([k]) => scope.includes(k))) : t.by_warehouse
     return ok(res, { ...t, by_warehouse, defs: KPI_DEFS.map(publicDef(await getKpiMeanings())), groups: KPI_GROUPS })
-  } catch (e) { return fail(res, e instanceof Error ? e.message : String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // PUT /wms/kpi/targets — requirePerm dashboard.kpi_target
@@ -318,7 +319,7 @@ export async function putKpiTargets(req: Request, res: Response) {
     // G8-03: trả về như GET — người bị giới hạn kho chỉ thấy ghi đè của kho mình (bản cũ trả trọn cấu hình mọi kho)
     const scopeOut = scopeWhIds(req)
     return ok(res, scopeOut ? { ...next, by_warehouse: Object.fromEntries(Object.entries(next.by_warehouse).filter(([k]) => scopeOut.includes(k))) } : next)
-  } catch (e) { return fail(res, e instanceof Error ? e.message : String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // GET /wms/kpi/meanings — form sửa DIỄN GIẢI đọc: câu đang dùng + câu gốc (để biết mình đã đổi gì)
@@ -332,7 +333,7 @@ export async function getKpiMeanings_(_req: Request, res: Response) {
         meaning: meaningOf(d.id, m), meaning_default: KPI_MEANING[d.id] ?? '', custom: d.id in m,
       })),
     })
-  } catch (e) { return fail(res, e instanceof Error ? e.message : String(e)) }
+  } catch (e) { return failAny(res, e) }
 }
 
 // PUT /wms/kpi/meanings — requirePerm dashboard.kpi_note · body { meanings: {kpi: "câu"} }
@@ -357,5 +358,5 @@ export async function putKpiMeanings(req: Request, res: Response) {
       await logAdmin(req, { action: 'SETTING_UPDATE', target_type: 'SystemSetting', target_id: 'kpi_meanings',
         target_label: 'kpi_meanings · diễn giải KPI', before: { value: before }, after: { value: next } })
     return ok(res, next)
-  } catch (e) { return fail(res, e instanceof Error ? e.message : String(e)) }
+  } catch (e) { return failAny(res, e) }
 }

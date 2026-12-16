@@ -487,7 +487,7 @@ function ProductionBatchDetail() {
   // 1/12: dịch của mẻ ĐANG Ở bồn nào (lô còn lượng) — dải bước chỉ nói việc của mẻ, không nói dịch đã đi tới chặng nào
   const nowIn = b.lots.filter(l => l.status === 'ACTIVE' && Number(l.qty_remaining) > 0 && l.tank)
   const nowInEl = nowIn.length > 0 ? (
-    <span className="whitespace-nowrap font-semibold text-emerald-700" data-testid="batch-now-in">Đang ở {nowIn.map((l, i) => <span key={l.id}>{i ? ', ' : ''}<span className="font-mono">{l.tank!.code}</span> {nfQty(l.qty_remaining)} {l.tank!.unit}</span>)}</span>
+    <span className="font-semibold text-emerald-700" data-testid="batch-now-in">Đang ở {nowIn.map((l, i) => <span key={l.id} className="whitespace-nowrap">{i ? ', ' : ''}<span className="font-mono">{l.tank!.code}</span> {nfQty(l.qty_remaining)} {l.tank!.unit}</span>)}</span>
   ) : null
   const temTotal = consumedNoun(live)
   const canReverse = open && !hasFill && can(perms, 'production', 'reverse')
@@ -546,8 +546,8 @@ function ProductionBatchDetail() {
               <Fact label="Máy · Ca" className="sm:px-2.5 sm:py-0.5 sm:flex-[0.9_1_0%]">{[b.machine_code, b.shift].filter(Boolean).join(' · ') || '—'}</Fact>
               <Fact label="Bồn" className="col-span-2 sm:px-2.5 sm:py-0.5 sm:flex-[3_1_0%]" testid="batch-stage-tanks">
                 <span className="flex items-center gap-2">
-                  <span className="min-w-0"><span className="font-mono font-semibold">{tankText || '—'}</span>
-                    {stagePlan.map(x => <span key={x.node_id}> · <span className="whitespace-nowrap"><span className="font-normal text-slate-500">{x.name}</span> {x.tanks.length ? <span className="font-mono font-semibold">{x.tanks[0].code}</span> : <span className="font-semibold text-red-600">chưa chọn</span>}</span>{x.tanks.slice(1).map(t => <span key={t.id} className="font-mono font-semibold whitespace-nowrap">, {t.code}</span>)}</span>)}{nowInEl && <span className="block">{nowInEl}</span>}</span>
+                  <span className="min-w-0 flex-1 break-words"><span className="font-mono font-semibold">{tankText || '—'}</span>
+                    {stagePlan.map(x => <span key={x.node_id}> · <span><span className="font-normal text-slate-500">{x.name}</span> {x.tanks.length ? <span className="font-mono font-semibold">{x.tanks[0].code}</span> : <span className="font-semibold text-red-600">chưa chọn</span>}</span>{x.tanks.slice(1).map(t => <span key={t.id} className="font-mono font-semibold whitespace-nowrap">, {t.code}</span>)}</span>)}{nowInEl && <span className="block">{nowInEl}</span>}</span>
                   <span className="hidden sm:inline-flex ml-auto">{tankBtn('batch-stage-open')}</span>
                 </span>
               </Fact>

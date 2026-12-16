@@ -45,7 +45,7 @@ function sanitizeMeta(raw: unknown, type?: string): LookupMeta | null {
   if (typeof o.requires_shelf_life === 'boolean') out.requires_shelf_life = o.requires_shelf_life
   if (typeof o.requires_pallet_per_ea === 'boolean') out.requires_pallet_per_ea = o.requires_pallet_per_ea
   if (typeof o.requires_ncc === 'boolean') out.requires_ncc = o.requires_ncc
-  if (typeof o.batch_char === 'string') out.batch_char = o.batch_char.trim().toUpperCase().slice(0, 1)
+  if (typeof o.batch_char === 'string') out.batch_char = o.batch_char.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1)
   // Loại kho khai điều kiện bảo quản của hàng thuộc loại đó; chuỗi rỗng = gỡ khai (về "không ràng buộc").
   if (typeof o.storage_condition === 'string') out.storage_condition = o.storage_condition.trim() || null
   else if (o.storage_condition === null) out.storage_condition = null

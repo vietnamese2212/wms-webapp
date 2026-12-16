@@ -52,3 +52,10 @@ Giao diện đổi, số không đổi, không thêm request: tab Tổng quan ·
 - **Treemap một sắc xanh, tên + số in trực tiếp:** bảng pastel nhiều sắc của mẫu trượt `validate_palette` (CVD ΔE 2,7, thường 9,9). Quá 8 nhóm gom "Khác"; luôn có danh sách đủ nhóm bên dưới vì ô nhỏ không in được chữ, điện thoại không có tooltip. Không cộng "số mã" qua các kho: một mã ở hai kho sẽ đếm đôi.
 - **Tab Nhập còn thưa là đúng số:** payload hôm nay chỉ có phiếu + SL nhập; muốn thêm phải thêm trường ở RPC `dashboard_all_cached`, chưa làm. Thẻ "Chuyến đủ hàng" ở Dịch vụ là `in_full_pct` (theo CHUYẾN), trước đây có trong payload mà chưa hiện.
 - **C81:** hàng thẻ hẹp truyền `twoLines` (giữ sẵn chỗ 2 dòng từ 1280) thì đỉnh khối trùng nhau ở 1280 / 1536 / 1920. Còn một chỗ lệch có chủ đích ở Năng suất: khung cảnh báo vàng xuống dòng ở màn hẹp (~17 px) vì không cắt câu cảnh báo.
+
+## Luật số NHẬP (16/12)
+
+- "Hôm nay" / "trong kỳ" là ngày Việt Nam: so `import_date`, `created_at` (UTC không offset) với `vn_day_start(ngày)`, không ép `::date`.
+- Mọi phép cộng hàng NHẬP trên `InventoryEntry` (Dashboard, Giám sát, Năng suất, KPI) lọc `origin <> 'SPLIT'`: pallet tách là phần của pallet cũ. Viết báo cáo nhập mới thì lọc như vậy.
+- Nhận đúng số của hàng không tem đọc `posm_cartons` của phiếu (cùng luật `receivedOfOrder`).
+- RPC quá giờ ⇒ 503 báo quá tải; chỉ rơi về bản không cache khi hàm chưa có trên DB.

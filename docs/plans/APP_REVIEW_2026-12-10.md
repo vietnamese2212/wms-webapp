@@ -239,6 +239,13 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 | Nền tảng · Báo cáo | G8-01 | Cao | Cảnh báo: ack / bỏ ack không kiểm kho + loại kho (tắt được cảnh báo kho khác); danh sách lọc phạm vi ở JS sau limit nên `total` lộ số cảnh báo kho khác | ✅ Đã sửa 14/12 (Gemini phát hiện mới, nhóm 8): ack / bỏ ack kiểm kho + loại kho của cảnh báo; danh sách cắt phạm vi trong câu hỏi, lọc kho ngoài phạm vi ⇒ 403 (C3, gói 74) |
 | Nền tảng · Báo cáo | G8-02 | Cao | Giám sát vận hành: khối nguồn lực (tồn sạch, người nhập / xuất, top người quét, chu trình cổng) không cắt loại kho và dùng chung cache giữa các loại | ✅ Đã sửa 14/12 (Gemini phát hiện mới, nhóm 8): `control_tower_resources(_cached)` nhận `p_categories` theo đúng luật của khối chính, khoá cache thêm loại kho (C3, migration 20261214o, gói 75) |
 | Nền tảng · Báo cáo | G8-03 | Cao | Mục tiêu KPI: đọc-gộp-ghi trọn một khoá JSON không khoá ⇒ nhiều kho lưu cùng lúc mất cập nhật (6 lưu, còn 2); phản hồi PUT trả cấu hình mọi kho | ✅ Đã sửa 14/12 (Gemini phát hiện mới, nhóm 8): ghi có điều kiện "khoá vẫn như lúc đọc" + thử lại giãn cách ngẫu nhiên; phản hồi lọc kho như GET (C8 + C3, gói 76) |
+| Nền tảng · Báo cáo | BC-01 | Nghiêm trọng | Pallet tách bị cộng như hàng nhập ở Dashboard, Giám sát, Năng suất, KPI | ✅ Đã sửa 16/12 (Claude tự rà, C187, gói 84 [1][3]–[5]) |
+| Nền tảng · Báo cáo | BC-02 | Cao | "Nhập hôm nay / trong kỳ" cắt theo ngày UTC: hàng nhập 0–7 giờ sáng rơi về hôm trước | ✅ Đã sửa 16/12 (Claude tự rà, C45, gói 84 [1][6]) |
+| Nền tảng · Báo cáo | BC-03 | Cao | Từ ~150 cảnh báo mở, mỗi lượt quét báo chuông lại cả loạt và mất dấu "Đã biết" | ✅ Đã sửa 16/12 (Claude tự rà, C185, gói 84 [17b]) |
+| Nền tảng · Báo cáo | BC-04 | Cao | Tài khoản nhà xe chưa giao kho xem được tồn + năng suất toàn công ty; cảnh báo bảo mật hiện cho mọi người xem cảnh báo | ✅ Đã sửa 16/12 (Claude tự rà, C3, gói 84 [15][18]) |
+| Nền tảng · Báo cáo | BC-05 | Cao | Phiếu chi phí: người lưu sau xoá dòng người trước; chốt kỳ kiểm ngoài khoá; nạp Excel mất ghi chú + người tạo; chép tháng trước bấm đúp lỗi | ✅ Đã sửa 16/12 (Claude tự rà, C8, gói 84 [8]–[14]) |
+| Nền tảng · Báo cáo | BC-06 | Trung bình | KPI "Nhận đúng số" sai với hàng không tem nhận chung dòng tồn; SL nhập Dashboard không cắt loại kho | ✅ Đã sửa 16/12 (Claude tự rà, C2 / C3, gói 84 [2][7]) |
+| Nền tảng · Báo cáo | BC-07 | Trung bình | Tổng quan quá giờ thì chạy tiếp ba đường nặng hơn | ✅ Đã sửa 16/12 (Claude tự rà, C7) |
 
 ## 4. Hướng cải tiến (Gemini đề xuất, chưa kiểm)
 

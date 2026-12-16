@@ -5,6 +5,7 @@ import { useConfirmDialog, confirmDialog } from '@/components/shared/ConfirmDial
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 import { ResizableTable } from '@/components/shared/ResizableTable'
 import { formatDateTime } from '@/utils/formatters'
+import { v2MachineChar } from '@/utils/palletLabelCode'
 import { Button }   from '@/components/ui/button'
 import { Input }    from '@/components/ui/input'
 import { Label }    from '@/components/ui/label'
@@ -1421,7 +1422,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
     setErr('')
     const name = value.trim()
     if (!name) { setErr('Tên loại kho là bắt buộc'); return }
-    if (batchOv && !/^[A-Z0-9]$/.test(batchOv)) { setErr('Ký tự mã lô phải là 1 chữ cái hoặc số'); return }
+    if (batchOv && !/^[A-Z]$/.test(batchOv)) { setErr('Ký tự mã lô phải là 1 chữ cái A–Z'); return }
     // Giữ nguyên các cờ CHUNG khác (is_ncc_goods / requires_ncc / batch_char ở danh mục) — chúng là
     // mặc định cho mọi kho, form này chỉ sửa 2 cờ hồ sơ mã hàng + màu.
     const meta: WhTypeMeta = {
@@ -1583,11 +1584,11 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
                 <div className="rounded-md px-1 py-1">
                   <span className="flex items-center gap-1">
                     <span className="text-[11px] text-slate-500">Ký tự mã lô (tem chấm phẩy ; ){batchOv && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">riêng</span>}</span>
-                    <InfoTip tip={<>Sinh tem V2: 1 ký tự cố định thế chỗ Máy trong mã lô — vd điền K thì mã lô ra SI260311K021. Để trống = theo mặc định chung ({m.batch_char || 'chọn Máy tay'}).</>} />
+                    <InfoTip tip={<>Sinh tem V2: 1 chữ cái cố định thế chỗ Máy trong mã lô — vd điền K thì mã lô ra SI260311K021. Để trống = theo mặc định chung ({m.batch_char || 'chọn Máy tay'}).</>} />
                   </span>
                   <Input value={batchOv} maxLength={1} className="h-7 w-20 uppercase text-center text-[11px]"
                     placeholder={m.batch_char || '—'}
-                    onChange={e => setBatchOv(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+                    onChange={e => setBatchOv(v2MachineChar(e.target.value))} />
                 </div>
               </SettingsGroup>
                 <InboundStrategyFields mode="type" idPrefix="wt-strat" value={strat} inherited={whStrat} invMode={whInvMode}

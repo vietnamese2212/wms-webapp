@@ -31,3 +31,5 @@ Dùng cùng khung với module Dashboard (`.kpi-console`, `StatCard`, `KpiPanel`
 - **Xe trong cổng:** thời gian ở lại + giờ vào đứng ngay sau biển số, cột sau dài không đẩy chúng ra ngoài khung.
 - **Chuyến đang soạn:** cố định 2 dòng ở mọi cỡ màn; một hàng làm mất tên NPP ở 1280, tự xuống dòng thì mỗi cỡ màn một chiều cao (C81).
 - **Chưa làm vì payload chưa có số:** trạng thái cửa dock, nhật ký hoạt động gần đây của mẫu.
+
+- **16/12:** số nhập cùng luật với Dashboard (ngày Việt Nam, bỏ pallet tách) — xem [dashboard.md](dashboard.md) mục "Luật số NHẬP".

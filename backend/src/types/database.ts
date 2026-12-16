@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-16T10:06:33.861Z · 138 bảng/view · 372 hàm · 0 enum
+// Sinh lúc 2026-12-16T10:34:17.851Z · 138 bảng/view · 377 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7530,6 +7530,10 @@ export type Database = {
         Args: { p_emails: unknown | null; p_memory: string | null; p_recent: string | null }
         Returns: Record<string, unknown>[]
       }
+      alert_scan_claim: {
+        Args: { p_min_seconds: number | null }
+        Returns: boolean
+      }
       alerts_expiry_candidates: {
         Args: { p_days?: number | null }
         Returns: Json
@@ -8879,7 +8883,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {
@@ -8897,6 +8901,22 @@ export type Database = {
       vehicle_slot_release: {
         Args: { p_vslot_id: string | null; p_actor: string | null }
         Returns: string
+      }
+      vn_day_start: {
+        Args: { d: string | null }
+        Returns: string
+      }
+      warehouse_cost_lock_key: {
+        Args: { p_wh: string | null; p_period: string | null }
+        Returns: number
+      }
+      warehouse_cost_put: {
+        Args: { p_rows: Json | null; p_mode: string | null; p_actor: string | null }
+        Returns: Json
+      }
+      warehouse_cost_voucher_save: {
+        Args: { p_wh: string | null; p_period: string | null; p_lines: Json | null; p_base: Json | null; p_actor: string | null }
+        Returns: Json
       }
       warehouse_cost_vouchers: {
         Args: { p_from: string | null; p_to: string | null; p_wh_ids?: unknown | null; p_warehouse_id?: string | null; p_search?: string | null; p_page?: number | null; p_page_size?: number | null }

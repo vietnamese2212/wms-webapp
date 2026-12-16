@@ -24,7 +24,7 @@ import { SummaryBand } from '@/components/shared/SummaryBand'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { formatTimestampDate } from '@/utils/formatters'
-import { useCostVoucher, useSaveCostVoucher, useLockCostPeriod, type CostItem } from '@/api/hooks'
+import { useCostVoucher, useSaveCostVoucher, useLockCostPeriod, type CostItem, type CostVoucherLine } from '@/api/hooks'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { money, parseMoney, warehouseKeyOf, SHARED_KEY } from './costShared'
@@ -74,20 +74,31 @@ export default function WarehouseCostVoucher() {
   const fromServer = (): Row[] => (data?.rows ?? []).map(r => ({
     key: r.id, id: r.id, cost_item: r.cost_item, raw: r.item_label, amount: r.amount, note: r.note ?? '',
   }))
-  // Nạp lại lưới mỗi khi dữ liệu server đổi (mở phiếu, lưu xong, người khác vừa sửa)
+  // `base` = bản máy chủ mà lưới ĐANG dựa vào; gửi kèm lúc Lưu để máy chủ biết có ai lưu chen vào giữa không
+  const [base, setBase] = useState<CostVoucherLine[]>([])
+  const [othersSaved, setOthersSaved] = useState(false)
+  const justSaved = useRef(false)
+  const loadFromServer = () => { setRows(fromServer()); setBase(data?.rows ?? []); setOthersSaved(false) }
   const serverStamp = useMemo(
-    () => (data?.rows ?? []).map(r => `${r.id}:${r.cost_item}:${r.amount}:${r.note ?? ''}`).join('|'),
+    () => (data?.rows ?? []).map(r => `${r.id}:${r.cost_item}:${r.amount}:${r.note ?? ''}:${r.updated_at ?? ''}`).join('|'),
     [data])
-  useEffect(() => { setRows(fromServer()) }, [serverStamp])
 
   const locked = data?.locked === true
   const readOnly = locked || !canEdit
 
   const dirty = useMemo(() => {
     const a = rows.filter(r => r.cost_item).map(r => `${r.cost_item}:${Math.round(r.amount)}:${r.note.trim()}`).sort().join('|')
-    const b = (data?.rows ?? []).map(r => `${r.cost_item}:${Math.round(r.amount)}:${(r.note ?? '').trim()}`).sort().join('|')
+    const b = base.map(r => `${r.cost_item}:${Math.round(r.amount)}:${(r.note ?? '').trim()}`).sort().join('|')
     return a !== b
-  }, [rows, data])
+  }, [rows, base])
+  // Dữ liệu máy chủ đổi: đang gõ dở thì GIỮ số đang gõ + báo, không nạp đè (trước 16/12 người khác bấm Lưu là mất trắng phần vừa nhập)
+  useEffect(() => {
+    const typing = rows.some(r => !r.cost_item && (r.raw.trim() || r.amount || r.note.trim()))   // dòng mới chưa chọn khoản mục cũng là phần đang nhập
+    if ((dirty || typing) && !justSaved.current) { setOthersSaved(true); return }
+    justSaved.current = false
+    loadFromServer()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverStamp])
 
   const total = rows.reduce((s, r) => s + (r.cost_item ? r.amount : 0), 0)
   const labor = rows.reduce((s, r) => s + (r.cost_item && itemBy.get(r.cost_item)?.is_labor ? r.amount : 0), 0)
@@ -148,7 +159,8 @@ export default function WarehouseCostVoucher() {
     const payload = rows.filter(r => r.cost_item)
       .map(r => ({ id: r.id, cost_item: r.cost_item, amount: Math.round(r.amount), note: r.note.trim() || null }))
     try {
-      const r = await save.mutateAsync({ period, warehouse_id: warehouseKey === SHARED_KEY ? null : warehouseKey, lines: payload })
+      const r = await save.mutateAsync({ period, warehouse_id: warehouseKey === SHARED_KEY ? null : warehouseKey, lines: payload, base: base.map(r => ({ cost_item: r.cost_item, updated_at: r.updated_at })) })
+      justSaved.current = true
       setMsg(`Đã lưu phiếu: ${r.saved} khoản mục${r.deleted ? ` · xóa ${r.deleted} dòng` : ''} · tổng ${money(r.amount)} đ.`)
     } catch (e) { setErr(apiErr(e)) }
   }
@@ -159,7 +171,7 @@ export default function WarehouseCostVoucher() {
         primary: true, onClick: onSave, busy: save.isPending, disabled: !dirty || blocked || save.isPending },
       { key: 'add', icon: Plus, label: 'Thêm dòng', tip: 'Thêm một khoản mục vào phiếu', onClick: addRow },
       { key: 'reset', icon: RotateCcw, label: 'Bỏ thay đổi', tip: 'Trở lại đúng số đang lưu trên hệ thống',
-        onClick: () => setRows(fromServer()), disabled: !dirty },
+        onClick: loadFromServer, disabled: !dirty && !othersSaved },
     ] satisfies ActionItem[]),
     ...(canLock && data ? [{
       key: 'lock', icon: locked ? Unlock : Lock, label: locked ? 'Mở lại kỳ' : 'Chốt kỳ',
@@ -218,6 +230,11 @@ export default function WarehouseCostVoucher() {
             data.rows.reduce((a, b) => ((b.updated_at ?? '') > (a.updated_at ?? '') ? b : a)).updated_at as string, true) : '—' },
         ]} />
 
+        {othersSaved && (
+          <div className="mx-3 mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+            Phiếu này vừa được người khác lưu. Số bạn đang nhập vẫn còn trên màn — bấm <b>Bỏ thay đổi</b> để lấy số mới nhất rồi nhập lại phần của bạn.
+          </div>
+        )}
         {err && <div className="mx-3 mt-2 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600">{err}</div>}
         {msg && <div className="mx-3 mt-2 rounded border border-green-500/40 bg-green-500/10 px-3 py-2 text-xs text-green-700">{msg}</div>}
         {isError && <div className="mx-3 mt-2 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600">

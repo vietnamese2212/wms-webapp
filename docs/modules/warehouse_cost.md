@@ -18,4 +18,10 @@
 
 ## Actions
 
-view, **edit**=thêm/sửa/xoá dòng + chép tháng trước + upload, **lock**=chốt/mở lại kỳ, **manage_item**=danh mục khoản mục ("Thuê pallet", "Thuê xe nâng"…) 
+view, **edit**=thêm/sửa/xoá dòng + chép tháng trước + upload, **lock**=chốt/mở lại kỳ, **manage_item**=danh mục khoản mục ("Thuê pallet", "Thuê xe nâng"…)
+
+## 16/12 — hai người cùng sửa, chốt kỳ
+
+- Lưu phiếu gửi kèm `base` (các dòng lúc mở): phiếu đã bị người khác lưu ⇒ 409 `CONCURRENT_SAVE`, không xoá dòng họ vừa thêm. Màn đang gõ dở không bị nạp đè, hiện băng vàng.
+- Kỳ đã chốt gác ở trigger `warehouse_cost_period_open`, mọi cửa ghi đều bị chặn kể cả xoá kho.
+- Nạp Excel: ô Ghi chú trống giữ ghi chú cũ, người tạo dòng giữ nguyên. Chép tháng trước chỉ đắp dòng còn thiếu. Cả hai ghi trong một giao dịch (`warehouse_cost_put`).

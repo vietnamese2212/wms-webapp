@@ -6,6 +6,7 @@ import webpush from 'web-push'
 import { randomUUID } from 'crypto'
 import { supabase } from '../lib/supabase'
 import { getOrgProfile } from '../utils/settings'
+import { fetchAllByIdChunks, fetchAllRowsParallel } from '../utils/pagination'
 
 export interface PushPayload {
   title: string
@@ -148,10 +149,9 @@ async function permTargets(module: string, action: string): Promise<PermTargets>
 
   const emps: PermEmp[] = []
   for (let i = 0; i < jtIds.length; i += 300) {
-    const { data } = await supabase.from('Employee')
+    emps.push(...await fetchAllRowsParallel(() => supabase.from('Employee')
       .select('id, warehouse_scope')
-      .in('job_title_id', jtIds.slice(i, i + 300)).eq('is_active', true).limit(1000)
-    emps.push(...((data ?? []) as PermEmp[]))
+      .in('job_title_id', jtIds.slice(i, i + 300)).eq('is_active', true).order('id')) as PermEmp[])
   }
   const { data: admins } = await supabase.from('Employee')
     .select('id, warehouse_scope').eq('is_superadmin', true).eq('is_active', true).limit(10)
@@ -160,10 +160,11 @@ async function permTargets(module: string, action: string): Promise<PermTargets>
   // Kho được gán của những người scope ASSIGNED — nạp 1 lượt cho MỌI kho (thay vì mỗi kho 1 query)
   const whOf = new Map<string, Set<string>>()
   const assigned = emps.filter(e => e.warehouse_scope === 'ASSIGNED').map(e => e.id)
-  for (let i = 0; i < assigned.length; i += 300) {
-    const { data } = await supabase.from('UserWarehouseAccess')
-      .select('employee_id, warehouse_id').in('employee_id', assigned.slice(i, i + 300)).limit(5000)
-    for (const r of (data ?? []) as { employee_id: string; warehouse_id: string }[]) {
+  {
+    // đọc đủ trang: `.limit(5000)` vẫn bị cắt ở 1.000 dòng ⇒ người ở cuối danh sách không bao giờ nhận chuông
+    const access = await fetchAllByIdChunks(assigned, chunk => supabase.from('UserWarehouseAccess')
+      .select('employee_id, warehouse_id').in('employee_id', chunk).order('id'))
+    for (const r of access as { employee_id: string; warehouse_id: string }[]) {
       const s = whOf.get(r.employee_id) ?? new Set<string>()
       s.add(r.warehouse_id); whOf.set(r.employee_id, s)
     }

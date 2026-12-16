@@ -3061,6 +3061,7 @@ export function useSaveCostVoucher() {
     mutationFn: (body: {
       period: string; warehouse_id: string | null
       lines: Array<{ id?: string; cost_item: string; amount: number; note: string | null }>
+      base?: Array<{ cost_item: string; updated_at: string | null }>
     }) => apiClient.put('/wms/warehouse-costs/voucher', body).then(r => r.data.data),
     onSuccess: () => invalidateCost(qc),
   })

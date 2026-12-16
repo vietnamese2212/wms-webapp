@@ -5,7 +5,8 @@ import { fail, pgUserError } from '../../utils/response'
 import { categoryAllowed, scopeCategoriesOf, categoryTextOrScopeFilter, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { parseListParam } from '../../utils/httpQuery'
 import { safeFilterValue } from '../../utils/search'
-import { runAlertScan, ALERT_RULES } from '../../services/alertScanner'
+import { runAlertScan, ALERT_RULES, SECURITY_RULES } from '../../services/alertScanner'
+import { hasPerm } from '../../middlewares/auth'
 
 function ok(res: Response, data: unknown) {
   return res.status(200).json({ success: true, data })
@@ -13,6 +14,8 @@ function ok(res: Response, data: unknown) {
 const now = () => new Date().toISOString()
 
 const RULES: readonly string[] = ALERT_RULES
+/** Cảnh báo bảo mật nêu tên đăng nhập, địa chỉ IP của quản trị ⇒ chỉ người quản lý tài khoản thấy (16/12: trước đó mọi người xem cảnh báo kho đều thấy). */
+const canSeeSecurity = (req: Request) => hasPerm(req, 'user_admin', 'view')
 
 // GET /wms/alerts?status=open|acked|resolved|all&rule=&severity=&warehouse_id=&fresh=1
 export async function listAlerts(req: Request, res: Response) {
@@ -36,6 +39,7 @@ export async function listAlerts(req: Request, res: Response) {
     else if (status === 'resolved') q = q.not('resolved_at', 'is', null)
     // 'all' — không lọc
     if (rules.length) q = q.in('rule', rules.slice(0, 10))
+    if (!canSeeSecurity(req)) q = q.not('rule', 'in', `(${SECURITY_RULES.join(',')})`)
     if (sevs.length) q = q.in('severity', sevs.slice(0, 2))
     if (whFilter) q = q.eq('warehouse_id', whFilter)
     // G8-01 (14/12, rà Gemini nhóm 8): cắt phạm vi TRONG câu hỏi — bản cũ lọc ở JS sau limit nên `total` đếm cả kho / loại ngoài phạm vi
@@ -85,10 +89,11 @@ export async function scanAlerts(req: Request, res: Response) {
 
 /** G8-01: ack / bỏ ack đổi cảnh báo cho CẢ KHO ⇒ cảnh báo phải thuộc kho + loại kho của người bấm (cùng luật danh sách). Trả false + đã gửi lỗi. */
 async function guardAlertScope(req: Request, res: Response, id: string): Promise<boolean> {
-  const { data, error } = await supabase.from('alert_events').select('warehouse_id, category').eq('id', id).maybeSingle()
+  const { data, error } = await supabase.from('alert_events').select('rule, warehouse_id, category').eq('id', id).maybeSingle()
   if (error) { const m = pgUserError(error); fail(res, m?.status ?? 500, error.code ?? 'DB_ERROR', m?.message ?? error.message); return false }
   if (!data) { fail(res, 404, 'NOT_FOUND', 'Không tìm thấy cảnh báo — có thể đã tự đóng'); return false }
-  const a = data as { warehouse_id: string | null; category: string | null }
+  const a = data as { rule: string; warehouse_id: string | null; category: string | null }
+  if ((SECURITY_RULES as readonly string[]).includes(a.rule) && !canSeeSecurity(req)) { fail(res, 403, 'FORBIDDEN', 'Cảnh báo bảo mật chỉ người quản lý tài khoản xử lý'); return false }
   const whs = req.user?.warehouse_scope === 'ASSIGNED' ? (req.user?.warehouse_ids ?? []) : null
   if (whs && a.warehouse_id && !whs.includes(a.warehouse_id)) { fail(res, 403, 'FORBIDDEN', 'Cảnh báo của kho ngoài phạm vi được giao'); return false }
   if (!categoryAllowed(req, a.category)) { fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG); return false }

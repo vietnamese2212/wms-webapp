@@ -1,62 +1,21 @@
 import type { Request, Response } from 'express'
 import { supabase } from '../../lib/supabase'
-import { fetchAllRowsParallel } from '../../utils/pagination'
 import { scopeCategoriesOf } from '../../utils/categoryScope'
-import { qtyEntryDecimal, type MatUnits } from '../../utils/qtyUnits'
 import { getDashboardCacheSeconds, getStandardWorkHours } from '../../utils/settings'
-import { maskServerMessage } from '../../utils/response'
+import { fail, isMissingRpc, ok } from '../../utils/response'
+import { isDay } from '../../utils/dates'
 
 // Dashboard tổng quan tồn kho — GET hở đọc có chủ đích (auth-only như /inventory),
 // dữ liệu vẫn CẮT theo scope kho + loại hàng của user trong controller.
-
-const ok = (res: Response, data: unknown) => res.json({ success: true, data })
-// maskServerMessage: 5xx KHÔNG trả nguyên văn lỗi Postgres ra client (lộ tên bảng/cột) và ghi
-// `error_logs` kèm ROUTE — helper `fail` cục bộ trước đây đi vòng qua cả hai (xem utils/response.ts).
-const fail = (res: Response, message: string, status = 500) =>
-  res.status(status).json({ success: false, error: { code: 'DASHBOARD_ERROR', message: maskServerMessage(message, status, res) } })
+// Sức chứa khu vực (user chốt 19/07) tính trong RPC `zone_capacity_rows`: capacity = WarehouseZone.max_pallets khai tay;
+// used = pallet quy đổi (Σ SL × pallet_per_ea, mã chưa khai thì đếm pallet).
 
 const todayVN = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
-
-type InvRow = {
-  warehouse_id: string; warehouse_name: string; inventory_mode: string | null
-  category: string; pallets: number; cartons: number; materials: number
-}
-type TodayStats = {
-  inbound_orders: number; inbound_cartons: number
-  outbound_gdos: number; outbound_planned: number; outbound_scanned: number
-}
 
 function scopeWhIds(req: Request): string[] | null {
   if (req.user?.is_superadmin === true || req.user?.warehouse_scope === 'NATIONAL') return null
   const ids = req.user?.warehouse_ids ?? []
   return ids.length ? ids : null
-}
-
-type ZoneCapRow = {
-  zone_id: string; warehouse_id: string; warehouse_name: string
-  code: string; name: string; category: string | null
-  capacity: number; used: number
-}
-
-// Sức chứa theo KHU VỰC (user chốt 19/07):
-// - capacity = WarehouseZone.max_pallets KHAI TAY (null = chưa khai, KHÔNG cộng tự động từ vị trí)
-// - used = pallet tồn quy đổi: mã có EA/Pallet (Material.pallet_per_ea) → Σ số lượng × EA/Pallet;
-//   mã không có → đếm pallet (mỗi entry active còn tồn gắn vị trí = 1).
-// Gom (vị trí, mã) phía DB bằng aggregate — không kéo bảng tồn về Node.
-// MỘT lời gọi cho cả dải: danh sách khu + sức chứa + pallet đã dùng, đã lọc loại và đã sắp thứ tự.
-// Trước đây khâu này tốn 3 request PostgREST (khu phân trang + bảng Kho + RPC pallet-đã-dùng).
-// Dashboard tự nó chỉ ~267ms trong DB nhưng dưới tải 24 luồng ghi lên 22,4s: nút thắt là **pool
-// ~10 khe NỘI BỘ của PostgREST**, không phải máy DB (đo song song: pg trực tiếp p95 338ms).
-// Có hàng đợi thì độ trễ ≈ SỐ REQUEST × thời gian chờ ⇒ gộp request là đòn trực tiếp.
-// Công thức + null-inclusive giữ NGUYÊN — xem migration 20260728i_zone_capacity_one_call.sql.
-async function computeZoneCapacity(whIds: string[] | null, cats: string[] | null): Promise<ZoneCapRow[]> {
-  const { data, error } = await supabase.rpc('zone_capacity_rows', { p_wh_ids: whIds, p_categories: cats })
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as ZoneCapRow[]).map(z => ({
-    zone_id: z.zone_id, warehouse_id: z.warehouse_id, warehouse_name: z.warehouse_name,
-    code: z.code, name: z.name, category: z.category,
-    capacity: Number(z.capacity) || 0, used: Number(z.used) || 0,
-  }))
 }
 
 export async function getDashboard(req: Request, res: Response) {
@@ -83,122 +42,14 @@ export async function getDashboard(req: Request, res: Response) {
       p_warehouse_ids: whIds, p_categories: cats, p_today: today, p_ttl_seconds: ttl,
     })
     if (!cachedErr && cached) return ok(res, { ...(cached as object), source: 'rpc' })
-
-    // Nhánh dự phòng cửa sổ triển khai (20260821f chưa apply) — đường cũ KHÔNG cache, nguyên vẹn.
+    // Chỉ khi hàm CHƯA CÓ trên DB (cửa sổ triển khai) mới gọi bản không cache. Quá giờ thì báo quá tải (503): trước 16/12 mọi lỗi đều rơi
+    // tiếp xuống ba đường nặng hơn nữa, đường cuối kéo cả bảng tồn về Node — DB đang nghẽn thì càng nghẽn.
+    if (cachedErr && !isMissingRpc(cachedErr)) return fail(res, cachedErr)
     const { data: allData, error: allErr } = await supabase.rpc('dashboard_all', {
       p_warehouse_ids: whIds, p_categories: cats, p_today: today,
     })
-    if (!allErr && allData) return ok(res, { ...(allData as object), source: 'rpc' })
-
-    // ── Nhánh dự phòng cửa sổ triển khai (dashboard_all chưa apply) — đường cũ nguyên vẹn ──
-    // Sức chứa khu vực chạy song song với RPC — lỗi phần khu không được kéo sập dashboard
-    const zonesPromise = computeZoneCapacity(whIds, cats).catch(() => [] as ZoneCapRow[])
-
-    // Fast-path: RPC aggregate phía DB (migration 20260704_dashboard_stats.sql)
-    const { data: rpcData, error: rpcErr } = await supabase.rpc('dashboard_stats', {
-      p_warehouse_ids: whIds, p_categories: cats, p_today: today,
-    })
-    if (!rpcErr && rpcData) return ok(res, { ...(rpcData as object), zones: await zonesPromise, source: 'rpc' })
-
-    // Fallback khi RPC chưa apply: tính bằng JS (phân trang, không dính cap-1000).
-    // Chậm hơn RPC — chỉ là cầu nối tới khi migration được apply.
-    const [entries, warehouses, materials] = await Promise.all([
-      fetchAllRowsParallel(() => {
-        let q = supabase.from('InventoryEntry')
-          .select('warehouse_id, material_id, cartons_remaining, import_date, cartons_imported')
-          .gt('cartons_remaining', 0)
-          .order('id')
-        if (whIds) q = q.in('warehouse_id', whIds)
-        return q
-      }, 1000, 3),
-      supabase.from('Warehouse').select('id, name, inventory_mode').then(r => r.data ?? []),
-      fetchAllRowsParallel(() => supabase.from('Material').select('id, category, base_unit, entry_unit, units_per_carton').order('id')),
-    ])
-
-    const whById = new Map((warehouses as { id: string; name: string; inventory_mode: string | null }[])
-      .map(w => [w.id, w]))
-    const catByMat = new Map((materials as { id: string; category: string | null }[])
-      .map(m => [String(m.id), m.category]))
-    // BASE UNIT: mọi tổng thùng fallback = THÙNG QUY ĐỔI (base ÷ hệ_số per mã)
-    const unitsByMat = new Map((materials as ({ id: string } & MatUnits)[]).map(m => [String(m.id), m as MatUnits]))
-
-    const invMap = new Map<string, InvRow & { matSet: Set<string> }>()
-    for (const e of entries as { warehouse_id: string; material_id: string; cartons_remaining: number }[]) {
-      const cat = catByMat.get(String(e.material_id)) ?? null
-      if (cats && cat && !cats.includes(cat)) continue // null-inclusive: không khai loại vẫn tính
-      const w = whById.get(e.warehouse_id)
-      if (!w) continue
-      const key = `${e.warehouse_id}|${cat ?? 'Khác'}`
-      let row = invMap.get(key)
-      if (!row) {
-        row = { warehouse_id: e.warehouse_id, warehouse_name: w.name, inventory_mode: w.inventory_mode,
-                category: cat ?? 'Khác', pallets: 0, cartons: 0, materials: 0, matSet: new Set() }
-        invMap.set(key, row)
-      }
-      row.pallets += 1
-      row.cartons += qtyEntryDecimal(Number(e.cartons_remaining) || 0, unitsByMat.get(String(e.material_id)) ?? null)
-      row.matSet.add(String(e.material_id))
-    }
-    const inventory: InvRow[] = [...invMap.values()]
-      .map(({ matSet, ...r }) => ({ ...r, materials: matSet.size }))
-      .sort((a, b) => a.warehouse_name.localeCompare(b.warehouse_name) || a.category.localeCompare(b.category))
-
-    // Hôm nay: đếm bằng count=exact (không dính aggregate), sums nhỏ theo ngày
-    const dayStart = `${today}T00:00:00`
-    const dayEnd = `${today}T23:59:59.999`
-    let piQ = supabase.from('ProductionImport').select('id', { count: 'exact', head: true })
-      .gte('import_date', dayStart).lte('import_date', dayEnd)
-    if (whIds) piQ = piQ.in('warehouse_id', whIds)
-
-    const makeGdoQ = () => {
-      let q = supabase.from('GroupDeliveryOrder').select('id').neq('status', 'CANCELLED').eq('delivery_date', today).order('id')
-      if (whIds) q = q.in('warehouse_id', whIds)
-      return q
-    }
-
-    const [{ count: inboundOrders }, gdos, todayEntries] = await Promise.all([
-      piQ,
-      fetchAllRowsParallel(makeGdoQ),   // scope NATIONAL >1000 GDO/ngày: limit cứng làm outboundPlanned/Scanned thiếu âm thầm
-      fetchAllRowsParallel(() => {
-        let q = supabase.from('InventoryEntry').select('cartons_imported, material_id')
-          .gte('import_date', dayStart).lte('import_date', dayEnd).order('id')
-        if (whIds) q = q.in('warehouse_id', whIds)
-        return q
-      }),
-    ])
-
-    const gdoIds = (gdos ?? []).map(g => g.id as string)
-    let outboundPlanned = 0, outboundScanned = 0
-    if (gdoIds.length) {
-      // chunk 300 id/lượt để không vượt độ dài URL PostgREST
-      const chunks: string[][] = []
-      for (let i = 0; i < gdoIds.length; i += 300) chunks.push(gdoIds.slice(i, i + 300))
-      const doResults = await Promise.all(chunks.map(chunk =>
-        fetchAllRowsParallel(() => supabase.from('OutboundDelivery').select('id, gdo_id').in('gdo_id', chunk).order('id'))
-      ))
-      const doIds = doResults.flat().map(d => d.id as string)
-      const doChunks: string[][] = []
-      for (let i = 0; i < doIds.length; i += 300) doChunks.push(doIds.slice(i, i + 300))
-      const itemResults = await Promise.all(doChunks.map(chunk =>
-        fetchAllRowsParallel(() => supabase.from('OutboundItem').select('cartons_ordered, cartons_scanned, do_id, material_id').in('do_id', chunk).order('id'))
-      ))
-      for (const it of itemResults.flat()) {
-        const u = unitsByMat.get(String(it.material_id)) ?? null
-        outboundPlanned += qtyEntryDecimal(Number(it.cartons_ordered) || 0, u)
-        outboundScanned += qtyEntryDecimal(Number(it.cartons_scanned) || 0, u)
-      }
-    }
-
-    const todayStats: TodayStats = {
-      inbound_orders: inboundOrders ?? 0,
-      inbound_cartons: (todayEntries as { cartons_imported: number | null; material_id?: string | null }[])
-        .reduce((acc, e) => acc + qtyEntryDecimal(Number(e.cartons_imported) || 0, unitsByMat.get(String(e.material_id)) ?? null), 0),
-      outbound_gdos: gdoIds.length,
-      outbound_planned: outboundPlanned,
-      outbound_scanned: outboundScanned,
-    }
-
-    return ok(res, { inventory, today: todayStats, zones: await zonesPromise, source: 'fallback' })
+    if (allErr || !allData) return allErr ? fail(res, allErr) : fail(res, 'Không lấy được số liệu Tổng quan')
+    return ok(res, { ...(allData as object), source: 'rpc' })
   } catch (e) { return fail(res, String(e)) }
 }
 
@@ -241,8 +92,7 @@ export async function getProductivity(req: Request, res: Response) {
 
     const from = String(q.date_from ?? '').trim()
     const to = String(q.date_to ?? '').trim()
-    const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))
-    if (!isDate(from) || !isDate(to)) return fail(res, 'date_from, date_to (YYYY-MM-DD) là bắt buộc', 400)
+    if (!isDay(from) || !isDay(to)) return fail(res, 'date_from, date_to (YYYY-MM-DD) là bắt buộc', 400)
     if (from > to) return fail(res, 'Khoảng ngày không hợp lệ: "Từ ngày" lớn hơn "Đến ngày"', 400)
     // Trần 400 ngày: quét trọn 12 tháng đã ~1,65s trên dữ liệu lớn — chặn KÈM HƯỚNG DẪN còn hơn
     // để người dùng ngồi chờ rồi timeout mà không hiểu vì sao.
@@ -253,9 +103,10 @@ export async function getProductivity(req: Request, res: Response) {
     const args = { p_warehouse_ids: whIds, p_categories: cats, p_from: from, p_to: to, p_std_hours: stdHours }
     const { data, error } = await supabase.rpc('warehouse_productivity_cached', { ...args, p_ttl_seconds: ttl })
     if (!error && data) return ok(res, stripCost(req, data))
+    if (error && !isMissingRpc(error)) return fail(res, error)   // quá giờ ⇒ báo, không tính lại lần nữa
     // Nhánh dự phòng cửa sổ triển khai (bản _cached chưa apply) — bản không cache, số liệu như nhau
     const { data: raw, error: rawErr } = await supabase.rpc('warehouse_productivity', args)
     if (!rawErr && raw) return ok(res, stripCost(req, raw))
-    return fail(res, rawErr?.message ?? error?.message ?? 'Không lấy được số liệu năng suất')
+    return rawErr ? fail(res, rawErr) : fail(res, 'Không lấy được số liệu năng suất')
   } catch (e) { return fail(res, String(e)) }
 }

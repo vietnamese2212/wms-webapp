@@ -422,6 +422,9 @@ try {
     const bad = await api(`/masterdata/warehouses/${whId}/type-configs`, 'PUT',
       { items: items.map(r => r.type_code === tmpCode ? { ...r, batch_char: 'AB' } : r) })
     check('[11f] Ký tự mã lô >1 ký tự → 422', bad.s === 422, `http=${bad.s}`)
+    const so = await api(`/masterdata/warehouses/${whId}/type-configs`, 'PUT',
+      { items: items.map(r => r.type_code === tmpCode ? { ...r, batch_char: '5' } : r) })
+    check('[11f2] Ký tự mã lô là CHỮ SỐ → 422 (mã lô không bóc lại được Máy + số pallet)', so.s === 422, `http=${so.s}`)
 
     // Xoá loại khỏi danh mục = mọi kho mất theo + dọn sạch dòng gán (không để mồ côi)
     const rmv = await api(`/wms/lookup/${tmpId}`, 'DELETE')

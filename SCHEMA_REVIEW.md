@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 16/12/2026 — Gemini kiểm lại Sản xuất: `20261216l_mes_review_locks`
+
+- Thay thân `mes_batch_sync_qa` · `mes_tank_qa` · `mes_tank_update` · `mes_route_save` · `packing_runs_agg`. Không đổi bảng, không đổi dữ liệu.
+- Áp sau `20261216k`. Đã áp staging 16/12; chưa áp DB chính.
+
 ## 16/12/2026 — Rà Sản xuất · Sổ đóng gói: `20261216k_mes_review_rails`
 
 - **Hàm mới:** `mes_route_reaches` · `mes_tank_qa_gate` · `mes_batch_sync_qa` · `mes_tank_stage_use` · `packing_runs_agg` · `packing_run_update`. Thay thân 16 hàm bồn / mẻ + trigger `packing_log_run_must_be_open` (nay chặn cả dòng mang máy cũ của trang).

@@ -34,6 +34,8 @@ kho chế biến là kho phụ nội bộ; nguyên liệu → mẻ → bồn →
 | Đổi loại bồn còn dịch / đã đặt cho mẻ chưa nạp | 409 `TANK_NOT_EMPTY` |
 | Đổi loại bồn mà quy trình đang chỉ định, hoặc mẻ đang chạy còn phải tới | 409 `MES_TANK_IN_USE` nêu tên quy trình / mẻ |
 | Ngừng dùng bồn như trên | Chặn khi đó là bồn DUY NHẤT của chặng; chặng còn bồn khác thì cho (bồn hỏng phải ngừng được) |
+| Ngừng / đổi loại bồn đang có trang Sổ đóng gói mở | 409 `MES_RUN_OPEN` |
+| Lưu quy trình đang dùng mà mọi bồn chỉ định của một ô đều đã ngừng | 422 `MES_ROUTE_INVALID` |
 | Đổi bồn chặng đầu sang bồn đang là chặng sau của chính mẻ | 422 `MES_DUPLICATE`; form Gắn bồn gửi cả hai phần trong một lệnh (`PATCH /batches/:id` kèm `stages`) nên hoán hai bồn cho nhau được |
 | Nạp THÊM vào lô đã Đạt | Lô và mẻ về Chờ QA |
 | Chuyển sang chặng cần QA · xả hết bồn còn chờ QA | Kết luận của mẻ tính lại ngay theo các bồn còn dịch (`mes_batch_sync_qa`). Mẻ Không đạt thì chỉ QA đổi được |
@@ -42,7 +44,7 @@ kho chế biến là kho phụ nội bộ; nguyên liệu → mẻ → bồn →
 | Một trong hai mẻ BTP / dịch đã đổ bồn | Ô Hoà chung của mẻ kia theo đúng bồn mẻ đó đã chọn |
 
 - **Mức chặn QA khi rút** (Kho + Loại kho) tính trong `mes_tank_take` bằng `mes_tank_qa_gate`, sau khi khoá bồn. Máy chủ không đọc trước và không gửi vào nữa (đã bỏ `services/productionGate.ts`). Bồn có lô của nhiều mã thì lấy mức chặt nhất.
-- **Thứ tự khoá:** mọi bồn liên quan một lượt theo id → mẻ → lô. Mở kèm mẻ dịch khoá bồn của cả hai mẻ ngay đầu hàm.
+- **Thứ tự khoá:** mọi bồn liên quan một lượt theo id → mẻ → lô. Kết luận QA của mẻ tổng hợp từ nhiều bồn nên khoá mẻ ở câu riêng trước câu tổng hợp; đổi loại / ngừng bồn giữ thêm khoá chung `mes_tank_config` (migration `20261216l_mes_review_locks`). Mở kèm mẻ dịch khoá bồn của cả hai mẻ ngay đầu hàm.
 - **Gia phả:** tra từ một mẻ dịch ra mẻ BTP và mọi mẻ dịch chưa huỷ cùng gắn vào nó; lượng rót khai thẳng ở bồn hiện thành khối riêng vì không nối được tới tem thành phẩm.
 - Test: `scripts/qa/82-mes-review.mjs` (37 phép, 29 đỏ trên bản cũ) · `backend/tests/unit/mesReviewGuards.test.ts`.
 

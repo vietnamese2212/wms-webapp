@@ -24,6 +24,9 @@ const SCRIPTS = [
   ['t1-gate-order-review', 'Cổng hai lượt một lệnh · đua đổi kho / huỷ lệnh với đặt khung'],
   ['t2-freight-veh', 'Đua tỷ trọng ĐVVT · nạp bảng cước ngày sai · tính lại cước'],
   ['t2-slots', 'Khung giờ mẫu: phạm vi loại hàng · hai người cùng thêm · thêm lẻ áp ngay'],
+  ['m1-tank-update-races', 'Sản xuất: hai người ngừng hai bồn cuối của một chặng · quy trình chỉ định bồn đã ngừng · bồn có trang sổ mở'],
+  ['m1-qa-sync-races', 'Sản xuất: hai người chấm QA hai bồn của một mẻ · chấm đua với xả'],
+  ['m1-packing-and-unfill', 'Sổ đóng gói: trang chốt tay · đổi máy đua với quét · huỷ nạp đua với nạp thêm'],
   ['s2-sap-line-added', 'SAP thêm dòng: Áp SAP chỉ đóng việc khi chuyến thật sự nhận dòng'],
 ]
 for (const [name, label] of SCRIPTS) {

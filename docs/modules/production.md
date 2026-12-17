@@ -41,7 +41,8 @@ kho chế biến là kho phụ nội bộ; nguyên liệu → mẻ → bồn →
 | Chuyển sang chặng cần QA · xả hết bồn còn chờ QA | Kết luận của mẻ tính lại ngay theo các bồn còn dịch (`mes_batch_sync_qa`). Mẻ Không đạt thì chỉ QA đổi được |
 | Dịch ra hết khi QA chưa chấm (kho không chặn rút, hoặc xả bỏ) | Tình trạng **Xong** (còn phiếu thì Chờ đóng phiếu), kèm nhãn "Chưa chấm QA" (`gate.empty_no_qa`) |
 | Mẻ Không đạt đã xả hết | Vẫn ghi QA loại; không đòi QA chấm bồn trống |
-| Một trong hai mẻ BTP / dịch đã đổ bồn | Ô Hoà chung của mẻ kia theo đúng bồn mẻ đó đã chọn |
+| Một trong hai mẻ BTP / dịch đã đổ bồn | Ô Hoà chung của mẻ kia (kể cả mẻ dịch anh em) theo đúng bồn mẻ đó đã chọn. Form tự điền; máy chủ chặn chọn khác (409 `MES_MIX_TANK`). Hai mẻ đã lỡ chọn lệch từ trước ⇒ mẻ đổ sau chưa nạp được, báo đúng bồn phải chọn (`mes_batch_gate.fill_blockers`). Một chỗ tính: `mes_mix_tank_conflict` |
+| Không có mẫu phiếu theo dõi "mẻ nào cũng có" đang dùng | Không chặn: mẻ chạy không có bước Mở / Đóng phiếu. Form Mở mẻ, trang mẻ và tab Mẫu phiếu báo vàng (`NoProcessFormNotice`, `hasMainForm`); dải bước của mẻ bỏ hai bước đó |
 
 - **Mức chặn QA khi rút** (Kho + Loại kho) tính trong `mes_tank_take` bằng `mes_tank_qa_gate`, sau khi khoá bồn. Máy chủ không đọc trước và không gửi vào nữa (đã bỏ `services/productionGate.ts`). Bồn có lô của nhiều mã thì lấy mức chặt nhất.
 - **Thứ tự khoá:** mọi bồn liên quan một lượt theo id → mẻ → lô. Kết luận QA của mẻ tổng hợp từ nhiều bồn nên khoá mẻ ở câu riêng trước câu tổng hợp; đổi loại / ngừng bồn giữ thêm khoá chung `mes_tank_config` (migration `20261216l_mes_review_locks`). Mở kèm mẻ dịch khoá bồn của cả hai mẻ ngay đầu hàm.

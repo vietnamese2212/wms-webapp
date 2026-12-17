@@ -11,8 +11,9 @@ import { Switch } from '@/components/ui/switch'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ProcessFormEditor } from './ProcessFormEditor'
+import { NoProcessFormNotice } from './NoProcessFormNotice'
 import { ProcessLogBody, CellPrompt, type CellReq } from './ProcessLogSheet'
-import { blockCellCount, blockKeys, blocksError, slugKey, type FormBlock } from '@/config/processForms'
+import { blockCellCount, blockKeys, blocksError, hasMainForm, slugKey, type FormBlock } from '@/config/processForms'
 import { useProcessForms, useSaveProcessForm, useSemiFinishedSearch, SEMI_FINISHED_PLACEHOLDER, type ProcessFormDef } from '@/api/productionHooks'
 import { useMaterialsByIds } from '@/api/hooks'
 import { SingleSelect } from '@/components/shared/SingleSelect'
@@ -62,7 +63,7 @@ function ExtraFormScope({ draft, setDraft, disabled }: { draft: Draft; setDraft:
 }
 
 export function ProcessFormSettings({ canConfigure }: { canConfigure: boolean }) {
-  const { data: forms = [], isLoading, isError, error } = useProcessForms()
+  const { data: forms = [], isLoading, isSuccess, isError, error } = useProcessForms()
   const save = useSaveProcessForm()
   const [ask, confirmNode] = useConfirmDialog()
   const [pick, setPick] = useState<string>('')
@@ -146,6 +147,7 @@ export function ProcessFormSettings({ canConfigure }: { canConfigure: boolean })
 
       {/* mẫu đang chọn */}
       <div className="min-w-0 space-y-2.5">
+        {isSuccess && !hasMainForm(forms) && <NoProcessFormNotice text={`${forms.length ? 'Mọi mẫu đang ngưng hoặc chỉ là phiếu bổ sung' : 'Chưa có mẫu phiếu nào'}: mẻ mới không có bước Bắt đầu phiếu và Đóng phiếu.${canConfigure ? ' Bấm "Thêm mẫu phiếu" để khai.' : ''}`} />}
         {isError && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{apiMsg(error)}</div>}
         {err && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{err}</div>}
         {draft && (<>

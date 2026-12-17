@@ -22,11 +22,10 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 
 - Kiểm tiếp các mã ⏳ ở mục 3, ưu tiên Gemini xếp "Nghiêm trọng" / "Cao". Mỗi mã: đọc code + soi DB → thật thì sửa kèm lưới, sai thì ghi "không phải lỗi" kèm lý do vào bảng này.
 - Chạy Gemini cho hai nhóm còn lại (`g6_people`, `g7_platform`) khi có hạn mức — bản tóm tắt code đã dựng sẵn ở `_ctx/`.
-- Gói QA 63 (MES) đỏ 20 phép ngày 10/12 vì staging **không còn mẫu phiếu theo dõi nào** (`production_process_form` = 0 dòng; mẫu MIX / JELLY vốn do migration 14–17/11 tạo). Không có cửa nào trong app xoá bảng này. Chờ người dùng xác nhận có chủ ý xoá hay cần nạp lại.
 
-**17/12 — nạp thử dữ liệu sản xuất trên DB tại máy (mã BTP + định mức bằng Excel, bồn, quy trình, mẫu phiếu, một cặp mẻ BTP + dịch tới rót xong; đã xoá sạch). Hai chỗ thấy được, CHƯA sửa, chờ người dùng:**
-- **MES-S4** `mes_batch_set_stage_tanks` không kiểm ô Hoà chung: mẻ BTP đã đổ bồn và chọn AS03, gọi thẳng API đặt ô đó của mẻ dịch là AS01 ⇒ 200. Luật ở `docs/modules/production.md` ("theo đúng bồn mẻ đó đã chọn") mới thi hành ở form.
-- **MES-S5** Không có mẫu phiếu theo dõi (thường, đang dùng) nào ⇒ mẻ bỏ luôn bước mở / đóng phiếu, cấp nguyên liệu và nạp bồn bình thường, không màn nào báo. Tab Mẫu phiếu trống cũng không có mẫu gợi ý để bắt đầu.
+**17/12 — nạp thử dữ liệu sản xuất trên DB tại máy (mã BTP + định mức bằng Excel, bồn, quy trình, mẫu phiếu, một cặp mẻ BTP + dịch tới rót xong; đã xoá sạch). Hai chỗ thấy được, đã sửa cùng ngày:**
+- **MES-S4** ✅ `mes_batch_set_stage_tanks` không kiểm ô Hòa chung: mẻ BTP đã đổ bồn và chọn AS03, gọi thẳng API đặt ô đó của mẻ dịch là AS01 ⇒ 200. Nay một hàm `mes_mix_tank_conflict` chặn ở lúc chọn bồn và ở cổng nạp bồn (`20261217a`). Lưới: gói 82 (6 phép `[MES-S4]`, 5 phép đỏ trên bản cũ).
+- **MES-S5** ✅ Không có mẫu phiếu theo dõi nào đang dùng ⇒ mẻ bỏ luôn bước mở / đóng phiếu mà không màn nào báo, dải bước còn tích xanh hai bước đó. Nay form Mở mẻ, trang mẻ và tab Mẫu phiếu báo vàng; dải bước bỏ hai bước phiếu. Vẫn không chặn. Lưới: `backend/tests/unit/noProcessForm.test.ts`.
 
 ## 3. Trạng thái từng mã
 

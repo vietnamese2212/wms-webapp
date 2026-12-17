@@ -38,6 +38,7 @@ import { ConsumeSheet } from '@/components/wms/production/ConsumeSheet'
 import { RequirementSheet } from '@/components/wms/production/RequirementSheet'
 import { ProcessLogSheet } from '@/components/wms/production/ProcessLogSheet'
 import { formProgress, formsOfBatch } from '@/config/processForms'
+import { NoProcessFormNotice } from '@/components/wms/production/NoProcessFormNotice'
 import { FlowStrip, BatchLabelSheet, PourSheet, type FlowStep } from '@/components/wms/production/BatchFlow'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { BatchFillSheet, nfQty } from '@/components/wms/production/TankSheets'
@@ -126,7 +127,7 @@ function ProductionBatchDetail() {
   const openConsume = (materialId: string, stale: boolean) => { if (stale) void q.refetch(); setFocusId(materialId); setConsumeOpen(true) }
   const [reqOpen, setReqOpen] = useState(false)
   const [logForm, setLogForm] = useState<string | null>(null)
-  const { data: processForms = [] } = useProcessForms()
+  const { data: processForms = [], isSuccess: formsLoaded } = useProcessForms()
   const [fillOpen, setFillOpen] = useState(false)
   const [labelOpen, setLabelOpen] = useState(false)
   const [pourOpen, setPourOpen] = useState(false)
@@ -272,6 +273,7 @@ function ProductionBatchDetail() {
   // PHIẾU CỦA MẺ: phiếu chính (mẫu đang dùng) + phiếu bổ sung đã chọn + phiếu đã ghi
   const logged = (b.process_logs ?? []).map(l => l.form)
   const batchForms = formsOfBatch(processForms, b.extra_forms ?? [], logged)
+  const noForms = formsLoaded && !batchForms.length   // 17/12: chưa có mẫu phiếu ⇒ bỏ hai bước phiếu khỏi dải (trước: tích xanh như đã làm) và báo vàng
   const closedForms = new Set((b.process_logs ?? []).filter(l => !!l.confirmed_at).map(l => l.form))
   // 26/11 (user chốt): MỞ phiếu (Bắt đầu — giờ bắt đầu của mẻ) trước khi cấp NVL; ĐÓNG phiếu sau QA bồn (ô bắt buộc là điều kiện đóng)
   const logOpened = g && 'need_open' in g ? !g.need_open : logged.length > 0
@@ -288,7 +290,7 @@ function ProductionBatchDetail() {
     { key: 'tankqa', label: g?.empty_no_qa ? 'Chưa chấm QA bồn' : L.tankqa, done: hasFill && b.qa_status === 'RELEASED', bad: b.qa_status === 'REJECTED' || !!g?.empty_no_qa },
     { key: 'close', label: L.close, done: !!g && g.log_pending === false,
       detail: batchForms.length ? `${batchForms.filter(d => closedForms.has(d.code)).length}/${batchForms.length} phiếu` : undefined },
-  ]
+  ].filter(s => !noForms || (s.key !== 'log' && s.key !== 'close'))
   // BƯỚC ĐANG TỚI do DB tính (mes_batch_gate.step — cùng giá trị cột Tình trạng của danh sách, 18/11 d); API cũ chưa có thì tự tính như trước
   const curKey = g && 'step' in g ? (g.step ?? null) : (stepDefs.find(s => !s.done)?.key ?? null)
   const cur = stepDefs.findIndex(s => s.key === curKey)
@@ -569,6 +571,7 @@ function ProductionBatchDetail() {
               {P('print_label') && <button type="button" className="underline font-semibold" onClick={() => setLabelOpen(true)}>In lại tem</button>}
             </div>
           )}
+          {open && noForms && <NoProcessFormNotice canConfigure={P('configure')} text="Chưa có mẫu phiếu theo dõi nào đang dùng: mẻ này không ghi được phiếu." />}
           {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-1.5 text-xs text-red-700">{err}</div>}
           {b.qa_status === 'REJECTED' && inTank > 0 && (
             <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-1.5 text-xs text-red-700 flex items-center gap-1.5 flex-wrap">

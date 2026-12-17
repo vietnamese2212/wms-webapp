@@ -85,9 +85,12 @@ try {
     edges: [{ from: 't', to: 'd' }, { from: 'd', to: 'c' }, { from: 'c', to: 'rot' }] } })
   const q2 = await api('/wms/production/routes', 'POST', { name: `${T} hai nhánh`, graph: { nodes: [N('tb', 'Trộn Base', 'TRON'), N('td', 'Trộn Dịch', 'TRON', { branch: 'DICH' }), N('m', 'Hoà chung', 'ASEP', { tank_ids: [pin.id] }), ROT],
     edges: [{ from: 'tb', to: 'm' }, { from: 'td', to: 'm' }, { from: 'm', to: 'rot' }] } })
-  const R1 = q1.j?.data, R2 = q2.j?.data
-  const q3 = await api(`/wms/production/btp-routes/${BTP}`, 'PUT', { routes: [{ route_id: R1?.id, is_default: true }, { route_id: R2?.id, is_default: false }] })
-  if (!R1 || !R2 || q3.s !== 200) throw new Error(`quy trình ${err(q1)} ${err(q2)} ${err(q3)}`)
+  // quy trình 3: như quy trình 2 nhưng ô hoà chung KHÔNG ghim bồn ⇒ hai mẻ có thể chọn lệch nhau
+  const q4 = await api('/wms/production/routes', 'POST', { name: `${T} hai nhánh tự chọn`, graph: { nodes: [N('tb', 'Trộn Base', 'TRON'), N('td', 'Trộn Dịch', 'TRON', { branch: 'DICH' }), N('m', 'Hoà chung', 'ASEP'), ROT],
+    edges: [{ from: 'tb', to: 'm' }, { from: 'td', to: 'm' }, { from: 'm', to: 'rot' }] } })
+  const R1 = q1.j?.data, R2 = q2.j?.data, R3 = q4.j?.data
+  const q3 = await api(`/wms/production/btp-routes/${BTP}`, 'PUT', { routes: [{ route_id: R1?.id, is_default: true }, { route_id: R2?.id, is_default: false }, { route_id: R3?.id, is_default: false }] })
+  if (!R1 || !R2 || !R3 || q3.s !== 200) throw new Error(`quy trình ${err(q1)} ${err(q2)} ${err(q3)}`)
   const plain = { material_id: KHAC }   // mã không quy trình: một bồn từ nạp tới rót
 
   // ── MỞ MẺ ──
@@ -102,6 +105,38 @@ try {
     }
     // hai bồn chéo nhau mang hai mã (BTP / dịch) nên phần lớn lượt bị chặn vì khác mã — điều cần đo là không lượt nào vỡ vì khoá chéo
     check('[S2] Nhiều người cùng mở kèm mẻ dịch với hai bồn chéo nhau ⇒ không khoá chéo (không lượt nào 5xx)', bad === 0 && ok > 0, `được=${ok} lỗi 5xx=${bad} ${last}`)
+  }
+
+  // ── BỒN HOÀ CHUNG CỦA CẶP MẺ (MES-S4, 17/12): mẻ nào đã đổ bồn thì mẻ kia theo đúng bồn mẻ đó đã chọn ──
+  {
+    const X = await tank('ASEP'), Y = await tank('ASEP'), M3 = t => [{ node_id: 'm', tank_ids: t.map(x => x.id) }]
+    const mixOf = async b => (await restAll('production_batch_stage_tank', `select=tank_id&batch_id=eq.${b.id}&node_id=eq.m`)).map(r => r.tank_id).sort().join()
+    const pair = async () => {
+      const bt = await tank('TRON'), dt = await tank('TRON'), b = await open([bt], { route_id: R3.id })
+      const kid = t => open([t], { material_id: D1, part: 'DICH', parent_batch_id: b.id, planned_qty: 10 })
+      return { bt, dt, b, kid, d: await kid(dt) }
+    }
+    const p1 = await pair()
+    const a1 = await stageSet(p1.b, M3([X])), a2 = await stageSet(p1.d, M3([Y]))
+    check('[MES-S4] Chưa mẻ nào đổ bồn ⇒ hai mẻ còn chọn lệch được (form lưu lần lượt từng mẻ)', a1.s === 200 && a2.s === 200, `${err(a1)} | ${err(a2)}`)
+    const f1 = await fill(p1.b, p1.bt), f2 = await fill(p1.d, p1.dt, 10), gt = (await api(`/wms/production/batches/${p1.d.id}`)).j?.data?.gate?.fill_blockers ?? []
+    check('[MES-S4] Mẻ BTP đã đổ với bồn X, mẻ dịch đang chọn Y ⇒ mẻ dịch CHƯA nạp được, câu báo nêu đúng bồn phải chọn',
+      f1.s < 300 && f2.s === 409 && code(f2) === 'MES_NOT_READY' && (f2.j?.error?.message ?? '').includes(X.code) && gt.length === 1, `${err(f1)} | ${f2.s} ${f2.j?.error?.message} | cổng ${gt.length}`)
+    const a3 = await stageSet(p1.d, M3([Y])), a4 = await stageSet(p1.d, M3([X, Y])), nt = await tank('TRON')
+    const a5 = await api(`/wms/production/batches/${p1.d.id}`, 'PATCH', { tank_ids: [nt.id], stages: M3([Y]) })
+    const first = (await bOf(p1.d.id)).tank_id
+    check('[MES-S4] Gọi thẳng máy chủ chọn bồn khác (cửa Gắn bồn · thêm bồn · cửa Sửa mẻ) ⇒ 409 MES_MIX_TANK, không ghi gì',
+      [a3, a4, a5].every(r => r.s === 409 && code(r) === 'MES_MIX_TANK') && await mixOf(p1.d) === Y.id && first === p1.dt.id, [a3, a4, a5].map(err).join(' | '))
+    const a6 = await stageSet(p1.d, M3([X])), f3 = await fill(p1.d, p1.dt, 10)
+    check('[MES-S4] Chọn lại đúng bồn của mẻ BTP ⇒ lưu được, nạp được', a6.s === 200 && f3.s < 300, `${err(a6)} | ${err(f3)}`)
+    const k2 = await p1.kid(await tank('TRON')), a7 = await stageSet(k2, M3([Y])), a8 = await stageSet(k2, M3([X]))
+    check('[MES-S4] Mẻ dịch thứ hai mở sau cũng phải theo bồn đó', code(a7) === 'MES_MIX_TANK' && a8.s === 200, `${err(a7)} | ${err(a8)}`)
+
+    const p2 = await pair()
+    await stageSet(p2.d, M3([Y])); const g1 = await fill(p2.d, p2.dt, 10), g2 = await stageSet(p2.b, M3([X]))
+    const un = await api(`/wms/production/batches/${p2.d.id}/unfill`, 'POST', { reason: 'QA82 nạp nhầm' }), g3 = await stageSet(p2.b, M3([X]))
+    check('[MES-S4] Chiều ngược lại: mẻ dịch đổ trước thì mẻ BTP theo; huỷ nạp mẻ dịch rồi thì mẻ BTP lại chọn tự do',
+      g1.s < 300 && code(g2) === 'MES_MIX_TANK' && un.s === 200 && g3.s === 200, [g1, g2, un, g3].map(err).join(' | '))
   }
 
   // ── HUỶ NẠP ──

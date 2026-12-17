@@ -23,7 +23,8 @@ import { useMaterialsByIds, useMachines } from '@/api/hooks'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { MatLinesEditor, toMatLine, type MatLine } from './MatLinesEditor'
-import { defaultExtraForms } from '@/config/processForms'
+import { defaultExtraForms, hasMainForm } from '@/config/processForms'
+import { NoProcessFormNotice } from './NoProcessFormNotice'
 import { batchOpenBlockers } from '@/utils/batchOpenBlockers'
 import { PERIOD_RE, periodOfDate } from '@/utils/prodPeriod'
 import { useProductionTanks, useTankTypes, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart, type RouteStart } from '@/api/productionHooks'
@@ -142,7 +143,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const [note, setNote] = useState('')
   const [recipeId, setRecipeId] = useState('')
   // PHIẾU BỔ SUNG (17/11): tick sẵn theo mã BTP (Cài đặt MES → Mẫu phiếu), người mở chỉnh được; phiếu đã ghi không bỏ được
-  const { data: processForms = [] } = useProcessForms()
+  const { data: processForms = [], isSuccess: formsLoaded } = useProcessForms()
   const [extras, setExtras] = useState<string[]>([])
   const [extrasTouched, setExtrasTouched] = useState(false)
   // 27/11 KHÔNG ĐỊNH MỨC: danh sách mã QA đối chiếu với phiếu chế biến (chép từ công thức, sửa được) — chỉ khi lập mẻ mới
@@ -610,6 +611,9 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
             </div>
             {!!baseForms && <p className="text-[11px] text-slate-500 mt-0.5">Mẻ nào cũng có: {baseForms}</p>}
           </div>
+        )}
+        {!editing && formsLoaded && !hasMainForm(processForms) && !extras.length && (
+          <NoProcessFormNotice text="Chưa có mẫu phiếu theo dõi nào đang dùng: vẫn mở được mẻ, nhưng mẻ không có phiếu để ghi. QA khai ở Cài đặt MES → Mẫu phiếu theo dõi." />
         )}
         {!!wh && !!mat && blockers.length > 0 && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="batch-blockers">

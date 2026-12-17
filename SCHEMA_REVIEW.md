@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 17/12/2026 — MES: bồn hòa chung của cặp mẻ BTP ⇄ mẻ dịch (`20261217a_mes_mix_tank_guard.sql`)
+- Hàm mới `mes_mix_tank_conflict(text)` (chỉ `service_role`); `mes_batch_set_stage_tanks` và `mes_batch_gate` gọi nó. Không đổi bảng, không đổi dữ liệu.
+- Áp sau `20261216k`; không phụ thuộc bản code. Đã áp staging 17/12; chưa áp DB chính.
+
 ## 16/12/2026 — Dashboard · KPI · Giám sát · Chi phí kho · Cảnh báo (`20261216s_dashboard_review.sql`)
 
 - Thay thân 6 hàm số liệu: `dashboard_stats`, `control_tower_stats`, `control_tower_resources`, `warehouse_productivity`, `warehouse_kpi`, `service_level` (chữ ký giữ nguyên). "Trong ngày" tính theo ngày Việt Nam qua hàm mới `vn_day_start(date)`; bỏ pallet `origin='SPLIT'` khỏi mọi số NHẬP. Xoá `dashboard_cache` lúc áp để số tính lại theo luật mới.

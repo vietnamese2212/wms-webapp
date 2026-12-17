@@ -7,6 +7,7 @@
 //   • Tab "Mẫu phiếu theo dõi" (14/11 khuya): ô · đơn vị · ngưỡng · bảng theo dõi của các phiếu theo dõi mẻ — một nút Lưu riêng của tab.
 // Danh mục bồn vẫn ở trang Bồn (đó là danh mục, không phải cấu hình).
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import type { AxiosError } from 'axios'
 import { Save, X, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -52,7 +53,9 @@ export default function ProductionSettings() {
   const q = useProductionSettings(wh || undefined)
   const save = useSaveProductionSettings()
   const [err, setErr] = useState('')
-  const [tab, setTab] = useState<TabKey>('general')
+  // mở từ cảnh báo "chưa có mẫu phiếu" ở trang mẻ ⇒ vào thẳng tab đó
+  const asked = (useLocation().state as { tab?: string } | null)?.tab
+  const [tab, setTab] = useState<TabKey>(TABS.find(t => t.key === asked)?.key ?? 'general')
   const tabs = useMobileTabs('/wms/production/settings', TABS, tab, setTab)
 
   // BẢN NHÁP — một nút Lưu cho cả trang

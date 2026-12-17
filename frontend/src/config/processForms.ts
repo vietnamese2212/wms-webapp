@@ -125,6 +125,8 @@ type FormLite = { code: string; is_active: boolean; optional?: boolean; material
 /** phiếu bổ sung tick sẵn khi mở mẻ mã này (BE: hàm mes_default_forms — cùng luật) */
 export const defaultExtraForms = (forms: FormLite[], materialId: string) =>
   forms.filter(f => f.optional && f.is_active && (f.material_ids ?? []).includes(materialId)).map(f => f.code)
+/** có ít nhất một mẫu "mẻ nào cũng có" đang dùng — không có thì mẻ bỏ hẳn bước Bắt đầu / Đóng phiếu (DB: mes_log_unopened · mes_log_pending), màn hình phải báo */
+export const hasMainForm = (forms: FormLite[]) => forms.some(f => f.is_active && !f.optional)
 /** phiếu hiện trên mẻ: phiếu thường đang dùng + phiếu bổ sung của mẻ + phiếu đã ghi (kể cả mẫu đã ngưng) */
 export function formsOfBatch<T extends FormLite>(forms: T[], extra: string[], logged: string[]): T[] {
   return forms.filter(f => logged.includes(f.code) || (f.is_active && (!f.optional || extra.includes(f.code))))

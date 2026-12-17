@@ -24,6 +24,10 @@ Migration đã áp staging, chờ production: `20261210_stocktake_log_is_count`,
 - Chạy Gemini cho hai nhóm còn lại (`g6_people`, `g7_platform`) khi có hạn mức — bản tóm tắt code đã dựng sẵn ở `_ctx/`.
 - Gói QA 63 (MES) đỏ 20 phép ngày 10/12 vì staging **không còn mẫu phiếu theo dõi nào** (`production_process_form` = 0 dòng; mẫu MIX / JELLY vốn do migration 14–17/11 tạo). Không có cửa nào trong app xoá bảng này. Chờ người dùng xác nhận có chủ ý xoá hay cần nạp lại.
 
+**17/12 — nạp thử dữ liệu sản xuất trên DB tại máy (mã BTP + định mức bằng Excel, bồn, quy trình, mẫu phiếu, một cặp mẻ BTP + dịch tới rót xong; đã xoá sạch). Hai chỗ thấy được, CHƯA sửa, chờ người dùng:**
+- **MES-S4** `mes_batch_set_stage_tanks` không kiểm ô Hoà chung: mẻ BTP đã đổ bồn và chọn AS03, gọi thẳng API đặt ô đó của mẻ dịch là AS01 ⇒ 200. Luật ở `docs/modules/production.md` ("theo đúng bồn mẻ đó đã chọn") mới thi hành ở form.
+- **MES-S5** Không có mẫu phiếu theo dõi (thường, đang dùng) nào ⇒ mẻ bỏ luôn bước mở / đóng phiếu, cấp nguyên liệu và nạp bồn bình thường, không màn nào báo. Tab Mẫu phiếu trống cũng không có mẫu gợi ý để bắt đầu.
+
 ## 3. Trạng thái từng mã
 
 | Nhóm | Mã | Gemini xếp | Nội dung | Trạng thái |

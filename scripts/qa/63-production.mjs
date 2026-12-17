@@ -135,6 +135,14 @@ await cleanup()
 // dựa vào cấu hình thật. QA63MIX = phiếu THƯỜNG (mọi mẻ, mở phiếu trước khi cấp NVL), QA63JELLY = phiếu BỔ SUNG có bảng rửa 8 lần.
 // Mẫu thường áp cho MỌI mẻ trong lúc gói chạy ⇒ chạy trên DB tại máy; cleanup() xoá mọi mẫu QA63*.
 const F_MAIN = 'QA63MIX', F_EXTRA = 'QA63JELLY'
+// DB có mẫu phiếu THẬT (người dùng nạp) thì mẻ của gói cũng phải mở / đóng các phiếu đó ⇒ đánh dấu chúng đã đóng trên CHÍNH mẻ của gói,
+// để phép kiểm chỉ còn nói về phiếu QA63MIX (17/12: nạp mẫu MIX thật là 22 phép đỏ oan).
+const closeRealForms = async batchId => {
+  if (!batchId) return
+  const at = new Date().toISOString()
+  for (const f of (await restAll('production_process_form', 'select=code&is_active=eq.true&optional=eq.false')).filter(f => !f.code.startsWith('QA63')))
+    await restWrite('batch_process_log', 'POST', null, { id: randomUUID(), batch_id: batchId, form: f.code, data: {}, confirmed_at: at, confirmed_by_name: 'QA63', updated_at: at })
+}
 {
   const fMain = await api(`/wms/production/process-forms/${F_MAIN}`, 'PUT', { title: 'QA63 phiếu phối trộn (bộ kiểm tự xoá)', short: 'QA63 trộn', is_active: true, optional: false, sort_order: 9001,
     blocks: [{ type: 'fields', title: 'Nước và chỉ tiêu', fields: [{ key: 'water_l', label: 'Nước cấp', kind: 'num', unit: 'L' }, { key: 'ph_water', label: 'pH nước', kind: 'num' },
@@ -998,6 +1006,7 @@ try {
     await restWrite('InventoryEntry', 'POST', null, [E('QA63_E16', 'QA63_P16', 50, WC2, '2026-11-01', '2027-01-01')])
     const fb = await api('/wms/production/batches', 'POST', { warehouse_id: WC2, material_id: M_BTP, prod_date: todayVN, shift: 'Ca 1', cycle: 'Q2', tank_id: T3.id, planned_qty: 100 })
     const FB = fb.j?.data
+    await closeRealForms(FB?.id)
     check('16a. Bật luồng chặt qua Cài đặt MES; mở mẻ ở kho 2 ⇒ mã lô QQ20001QA63-T3', setOn.s === 200 && setOn.j?.data?.mes_flow_gate === true && fb.s === 201 && FB?.batch_code === 'QQ20001QA63-T3', `http=${setOn.s}/${fb.s} ${FB?.batch_code}`)
     const fbOver = await api('/wms/production/batches', 'POST', { warehouse_id: WC2, material_id: M_BTP, prod_date: todayVN, shift: 'Ca 1', cycle: 'Q2', tank_id: T3.id, planned_qty: 401 })
     check('16b. Bồn 500 đã đặt 100 ⇒ mẻ kế hoạch 401 bị 409 MES_OVER_CAPACITY', fbOver.s === 409 && fbOver.j?.error?.code === 'MES_OVER_CAPACITY', `http=${fbOver.s}`)
@@ -1237,6 +1246,7 @@ try {
     {
       const T7 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC2, code: 'QA63-T7', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
       const FC = (await api('/wms/production/batches', 'POST', { warehouse_id: WC2, material_id: M_BTP, prod_date: todayVN, shift: 'Ca 1', cycle: 'Q4', tank_id: T7?.id, planned_qty: 10 })).j?.data
+      await closeRealForms(FC?.id)
       await api(`/wms/production/batches/${FC?.id}/requirements`, 'PUT', { reason: 'QA63 khai phiếu', items: [{ material_id: M_RM, qty: 1 }] })
       await api(`/wms/production/batches/${FC?.id}/approve-lead`, 'POST', { approve: true })
       await api(`/wms/production/batches/${FC?.id}/approve-qa`, 'POST', { approve: true })
@@ -1847,6 +1857,7 @@ try {
     const noQty = await api('/wms/production/batches', 'POST', NN({ items }))
     const cr = await api('/wms/production/batches', 'POST', NN({ planned_qty: 100, items }))
     const NB = cr.j?.data
+    await closeRealForms(NB?.id)
     const nbd = NB ? (await api(`/wms/production/batches/${NB.id}`)).j?.data : null
     const g0 = nbd?.gate
     const ap = NB ? await api(`/wms/production/batches/${NB.id}/approve-lead`, 'POST', { approve: true }) : { s: 0 }

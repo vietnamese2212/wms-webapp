@@ -2,7 +2,7 @@
 // Vì sao có test: bản trước tra 3 nấc, và đo staging 28/09 nấc "dò TÊN" là nấc thật sự chạy (0/213 khách trỏ kho) ⇒
 // đổi tên kho là luật chuyển kho đổi âm thầm. Test này khoá lại: cùng tên KHÔNG bao giờ thành kho đích, chỉ thành GỢI Ý.
 import { describe, it, expect } from 'vitest'
-import { pickDest, unlinkedHint, asUnlinkedPolicy } from '../../src/services/transferDest'
+import { pickDest, unlinkedHint, asUnlinkedPolicy, orbitErrorOf } from '../../src/services/transferDest'
 
 const wh = (id: string, name: string, over: Partial<{ code: string; inventory_mode: string | null; parent_warehouse_id: string | null; is_active: boolean | null }> = {}) =>
   ({ id, code: over.code ?? id.toUpperCase(), name, inventory_mode: over.inventory_mode ?? 'QR', parent_warehouse_id: over.parent_warehouse_id ?? null, is_active: over.is_active ?? true })
@@ -47,5 +47,24 @@ describe('asUnlinkedPolicy — giá trị lạ về NONE (hành vi cũ)', () => 
   it('NONE/WARN/BLOCK giữ nguyên, còn lại NONE', () => {
     expect(asUnlinkedPolicy('WARN')).toBe('WARN'); expect(asUnlinkedPolicy('BLOCK')).toBe('BLOCK')
     expect(asUnlinkedPolicy('NONE')).toBe('NONE'); expect(asUnlinkedPolicy('warn')).toBe('NONE'); expect(asUnlinkedPolicy(null)).toBe('NONE')
+  })
+})
+
+describe('orbitErrorOf — luật kho phụ, dùng chung cho form và cửa nhập Excel / Kế hoạch xuất', () => {
+  const CHA = { id: 'cha', parent_warehouse_id: null }, KHAC = { id: 'khac', parent_warehouse_id: null }, PHU = { id: 'phu', parent_warehouse_id: 'cha' }
+  const dCha = { id: 'cha', name: 'Kho cha', parent_warehouse_id: null }, dPhu = { id: 'phu', name: 'Kho phụ', parent_warehouse_id: 'cha' }
+  it('xuất tới kho phụ: chỉ kho cha; kho khác hoặc chưa rõ kho xuất ⇒ chặn', () => {
+    expect(orbitErrorOf(CHA, 'S1', dPhu)).toBeNull()
+    expect(orbitErrorOf(KHAC, 'S1', dPhu)).toMatch(/Kho phụ" là kho phụ nội bộ/)
+    expect(orbitErrorOf(null, 'S1', dPhu)).toMatch(/kho phụ nội bộ/)
+  })
+  it('kho phụ xuất: về kho cha hoặc tiêu hao (không ship-to); khách ngoài ⇒ chặn', () => {
+    expect(orbitErrorOf(PHU, 'S1', dCha)).toBeNull()
+    expect(orbitErrorOf(PHU, '  ', null)).toBeNull()
+    expect(orbitErrorOf(PHU, 'S9', null)).toMatch(/chỉ xuất trả về kho parent/)
+  })
+  it('kho thường xuất cho khách thường hoặc kho thường khác ⇒ không đụng', () => {
+    expect(orbitErrorOf(CHA, 'S9', null)).toBeNull()
+    expect(orbitErrorOf(KHAC, 'S1', dCha)).toBeNull()
   })
 })

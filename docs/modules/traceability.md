@@ -34,6 +34,12 @@
 - Gợi ý sổ đóng gói (`GET /wms/trace/runs`): bỏ sổ đã huỷ, sắp theo ngày, đọc đủ khung ±3 ngày của một máy (`fetchAllRowsParallel`) rồi mới lọc chu kỳ. Gói 39 [1f].
 - `buildJourney` (LotTrace) đọc mốc qua `utcMs` từ 14/12 — ý "lệch 7 giờ" của Gemini không còn đúng.
 
+## 17/12 — số lượng luôn kèm đơn vị
+
+- Ô tổng cộng theo TỪNG đơn vị chính ("55.700 thùng", dòng nhỏ dưới là túi · cái · kg; ⓘ xem đủ), không cộng thùng với kg. Nguồn: `summary.*_by_unit` của `lot_trace`.
+- Cột SL xuất / Trả về / Còn lại in "N thùng + M hộp"; file Excel giữ số gốc, thêm cột ĐVT và cột quy đổi.
+- Hồ sơ lưu trước 17/12 không mang đơn vị ⇒ in số trơn như lúc lưu. Lưới: gói 39 [16a][16b] · test `mesReviewGuards`.
+
 ## Actions
 
 view (KHÔNG gồm bảng hồ sơ Truy xuất theo thùng — từ 16/12 thuộc investigate), **export**=Xuất Excel hồ sơ truy xuất (2 sheet), **investigate**=TRUY XUẤT THEO THÙNG (01/09, v2 cùng ngày): tab = BẢNG HỒ SƠ + nút "Truy xuất mới" mở FormSheet — bắt buộc Ngày·Giờ·MÁY·CHU KỲ, tùy chọn Mã hàng + Kho SX theo KÝ HIỆU NMSX (`Warehouse.nmsx_code` B/D…) + ≤6 ảnh (AI đọc giờ tái dùng `/packing/vision-ocr`, route `requireAnyPerm(packing.record, traceability.investigate)`). **Tem pallet lệch được ±1–3 ngày so chữ in phun** ⇒ KHÔNG bám ngày: `GET /trace/runs` gợi ý SỔ ĐÓNG GÓI theo Máy+Chu kỳ (norm `normCycleCode`) cửa sổ **±3 ngày**, user xem pallet từng sổ rồi BUỘC CHỌN 1 sổ (`run_id` lưu trên hồ sơ); giờ chỉ đánh dấu ★ pallet nghi vấn (dò ±3 ngày). Kết quả = HÀNH TRÌNH TOÀN CÔNG TY (lot_trace kind='codes' KHÔNG cắt scope + lịch sử nhập mọi kho từ InventoryEntry kể cả dòng đã xuất hết): SX kho nào → nhập → xuất → kho nhận → xuất tiếp → còn ở đâu. Hồ sơ = `trace_investigations` (material_code nullable, run_id — migration 20260901b) + ảnh bucket `trace-photos`. Gói QA 39 (15 mục) gác 

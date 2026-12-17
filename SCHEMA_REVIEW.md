@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 17/12/2026 — Truy xuất lô theo đơn vị · câu chặn Sổ đóng gói (`20261217b_trace_units_packing_message.sql`)
+- Thay thân `lot_trace` (chữ ký giữ nguyên): `summary` thêm `shipped_by_unit` / `returned_by_unit` / `on_hand_by_unit` = `[{unit, qty}]`; dòng giao và dòng tồn thêm `base_unit`, `entry_unit`, `units_per_carton`. Trường cũ giữ nguyên nên bản code cũ vẫn chạy.
+- Thay thân `packing_run_update`: chỉ đổi câu chữ của lỗi `RUN_LOCKED_HAS_PALLETS`. Không đổi bảng, không đổi dữ liệu.
+- Áp sau `20261217a`, trước bản code mới (màn in số trơn khi hàm cũ chưa trả đơn vị). Đã áp staging 17/12; chưa áp DB chính.
+
 ## 17/12/2026 — MES: bồn hòa chung của cặp mẻ BTP ⇄ mẻ dịch (`20261217a_mes_mix_tank_guard.sql`)
 - Hàm mới `mes_mix_tank_conflict(text)` (chỉ `service_role`); `mes_batch_set_stage_tanks` và `mes_batch_gate` gọi nó. Không đổi bảng, không đổi dữ liệu.
 - Áp sau `20261216k`; không phụ thuộc bản code. Đã áp staging 17/12; chưa áp DB chính.

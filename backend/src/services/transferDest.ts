@@ -40,6 +40,23 @@ export function unlinkedHint(cust: CustLite | null | undefined, whs: readonly Wh
   const hits = whs.filter(w => w.is_active !== false && String(w.name ?? '').trim().toLowerCase() === key)
   return hits.length === 1 ? { warehouse_id: hits[0].id, warehouse_name: hits[0].name } : null
 }
+/**
+ * LUẬT QUỸ ĐẠO KHO PHỤ — một chỗ cho mọi cửa tạo chuyến (form, xuất nhanh, sửa chuyến, nhập Excel / Kế hoạch xuất / bàn ghép xe):
+ *  • chỉ kho cha được xuất tới kho phụ;
+ *  • kho phụ chỉ xuất trả về kho cha, hoặc xuất tiêu hao (không ship-to).
+ * `dest` = kho đích của ship-to (`pickDest`). Trả câu lỗi, null = hợp lệ.
+ */
+export function orbitErrorOf(
+  source: { id: string; parent_warehouse_id: string | null } | null | undefined,
+  shipto: string | null | undefined,
+  dest: Pick<DestWh, 'id' | 'name' | 'parent_warehouse_id'> | null | undefined,
+): string | null {
+  if (dest?.parent_warehouse_id && dest.parent_warehouse_id !== (source?.id ?? null))
+    return `"${dest.name}" là kho phụ nội bộ — chỉ kho parent của nó mới được xuất tới`
+  if (source?.parent_warehouse_id && String(shipto ?? '').trim() && dest?.id !== source.parent_warehouse_id)
+    return 'Kho phụ nội bộ chỉ xuất trả về kho parent hoặc xuất tiêu hao (không gắn ship-to kho khác)'
+  return null
+}
 export const asUnlinkedPolicy = (v: unknown): UnlinkedPolicy => (v === 'WARN' || v === 'BLOCK' ? v : 'NONE')
 
 // ─── Phần DB ──────────────────────────────────────────────────────────────────────────────────────

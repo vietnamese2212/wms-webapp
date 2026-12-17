@@ -29,8 +29,11 @@ const CUA_A = cats[0], CUA_B = cats[1]
 const WH = FIX.WH_QTY
 const [y, m, d] = today.split('-')
 const GC = n => `${WH.code}_X_${d}${m}${y.slice(2)}_9${n}`
-const ALL_GC = [GC(1), GC(2), GC(3), GC(4)]
-const DOs = ['QAUP01', 'QAUP02', 'QAUP03', 'QAUP04', 'QAUP05']
+// U5: kho phụ dựng riêng (parent đổi được), ship-to QAUPKP trỏ vào nó; GC(6) = xe xuất TỪ kho phụ
+const KP = { id: 'qa16-kho-phu', code: 'QA16KP' }, KP_SHIPTO = 'QAUPKP'
+const GC_KP = `${KP.code}_X_${d}${m}${y.slice(2)}_96`
+const ALL_GC = [GC(1), GC(2), GC(3), GC(4), GC(5), GC_KP]
+const DOs = ['QAUP01', 'QAUP02', 'QAUP03', 'QAUP04', 'QAUP05', 'QAUP06', 'QAUP07']
 const TIMES = ['18:00:00', '18:30:00']
 
 async function cleanup() {
@@ -50,12 +53,14 @@ async function cleanup() {
     await restWrite('khvc_lines', 'DELETE', `group_code=eq.${gc}`)
   }
   await restWrite('erp_outbound_orders', 'DELETE', `od_number=in.(${DOs.join(',')})`)
+  await restWrite('Customer', 'DELETE', `ship_to_code=eq.${KP_SHIPTO}`)
+  await restWrite('Warehouse', 'DELETE', `id=eq.${KP.id}`)
   for (const tm of TIMES)
     await restWrite('DeliverySlot', 'DELETE', `time_from=eq.${tm}&warehouse_id=eq.${WH.id}&date=in.(${DAY},${DAY2})`).catch(() => {})
 }
-const seedRaw = (doNo, qty) => restWrite('erp_outbound_orders', 'POST', null, {
+const seedRaw = (doNo, qty, shipTo = 'QAUP') => restWrite('erp_outbound_orders', 'POST', null, {
   id: randomUUID(), od_number: doNo, od_item: '10', material_code: FIX.MAT_POOL, qty_base: qty,
-  ship_to_code: 'QAUP', ship_to_name: 'QA UPLOAD NPP', source: 'EXCEL', sync_status: 'ACTIVE',
+  ship_to_code: shipTo, ship_to_name: 'QA UPLOAD NPP', source: 'EXCEL', sync_status: 'ACTIVE',
   last_synced_at: t(), updated_at: t(),
 })
 const tok = await (async () => {
@@ -86,7 +91,7 @@ const mkSlot = (time, cargo, date = DAY) => {
 
 console.log(`── PROBE upload đợt 2 · ${BASE.replace('https://', '')} · cửa ${CUA_A}/${CUA_B} ──`)
 await cleanup()
-for (const [i, x] of DOs.entries()) await seedRaw(x, 60 + i * 10)
+for (const [i, x] of DOs.entries()) await seedRaw(x, 60 + i * 10, x === 'QAUP06' ? KP_SHIPTO : 'QAUP')
 
 // ═══ U1 — Ô GỘP cột "Số xe" (1 xe, 3 DO, chỉ dòng đầu có Số xe) ═══
 {
@@ -172,6 +177,31 @@ for (const [i, x] of DOs.entries()) await seedRaw(x, 60 + i * 10)
     r.s === 422 && r.j?.error?.code === 'BOOKING_CATEGORY_MISMATCH' && before === 0 && after === 0
       && vsMainAfter?.slot_id !== slotNew,
     `http=${r.s}/${r.j?.error?.code} booked ${before}→${after} xe chính đổi khung=${vsMainAfter?.slot_id === slotNew}`)
+}
+
+// ═══ U5 — luật kho phụ ở cửa nhập kế hoạch xuất (17/12): form tạo / sửa chuyến chặn, nhập Excel thì cho qua ═══
+{
+  const other = (await restAll('Warehouse', `select=id&is_active=eq.true&parent_warehouse_id=is.null&id=neq.${WH.id}&order=id&limit=1`))[0]
+  await restWrite('Warehouse', 'POST', null, { id: KP.id, code: KP.code, name: 'QA16 — kho phụ', warehouse_type: 'CENTRAL', inventory_mode: 'NONE',
+    is_active: true, parent_warehouse_id: other.id, updated_at: t() })
+  await restWrite('Customer', 'POST', null, { id: randomUUID(), ship_to_code: KP_SHIPTO, name: 'QA16 nhận tại kho phụ', warehouse_id: KP.id, is_active: true, updated_at: t() })
+  const gdoOf = async gc => (await restAll('GroupDeliveryOrder', `select=id&group_code=eq.${gc}`)).length
+  const errsOf = r => [...(r.j?.data?.errors ?? []), ...((r.j?.validation_errors ?? []).flatMap(v => v.errors))]
+  console.log('\n[U5] Luật kho phụ ở cửa nhập kế hoạch xuất')
+  const toKp = sheetOf([{ 'Số xe': GC(5), 'DO': DOs[5], ...base, 'Loại kho booking': CUA_A }])
+  const p1 = await uploadWs(toKp, true), w1 = await uploadWs(toKp, false)
+  check('U5a. Kho khác cha xuất tới kho phụ → kiểm-trước báo, ghi thật bị từ chối, không có chuyến',
+    errsOf(p1).some(e => /kho phụ nội bộ/.test(e)) && w1.s === 400 && errsOf(w1).some(e => /kho phụ nội bộ/.test(e)) && await gdoOf(GC(5)) === 0,
+    `kiểm-trước=${JSON.stringify(errsOf(p1)).slice(0, 170)} ghi=${w1.s} chuyến=${await gdoOf(GC(5))}`)
+  const fromKp = sheetOf([{ 'Số xe': GC_KP, 'DO': DOs[6], ...base, 'Loại kho booking': CUA_A }])
+  const w2 = await uploadWs(fromKp, false)
+  check('U5b. Kho phụ xuất tới khách ngoài → bị từ chối, không có chuyến',
+    w2.s === 400 && errsOf(w2).some(e => /chỉ xuất trả về kho parent/.test(e)) && await gdoOf(GC_KP) === 0,
+    `http=${w2.s} lỗi=${JSON.stringify(errsOf(w2)).slice(0, 170)} chuyến=${await gdoOf(GC_KP)}`)
+  await restWrite('Warehouse', 'PATCH', `id=eq.${KP.id}`, { parent_warehouse_id: WH.id, updated_at: t() })
+  const w3 = await uploadWs(toKp, false)
+  check('U5c. Đúng kho cha xuất tới kho phụ → vẫn nhập được (không chặn oan)',
+    [200, 201].includes(w3.s) && await gdoOf(GC(5)) === 1, `http=${w3.s} lỗi=${JSON.stringify(errsOf(w3)).slice(0, 170)} chuyến=${await gdoOf(GC(5))}`)
 }
 
 console.log('\n🧹 dọn…')

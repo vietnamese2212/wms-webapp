@@ -17,13 +17,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DetailSheet } from '@/components/shared/DetailSheet'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { Button } from '@/components/ui/button'
-import { SummaryBand } from '@/components/shared/SummaryBand'
+import { SummaryBand, type BandTile } from '@/components/shared/SummaryBand'
 import { FilterBar, FilterSheetButton, dedupOpts, type FilterDef } from '@/components/shared/FilterBar'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { saveWorkbook } from '@/utils/saveExcel'
-import { qtyLabel } from '@/utils/qtyUnits'
+import { qtyLabel, qtyTotalsText, qtyBaseLabel } from '@/utils/qtyUnits'
 import { sanitizeRows } from '@/utils/excelSafe'
 import { exportErrorMessage } from '@/api/fetchAllPages'
 import { toast } from '@/components/ui/use-toast'
@@ -34,7 +34,7 @@ import { useMobileTabs } from '@/hooks/useMobileSurface'
 import {
   useLotTrace, fetchLotTraceForExport, type LotTraceQuery, useMaterials, useMaterialsByCodes, useInvestigatePreview, useCreateInvestigation, useSystemSettings,
   useTraceInvestigations, useTraceInvestigation, useTraceRuns, useTraceRunPallets, useTraceSuggest,
-  type TraceSuggestKind, type TraceShipment, type TraceStock,
+  type TraceSuggestKind, type TraceShipment, type TraceStock, type TraceRowUnits, type TraceUnitTotal,
   type CartonMatch, type TraceInvestigation, type TraceRun, type InvestigateTrace,
 } from '@/api/hooks'
 import { useWmsFilterStore, LOT_TRACE_DEFAULT } from '@/stores/wmsFilterStore'
@@ -48,6 +48,27 @@ import { can, type ModulePermissions } from '@/config/permissions'
 // V2 chấm phẩy — đơn vị tem V1 cột batch luôn rỗng nên chỉ hiện khi label_format=semicolon.
 
 const num = (n: number | null | undefined) => Math.round(Number(n) || 0).toLocaleString('vi-VN')
+/** Số lượng của một dòng kèm đơn vị ("20 thùng + 12 hộp"). Hồ sơ lưu trước 17/12 không mang đơn vị, dòng không khớp danh mục mã ⇒ số trơn. */
+const rowQty = (qty: number | null | undefined, r: TraceRowUnits) =>
+  r.base_unit == null ? num(qty) : qtyLabel(Number(qty) || 0, r)
+/** Mã không có trong danh mục thì không biết đơn vị — nói ra, không để helper mặc định in "thùng". */
+const unitTotalsText = (by: TraceUnitTotal[]) => [
+  ...(by.some(x => x.unit) || !by.length ? [qtyTotalsText(by.filter(x => x.unit))] : []),
+  ...by.filter(x => !x.unit).map(x => `${num(x.qty)} chưa rõ ĐVT`),
+].join(' · ')
+/** Tổng nhiều mã, cộng theo từng đơn vị ("10 thùng · 1.000 kg"); `raw` = số gốc của hồ sơ cũ chưa có tổng theo đơn vị. */
+const totalText = (by: TraceUnitTotal[] | undefined, raw: number | null | undefined) => by ? unitTotalsText(by) : num(raw)
+/** Ô tổng số lượng trên dải: đơn vị đầu in to, các đơn vị còn lại một dòng nhỏ (rê chuột / bấm ⓘ xem đủ) — dải không cao thêm hàng. */
+function qtyTile(label: string, by: TraceUnitTotal[] | undefined, raw: number | null | undefined): BandTile {
+  const full = totalText(by, raw)
+  if (!by || by.length < 2) return { label, value: full }
+  return { label, tip: `Cộng riêng theo từng đơn vị tính: ${full}`, value: (
+    <span className="inline-block max-w-full">
+      {unitTotalsText(by.slice(0, 1))}
+      <span className="block text-[10px] font-normal leading-tight text-sky-200/90 truncate max-w-[190px]">{unitTotalsText(by.slice(1))}</span>
+    </span>
+  ) }
+}
 const apiErrMsg = (e: unknown) =>
   (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'thử lại'
 const ts = (s: string | null | undefined) => s ? `${formatTimestampDate(s, true)} ${formatTimestampTime(s)}` : '—'
@@ -202,14 +223,14 @@ function TraceTab({ canExport }: { canExport: boolean }) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sanitizeRows((full.shipments ?? []).map(r => ({
       'Tem pallet': r.pallet_code, 'Mã hàng': r.material_code, 'Tên hàng': r.short_name,
       'Mã lô': r.batch, 'Ngày SX': r.production_date?.slice(0, 10) ?? '', 'HSD': r.expiry_date?.slice(0, 10) ?? '',
-      'SL xuất': r.cartons_scanned, 'Trả về': r.returned ?? 0, 'Ngày giao': r.delivery_date ?? '', 'Số xe': r.group_code,
+      'ĐVT': r.base_unit ? qtyBaseLabel(r) : '', 'SL xuất': r.cartons_scanned, 'Trả về': r.returned ?? 0, 'SL xuất (quy đổi)': rowQty(r.cartons_scanned, r), 'Ngày giao': r.delivery_date ?? '', 'Số xe': r.group_code,
       'Biển số': r.license_plate, 'NPP / khách': r.distributor_name, 'Số DO': r.delivery_code,
       'Kho xuất': r.warehouse_name, 'Lúc quét': ts(r.scanned_at),
     })))), 'DaGiao')
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sanitizeRows((full.stock ?? []).map(r => ({
       'Tem pallet': r.pallet_code, 'Mã hàng': r.material_code, 'Tên hàng': r.short_name,
       'Mã lô': r.batch, 'Ngày SX': r.production_date?.slice(0, 10) ?? '', 'HSD': r.expiry_date?.slice(0, 10) ?? '',
-      'Còn lại': r.cartons_remaining, 'Trạng thái': r.status, 'Kho': r.warehouse_name, 'Vị trí': r.location_code,
+      'ĐVT': r.base_unit ? qtyBaseLabel(r) : '', 'Còn lại': r.cartons_remaining, 'Còn lại (quy đổi)': rowQty(r.cartons_remaining, r), 'Trạng thái': r.status, 'Kho': r.warehouse_name, 'Vị trí': r.location_code,
     })))), 'ConTrongKho')
     const tag = [f.pallet, f.material, f.batch, f.cycle, f.machine, f.nmsx, f.npp, f.trip, f.plate]
       .map(v => v.trim()).filter(Boolean).join('-') || (isRev ? 'nguoc' : 'xuoi')
@@ -262,10 +283,10 @@ function TraceTab({ canExport }: { canExport: boolean }) {
         { label: 'Lượt giao', value: num(s?.shipments) },
         { label: 'Khách hàng', value: num(s?.customers) },
         { label: 'Chuyến', value: num(s?.trips) },
-        { label: 'SL đã giao', value: num(s?.qty_shipped) },
+        qtyTile('SL đã giao', s?.shipped_by_unit, s?.qty_shipped),
         // 26/10: hàng khách trả về (nhập trả ở Nhập kho) — không còn là "đã giao khách"
-        ...(s?.qty_returned ? [{ label: 'SL trả về', value: num(s.qty_returned) }] : []),
-        { label: 'SL còn trong kho', value: num(s?.qty_on_hand) },
+        ...(s?.qty_returned ? [qtyTile('SL trả về', s.returned_by_unit, s.qty_returned)] : []),
+        qtyTile('SL còn trong kho', s?.on_hand_by_unit, s?.qty_on_hand),
       ]} />
 
       {q.isError && (
@@ -289,7 +310,7 @@ function TraceTab({ canExport }: { canExport: boolean }) {
           <>
             <SectionBand title={`Đã giao đi đâu (${num(s?.shipments)})`} />
             <ShipTable rows={shipments} />
-            <SectionBand title={`Còn trong kho (${num(s?.stock_rows)} dòng · ${num(s?.qty_on_hand)})`} />
+            <SectionBand title={`Còn trong kho (${num(s?.stock_rows)} dòng · ${totalText(s?.on_hand_by_unit, s?.qty_on_hand)})`} />
             <StockTable rows={stock} />
           </>
         )}
@@ -440,7 +461,7 @@ function CartonTab({ canInvestigate }: { canInvestigate: boolean }) {
                   <TableCell className={TD}>{r.run?.warehouse_name ?? <span className="text-slate-300">—</span>}</TableCell>
                   <TableCell className={`${TD} font-semibold tabular-nums`}>{r.matched?.length ?? 0}</TableCell>
                   <TableCell className={`${TD} tabular-nums`}>{num(r.summary?.customers)}</TableCell>
-                  <TableCell className={`${TD} tabular-nums`}>{num(r.summary?.qty_shipped)}</TableCell>
+                  <TableCell className={`${TD} tabular-nums`}>{totalText(r.summary?.shipped_by_unit, r.summary?.qty_shipped)}</TableCell>
                   <TableCell className={`${TD} tabular-nums`}>{r.photos?.length ? r.photos.length : <span className="text-slate-300">—</span>}</TableCell>
                   <TableCell className={`${TD} max-w-[160px] truncate`}>{r.note ?? <span className="text-slate-300">—</span>}</TableCell>
                   <TableCell className={`${TD} max-w-[160px] truncate`}>{r.result_note ?? <span className="text-slate-300">—</span>}</TableCell>
@@ -742,14 +763,14 @@ function InvestigateForm({ open, onClose }: { open: boolean; onClose: () => void
               { label: 'Khớp giờ ★', value: num(r.matched.filter(m => m.time_hit).length) },
               { label: 'Khách hàng', value: num(r.trace?.summary?.customers) },
               { label: 'Chuyến', value: num(r.trace?.summary?.trips) },
-              { label: 'SL đã giao', value: num(r.trace?.summary?.qty_shipped) },
-              { label: 'Còn trong kho', value: num(r.trace?.summary?.qty_on_hand) },
+              qtyTile('SL đã giao', r.trace?.summary?.shipped_by_unit, r.trace?.summary?.qty_shipped),
+              qtyTile('Còn trong kho', r.trace?.summary?.on_hand_by_unit, r.trace?.summary?.qty_on_hand),
             ]} />
             <SectionBand title={`Hành trình hàng hóa (${r.matched.length} pallet · ★ = chứa giờ in phun)`} />
             <div className="overflow-x-auto"><JourneyTable matched={r.matched} trace={r.trace} /></div>
             <SectionBand title={`Đã giao đi đâu (${num(r.trace?.summary?.shipments)})`} />
             <div className="overflow-x-auto"><ShipTable rows={r.trace?.shipments ?? []} /></div>
-            <SectionBand title={`Còn trong kho (${num(r.trace?.summary?.stock_rows)} dòng · ${num(r.trace?.summary?.qty_on_hand)})`} />
+            <SectionBand title={`Còn trong kho (${num(r.trace?.summary?.stock_rows)} dòng · ${totalText(r.trace?.summary?.on_hand_by_unit, r.trace?.summary?.qty_on_hand)})`} />
             <div className="overflow-x-auto"><StockTable rows={r.trace?.stock ?? []} /></div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -932,8 +953,8 @@ function RecordSheet({ id, onClose }: { id: string | null; onClose: () => void }
                   { label: 'Pallet của sổ', value: num(trace.summary.pallets ?? r.matched?.length), accent: true },
                   { label: 'Khớp giờ ★', value: num((r.matched ?? []).filter(m => m.time_hit).length) },
                   { label: 'Khách hàng', value: num(trace.summary.customers) },
-                  { label: 'SL đã giao', value: num(trace.summary.qty_shipped) },
-                  { label: 'Còn trong kho', value: num(trace.summary.qty_on_hand) },
+                  qtyTile('SL đã giao', trace.summary.shipped_by_unit, trace.summary.qty_shipped),
+                  qtyTile('Còn trong kho', trace.summary.on_hand_by_unit, trace.summary.qty_on_hand),
                 ]} />
               )}
               <SectionBand title={`Hành trình hàng hóa (${r.matched?.length ?? 0} pallet)`} />
@@ -990,8 +1011,8 @@ function ShipTable({ rows }: { rows: TraceShipment[] }) {
             <TableCell className={`${TD} font-mono`}>{r.batch ?? <span className="text-slate-300">—</span>}</TableCell>
             <TableCell className={TD}>{r.production_date ? formatTimestampDate(r.production_date, true) : <span className="text-slate-300">—</span>}</TableCell>
             <TableCell className={TD}>{r.expiry_date ? formatDate(r.expiry_date) : <span className="text-slate-300">—</span>}</TableCell>
-            <TableCell className={`${TD} font-semibold tabular-nums`}>{num(r.cartons_scanned)}</TableCell>
-            <TableCell className={`${TD} tabular-nums`}>{r.returned ? <span className="text-rose-700 font-semibold">{num(r.returned)}</span> : <span className="text-slate-300">—</span>}</TableCell>
+            <TableCell className={`${TD} font-semibold tabular-nums`}>{rowQty(r.cartons_scanned, r)}</TableCell>
+            <TableCell className={`${TD} tabular-nums`}>{r.returned ? <span className="text-rose-700 font-semibold">{rowQty(r.returned, r)}</span> : <span className="text-slate-300">—</span>}</TableCell>
             <TableCell className={TD}>{r.delivery_date ? formatDate(r.delivery_date) : <span className="text-slate-300">—</span>}</TableCell>
             <TableCell className={`${TD} font-mono`}>{r.group_code}</TableCell>
             <TableCell className={`${TD} font-mono`}>{r.license_plate ?? <span className="text-slate-300">—</span>}</TableCell>
@@ -1024,7 +1045,7 @@ function StockTable({ rows }: { rows: TraceStock[] }) {
             <TableCell className={`${TD} font-mono`}>{r.batch ?? <span className="text-slate-300">—</span>}</TableCell>
             <TableCell className={TD}>{r.production_date ? formatTimestampDate(r.production_date, true) : <span className="text-slate-300">—</span>}</TableCell>
             <TableCell className={TD}>{r.expiry_date ? formatDate(r.expiry_date) : <span className="text-slate-300">—</span>}</TableCell>
-            <TableCell className={`${TD} font-semibold tabular-nums`}>{num(r.cartons_remaining)}</TableCell>
+            <TableCell className={`${TD} font-semibold tabular-nums`}>{rowQty(r.cartons_remaining, r)}</TableCell>
             <TableCell className={TD}>{r.status}</TableCell>
             <TableCell className={TD}>{r.warehouse_name ?? <span className="text-slate-300">—</span>}</TableCell>
             <TableCell className={`${TD} font-mono`}>{r.location_code ?? <span className="text-slate-300">—</span>}</TableCell>

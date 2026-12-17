@@ -39,6 +39,12 @@ describe('Số đơn vị gốc không in dưới nhãn "quy đổi" (C2)', () =
         .filter(({ l }) => /(qty_total|qty_cartons)[^{}]*\)?\.toLocaleString|\bnum\([a-z.]*(qty_total|qty_cartons)\)/.test(l) && !/base|gốc|qtyEntryDecimal\(/.test(l))
       expect(bad.map(x => `${x.n}: ${x.l.trim().slice(0, 120)}`)).toEqual([])
     })
+  // 17/12: ô tổng + cột số lượng của Truy xuất lô in số gốc trần (num) ⇒ phải đi qua qtyTile / totalText / rowQty (có đơn vị)
+  it('LotTrace: số lượng không in trần, luôn kèm đơn vị', () => {
+    const bad = read('frontend/src/pages/wms/LotTrace.tsx').split('\n').map((l, i) => `${i + 1}: ${l.trim().slice(0, 120)}`)
+      .filter(l => /\bnum\([\w.?]*(qty_(shipped|returned|on_hand)|cartons_(scanned|remaining)|\breturned)\)/.test(l))
+    expect(bad).toEqual([])
+  })
 })
 
 describe('Mở mẻ / rút bồn: luật nằm ở DB, không ở nơi gọi', () => {

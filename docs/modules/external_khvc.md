@@ -24,6 +24,10 @@ _Không có dòng riêng trong bảng cũ — luật của Kế hoạch xuất n
 
 **03/10 tối — hai cửa ghi `khvc_lines` MỚI từ bàn Điều vận** (đợt 2 vòng đời OD, chi tiết ở [`dispatch`](dispatch.md)): `POST /tms/dispatch/khvc/remove` (gỡ một DO khỏi một Số xe, lý do + nhật ký) và `POST /tms/dispatch/khvc/renumber` (đổi `do_no` sang DO SAP thay thế, tách 1→N thêm dòng cùng Số xe). Cả hai đi qua **cùng gác `classifyKhvcDelete`** và **cùng `replanKhvcGroups`** như xoá / sửa ở tab Kế hoạch xuất — luật "hai cửa cùng một sổ phải cùng luật"; quyền `dispatch.confirm` HOẶC `external_khvc.delete/edit`. Rào DB `trg_khvc_one_export_day` vẫn kiểm cả UPDATE `do_no`.
 
+## Luật kho phụ khi nhập / lưu kế hoạch
+
+- Chỉ kho cha được xuất tới kho phụ; kho phụ chỉ xuất về kho cha hoặc xuất tiêu hao. Cửa nhập Excel, Kế hoạch xuất và bàn ghép xe kiểm mọi ship-to của từng xe qua `orbitErrorOf` (`services/transferDest`), cùng hàm với form tạo / sửa chuyến. Xe sẽ bị bỏ qua (đang xuất, đã xong, đang giữ hàng nhặt lẻ) không kiểm. Lưới: gói 16 [U5].
+
 ## Actions
 
 view, create, edit, delete

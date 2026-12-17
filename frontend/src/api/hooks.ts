@@ -2832,7 +2832,10 @@ export function useRateReceipt() {
 
 // ── TRUY XUẤT LÔ (28/08) — 1 lời gọi trả cả "đã giao đi đâu" lẫn "còn trong kho" ───────────────
 export type TraceKind = 'pallet' | 'material' | 'batch' | 'prod' | 'npp' | 'trip' | 'plate'
-export type TraceShipment = {
+/** Đơn vị của mã trên dòng (17/12). Hồ sơ lưu trước đó không có `base_unit` ⇒ màn in số trơn. */
+export type TraceRowUnits = { base_unit?: string | null; entry_unit?: string | null; units_per_carton?: number | null }
+export type TraceUnitTotal = { unit: string; qty: number }
+export type TraceShipment = TraceRowUnits & {
   pallet_code: string; cartons_scanned: number; scanned_at: string | null; pct_date: number | null
   /** 26/10: phần đã NHẬN TRẢ VỀ của (tem, chuyến) — gán ở dòng đầu của cặp đó */
   returned?: number
@@ -2841,7 +2844,7 @@ export type TraceShipment = {
   group_code: string; delivery_date: string | null; license_plate: string | null; trip_status: string
   delivery_code: string | null; distributor_name: string | null; warehouse_name: string | null
 }
-export type TraceStock = {
+export type TraceStock = TraceRowUnits & {
   pallet_code: string; cartons_remaining: number; status: string
   production_date: string | null; expiry_date: string | null; batch: string | null; import_date: string | null
   material_code: string | null; short_name: string | null
@@ -2855,6 +2858,8 @@ export type TraceResult = {
     pallets: number; shipments: number; stock_rows: number; customers: number; trips: number
     qty_shipped: number; qty_on_hand: number; truncated: boolean
     qty_returned?: number   // 26/10: nhận trả về (đã giao khách thật = qty_shipped − qty_returned)
+    /** 17/12: cùng ba tổng trên nhưng cộng theo TỪNG đơn vị chính — màn in cái này; hồ sơ cũ không có */
+    shipped_by_unit?: TraceUnitTotal[]; returned_by_unit?: TraceUnitTotal[]; on_hand_by_unit?: TraceUnitTotal[]
   }
 }
 // FILTER CHUẨN (user chốt 01/09 tối lần 3): mỗi tiêu chí một chip, điền ô nào lọc ô đó — 1 lời

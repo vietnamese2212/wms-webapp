@@ -271,6 +271,21 @@ try {
       check('[12a] Ngược theo NPP A → chỉ dòng giao của NPP A (không lẫn chuyến NPP B dùng chung pallet), Khách = 1, SL đã giao = 40',
         r.s === 200 && sh.length === 2 && sh.every(x => x.distributor_name === nppA) && sm.customers === 1 && sm.trips === 1 && Number(sm.qty_shipped) === 40,
         `http=${r.s} dòng=${sh.length} NPP=${[...new Set(sh.map(x => x.distributor_name))].join('/')} khách=${sm.customers} chuyến=${sm.trips} SL=${sm.qty_shipped}`)
+      // [16a] (17/12) ô tổng phải theo TỪNG đơn vị + mỗi dòng mang đơn vị của mã — trước đây cộng số gốc mọi mã rồi in không đơn vị
+      {
+        const mu = new Map((await restAll('Material', `select=id,base_unit,entry_unit,units_per_carton&id=in.(${mA.id},${mB.id})`)).map(m => [m.id, m]))
+        const exp = new Map()
+        for (const [m, n] of [[mA, 30], [mB, 10]]) {
+          const u = mu.get(m.id), e = !!u.entry_unit && Number(u.units_per_carton) > 0
+          const k = String((e ? u.entry_unit : u.base_unit) ?? '').trim().toUpperCase()
+          exp.set(k, (exp.get(k) ?? 0) + (e ? n / Number(u.units_per_carton) : n))
+        }
+        const got = new Map((sm.shipped_by_unit ?? []).map(x => [x.unit, Number(x.qty)]))
+        const same = got.size === exp.size && [...exp].every(([k, v]) => Math.abs((got.get(k) ?? -1) - v) < 0.002)
+        const rowOk = sh.length > 0 && sh.every(x => { const u = [...mu.values()].find(z => z.base_unit === x.base_unit && z.entry_unit === x.entry_unit); return !!u && Number(u.units_per_carton ?? 0) === Number(x.units_per_carton ?? 0) })
+        check('[16a] Tổng đã giao cộng theo từng đơn vị chính, dòng giao mang đơn vị của mã', same && rowOk && Array.isArray(sm.returned_by_unit) && Array.isArray(sm.on_hand_by_unit),
+          `mong đợi=${JSON.stringify([...exp])} nhận=${JSON.stringify(sm.shipped_by_unit ?? null)} đơn vị dòng=${rowOk}`)
+      }
       const rt = await api(`/wms/trace?kind=trip&value=${encodeURIComponent(g2.group_code)}`)
       const sht = rt.j?.data?.shipments ?? []
       check('[12b] Kiểu cũ "chuyến" (kind=trip) → chỉ dòng của chuyến 2', rt.s === 200 && sht.length === 1 && sht[0].group_code === g2.group_code,
@@ -345,6 +360,9 @@ try {
     check('[12d] Tra NPP "a" (kiểu cũ) → tối đa 5000 tem, chạm trần thì báo codes_truncated',
       r.s === 200 && Number(sm.pallets ?? 0) <= 5000 && (Number(sm.pallets) < 5000 || sm.codes_truncated === true),
       `http=${r.s} tem=${sm.pallets} cắt=${sm.codes_truncated}`)
+    // [16b] không điều kiện nào khớp ⇒ ba tổng theo đơn vị vẫn là mảng rỗng (màn đọc .length)
+    const z = (await api('/wms/trace?kind=fwd&pallet=KHONGCOTEMNAY')).j?.data?.summary ?? {}
+    check('[16b] Không có kết quả → tổng theo đơn vị là mảng rỗng', [z.shipped_by_unit, z.returned_by_unit, z.on_hand_by_unit].every(a => Array.isArray(a) && a.length === 0), JSON.stringify(z).slice(0, 160))
   }
 } finally {
   // [12] dọn

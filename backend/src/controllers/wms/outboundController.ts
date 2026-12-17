@@ -62,7 +62,7 @@ import {
 } from '../../services/dateRulePolicy'
 import { applyMasterToOpenOrders, APPLY_MASTER_CAP } from '../../services/dateRuleApply'
 import { scanReleaseDelta } from '../../utils/scanRelease'
-import { destInfoOfShipto, destInfoForShiptos, asUnlinkedPolicy, linkCustomersByWarehouseCode, type DestInfo } from '../../services/transferDest'
+import { destInfoOfShipto, destInfoForShiptos, orbitErrorOf, asUnlinkedPolicy, linkCustomersByWarehouseCode, type DestInfo } from '../../services/transferDest'
 
 const now = () => new Date().toISOString()
 
@@ -1538,15 +1538,11 @@ async function parentOfWh(whId: string | null | undefined): Promise<string | nul
   return (data as { parent_warehouse_id: string | null } | null)?.parent_warehouse_id ?? null
 }
 
-// Trả message lỗi khi đơn xuất vi phạm quỹ đạo kho phụ, null nếu hợp lệ.
+// Trả message lỗi khi đơn xuất vi phạm quỹ đạo kho phụ, null nếu hợp lệ. Luật nằm ở `orbitErrorOf` (dùng chung với cửa nhập Excel / Kế hoạch xuất).
 async function internalOrbitError(sourceWhId: string | null | undefined, shipto: string | null | undefined): Promise<string | null> {
   const dest = await orbitWhByShipto(shipto)
-  if (dest?.parent_warehouse_id && dest.parent_warehouse_id !== (sourceWhId ?? null))
-    return `"${dest.name}" là kho phụ nội bộ — chỉ kho parent của nó mới được xuất tới`
-  const srcParent = await parentOfWh(sourceWhId)
-  if (srcParent && String(shipto ?? '').trim() && dest?.id !== srcParent)
-    return 'Kho phụ nội bộ chỉ xuất trả về kho parent hoặc xuất tiêu hao (không gắn ship-to kho khác)'
-  return null
+  const source = sourceWhId ? { id: sourceWhId, parent_warehouse_id: await parentOfWh(sourceWhId) } : null
+  return orbitErrorOf(source, shipto, dest)
 }
 
 // CHUYẾN TRONG KHUÔN VIÊN → biển số tuỳ chọn, miễn cổng / cân / cửa xuất (hàng đi xe nâng / đẩy tay, không lên xe tải):
@@ -4264,7 +4260,7 @@ async function processVehicleGroups(
     // "đã kích hoạt trở lại"; các map phân loại bên dưới chỉ tra theo xe CÓ dòng nên không ảnh hưởng.
     const allGroupCodes = [...new Set([...byVehicle.keys(), ...(awaitingByGc?.keys() ?? [])])]
     const [warehousesRes, whTypesRes, vehicleTypesRes, existingGdos, allMaterials] = await Promise.all([
-      supabase.from('Warehouse').select('id, code, name').eq('is_active', true),
+      supabase.from('Warehouse').select('id, code, name, parent_warehouse_id').eq('is_active', true),
       // LookupValue KHÔNG có cột is_active — lọc theo nó làm query lỗi → validWhTypes rỗng → chặn oan mọi file
       supabase.from('LookupValue').select('value').eq('type', 'warehouse_type'),
       supabase.from('VehicleType').select('code, name').eq('is_active', true),
@@ -4280,9 +4276,11 @@ async function processVehicleGroups(
     const uploadLoosePol = await looseConfigOf(null)
 
     const warehouseByKey = new Map<string, string>()
-    for (const w of (warehousesRes.data ?? []) as { id: string; code: string; name: string }[]) {
+    const warehouseById = new Map<string, { id: string; parent_warehouse_id: string | null }>()
+    for (const w of (warehousesRes.data ?? []) as { id: string; code: string; name: string; parent_warehouse_id: string | null }[]) {
       warehouseByKey.set(w.code.trim().toLowerCase(), w.id)
       warehouseByKey.set(w.name.trim().toLowerCase(), w.id)
+      warehouseById.set(w.id, w)
     }
     const matMap = new Map<string, { id: string; is_non_stock?: boolean } & MatPalletUnits>(
       allMaterials.map(m => [String(m.material_code).trim(), m])
@@ -4401,6 +4399,7 @@ async function processVehicleGroups(
     // 1.000 lượt trên pool 10 khe của PostgREST. Khách lạ được TẠO ngay tại đây (kênh TRỐNG ⇒ vẫn
     // KHÔNG được cấp %Date tự động) để danh mục tự nuôi, không ai phải nhớ đi khai.
     const shiptoSeen = new Map<string, string>()     // mã ship-to → tên NPP gặp đầu tiên
+    const shiptosByGc = new Map<string, string[]>()  // Số xe → mọi ship-to của xe (kiểm luật kho phụ ở Phase 1)
     const whSeen = new Set<string>()
     for (const [gc, groupRows] of byVehicle) {
       const khoV = String(groupRows[0]['Kho xuất'] ?? groupRows[0]['Kho xuat'] ?? '').trim()
@@ -4412,9 +4411,12 @@ async function processVehicleGroups(
         const code = normShipto(String(r['Shipto party'] ?? r['Shipto_party'] ?? '').trim() || null)
         if (!code) continue
         anyCol = true
+        const own = shiptosByGc.get(gc) ?? []
+        if (!own.includes(code)) shiptosByGc.set(gc, [...own, code])
         if (!shiptoSeen.has(code)) shiptoSeen.set(code, String(r['Tên NPP'] ?? '').trim() || code)
       }
       const fb = anyCol ? null : normShipto(shiptoByGroupCode.get(gc) ?? null)   // file không mang cột ⇒ ship-to đã gán tay của xe
+      if (fb) shiptosByGc.set(gc, [fb])
       if (fb && !shiptoSeen.has(fb)) shiptoSeen.set(fb, String(groupRows[0]['Tên NPP'] ?? '').trim() || fb)
     }
     if (!isPreflight(req) && shiptoSeen.size) {
@@ -4423,6 +4425,7 @@ async function processVehicleGroups(
       if (madeNew > 0) await linkCustomersByWarehouseCode([...shiptoSeen.keys()], req.user?.name ?? null)
     }
     const policyCtx = await loadPolicyCtx([...whSeen], [...shiptoSeen.keys()])
+    const destByShipto = await destInfoForShiptos([...shiptoSeen.keys()])   // kho đích của mọi ship-to, một lượt
     const autoApplied: AutoApplied[] = []            // dòng máy vừa áp → soi tồn sau khi ghi xong
 
     // ── Phase 1: pre-validate ALL vehicles, block entire upload on any error ──
@@ -4448,6 +4451,17 @@ async function processVehicleGroups(
         // Scope: chặn upload tạo chuyến cho kho ngoài phạm vi user
         const resolvedWh = kho_xuat_v ? warehouseByKey.get(kho_xuat_v.toLowerCase()) ?? null : (warehouse_id ?? null)
         if (!inScope(req, resolvedWh)) errs.push(`Kho xuất "${kho_xuat_v || ''}" ngoài phạm vi của bạn`)
+        // Luật kho phụ — cùng hàm với form tạo / sửa chuyến (trước 17/12 cửa nhập Excel không kiểm). Chuyến sẽ bị bỏ qua (đang xuất,
+        // đã hoàn thành, đang giữ hàng nhặt lẻ) không kiểm: không ghi gì lên nó nên không được chặn cả file vì nó.
+        const skipped = blockedMap.has(group_code) || (looseHeldGcs.has(group_code) && !keepWork?.has(group_code))
+        if (!skipped) {
+          const source = resolvedWh ? warehouseById.get(resolvedWh) ?? null : null
+          const orbit = (shiptosByGc.get(group_code) ?? []).map(code => {
+            const e = orbitErrorOf(source, code, destByShipto.get(code)?.dest)
+            return e ? `Ship-to ${code}: ${e}` : null
+          })
+          for (const e of orbit) if (e) errs.push(e)
+        }
       }
 
       const loaiKhoVals = [...new Set(

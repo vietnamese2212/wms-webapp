@@ -147,7 +147,7 @@ Bối cảnh staging: CBBV đang chế độ QR, NVL đều có tem, 0 dòng t�
 | X8 | Đúng | T | Xoá dòng nhập từng cấp vào mẻ ⇒ 500 thay vì 409. |
 | X9 | Đúng một phần | T | Đổi đơn vị gốc mã BTP đang dùng: có hại (câu 7). Tắt cờ BTP không làm kẹt nạp bồn (sai). |
 | X10 | Đúng | T | Xoá kho chỉ đếm Location / ProductionImport, có 29 FK ⇒ 500. |
-| X-N1 | Đúng một phần | T | Excel / KHVC không gọi `internalOrbitError`. |
+| X-N1 | Đúng một phần | T | Excel / KHVC không gọi `internalOrbitError`. ✅ 17/12: `orbitErrorOf` dùng chung mọi cửa, gói 16 [U5]. |
 | X-N2 | **Sai** | — | Đổi cấu hình kho ⇒ lỗi nổ rõ, mã lô cũ đã lưu. |
 | X-N3 | a đúng (ngoài MES) · b đúng · c **sai** | T | a: `adjust_inventory_atomic` không so giữ chỗ · b: dữ liệu thô NSX bản chụp đi với HSD mới · c: không ai đọc `parent_pallet_code`. |
 | Mới 1 (Claude) | Đúng | C | **Xuất lố không ai biết**: nhặt lẻ giữ 20/100 → chuyến khác "Lưu thủ công" 100 (không trừ giữ chỗ) → xác nhận nhặt lẻ, `outbound_adjust_entry` kẹp `GREATEST(0, …)` ⇒ tồn 0, thực tế đã ra 120. POSM đi đường này hằng ngày. |

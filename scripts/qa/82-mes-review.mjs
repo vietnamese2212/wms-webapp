@@ -266,7 +266,7 @@ try {
     await restWrite('packing_logs', 'POST', null, [logRow(run, 1), logRow(run, 2, { status: 'OPEN', qty_cartons: 96 })])
     const r1 = await P({ machine_code: 'M999' }), r2 = await P({ note: 'QA82 ghi chú', shift: 'Ca 1' })
     check('[09] Trang đã có pallet: đổi máy ⇒ 409 nêu số pallet; gửi nguyên số cũ kèm ghi chú mới ⇒ lưu được',
-      code(r1) === 'RUN_LOCKED_HAS_PALLETS' && /2 pallet/.test(r1.j?.error?.message) && r2.s === 200 && r2.j?.data?.note === 'QA82 ghi chú', `${err(r1)} | ${err(r2)}`)
+      code(r1) === 'RUN_LOCKED_HAS_PALLETS' && /2 pallet/.test(r1.j?.error?.message) && /Máy/.test(r1.j?.error?.message) && !/chỉ sửa được Ghi chú/.test(r1.j?.error?.message) && r2.s === 200 && r2.j?.data?.note === 'QA82 ghi chú', `${err(r1)} | ${err(r2)}`)
     const ag = (await api(`/wms/packing-runs/${run.id}`)).j?.data, lst = (await api(`/wms/packing-runs?warehouse_id=${WP}&status=OPEN`)).j?.data?.rows?.find(r => r.id === run.id)
     check('[14] Tổng của trang: 2 pallet (1 đang mở) · 196 hộp · 4,083 thùng — chi tiết và danh sách cùng số',
       ag?.pallet_count === 2 && ag?.pallet_open === 1 && ag?.qty_total === 196 && ag?.qty_conv === 4.083 && ag?.pallets?.length === 2 && lst?.qty_conv === 4.083 && lst?.qty_total === 196,

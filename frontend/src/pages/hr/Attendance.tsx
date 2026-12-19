@@ -26,9 +26,10 @@ import {
 } from '@/api/hooks'
 import { useScopedWarehouses } from '@/hooks/useUserScope'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
+import { SelfKpiPanel } from '@/components/hr/SelfKpiPanel'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
-import { formatDate } from '@/utils/formatters'
+import { formatDate, formatDateTime } from '@/utils/formatters'
 import { apiErrorMessage } from '@/utils/apiError'
 import { getHoliday } from '@/utils/vnHolidays'
 import { LeaveSection, CreateLeaveDialog } from './LeaveManagement'
@@ -189,6 +190,8 @@ function MySection() {
 
   return (
     <div className="space-y-4">
+      {/* Ôn đầu ca · Quy định · KPI của tôi — chỉ hiện khi kho bật module Quy định & KPI */}
+      <SelfKpiPanel />
       {/* Khối 1: Lịch tháng + form chấm công */}
       <div className="flex flex-col lg:flex-row gap-4 max-w-4xl">
         <div className="flex-1 min-w-0">
@@ -352,7 +355,9 @@ function MyRangeSheet({ employeeId }: { employeeId?: string }) {
 }
 
 // ─── Bảng công chung (ma trận người × ngày + raw data) ───────────────────────
-type MatrixRow = { id: string; name: string; code: string; job: string | null; byDate: Map<string, AttendanceRow>; left: boolean; hours: number; missingDays: string[] }
+type QuizCell = { done: boolean; asked: number; correct: number; at: string | null }
+// quiz: null = người này không thuộc diện ôn (kho chưa bật / không có câu) → không vẽ gì (hr_rules.md C9)
+type MatrixRow = { id: string; name: string; code: string; job: string | null; byDate: Map<string, AttendanceRow>; left: boolean; hours: number; missingDays: string[]; quiz: Map<string, QuizCell> | null }
 
 function TeamSection({ perms }: { perms: ModulePermissions | null }) {
   const canEdit = can(perms, 'attendance', 'edit')
@@ -400,6 +405,18 @@ function TeamSection({ perms }: { perms: ModulePermissions | null }) {
     for (const r of rows) m.set(`${r.employee_id}|${r.work_date}`, r)
     return m
   }, [rows])
+  // Ôn đầu ca theo người × ngày — chỉ nhắc, không chặn (hr_rules.md C2)
+  const quizByEmp = useMemo(() => {
+    const applicable = new Set(mx?.quiz?.applicable ?? [])
+    const m = new Map<string, Map<string, QuizCell>>()
+    for (const id of applicable) m.set(id, new Map())
+    for (const d of mx?.quiz?.days ?? []) {
+      const x = m.get(d.employee_id) ?? new Map<string, QuizCell>()
+      x.set(d.work_date, { done: !!d.completed_at, asked: d.asked, correct: d.correct, at: d.completed_at })
+      m.set(d.employee_id, x)
+    }
+    return m
+  }, [mx?.quiz])
   const matrixEmps = useMemo<MatrixRow[]>(() => (mx?.employees ?? []).map(e => {
     const byDate = new Map<string, AttendanceRow>()
     let hours = 0
@@ -408,9 +425,9 @@ function TeamSection({ perms }: { perms: ModulePermissions | null }) {
       if (r) { byDate.set(d, r); hours += rowTotal(r, stdHours) }
     }
     const missingDays = e.left ? [] : dates.filter(d => isWorkDay(d) && !byDate.has(d))   // đã nghỉ việc: không tính thiếu công
-    return { id: e.id, left: !!e.left, name: e.name, code: e.code, job: e.job, byDate, hours, missingDays }
+    return { id: e.id, left: !!e.left, name: e.name, code: e.code, job: e.job, byDate, hours, missingDays, quiz: quizByEmp.get(e.id) ?? null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [mx?.employees, dates.join(','), recByKey, today, stdHours])
+  }), [mx?.employees, dates.join(','), recByKey, today, stdHours, quizByEmp])
 
   // MỌI ô tổng đếm trên TOÀN BỘ bộ lọc (server), không phải trang đang xem
   const totalMissing = mx?.missing_total ?? 0
@@ -564,10 +581,12 @@ function MatrixTable({ emps, dates, isWorkDay, dense, std }: { emps: MatrixRow[]
               {dates.map(d => {
                 const e = g.byDate.get(d)
                 if (e) {
+                  const qz = g.quiz && e.kind !== 'LEAVE' ? (g.quiz.get(d) ?? { done: false, asked: 0, correct: 0, at: null }) : null
                   return (
-                    <td key={d} className={`px-1 ${pad} text-center border-r border-slate-100 ${shiftCell(e.kind)}`}>
+                    <td key={d} className={`px-1 ${pad} text-center border-r border-slate-100 ${shiftCell(e.kind)}`}
+                      title={qz ? (qz.done ? `Đã ôn quy định: đúng ${qz.correct}/${qz.asked}${qz.at ? ` lúc ${formatDateTime(qz.at)}` : ''}` : 'Chưa ôn quy định đầu ca') : undefined}>
                       <div className="leading-none">
-                        <div className="text-[10px] font-medium">{shiftShort(e.kind)}</div>
+                        <div className="text-[10px] font-medium">{shiftShort(e.kind)}{qz && <span className={`ml-0.5 text-[9px] font-bold ${qz.done ? 'text-blue-600' : 'text-amber-600'}`}>{qz.done ? '✓' : '!'}</span>}</div>
                         {(e.ot_hours > 0 || e.early_leave_hours > 0) && <div className="text-[8px] text-slate-500">{e.ot_hours > 0 ? `+${e.ot_hours}` : `−${e.early_leave_hours}`}</div>}
                       </div>
                     </td>

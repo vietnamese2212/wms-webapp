@@ -16,7 +16,7 @@ const {
   LoosePicking, LoosePickingDetail, LoosePickingItemDetail,
   Locations, Stocktake, StocktakeDashboard, StocktakeHistory, StocktakeCycle, MoveLocation, PalletLabels, PalletOps, MultiScanTest,
   WMSSettings, TMSSettings, TMSBookings, TMSReport, GateRegistration, Freight, Dispatch,
-  LeaveManagement, Assignments, Attendance, OrgChart,
+  LeaveManagement, Assignments, Attendance, OrgChart, StaffKpi, HrRules,
   UserManagement, IntegrationKeys, Materials, Customers, ExternalData, Settings,
 } = Pages
 
@@ -199,6 +199,8 @@ export default function App() {
         <Route path="/hr/assignments" element={<PermissionRoute module="work_assignment"><Assignments /></PermissionRoute>} />
         <Route path="/hr/attendance" element={<PermissionRoute module="attendance"><Attendance /></PermissionRoute>} />
         <Route path="/hr/org" element={<PermissionRoute module="employees"><OrgChart /></PermissionRoute>} />
+        <Route path="/hr/kpi" element={<PermissionRoute module="staff_kpi" anyActions={['view', 'configure']}><StaffKpi /></PermissionRoute>} />
+        <Route path="/hr/rules" element={<PermissionRoute module="hr_rules" anyActions={['manage', 'report']}><HrRules /></PermissionRoute>} />
 
         {/* Masterdata */}
         <Route

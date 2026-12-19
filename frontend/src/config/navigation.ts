@@ -7,7 +7,7 @@ import {
   Settings2, BarChart2, ClipboardList, UserCog, Scissors,
   ClipboardCheck, ShieldCheck, Tag, QrCode, CalendarRange, CalendarCheck, Network, KeyRound, Scale, Activity, Boxes, Database, Forklift,
   ArrowDownToLine, BellRing, NotebookPen, Move, Wallet, PackageSearch, ListChecks, CalendarClock, Store, Banknote, Waypoints, Undo2,
-  Factory, Container, LifeBuoy,
+  Factory, Container, LifeBuoy, Trophy, BookOpenCheck,
 } from 'lucide-react'
 // Icon của MỤC MENU quét (Quét loạt, Lịch sử quét) — dùng chung symbol quét toàn app.
 // `QrCode` phía trên GIỮ NGUYÊN vì mục "In tem pallet" nói về TEM QR, không phải hành động quét.
@@ -129,6 +129,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/hr/assignments', icon: CalendarRange, label: 'Phân công', module: 'work_assignment' },
       { to: '/hr/attendance',  icon: CalendarCheck, label: 'Chấm công', module: 'attendance' },
+      { to: '/hr/kpi',         icon: Trophy,        label: 'KPI nhân viên', anyActions: [['staff_kpi', 'view'], ['staff_kpi', 'configure']] },
+      { to: '/hr/rules',       icon: BookOpenCheck, label: 'Quy định & ôn ca', anyActions: [['hr_rules', 'manage'], ['hr_rules', 'report']] },
     ],
   },
   {

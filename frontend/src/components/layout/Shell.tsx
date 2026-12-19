@@ -19,6 +19,7 @@ import { setRealtimeAuth } from '@/lib/supabase'
 import { setUnitLabels, setPackHints } from '@/utils/qtyUnits'
 import { OfflineBanner } from '@/offline/OfflineBanner'
 import { ReturnBar } from './ReturnBar'
+import { RuleReminderBar } from '@/components/hr/RuleReminder'
 import { AppUpdateBanner } from '@/components/shared/AppUpdateButton'
 import { OfflineQueuePanel } from '@/offline/OfflineQueuePanel'
 import { initScanQueue } from '@/offline/scanQueue'
@@ -111,6 +112,8 @@ export function Shell() {
         <OfflineBanner />
         {/* "‹ Về Việc cần làm" — điểm neo cho trang giao việc, hiện ở mọi trang đích (14/09) */}
         <ReturnBar />
+        {/* Dòng nhắc quy định của màn đang mở (module Quy định & KPI, chỉ kho đã bật) */}
+        <RuleReminderBar />
         <main className="flex-1 overflow-y-auto pb-16 lg:pb-0 bg-slate-100">
           {/* Page transition: fade nhanh 150ms, không slide-transform tránh tạo stacking context làm giật sticky/fixed */}
           <div key={location.pathname} className="h-full animate-in fade-in duration-150 ease-out">

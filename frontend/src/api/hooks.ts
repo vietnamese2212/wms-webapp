@@ -3231,6 +3231,8 @@ export type AttendanceMatrixResult = {
   total: number; roster_total: number; missing_total: number
   work_days: number; leave_days: number; ot: number; early: number
   page: number; page_size: number
+  /** Cột "Ôn quy định" (module Quy định & KPI, 19/12): null khi máy chủ không đọc được, mảng rỗng khi chưa kho nào bật. */
+  quiz?: { days: { employee_id: string; work_date: string; asked: number; correct: number; completed_at: string | null }[]; applicable: string[] } | null
 }
 
 /** Xuất bảng công: duyệt HẾT trang nhân viên (BE trần page_size 500) rồi gom dòng công — không chỉ người của trang đang xem. */

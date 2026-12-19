@@ -55,6 +55,8 @@ export const PAGE_TABS: Record<string, MobileTabDef[]> = {
   '/tms/dispatch': [{ key: 'review', label: 'Xem đơn' }, { key: 'board', label: 'Bàn ghép xe' }, { key: 'plans', label: 'Kế hoạch' }, { key: 'map', label: 'Bản đồ' }, { key: 'history', label: 'Lịch sử' }],   // 'history' (20/10): sổ vết điều vận của kho   // 'list' (Danh sách xe) gộp vào Bàn ghép xe 06/10 · 'drafts' (nháp mở, 12/10) thành 'plans' = mọi kế hoạch của kho (16/10)
   '/hr/attendance': [{ key: 'me', label: 'Của tôi' }, { key: 'leave', label: 'Nghỉ phép' }, { key: 'team', label: 'Bảng công' }],
   '/hr/assignments': [{ key: 'daily', label: 'Phân công' }, { key: 'layout', label: 'Layout' }, { key: 'rules', label: 'Quy tắc ca' }],
+  '/hr/kpi': [{ key: 'score', label: 'Bảng điểm' }, { key: 'events', label: 'Sổ sự việc' }, { key: 'rank', label: 'Xếp hạng' }, { key: 'config', label: 'Cấu hình' }],
+  '/hr/rules': [{ key: 'rules', label: 'Quy định' }, { key: 'report', label: 'Báo cáo ôn' }],
   '/masterdata/customers': [{ key: 'list', label: 'Khách hàng' }, { key: 'channels', label: 'Kênh' }],
   '/wms/locations': [{ key: 'list', label: 'Danh mục vị trí' }, { key: 'map', label: 'Sơ đồ kho' }],
   '/masterdata/users': [{ key: 'employees', label: 'Nhân viên' }, { key: 'departments', label: 'Phòng ban' }, { key: 'job-titles', label: 'Chức danh' }, { key: 'audit', label: 'Nhật ký' }],

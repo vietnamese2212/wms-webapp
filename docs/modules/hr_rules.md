@@ -3,7 +3,7 @@
 > **Trước khi sửa module này: đọc file này + mọi file ở mục "Giao thoa với".**
 > Bảng tình huống B1–B10, C1–C12: https://claude.ai/artifact/HyAXbymurjXE4GezHxLoDc
 
-**Trang:** Nhân sự → Quy định (đang làm giao diện) · thẻ ôn đầu ca trên điện thoại · dòng nhắc ở màn làm việc
+**Trang:** Nhân sự → Quy định & ôn ca (`/hr/rules`, `pages/hr/HrRules.tsx`: Quy định · Báo cáo ôn) · thẻ Ôn đầu ca + Quy định trong Chấm công → Của tôi (`components/hr/SelfKpiPanel.tsx`) · dòng nhắc ở màn làm việc gắn một chỗ trong `Shell.tsx` (`components/hr/RuleReminder.tsx`, danh sách màn `RULE_SCREENS` là khung cố định) · dấu ✓ / ! trên ô bảng chấm công (ma trận).
 
 **Quyền (BE `ALL_PERMISSIONS`):** manage (viết / sửa quy định + câu ôn) · report (ai đã xác nhận, báo cáo ôn). Đọc quy định của mình, xác nhận, ôn đầu ca chỉ cần đăng nhập.
 

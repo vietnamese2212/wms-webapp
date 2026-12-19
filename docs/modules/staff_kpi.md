@@ -3,7 +3,7 @@
 > **Trước khi sửa module này: đọc file này + mọi file ở mục "Giao thoa với".**
 > Bảng tình huống user duyệt (18–19/12/2026): https://claude.ai/artifact/HyAXbymurjXE4GezHxLoDc · đề xuất KPI 2027: https://claude.ai/artifact/T2h4JTGjjSVxt2qjcSDCVV
 
-**Trang:** Nhân sự → KPI nhân viên (đang làm giao diện) · "Điểm của tôi" trên điện thoại
+**Trang:** Nhân sự → KPI nhân viên (`/hr/kpi`, `pages/hr/StaffKpi.tsx`: Bảng điểm · Sổ sự việc · Xếp hạng · Cấu hình — `components/hr/KpiConfigTab.tsx`) · điểm của tôi: thẻ "KPI tháng" trong Chấm công → Của tôi (`components/hr/SelfKpiPanel.tsx`). Hành động theo từng người (chấm thưởng, không tính tháng) nằm trong tấm chi tiết khi bấm vào dòng.
 
 **Quyền (BE `ALL_PERMISSIONS`):** view · log · approve · score_bonus · team_result · close_month · reopen_month · configure · export. "Điểm của tôi" và gửi giải trình chỉ cần đăng nhập (chỉ dữ liệu của chính mình).
 

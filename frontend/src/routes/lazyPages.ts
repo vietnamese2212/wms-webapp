@@ -82,6 +82,8 @@ const leaveManagement = () => import('@/pages/hr/LeaveManagement')
 const assignments = () => import('@/pages/hr/Assignments')
 const attendance = () => import('@/pages/hr/Attendance')
 const orgChart = () => import('@/pages/hr/OrgChart')
+const staffKpi = () => import('@/pages/hr/StaffKpi')
+const hrRules = () => import('@/pages/hr/HrRules')
 const userManagement = () => import('@/pages/masterdata/UserManagement')
 const integrationKeys = () => import('@/pages/masterdata/IntegrationKeys')
 const materials      = () => import('@/pages/masterdata/Materials')
@@ -146,6 +148,8 @@ export const Pages = {
   Assignments: lazyRetry(assignments),
   Attendance: lazyRetry(attendance),
   OrgChart: lazyRetry(orgChart),
+  StaffKpi: lazyRetry(staffKpi),
+  HrRules: lazyRetry(hrRules),
   UserManagement: lazyRetry(userManagement),
   IntegrationKeys: lazyRetry(integrationKeys),
   Materials: lazyRetry(materials),
@@ -185,6 +189,8 @@ const prefetchMap: Record<string, () => Promise<unknown>> = {
   '/hr/assignments': assignments,
   '/hr/attendance': attendance,
   '/hr/org': orgChart,
+  '/hr/kpi': staffKpi,
+  '/hr/rules': hrRules,
   '/masterdata/materials': materials,
   '/masterdata/customers': customers,
   '/masterdata/users': userManagement,

@@ -83,6 +83,19 @@ async function activeRules(): Promise<Rule[]> {
   return await fetchAllRowsParallel(() => db.from('hr_rules').select(RULE_SELECT).eq('is_active', true).order('id')) as Rule[]
 }
 
+/** Cờ cho menu: kho của người đăng nhập đã bật "Quy định & KPI" chưa (trang "Của tôi" chỉ hiện khi đã bật — kho chưa chạy
+ *  thì nhân viên không thấy thêm gì). Hai lời đọc nhỏ, màn hình giữ kết quả lâu. */
+export async function selfFlags(req: Request, res: Response) {
+  const id = req.user?.sub
+  if (!id) return ok(res, { kpi_enabled: false })
+  const { data: me, error } = await db.from('Employee').select('warehouse_id').eq('id', id).maybeSingle()
+  if (error) return fail(res, error)
+  if (!me?.warehouse_id) return ok(res, { kpi_enabled: false })
+  const { data: wh, error: wErr } = await db.from('Warehouse').select('kpi_enabled').eq('id', me.warehouse_id).maybeSingle()
+  if (wErr) return fail(res, wErr)
+  return ok(res, { kpi_enabled: wh?.kpi_enabled === true })
+}
+
 // ════ NHÂN VIÊN: QUY ĐỊNH CỦA TÔI · XÁC NHẬN · DÒNG NHẮC ══════════════════════════════════════════════════════════════
 export async function myRules(req: Request, res: Response) {
   const c = await contextOf(req)

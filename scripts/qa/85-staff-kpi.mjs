@@ -65,11 +65,13 @@ try {
 
   // ── A. Công tắc theo kho ──
   let r = await d1('/hr/rules/mine')
-  check('[A1] Kho chưa bật module → nhân viên không thấy quy định', prevEnabled || r.j?.data?.enabled === false, JSON.stringify(r.j?.data ?? r.j).slice(0, 120))
+  const flags0 = await d1('/hr/self/flags')
+  check('[A1] Kho chưa bật module → nhân viên không thấy quy định, menu "Của tôi" ẩn', prevEnabled || (r.j?.data?.enabled === false && flags0.j?.data?.kpi_enabled === false), JSON.stringify(r.j?.data ?? r.j).slice(0, 120))
   r = await d1(`/hr/kpi/warehouses/${WA}/enabled`, 'PUT', { enabled: true })
   check('[A2] Lái xe không bật được module (403)', r.s === 403, `s=${r.s}`)
   r = await mgr(`/hr/kpi/warehouses/${WA}/enabled`, 'PUT', { enabled: true })
-  check('[A3] Quản lý bật module cho kho', r.j?.data?.kpi_enabled === true, JSON.stringify(r.j).slice(0, 160))
+  const flags1 = await d1('/hr/self/flags')
+  check('[A3] Quản lý bật module cho kho → menu "Của tôi" hiện', r.j?.data?.kpi_enabled === true && flags1.j?.data?.kpi_enabled === true, JSON.stringify(r.j).slice(0, 160))
 
   // ── Cấu hình: bộ luật · quy định · bộ tiêu chí · nhóm ──
   r = await mgr('/hr/kpi/rulesets', 'POST', { name: `${TAG} hỏng`, effective_from: '2099-01', params: { levels: [] } })
@@ -185,6 +187,12 @@ try {
   check('[F15] Còn người chưa chấm thưởng → hỏi xác nhận', r.s === 409 && r.j?.error?.code === 'KPI_UNSCORED_BONUS', `s=${r.s} ${r.j?.error?.code}`)
   r = await lead('/hr/kpi/months/close', 'POST', { warehouse_id: WA, month: TM, confirm_unscored: true })
   check('[F16] Trưởng nhóm không chốt được (403)', r.s === 403, `s=${r.s}`)
+  // Kho thử có thể đã có nhóm KPI thật (số liệu 2026): nhập Đạt cho các nhóm đó trong tháng thử để chốt được; cleanup xoá theo tháng.
+  const cfgT = await mgr('/hr/kpi/config')
+  for (const t of (cfgT.j?.data?.teams ?? []).filter(t => t.warehouse_id === WA && t.is_active && t.id !== teamId)) {
+    const vals = Object.fromEntries((t.metrics ?? []).map(m => [m.id, Number(m.threshold)]))
+    await mgr('/hr/kpi/team-results', 'PUT', { team_id: t.id, month: TM, values: vals })
+  }
   r = await mgr('/hr/kpi/months/close', 'POST', { warehouse_id: WA, month: TM, confirm_unscored: true })
   check('[F17] Chốt tháng', r.s === 200, JSON.stringify(r.j).slice(0, 160))
   r = await lead('/hr/kpi/events', 'POST', { employee_ids: [E.D1], event_date: D(20), kind: 'violation', criterion_id: cDate.id })

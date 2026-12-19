@@ -112,6 +112,7 @@ router.delete('/kpi/exclusions',            requirePerm('staff_kpi', 'close_mont
 router.get('/kpi/me',                       validate({ query: z.object({ year: z.coerce.number().int().min(2020).max(2100).optional() }) }), kpi.getMine)   // chỉ dữ liệu của chính mình
 
 // ─── Quy định & ôn đầu ca (19/12/2026) — docs/modules/hr_rules.md ───────────
+router.get('/self/flags',                   rules.selfFlags)   // chỉ cần đăng nhập
 router.get('/rules/mine',                   rules.myRules)
 router.get('/rules/reminders',              validate({ query: z.object({ screen: zText(1, 60) }) }), rules.reminders)
 router.post('/rules/:id/ack',               validate({ params: zIdParam }), rules.ackRule)

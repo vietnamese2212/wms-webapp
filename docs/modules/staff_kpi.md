@@ -43,4 +43,4 @@ Bộ luật áp cho tháng = bộ có `effective_from` lớn nhất ≤ tháng (
 
 ## Số liệu 2026
 
-Nạp bằng script tại máy (đang làm). Nội dung tiêu chí và tên nhân viên trong file Excel gốc **không** đưa vào repo: script đọc file tại máy và ghi thẳng vào DB. Tháng 9: Lê Anh Tuấn 100,5 · Đinh Công Trắc 110 (user chốt 18/12).
+Nạp bằng `scripts/kpi/import-2026.ts` (chạy thử mặc định, `--apply` mới ghi). Nội dung tiêu chí và tên nhân viên trong file Excel gốc **không** đưa vào repo: script đọc file tại máy và ghi thẳng vào DB. Bản chụp tháng tính bằng chính khung tính điểm của app; tháng 9 có một dòng khen trong file ghi cho hai người, app theo sổ sự việc (user chốt 18/12), nên điểm tháng đó của một người khác file. Thử trên DB tại máy 19/12: 11 tháng, 35/40 người khớp nhân viên của kho (5 người không có trong app), điểm tháng khớp file trừ đúng ô đã chốt đổi, điểm + xếp loại năm khớp 34/35 (người còn lại do chính ô đó).

@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-17T06:56:21.046Z · 138 bảng/view · 378 hàm · 0 enum
+// Sinh lúc 2026-12-19T04:57:22.992Z · 157 bảng/view · 385 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -2557,6 +2557,7 @@ export type Database = {
           noqr_date_tracking: boolean
           inbound_over_plan: string | null
           mes_no_norm: boolean
+          kpi_enabled: boolean
         }
         Insert: {
           id: string
@@ -2622,6 +2623,7 @@ export type Database = {
           noqr_date_tracking?: boolean
           inbound_over_plan?: string | null
           mes_no_norm?: boolean
+          kpi_enabled?: boolean
         }
         Update: {
           id?: string
@@ -2687,6 +2689,7 @@ export type Database = {
           noqr_date_tracking?: boolean
           inbound_over_plan?: string | null
           mes_no_norm?: boolean
+          kpi_enabled?: boolean
         }
         Relationships: []
       }
@@ -4919,6 +4922,195 @@ export type Database = {
         }
         Relationships: []
       }
+      hr_quiz_days: {
+        Row: {
+          id: string
+          employee_id: string
+          work_date: string
+          warehouse_id: string | null
+          question_ids: string[]
+          answers: Json
+          asked: number
+          correct: number
+          completed_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          employee_id: string
+          work_date: string
+          warehouse_id?: string | null
+          question_ids?: string[]
+          answers?: Json
+          asked?: number
+          correct?: number
+          completed_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          employee_id?: string
+          work_date?: string
+          warehouse_id?: string | null
+          question_ids?: string[]
+          answers?: Json
+          asked?: number
+          correct?: number
+          completed_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      hr_quiz_state: {
+        Row: {
+          employee_id: string
+          question_id: string
+          streak: number
+          next_due: string
+          priority: boolean
+          last_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          employee_id: string
+          question_id: string
+          streak?: number
+          next_due: string
+          priority?: boolean
+          last_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          employee_id?: string
+          question_id?: string
+          streak?: number
+          next_due?: string
+          priority?: boolean
+          last_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      hr_rule_acks: {
+        Row: {
+          id: string
+          rule_id: string
+          version: number
+          employee_id: string
+          acked_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          rule_id: string
+          version: number
+          employee_id: string
+          acked_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          rule_id?: string
+          version?: number
+          employee_id?: string
+          acked_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      hr_rule_questions: {
+        Row: {
+          id: string
+          rule_id: string
+          question: string
+          options: Json
+          correct_index: number
+          is_active: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          rule_id: string
+          question: string
+          options: Json
+          correct_index: number
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          rule_id?: string
+          question?: string
+          options?: Json
+          correct_index?: number
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      hr_rules: {
+        Row: {
+          id: string
+          title: string
+          body: string
+          version: number
+          warehouse_ids: string[]
+          job_title_ids: string[]
+          screen_key: string | null
+          reminder: string | null
+          is_active: boolean
+          created_by_name: string | null
+          updated_by_name: string | null
+          created_at: string
+          updated_at: string
+          skill_ids: string[]
+        }
+        Insert: {
+          id: string
+          title: string
+          body: string
+          version?: number
+          warehouse_ids?: string[]
+          job_title_ids?: string[]
+          screen_key?: string | null
+          reminder?: string | null
+          is_active?: boolean
+          created_by_name?: string | null
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+          skill_ids?: string[]
+        }
+        Update: {
+          id?: string
+          title?: string
+          body?: string
+          version?: number
+          warehouse_ids?: string[]
+          job_title_ids?: string[]
+          screen_key?: string | null
+          reminder?: string | null
+          is_active?: boolean
+          created_by_name?: string | null
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+          skill_ids?: string[]
+        }
+        Relationships: []
+      }
       inbound_plan_lines: {
         Row: {
           id: string
@@ -5318,6 +5510,528 @@ export type Database = {
           vehicle_model_id?: string | null
           extra_vehicle_model_ids?: string[]
           stop_seq?: number | null
+        }
+        Relationships: []
+      }
+      kpi_bonus: {
+        Row: {
+          id: string
+          employee_id: string
+          warehouse_id: string
+          month: string
+          items: Json
+          points: number
+          scored_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          employee_id: string
+          warehouse_id: string
+          month: string
+          items?: Json
+          points?: number
+          scored_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          employee_id?: string
+          warehouse_id?: string
+          month?: string
+          items?: Json
+          points?: number
+          scored_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_criteria: {
+        Row: {
+          id: string
+          group_id: string
+          name: string
+          default_level: string
+          rule_id: string | null
+          is_other: boolean
+          is_active: boolean
+          sort_order: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          group_id: string
+          name: string
+          default_level: string
+          rule_id?: string | null
+          is_other?: boolean
+          is_active?: boolean
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          group_id?: string
+          name?: string
+          default_level?: string
+          rule_id?: string | null
+          is_other?: boolean
+          is_active?: boolean
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_criteria_groups: {
+        Row: {
+          id: string
+          set_id: string
+          name: string
+          weight: number
+          sort_order: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          set_id: string
+          name: string
+          weight: number
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          set_id?: string
+          name?: string
+          weight?: number
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_criteria_set_titles: {
+        Row: {
+          job_title_id: string
+          set_id: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          job_title_id: string
+          set_id: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          job_title_id?: string
+          set_id?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_criteria_sets: {
+        Row: {
+          id: string
+          name: string
+          is_active: boolean
+          updated_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          name: string
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_events: {
+        Row: {
+          id: string
+          employee_id: string
+          warehouse_id: string
+          event_date: string
+          month: string
+          kind: string
+          criterion_id: string | null
+          criterion_name: string | null
+          group_id: string | null
+          group_name: string | null
+          rule_id: string | null
+          level_code: string | null
+          suggested_level: string | null
+          intentional: boolean
+          repeat_index: number
+          override_reason: string | null
+          description: string | null
+          photo_path: string | null
+          status: string
+          decided_by_name: string | null
+          decided_at: string | null
+          decision_note: string | null
+          feedback: string | null
+          feedback_at: string | null
+          batch_id: string | null
+          source: string
+          created_by: string | null
+          created_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          employee_id: string
+          warehouse_id: string
+          event_date: string
+          month: string
+          kind: string
+          criterion_id?: string | null
+          criterion_name?: string | null
+          group_id?: string | null
+          group_name?: string | null
+          rule_id?: string | null
+          level_code?: string | null
+          suggested_level?: string | null
+          intentional?: boolean
+          repeat_index?: number
+          override_reason?: string | null
+          description?: string | null
+          photo_path?: string | null
+          status: string
+          decided_by_name?: string | null
+          decided_at?: string | null
+          decision_note?: string | null
+          feedback?: string | null
+          feedback_at?: string | null
+          batch_id?: string | null
+          source?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          employee_id?: string
+          warehouse_id?: string
+          event_date?: string
+          month?: string
+          kind?: string
+          criterion_id?: string | null
+          criterion_name?: string | null
+          group_id?: string | null
+          group_name?: string | null
+          rule_id?: string | null
+          level_code?: string | null
+          suggested_level?: string | null
+          intentional?: boolean
+          repeat_index?: number
+          override_reason?: string | null
+          description?: string | null
+          photo_path?: string | null
+          status?: string
+          decided_by_name?: string | null
+          decided_at?: string | null
+          decision_note?: string | null
+          feedback?: string | null
+          feedback_at?: string | null
+          batch_id?: string | null
+          source?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_month_exclusions: {
+        Row: {
+          employee_id: string
+          month: string
+          warehouse_id: string
+          reason: string
+          created_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          employee_id: string
+          month: string
+          warehouse_id: string
+          reason: string
+          created_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          employee_id?: string
+          month?: string
+          warehouse_id?: string
+          reason?: string
+          created_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_month_scores: {
+        Row: {
+          id: string
+          warehouse_id: string
+          month: string
+          employee_id: string
+          job_title_id: string | null
+          criteria_set_id: string | null
+          team_id: string | null
+          ruleset_id: string | null
+          total: number
+          breakdown: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          warehouse_id: string
+          month: string
+          employee_id: string
+          job_title_id?: string | null
+          criteria_set_id?: string | null
+          team_id?: string | null
+          ruleset_id?: string | null
+          total: number
+          breakdown: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          warehouse_id?: string
+          month?: string
+          employee_id?: string
+          job_title_id?: string | null
+          criteria_set_id?: string | null
+          team_id?: string | null
+          ruleset_id?: string | null
+          total?: number
+          breakdown?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_months: {
+        Row: {
+          id: string
+          warehouse_id: string
+          month: string
+          status: string
+          closed_by_name: string | null
+          closed_at: string | null
+          reopen_log: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          warehouse_id: string
+          month: string
+          status?: string
+          closed_by_name?: string | null
+          closed_at?: string | null
+          reopen_log?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          warehouse_id?: string
+          month?: string
+          status?: string
+          closed_by_name?: string | null
+          closed_at?: string | null
+          reopen_log?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_rulesets: {
+        Row: {
+          id: string
+          name: string
+          effective_from: string
+          params: Json
+          updated_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          name: string
+          effective_from: string
+          params: Json
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          effective_from?: string
+          params?: Json
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_team_metrics: {
+        Row: {
+          id: string
+          team_id: string
+          name: string
+          unit: string | null
+          op: string
+          threshold: number
+          sort_order: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          team_id: string
+          name: string
+          unit?: string | null
+          op: string
+          threshold: number
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          team_id?: string
+          name?: string
+          unit?: string | null
+          op?: string
+          threshold?: number
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_team_results: {
+        Row: {
+          id: string
+          team_id: string
+          warehouse_id: string
+          month: string
+          values: Json
+          met: boolean
+          note: string | null
+          entered_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          team_id: string
+          warehouse_id: string
+          month: string
+          values?: Json
+          met: boolean
+          note?: string | null
+          entered_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          team_id?: string
+          warehouse_id?: string
+          month?: string
+          values?: Json
+          met?: boolean
+          note?: string | null
+          entered_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_team_titles: {
+        Row: {
+          warehouse_id: string
+          job_title_id: string
+          team_id: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          warehouse_id: string
+          job_title_id: string
+          team_id: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          warehouse_id?: string
+          job_title_id?: string
+          team_id?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      kpi_teams: {
+        Row: {
+          id: string
+          warehouse_id: string
+          name: string
+          is_active: boolean
+          updated_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          warehouse_id: string
+          name: string
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          warehouse_id?: string
+          name?: string
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -7990,6 +8704,14 @@ export type Database = {
         Args: { p_scope_emp_ids: unknown | null; p_warehouse: string | null; p_dept: string | null; p_employee: string | null; p_jt_name: string | null; p_status: string | null; p_from: string | null; p_to: string | null; p_offset: number | null; p_limit: number | null }
         Returns: Json
       }
+      hr_quiz_submit: {
+        Args: { p_emp: string | null; p_day: string | null; p_wh: string | null; p_qids: unknown | null; p_answers: Json | null; p_correct: number | null; p_states: Json | null }
+        Returns: boolean
+      }
+      hr_save_rule: {
+        Args: { p: Json | null }
+        Returns: number
+      }
       hr_sheet_apply_auto: {
         Args: { p_sheet: string | null; p_claim: string | null; p_rows: Json | null; p_drop_manual: unknown | null; p_actor: string | null }
         Returns: undefined
@@ -8077,6 +8799,26 @@ export type Database = {
       khvc_facets: {
         Args: { p_whs?: unknown | null }
         Returns: Json
+      }
+      kpi_close_month: {
+        Args: { p_wh: string | null; p_month: string | null; p_scores: Json | null; p_by: string | null }
+        Returns: number
+      }
+      kpi_month_closed: {
+        Args: { p_wh: string | null; p_month: string | null }
+        Returns: boolean
+      }
+      kpi_reopen_month: {
+        Args: { p_wh: string | null; p_month: string | null; p_reason: string | null; p_by: string | null }
+        Returns: undefined
+      }
+      kpi_save_criteria_set: {
+        Args: { p: Json | null }
+        Returns: string
+      }
+      kpi_save_team: {
+        Args: { p: Json | null }
+        Returns: string
       }
       leave_clear_attendance: {
         Args: { p_leave: string | null; p_employee: string | null; p_from: string | null; p_to: string | null }

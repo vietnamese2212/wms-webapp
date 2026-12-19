@@ -155,6 +155,8 @@ Sửa module nào thì đọc `docs/modules/<key>.md` của nó và các file tr
 | `work_assignment` | Phân công lịch làm việc | [docs/modules/work_assignment.md](docs/modules/work_assignment.md) |
 | `attendance` | Chấm công | [docs/modules/attendance.md](docs/modules/attendance.md) |
 | `leave` | Nghỉ phép | [docs/modules/leave.md](docs/modules/leave.md) |
+| `staff_kpi` | KPI nhân viên | [docs/modules/staff_kpi.md](docs/modules/staff_kpi.md) |
+| `hr_rules` | Quy định & ôn đầu ca | [docs/modules/hr_rules.md](docs/modules/hr_rules.md) |
 | `tms_plan` | Vận chuyển: Đặt lịch & Chuyển kho | [docs/modules/tms_plan.md](docs/modules/tms_plan.md) |
 | `tms_vehicle_types` | TMS — Loại xe | [docs/modules/tms_vehicle_types.md](docs/modules/tms_vehicle_types.md) |
 | `freight` | Cước vận chuyển | [docs/modules/freight.md](docs/modules/freight.md) |

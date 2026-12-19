@@ -10,6 +10,7 @@
 ## Giao thoa với
 <!-- giao-thoa:start -->
 - [`schedule`](schedule.md) — Lịch làm việc (hai chiều)
+- [`hr_rules`](hr_rules.md) — câu ôn đầu ca chọn theo vị trí được phân công hôm đó (hai chiều)
 <!-- giao-thoa:end -->
 
 ## Trang / nghiệp vụ

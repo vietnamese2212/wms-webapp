@@ -1103,6 +1103,12 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 19/12/2026 — Module mới: KPI nhân viên + Quy định & ôn đầu ca (`20261219a_staff_kpi_rules_module.sql`, `20261219b_staff_kpi_save_rpcs.sql`, `20261219c_hr_rules_positions.sql`)
+- Cột mới `Warehouse.kpi_enabled boolean NOT NULL DEFAULT false` (công tắc theo kho). 19 bảng mới `hr_rules*`, `hr_quiz_*`, `kpi_*` (RLS bật, 0 policy; `trg_wms_notify` tự gắn, riêng `hr_quiz_state` gỡ vì là sổ nội bộ của buổi ôn).
+- Hàm: `kpi_close_month` / `kpi_reopen_month` (khoá dòng tháng, chụp điểm), `kpi_save_criteria_set`, `kpi_save_team`, `hr_save_rule`, `hr_quiz_submit` (chỉ lần nộp đầu), trigger `kpi_guard_closed_month` (chặn ghi vào tháng đã chốt) và `kpi_event_quiz_priority` (ghi lỗi ⇒ câu ôn ưu tiên). Chỉ `service_role` gọi được.
+- Dữ liệu mồi: hai bộ luật `kpi-rs-2026` (từ 2026-01, đúng công thức file Excel 2026) và `kpi-rs-2027` (từ 2027-01, bản cải tiến user chốt 18/12). Quyền `staff_kpi` / `hr_rules` cấp theo năng lực sẵn có của chức danh (có `leave.approve` ⇒ xem + ghi; thêm `attendance.edit` ⇒ duyệt, chốt tháng, xuất; thêm `user_admin.manage_roles` ⇒ mở lại tháng, cấu hình).
+- **Production:** áp cả ba file trước bản code (code mới đọc các bảng này; bảng công gọi thêm `hr_quiz_days`, thiếu bảng thì cột ôn để trống chứ không hỏng bảng công). Không đổi dữ liệu cũ. Module tắt ở mọi kho cho tới khi người có quyền bật. Số liệu KPI 2026 nạp bằng script tại máy, không nằm trong migration (file gốc có tên + số điện thoại nhân viên).
+
 ## 17/12/2026 — Truy xuất lô theo đơn vị · câu chặn Sổ đóng gói (`20261217b_trace_units_packing_message.sql`)
 - Thay thân `lot_trace` (chữ ký giữ nguyên): `summary` thêm `shipped_by_unit` / `returned_by_unit` / `on_hand_by_unit` = `[{unit, qty}]`; dòng giao và dòng tồn thêm `base_unit`, `entry_unit`, `units_per_carton`. Trường cũ giữ nguyên nên bản code cũ vẫn chạy.
 - Thay thân `packing_run_update`: chỉ đổi câu chữ của lỗi `RUN_LOCKED_HAS_PALLETS`. Không đổi bảng, không đổi dữ liệu.
@@ -1176,14 +1182,14 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - `stocktake_entries_page` thêm QUARANTINE vào tập pallet của đợt kiểm (user chốt 15/12) — khớp `STOCKTAKE_COUNTABLE` của bản code 15/12 và lịch kiểm luân phiên.
 - **Production:** áp cùng bản code 15/12. Không đổi dữ liệu.
 
-## 15/12/2026 (s) — Fill: `fill_demand` bỏ phần gợi ý pallet không dùng (`20261215s_fill_demand_drop_dead_suggestions.sql`)
-- `fill_demand` (chữ ký giữ nguyên, `p_max_sugg` không còn dùng) không trả khoá `suggestions` nữa — backend `withLotCheck` luôn tự dựng gợi ý theo luật thật của kho. Các khoá còn lại khớp bản cũ (ST-C06).
-- **Production:** áp cùng lúc hoặc SAU bản code 15/12 (bản code cũ cũng đã tự dựng gợi ý, nên áp trước cũng không vỡ). Không đổi dữ liệu.
-
-## 15/12/2026 (r) — Sổ kiểm kê: chỉ mục riêng cho dòng kiểm (`20261215r_stocktakelog_count_index.sql`)
-- Chỉ mục MỚI `idx_stocktakelog_count_wh_mat` trên `StocktakeLog (warehouse_id, material_id, counted_at DESC) WHERE is_count` — cho câu "lần kiểm gần nhất" của `cycle_count_info` (Luân phiên ABC). Đo tại máy 2 triệu dòng: 511 ms → 11 ms (ST-C02).
-- **Production:** áp lúc nào cũng được, không phụ thuộc bản code, không đổi dữ liệu. Sổ production lớn thì KHÔNG chạy file trong giao dịch (khoá ghi cả bảng lúc dựng): chạy riêng `CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_stocktakelog_count_wh_mat ON public."StocktakeLog" (warehouse_id, material_id, counted_at DESC) WHERE is_count;` ngoài `BEGIN/COMMIT`.
-
+## 15/12/2026 (s) — Fill: `fill_demand` bỏ phần gợi ý pallet không dùng (`20261215s_fill_demand_drop_dead_suggestions.sql`)
+- `fill_demand` (chữ ký giữ nguyên, `p_max_sugg` không còn dùng) không trả khoá `suggestions` nữa — backend `withLotCheck` luôn tự dựng gợi ý theo luật thật của kho. Các khoá còn lại khớp bản cũ (ST-C06).
+- **Production:** áp cùng lúc hoặc SAU bản code 15/12 (bản code cũ cũng đã tự dựng gợi ý, nên áp trước cũng không vỡ). Không đổi dữ liệu.
+
+## 15/12/2026 (r) — Sổ kiểm kê: chỉ mục riêng cho dòng kiểm (`20261215r_stocktakelog_count_index.sql`)
+- Chỉ mục MỚI `idx_stocktakelog_count_wh_mat` trên `StocktakeLog (warehouse_id, material_id, counted_at DESC) WHERE is_count` — cho câu "lần kiểm gần nhất" của `cycle_count_info` (Luân phiên ABC). Đo tại máy 2 triệu dòng: 511 ms → 11 ms (ST-C02).
+- **Production:** áp lúc nào cũng được, không phụ thuộc bản code, không đổi dữ liệu. Sổ production lớn thì KHÔNG chạy file trong giao dịch (khoá ghi cả bảng lúc dựng): chạy riêng `CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_stocktakelog_count_wh_mat ON public."StocktakeLog" (warehouse_id, material_id, counted_at DESC) WHERE is_count;` ngoài `BEGIN/COMMIT`.
+
 ## 15/12/2026 (q) — Nhặt lẻ: nút Tính lại chỉ ghi cột số nhặt lẻ (`20261215q_outbound_items_set_loose.sql`)
 - RPC MỚI `outbound_items_set_loose(p_rows jsonb)` — mỗi phần tử `{id, from, to}`; ghi `loose_picking = to` khi số hiện tại vẫn = `from`, chuyến còn PENDING và `to` ≥ số đã soạn nhặt lẻ. Trả `{updated, skipped}`. Trần 2.000 dòng / lượt (ST-N01).
 - **Production:** áp TRƯỚC bản code (backend mới gọi RPC này; thiếu hàm thì nút Tính lại báo lỗi). Không đổi dữ liệu. Chạy `npm run db:types` sau khi áp.

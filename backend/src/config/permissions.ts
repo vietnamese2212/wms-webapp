@@ -43,6 +43,8 @@ export const ALL_PERMISSIONS: Record<string, string[]> = {
   leave:             ['view', 'request', 'approve', 'delete', 'export'],
   work_assignment:   ['view', 'create', 'edit', 'publish', 'delete', 'manage_layout', 'manage_shift_rules'],
   attendance:        ['view', 'self_log', 'edit', 'report'],
+  staff_kpi:         ['view', 'log', 'approve', 'score_bonus', 'team_result', 'close_month', 'reopen_month', 'configure', 'export'],   // KPI nhân viên (19/12): xem bảng điểm kho · ghi lỗi/khen · duyệt · chấm thưởng năng lực · nhập KPI nhóm · chốt / mở lại tháng · cấu hình luật-tiêu chí-nhóm · xuất Excel. "Điểm của tôi" chỉ cần đăng nhập
+  hr_rules:          ['manage', 'report'],   // Quy định & ôn đầu ca (19/12): viết / sửa quy định + câu ôn · xem ai đã xác nhận, báo cáo ôn. Đọc quy định của mình + ôn chỉ cần đăng nhập
   external_do_sap:   ['view', 'create', 'edit', 'delete', 'export'],   // Dữ liệu bên ngoài → tab DO SAP (raw ERP/SAP)
   external_khvc:     ['view', 'create', 'edit', 'delete'],   // Dữ liệu bên ngoài → tab Kế hoạch xuất (raw KHVC/điều vận)
 }

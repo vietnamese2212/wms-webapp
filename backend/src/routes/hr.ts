@@ -5,7 +5,10 @@ import * as asg from '../controllers/hr/assignmentController'
 import * as layout from '../controllers/hr/layoutController'
 import * as att from '../controllers/hr/attendanceController'
 import * as shiftRule from '../controllers/hr/shiftRuleController'
+import * as kpi from '../controllers/hr/staffKpiController'
+import * as rules from '../controllers/hr/hrRulesController'
 import { requirePerm, requireAnyPerm } from '../middlewares/auth'
+import { validate, z, zText, zId, zIdParam, zDay, zBool } from '../middlewares/validate'
 
 const router = Router()
 
@@ -57,5 +60,73 @@ router.get('/attendance/matrix', requireAnyPerm(['attendance', 'view'], ['attend
 router.get('/attendance',     requireAnyPerm(['attendance', 'view'], ['attendance', 'self_log']), att.listAttendance)
 router.post('/attendance',    requireAnyPerm(['attendance', 'self_log'], ['attendance', 'edit']),  att.upsertAttendance)
 router.delete('/attendance/:id', requireAnyPerm(['attendance', 'self_log'], ['attendance', 'edit']), att.deleteAttendance)
+
+// ─── KPI nhân viên (19/12/2026) — docs/modules/staff_kpi.md ─────────────────
+const zMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'tháng phải theo dạng NĂM-THÁNG (2027-01)')
+const zWhMonthQ = z.object({ warehouse_id: zId, month: zMonth })
+const zLevel = zText(1, 10)
+const zIds = (max = 500) => z.array(zId).max(max)
+router.get('/kpi/config',                   requireAnyPerm(['staff_kpi', 'view'], ['staff_kpi', 'configure']), kpi.getConfig)
+router.put('/kpi/warehouses/:id/enabled',   requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam, body: z.object({ enabled: z.boolean() }) }), kpi.setWarehouseEnabled)
+const zRuleset = z.object({ name: zText(1, 120), effective_from: zMonth, params: z.unknown() })
+router.post('/kpi/rulesets',                requirePerm('staff_kpi', 'configure'), validate({ body: zRuleset }), kpi.saveRuleset)
+router.put('/kpi/rulesets/:id',             requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam, body: zRuleset }), kpi.saveRuleset)
+router.delete('/kpi/rulesets/:id',          requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam }), kpi.deleteRuleset)
+const zCriteriaSet = z.object({
+  name: zText(1, 120), is_active: z.boolean().optional(), title_ids: zIds(200),
+  groups: z.array(z.object({
+    id: zId.optional(), name: zText(1, 120), weight: z.number().finite().min(0).max(1),
+    criteria: z.array(z.object({ id: zId.optional(), name: zText(1, 300), default_level: zLevel, rule_id: zId.nullish(), is_other: z.boolean().optional(), is_active: z.boolean().optional() })).max(100),
+  })).min(1).max(20),
+})
+router.post('/kpi/criteria-sets',           requirePerm('staff_kpi', 'configure'), validate({ body: zCriteriaSet }), kpi.saveCriteriaSet)
+router.put('/kpi/criteria-sets/:id',        requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam, body: zCriteriaSet }), kpi.saveCriteriaSet)
+router.delete('/kpi/criteria-sets/:id',     requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam }), kpi.deleteCriteriaSet)
+const zTeam = z.object({
+  warehouse_id: zId, name: zText(1, 120), is_active: z.boolean().optional(), title_ids: zIds(200),
+  metrics: z.array(z.object({ id: zId.optional(), name: zText(1, 200), unit: zText(0, 30).nullish(), op: z.enum(['le', 'lt', 'ge', 'gt']), threshold: z.number().finite() })).min(1).max(20),
+})
+router.post('/kpi/teams',                   requirePerm('staff_kpi', 'configure'), validate({ body: zTeam }), kpi.saveTeam)
+router.put('/kpi/teams/:id',                requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam, body: zTeam }), kpi.saveTeam)
+router.delete('/kpi/teams/:id',             requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam }), kpi.deleteTeam)
+
+router.get('/kpi/month',                    requirePerm('staff_kpi', 'view'), validate({ query: zWhMonthQ }), kpi.getMonth)
+router.get('/kpi/period',                   requirePerm('staff_kpi', 'view'), validate({ query: z.object({ warehouse_id: zId, year: z.coerce.number().int().min(2020).max(2100), quarter: z.coerce.number().int().min(1).max(4).optional() }) }), kpi.getPeriod)
+router.post('/kpi/months/close',            requirePerm('staff_kpi', 'close_month'), validate({ body: z.object({ warehouse_id: zId, month: zMonth, confirm_unscored: z.boolean().optional() }) }), kpi.closeMonth)
+router.post('/kpi/months/reopen',           requirePerm('staff_kpi', 'reopen_month'), validate({ body: z.object({ warehouse_id: zId, month: zMonth, reason: zText(3, 500) }) }), kpi.reopenMonth)
+
+router.get('/kpi/events',                   requirePerm('staff_kpi', 'view'), validate({ query: z.object({ warehouse_id: zId, month: zMonth.optional(), status: z.enum(['pending', 'approved', 'rejected']).optional(), employee_id: zId.optional(), from: zDay.optional(), to: zDay.optional() }) }), kpi.listEvents)
+router.get('/kpi/events/suggest',           requirePerm('staff_kpi', 'log'), validate({ query: z.object({ employee_id: zId, criterion_id: zId, event_date: zDay, intentional: zBool.optional() }) }), kpi.suggestEvent)
+router.post('/kpi/events',                  requirePerm('staff_kpi', 'log'), validate({ body: z.object({
+  employee_ids: zIds(200).min(1), event_date: zDay, kind: z.enum(['violation', 'commend']), criterion_id: zId.nullish(), level_code: zLevel.nullish(),
+  intentional: z.boolean().optional(), override_reason: zText(0, 500).nullish(), description: zText(0, 2000).nullish(), photo_path: zText(0, 500).nullish(),
+}).refine(b => b.kind === 'commend' || !!b.criterion_id, { message: 'lỗi phải chọn tiêu chí', path: ['criterion_id'] }) }), kpi.createEvents)
+router.patch('/kpi/events/:id/decide',      requirePerm('staff_kpi', 'approve'), validate({ params: zIdParam, body: z.object({ decision: z.enum(['approve', 'reject']), level_code: zLevel.nullish(), note: zText(0, 500).nullish() }) }), kpi.decideEvent)
+router.delete('/kpi/events/:id',            requirePerm('staff_kpi', 'log'), validate({ params: zIdParam }), kpi.deleteEvent)
+router.post('/kpi/events/:id/feedback',     validate({ params: zIdParam, body: z.object({ feedback: zText(1, 2000) }) }), kpi.feedbackEvent)   // của chính mình — chỉ cần đăng nhập
+
+router.put('/kpi/bonus',                    requirePerm('staff_kpi', 'score_bonus'), validate({ body: z.object({ employee_id: zId, month: zMonth, items: z.array(z.object({ code: zText(1, 30), example: zText(0, 500) })).max(20) }) }), kpi.putBonus)
+router.put('/kpi/team-results',             requirePerm('staff_kpi', 'team_result'), validate({ body: z.object({ team_id: zId, month: zMonth, values: z.record(z.string(), z.number().finite()), note: zText(0, 500).nullish() }) }), kpi.putTeamResult)
+router.put('/kpi/exclusions',               requirePerm('staff_kpi', 'close_month'), validate({ body: z.object({ employee_id: zId, month: zMonth, reason: zText(3, 300) }) }), kpi.putExclusion)
+router.delete('/kpi/exclusions',            requirePerm('staff_kpi', 'close_month'), validate({ query: z.object({ employee_id: zId, month: zMonth }) }), kpi.deleteExclusion)
+router.get('/kpi/me',                       validate({ query: z.object({ year: z.coerce.number().int().min(2020).max(2100).optional() }) }), kpi.getMine)   // chỉ dữ liệu của chính mình
+
+// ─── Quy định & ôn đầu ca (19/12/2026) — docs/modules/hr_rules.md ───────────
+router.get('/rules/mine',                   rules.myRules)
+router.get('/rules/reminders',              validate({ query: z.object({ screen: zText(1, 60) }) }), rules.reminders)
+router.post('/rules/:id/ack',               validate({ params: zIdParam }), rules.ackRule)
+router.get('/rules',                        requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report'], ['staff_kpi', 'configure']), rules.listRules)
+router.get('/rules/:id',                    requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report']), validate({ params: zIdParam }), rules.getRule)
+router.get('/rules/:id/acks',               requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report']), validate({ params: zIdParam }), rules.ruleAcks)
+const zRule = z.object({
+  title: zText(1, 200), body: zText(1, 20000), warehouse_ids: zIds(), job_title_ids: zIds(), skill_ids: zIds(),
+  screen_key: zText(0, 60).nullish(), reminder: zText(0, 160).nullish(), is_active: z.boolean().optional(), bump_version: z.boolean().optional(),
+  questions: z.array(z.object({ id: zId.optional(), question: zText(1, 500), options: z.array(zText(1, 300)).min(2).max(6), correct_index: z.number().int().min(0).max(5), is_active: z.boolean().optional() })).max(50).optional(),
+})
+router.post('/rules',                       requirePerm('hr_rules', 'manage'), validate({ body: zRule }), rules.saveRule)
+router.put('/rules/:id',                    requirePerm('hr_rules', 'manage'), validate({ params: zIdParam, body: zRule }), rules.saveRule)
+router.get('/quiz/today',                   rules.quizToday)
+router.post('/quiz/today',                  validate({ body: z.object({ answers: z.array(z.object({ question_id: zId, choice: z.number().int().min(0).max(5) })).min(1).max(10) }) }), rules.quizSubmit)
+router.get('/quiz/report',                  requirePerm('hr_rules', 'report'), validate({ query: z.object({ warehouse_id: zId, from: zDay, to: zDay }) }), rules.quizReport)
 
 export default router

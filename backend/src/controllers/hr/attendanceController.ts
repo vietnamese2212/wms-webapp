@@ -1,11 +1,12 @@
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
-import { ok, fail } from '../../utils/response'
+import { ok, fail, recordBackgroundFailure } from '../../utils/response'
 import { fetchAllRowsParallel, fetchAllByIdChunks, fetchUpTo, isQueryTimeout, LIST_TOO_LARGE_MSG, QUERY_TIMEOUT_MSG, rowCapForBytes } from '../../utils/pagination'
 import { parseListParam } from '../../utils/httpQuery'
 import { getStandardWorkHours } from '../../utils/settings'
 import { isDay } from '../../utils/dates'
+import { quizStatusFor } from './hrRulesController'
 
 type ReqUser = { sub?: string; name?: string; module_permissions?: Record<string, string[]>; warehouse_scope?: string; warehouse_ids?: string[]; warehouse_id?: string | null; is_superadmin?: boolean }
 const userOf = (req: Request): ReqUser => (req as { user?: ReqUser }).user ?? {}
@@ -112,7 +113,9 @@ export async function getAttendanceMatrix(req: Request, res: Response) {
     // RPC trả THẲNG employees + rows (migration 20260729) ⇒ 1 request PostgREST cho cả trang.
     // Trước: RPC trả emp_ids rồi ở dưới nạp lại Employee + Attendance + JobTitle = 4 request —
     // mỗi request chen 1 khe pool ~10 khe của PostgREST, dưới tải là 4 lượt xếp hàng.
-    if (m.employees) return ok(res, { employees: m.employees, rows: m.rows ?? [], ...meta })
+    // Cột "Ôn quy định" (module Quy định & KPI): lỗi ở phần này không được làm hỏng bảng công
+    const quiz = await quizStatusFor(empIds, q.date_from, q.date_to).catch((e: unknown) => { recordBackgroundFailure('Không đọc được cột Ôn quy định của bảng công', 'ATTENDANCE_QUIZ', 'attendance.matrix', e); return null })
+    if (m.employees) return ok(res, { employees: m.employees, rows: m.rows ?? [], quiz, ...meta })
 
     // Nhánh dự phòng cửa sổ triển khai (code mới chạy trước khi migration được apply)
     // Thông tin NV + công của ĐÚNG trang này (chunk 300 — 1 trang có thể 500 người)

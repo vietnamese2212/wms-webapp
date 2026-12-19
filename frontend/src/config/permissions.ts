@@ -445,6 +445,27 @@ export const MODULES = {
       report:   'Xem báo cáo [Bảng công]',
     },
   },
+  staff_kpi: {
+    page: 'KPI nhân viên',
+    actions: {
+      view:         'Xem bảng điểm, sổ sự việc của kho',
+      log:          'Ghi lỗi / khen',
+      approve:      'Duyệt / huỷ sự việc',
+      score_bonus:  'Chấm thưởng năng lực',
+      team_result:  'Nhập kết quả KPI nhóm',
+      close_month:  'Chốt tháng',
+      reopen_month: 'Mở lại tháng đã chốt',
+      configure:    'Cấu hình luật, tiêu chí, nhóm; bật module cho kho',
+      export:       'Xuất Excel bảng điểm',
+    },
+  },
+  hr_rules: {
+    page: 'Quy định & ôn đầu ca',
+    actions: {
+      manage: 'Viết / sửa quy định và câu ôn',
+      report: 'Xem ai đã xác nhận, báo cáo ôn',
+    },
+  },
   external_do_sap: {
     page: 'Dữ liệu bên ngoài',
     tab:  'DO SAP',

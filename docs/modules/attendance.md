@@ -10,6 +10,8 @@
 ## Giao thoa với
 <!-- giao-thoa:start -->
 - [`leave`](leave.md) — Nghỉ phép (hai chiều)
+- [`hr_rules`](hr_rules.md) — cột "Ôn quy định" trên bảng công (hai chiều)
+- [`staff_kpi`](staff_kpi.md) — KPI nhân viên cùng phần Nhân sự (hai chiều)
 <!-- giao-thoa:end -->
 
 ## Trang / nghiệp vụ

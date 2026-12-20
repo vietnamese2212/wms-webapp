@@ -54,6 +54,7 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
   }
   const react = (evs: CamEvent[]) => {
     for (const e of evs) {
+      if (!voiceRef.current) continue   // nút Tiếng tắt: im cả bíp lẫn giọng đọc
       if (e.type === 'PICK') playBeep(660, 0.1)
       else if (e.type === 'PLACED') { playBeep(990, 0.15); say(`Đã đặt vào ${e.loc}`) }
       else if (e.type === 'NO_LOC') { playBeep(280, 0.3); say('Chưa thấy nhãn vị trí, quét tay') }
@@ -238,7 +239,7 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
                 {info && <span className="rounded bg-slate-100 px-1.5 py-0.5">{info}</span>}
                 <span className="rounded bg-slate-100 px-1.5 py-0.5" data-testid="fork-frames">Khung có mã: <b>{fr.withCode}</b>/{fr.total}</span>
                 <button type="button" onClick={() => setVoice(v => !v)} className="inline-flex items-center gap-1 rounded border border-slate-300 px-1.5 py-0.5 hover:bg-slate-50">
-                  {voice ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}Đọc to {voice ? 'bật' : 'tắt'}
+                  {voice ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}Tiếng {voice ? 'bật' : 'tắt'}
                 </button>
                 {num('Nhìn lại lúc lấy', 'pickLookbackMs', 'Lúc càng vào hàng: xét tem thấy trong bấy nhiêu giây trước đó — tem to nhất, gần giữa khung là pallet được xúc')}
                 {num('Gom nhãn quanh lúc đặt', 'dropWindowMs', 'Lúc hạ hàng: nhãn vị trí đọc được trong ± bấy nhiêu giây là vị trí của pallet')}

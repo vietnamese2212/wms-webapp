@@ -4,7 +4,7 @@
 // Engine: MẶC ĐỊNH zxing-wasm (bắt được nhiều mã 1D nhất trong 1 khung — xem ghi chú EN_CHOICE
 // trong start()); BarcodeDetector native chỉ còn là lựa chọn để so sánh.
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Cctv, Copy, Flashlight, FlashlightOff, Pause, Play, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Cctv, Copy, Flashlight, FlashlightOff, Pause, Play, Trash2, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { unlockAudio, playBeep } from '@/utils/audio'
 import { isValidTem } from '@/utils/qr'
@@ -69,7 +69,7 @@ const INVALID_MIN_HITS = MIN_HITS_1D
 const WEAK_HITS = 6
 
 // ── Setup người dùng (nhớ giữa các lần quét) ──────────────────────────────────
-interface ScanSettings { wasmWidth?: number; lens?: 'wide' | 'ultra'; zoom?: number; tryHarder?: boolean; engine?: EngineKind }
+interface ScanSettings { wasmWidth?: number; lens?: 'wide' | 'ultra'; zoom?: number; tryHarder?: boolean; engine?: EngineKind; sound?: boolean }
 // ⚠️ ĐỔI MẶC ĐỊNH thì PHẢI bump số phiên bản khóa này. Bài học 21/08: đổi mặc định tryHarder
 // thành true nhưng máy user đã lưu 'false' từ lần bấm thử ⇒ '?? true' KHÔNG bao giờ chạy, user
 // quét 9 mã chỉ ra 5 mà không có dấu hiệu gì (clip user gửi: nút Quét kỹ tắt, 5 mã đứng yên 10s).
@@ -146,6 +146,9 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   // hai chế độ. Đó là lý do user thấy "barcode bắt kém hơn QR" — không phải chậm CPU mà là TRƯỢT.
   // Giá: 1600px 16→36ms · 2560px 30→56ms · 3840px 55→85ms (vẫn 12–28 khung/s).
   const [tryHarder, setTryHarder] = useState(() => loadSettings().tryHarder ?? true)
+  const [sound, setSound]       = useState(() => loadSettings().sound ?? true)   // tắt tiếng bíp (nhớ theo máy)
+  const soundRef = useRef(sound)
+  soundRef.current = sound
   const [torchOn, setTorchOn]   = useState(false)
   const [torchAvail, setTorchAvail] = useState(false)
   const [zoomCap, setZoomCap]   = useState<{ min: number; max: number; step: number } | null>(null)
@@ -221,11 +224,11 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       boxes.push({ points: f.points, kind })
     }
     if (anyNew) {
-      playBeep()
+      if (soundRef.current) playBeep()
       try { navigator.vibrate?.(40) } catch {}
       setVersion(v => v + 1)
     } else if (anyInvalid) {
-      playBeep(280, 0.18)
+      if (soundRef.current) playBeep(280, 0.18)
       setVersion(v => v + 1)
     }
     return boxes
@@ -535,6 +538,11 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
           {tabs}
           <span className="hidden sm:inline text-[10px] text-slate-400">không ghi dữ liệu — chỉ để test tốc độ trên thiết bị thật</span>
           <div className="ml-auto flex items-center gap-1.5">
+            <Button size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0" data-testid="scan-sound"
+              title={sound ? 'Tắt tiếng bíp' : 'Bật tiếng bíp'} aria-label={sound ? 'Tắt tiếng bíp' : 'Bật tiếng bíp'}
+              onClick={() => { const v = !sound; setSound(v); saveSettings({ sound: v }) }}>
+              {sound ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            </Button>
             {running ? (
               <>
                 <Button size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0"

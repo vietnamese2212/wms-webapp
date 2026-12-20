@@ -329,7 +329,13 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       }
       setEngine(eff)
 
-      if (source === 'cognex') cognexRef.current = await openCognexCam()
+      if (source === 'cognex') {
+        const cam = await openCognexCam()
+        cognexRef.current = cam
+        // Mã chính đầu đọc giải (tem chạy qua nhanh) vào CÙNG sổ mã với mã tìm trong hình — không có toạ độ nên không vẽ khung.
+        const NO_BOX = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
+        cam.onCodes(texts => { if (!pausedRef.current && !stoppedRef.current) processResults(texts.map(text => ({ text, points: NO_BOX }))) })
+      }
       const stream = cognexRef.current?.stream ?? await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } },
       })

@@ -11,8 +11,9 @@ describe('lightToCamera', () => {
       expect(Math.abs((c.exposure / 1000) * c.gain - l) / l).toBeLessThan(0.02)
     }
   })
-  it('thiếu sáng thì tăng khuếch đại trước khi phơi dài hơn 15 ms', () => {
-    expect(lightToCamera(60)).toEqual({ exposure: 15000, gain: 4 })
+  it('thiếu sáng thì giữ phơi 1 ms, tăng khuếch đại hết rồi mới phơi dài (tem chạy qua không nhòe)', () => {
+    expect(lightToCamera(31)).toEqual({ exposure: 1000, gain: 31 })
+    expect(lightToCamera(60)).toEqual({ exposure: 1935, gain: 31 })
     expect(lightToCamera(99999)).toEqual({ exposure: 100000, gain: 31 })
   })
 })

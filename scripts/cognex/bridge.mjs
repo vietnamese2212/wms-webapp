@@ -1,9 +1,14 @@
 // Cầu nối đầu đọc Cognex DataMan → app WMS trên CÙNG máy tính (trang /wms/multi-scan).
 // Trình duyệt không nói chuyện được với đầu đọc (TCP cổng 23, lệnh DMCC) nên chương trình này chụp hình và đưa qua HTTP.
 //   node scripts/cognex/bridge.mjs            (đổi địa chỉ: COGNEX_HOST=… · cho thêm trang web: COGNEX_ORIGINS=https://a,https://b)
+//   Đo 20/12 (không có mã trong khung, mỗi lần giải chạy hết thời hạn): hình mỗi 300 ms cỡ nửa (640×512) + giải 40 ms ≈ 13 lần giải/s, ~3 hình/s;
+//   hình cỡ đủ mỗi 180 ms + giải 80 ms chỉ 5 lần/s. Cần hình nét đủ cho app tự tìm mã (tem đứng yên, xa): COGNEX_IMG_SIZE=0.
+//   COGNEX_IMG_MS (khoảng cách giữa hai hình) · COGNEX_DECODE_MS (thời hạn đầu đọc giải mỗi lần chụp).
 // - Chỉ nghe trên 127.0.0.1; chỉ trang trong danh sách origin mới đọc được hình.
 // - Chỉ đổi cấu hình ở bộ nhớ tạm của đầu đọc (không CONFIG.SAVE): rút điện là về cấu hình gốc, nối lại thì tự nạp.
 // - Không ai xin hình quá 3 giây thì thôi chụp, để Setup Tool dùng được đầu đọc.
+// - 20/12: đầu đọc TỰ GIẢI MÃ mỗi lần chụp (~10–15 lần/s) và đẩy mã qua /codes; hình cho màn xem chỉ gửi ~5 tấm/s.
+//   Lý do: tem chạy qua (pallet 5–10 km/h) chỉ nằm trong khung 0,1–0,2 s — gửi cả hình về app giải thì chỉ ~6 hình/s, hụt mã.
 import http from 'node:http'
 import net from 'node:net'
 
@@ -18,6 +23,11 @@ let frame = null, frameId = 0, state = 'CONNECTING', lastAsk = 0
 let want = { exposure: 15000, gain: 4 }
 let waiters = []
 const wake = () => { const w = waiters; waiters = []; w.forEach(f => f()) }
+const NOREAD = 'NoReading', IMG_EVERY_MS = Number(process.env.COGNEX_IMG_MS || 300)
+let shots = 0                                     // số lần chụp + giải (đo tốc độ qua /state)
+let codes = [], codeSeq = 0                       // mã đầu đọc tự giải: { seq, text }
+let codeWaiters = []
+const pushCode = text => { codes.push({ seq: ++codeSeq, text }); if (codes.length > 300) codes = codes.slice(-200); const w = codeWaiters; codeWaiters = []; w.forEach(f => f()) }
 
 // ── HTTP ──────────────────────────────────────────────────────────────────────
 const num = (v, lo, hi) => { const n = Number(v); return v !== null && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null }
@@ -35,13 +45,25 @@ http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST' }).end(); return }
   const url = new URL(req.url, 'http://x')
   if (req.method === 'GET' && url.pathname === '/state') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ state, frameId, ...want }))
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ state, frameId, shots, codeSeq, ...want }))
     return
   }
   if (req.method === 'POST' && url.pathname === '/camera') {
     const exposure = num(url.searchParams.get('exposure'), 100, 100000), gain = num(url.searchParams.get('gain'), 1, 31)
     want = { exposure: Math.round(exposure ?? want.exposure), gain: gain ?? want.gain }
     res.writeHead(204).end()
+    return
+  }
+  if (req.method === 'GET' && url.pathname === '/codes') {       // chờ tới khi có mã mới hơn `after` (tối đa 2,5 s)
+    const after = Number(url.searchParams.get('after')) || 0
+    const until = Date.now() + 2500
+    lastAsk = Date.now()
+    while (codeSeq <= after && Date.now() < until && !req.destroyed) {
+      lastAsk = Date.now()
+      await Promise.race([new Promise(r => codeWaiters.push(r)), sleep(250)])
+    }
+    const out = after > codeSeq ? [] : codes.filter(c => c.seq > after).map(c => c.text)   // cầu nối khởi động lại ⇒ seq về 0
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ seq: codeSeq, codes: out, state }))
     return
   }
   if (req.method === 'GET' && url.pathname === '/frame') {       // chờ tới khi có hình mới hơn `after`
@@ -98,9 +120,20 @@ class Reader {
     })
   }
   async cmd(c) { this.sock.write(`||>${c}\r\n`); return this.next(1000) }
-  async grab() {
+  /** Chụp + đầu đọc tự giải: trả mã, NOREAD, hoặc null khi mất trả lời. */
+  async trigger() {
+    this.sock.write('||>TRIGGER ON\r\n')
+    for (let i = 0; i < 4; i++) {
+      const ev = await this.next(1000)
+      if (!ev) return null
+      if (ev.status === '1') return ev.text ?? NOREAD
+    }
+    return null
+  }
+  /** Ảnh của lần chụp gần nhất. */
+  async image() {
     this.wantImage = true
-    this.sock.write('||>TRIGGER ON\r\n||>IMAGE.SEND\r\n')
+    this.sock.write('||>IMAGE.SEND\r\n')
     for (let i = 0; i < 4; i++) {
       const ev = await this.next(2000)
       if (!ev) return null
@@ -111,8 +144,9 @@ class Reader {
 }
 // Đầu đọc chạy luân phiên 3 bộ thiết lập, lệnh SET chỉ vào bộ PROG-TARGET ⇒ chỉ để lại bộ 0 thì phơi sáng mới ăn.
 const SETUP = ['LIVEIMG.MODE 0', 'SETUP.START-WITH-SETUP 0', 'SETUP.PROG-TARGET 1', 'SETUP.ENABLE OFF', 'SETUP.PROG-TARGET 2', 'SETUP.ENABLE OFF',
-  'SETUP.PROG-TARGET 0', 'SETUP.ENABLE ON', 'CAMERA.AUTO-REGULATION OFF', 'IMAGE.SIZE 0', 'IMAGE.FORMAT 0',   // BMP: đầu đọc khỏi nén, 6 khung/s thay vì 3, ảnh không mất nét
-  'DECODER.TIMEOUT 20']   // app tự tìm mã trong hình, không chờ đầu đọc giải
+  'SETUP.PROG-TARGET 0', 'SETUP.ENABLE ON', 'CAMERA.AUTO-REGULATION OFF', 'IMAGE.SIZE ' + (process.env.COGNEX_IMG_SIZE || '1'), 'IMAGE.FORMAT 0',   // BMP: đầu đọc khỏi nén, nhanh hơn JPEG, ảnh không mất nét
+  'SYMBOL.QR ON', 'SYMBOL.DATAMATRIX ON',
+  'DECODER.TIMEOUT ' + (process.env.COGNEX_DECODE_MS || '40')]   // đầu đọc tự giải mỗi lần chụp; thời hạn ngắn = chụp được nhiều lần/giây
 const connect = () => new Promise(r => {
   const s = net.connect({ host: HOST, port: 23 })
   const t = setTimeout(() => { s.destroy(); r(null) }, 2500)
@@ -127,14 +161,19 @@ for (;;) {
   await rd.cmd('SET COM.DMCC-RESPONSE 1')
   for (const c of SETUP) await rd.cmd('SET ' + c)
   log('đã nối đầu đọc'); state = 'READY'
-  let cur = {}, miss = 0
+  let cur = {}, miss = 0, lastImg = 0
   while (!rd.dead && miss < 4) {
     if (Date.now() - lastAsk > IDLE_MS) { await sleep(80); continue }
     if (cur.exposure !== want.exposure) { await rd.cmd('SET CAMERA.EXPOSURE ' + want.exposure); cur.exposure = want.exposure }
     if (cur.gain !== want.gain) { await rd.cmd('SET CAMERA.GAIN ' + want.gain.toFixed(2)); cur.gain = want.gain }
-    const img = await rd.grab()
+    const code = await rd.trigger()
+    if (code === null) { miss++; continue }
+    miss = 0; shots++
+    if (code && code !== NOREAD) pushCode(code)
+    if (Date.now() - lastImg < IMG_EVERY_MS) continue
+    const img = await rd.image()
     if (!img) { miss++; continue }
-    miss = 0; frame = img; frameId++; wake()
+    lastImg = Date.now(); frame = img; frameId++; wake()
   }
   log('mất kết nối đầu đọc'); state = 'NO_DEVICE'; frame = null; sock.destroy(); wake(); await sleep(1000)
 }

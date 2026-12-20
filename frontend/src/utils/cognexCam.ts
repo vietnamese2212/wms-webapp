@@ -14,7 +14,9 @@ export function lightToCamera(light: number): { exposure: number; gain: number }
   let left = Math.min(LIGHT_MAX, Math.max(LIGHT_MIN, light)), ms = 1, gain = 1
   const take = (v: number, cap: number) => { const r = Math.min(cap, Math.max(1, v)); left /= r; return r }
   if (left < 1) return { exposure: Math.round(left * 1000), gain: 1 }
-  ms *= take(left, 15); gain *= take(left, 8); ms *= take(left, 40 / 15); gain *= take(left, 31 / 8); ms *= take(left, 2.5)
+  // 20/12: tem CHẠY QUA (pallet 5–10 km/h, đưa tay qua) ⇒ giữ phơi 1 ms, tăng khuếch đại hết trước rồi mới phơi dài.
+  // Thứ tự cũ (phơi tới 15 ms trước) làm mã đưa qua nhòe thành vệt, không đọc được.
+  gain *= take(left, 31); ms *= take(left, 100)
   return { exposure: Math.round(ms * 1000), gain: Math.round(gain * 100) / 100 }
 }
 /** Lượng sáng kế tiếp để vùng giữa khung về mức `target`. `bright` = mức xám của 3% điểm sáng nhất ở GIỮA khung — giữ cho tem giấy không cháy trắng. */
@@ -45,6 +47,8 @@ export interface CognexCam {
   hasNewFrame(video: HTMLVideoElement): boolean
   /** Sáng hơn / tối hơn mức máy tự chỉnh. */
   bias(step: 1 | -1): void
+  /** Mã CHÍNH ĐẦU ĐỌC giải (~10–15 lần chụp/s, nhanh hơn nhiều so với tìm mã trong hình gửi về) — tem chạy qua. Trả hàm huỷ. */
+  onCodes(cb: (texts: string[]) => void): () => void
   stop(): void
 }
 type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
@@ -93,7 +97,8 @@ export async function openCognexCam(): Promise<CognexCam> {
     ctx.drawImage(native, 0, 0, canvas.width, canvas.height)
     sctx.drawImage(bmp, 0, 0, 160, 128)
     const g = red(sctx, 160, 128).filter((_, i) => { const x = i % 160, y = Math.floor(i / 160); return x >= 32 && x < 128 && y >= 26 && y < 102 }).sort()
-    fctx.drawImage(bmp, (bmp.width - 768) / 2, (bmp.height - 768) / 2, 768, 768, 0, 0, 384, 384)
+    const side = Math.min(768, bmp.width, bmp.height)   // cầu nối gửi hình cỡ nửa (640×512) từ 20/12 ⇒ vùng giữa nhỏ hơn
+    fctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 384, 384)
     const cur = red(fctx, 384, 384)
     if (prev && avg && settle === 0) {   // trung bình trượt + đo nhiễu bằng chênh lệch hai khung liền nhau
       const before = prev, mean = avg
@@ -119,6 +124,21 @@ export async function openCognexCam(): Promise<CognexCam> {
     }
   })()
 
+  // Mã đầu đọc tự giải: hỏi dồn /codes (cầu nối giữ tới khi có mã mới). Cầu nối cũ chưa có /codes ⇒ 404, thôi hỏi.
+  const codeListeners = new Set<(texts: string[]) => void>()
+  void (async () => {
+    let after = -1
+    while (!stopped) {
+      let r: Response
+      try { r = await fetch(`${COGNEX_URL}/codes?after=${Math.max(0, after)}`, { signal: abort.signal, cache: 'no-store' }) } catch { if (stopped) return; await new Promise(res => setTimeout(res, 1000)); continue }
+      if (r.status === 404) return
+      const body: { seq?: number; codes?: string[] } = await r.json().catch(() => ({}))
+      const seq = body.seq ?? 0
+      if (after >= 0 && body.codes?.length) codeListeners.forEach(f => f(body.codes ?? []))   // lần hỏi đầu chỉ lấy mốc, bỏ mã cũ
+      after = seq
+    }
+  })()
+
   let watched: FrameVideo | null = null, fresh = true
   return {
     stream: canvas.captureStream(),
@@ -134,6 +154,7 @@ export async function openCognexCam(): Promise<CognexCam> {
       const r = fresh; fresh = false
       return r
     },
+    onCodes: cb => { codeListeners.add(cb); return () => { codeListeners.delete(cb) } },
     bias: step => { target = Math.min(245, Math.max(50, target + step * 30)); settle = 0 },
     stop: () => { stopped = true; abort.abort() },
   }

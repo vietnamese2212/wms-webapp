@@ -14,7 +14,10 @@ import net from 'node:net'
 
 const HOST = process.env.COGNEX_HOST || '192.100.100.20'
 const PORT = Number(process.env.COGNEX_BRIDGE_PORT || 8362)
-const ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', ...(process.env.COGNEX_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)])
+// Trang được đọc hình / mã: app chạy tại máy + các địa chỉ app trên mạng (20/12: dùng Cognex ngay trong app thật, khỏi chạy app tại máy).
+const ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173',
+  'https://wms-webapp-git-dev-mal-6b47.vercel.app', 'https://wms-webapp-opal.vercel.app', 'https://supplyc.mal.com.vn',
+  ...(process.env.COGNEX_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)])
 const IDLE_MS = 3000
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const log = (...a) => console.log(new Date().toLocaleTimeString('vi-VN'), ...a)

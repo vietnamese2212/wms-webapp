@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 22/12/2026 — KPI: trigger đẩy câu hỏi lên đầu buổi ôn chạy theo lô (`20261222a_kpi_event_quiz_priority_stmt.sql`)
+- Thay `trg_kpi_event_quiz_priority` (FOR EACH ROW) bằng bản FOR EACH STATEMENT + bảng chuyển tiếp `new_events`; hàm mới `kpi_event_quiz_priority_stmt()`, bỏ hàm cũ `kpi_event_quiz_priority()`. Cùng hành vi. Không đổi bảng, không đổi dữ liệu.
+- Áp sau `20261219b`; không phụ thuộc bản code. Đã áp DB tại máy 22/12; **chưa áp staging** (đêm 21–22/12 không chạm Supabase), chưa áp DB chính.
+
 ## 19/12/2026 — Module mới: KPI nhân viên + Quy định & ôn đầu ca (`20261219a_staff_kpi_rules_module.sql`, `20261219b_staff_kpi_save_rpcs.sql`, `20261219c_hr_rules_positions.sql`)
 - Cột mới `Warehouse.kpi_enabled boolean NOT NULL DEFAULT false` (công tắc theo kho). 19 bảng mới `hr_rules*`, `hr_quiz_*`, `kpi_*` (RLS bật, 0 policy; `trg_wms_notify` tự gắn, riêng `hr_quiz_state` gỡ vì là sổ nội bộ của buổi ôn).
 - Hàm: `kpi_close_month` / `kpi_reopen_month` (khoá dòng tháng, chụp điểm), `kpi_save_criteria_set`, `kpi_save_team`, `hr_save_rule`, `hr_quiz_submit` (chỉ lần nộp đầu), trigger `kpi_guard_closed_month` (chặn ghi vào tháng đã chốt) và `kpi_event_quiz_priority` (ghi lỗi ⇒ câu ôn ưu tiên). Chỉ `service_role` gọi được.

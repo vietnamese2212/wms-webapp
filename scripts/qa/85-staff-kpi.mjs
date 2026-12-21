@@ -98,6 +98,16 @@ try {
   check('[B1c] Quản lý xem quy định kèm đáp án', r.j?.data?.questions?.length === 2 && r.j.data.questions.every(q => typeof q.correct_index === 'number'), JSON.stringify(r.j).slice(0, 160))
   r = await mgr('/hr/rules')
   check('[B1d] Danh sách quy định có số câu ôn', r.j?.data?.find(x => x.id === ruleId)?.question_count === 2, '')
+  {
+    // [B1e] 22/12 (đóng vai vận hành): quy định áp cả kho ngoài phạm vi ⇒ quản lý một kho không sửa được (trước đây sửa được, đè luôn phần của kho kia)
+    const other = (await restAll('Warehouse', `select=id&id=neq.${WA}&limit=1`))[0]?.id
+    const shared = await mgr('/hr/rules', 'POST', { title: `${TAG} dùng chung 2 kho`, body: 'x', warehouse_ids: [WA], job_title_ids: [], skill_ids: [] })
+    const sid = shared.j?.data?.id
+    await restWrite('hr_rules', 'PATCH', `id=eq.${sid}`, { warehouse_ids: [WA, other] })
+    const put = await mgr(`/hr/rules/${sid}`, 'PUT', { title: `${TAG} dùng chung 2 kho — sửa`, body: 'y', warehouse_ids: [WA], job_title_ids: [], skill_ids: [] })
+    const after = (await restAll('hr_rules', `select=title,warehouse_ids&id=eq.${sid}`))[0]
+    check('[B1e] Quy định áp cả kho khác: quản lý một kho không sửa được (403, không đổi)', !!other && put.s === 403 && after?.warehouse_ids?.length === 2 && !after.title.endsWith('sửa'), `s=${put.s} kho=${after?.warehouse_ids?.length}`)
+  }
 
   const setBody = { name: `${TAG} Lái xe nâng`, title_ids: [jtDrv], groups: [
     { name: 'Quy trình', weight: 0.6, criteria: [{ name: 'Không kiểm date', default_level: 'NN', rule_id: ruleId }, { name: 'Lỗi khác', default_level: 'NN', is_other: true }] },

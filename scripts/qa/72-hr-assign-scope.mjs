@@ -35,7 +35,7 @@ try {
   const jtMgr = randomUUID(), jtSub = randomUUID()
   ids.jts.push(jtMgr, jtSub)
   await restWrite('JobTitle', 'POST', '', [
-    { id: jtMgr, name: `${TAG}_MGR`, parent_id: null, module_permissions: { work_assignment: ['view', 'create', 'edit'] }, updated_at: now() },
+    { id: jtMgr, name: `${TAG}_MGR`, parent_id: null, module_permissions: { work_assignment: ['view', 'create', 'edit', 'manage_shift_rules'] }, updated_at: now() },
     { id: jtSub, name: `${TAG}_SUB`, parent_id: jtMgr, module_permissions: {}, updated_at: now() },
   ])
 
@@ -95,6 +95,14 @@ try {
   const db2 = await restAll('WorkAssignment', `select=id,employee_id,skill_id,status&sheet_id=eq.${sheetA}&employee_id=eq.${empB}`)
   console.log(`  [MEASURE] assign-positions empB vào sheetA: HTTP=${r2.s} DB_rows=${db2.length}`)
   check('G7-02b: assign-positions từ chối nhân viên ngoài kho (kỳ vọng 403/422)', r2.s === 403 || r2.s === 422, `HTTP=${r2.s} DB_rows=${db2.length}`)
+
+  // 3) 22/12 (đóng vai vận hành): quy tắc ca dùng CHUNG mọi kho — quản lý một kho có quyền manage_shift_rules vẫn không thêm / xoá được
+  const before = await restAll('ShiftRestRule', 'select=id')
+  const r3 = await call('/hr/shift-rules', 'POST', { from_shift: 'CA2', to_shift: 'HC' })
+  const after = await restAll('ShiftRestRule', 'select=id')
+  if (r3.j?.data?.id) await restWrite('ShiftRestRule', 'DELETE', `id=eq.${r3.j.data.id}`).catch(() => {})
+  const r4 = await call(`/hr/shift-rules/${before[0]?.id ?? randomUUID()}`, 'DELETE')
+  check('G7-03: quản lý một kho không thêm / xoá quy tắc ca dùng chung (403, không ghi)', r3.s === 403 && r4.s === 403 && after.length === before.length, `POST=${r3.s} DELETE=${r4.s} số quy tắc ${before.length}→${after.length}`)
 } finally {
   await cleanup()
   const leftEmp = await restAll('Employee', `select=id&employee_code=like.${TAG}*`)

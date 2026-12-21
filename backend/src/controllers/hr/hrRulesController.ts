@@ -185,6 +185,11 @@ export async function saveRule(req: Request, res: Response) {
     const { data: cur, error } = await db.from('hr_rules').select('warehouse_ids').eq('id', id).maybeSingle()
     if (error) return fail(res, error)
     if (!cur || !ruleInScope(req, cur)) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy quy định')
+    // Xem được khi chung ít nhất một kho, nhưng SỬA phải phủ mọi kho của quy định: 22/12 quản lý Ba Vì sửa quy định Ba Vì + Bàu Bàng
+    // rồi gửi warehouse_ids = [Ba Vì] ⇒ nhân viên Bàu Bàng mất quy định và câu ôn. Quy định "mọi kho" chỉ người phạm vi toàn quốc sửa.
+    if (sc !== null && (cur.warehouse_ids.length === 0 || cur.warehouse_ids.some((w: string) => !sc.includes(w)))) {
+      return fail(res, 403, 'FORBIDDEN', 'Quy định này áp cả kho ngoài phạm vi của bạn — chỉ người quản lý các kho đó sửa được')
+    }
   }
   for (const q of b.questions ?? []) {
     if (q.correct_index >= q.options.length) return fail(res, 400, 'VALIDATION', `Câu "${q.question}": đáp án đúng nằm ngoài danh sách lựa chọn`)

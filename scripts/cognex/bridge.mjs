@@ -29,9 +29,9 @@ let waiters = []
 const wake = () => { const w = waiters; waiters = []; w.forEach(f => f()) }
 const NOREAD = 'NoReading', IMG_EVERY_MS = Number(process.env.COGNEX_IMG_MS || 300)
 let shots = 0                                     // số lần chụp + giải (đo tốc độ qua /state)
-let codes = [], codeSeq = 0                       // mã đầu đọc tự giải: { seq, text }
+let codes = [], codeSeq = 0                       // mã đầu đọc tự giải: { seq, text, t } — t = giờ giải xong (khung Đo tốc độ của app)
 let codeWaiters = []
-const pushCode = text => { codes.push({ seq: ++codeSeq, text }); if (codes.length > 300) codes = codes.slice(-200); const w = codeWaiters; codeWaiters = []; w.forEach(f => f()) }
+const pushCode = text => { codes.push({ seq: ++codeSeq, text, t: Date.now() }); if (codes.length > 300) codes = codes.slice(-200); const w = codeWaiters; codeWaiters = []; w.forEach(f => f()) }
 
 // ── HTTP ──────────────────────────────────────────────────────────────────────
 const num = (v, lo, hi) => { const n = Number(v); return v !== null && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null }
@@ -66,8 +66,10 @@ http.createServer(async (req, res) => {
       lastAsk = Date.now()
       await Promise.race([new Promise(r => codeWaiters.push(r)), sleep(250)])
     }
-    const out = after > codeSeq ? [] : codes.filter(c => c.seq > after).map(c => c.text)   // cầu nối khởi động lại ⇒ seq về 0
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ seq: codeSeq, codes: out, state }))
+    const fresh = after > codeSeq ? [] : codes.filter(c => c.seq > after)   // cầu nối khởi động lại ⇒ seq về 0
+    // codes: bản cũ (app đã triển khai đọc); hits + shots + now: khung Đo tốc độ (giờ từng lần đọc, số lần chụp để tính lần chụp/giây)
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ seq: codeSeq, codes: fresh.map(c => c.text),
+      hits: fresh.map(c => ({ text: c.text, t: c.t })), shots, now: Date.now(), state }))
     return
   }
   if (req.method === 'GET' && url.pathname === '/frame') {       // chờ tới khi có hình mới hơn `after`

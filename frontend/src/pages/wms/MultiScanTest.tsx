@@ -15,6 +15,7 @@ import { NATIVE_FORMATS, ZXING_FORMATS, ZXING_MIN_LINE_COUNT } from '@/utils/sca
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { openCognexCam, type CognexCam } from '@/utils/cognexCam'
 import CognexInfoBar from '@/components/wms/CognexInfoBar'
+import CognexSpeedPanel from '@/components/wms/CognexSpeedPanel'
 
 // 2/12: tab thử "Camera xe nâng" (camera gắn trên xe tự bắt tem pallet + nhãn vị trí) — nạp riêng, chỉ khi mở tab
 const ForkliftCamTest = lazy(() => import('@/components/wms/ForkliftCamTest'))
@@ -636,6 +637,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
               </div>
 
               {running && cognexRef.current && <CognexInfoBar cam={cognexRef.current} />}
+              {running && cognexRef.current && <CognexSpeedPanel cam={cognexRef.current} />}
               {/* Thông số đo — để so sánh giữa các máy */}
               <div className="mt-2 flex items-center gap-2 flex-wrap text-[10px] text-slate-500">
                 {running && (

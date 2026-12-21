@@ -37,6 +37,8 @@ export function focusScore(luma: ArrayLike<number>, w: number, h: number, noise 
   return Math.min(100, Math.round(100 * Math.sqrt(Math.max(0, top * top - noise * noise)) / range))
 }
 
+/** Một lượt hỏi /codes: các lần đọc kèm giờ giải (ms, đồng hồ máy chạy cầu nối) + tổng số lần chụp của đầu đọc (null = cầu nối cũ). */
+export interface CognexHits { hits: { text: string; t: number }[]; shots: number | null; now: number }
 export interface CognexInfo { fps: number; exposureMs: number; gain: number; focus: number; focusMax: number; problem: string | null }
 export interface CognexCam {
   stream: MediaStream
@@ -49,6 +51,8 @@ export interface CognexCam {
   bias(step: 1 | -1): void
   /** Mã CHÍNH ĐẦU ĐỌC giải (~10–15 lần chụp/s, nhanh hơn nhiều so với tìm mã trong hình gửi về) — tem chạy qua. Trả hàm huỷ. */
   onCodes(cb: (texts: string[]) => void): () => void
+  /** Như onCodes nhưng mỗi lần đọc có giờ, gọi cả khi không có mã (để tính lần chụp/giây) — khung Đo tốc độ. */
+  onHits(cb: (batch: CognexHits) => void): () => void
   stop(): void
 }
 type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
@@ -126,15 +130,21 @@ export async function openCognexCam(): Promise<CognexCam> {
 
   // Mã đầu đọc tự giải: hỏi dồn /codes (cầu nối giữ tới khi có mã mới). Cầu nối cũ chưa có /codes ⇒ 404, thôi hỏi.
   const codeListeners = new Set<(texts: string[]) => void>()
+  const hitListeners = new Set<(batch: CognexHits) => void>()
   void (async () => {
     let after = -1
     while (!stopped) {
       let r: Response
       try { r = await fetch(`${COGNEX_URL}/codes?after=${Math.max(0, after)}`, { signal: abort.signal, cache: 'no-store' }) } catch { if (stopped) return; await new Promise(res => setTimeout(res, 1000)); continue }
       if (r.status === 404) return
-      const body: { seq?: number; codes?: string[] } = await r.json().catch(() => ({}))
+      const body: { seq?: number; codes?: string[]; hits?: { text: string; t: number }[]; shots?: number; now?: number } = await r.json().catch(() => ({}))
       const seq = body.seq ?? 0
       if (after >= 0 && body.codes?.length) codeListeners.forEach(f => f(body.codes ?? []))   // lần hỏi đầu chỉ lấy mốc, bỏ mã cũ
+      if (after >= 0 && hitListeners.size) {
+        const now = body.now ?? Date.now()   // cầu nối cũ không ghi giờ ⇒ lấy giờ nhận
+        const batch: CognexHits = { hits: body.hits ?? (body.codes ?? []).map(text => ({ text, t: now })), shots: body.shots ?? null, now }
+        hitListeners.forEach(f => f(batch))
+      }
       after = seq
     }
   })()
@@ -155,6 +165,7 @@ export async function openCognexCam(): Promise<CognexCam> {
       return r
     },
     onCodes: cb => { codeListeners.add(cb); return () => { codeListeners.delete(cb) } },
+    onHits: cb => { hitListeners.add(cb); return () => { hitListeners.delete(cb) } },
     bias: step => { target = Math.min(245, Math.max(50, target + step * 30)); settle = 0 },
     stop: () => { stopped = true; abort.abort() },
   }

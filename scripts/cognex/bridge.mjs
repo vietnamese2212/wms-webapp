@@ -167,9 +167,14 @@ for (;;) {
   await rd.cmd('SET COM.DMCC-RESPONSE 1')
   for (const c of SETUP) await rd.cmd('SET ' + c)
   log('đã nối đầu đọc'); state = 'READY'
-  let cur = {}, miss = 0, lastImg = 0
+  let cur = {}, miss = 0, lastImg = 0, lastPing = Date.now()
   while (!rd.dead && miss < 4) {
-    if (Date.now() - lastAsk > IDLE_MS) { await sleep(80); continue }
+    // Nghỉ (không màn nào mở Cognex): hỏi thăm đầu đọc mỗi 5 s. 21/12: nghỉ ~50 phút thì phiên DMCC chết ngầm (không báo đóng) ⇒
+    // khi app mở lại, mấy giây đầu chụp không trả lời, tem đặt trước camera mà không quét. Không trả lời ⇒ nối lại ngay.
+    if (Date.now() - lastAsk > IDLE_MS) {
+      if (Date.now() - lastPing > 5000) { lastPing = Date.now(); if (!(await rd.cmd('GET CAMERA.GAIN'))) { log('đầu đọc không trả lời khi nghỉ — nối lại'); break } }
+      await sleep(80); continue
+    }
     if (cur.exposure !== want.exposure) { await rd.cmd('SET CAMERA.EXPOSURE ' + want.exposure); cur.exposure = want.exposure }
     if (cur.gain !== want.gain) { await rd.cmd('SET CAMERA.GAIN ' + want.gain.toFixed(2)); cur.gain = want.gain }
     const code = await rd.trigger()

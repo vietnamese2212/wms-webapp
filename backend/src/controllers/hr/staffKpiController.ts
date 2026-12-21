@@ -247,6 +247,8 @@ type EventBody = {
 export async function createEvents(req: Request, res: Response) {
   const b = req.body as EventBody
   if (b.event_date > todayVN()) return fail(res, 400, 'VALIDATION', 'Ngày sự việc không được ở tương lai')
+  // 22/12 (đóng vai vận hành): người có quyền duyệt tự khen mình ⇒ lên 110 điểm, hạng 1. Như nghỉ phép: không tự chấm cho mình.
+  if (b.kind === 'commend' && b.employee_ids.includes(String(req.user?.sub))) return fail(res, 403, 'KPI_SELF', 'Không tự ghi khen cho chính mình — nhờ cấp trên ghi')
   const month = monthOfDay(b.event_date)
   const [emps, sets, rulesets] = await Promise.all([employeesById([...new Set(b.employee_ids)]), loadCriteriaSets(), loadRulesets()])
   const rs = rulesetFor(rulesets, month)
@@ -309,6 +311,7 @@ export async function decideEvent(req: Request, res: Response) {
   const b = req.body as { decision: 'approve' | 'reject'; level_code?: string | null; note?: string | null }
   const ev = await eventInScope(req, id)
   if (!ev) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy sự việc trong phạm vi kho')
+  if (ev.employee_id === req.user?.sub) return fail(res, 403, 'KPI_SELF', 'Không tự duyệt hay huỷ sự việc của chính mình — nhờ cấp trên')
   if (ev.status === 'rejected') return fail(res, 409, 'KPI_ALREADY_REJECTED', 'Sự việc đã bị huỷ')
   if (b.decision === 'approve' && ev.status === 'approved' && !b.level_code) return fail(res, 409, 'KPI_ALREADY_APPROVED', 'Sự việc đã được duyệt')
   const patch: { status: string; decided_by_name: string | null; decided_at: string; decision_note: string | null; updated_at: string; level_code?: string } = {
@@ -358,6 +361,8 @@ export async function feedbackEvent(req: Request, res: Response) {
 // ════ THƯỞNG NĂNG LỰC · KPI NHÓM · LOẠI TRỪ ══════════════════════════════════════════════════════════════════════════
 export async function putBonus(req: Request, res: Response) {
   const b = req.body as { employee_id: string; month: string; items: BonusItem[] }
+  if (b.employee_id === req.user?.sub) return fail(res, 403, 'KPI_SELF', 'Không tự chấm thưởng cho chính mình — nhờ cấp trên')
+  if (b.month > monthOfDay(todayVN())) return fail(res, 400, 'VALIDATION', 'Chưa tới tháng này — không chấm thưởng trước')
   const emp = (await employeesById([b.employee_id])).get(b.employee_id)
   if (!emp?.warehouse_id || !whAllowed(req, emp.warehouse_id)) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy nhân viên trong phạm vi kho')
   const rs = rulesetFor(await loadRulesets(), b.month)

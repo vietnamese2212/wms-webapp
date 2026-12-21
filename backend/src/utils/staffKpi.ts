@@ -162,7 +162,11 @@ export function monthScore(inp: MonthInput): MonthBreakdown {
   const { params: p } = inp
   const base = inp.teamMember ? 100 - p.team_points : 100
   const sumW = inp.groups.reduce((a, g) => a + g.weight, 0) || 1
-  const groups = inp.groups.map(g => ({ id: g.id, name: g.name, points: round4(g.weight / sumW * base), deducted: 0, score: 0 }))
+  // Tính bằng số ĐỦ, chỉ làm tròn số hiển thị: làm tròn từng nhóm rồi cộng ⇒ trọng số 0,2/0,3/0,3/0,1 không lỗi ra 99,9999 thay vì 100
+  // (22/12, đóng vai vận hành) — lệch ở mốc xếp loại là rơi bậc. exact[i] song song với groups[i].
+  const exact = inp.groups.map(g => ({ points: g.weight / sumW * base, deducted: 0 }))
+  const groups = inp.groups.map((g, i) => ({ id: g.id, name: g.name, points: round4(exact[i].points), deducted: 0, score: 0 }))
+  const exactOf = new Map(groups.map((g, i) => [g, exact[i]]))
   const byId = new Map(groups.map(g => [g.id, g]))
   const byName = new Map(groups.map(g => [g.name.trim().toLowerCase(), g]))
   // Lỗi ghi theo nhóm không còn trong bộ hiện tại (đổi chức danh giữa tháng — A8): khớp theo tên, không khớp thì vào nhóm trọng số lớn nhất
@@ -179,9 +183,10 @@ export function monthScore(inp: MonthInput): MonthBreakdown {
     violations++
     levelCounts[lv.code] = (levelCounts[lv.code] ?? 0) + 1
     const g = (e.group_id && byId.get(e.group_id)) || (e.group_name && byName.get(e.group_name.trim().toLowerCase())) || heaviest
-    if (g) g.deducted = round4(g.deducted + lv.pct / 100 * g.points)
+    const x = g && exactOf.get(g)
+    if (g && x) { x.deducted += lv.pct / 100 * x.points; g.deducted = round4(x.deducted) }
   }
-  for (const g of groups) g.score = round4(g.points - g.deducted)
+  for (const g of groups) { const x = exactOf.get(g)!; g.score = round4(x.points - x.deducted) }
 
   const pending = inp.teamMember && inp.teamMet === null
   const met = inp.teamMember ? (inp.teamMet ?? true) : null
@@ -195,7 +200,7 @@ export function monthScore(inp: MonthInput): MonthBreakdown {
   else if (!p.bonus.allow_with_commend && commends > 0) reason = 'commend'
   const applied = reason === 'ok' ? inp.bonusPoints : 0
 
-  const total = round4(groups.reduce((a, g) => a + g.score, 0) + teamPts + applied + commendPoints)
+  const total = round4(exact.reduce((a, x) => a + x.points - x.deducted, 0) + teamPts + applied + commendPoints)
   return {
     base, groups,
     team: { member: inp.teamMember, met, pending, points: teamPts },

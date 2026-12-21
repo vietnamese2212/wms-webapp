@@ -218,3 +218,15 @@ describe('C3–C7 — ôn đầu ca', () => {
     expect(pickQuestions(cands, states, today, 9)).toEqual(['pri', 'newNew', 'newOld', 'due'])
   })
 })
+
+// 22/12 (đóng vai vận hành): làm tròn từng nhóm rồi cộng ⇒ kho không có KPI nhóm, trọng số 0,2/0,3/0,3/0,1 không lỗi ra 99,9999.
+describe('monthScore không cộng dồn sai số làm tròn', () => {
+  it('không lỗi, không ở nhóm KPI ⇒ đúng 100', () => {
+    expect(monthScore({ params: P26, groups: FORKLIFT, teamMember: false, teamMet: null, events: [], bonusPoints: 0 }).total).toBe(100)
+    expect(monthScore({ params: P27, groups: FORKLIFT, teamMember: false, teamMet: null, events: [], bonusPoints: 0 }).total).toBe(100)
+  })
+  it('tổng tính từ số đủ, mỗi nhóm vẫn hiện số làm tròn 4 chữ số', () => {
+    const r = monthScore({ params: P26, groups: FORKLIFT, teamMember: false, teamMet: null, events: [], bonusPoints: 0 })
+    expect(r.groups.map(g => g.points)).toEqual([22.2222, 33.3333, 33.3333, 11.1111])
+  })
+})

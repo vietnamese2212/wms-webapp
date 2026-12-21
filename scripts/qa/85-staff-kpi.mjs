@@ -161,6 +161,11 @@ try {
   check('[D13] Nhân viên gửi giải trình cho lỗi của mình, không gửi được cho người khác', r.s === 200 && fbOther.s === 404, `${r.s} · ${fbOther.s}`)
   r = await mgr(`/hr/kpi/events?warehouse_id=${WA}&month=${TM}`)
   check('[D14] Sổ sự việc của kho có tên người và giải trình', r.j?.data?.some(e => e.id === ev1?.id && e.employee?.name && e.feedback), '')
+  // 22/12 (đóng vai vận hành): người có quyền duyệt tự khen mình ⇒ 110 điểm hạng 1; tự huỷ lỗi của mình; tự chấm thưởng
+  const selfCom = await mgr('/hr/kpi/events', 'POST', { employee_ids: [E.MGR], event_date: D(10), kind: 'commend' })
+  const selfBonus = await mgr('/hr/kpi/bonus', 'PUT', { employee_id: E.MGR, month: TM, items: [] })
+  const futBonus = await mgr('/hr/kpi/bonus', 'PUT', { employee_id: E.D1, month: '2099-01', items: [] })
+  check('[D15] Không tự khen, không tự chấm thưởng cho mình; không chấm thưởng tháng chưa tới', selfCom.s === 403 && selfBonus.s === 403 && futBonus.s === 400, `${selfCom.s} · ${selfBonus.s} · ${futBonus.s}`)
 
   // ── E/F. KPI nhóm · thưởng · bảng điểm ──
   r = await mgr('/hr/kpi/team-results', 'PUT', { team_id: teamId, month: TM, values: {} })

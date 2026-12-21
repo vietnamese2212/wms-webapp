@@ -20,6 +20,7 @@ import { join } from 'path'
 import { createRequire } from 'module'
 import { fileURLToPath } from 'url'
 import { qaTarget } from './target-guard.mjs'
+import { hideDevtools } from './ui-hide-devtools.mjs'
 
 const ROOT = new URL('../../', import.meta.url)
 const BASE = qaTarget('http://localhost:5173')   // FE tại máy; Preview cần QA_ALLOW_PREVIEW=1
@@ -33,6 +34,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const nav = readFileSync(fileURLToPath(new URL('frontend/src/config/navigation.ts', ROOT)), 'utf8')
 const PAGES = [...new Set([...nav.matchAll(/\bto:\s*'([^']+)'/g)].map(m => m[1]))]
   .filter(p => !process.argv[2] || p.includes(process.argv[2]))
+if (!PAGES.length) { console.error(`Không trang nào khớp bộ lọc "${process.argv[2]}" — kiểm lại (Git Bash đổi đường dẫn bắt đầu bằng / : dùng "hr/" hoặc MSYS_NO_PATHCONV=1)`); process.exit(2) }
 // 23/10 (C81 lặp — Điều vận 1280 + menu mở: hàng đầu dài hơn khung 23 px, nút "Trung chuyển" bị cắt, bấm vào CẢ TRANG trượt ngang; máy tính
 // bảng 768: ghi chú chân bảng đẩy trang +200 px): bản cũ chỉ đo tràn của `document` ở 1280 — app cuộn trong <main> nên không bao giờ thấy.
 // Nay đo <main> tràn ngang ở MỌI cỡ máy tính (laptop 1280 / 1366, 1536, 24" 1920, 27" 2560) + máy tính bảng 768 + điện thoại 390.
@@ -55,6 +57,7 @@ try {
   const browser = await chromium.launch({ headless: true })
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
   await ctx.addInitScript(a => { try { if (!sessionStorage.getItem('qa-init')) { localStorage.setItem('wms-auth', a); sessionStorage.setItem('qa-init', '1') } } catch { /* trang lạ */ } }, ticket)
+  await hideDevtools(ctx)
   const page = await ctx.newPage()
   for (const path of PAGES) {
     try {

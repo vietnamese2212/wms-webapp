@@ -13,6 +13,7 @@ import http from 'node:http'
 import net from 'node:net'
 
 const HOST = process.env.COGNEX_HOST || '192.100.100.20'
+const DMCC_PORT = Number(process.env.COGNEX_DMCC_PORT || 23)   // đổi được để thử với đầu đọc giả (scripts/cognex/fake-reader.mjs)
 const PORT = Number(process.env.COGNEX_BRIDGE_PORT || 8362)
 // Trang được đọc hình / mã: app chạy tại máy + các địa chỉ app trên mạng (20/12: dùng Cognex ngay trong app thật, khỏi chạy app tại máy).
 const ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173',
@@ -151,7 +152,7 @@ const SETUP = ['LIVEIMG.MODE 0', 'SETUP.START-WITH-SETUP 0', 'SETUP.PROG-TARGET 
   'SYMBOL.QR ON', 'SYMBOL.DATAMATRIX ON',
   'DECODER.TIMEOUT ' + (process.env.COGNEX_DECODE_MS || '40')]   // đầu đọc tự giải mỗi lần chụp; thời hạn ngắn = chụp được nhiều lần/giây
 const connect = () => new Promise(r => {
-  const s = net.connect({ host: HOST, port: 23 })
+  const s = net.connect({ host: HOST, port: DMCC_PORT })
   const t = setTimeout(() => { s.destroy(); r(null) }, 2500)
   s.once('connect', () => { clearTimeout(t); r(s) })
   s.once('error', () => { clearTimeout(t); r(null) })

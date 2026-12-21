@@ -29,6 +29,7 @@ import { join } from 'path'
 import { createRequire } from 'module'
 import { fileURLToPath } from 'url'
 import { qaTarget } from './target-guard.mjs'
+import { hideDevtools } from './ui-hide-devtools.mjs'
 
 const ROOT = new URL('../../', import.meta.url)
 const BASE = qaTarget('http://localhost:5173')   // FE tại máy; Preview cần QA_ALLOW_PREVIEW=1
@@ -41,6 +42,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const nav = readFileSync(fileURLToPath(new URL('frontend/src/config/navigation.ts', ROOT)), 'utf8')
 const PAGES = [...new Set([...nav.matchAll(/\bto:\s*'([^']+)'/g)].map(m => m[1]))].sort()
   .filter(p => !process.argv[2] || p.includes(process.argv[2]))
+// Lọc không khớp trang nào thì DỪNG, không báo "sạch" (21/12: Git Bash đổi '/hr/' thành 'C:/Program Files/Git/hr/' ⇒ 0 trang, báo sạch).
+if (!PAGES.length) { console.error(`Không trang nào khớp bộ lọc "${process.argv[2]}" — kiểm lại (Git Bash đổi đường dẫn bắt đầu bằng / : dùng "hr/" hoặc MSYS_NO_PATHCONV=1)`); process.exit(2) }
 
 // Đo trong trang (inDialog=false) hoặc trong hộp thoại đang mở trên cùng (true). Trả [{ k: loại, d: mô tả }].
 // `inDialog` = chuỗi CSS ⇒ đo một KHUNG THAO TÁC (không phải hộp thoại) theo cùng luật với form + luật riêng của khung.
@@ -267,6 +270,7 @@ try {
   for (const dev of DEVICES) {
     const ctx = await browser.newContext({ viewport: { width: dev.w, height: dev.h }, serviceWorkers: 'block', ...(dev.mobile ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) })
     await ctx.addInitScript(a => { try { if (!sessionStorage.getItem('qa-init')) { localStorage.setItem('wms-auth', a); sessionStorage.setItem('qa-init', '1') } } catch { /* trang lạ */ } }, ticket)
+    await hideDevtools(ctx)
     const page = await ctx.newPage()
     const errs = [], bad = []
     page.on('console', m => { if (m.type() === 'error' && !/favicon|vercel-live|ERR_ABORTED|ERR_FAILED/i.test(m.text())) errs.push(m.text().slice(0, 160)) })

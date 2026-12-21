@@ -6,8 +6,7 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { ROOT } from './lib.mjs'
-import { BACKEND_PORT } from './env.mjs'
-export const FRONTEND_PORT = 5180
+import { BACKEND_PORT, FRONTEND_PORT } from './env.mjs'
 const env = { ...process.env, VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_API_URL: '',
   VITE_PROXY_TARGET: `http://localhost:${BACKEND_PORT}` }
 const p = spawn(process.execPath, [join(ROOT, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js'),

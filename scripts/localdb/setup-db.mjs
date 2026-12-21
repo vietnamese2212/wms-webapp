@@ -19,6 +19,19 @@ psqlLocal(`CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public; CREATE EXTENSIO
   CREATE SCHEMA IF NOT EXISTS realtime;
   -- Realtime không chạy tại máy: hàm phát tín hiệu là hàm rỗng (trigger nghiệp vụ vẫn chạy đúng)
   CREATE OR REPLACE FUNCTION realtime.send(payload jsonb, event text, topic text, private boolean DEFAULT true) RETURNS void LANGUAGE sql AS $f$ SELECT $f$;
+  -- Bảng TẠO SAU (migration áp tay lên DB tại máy) tự gắn trg_wms_notify như event trigger trên staging (20260902b, bỏ phần publication):
+  -- thiếu nó thì bảng mới không có trigger ⇒ gói 00 đỏ oan "bảng câm" (22/12: 18 bảng KPI tạo 19/12)
+  CREATE OR REPLACE FUNCTION public._auto_add_table_to_realtime() RETURNS event_trigger LANGUAGE plpgsql AS $f$
+  DECLARE obj record;
+  BEGIN
+    FOR obj IN SELECT * FROM pg_event_trigger_ddl_commands() LOOP
+      IF obj.command_tag = 'CREATE TABLE' AND obj.schema_name = 'public' AND to_regproc('public.wms_notify_change') IS NOT NULL THEN
+        EXECUTE format('CREATE TRIGGER trg_wms_notify AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON %s FOR EACH STATEMENT EXECUTE FUNCTION public.wms_notify_change()', obj.object_identity);
+      END IF;
+    END LOOP;
+  END $f$;
+  DROP EVENT TRIGGER IF EXISTS auto_realtime_new_tables;
+  CREATE EVENT TRIGGER auto_realtime_new_tables ON ddl_command_end WHEN TAG IN ('CREATE TABLE') EXECUTE FUNCTION public._auto_add_table_to_realtime();
   ALTER DATABASE ${LOCAL_DB} SET timezone = 'UTC';`)
 
 const src = readFileSync(join(LDB, 'schema.sql'), 'utf8').replace(/^CREATE SCHEMA public;\s*$/m, '')

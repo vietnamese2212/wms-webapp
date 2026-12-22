@@ -84,6 +84,10 @@ export async function ingestWeighTickets(req: Request, res: Response) {
       if (other) return fail(res,
         `Mã trạm ${station} đang dùng cho kho khác — đặt mã trạm RIÊNG cho trạm này (StationCode trong agent)`,
         409, 'STATION_CODE_CONFLICT')
+    } else {
+      // Không khai kho mà dùng mã trạm ĐÃ GẮN kho (22/12): trước đây bỏ qua phép kiểm ⇒ đè phiếu của trạm đó (source_id mỗi trạm đếm từ 1)
+      const { data: owned } = await supabase.from('WeighTicket').select('id').eq('station_code', station).not('warehouse_id', 'is', null).limit(1).maybeSingle()
+      if (owned) return fail(res, `Mã trạm ${station} đã gắn với một kho — khai warehouse_id của trạm trong agent, hoặc đặt mã trạm riêng`, 409, 'STATION_CODE_CONFLICT')
     }
 
     const t = now()

@@ -15,6 +15,12 @@ export function tmsScopeWhIds(req: Request, opts: { carrierAllWarehouses?: boole
   return u?.warehouse_ids ?? []
 }
 
+/** Tài khoản ĐVVT / nhà xe (cắt theo CÔNG TY, không theo kho): id công ty; null = người theo kho / toàn quốc. Lệnh vận chuyển (TMS-07) · lượt cổng (22/12). */
+export function carrierNccOf(req: Request): string | null {
+  const u = req.user
+  return u?.is_superadmin !== true && u?.warehouse_scope !== 'NATIONAL' && u?.ncc_id ? String(u.ncc_id) : null
+}
+
 /** Kho `whId` có nằm trong phạm vi không (null = không giới hạn). */
 export function tmsWhAllowed(req: Request, whId: string | null | undefined, opts: { carrierAllWarehouses?: boolean } = {}): boolean {
   const s = tmsScopeWhIds(req, opts)

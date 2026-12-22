@@ -7,8 +7,9 @@ import { fetchUpTo, LIST_TOO_LARGE_MSG, rowCapForBytes, fetchAllByIdChunks, isQu
 import { parseListParam } from '../../utils/httpQuery'
 import { normalizePlate } from '../../utils/plate'
 import { maskServerMessage } from '../../utils/response'
-import { tmsScopeWhIds, tmsWhAllowed } from '../../utils/tmsScope'
+import { carrierNccOf, tmsScopeWhIds, tmsWhAllowed } from '../../utils/tmsScope'
 import { logOutboundEvents } from '../../services/outboundEvents'
+import { z, zDay } from '../../middlewares/validate'
 
 // 5xx đi qua maskServerMessage như 7 controller có `fail` riêng khác: che message 500 (không lộ tên bảng/cột),
 // GIỮ message 503 (câu hướng dẫn thu hẹp bộ lọc), và ghi error_logs kèm route để digest đếm được ca quá tải.
@@ -18,15 +19,28 @@ function apiErr(res: Response, code: string, message: string, status = 400) {
 
 // Phạm vi kho của user: null = NATIONAL (toàn bộ); mảng = chỉ các kho được gán
 const scopeWhIds = (req: Request) => tmsScopeWhIds(req)
+/** Tài khoản nhà xe chỉ thấy lượt cổng của CÔNG TY mình (22/12 — trước đó đọc được biển, tài xế, SĐT của mọi nhà xe trong kho). null = không phải nhà xe. */
+const carrierCompany = carrierNccOf
+
+// ── Đầu vào (22/12): chiều / ngày / id sai dạng từng rơi xuống Postgres thành 500. looseObject: trường khác giữ nguyên cho controller.
+const blankNull = <T extends z.ZodTypeAny>(s: T) => z.preprocess(v => v === '' ? null : v, s.nullish())
+const gateShape = {
+  date: zDay.optional(), direction: blankNull(z.enum(['INBOUND', 'OUTBOUND'])).optional(),
+  company_id: blankNull(z.string().uuid()).optional(), vehicle_id: blankNull(z.string().uuid()).optional(), license_plate: z.string().max(40).nullish(),
+}
+export const zGateUpdate = z.looseObject(gateShape)
+export const zGateCreate = z.looseObject({ ...gateShape, legs: z.array(z.looseObject({ direction: z.enum(['INBOUND', 'OUTBOUND']), company_id: gateShape.company_id })).max(4).nullish() })
 // Gác theo id: bản ghi phải thuộc kho trong phạm vi user (NATIONAL bỏ qua). Trả false + đã gửi 403 nếu chặn.
 async function guardGateScope(req: Request, res: Response, id: string): Promise<boolean> {
   // Nạp bản ghi cho MỌI vai (kể cả admin) để id không tồn tại 404 ngay tại cửa — trước đây admin
   // (scope null) đi thẳng xuống update().select().single() → 0 dòng → "Cannot coerce" 500 (bodyfuzz 31/08)
-  const { data } = await supabase.from('gate_registrations').select('warehouse_id, warehouse_type').eq('id', id).maybeSingle()
+  const { data } = await supabase.from('gate_registrations').select('warehouse_id, warehouse_type, company_id').eq('id', id).maybeSingle()
   if (!data) {
     apiErr(res, 'NOT_FOUND', 'Không tìm thấy đăng ký cổng', 404)
     return false
   }
+  const carrier = carrierCompany(req)
+  if (carrier && data.company_id !== carrier) { apiErr(res, 'FORBIDDEN', 'Lượt cổng này thuộc nhà xe khác', 403); return false }
   const scope = scopeWhIds(req)
   if (scope === null) return true
   const whId = (data as { warehouse_id: string | null }).warehouse_id ?? null
@@ -95,6 +109,7 @@ export async function listGateRegistrations(req: Request, res: Response) {
     ? (req.user?.warehouse_ids ?? [])
     : []
   const scopeCats = scopeCategoriesOf(req)
+  const carrier = carrierCompany(req)
   // Rebuild mỗi trang — phân trang vượt cap ~1000 dòng/response (cổng đông/khoảng ngày rộng → mất bản ghi)
   const buildQuery = () => {
     let q = supabase
@@ -115,6 +130,7 @@ export async function listGateRegistrations(req: Request, res: Response) {
     if (warehouse_type) q = q.or(categoryTextMatchFilter('warehouse_type', warehouse_type))   // xe chở lẫn 'FG01+PM01' khớp cả hai loại
     if (vehicle_type)   q = q.eq('vehicle_type', vehicle_type)
     if (company_id)     q = q.eq('company_id', company_id)
+    if (carrier)        q = q.eq('company_id', carrier)
     if (direction)      q = q.eq('direction', direction)
     if (status)         q = q.eq('status', status)
     return q
@@ -156,14 +172,15 @@ function getGateCtx(req: Request): GateFilterCtx {
   const to   = str(q.date_to)   || str(q.date) || from
   const scope = scopeWhIds(req)
   const rawCompany = str(q.company_id) || null
-  const companyId = rawCompany && uuidList([rawCompany]).length ? rawCompany : null
+  const carrier = carrierCompany(req)
+  const companyId = carrier ?? (rawCompany && uuidList([rawCompany]).length ? rawCompany : null)
   return {
     from, to,
     warehouseId: str(q.warehouse_id) || null,
     warehouseType: str(q.warehouse_type) || null,
     vehicleTypes: gateCsv(q.vehicle_types as string | string[] | undefined),
     companyId,
-    badFilter: !!rawCompany && !companyId,
+    badFilter: (!!rawCompany && !companyId) || (!!carrier && !!rawCompany && rawCompany !== carrier),
     direction: str(q.direction) || null,
     status: str(q.status) || null,
     scopeWh: scope && scope.length ? scope : (scope ? [] : null),
@@ -254,8 +271,11 @@ async function findPlanOrderFallback(
 
 // Gợi ý booking phù hợp với xe — nhóm theo slot_id để hỗ trợ nhiều đơn/xe
 export async function suggestBooking(req: Request, res: Response) {
-  const { date, license_plate: rawPlate, warehouse_id, warehouse_type, vehicle_type, direction, company_id, exclude_gate_id } =
+  const { date, license_plate: rawPlate, warehouse_id, warehouse_type, vehicle_type, direction, company_id: qCompany, exclude_gate_id } =
     req.query as Record<string, string | undefined>
+  const carrier = carrierCompany(req)
+  if (carrier && qCompany && qCompany !== carrier) return res.json({ success: true, data: [] })
+  const company_id = carrier ?? qCompany
   const license_plate = normalizePlate(rawPlate)   // người gõ "29E-09404" phải ra booking của 29E09404 (TMS-15)
 
   if (!date || !license_plate || !warehouse_id) {
@@ -450,6 +470,8 @@ export async function createGateRegistration(req: Request, res: Response) {
   if (!date || !warehouse_id) {
     return apiErr(res, 'MISSING_FIELDS', 'date và warehouse_id là bắt buộc')
   }
+  // Có gõ biển mà chỉ toàn dấu phân cách ⇒ chuẩn hoá ra rỗng, trước đây tạo lượt cổng KHÔNG BIỂN
+  if (license_plate && !normalizePlate(license_plate as string)) return apiErr(res, 'PLATE_REQUIRED', 'Biển số không hợp lệ — cần có chữ hoặc số', 400)
 
   // Phạm vi kho: non-NATIONAL chỉ được tạo đăng ký cho kho được giao
   const cScope = scopeWhIds(req)
@@ -578,6 +600,8 @@ export async function updateGateRegistration(req: Request, res: Response) {
   // xuống update().single() → "Cannot coerce" 500 — bodyfuzz 31/08)
   if (!before) return apiErr(res, 'NOT_FOUND', 'Không tìm thấy đăng ký cổng', 404)
 
+  { const carrier = carrierCompany(req)
+    if (carrier && (before.company_id !== carrier || (company_id !== undefined && company_id !== carrier))) return apiErr(res, 'FORBIDDEN', 'Lượt cổng này thuộc nhà xe khác', 403) }
   // Phạm vi kho: bản ghi hiện tại phải thuộc kho được giao; KHÔNG cho chuyển sang kho ngoài phạm vi
   const uScope = scopeWhIds(req)
   if (uScope !== null) {

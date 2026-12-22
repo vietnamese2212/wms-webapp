@@ -239,8 +239,54 @@ try {
     is4(f2a) && v2a?.status === 'PENDING' && f2b.s === 200 && [f2c, f2d, f2e, f2f].every(is4) && v20?.status === 'BOOKED' && v20?.slot_id === S2.id,
     `chưa khung=${err(f2a)}→${v2a?.status} đặt=${err(f2b)} DONE=${f2c.s} ARRIVED=${f2d.s} PENDING=${f2e.s} CANCELLED=${f2f.s} còn=${v20?.status}/${v20?.slot_id === S2.id}`)
 
-  // [21]–[26] (xe đã vào cổng, biển của nhà xe khác, loại khung, nhà xe sửa lệnh, nhìn lượt cổng nhà xe khác, lượt cổng sai đầu vào): lỗi đã
-  // tìm ra lượt đóng vai 22/12 nhưng CHƯA sửa — phép kiểm viết sẵn nằm trong bản vá để riêng, gắn lại khi sửa xong
+  const gA = await gate(`${T}A01`, { date: DX, warehouse_type: 'FG01', vehicle_type: `${T} loại xe`, company_id: CO[0].id })
+  const linked = (await gOf(gA?.id))?.tms_vehicle_slot_id, en21 = await act(gA?.id, 'entry'), entryAt = (await vRow(A1.v))?.gate_entry_at
+  const rel21 = await xA(`/tms/vehicle-slots/${A1.v}/release`, 'PATCH', {}), can21 = await api(`/tms/orders/${A1.o?.id}`, 'PATCH', { status: 'CANCELLED' })
+  const v21 = await vRow(A1.v), o21 = (await restAll('TmsOrder', `select=status&id=eq.${A1.o?.id}`))[0]
+  check('[21] Xe đã vào cổng: nhà xe Trả lại khung ⇒ 400, quản lý huỷ lệnh ⇒ 409 (cũ: 200 cả hai — xe trong kho mất lệnh)',
+    linked === A1.v && en21.s === 200 && !!entryAt && rel21.s === 400 && can21.s === 409 && v21?.slot_id === S2.id && o21?.status === 'PENDING',
+    `nối=${linked === A1.v} vào=${en21.s} entry=${!!entryAt} trả=${err(rel21)} huỷ=${err(can21)} khung=${v21?.slot_id === S2.id} lệnh=${o21?.status}`)
+
+  const bA2 = await xA(`/tms/vehicle-slots/${A2.v}`, 'PATCH', { slot_id: S1.id, license_plate: `${T}A02` })
+  const gA2 = await gate(`${T}A02`, { date: DX, warehouse_type: 'FG01', vehicle_type: `${T} loại xe`, company_id: CO[0].id })
+  const g22a = (await gOf(gA2?.id))?.tms_vehicle_slot_id
+  const bB1 = await xB(`/tms/vehicle-slots/${B1.v}`, 'PATCH', { slot_id: S1.id, license_plate: `${T}A02` })
+  const bA3 = await xA(`/tms/vehicle-slots/${A3.v}`, 'PATCH', { slot_id: S1.id, license_plate: `${T}A02` })
+  await restWrite('Vehicle', 'POST', null, { id: randomUUID(), ncc_id: CO[0].id, license_plate: `${T}Q01`, vehicle_type_id: VT, is_active: true, created_at: now(), updated_at: now() })
+  const bFleet = await xB(`/tms/vehicle-slots/${B2.v}`, 'PATCH', { slot_id: S2.id, license_plate: `${T}Q01` })
+  const vB1 = await vRow(B1.v), g22b = (await gOf(gA2?.id))?.tms_vehicle_slot_id
+  check('[22] Khung đầy (1 chỗ) của xe nhà xe A: nhà xe B đặt bằng chính biển đó ⇒ 409 (cũ: 200, chiếm chỗ + cướp lượt cổng của A) · biển thuộc đội xe A ⇒ 409 · A đặt thêm lệnh cùng xe ⇒ 200',
+    bA2.s === 200 && g22a === A2.v && bB1.s === 409 && !vB1?.slot_id && g22b === A2.v && bA3.s === 200 && bFleet.s === 409,
+    `A=${err(bA2)} B cùng biển=${err(bB1)} khung B=${!!vB1?.slot_id} cổng còn của A=${g22b === A2.v} A thêm=${err(bA3)} biển đội A=${err(bFleet)}`)
+
+  const bVt = await xB(`/tms/vehicle-slots/${B2.v}`, 'PATCH', { slot_id: S3.id, license_plate: `${T}B99` })
+  const bCg = await xB(`/tms/vehicle-slots/${B2.v}`, 'PATCH', { slot_id: S4.id, license_plate: `${T}B99` })
+  const bOk = await xB(`/tms/vehicle-slots/${B2.v}`, 'PATCH', { slot_id: S2.id, license_plate: `${T}B99` })
+  check('[23] Lệnh tay loại xe / loại kho FG01: đặt khung loại xe khác ⇒ 422, khung PM01 ⇒ 422 (cũ: 200 — ô chọn ẩn nhưng API nhận) · khung đúng ⇒ 200',
+    bVt.s === 422 && bCg.s === 422 && bOk.s === 200, `loại xe=${err(bVt)} loại kho=${err(bCg)} đúng=${err(bOk)}`)
+
+  const e1 = await xA(`/tms/orders/${A3.o?.id}`, 'PATCH', { status: 'DONE' }), e2 = await xA(`/tms/orders/${A3.o?.id}`, 'PATCH', { ncc_id: CO[1].id })
+  const e3 = await xA(`/tms/orders/${A3.o?.id}`, 'PATCH', { warehouse_id: WN }), e4 = await xA(`/tms/orders/${A3.o?.id}`, 'PATCH', { planned_pallets: 99, date: VN(4) })
+  const e5 = await xA(`/tms/orders/${A3.o?.id}`, 'PATCH', { notes: `${T} nhà xe ghi chú` })
+  const o24 = (await restAll('TmsOrder', `select=status,ncc_id,warehouse_id,planned_pallets,date,notes&id=eq.${A3.o?.id}`))[0]
+  check('[24] Nhà xe sửa lệnh của mình: Hoàn thành / chuyển ĐVVT / đổi kho / đổi kế hoạch ⇒ 403 (cũ: 200) · ghi chú ⇒ 200',
+    [e1, e2, e3, e4].every(r => r.s === 403) && e5.s === 200 && o24?.status === 'PENDING' && o24?.ncc_id === CO[0].id && o24?.warehouse_id === WH && o24?.date === DX && o24?.notes === `${T} nhà xe ghi chú`,
+    `${e1.s}/${e2.s}/${e3.s}/${e4.s} ghi chú=${err(e5)} lệnh=${JSON.stringify(o24)}`)
+
+  const gB = await gate(`${T}B99`, { date: DX, warehouse_type: 'FG01', vehicle_type: `${T} loại xe`, company_id: CO[1].id })
+  const l25 = await xA(`/tms/gate-registrations?date=${DX}&warehouse_id=${WH}`), t25 = await xA(`/tms/gate-registrations/tree?date=${DX}&warehouse_id=${WH}`)
+  const lv25 = await xA(`/tms/gate-registrations/leaves?date=${DX}&warehouse_id=${WH}`), lvB = await xA(`/tms/gate-registrations/leaves?date=${DX}&warehouse_id=${WH}&company_id=${CO[1].id}`)
+  const sgQ = `/tms/gate-registrations/suggest-booking?date=${DX}&license_plate=${T}B99&warehouse_id=${WH}&direction=OUTBOUND&warehouse_type=FG01&company_id=${CO[1].id}&exclude_gate_id=${gB?.id}`
+  const sg25 = await xA(sgQ), sgAdm = await api(sgQ)
+  const ownRows = rows => rows.length > 0 && rows.every(g => g.company_id === CO[0].id)
+  check('[25] Nhà xe A chỉ thấy lượt cổng của A (danh sách · cây · lá · gợi ý booking) — không thấy biển / tài xế nhà xe B (cũ: thấy hết)',
+    !!gB?.id && ownRows(l25.j?.data ?? []) && t25.j?.data?.totals?.total === 2 && ownRows(lv25.j?.data?.rows ?? []) && (lvB.j?.data?.rows ?? []).length === 0 && (sg25.j?.data ?? []).length === 0 && (sgAdm.j?.data ?? []).length === 1,
+    `ds=${(l25.j?.data ?? []).length}/${ownRows(l25.j?.data ?? [])} cây=${t25.j?.data?.totals?.total} lá=${(lv25.j?.data?.rows ?? []).length} lá B=${(lvB.j?.data?.rows ?? []).length} gợi ý=${(sg25.j?.data ?? []).length} (quản lý ${(sgAdm.j?.data ?? []).length})`)
+
+  const bad = await Promise.all([{ direction: 'XYZ' }, { company_id: 'abc' }, { date: 'hello' }, { vehicle_id: 'abc' }, { license_plate: ' - . - ' }]
+    .map(x => api('/tms/gate-registrations', 'POST', { date: DX, warehouse_id: WH, license_plate: `${T}X01`, direction: 'OUTBOUND', ...x })))
+  check('[26] Tạo lượt cổng sai đầu vào (chiều XYZ · công ty / xe không phải id · ngày "hello") ⇒ 400 (cũ: 500) · biển chỉ có dấu phân cách ⇒ 400 PLATE_REQUIRED (cũ: tạo lượt không biển)',
+    bad.every(r => r.s === 400) && bad[4].j?.error?.code === 'PLATE_REQUIRED', bad.map(err).join(' · '))
 } finally {
   await cleanup()
   const left = (await restAll('gate_registrations', `select=id&license_plate=like.${T}*`)).length + (await restAll('TmsOrder', `select=id&warehouse_id=in.(${WH},${WN})`)).length + (await restAll('Warehouse', `select=id&id=in.(${WH},${WN})`)).length

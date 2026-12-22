@@ -12,7 +12,7 @@ await login()
 await resolveFixtures()
 const TAG = `QA69_${Math.floor(Math.random() * 1e5)}`
 const now = () => new Date().toISOString()
-const DAY = '2026-12-21', DAY2 = '2026-12-22'
+const [DAY, DAY2] = [31, 32].map(n => new Date(Date.now() + 7 * 3600e3 + n * 86400e3).toISOString().slice(0, 10))
 const bcrypt = (await import('../../backend/node_modules/bcrypt/bcrypt.js')).default
 const pw = 'Qa69#' + randomUUID().slice(0, 8)
 const made = { jt: [], emp: [], gdo: [], do: [], item: [], ord: [], slot: [], tk: [], line: [], vm: [], tar: [], sur: [], erp: [] }

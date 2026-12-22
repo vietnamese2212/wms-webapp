@@ -54,3 +54,6 @@ cũ không có trong `TABLE_QUERY_MAP`). Lưới: ratchet `catalogue_full_load` 
 - Huỷ vào và Xoá bị chặn (422 `GATE_IN_USE`) khi chuyến xuất đang trỏ tới lượt đó.
 - Mọi thao tác kiểm loại kho của lượt; xe chở lẫn (`FG01+PM01`) thấy được với người có ít nhất một loại.
 - Sửa bất kỳ khoá nhóm nào (biển, ngày, kho, chiều, loại kho, loại xe, công ty) thì nhóm cũ được xếp lại booking.
+
+## Tài khoản nhà xe (22/12/2026)
+- Chỉ thấy và thao tác lượt cổng của công ty mình (danh sách, cây, gợi ý booking).

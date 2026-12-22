@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
-import { tmsScopeWhIds } from '../../utils/tmsScope'
+import { carrierNccOf, tmsScopeWhIds } from '../../utils/tmsScope'
 import { vnDayOf } from '../../utils/dates'
 import { effectiveNoQr } from '../../lib/inventoryMode'
 import { khvcSourceHint } from '../../services/khvcOwner'
@@ -91,11 +91,6 @@ const scopeWhIds = (req: Request) => tmsScopeWhIds(req, { carrierAllWarehouses: 
 function whInScope(scope: string[], ...whs: (string | null | undefined)[]): boolean {
   return (whs.filter(Boolean) as string[]).some(w => scope.includes(w))
 }
-/** TMS-07 (14/12, rà Gemini nhóm 5): tài khoản ĐVVT (theo công ty, không theo kho) — `scopeWhIds` trả null cho họ nên các cửa chỉ cắt
- *  theo kho để lọt. Trả id ncc của tài khoản ĐVVT, null với người theo kho / toàn quốc. */
-const carrierNccOf = (req: Request): string | null =>
-  req.user?.is_superadmin !== true && req.user?.warehouse_scope !== 'NATIONAL' && req.user?.ncc_id ? String(req.user.ncc_id) : null
-
 /** TMS-08 (14/12): NHẬN hàng chuyển kho = ghi phiếu nhập vào KHO NHẬN ⇒ người theo kho phải được giao kho nhận (hoặc kho cha của kho
  *  phụ nhận — cùng site), ĐVVT không nhận thay kho. Bản cũ dùng guardOrderScope ("dính kho nguồn HOẶC đích") nên người chỉ thuộc kho
  *  xuất tạo được phiếu nhập ở kho nhận. Trả false + đã gửi lỗi nếu chặn. */
@@ -680,7 +675,7 @@ export async function updateOrder(req: Request, res: Response) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: existing, error: fetchErr } = await supabase.from('TmsOrder')
-      .select('id, date, status, origin, order_code, warehouse_id').eq('id', id).single()
+      .select('id, date, status, origin, order_code, warehouse_id, ncc_id, npp_name, vehicle_type, direction, warehouse_type, planned_boxes, planned_pallets, planned_tons, gdo_refs').eq('id', id).single()
     if (fetchErr || !existing) return fail(res, 'Không tìm thấy đơn hàng', 404)
 
     // LỆNH TỰ SINH TỪ KẾ HOẠCH XUẤT = dữ liệu BỊ ĐỘNG (user chốt 03/08): sửa tay ở đây sẽ bị lượt
@@ -699,6 +694,15 @@ export async function updateOrder(req: Request, res: Response) {
 
     // Scope-write: lệnh phải thuộc kho trong phạm vi; nếu chuyển sang kho mới thì kho đó cũng phải trong phạm vi.
     if (!(await guardOrderScope(req, res, id))) return
+    // NHÀ XE chỉ ghi phần của mình (ghi chú, giờ dự kiến…): kế hoạch, kho, ĐVVT, trạng thái lệnh là của điều vận (22/12 — trước đó nhà xe tự
+    // đặt lệnh "Hoàn thành", đẩy lệnh sang nhà xe khác). So với bản đang có vì form gửi đủ trường kể cả trường không đổi.
+    if (carrierNccOf(req)) {
+      const cur = existing as Record<string, unknown>
+      const same = (a: unknown, b: unknown) => { const n = (v: unknown) => v == null || v === '' ? '' : String(v); return n(a) === n(b) || (n(a) !== '' && n(b) !== '' && Number(a) === Number(b)) }
+      const touched = Object.entries({ date, warehouse_id, ncc_id, npp_name, vehicle_type, direction, warehouse_type, planned_boxes, planned_pallets, planned_tons, gdo_refs, status })
+        .filter(([k, v]) => v !== undefined && !same(v, cur[k]))
+      if (touched.length) return fail(res, 'Tài khoản đơn vị vận chuyển chỉ sửa được ghi chú và giờ dự kiến của lệnh — các phần khác do điều vận sửa', 403)
+    }
     if (warehouse_id !== undefined && !guardWhCreate(req, res, warehouse_id)) return
     if (warehouse_type !== undefined && !categoryAllowed(req, warehouse_type)) return fail(res, CATEGORY_FORBIDDEN_MSG, 403)
     // Vòng đời lệnh là danh sách ĐÓNG — xem chú thích ORDER_STATUSES ở đầu file

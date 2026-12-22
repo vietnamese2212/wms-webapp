@@ -5,6 +5,7 @@ import { ok, fail } from '../../utils/response'
 import { relinkAfterDelete } from './gateRegistrationController'
 import { normalizePlate } from '../../utils/plate'
 import { carrierMayTouch } from '../../utils/carrierScope'
+import { splitCategories } from '../../utils/categoryScope'
 
 // ── Scope-write: user ASSIGNED chỉ thao tác xe của lệnh thuộc kho mình (nguồn hoặc đích).
 // NATIONAL → toàn quyền. ĐVVT (ncc_id) → scope theo CÔNG TY (book xe liên kho là hợp lệ, xe hãng khác thì không).
@@ -99,7 +100,7 @@ export async function relinkGatesByPlate(plate: string, orderId: string) {
 /**
  * XE ĐÃ ĐẾN KHO = trạng thái ARRIVED/DONE HOẶC đã vào cổng (22/12, F3). Cửa Vào cổng (gateRegistrationController.doEntry) chỉ ghi
  * `gate_entry_at` / `gate_export_status`, không đổi `status` — gác chỉ đọc status thì xe đang trong kho vẫn bị Trả lại khung / huỷ lệnh.
- * (Gác huỷ lệnh / Trả lại khung theo luật này: chưa làm — ghi ở báo cáo QA 22/12.)
+ * Cùng luật với RPC `tms_order_cancel` (migration 20261222t).
  */
 export function vslotArrived(v: { status?: string | null; gate_entry_at?: string | null } | null | undefined): boolean {
   return !!v && (v.status === 'ARRIVED' || v.status === 'DONE' || !!v.gate_entry_at)
@@ -118,6 +119,44 @@ export function vslotStatusError(from: string | null | undefined, to: string | u
   if (to === 'BOOKED' && !finalSlotId) return 'Chưa chọn khung giờ — chọn khung giờ để đặt lịch.'
   if (to === 'PENDING' && finalSlotId) return 'Dòng xe đang giữ khung giờ — muốn bỏ đặt lịch thì bấm "Trả lại".'
   return null
+}
+
+/** Ô chọn khung (SlotPicker ở TMSBookings) lọc theo loại kho + loại xe của lệnh; máy chủ gác đúng tập đó (22/12, F4). Trả câu lỗi hoặc null. */
+export function slotKindMismatch(
+  slot: { cargo_type?: string | null; vehicle_type_name?: string | null; vehicle_type_code?: string | null },
+  order: { booking_category?: string | null; warehouse_type?: string | null; vehicle_type?: string | null },
+): { code: string; msg: string } | null {
+  const cargo = slot.cargo_type ?? null
+  if (cargo && cargo !== 'ALL') {
+    if (order.booking_category) {
+      if (cargo !== order.booking_category)
+        return { code: 'BOOKING_CATEGORY_MISMATCH', msg: `Xe đặt lịch tại cửa ${order.booking_category} — không đặt được khung giờ của cửa ${cargo}. Đổi "Loại kho booking" ở tab Kế hoạch xuất nếu cần.` }
+    } else {
+      const cats = splitCategories(order.warehouse_type)
+      if (cats.length && !cats.includes(cargo))
+        return { code: 'SLOT_CARGO_MISMATCH', msg: `Lệnh chở ${cats.join(' + ')} — không đặt được khung giờ của loại kho ${cargo}.` }
+    }
+  }
+  if (order.vehicle_type && slot.vehicle_type_name && ![slot.vehicle_type_name, slot.vehicle_type_code].includes(order.vehicle_type))
+    return { code: 'SLOT_VEHICLE_TYPE_MISMATCH', msg: `Lệnh dùng loại xe "${order.vehicle_type}" — không đặt được khung giờ dành cho loại xe "${slot.vehicle_type_name}".` }
+  return null
+}
+
+/**
+ * Biển số thuộc ĐỘI XE của nhà xe khác (22/12, F1). Biển không có trong đội xe nào vẫn cho (tài xế đặt bằng mã nhân viên, xe thuê ngoài gõ tay);
+ * chi nhánh cùng tên + cùng loại công ty coi là một nhà xe (như ô chọn biển gom chi nhánh). Trả câu lỗi hoặc null.
+ */
+async function plateOfOtherCarrier(plate: string, orderNccId: string): Promise<string | null> {
+  const { data: vs } = await supabase.from('Vehicle').select('ncc_id').eq('license_plate', plate)
+  const owners = [...new Set(((vs ?? []) as { ncc_id: string | null }[]).map(v => v.ncc_id).filter((x): x is string => !!x))]
+  if (!owners.length || owners.includes(orderNccId)) return null
+  const { data: cos } = await supabase.from('TransportCompany').select('id, name, type').in('id', [orderNccId, ...owners])
+  const list = (cos ?? []) as { id: string; name: string | null; type: string | null }[]
+  const key = (c: { name: string | null; type: string | null } | undefined) => c ? `${c.type ?? ''}|${String(c.name ?? '').trim().toLowerCase()}` : ''
+  const mine = key(list.find(c => c.id === orderNccId))
+  if (mine && owners.some(o => key(list.find(c => c.id === o)) === mine)) return null
+  const ownerName = list.find(c => c.id === owners[0])?.name ?? 'nhà xe khác'
+  return `Xe ${plate} thuộc đội xe của ${ownerName} — không đặt lịch lệnh của nhà xe khác bằng xe này.`
 }
 
 const VSLOT_OCCUPYING = new Set(['BOOKED', 'ARRIVED', 'DONE'])
@@ -210,7 +249,7 @@ export async function updateVehicleSlot(req: Request, res: Response) {
       if (newSlotId) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data: newSlot } = await supabase.from('DeliverySlot')
-          .select('date, time_from, cargo_type, warehouse_id').eq('id', newSlotId).single()
+          .select('date, time_from, cargo_type, warehouse_id, vehicle_type:VehicleType!vehicle_type_id(name, code)').eq('id', newSlotId).single()
         if (!newSlot) return fail(res, 'Slot không tồn tại', 404)
         // ── GÁC CỬA ĐẶT LỊCH (user chốt 03/08 "làm khóa cứng") ──
         // 1 xe chở lẫn nhiều loại nhưng chỉ đậu MỘT cửa, cửa đó KHAI ở Kế hoạch xuất
@@ -219,7 +258,7 @@ export async function updateVehicleSlot(req: Request, res: Response) {
         // (dữ liệu nạp trước khi có cột này) → không gác, giữ hành vi cũ.
         {
           const { data: ord } = await supabase.from('TmsOrder')
-            .select('booking_category, plan_dropped, order_code, warehouse_id, date, status').eq('id', existing.order_id as string).maybeSingle()
+            .select('booking_category, plan_dropped, order_code, warehouse_id, date, status, warehouse_type, vehicle_type').eq('id', existing.order_id as string).maybeSingle()
           // KHUNG GIỜ PHẢI CÙNG KHO + CÙNG NGÀY với lệnh (rà Gemini TMS-03): picker chỉ liệt kê khung của
           // order.warehouse_id + order.date, nhưng API nhận slot_id bất kỳ ⇒ xe kho A chiếm chỗ kho B.
           const mismatch = slotOrderMismatch(newSlot as SlotKey, ord as SlotKey | null)
@@ -237,18 +276,22 @@ export async function updateVehicleSlot(req: Request, res: Response) {
           // Lệnh ĐÃ HUỶ cũng vậy (16/12): huỷ là đã nhả chỗ, đặt lại được là chỗ ma. DB kiểm lại dưới khoá (trg_tms_vslot_order_rail)
           if ((ord as { status?: string | null } | null)?.status === 'CANCELLED')
             return fail(res, 422, 'ORDER_CANCELLED', `Lệnh ${(ord as { order_code?: string | null }).order_code ?? ''} đã huỷ — không đặt được khung giờ.`)
-          const cua = (ord as { booking_category?: string | null } | null)?.booking_category ?? null
-          const slotCargo = (newSlot as { cargo_type?: string | null }).cargo_type ?? null
-          if (cua && slotCargo && slotCargo !== 'ALL' && slotCargo !== cua)
-            return fail(res, 422, 'BOOKING_CATEGORY_MISMATCH',
-              `Xe đặt lịch tại cửa ${cua} — không đặt được khung giờ của cửa ${slotCargo}. ` +
-              'Đổi "Loại kho booking" ở tab Kế hoạch xuất nếu cần.')
+          const ns = newSlot as unknown as { cargo_type: string | null; vehicle_type: { name: string | null; code: string | null } | null }
+          const kind = slotKindMismatch({ cargo_type: ns.cargo_type, vehicle_type_name: ns.vehicle_type?.name ?? null, vehicle_type_code: ns.vehicle_type?.code ?? null }, (ord ?? {}) as Parameters<typeof slotKindMismatch>[1])
+          if (kind) return fail(res, 422, kind.code, kind.msg)
         }
         const newSlotStart = new Date(`${newSlot.date}T${newSlot.time_from}+07:00`).getTime()
         if (nowMs >= newSlotStart) {
           return fail(res, `Khung giờ ${String(newSlot.time_from).slice(0, 5)} đã qua, không thể đặt`, 400)
         }
       }
+    }
+
+    // Biển thuộc đội xe của nhà xe khác (F1, 22/12) — chỉ khi đặt / đổi biển, dòng đang giữ sẵn biển cũ thì không xét lại
+    if (newPlate && (isChangingPlate || (isChangingSlot && newSlotId))) {
+      const { data: oNcc } = await supabase.from('TmsOrder').select('ncc_id').eq('id', existing.order_id as string).maybeSingle()
+      const other = oNcc?.ncc_id ? await plateOfOtherCarrier(newPlate, oNcc.ncc_id) : null
+      if (other) return fail(res, 409, 'PLATE_OTHER_CARRIER', other)
     }
 
     // ── GÁC GOM ĐƠN CHẠY CHUNG — PHẢI CHẠY TRƯỚC RPC ─────────────────────────
@@ -324,6 +367,7 @@ export async function updateVehicleSlot(req: Request, res: Response) {
         p_status: finalStatus, p_actor: user?.name || null,
       })
       if (rpcErr) return fail(res, rpcErr)
+      if (rpcRes === 'PLATE_OTHER_CARRIER') return fail(res, 409, 'PLATE_OTHER_CARRIER', `Xe ${newPlate} đang giữ khung giờ này cho lệnh của nhà xe khác — kiểm lại biển số.`)
       if (rpcRes === 'FULL')           return fail(res, 'Slot đã hết chỗ', 409)
       if (rpcRes === 'SLOT_NOT_FOUND') return fail(res, 'Slot không tồn tại', 404)
       if (rpcRes === 'NOT_FOUND')      return fail(res, 'Không tìm thấy vehicle slot', 404)
@@ -491,13 +535,13 @@ async function releaseInternal(req: Request, res: Response, opts: { skipTimeChec
     if (!(await guardSlotWh(req, res, id))) return
 
     const { data: existing, error: fetchErr } = await supabase.from('TmsVehicleSlot')
-      .select('id, slot_id, status, order_id').eq('id', id).maybeSingle()
+      .select('id, slot_id, status, order_id, gate_entry_at').eq('id', id).maybeSingle()
     if (fetchErr) return fail(res, fetchErr)
     if (!existing) return fail(res, 'Không tìm thấy vehicle slot', 404)
 
     // Xe đã đến / đã xong: "Trả lại" không áp dụng nữa (cùng luật với cửa đổi khung — 16/12, TMS-11); "Thu hồi" là quyền đặc biệt nên còn gỡ được
     // xe đã đến, nhưng xe đã làm hàng xong thì không ai gỡ
-    if (existing.status === 'DONE' || (!opts.skipTimeCheck && existing.status === 'ARRIVED'))
+    if (existing.status === 'DONE' || (!opts.skipTimeCheck && vslotArrived(existing)))
       return fail(res, `Xe đã ${existing.status === 'DONE' ? 'làm hàng xong' : 'đến kho'} — không trả lại khung giờ được nữa`, 400)
 
     if (!opts.skipTimeCheck && existing.slot_id) {
@@ -532,10 +576,10 @@ export async function deleteVehicleSlot(req: Request, res: Response) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: existing, error: fetchErr } = await supabase.from('TmsVehicleSlot')
-      .select('id, slot_id, status, order_id, license_plate, consolidation_group_id, is_consolidation_primary').eq('id', id).maybeSingle()
+      .select('id, slot_id, status, order_id, license_plate, consolidation_group_id, is_consolidation_primary, gate_entry_at').eq('id', id).maybeSingle()
     if (fetchErr) return fail(res, fetchErr)
     if (!existing) return fail(res, 'Không tìm thấy vehicle slot', 404)
-    if (!['PENDING', 'BOOKED'].includes(existing.status as string)) return fail(res, 'Chỉ xoá được xe chưa thực hiện', 400)
+    if (!['PENDING', 'BOOKED'].includes(existing.status as string) || vslotArrived(existing)) return fail(res, 'Chỉ xoá được xe chưa thực hiện', 400)
 
     // Không cho xoá slot duy nhất của đơn
     const { data: siblings } = await supabase.from('TmsVehicleSlot')

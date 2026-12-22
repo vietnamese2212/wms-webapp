@@ -65,3 +65,6 @@ vận bấm "Đã giao" (hoặc "Hoàn tác") ngay trên hành trình xe trong c
 - "Trả lại" khung chỉ khi xe chưa đến, và xoá sạch tài xế, lượt cổng, "Đã giao". "Thu hồi" (quyền riêng) gỡ được cả xe đã đến, trừ xe đã làm hàng xong.
 - Chuỗi tình trạng xe: kho nhận của lệnh chuyển kho cũng xem được.
 - Nhả khung ở mọi cửa (Trả lại, Thu hồi, huỷ lệnh, đổi ngày ở bàn ghép xe, đồng bộ kế hoạch) đi qua RPC `vehicle_slot_release`. Lệnh đã huỷ không đặt khung được. Huỷ lệnh nhập thì dòng kế hoạch huỷ theo; khôi phục lệnh thì các dòng đó sống lại.
+- Khung phải đúng loại kho và loại xe của lệnh (`slotKindMismatch`), cả ở API. Biển thuộc đội xe của nhà xe khác, hoặc đang giữ khung cho lệnh nhà xe khác, thì không đặt được; biển không nằm trong đội xe nào vẫn cho.
+- Xe đã vào cổng (`gate_entry_at`) thì không Trả lại khung, không huỷ lệnh, không xoá dòng xe.
+- Tài khoản nhà xe chỉ sửa ghi chú và giờ dự kiến của lệnh mình; phần kế hoạch, kho, ĐVVT, trạng thái do điều vận sửa.

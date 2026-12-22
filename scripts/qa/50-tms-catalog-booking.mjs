@@ -350,7 +350,7 @@ let ORD1 = null, ORD2 = null, ORD3 = null
 {
   let r = await A('/tms/orders', 'POST', {
     date: D, warehouse_id: WH.id, direction: 'OUTBOUND', ncc_id: TC1.id, order_code: `${T}-ORD-1`,
-    vehicle_type: `${T}XE`, planned_boxes: 100, notes: `${T} lệnh test`,
+    vehicle_type: `${T} Loại xe 1`, planned_boxes: 100, notes: `${T} lệnh test`,
   })
   ORD1 = r.j?.data
   check('[28] Tạo lệnh vận chuyển → lưu được và TỰ SINH sẵn 1 dòng xe để đặt lịch',
@@ -421,7 +421,7 @@ let VS1 = null, VS2 = null, VS3 = null
     r.s === 200 && r.j?.data?.status === 'BOOKED' && r.j?.data?.license_plate === '29QA0001' && cache === song && cache === 1,
     `s=${r.s} · trạng thái=${r.j?.data?.status} · biển=${r.j?.data?.license_plate} · sổ đếm=${cache} · đếm sống=${song}`)
 
-  r = await A(`/tms/vehicle-slots/${VS2}`, 'PATCH', { slot_id: SLOT23.id, license_plate: '29QA0002' })
+  r = await A(`/tms/vehicle-slots/${VS2}`, 'PATCH', { slot_id: SLOT23.id, license_plate: '29QA0003' })
   cache = await soDem(SLOT23.id); song = await demSong(SLOT23.id)
   check('[34] Khung chỉ còn 1 chỗ, xe thứ hai BIỂN KHÁC xin vào → từ chối "hết chỗ" và sổ đếm không tăng',
     r.s === 409 && cache === song && cache === 1,

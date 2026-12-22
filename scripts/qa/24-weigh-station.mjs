@@ -106,6 +106,15 @@ const ticket = (id, plate) => ({
   check('Agent gửi lại lô cũ → 200 và KHÔNG nhân bản', r.s === 200 && rows.length === 2, `http=${r.s} rows=${rows.length}`)
 }
 
+// [5b] Agent KHÔNG khai kho mà dùng mã trạm đã gắn kho (22/12): cũ bỏ qua phép kiểm trùng mã ⇒ 200, đè phiếu của trạm đó.
+// Mã trạm so không phân biệt hoa thường (BE đưa về chữ hoa).
+{
+  const r = await ingest({ station_code: ST1.toLowerCase(), tickets: [ticket(1, 'QAW-EVIL')] })
+  const t1 = await restAll('WeighTicket', `select=license_plate&station_code=eq.${ST1}&source_id=eq.1`)
+  check('[5b] Không khai kho + mã trạm đã gắn kho → 409 STATION_CODE_CONFLICT, phiếu trạm 1 không bị đè',
+    r.s === 409 && r.j?.error?.code === 'STATION_CODE_CONFLICT' && t1[0]?.license_plate === 'QAW-0001', `http=${r.s} code=${r.j?.error?.code} biển=${t1[0]?.license_plate}`)
+}
+
 // [6] OUT-12 (15/12) — TỰ GHÉP phiếu ↔ chuyến xuất: chỉ phiếu chiều XUẤT, chỉ chuyến CÙNG KHO với trạm cân
 const mkGdo = async (code, whId, plate) => (await restWrite('GroupDeliveryOrder', 'POST', null, { id: randomUUID(), group_code: `QAWEIGH_${code}`,
   warehouse_id: whId, license_plate: plate, status: 'IN_PROGRESS', planned_date: today, delivery_date: today, updated_at: now() }))[0].id

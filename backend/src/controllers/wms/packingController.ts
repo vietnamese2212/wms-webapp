@@ -745,7 +745,8 @@ async function recountClosedRun(id: string, before: RunAgg | undefined): Promise
 
 // POST /wms/packing-runs/:id/tank-draw — SỬA / KHAI BÙ tổng lượng trang ĐÃ ĐÓNG rút từ bồn (14/11 tối, user: "Sửa được").
 // body { tank_qty (tổng mới, 0 = không rút), reason }. Hàm mes_run_redraw ghi THÊM vào sổ bồn (không sửa dòng cũ):
-// tăng = rút thêm phần chênh (cùng luật QA), giảm = trả phần chênh về bồn theo tỷ lệ từng mẻ. Quyền packing.edit.
+// tăng = rút thêm phần chênh (cùng luật QA), giảm = trả phần chênh về bồn theo tỷ lệ từng mẻ — riêng lô đã bị XẢ cạn
+// ("Rót xong" / Xả bỏ) thì phần đó cộng vào xả bỏ, bồn giữ trống (22/12, migration 20261222m). Quyền packing.edit.
 export async function redrawRun(req: Request, res: Response) {
   const { id } = req.params
   const { tank_qty, reason } = req.body as { tank_qty: number; reason: string }

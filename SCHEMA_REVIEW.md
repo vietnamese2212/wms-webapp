@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 22/12/2026 — MES: sửa lượng rút sau "Rót xong" · ô số phiếu theo dõi (`20261222m_mes_redraw_after_finish.sql`, `20261222n_mes_log_cell_num.sql`)
+- Thay thân `mes_run_redraw` (chữ ký giữ nguyên): lô đã bị xả cạn ("Rót xong" / Xả bỏ) thì phần trang khai rút bớt ghi cặp DRAW (+) / DISCARD (−) cùng lô — lô giữ cạn, bồn giữ trống. Lô cạn vì rút / chuyển giữ luật cũ.
+- Thay thân `mes_log_cell`: ô có `kind = num` (nhóm ô hoặc ô bảng) chỉ nhận giá trị khi `p.num_ok = true` (máy chủ đọc số bằng `parseVnNumber`), sai ⇒ lỗi `MESERR:NUM`. Kiểu `ProcessBlock` cho phép ô bảng mang `kind`.
+- Áp sau `20261222a` và **SAU khi bản code đã lên**: hàm mới thiếu `num_ok` coi ô số là chữ ⇒ áp trước code thì mọi ô số bị chặn; code mới chạy với hàm cũ thì không sao (hàm cũ bỏ qua khoá lạ). Đã áp DB tại máy 22/12; **chưa áp staging**, chưa áp DB chính.
+
 ## 22/12/2026 — KPI: trigger đẩy câu hỏi lên đầu buổi ôn chạy theo lô (`20261222a_kpi_event_quiz_priority_stmt.sql`)
 - Thay `trg_kpi_event_quiz_priority` (FOR EACH ROW) bằng bản FOR EACH STATEMENT + bảng chuyển tiếp `new_events`; hàm mới `kpi_event_quiz_priority_stmt()`, bỏ hàm cũ `kpi_event_quiz_priority()`. Cùng hành vi. Không đổi bảng, không đổi dữ liệu.
 - Áp sau `20261219b`; không phụ thuộc bản code. Đã áp DB tại máy 22/12; **chưa áp staging** (đêm 21–22/12 không chạm Supabase), chưa áp DB chính.

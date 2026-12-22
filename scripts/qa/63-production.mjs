@@ -1114,6 +1114,17 @@ try {
         && cNum.s === 200 && cNum.j?.data?.value === '52,5' && cDel.s === 200 && cStart.s === 200 && cStart.j?.data?.changed === false
         && onlyBlocks.s === 200 && logRow3?.data?.qa63_start === '07:45' && !('qa63_temp' in (logRow3?.data ?? {})) && !!logRow3?.stamps?.qa63_start?.edited_by,
       `http=${cTime.s}/${cBadT.s}/${cKey.s}/${cNum.s}/${cDel.s}/${cStart.s}/${onlyBlocks.s} ${JSON.stringify(logRow3?.data ?? null)}`)
+    // 22/12 (vận hành thử): ô SỐ nhận chữ ("chưa đo") ⇒ ô bắt buộc coi như đã ghi. Nay chặn chữ ở cả hai cửa (ghi từng ô · PUT trọn phiếu);
+    // số viết kiểu Việt Nam vẫn nhận, số ngoài ngưỡng vẫn lưu (màn hình tô đỏ)
+    const nTxt = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_temp', value: 'chưa đo' })
+    const nPut = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}`, 'PUT', { data: { qa63_temp: 'mười hai', qa63_start: '07:45' } })
+    const nVn = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_temp', value: '1.250,5' })
+    const nDel = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_temp', value: '' })
+    const logRowN = (await restAll('batch_process_log', `select=data&batch_id=eq.${FB.id}&form=eq.${F_MAIN}`))[0]
+    check('16l3. Ô số gõ chữ ("chưa đo" ở ghi từng ô, "mười hai" ở PUT trọn phiếu) ⇒ 422 MES_NUM, phiếu không đổi; "1.250,5" ⇒ 200 (cũ: chữ được lưu, ô bắt buộc coi như đã ghi)',
+      nTxt.s === 422 && nTxt.j?.error?.code === 'MES_NUM' && nPut.s === 422 && nPut.j?.error?.code === 'MES_NUM' && nVn.s === 200 && nDel.s === 200
+        && !('qa63_temp' in (logRowN?.data ?? {})) && logRowN?.data?.qa63_start === '07:45',
+      `http=${nTxt.s}/${nPut.s}/${nVn.s}/${nDel.s} ${nTxt.j?.error?.code ?? ''}/${nPut.j?.error?.code ?? ''} ${JSON.stringify(logRowN?.data ?? null)}`)
     // thiếu NVL ⇒ chưa nạp: huỷ dòng cấp rồi cấp lại
     const consId = (await restAll('batch_consumption', `select=id&batch_id=eq.${FB.id}&reversed_at=is.null`))[0]?.id
     await api(`/wms/production/consumption/${consId}/reverse`, 'POST', { reason: 'QA63 thử thiếu NVL' })

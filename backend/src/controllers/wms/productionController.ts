@@ -15,7 +15,8 @@ import { qtyIntegerError } from '../../utils/qtyUnits'
 import type { Tables, TablesUpdate, Json } from '../../types/database'
 import { normalizeBatchCode } from '../../utils/batchCode'
 import { normalizeCycle, CYCLE_RE, parseBatchLabel, batchLabelQr } from '../../utils/batchLabel'
-import { processBlocksError } from '../../utils/processBlocks'
+import { processBlocksError, processNumCellError, type ProcessBlock } from '../../utils/processBlocks'
+import { parseVnNumber } from '../../utils/vnNumber'
 import { btpUseError } from '../../utils/semiFinished'
 import { parseRouteGraph, routeIsFinal, routeNodeName, routeTypeRanks, batchTankPaths, routeStageNodes, routeAhead, type RouteGraph, type TankMove } from '../../utils/tankRoute'
 import { PRODUCTION_QA_GATES } from '../../utils/putaway'
@@ -70,6 +71,7 @@ const canSeeRecipeQty = (req: Request) => hasPerm(req, 'production', 'view_recip
 const jitter = (n: number) => new Promise(r => setTimeout(r, 20 + Math.floor(Math.random() * (60 + n * 40))))
 /** Lượng trong bồn giữ tối đa 3 số lẻ (hàm chia theo tỷ lệ làm tròn 3 số lẻ — số lẻ hơn sẽ không chia khớp). */
 export const round3 = (n: number) => Math.round(n * 1000) / 1000
+const QTY3_MSG = 'Lượng tối thiểu 0,001 — nhập tối đa 3 số lẻ'
 export const actor = (req: Request) => ({ actor_id: resolveActorId(req), actor_name: resolveActorName(req) })
 
 /** Lỗi nghiệp vụ ném từ hàm DB ('MESERR:MÃ|câu') ⇒ đúng mã HTTP; còn lại để fail() dịch mã Postgres. */
@@ -80,7 +82,7 @@ export function mesFail(res: Response, e: unknown): Response {
   if (!m) return failAny(res, e)
   const [, code, text] = m
   const status = code === 'NOT_FOUND' ? 404 : ['QTY', 'REASON', 'UNIT', 'KIND', 'SAME_TANK', 'DUPLICATE', 'SELF', 'NAME', 'MISMATCH', 'RECIPE_MISMATCH', 'RECIPE_INACTIVE', 'CYCLE', 'BATCH_NO', 'TANK', 'NO_PLANT', 'FORM_INVALID',
-    'EXPIRED', 'EXPIRED_REJECTED', 'NOT_EXPIRED', 'DECISION', 'SUBJECT', 'KEY', 'TIME', 'TOO_LONG', 'DATE_RANGE', 'WAREHOUSE', 'BLOCK_QTY', 'BAD_INPUT',
+    'EXPIRED', 'EXPIRED_REJECTED', 'NOT_EXPIRED', 'DECISION', 'SUBJECT', 'KEY', 'TIME', 'NUM', 'TOO_LONG', 'DATE_RANGE', 'WAREHOUSE', 'BLOCK_QTY', 'BAD_INPUT',
     'ROUTE_INVALID', 'ROUTE_MISMATCH', 'ROUTE_TANK', 'MACHINE', 'DEFAULT', 'DICH', 'RATIO', 'PERIOD'].includes(code) ? 422 : 409
   return fail(res, status, `MES_${code}`, text.trim())
 }
@@ -695,8 +697,14 @@ export async function putProcessLog(req: Request, res: Response) {
     const data = raw === undefined ? undefined : Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.trim()] as const).filter(([, v]) => v !== ''))
     const who = actor(req).actor_name
     for (let attempt = 0; attempt < 2; attempt++) {
-      const { data: cur } = await db.from('batch_process_log').select('id, confirmed_at, data, stamps').eq('batch_id', b.id).eq('form', form).maybeSingle()
+      const { data: cur } = await db.from('batch_process_log').select('id, confirmed_at, data, stamps, blocks').eq('batch_id', b.id).eq('form', form).maybeSingle()
       if (cur?.confirmed_at) return fail(res, 409, 'PROCESS_LOG_CONFIRMED', 'Phiếu đã được QA xác nhận — bỏ xác nhận rồi mới sửa được')
+      if (data) {   // ô SỐ chỉ nhận số — cùng luật cửa ghi từng ô (mes_log_cell · MES_NUM, 22/12); cấu trúc = bản gửi kèm > bản riêng của phiếu > mẫu
+        let eff: unknown = blocks !== undefined ? blocks : cur?.blocks
+        if (eff == null) eff = (await db.from('production_process_form').select('blocks').eq('code', form).maybeSingle()).data?.blocks
+        const bad = Array.isArray(eff) ? processNumCellError(eff as ProcessBlock[], data, v => parseVnNumber(v) != null) : null
+        if (bad) return fail(res, 422, 'MES_NUM', bad)
+      }
       if (!cur) {   // phiếu MỚI: mẫu đang dùng + phiếu có trên mẻ (phiếu bổ sung) — một luật với bấm giờ (mes_batch_form_error)
         const { data: why } = await db.rpc('mes_batch_form_error', { p_batch_id: b.id, p_form: form })
         if (why) { const [code, msg] = String(why).split('|'); return fail(res, code === 'NOT_FOUND' ? 404 : 409, code === 'NOT_FOUND' ? code : code === 'PROCESS_FORM_INACTIVE' ? code : `MES_${code}`, msg) }
@@ -742,7 +750,8 @@ export const zProcessLogCell = z.object({ key: z.string().regex(/^[a-z0-9_]{1,40
 export async function setProcessLogCell(req: Request, res: Response) {
   try {
     const { key, value } = req.body as z.infer<typeof zProcessLogCell>
-    return await logCell(req, res, { op: 'set', key, ...(typeof value === 'string' ? { value } : {}) })
+    // ô số: đọc số ở đây (parseVnNumber — một luật đọc số), hàm DB biết ô nào là ô số và chặn chữ (MES_NUM, 22/12)
+    return await logCell(req, res, { op: 'set', key, ...(typeof value === 'string' ? { value, num_ok: parseVnNumber(value) != null } : {}) })
   } catch (e) { return failAny(res, e) }
 }
 // POST /wms/production/batches/:id/process-log/:form/confirm — QA xác nhận / bỏ xác nhận phiếu (quyền qa_release)
@@ -1036,6 +1045,9 @@ export const zConsumeScan = z.object({
 export async function consumeScan(req: Request, res: Response) {
   try {
     const body = req.body as z.infer<typeof zConsumeScan>
+    // 22/12: lượng cấp giữ tối đa 3 số lẻ như bồn / số đếm (round3) — 4 số lẻ từng tạo lệch giả 0,0001 với số đếm ca
+    const qty = round3(body.qty)
+    if (qty <= 0) return fail(res, 422, 'MES_QTY', QTY3_MSG)
     const b = await loadBatch(req.params.id)
     if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
     if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
@@ -1050,7 +1062,7 @@ export async function consumeScan(req: Request, res: Response) {
     // Câu chữ y như hàm ghi mes_consume_scan (hàm vẫn tự chặn lại trong giao dịch).
     if (e.warehouse_id !== b.warehouse_id) return fail(res, 409, 'MES_WRONG_WAREHOUSE', `Tem ${e.pallet_code} không nằm trong kho của mẻ — chuyển hàng sang kho chế biến trước`)
     if (e.status !== 'IN_STOCK' && e.status !== 'PARTIAL') return fail(res, 409, 'MES_NOT_IN_STOCK', `Tem ${e.pallet_code} không còn là hàng trong kho (trạng thái ${e.status}) — không rút vào mẻ được`)
-    const intErr = qtyIntegerError(body.qty, e.material as unknown as { base_unit: string | null; entry_unit: string | null; units_per_carton: number | null } | null)
+    const intErr = qtyIntegerError(qty, e.material as unknown as { base_unit: string | null; entry_unit: string | null; units_per_carton: number | null } | null)
     if (intErr) return fail(res, 422, 'QTY_NOT_INTEGER', intErr)
     // LUÂN CHUYỂN — cùng luật cửa quét xuất (outboundController.scanItem): kho / loại kho bật "bắt buộc" ⇒ sai thứ tự
     // phải có người có quyền duyệt + lý do trong danh sách; không bật ⇒ chỉ ghi vết (màn hình nhắc trước khi bấm).
@@ -1058,7 +1070,7 @@ export async function consumeScan(req: Request, res: Response) {
     const rot = mesRotationCheck(await mesPickContext(b.warehouse_id, e.material_id, b.id), e as unknown as PickRow)
     const gate = rotationGate(req, rot, body.rotation_override_reason)
     if (gate.error) return fail(res, 422, gate.error[0], gate.error[1])
-    const { data, error } = await db.rpc('mes_consume_scan', { p: { batch_id: b.id, entry_id: body.entry_id, qty: body.qty, ...actor(req),
+    const { data, error } = await db.rpc('mes_consume_scan', { p: { batch_id: b.id, entry_id: body.entry_id, qty, ...actor(req),
       rotation: { violation: rot.violation, principle: rot.principle, best_date: rot.best_date, override_reason: gate.override } } })
     if (error) return mesFail(res, error)
     return ok(res, data)
@@ -1244,6 +1256,8 @@ export const zConsumeLot = z.object({
 export async function consumeLot(req: Request, res: Response) {
   try {
     const body = req.body as z.infer<typeof zConsumeLot>
+    const qty = round3(body.qty)   // 22/12: tối đa 3 số lẻ — cùng luật cửa quét tem
+    if (qty <= 0) return fail(res, 422, 'MES_QTY', QTY3_MSG)
     const b = await loadBatch(req.params.id)
     if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
     if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
@@ -1251,7 +1265,7 @@ export async function consumeLot(req: Request, res: Response) {
     if (gateRes) return gateRes
     const { data: m } = await db.from('Material').select('base_unit, entry_unit, units_per_carton').eq('id', body.material_id).maybeSingle()
     if (!m) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mã nguyên liệu')
-    const intErr = qtyIntegerError(body.qty, m)
+    const intErr = qtyIntegerError(qty, m)
     if (intErr) return fail(res, 422, 'QTY_NOT_INTEGER', intErr)
     // LUÂN CHUYỂN — ĐỒNG BỘ cửa quét tem (17/11 "đồng bộ luôn phần không có tem"): lô đã chọn chấm như một tem — khoá xếp
     // của lô = sớm nhất trong các dòng không tem của lô; so với hàng nên lấy trước của CẢ mã (có tem lẫn không tem).
@@ -1267,7 +1281,7 @@ export async function consumeLot(req: Request, res: Response) {
     // HẾT HẠN: cửa ghi mes_consume_lot tự chặn lô quá HSD chưa có QA duyệt cho mẻ này
     const { data, error } = await db.rpc('mes_consume_lot', { p: {
       batch_id: b.id, material_id: body.material_id, production_date: body.production_date, batch_lot: body.batch_lot ?? null,
-      qty: body.qty, ...actor(req),
+      qty, ...actor(req),
       rotation: { violation: rot.violation, principle: rot.principle, best_date: rot.best_date, override_reason: gate.override },
     } })
     if (error) return mesFail(res, error)

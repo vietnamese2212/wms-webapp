@@ -3,6 +3,7 @@
 // [2] MES-05: mở dòng sổ đóng gói đua với đóng trang ⇒ số chốt trang (pallet / thùng) khớp dòng thật, không dòng nào lọt vào trang đã đóng
 // [3] MES-07: phần "Nạp bồn" của báo cáo NVL ghi ĐVT của sổ bồn (L) cạnh số lít, ĐVT kế hoạch mẻ ở cột riêng
 // [4] MES-03 (user 15/12 "làm theo bạn"): mẻ nạp nhiều bồn ⇒ kết luận QA của mẻ = kết luận xấu nhất trong các bồn còn dịch
+// [5] 22/12: sửa giảm lượng rút SAU "Rót xong" ⇒ phần trả lại cộng vào xả bỏ, bồn đã trống không được đổ lại dịch
 // Kho / mã / bồn dựng riêng (tiền tố QA70), dọn 0 sót.
 import { login, api, check, finish, restAll, restWrite, blankRecipe } from './lib.mjs'
 
@@ -127,6 +128,40 @@ await login()
     check('[4a] Mẻ 2 bồn: bồn 2 Không đạt rồi bồn 1 Đạt ⇒ mẻ Không đạt, giữ lý do; bồn 1 vẫn Đạt (cũ: mẻ hiện Đạt, mất lý do)',
       [rT1.s, rT2.s, rB.s].every(s => s === 201) && [f1.s, f2.s, q1.s, q2.s].every(s => s === 200) && b?.qa_status === 'REJECTED' && b?.qa_note === 'QA70 bồn 2 không đạt' && t1 === 'RELEASED',
       `mẻ=${b?.qa_status} lý do=${b?.qa_note} bồn1=${t1} (T=${rT1.s}/${rT2.s} B=${rB.s} nạp=${f1.s}/${f2.s} QA=${q2.s}/${q1.s})`)
+  } finally { await cleanup(site.WP, site.WC, site.MAT) }
+}
+
+// ── [5] Sửa giảm lượng rút SAU "Rót xong" (22/12): bồn đã xả trống ⇒ phần trả lại cộng vào xả bỏ, KHÔNG đổ lại vào bồn ──
+{
+  const site = await mkSite('RX', 'L')
+  try {
+    const rT = await api('/wms/production/tanks', 'POST', { warehouse_id: site.WC, code: 'QA70-T5', capacity: 1000, unit: 'L', tank_type: 'ASEP' })
+    const T = rT.j?.data
+    const rB = await api('/wms/production/batches', 'POST', { warehouse_id: site.WC, material_id: site.MAT, tank_id: T?.id, prod_date: todayVN, cycle: 'G5', shift: 'Ca 1', planned_qty: 200 })
+    const B = rB.j?.data
+    const rF = await api(`/wms/production/tanks/${T?.id}/fill`, 'POST', { batch_id: B?.id, qty: 200 })
+    const rQ = await api(`/wms/production/tanks/${T?.id}/qa`, 'POST', { qa_status: 'RELEASED' })
+    const rOpen = await api('/wms/packing-runs', 'POST', { warehouse_id: site.WP, material_code: 'QA70FG5', machine_code: 'M5', run_date: todayVN, start_at: iso(7, 0), shift: 'Ca 1', cycle: 'G5', tank_id: T?.id })
+    const run = rOpen.j?.data
+    const rClose = await api(`/wms/packing-runs/${run?.id}/close`, 'POST', { end_at: iso(8, 0), tank_qty: 150, finish: true })
+    check('[5] Dựng: nạp 200 L + QA đạt + trang rút 150 kèm "Rót xong" (50 L xả bỏ)',
+      [rT.s, rB.s].every(s => s === 201) && [rF.s, rQ.s, rOpen.s, rClose.s].every(s => s === 200), `T=${rT.s} B=${rB.s} F=${rF.s} Q=${rQ.s} open=${rOpen.s} close=${rClose.s} ${rClose.j?.error?.message ?? ''}`)
+    const state = async () => {
+      const lots = await restAll('tank_lot', `select=qty_remaining,status&tank_id=eq.${T?.id}`)
+      const mv = await restAll('tank_movement', `select=kind,qty&tank_id=eq.${T?.id}`)
+      const sum = k => mv.filter(m => m.kind === k).reduce((s, m) => s + Number(m.qty), 0)
+      return { live: lots.filter(l => l.status === 'ACTIVE').reduce((s, l) => s + Number(l.qty_remaining ?? 0), 0), draw: -sum('DRAW'), discard: -sum('DISCARD') }
+    }
+    const stage = async () => (await api(`/wms/production/batches/${B?.id}`)).j?.data?.gate?.stage
+    const st0 = await stage()
+    const r1 = await api(`/wms/packing-runs/${run?.id}/tank-draw`, 'POST', { tank_qty: 100, reason: 'QA70 khai lại sau rót xong' })
+    const s1 = await state()
+    const r2 = await api(`/wms/packing-runs/${run?.id}/tank-draw`, 'POST', { tank_qty: 80, reason: 'QA70 khai lại lần hai' })
+    const s2 = await state()
+    const st2 = await stage()
+    check('[5a] Sau "Rót xong", sửa lượng rút 150 → 100 → 80 ⇒ bồn vẫn trống, phần trả lại cộng vào xả bỏ (50 → 100 → 120), mẻ giữ tình trạng (cũ: 50 L đổ lại vào bồn, mẻ mở lại)',
+      r1.s === 200 && r2.s === 200 && s1.live === 0 && s1.draw === 100 && s1.discard === 100 && s2.live === 0 && s2.draw === 80 && s2.discard === 120 && st0 === 'done' && st2 === 'done',
+      `http=${r1.s}/${r2.s} ${r1.j?.error?.message ?? ''} lần 1: bồn=${s1.live} rút=${s1.draw} xả=${s1.discard} · lần 2: bồn=${s2.live} rút=${s2.draw} xả=${s2.discard} · mẻ ${st0} → ${st2}`)
   } finally { await cleanup(site.WP, site.WC, site.MAT) }
 }
 

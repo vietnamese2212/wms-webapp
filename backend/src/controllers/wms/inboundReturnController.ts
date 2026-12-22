@@ -7,6 +7,7 @@
 // Mọi lần nhận ghi `inbound_return_scan` (tem gốc nào, bao nhiêu) ⇒ truy xuất lô trừ phần trả về khỏi "đã giao khách",
 // sổ pallet hiện "trả về từ chuyến X" trên chính tem gốc. Giao lại = ĐƠN RIÊNG (SAP tạo DO mới) — phiếu trả không mang.
 // KHÔNG gắn ProductionImport.from_gdo_id (cửa nhận chuyển kho đếm phiếu theo cột đó).
+import { locationCategoryError, LOCATION_CATEGORY_CODE } from '../../utils/locationCategory'
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { db } from '../../lib/supabase'
@@ -452,6 +453,9 @@ export async function createReturnChild(req: Request, b: ChildIn): Promise<Child
     const ie = qtyIntegerError(b.qty_base, mat as MatUnits)
     if (ie) return no(422, 'VALIDATION_ERROR', ie)
 
+    // cùng luật cửa Lưu thủ công (NSX_FUTURE) — tem con mang NSX tương lai làm sai %Date và truy xuất lô
+    if (b.production_date && b.production_date > vnDate()) return no(422, 'NSX_FUTURE', `NSX ${b.production_date} là ngày tương lai — kiểm tra lại ngày sản xuất trên bao bì`)
+
     const src = normalizeQR(b.source_pallet_code)
     const parsed = parseInboundQR(src)
     if (!parsed.is_valid) return no(400, 'INVALID_QR', parsed.error ?? 'Tem gốc không hợp lệ')
@@ -477,9 +481,7 @@ export async function createReturnChild(req: Request, b: ChildIn): Promise<Child
     if (!loc) return no(404, 'NOT_FOUND', 'Không tìm thấy vị trí kho')
     if (!loc.is_active) return no(400, 'LOCATION_INACTIVE', 'Vị trí kho không hoạt động')
     if (loc.warehouse_id !== imp.warehouse_id) return no(422, 'LOCATION_WAREHOUSE_MISMATCH', `Vị trí ${loc.location_code} thuộc kho khác`)
-    const cats = (loc.categories ?? null) as string[] | null
-    if (cats?.length && mat.category && !cats.includes(mat.category))
-      return no(422, 'LOCATION_CATEGORY_MISMATCH', `Vị trí ${loc.location_code} thuộc loại "${cats.join(', ')}" — không khớp loại hàng "${mat.category}"`)
+    { const ce = locationCategoryError(loc as { location_code: string; categories: string[] | null }, mat.category); if (ce) return no(422, LOCATION_CATEGORY_CODE, ce) }
     // NSX gõ tay thắng NSX tem gốc; khi đó HSD tem gốc không còn đúng ⇒ bỏ, %Date tính lại từ NSX + hạn dùng
     const prodDate = b.production_date ? `${b.production_date}T00:00:00` : (s?.production_date ?? (parsed.production_date ? parsed.production_date.toISOString() : null))
     const expiry = b.production_date ? null : (s?.expiry_date ?? (parsed.expiry_date ? parsed.expiry_date.toISOString().slice(0, 10) : null))

@@ -1882,9 +1882,11 @@ function DetailPanel({ entry: e, onClose, warehouseMap, onQuickAction, onSplit }
                   {adjLog.map(log => (
                     <div key={log.id} className="rounded border px-2 py-1.5 text-[10px] bg-slate-50">
                       <div className="flex items-center justify-between">
-                        <span className={`font-semibold font-mono ${log.delta > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                          {log.delta > 0 ? '+' : ''}{qtyLabel(log.delta, e.material)}
-                        </span>
+                        {Number(log.delta) === 0
+                          ? <span className="font-semibold text-slate-600">Đổi thông tin</span>
+                          : <span className={`font-semibold font-mono ${log.delta > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                              {log.delta > 0 ? '+' : ''}{qtyLabel(log.delta, e.material)}
+                            </span>}
                         <span className="text-slate-400">{formatTimestampDate(log.adjusted_at, true)} {formatTimestampTime(log.adjusted_at)}</span>
                       </div>
                       <div className="text-slate-500">

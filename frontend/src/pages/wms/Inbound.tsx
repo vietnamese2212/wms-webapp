@@ -818,16 +818,21 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
   const factoryNoQr   = (([...materials, ...(pickedMat ? [pickedMat] : [])] as any[]).find(m => m.id === materialId)?.no_qr_tracking === true)
     || isQtyLike((warehouses as any[]).find(w => w.id === warehouseId)?.inventory_mode)
 
+  // Bấm đúp "Tạo phiếu" (22/12): isPending chỉ khoá nút ở lượt vẽ sau, hai cú bấm sát nhau vẫn lọt ⇒ hai phiếu. Khoá bằng ref, tức thì.
+  const creatingRef = useRef(false)
   // overrideReason: lý do duyệt cất khác quy tắc khi vị trí của phiếu bị kho chặn (cùng hộp với Nhập nhiều mã) — truyền THẲNG từ nút lý do
   function handleFactorySubmit(overrideReason?: string) {
     if (!warehouseId || !subType || !materialId || (!factoryNoQr && !locationId) || !shiftId || !importDate) return
+    if (creatingRef.current) return
+    creatingRef.current = true
     createOrder(
       { warehouse_id: warehouseId, material_id: materialId, location_id: factoryNoQr ? undefined : (locationId || undefined),
         shift_id: shiftId || undefined, import_date: importDate, notes: notes || undefined,
         imported_by: importedByEmpId || undefined, source_type: 'FACTORY', warehouse_type: subType || undefined,
         ncc_id: (showFactoryNcc && nccId) ? nccId : undefined,
         ...(overrideReason ? { putaway_override_reason: overrideReason } : {}) },
-      { onSuccess: (data) => { onClose(); navigate(`/wms/inbound/${data.order.id}`) } }
+      { onSuccess: (data) => { onClose(); navigate(`/wms/inbound/${data.order.id}`) },
+        onSettled: () => { creatingRef.current = false } }
     )
   }
 

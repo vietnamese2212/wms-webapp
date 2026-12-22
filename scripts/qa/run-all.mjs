@@ -149,6 +149,7 @@ const FULL = [
   qa('82-mes-review.mjs'),            // Sản xuất · Sổ đóng gói (rà Gemini nhóm MES, 16/12)
   qa('83-hr-review.mjs'),             // Nhân sự · tài khoản · phiên đăng nhập (tự rà 16/12)
   qa('84-dashboard-review.mjs'),      // Dashboard · KPI · Giám sát · Chi phí kho · Cảnh báo (tự rà 16/12)
+  qa('86-ops-sim-doors.mjs'),         // Cửa Nhập · Tồn · Xuất · Sơ đồ kho tìm ra khi đóng vai vận hành (22/12)
   qa('85-staff-kpi.mjs'),             // KPI nhân viên + Quy định & ôn đầu ca (19/12): ba vai thật, cấu hình → ghi lỗi → duyệt → chốt / mở lại → điểm của tôi → ôn đầu ca → bảng công
   qa('08-perm-coverage.mjs'),       // FE⇄BE config khớp + action không ai được cấp (WARN; --strict mới FAIL)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch

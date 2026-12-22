@@ -22,6 +22,8 @@ import { hasPerm } from '../../middlewares/auth'
 import { excelNumber } from '../../utils/excelNumber'
 import { resolveActorId } from '../../utils/actor'
 import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
+import { logEntryChanges, type EntryChange } from '../../services/entryChangeLog'
+import { locationCategoryError } from '../../utils/locationCategory'
 
 // Quyền duyệt cất khác quy tắc — MỘT quyền cho cả app (`inbound.putaway_override`), không đẻ thêm
 // bản riêng cho từng trang: nó là một NĂNG LỰC ("được cất lệch luật"), không phải một cái nút.
@@ -916,6 +918,24 @@ export async function listAdjustmentLog(req: Request, res: Response) {
 
 // ─── Bulk actions ────────────────────────────────────────────
 
+/** Ảnh trước khi sửa hàng loạt — để ghi vết "từ gì sang gì" (22/12: bốn cửa sửa hàng loạt + bỏ cờ trước đó không để lại vết nào). */
+type InfoSnap = {
+  id: string; cartons_remaining: number | null; production_date: string | null; shelf_life_days: number | null
+  ncc_id: string | null; qa_status_id: string | null; material_id: string | null; stocktake_flagged: boolean | null; stocktake_flag_note: string | null
+  qa_status: { name: string | null } | null; ncc: { name: string | null } | null; material: { material_code: string | null } | null
+}
+async function snapEntryInfo(ids: string[]): Promise<InfoSnap[]> {
+  return await fetchAllByIdChunks(ids, c => supabase.from('InventoryEntry')
+    .select(`id, cartons_remaining, production_date, shelf_life_days, ncc_id, qa_status_id, material_id, stocktake_flagged, stocktake_flag_note,
+      qa_status:QAStatus(name), ncc:TransportCompany!ncc_id(name), material:Material!material_id(material_code)`).in('id', c).order('id')) as unknown as InfoSnap[]
+}
+/** Ghi vết các pallet THẬT SỰ đổi; `noteOf` trả null = pallet này không đổi gì. */
+async function traceInfoChange(req: Request, before: InfoSnap[], actorId: unknown, noteOf: (e: InfoSnap) => string | null, where: string) {
+  const changes: EntryChange[] = []
+  for (const e of before) { const note = noteOf(e); if (note) changes.push({ entry_id: e.id, note, before: Number(e.cartons_remaining ?? 0) }) }
+  await logEntryChanges(changes, { actor_id: typeof actorId === 'string' ? actorId : null, actor_name: req.user?.name ?? null }, where)
+}
+
 export async function bulkUpdateQA(req: Request, res: Response) {
   const { ids, qa_status_id, employee_id } = req.body as {
     ids: string[]; qa_status_id: string | null; employee_id?: string
@@ -932,8 +952,12 @@ export async function bulkUpdateQA(req: Request, res: Response) {
   // Chỉ gán khi BIẾT CHẮC: ghi null sẽ ĐÈ MẤT tên cũ (đúng bẫy đã vá ở phiếu nhập 18/09).
   { const by = resolveActorId(req, employee_id); if (by) patch.updated_by = by }
 
+  const snap = await snapEntryInfo(ids)
   const up = await updateEntriesCount(ids, patch)   // chunk 300 — bulk vài nghìn pallet không vỡ URL
   if (up.error) return fail(res, up.error)
+  const qaName = qa_status_id ? ((await supabase.from('QAStatus').select('name').eq('id', qa_status_id).maybeSingle()).data?.name ?? '?') : 'OK'
+  await traceInfoChange(req, snap, patch.updated_by, e => (e.qa_status_id ?? null) === (qa_status_id ?? null) ? null
+    : `Đổi QA: ${e.qa_status?.name ?? 'OK'} → ${qaName}`, 'PATCH /wms/inventory/bulk-qa')
   return ok(res, { updated: up.updated })
 }
 
@@ -960,8 +984,17 @@ export async function bulkUpdateNcc(req: Request, res: Response) {
   // Chỉ gán khi BIẾT CHẮC: ghi null sẽ ĐÈ MẤT tên cũ (đúng bẫy đã vá ở phiếu nhập 18/09).
   { const by = resolveActorId(req, employee_id); if (by) patch.updated_by = by }
 
+  const snap = await snapEntryInfo(ids)
   const up = await updateEntriesCount(ids, patch)   // chunk 300 — bulk vài nghìn pallet không vỡ URL
   if (up.error) return fail(res, up.error)
+  const nccName = ncc_id ? ((await supabase.from('TransportCompany').select('name').eq('id', ncc_id).maybeSingle()).data?.name ?? '?') : 'không có'
+  await traceInfoChange(req, snap, patch.updated_by, e => {
+    const parts = [
+      (e.ncc_id ?? null) === (ncc_id ?? null) ? null : `NCC: ${e.ncc?.name ?? 'không có'} → ${nccName}`,
+      (e.shelf_life_days ?? null) === patch.shelf_life_days ? null : `HSD riêng: ${e.shelf_life_days ?? 'theo mã'} → ${patch.shelf_life_days ?? 'theo mã'}`,
+    ].filter(Boolean)
+    return parts.length ? `Đổi ${parts.join(' · ')}` : null
+  }, 'PATCH /wms/inventory/bulk-ncc')
   return ok(res, { updated: up.updated })
 }
 
@@ -1057,6 +1090,9 @@ export async function bulkTransferMaterial(req: Request, res: Response) {
     const rows = await fetchAllByIdChunks(ids, chunk => supabase.from('InventoryEntry')
       .select('id, pallet_code, status, cartons_imported, cartons_remaining, cartons_reserved').in('id', chunk)) as
       { pallet_code: string; status: string | null; cartons_imported: number | null; cartons_remaining: number | null; cartons_reserved: number | null }[]
+    // Pallet đã xuất hết không còn tồn để đổi: sửa mã trên nó là viết lại lịch sử lô đã giao khách (22/12)
+    const gone = rows.find(r => !STOCKTAKE_COUNTABLE.includes(String(r.status)))
+    if (gone) return fail(res, 409, 'NOT_IN_STOCK', `Pallet ${gone.pallet_code} không còn tồn (đã xuất) — không đổi mã hàng được`)
     const held = rows.find(r => r.status === 'LOOSE_PICKING' || Number(r.cartons_reserved ?? 0) > 0)
     if (held) return fail(res, 409, 'RESERVED', `Pallet ${held.pallet_code} đang có hàng giữ cho xuất / nhặt lẻ — xử lý xong lượt đó rồi mới đổi mã hàng`)
     // Hàng bị chặn của Sản xuất (inventory_block) mang mã CŨ — đổi mã thì bỏ chặn trả về nhầm mã
@@ -1077,8 +1113,11 @@ export async function bulkTransferMaterial(req: Request, res: Response) {
   // Chỉ gán khi BIẾT CHẮC: ghi null sẽ ĐÈ MẤT tên cũ (đúng bẫy đã vá ở phiếu nhập 18/09).
   { const by = resolveActorId(req, employee_id); if (by) patch.updated_by = by }
 
+  const snap = await snapEntryInfo(ids)
   const up = await updateEntriesCount(ids, patch)   // chunk 300 — bulk vài nghìn pallet không vỡ URL
   if (up.error) return fail(res, up.error)
+  await traceInfoChange(req, snap, patch.updated_by, e => e.material_id === material_id ? null
+    : `Đổi mã hàng: ${e.material?.material_code ?? '?'} → ${mat.material_code}`, 'PATCH /wms/inventory/bulk-material')
   return ok(res, { updated: up.updated, material_code: mat.material_code })
 }
 
@@ -1542,10 +1581,12 @@ export async function palletLedger(req: Request, res: Response) {
 export async function unflagEntry(req: Request, res: Response) {
   if (!(await guardEntriesScope(req, res, [req.params.id]))) return
   const now = new Date().toISOString()
+  const snap = await snapEntryInfo([req.params.id])
   const { error } = await supabase.from('InventoryEntry')
     .update({ stocktake_flagged: false, stocktake_flag_note: null, updated_at: now })
     .eq('id', req.params.id)
   if (error) return fail(res, error)
+  await traceInfoChange(req, snap, resolveActorId(req, undefined), e => e.stocktake_flagged ? `Bỏ cờ kiểm kê${e.stocktake_flag_note ? `: ${e.stocktake_flag_note}` : ''}` : null, 'PATCH /wms/inventory/unflag')
   return ok(res, { ok: true })
 }
 
@@ -1560,6 +1601,8 @@ export async function bulkUpdateProductionDate(req: Request, res: Response) {
   const d = new Date(production_date)
   if (isNaN(d.getTime()))
     return fail(res, 400, 'INVALID_INPUT', 'Ngày sản xuất không hợp lệ')
+  if (String(production_date).slice(0, 10) > new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }))
+    return fail(res, 422, 'NSX_FUTURE', `NSX ${String(production_date).slice(0, 10)} là ngày tương lai — kiểm tra lại`)
   if (!(await guardEntriesScope(req, res, ids))) return
 
   const now    = new Date().toISOString()
@@ -1570,8 +1613,13 @@ export async function bulkUpdateProductionDate(req: Request, res: Response) {
   // Chỉ gán khi BIẾT CHẮC: ghi null sẽ ĐÈ MẤT tên cũ (đúng bẫy đã vá ở phiếu nhập 18/09).
   { const by = resolveActorId(req, employee_id); if (by) patch.updated_by = by }
 
+  const snap = await snapEntryInfo(ids)
   const up = await updateEntriesCount(ids, patch)   // chunk 300 — bulk vài nghìn pallet không vỡ URL
   if (up.error) return fail(res, up.error)
+  await traceInfoChange(req, snap, patch.updated_by, e => {
+    const old = e.production_date ? String(e.production_date).slice(0, 10) : null
+    return old === String(production_date).slice(0, 10) ? null : `Đổi NSX: ${old ?? 'trống'} → ${String(production_date).slice(0, 10)}`
+  }, 'PATCH /wms/inventory/bulk-production-date')
   return ok(res, { updated: up.updated })
 }
 
@@ -1689,13 +1737,13 @@ export async function uploadExcel(req: Request, res: Response) {
     const [mats, whs, locs, cos, qas] = await Promise.all([
       fetchAllRowsParallel(() => supabase.from('Material').select('id, material_code, category, base_unit, entry_unit, units_per_carton')),
       fetchAllRowsParallel(() => supabase.from('Warehouse').select('id, code, name, nmsx_code')),
-      fetchAllRowsParallel(() => supabase.from('Location').select('id, location_code, warehouse_id')),
+      fetchAllRowsParallel(() => supabase.from('Location').select('id, location_code, warehouse_id, categories')),
       fetchAllRowsParallel(() => supabase.from('TransportCompany').select('id, code, name, type, alias_codes')),
       fetchAllRowsParallel(() => supabase.from('QAStatus').select('id, code, name')),
     ]) as [
       ({ id: string; material_code: string; category: string | null } & MatUnits)[],
       { id: string; code: string; name: string; nmsx_code: string | null }[],
-      { id: string; location_code: string; warehouse_id: string | null }[],
+      { id: string; location_code: string; warehouse_id: string | null; categories: string[] | null }[],
       { id: string; code: string | null; name: string | null; type: string; alias_codes: string[] | null }[],
       { id: string; code: string | null; name: string }[],
     ]
@@ -1727,6 +1775,7 @@ export async function uploadExcel(req: Request, res: Response) {
     // chuyện thường, thiếu kiểm này thì pallet khai kho A nhưng nằm ở vị trí kho B (list/summary/export
     // cắt scope theo Location.warehouse_id → pallet BIẾN khỏi kho A, hiện ở kho B; verify 26/07 ghi được 1 entry lệch).
     const locWhMap = new Map(locs.map(l => [l.id, l.warehouse_id]))
+    const locById = new Map(locs.map(l => [l.id, l]))
     const resolveNcc = makeNccResolver(cos.filter(c => c.type === 'NCC'))
     // QA nhận TÊN lẫn MÃ — file xuất của trang Tồn kho ghi MÃ (X7), file tay hay ghi tên ("X 7 ngày")
     const qaMap = new Map([
@@ -1813,6 +1862,8 @@ export async function uploadExcel(req: Request, res: Response) {
       if (!prodIso)        missing.push(prodRaw ? `ngày SX sai định dạng "${prodRaw}"` : 'ngày SX')
       if (missing.length) { errors.push(`${at} — thiếu/sai: ${missing.join(', ')}`); continue }
 
+      if (prodIso! > importDateVN) { errors.push(`${at} — NSX ${prodIso} ở TƯƠNG LAI (hôm nay ${importDateVN})`); continue }
+
       // NGÀY NHẬP (tùy): khai thì dùng ngày trong file, trống thì = hôm nay. Ngày ở TƯƠNG LAI là
       // gõ sai (hàng chưa vào kho) → chặn, không thì mọi báo cáo "nhập trong ngày" lệch âm thầm.
       const impRaw = invStr(r.import_date)
@@ -1880,6 +1931,17 @@ export async function uploadExcel(req: Request, res: Response) {
       const rowCat = matCatMap.get(matId) ?? ''
       // Scope Loại hàng: chặn ghi mã thuộc loại ngoài phạm vi user (mã chưa gán loại vẫn cho)
       if (!categoryAllowed(req, rowCat)) { errors.push(`${at} — Loại hàng "${rowCat}" ngoài phạm vi của bạn`); continue }
+      if (ex) {
+        // ST-26 (14/12, rà Gemini): loại kho của mã HIỆN TẠI trên pallet cũng phải trong phạm vi — bản cũ chỉ soi mã ghi trong file,
+        // nên tài khoản FG01 ghi được mã FG01 đè lên pallet PM01 cùng kho
+        const exCat = matCatMap.get(String(ex.material_id ?? '')) ?? ''
+        if (!categoryAllowed(req, exCat)) { errors.push(`${at} — pallet ${pallet} đang là hàng loại "${exCat}" ngoài phạm vi của bạn`); continue }
+      }
+      // LOẠI KHO của ô (22/12) — như cửa nhập / chuyển vị trí. Pallet đứng yên ở ô cũ, giữ nguyên mã thì không xét lại.
+      if (!ex || ex.location_id !== locId || String(ex.material_id ?? '') !== matId) {
+        const ce = locationCategoryError(locById.get(locId), rowCat)
+        if (ce) { errors.push(`${at} — ${ce}`); continue }
+      }
       if (!(nccId ?? (nccRaw ? null : (ex?.ncc_id as string | null | undefined) ?? null)) && requiresNccAt(wh.id, rowCat)) {
         errors.push(`${at} — Loại kho "${rowCat}" bắt buộc có NCC (cột NCC đang trống)`); continue
       }
@@ -1905,10 +1967,6 @@ export async function uploadExcel(req: Request, res: Response) {
         // Pallet đã có (active) trong ĐÚNG kho này → CẬP NHẬT theo file (user chốt 05/07).
         // Giữ nguyên: id, pallet, kho, cartons_imported, import_date, created_at, origin, status, reserved.
         const reserved = Number(ex.cartons_reserved) || 0
-        // ST-26 (14/12, rà Gemini): loại kho của mã HIỆN TẠI trên pallet cũng phải trong phạm vi — bản cũ chỉ soi mã ghi trong file,
-        // nên tài khoản FG01 ghi được mã FG01 đè lên pallet PM01 cùng kho
-        const exCat = matCatMap.get(String(ex.material_id ?? '')) ?? ''
-        if (!categoryAllowed(req, exCat)) { errors.push(`${at} — pallet ${pallet} đang là hàng loại "${exCat}" ngoài phạm vi của bạn`); continue }
         if (String(ex.material_id ?? '') !== matId) {
           if (!canRecode) { errors.push(`${at} — đổi mã hàng pallet ${pallet} cần quyền "Chuyển mã hàng" (Tồn kho) — ghi đúng mã hiện tại của pallet`); continue }
           if (reserved > 0 || ex.status === 'LOOSE_PICKING') { errors.push(`${at} — pallet ${pallet} đang có hàng giữ cho xuất / nhặt lẻ — xử lý xong lượt đó rồi mới đổi mã hàng`); continue }

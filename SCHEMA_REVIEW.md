@@ -1103,6 +1103,12 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 22/12/2026 — Dồn pallet nguyên tử · Sơ đồ kho đếm QA giữ · Khung giờ theo nhà xe (`20261222i_pallet_merge_atomic.sql`, `20261222o_map_occupancy_qa_hold.sql`, `20261222t_tms_carrier_rails.sql`)
+- `20261222i`: hàm mới `pallet_merge_apply` khoá mọi pallet tham gia rồi mới dồn. **Áp TRƯỚC bản code**: code mới gọi hàm này, thiếu hàm thì nút Dồn pallet báo lỗi (tách pallet không ảnh hưởng).
+- `20261222o`: thay thân `warehouse_map_occupancy` — ô có pallet trạng thái QUARANTINE hoặc mã QA khác OK đều tính là QA giữ. Không phụ thuộc code.
+- `20261222t`: hàm mới `tms_same_carrier`; `book_vehicle_slot` trả `PLATE_OTHER_CARRIER` khi biển đang giữ khung cho lệnh nhà xe khác; `tms_order_cancel` từ chối khi xe đã vào cổng. Áp SAU code (code cũ không biết mã trả về mới).
+- Không đổi bảng, không đổi dữ liệu. Đã áp DB tại máy 22/12; **chưa áp staging**, chưa áp DB chính.
+
 ## 22/12/2026 — MES: sửa lượng rút sau "Rót xong" · ô số phiếu theo dõi (`20261222m_mes_redraw_after_finish.sql`, `20261222n_mes_log_cell_num.sql`)
 - Thay thân `mes_run_redraw` (chữ ký giữ nguyên): lô đã bị xả cạn ("Rót xong" / Xả bỏ) thì phần trang khai rút bớt ghi cặp DRAW (+) / DISCARD (−) cùng lô — lô giữ cạn, bồn giữ trống. Lô cạn vì rút / chuyển giữ luật cũ.
 - Thay thân `mes_log_cell`: ô có `kind = num` (nhóm ô hoặc ô bảng) chỉ nhận giá trị khi `p.num_ok = true` (máy chủ đọc số bằng `parseVnNumber`), sai ⇒ lỗi `MESERR:NUM`. Kiểu `ProcessBlock` cho phép ô bảng mang `kind`.

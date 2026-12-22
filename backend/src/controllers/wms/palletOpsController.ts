@@ -16,6 +16,7 @@ import { logPalletMoves } from '../../services/palletMoveLog'
 import { actorUuid } from '../../utils/actor'
 import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
+import { locationCategoryError, LOCATION_CATEGORY_CODE } from '../../utils/locationCategory'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 
 function ok(res: Response, data: unknown) { return res.json({ success: true, data }) }
@@ -146,6 +147,12 @@ export async function mergePallets(req: Request, res: Response) {
     let putawayWarning: string | null = null
     const movingKids = tgt.location_id ? kids.filter((k: any) => k.location_id !== tgt.location_id) : []
     if (movingKids.length) {
+      // Loại kho của ô (22/12): tem con bị kéo về ô của tem đích ⇒ ô đó phải nhận loại hàng của tem con
+      const { data: destLoc } = await supabase.from('Location').select('location_code, categories').eq('id', tgt.location_id).maybeSingle()
+      for (const k of movingKids as unknown as { pallet_code: string; material?: { category?: string | null } | null }[]) {
+        const ce = locationCategoryError(destLoc as { location_code: string; categories: string[] | null } | null, k.material?.category)
+        if (ce) return failCode(res, 422, LOCATION_CATEGORY_CODE, `Pallet ${k.pallet_code}: ${ce}`)
+      }
       const put = await guardPutawayBatch({
         warehouseId: ENTRY_WH(tgt as unknown as Parameters<typeof ENTRY_WH>[0]),
         locationId:  tgt.location_id,
@@ -164,10 +171,15 @@ export async function mergePallets(req: Request, res: Response) {
     const now = new Date().toISOString()
     // Lưu trạng thái cũ (parent + vị trí) để hoàn tác
     const prev = kids.map((k: any) => ({ code: k.pallet_code, parent: k.parent_pallet_code, location_id: k.location_id }))
-    const { error: uErr } = await supabase.from('InventoryEntry')
-      .update({ parent_pallet_code: target, location_id: tgt.location_id, update_date: vnDate(), updated_at: now })
-      .in('id', kids.map((k: any) => k.id))
+    // Kiểm ở trên chỉ là ảnh lúc đọc; hàm khoá mọi dòng rồi kiểm lại (22/12: hai người dồn A→B và B→A cùng lúc từng tạo vòng cha–con)
+    const { data: applied, error: uErr } = await supabase.rpc('pallet_merge_apply', {
+      p_target_id: tgt.id, p_child_ids: kids.map((k: any) => k.id), p_expected_parents: kids.map((k: any) => k.parent_pallet_code ?? null),
+      p_location_id: tgt.location_id, p_update_date: vnDate(), p_now: now,
+    })
     if (uErr) return fail(res, uErr.message, 500)
+    const conflict = applied as { conflict?: 'TARGET' | 'CHILD' | 'HEAD'; code?: string | null } | null
+    if (conflict?.conflict)
+      return failCode(res, 409, 'PALLET_CHANGED', `Pallet ${conflict.code ?? ''} vừa được người khác dồn / chuyển / xuất — quét lại rồi dồn`)
 
     await logOp(req, 'MERGE', children, [target], { count: kids.length, prev }, ENTRY_WH(tgt as unknown as Parameters<typeof ENTRY_WH>[0]))
     // SỔ CHUYỂN VỊ TRÍ — dồn pallet KÉO tem con sang ô của tem đích (chính vì thế ngay trên đây có
@@ -235,7 +247,9 @@ export async function splitPallet(req: Request, res: Response) {
     const src = normalizeQR(source_pallet_code ?? '')
     // BASE UNIT: qty con = SỐ BASE. KHÔNG floor (mã KG tách được phần lẻ; mã entry tách được hộp lẻ).
     // Số nguyên cho mã có entry được chốt qtyIntegerError sau khi biết material (dưới).
-    const items = Array.isArray(children) ? children.map(c => Number(c?.qty) || 0).filter(q => q > 0) : []
+    const rawQty = Array.isArray(children) ? children.map(c => Number(c?.qty ?? 0)) : []
+    if (rawQty.some(q => !Number.isFinite(q) || q < 0)) return fail(res, 'Số lượng tách phải là số lớn hơn 0')   // trước 22/12 dòng âm bị bỏ im lặng
+    const items = rawQty.filter(q => q > 0)   // ô để trống trên form gửi 0
     if (!src) return fail(res, 'Thiếu mã pallet gốc')
     // Luật đặt tên con ".N" (V1 đoạn STT · V2 đuôi mã lô) — một nguồn utils/palletChild (dùng chung nhận hàng lẻ trả về)
     const { base: cb, error: cbErr } = childBaseOf(src)
@@ -276,9 +290,11 @@ export async function splitPallet(req: Request, res: Response) {
     const srcWh = ENTRY_WH(source as unknown as Parameters<typeof ENTRY_WH>[0])
     if (location_id && location_id !== source.location_id) {
       const { data: dest } = await supabase.from('Location')
-        .select('id, location_code, warehouse_id, is_active, max_pallets').eq('id', location_id).maybeSingle()
+        .select('id, location_code, warehouse_id, is_active, max_pallets, categories').eq('id', location_id).maybeSingle()
       if (!dest) return fail(res, 'Không tìm thấy vị trí đặt pallet con', 404)
       if (dest.is_active === false) return fail(res, `Vị trí ${dest.location_code} không hoạt động`)
+      { const ce = locationCategoryError(dest as { location_code: string; categories: string[] | null }, (source as unknown as { material?: { category?: string | null } | null }).material?.category)
+        if (ce) return failCode(res, 422, LOCATION_CATEGORY_CODE, ce) }
       if (srcWh && dest.warehouse_id !== srcWh)
         return fail(res, `Vị trí ${dest.location_code} thuộc kho khác — pallet con phải nằm trong kho của pallet gốc`)
       // Sức chứa (loại tồn=0 — cùng định nghĩa used_slots): N pallet con cần N chỗ

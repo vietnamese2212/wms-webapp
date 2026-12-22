@@ -1,4 +1,5 @@
-import { Request, Response } from 'express'
+import { locationTakesCategory, locationCategoryError, LOCATION_CATEGORY_CODE } from '../../utils/locationCategory'
+import { Request, Response, NextFunction } from 'express'
 import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import { randomUUID } from 'crypto'
@@ -24,6 +25,7 @@ import { parseListParam } from '../../utils/httpQuery'
 import { getInboundEditWindowDays, getReceiptRatingCfg } from '../../utils/settings'
 import { guardPutaway, guardPutawayBatch, type PutawayLocRow } from '../../services/putawayContext'
 import { z, zText, zDay } from '../../middlewares/validate'
+import { logEntryChanges } from '../../services/entryChangeLog'
 import { putawayEnforces } from '../../utils/putaway'
 import type { MaterialShelfInfo } from '../../utils/shelfLife'
 import { resolveActorId, actorUuid } from '../../utils/actor'
@@ -81,6 +83,32 @@ function inboundScopeError(req: Request, o: { warehouse_id?: string | null; ware
   return null
 }
 // Gác theo id: phiếu nhập phải thuộc kho + loại kho trong phạm vi user. Trả false + đã gửi 403 nếu chặn.
+/**
+ * QUYỀN "Nhận chuyển kho" (tms_plan.confirm_receipt) CHỈ mở phiếu CHUYỂN KHO (22/12). Các route quét / hoàn thành / huỷ nhận quyền này để tab
+ * Chuyển kho dùng chung API Nhập kho (docs/rules/rbac.md); trước đó không cửa nào soi loại phiếu ⇒ người chỉ có quyền đó hoàn thành, huỷ được
+ * phiếu Nhập SX. `inboundActions` = các quyền Nhập kho đủ để làm việc này trên MỌI loại phiếu.
+ */
+export function receiptPermOnlyTransfer(...inboundActions: string[]) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (inboundActions.some(a => hasPerm(req, 'inbound', a))) return next()
+    const { data, error } = await supabase.from('ProductionImport').select('source_type').eq('id', req.params.id).maybeSingle()
+    if (error) return fail(res, error)
+    if (!data) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy phiếu nhập')
+    if (data.source_type !== 'TRANSFER') return fail(res, 403, 'FORBIDDEN', 'Quyền "Nhận chuyển kho" chỉ dùng cho phiếu chuyển kho — phiếu này cần quyền Nhập kho')
+    return next()
+  }
+}
+
+// ── Đầu vào tạo / sửa phiếu (22/12): bản cũ nhận kế hoạch âm, ngày 2099, ghi chú dài vô hạn. Trường khác giữ nguyên (looseObject).
+const zPlanNum = (max: number, int: boolean) => z.preprocess(v => v === '' ? null : typeof v === 'string' ? Number(v) : v,
+  (int ? z.number().int() : z.number()).min(0).max(max).nullish())
+const zImportDate = z.preprocess(v => v === '' ? null : typeof v === 'string' ? v.slice(0, 10) : v,
+  zDay.refine(d => d <= new Date(Date.now() + 366 * 86400_000).toISOString().slice(0, 10), 'ngày quá xa (hơn một năm)').nullish())
+export const zOrderFields = z.looseObject({
+  planned_pallets: zPlanNum(100_000, true).optional(), planned_cartons: zPlanNum(1e9, false).optional(),
+  import_date: zImportDate.optional(), notes: z.string().max(500).nullish(),
+})
+
 async function guardInboundScope(req: Request, res: Response, id: string): Promise<boolean> {
   if (scopeWhIds(req) === null && scopeCategoriesOf(req) === null) return true
   const { data } = await supabase.from('ProductionImport').select('warehouse_id, warehouse_type').eq('id', id).maybeSingle()
@@ -1428,7 +1456,7 @@ export async function updateOrder(req: Request, res: Response) {
     }
 
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
-    if (planned_pallets !== undefined) patch.planned_pallets = Number(planned_pallets)
+    if (planned_pallets !== undefined) patch.planned_pallets = planned_pallets === null ? null : Number(planned_pallets)
     if (planned_cartons !== undefined) patch.planned_cartons = planned_cartons === null ? null : Number(planned_cartons)
     if (shift_id        !== undefined) patch.shift_id = shift_id
     if (import_date     !== undefined) patch.import_date = import_date
@@ -1480,9 +1508,8 @@ export async function setOrderLocation(req: Request, res: Response) {
     // Multi-loại (27/07): vị trí nhận hàng nếu loại phiếu ∈ mảng loại của vị trí (null = dùng chung)
     const orderCategory = (order as any).warehouse_type as string | null
     const locCats = (location as { categories?: string[] | null }).categories ?? null
-    if (locCats?.length && orderCategory && !locCats.includes(orderCategory))
-      return fail(res, 422, 'LOCATION_CATEGORY_MISMATCH',
-        `Vị trí ${location.location_code} thuộc loại "${locCats.join(', ')}" — không khớp loại hàng "${orderCategory}". Chọn vị trí đúng loại.`)
+    if (!locationTakesCategory(locCats, orderCategory))
+      return fail(res, 422, LOCATION_CATEGORY_CODE, locationCategoryError({ location_code: location.location_code, categories: locCats }, orderCategory)!)
     // Quy tắc cất hàng (20260815d/e). Ở đây CHƯA có pallet nên không so được date — luật trộn date
     // chỉ kết luận lúc quét; các ràng buộc còn lại (cấm nhập / đầy / nhặt lẻ / QA giữ / số mã / NCC)
     // áp được ngay từ lúc chọn vị trí cho phiếu.
@@ -1891,10 +1918,7 @@ export async function checkScanQR(req: Request, res: Response) {
     // Chốt loại hàng ↔ loại vị trí (multi-loại: loại phiếu phải ∈ mảng; null = dùng chung mọi loại)
     const orderCategory = (order as any).warehouse_type as string | null
     const locCats = ((location as any).categories ?? null) as string[] | null
-    if (locCats?.length && orderCategory && !locCats.includes(orderCategory)) {
-      return fail(res, 422, 'LOCATION_CATEGORY_MISMATCH',
-        `Vị trí ${location.location_code} thuộc loại "${locCats.join(', ')}" — không khớp loại hàng "${orderCategory}" của phiếu. Chọn vị trí đúng loại.`)
-    }
+    { const ce = locationCategoryError({ location_code: location.location_code, categories: locCats }, orderCategory); if (ce) return fail(res, 422, LOCATION_CATEGORY_CODE, ce) }
 
     const stackLayerNum = Number(stack_layer)
     if (stackLayerNum === 1) {
@@ -2163,10 +2187,7 @@ export async function scanQR(req: Request, res: Response) {
     // Multi-loại (27/07): loại phiếu phải ∈ mảng; vị trí chưa gán loại (null) = dùng chung mọi loại.
     const orderCategory = (order as any).warehouse_type as string | null
     const locCats2 = ((location as any).categories ?? null) as string[] | null
-    if (locCats2?.length && orderCategory && !locCats2.includes(orderCategory)) {
-      return fail(res, 422, 'LOCATION_CATEGORY_MISMATCH',
-        `Vị trí ${location.location_code} thuộc loại "${locCats2.join(', ')}" — không khớp loại hàng "${orderCategory}" của phiếu. Chọn vị trí đúng loại.`)
-    }
+    { const ce = locationCategoryError({ location_code: location.location_code, categories: locCats2 }, orderCategory); if (ce) return fail(res, 422, LOCATION_CATEGORY_CODE, ce) }
 
     // Fire manufacturer lookup now so it runs in parallel with the location capacity check below.
     // LƯU Ý: Supabase builder chỉ bắn request khi await/.then — phải bọc Promise.resolve() để bắn NGAY
@@ -2338,6 +2359,12 @@ export async function scanQR(req: Request, res: Response) {
     }
 
     const warnings: string[] = []
+    // Tem đang tồn ở KHO KHÁC (22/12): nhập được (mã tem duy nhất theo kho) nhưng phải nói ra — hàng thường đi qua chuyển kho, không nhập lại.
+    // Phiếu chuyển kho / trả về thì chuyện này là bình thường.
+    if (!isTransfer && ((dupResult.data ?? []) as unknown as { location: { warehouse_id: string | null } | null }[]).some(e => e.location?.warehouse_id && e.location.warehouse_id !== orderWarehouseId))
+      warnings.push(`Tem ${parsed.pallet_code} đang CÒN TỒN ở kho khác — kiểm lại, hàng có thể bị tính hai lần`)
+    if (parsed.production_date && parsed.production_date.toISOString().slice(0, 10) > vnDate())
+      warnings.push('NSX trên tem là ngày tương lai — kiểm lại tem')
     if (ret) {
       const w = await logReturnScan({ return_id: ret.id, import_order_id: order_id, entry_id: (entry as { id?: string } | null)?.id ?? null, source_pallet_code: parsed.pallet_code, merged: false, qty_base: cartons_imported, actor: resolveActorId(req, employee_id) })
       if (w) warnings.push(w)
@@ -2595,6 +2622,7 @@ export async function updateEntry(req: Request, res: Response) {
     if (!order)                  return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy phiếu nhập')
     if (order.status !== 'OPEN') return fail(res, 400, 'ORDER_CLOSED', 'Phiếu nhập đã đóng')
     if (!entry)                  return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
+    const entryMat = (entry as unknown as { material: MatUnits | null }).material
 
     // BASE UNIT: cartons_imported từ FE = SỐ BASE — mã có entry phải là số nguyên
     if (cartons_imported !== undefined) {
@@ -2603,9 +2631,15 @@ export async function updateEntry(req: Request, res: Response) {
       const n = Number(cartons_imported)
       if (!Number.isFinite(n) || n < 0)
         return fail(res, 422, 'VALIDATION_ERROR', 'Số lượng nhập phải là số không âm')
-      const ie = qtyIntegerError(n, (entry as any).material as MatUnits)
+      // Pallet có tem mà số 0 = pallet ma chiếm chỗ trong ô (22/12) — nhập nhầm thì xoá pallet
+      if (n === 0 && (order as { posm_entry_id?: string | null }).posm_entry_id !== entryId)
+        return fail(res, 422, 'VALIDATION_ERROR', 'Số lượng phải lớn hơn 0 — nhập nhầm pallet thì bấm Xoá pallet')
+      const ie = qtyIntegerError(n, entryMat as MatUnits)
       if (ie) return fail(res, 422, 'VALIDATION_ERROR', ie)
     }
+
+    if (stack_layer !== undefined && !(Number.isInteger(Number(stack_layer)) && Number(stack_layer) >= 1 && Number(stack_layer) <= 20))
+      return fail(res, 422, 'VALIDATION_ERROR', 'Tầng chồng phải là số nguyên từ 1')
 
     // posm_entry_id chỉ được set bởi scanManual (chỉ dùng cho mã no_qr_tracking) → đây chính là phân biệt theo no-QR
     const isNoQrShared = (order as any).posm_entry_id === entryId
@@ -2682,6 +2716,9 @@ export async function updateEntry(req: Request, res: Response) {
       const { error: cErr } = await supabase.from('ProductionImport').update({ posm_cartons: newContribution, updated_at: nowTs }).eq('id', order_id)
       if (cErr) throw cErr
       emitInboundChanged()
+      if (delta !== 0) await logEntryChanges([{ entry_id: entryId, before: Number(updatedEntry.cartons_remaining) - delta, after: Number(updatedEntry.cartons_remaining),
+        note: `Sửa số nhập của phiếu: ${qtyLabel(oldContribution, entryMat)} → ${qtyLabel(newContribution, entryMat)}` }],
+        { actor_id: actorUuid(req), actor_name: req.user?.name ?? null }, 'PATCH /wms/inbound-orders/entries')
       await syncReturn(newContribution)
       // Trả về đóng góp của phiếu (không phải tổng entry chung) để detail hiển thị đúng
       return ok(res, { ...updatedEntry, cartons_imported: newContribution, cartons_remaining: newContribution })
@@ -2709,6 +2746,10 @@ export async function updateEntry(req: Request, res: Response) {
     if (!updated) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
 
     emitInboundChanged()
+    if (cartons_imported !== undefined && Number(cartons_imported) !== Number(entry.cartons_imported))
+      await logEntryChanges([{ entry_id: entryId, before: Number(entry.cartons_remaining), after: Number(cartons_imported),
+        note: `Sửa số nhập: ${qtyLabel(Number(entry.cartons_imported), entryMat)} → ${qtyLabel(Number(cartons_imported), entryMat)}` }],
+        { actor_id: actorUuid(req), actor_name: req.user?.name ?? null }, 'PATCH /wms/inbound-orders/entries')
     if (cartons_imported !== undefined) await syncReturn(Number(cartons_imported))
     ok(res, updated)
   } catch (e) { console.error(e); failAny(res, e) }

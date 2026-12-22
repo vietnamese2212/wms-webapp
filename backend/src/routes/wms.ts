@@ -233,7 +233,7 @@ router.get('/inbound-orders',                           inbound.listOrders)
 // Hở đọc như listOrders (CLAUDE.md) — scope kho + loại vẫn cắt trong controller theo JWT.
 router.get('/inbound-orders/summary',                   inbound.listOrdersSummary)
 router.get('/inbound-orders/facets',                    inbound.listOrdersFacets)
-router.post('/inbound-orders',                          requirePerm('inbound', 'create'), inbound.createOrder)
+router.post('/inbound-orders',                          requirePerm('inbound', 'create'), validate({ body: inbound.zOrderFields }), inbound.createOrder)
 // Nhập nhiều mã (26/11): một chứng từ nhiều mã nhiều NCC ⇒ mỗi mã một phiếu, chung receipt_group — kiểm hết rồi ghi một lô
 router.post('/inbound-orders/group',                    requirePerm('inbound', 'create'), validate({ body: inbound.zCreateGroup }), inbound.createOrderGroup)
 // Upload Excel chỉ TẠO nhóm mới (26/11) — đầu phiếu gửi kèm file; ?preflight=1 kiểm trước không ghi
@@ -245,17 +245,17 @@ router.patch('/inbound-orders/group/:group',            requirePerm('inbound', '
 // Phiếu nhập chung (26/11): đầu phiếu + dòng mã + mọi pallet — cùng gác phạm vi kho + loại hàng như thao tác cả nhóm
 router.get('/inbound-receipts/:group',                  requirePerm('inbound', 'view'),     validate({ params: inbound.zGroupParams }), inbound.getReceipt)
 router.get('/inbound-orders/:id',                       inbound.getOrder)
-router.patch('/inbound-orders/:id',                     requirePerm('inbound', 'edit'), inbound.updateOrder)
+router.patch('/inbound-orders/:id',                     requirePerm('inbound', 'edit'), validate({ body: inbound.zOrderFields }), inbound.updateOrder)
 router.patch('/inbound-orders/:id/location',            requireAnyPerm(['inbound', 'edit_pallet'], ['inbound', 'force_edit_pallet']), inbound.setOrderLocation)
-router.post('/inbound-orders/:id/complete',             requireAnyPerm(['inbound', 'complete'], ['tms_plan', 'confirm_receipt']), inbound.completeOrder)
+router.post('/inbound-orders/:id/complete',             requireAnyPerm(['inbound', 'complete'], ['tms_plan', 'confirm_receipt']), inbound.receiptPermOnlyTransfer('complete'), inbound.completeOrder)
 router.post('/inbound-orders/:id/uncomplete',           requirePerm('inbound', 'uncomplete'), inbound.uncompleteOrder)
 // confirm_receipt: người nhận chuyển kho hủy DÒNG NSX thừa / xóa số vừa lưu ngay trên panel tab Chuyển kho
-router.post('/inbound-orders/:id/cancel',               requireAnyPerm(['inbound', 'cancel'], ['tms_plan', 'confirm_receipt']), inbound.cancelOrder)
-router.post('/inbound-orders/:id/check-scan',           requireAnyPerm(['inbound', 'scan'], ['tms_plan', 'confirm_receipt']), inbound.checkScanQR)
-router.post('/inbound-orders/:id/scan',                 requireAnyPerm(['inbound', 'scan'], ['tms_plan', 'confirm_receipt']), inbound.scanQR)
-router.post('/inbound-orders/:id/scan-manual',          requireAnyPerm(['inbound', 'scan'], ['tms_plan', 'confirm_receipt']), inbound.scanManual)
+router.post('/inbound-orders/:id/cancel',               requireAnyPerm(['inbound', 'cancel'], ['tms_plan', 'confirm_receipt']), inbound.receiptPermOnlyTransfer('cancel'), inbound.cancelOrder)
+router.post('/inbound-orders/:id/check-scan',           requireAnyPerm(['inbound', 'scan'], ['tms_plan', 'confirm_receipt']), inbound.receiptPermOnlyTransfer('scan'), inbound.checkScanQR)
+router.post('/inbound-orders/:id/scan',                 requireAnyPerm(['inbound', 'scan'], ['tms_plan', 'confirm_receipt']), inbound.receiptPermOnlyTransfer('scan'), inbound.scanQR)
+router.post('/inbound-orders/:id/scan-manual',          requireAnyPerm(['inbound', 'scan'], ['tms_plan', 'confirm_receipt']), inbound.receiptPermOnlyTransfer('scan'), inbound.scanManual)
 router.patch('/inbound-orders/:id/entries/:entryId',    requireAnyPerm(['inbound', 'edit_pallet'], ['inbound', 'force_edit_pallet']), inbound.updateEntry)
-router.delete('/inbound-orders/:id/entries/:entryId',   requireAnyPerm(['inbound', 'delete_pallet'], ['inbound', 'force_delete_pallet'], ['tms_plan', 'confirm_receipt']), inbound.removeEntry)
+router.delete('/inbound-orders/:id/entries/:entryId',   requireAnyPerm(['inbound', 'delete_pallet'], ['inbound', 'force_delete_pallet'], ['tms_plan', 'confirm_receipt']), inbound.receiptPermOnlyTransfer('delete_pallet', 'force_delete_pallet'), inbound.removeEntry)
 router.delete('/inbound-orders/:id/entries',            requireAnyPerm(['inbound', 'delete_pallet'], ['inbound', 'force_delete_pallet']), inbound.removeEntries)
 // NHẬP HÀNG TRẢ VỀ (26/10) — lập phiếu = inbound.create; nhận hàng lẻ theo tem gốc = inbound.scan (cùng quyền quét nhập)
 router.get('/inbound-returns/trips',                    requirePerm('inbound', 'create'), validate({ query: inboundReturn.zReturnTripsQuery }), inboundReturn.searchReturnTrips)

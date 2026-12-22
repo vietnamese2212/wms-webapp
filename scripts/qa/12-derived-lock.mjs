@@ -547,6 +547,24 @@ check('thêm dòng KH với DO chưa có raw → NHẬN (chuyến sẽ chờ d�
   }
 }
 
+// ── 16. XOÁ dòng DO SAP khi DO đang trên chuyến CHỜ (22/12): chuyến còn lại không có hàng ⇒ phải khoá (chờ SAP) hoặc báo chuyến rỗng, không bao giờ hoàn thành được
+{
+  const gc16 = GC('16')
+  try {
+    const raw16 = await mkRaw('QADRVDO16', '10', 40)
+    await api('/external/khvc', 'POST', { group_code: gc16, do_no: 'QADRVDO16', npp: 'QADRV NPP', export_date: today, veh_type: vehTypeName, dvvt: dvvtName, booking_category: BK_CAT })
+    const g0 = (await restAll('GroupDeliveryOrder', `select=id&group_code=eq.${gc16}`))[0]
+    const rd = await api(`/external/do-sap/${raw16.id ?? raw16[0]?.id}`, 'DELETE')
+    const g16 = (await restAll('GroupDeliveryOrder', `select=id,status,plan_dropped&group_code=eq.${gc16}`))[0]
+    const dos16 = g16 ? await restAll('OutboundDelivery', `select=id&gdo_id=eq.${g16.id}`) : []
+    const it16 = dos16.length ? await restAll('OutboundItem', `select=cartons_ordered&do_id=in.(${dos16.map(d => d.id).join(',')})`) : []
+    if (g16) await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${g16.id}`, { status: 'IN_PROGRESS', started_at: now() })
+    const cp = g16 ? await api(`/wms/outbound/${g16.id}`, 'PATCH', { status: 'COMPLETED' }) : null
+    check('16. Xoá dòng DO SAP của chuyến chờ ⇒ chuyến không còn hàng thì hoàn thành bị chặn 422 (chờ SAP / chuyến rỗng)',
+      !!g0 && rd.s === 200 && it16.every(i => Number(i.cartons_ordered) === 0) && (!g16 || ['TRIP_EMPTY', 'TRIP_INERT'].includes(cp.j?.error?.code)), `xoá=${rd.s} dòng=${it16.length} hoàn thành=${cp?.s} ${cp?.j?.error?.code ?? ''}`)
+  } catch (e) { check('16. xoá DO SAP trên chuyến chờ chạy lỗi', false, String(e).slice(0, 160)) }
+}
+
 // ── Dọn 0 sót ──
 await cleanup()
 {

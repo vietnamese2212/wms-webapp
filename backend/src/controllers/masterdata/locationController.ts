@@ -1,3 +1,4 @@
+import { qaHoldIds } from '../../services/qaStatus'
 import { Request, Response } from 'express'
 import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { randomUUID } from 'crypto'
@@ -470,10 +471,13 @@ export async function getLocationContents(req: Request, res: Response) {
     // lệch định nghĩa là hai màn nói hai số rồi người dùng mất tin.
     type Ent = {
       material_id: string; pallet_code: string | null; status: string
-      cartons_remaining: number; production_date: string | null; expiry_date: string | null
+      qa_status_id: string | null; cartons_remaining: number; production_date: string | null; expiry_date: string | null
     }
+    // "QA giữ" = trạng thái cách ly HOẶC cờ QA khác OK (services/qaStatus) — 22/12: chỉ đọc trạng thái thì pallet mang cờ X hiện như hàng tốt
+    const qaHold = await qaHoldIds()
+    const held = (e: Ent) => e.status === 'QUARANTINE' || (!!e.qa_status_id && qaHold.has(e.qa_status_id))
     const ents = await fetchAllRowsParallel(() => supabase.from('InventoryEntry')
-      .select('material_id, pallet_code, status, cartons_remaining, production_date, expiry_date')
+      .select('material_id, pallet_code, status, qa_status_id, cartons_remaining, production_date, expiry_date')
       .eq('location_id', id).eq('stack_layer', 1)
       .in('status', IN_SLOT_STATUSES)   // pallet đang nhặt lẻ cũng đang nằm ở ô (ST-03)
       .gt('cartons_remaining', 0).order('material_id')) as unknown as Ent[]
@@ -487,7 +491,7 @@ export async function getLocationContents(req: Request, res: Response) {
         ?? { material_id: e.material_id, pallets: 0, qty_base: 0, date_min: null, date_max: null, date_kind: null, qa_hold: 0 }
       g.pallets += 1
       g.qty_base += Number(e.cartons_remaining ?? 0)
-      if (e.status === 'QUARANTINE') g.qa_hold += 1
+      if (held(e)) g.qa_hold += 1
       // Ngày để người cất so "hàng trong ô cũ hay mới hơn pallet mình cầm" — ưu tiên HSD tường minh
       // (tem V2), không có thì NSX. Trả kèm date_kind để FE in ĐÚNG CHỮ, khỏi đoán theo nguyên tắc
       // luân chuyển của kho (đoán sai là dán nhãn HSD lên một cái ngày sản xuất). Chỉ để HIỂN THỊ —
@@ -522,7 +526,7 @@ export async function getLocationContents(req: Request, res: Response) {
       location_code: loc.location_code,
       max_pallets: loc.max_pallets ?? 0,
       pallets: live.length,                       // = used_slots (không tính pallet QA giữ)
-      qa_hold: ents.length - live.length,
+      qa_hold: ents.filter(held).length,
       materials: rows,
     })
   } catch (e) {

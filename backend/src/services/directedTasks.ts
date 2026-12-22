@@ -17,6 +17,7 @@
  * quét, nên giữ chỗ cứng cho chuyến A sẽ làm chính thủ kho chuyến A quét pallet đó bị "đã xuất hết"
  * oan. Tranh chấp thật giải quyết lúc quét: việc của người thua → SKIPPED PALLET_TAKEN + sắp bù.
  */
+import { locationTakesCategory } from '../utils/locationCategory'
 import { randomUUID } from 'crypto'
 import { supabase } from '../lib/supabase'
 import { recordServerError, recordBackgroundFailure } from '../utils/response'
@@ -138,7 +139,7 @@ type Cand = RotationEntry & {
 type LocRow = {
   id: string; location_code: string; kind: string; is_rack: boolean | null; level_no: number | null
   grid_x: number | null; grid_y: number | null; grid_w: number | null; grid_h: number | null
-  max_pallets: number | null; is_pick_face: boolean | null; serve_categories: string[] | null
+  max_pallets: number | null; is_pick_face: boolean | null; serve_categories: string[] | null; categories: string[] | null
 }
 export interface PlanResult {
   created: number; cancelled: number; unset_items: number; warning: string | null
@@ -371,7 +372,7 @@ async function planInner(gdoId: string, actor: string | null, opts: PlanOpts = {
   const [{ data: mapRow }, locsRaw] = await Promise.all([
     supabase.from('warehouse_maps').select('width, height, cell_m, blocked').eq('warehouse_id', whId).maybeSingle(),
     fetchAllRowsParallel(() => supabase.from('Location')
-      .select('id, location_code, kind, is_rack, level_no, grid_x, grid_y, grid_w, grid_h, max_pallets, is_pick_face, serve_categories')
+      .select('id, location_code, kind, is_rack, level_no, grid_x, grid_y, grid_w, grid_h, max_pallets, is_pick_face, serve_categories, categories')
       .eq('warehouse_id', whId).eq('is_active', true).order('id')),
   ])
   const locs = (locsRaw ?? []) as LocRow[]
@@ -600,7 +601,9 @@ async function planInner(gdoId: string, actor: string | null, opts: PlanOpts = {
       const dest = isLoose ? pickFaceFor(pickFaces, mat?.category ?? null, loc, distBetween, distOf) : null
       if (isLoose && !dest) {
         // Kho chưa khai vị trí nhặt lẻ → nói ra, không im lặng biến phần lẻ thành việc ra cửa
-        warning = warning ?? 'Kho chưa khai VỊ TRÍ NHẶT LẺ — phần hàng lẻ chưa có chỗ hạ xuống (khai ở trang Vị trí kho).'
+        warning = warning ?? (pickFaces.length
+          ? `Không có vị trí nhặt lẻ nào nhận Loại kho ${mat?.category ?? ''} — phần hàng lẻ chưa có chỗ hạ xuống (khai ở trang Vị trí kho).`
+          : 'Kho chưa khai VỊ TRÍ NHẶT LẺ — phần hàng lẻ chưa có chỗ hạ xuống (khai ở trang Vị trí kho).')
       }
       const kind = isLoose && dest ? 'LOOSE_FEED' : 'PICK'
       const lvl = loc?.level_no ?? null
@@ -998,10 +1001,10 @@ function nearestTo(cands: LocRow[], from: LocRow | null | undefined, distBetween
 }
 
 /** Vị trí nhặt lẻ đích: đúng Loại kho phục vụ, gần pallet nhất. */
-function pickFaceFor(
+export function pickFaceFor(
   faces: LocRow[], category: string | null, from: LocRow | null | undefined, distBetween: DistBetween, distOf: DistOf,
 ): LocRow | null {
-  return nearestTo(faces.filter(f => servesCategory(f, category)), from, distBetween, distOf)
+  return nearestTo(faces.filter(f => servesCategory(f, category) && locationTakesCategory(f.categories, category)), from, distBetween, distOf)
 }
 
 /**

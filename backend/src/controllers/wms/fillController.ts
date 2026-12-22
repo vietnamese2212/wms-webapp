@@ -1,3 +1,4 @@
+import { locationTakesCategory } from '../../utils/locationCategory'
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
@@ -598,13 +599,6 @@ export async function getFillOrder(req: Request, res: Response) {
   } catch (e) { console.error(e); return fail(res, 500, 'SERVER_ERROR', String(e)) }
 }
 
-// ─── LOẠI KHO: vị trí đích phải NHẬN loại của mã ─────────────────────────────
-// Null-inclusive hai chiều — cùng khuôn với picker vị trí toàn app (user bắt 05/08:
-// hàng FG02 không được hạ về khu FG01).
-function locAcceptsCat(locCats: string[] | null, matCat: string | null): boolean {
-  return !locCats || !matCat || locCats.includes(matCat)
-}
-
 // ─── Ô ĐẾN của một dòng Fill — MỘT luật cho mọi cửa ──────────────────────────
 // Thuộc kho + VỊ TRÍ NHẶT LẺ + đang hoạt động + nhận Loại kho của mã. Dùng ở Sửa dòng, đổi đích trong màn quét
 // và ĐÍCH SẴN CÓ của dòng lúc quét. ST-C04 (15/12): đích sẵn có trước không kiểm lại ⇒ gỡ cờ nhặt lẻ của ô khi
@@ -623,7 +617,7 @@ async function checkPickFaceDest(warehouseId: string, locId: string, materialId:
     ? await supabase.from('Material').select('category').eq('id', materialId).maybeSingle()
     : { data: null }
   const cat = (mat?.category as string | null) ?? null
-  if (!locAcceptsCat(loc.categories as string[] | null, cat))
+  if (!locationTakesCategory(loc.categories as string[] | null, cat))
     return { ok: false, reason: 'CATEGORY_MISMATCH', code: loc.location_code as string, cat }
   return { ok: true, id: loc.id as string, code: loc.location_code as string }
 }
@@ -670,7 +664,7 @@ export async function buildPickFaceIdx(warehouseId: string, materialIds: string[
 }
 export function takePickFace(idx: PickFaceIdx, materialId: string, matCat: string | null, nPallets: number): { id: string; code: string } | null {
   const same = idx.hasMat.get(materialId)
-  const pool = idx.locs.filter(l => l.free > 0 && locAcceptsCat(l.cats, matCat))
+  const pool = idx.locs.filter(l => l.free > 0 && locationTakesCategory(l.cats, matCat))
   if (!pool.length) return null
   pool.sort((a, b) => {
     const sa = same?.has(a.id) ? 0 : 1, sb = same?.has(b.id) ? 0 : 1
@@ -753,7 +747,7 @@ export async function createFillOrder(req: Request, res: Response) {
       let destId: string | null = null, destCode: string | null = null
       if (l.to_location_id) {
         const d = destOk.get(l.to_location_id)
-        if (d && !locAcceptsCat(d.cats, mat.category)) {
+        if (d && !locationTakesCategory(d.cats, mat.category)) {
           skipped.push({ material_code: mat.material_code, required_date: reqDate,
             reason: `Vị trí ${d.code} không nhận Loại kho ${mat.category} của mã này` }); continue
         }

@@ -34,7 +34,7 @@ import { randomUUID } from 'crypto'
 const TAG = 'QAFILL'
 const nowIso = () => new Date().toISOString()
 // Ngày xuất TƯƠNG LAI XA để nhu cầu + LỆNH của fixture không lẫn dữ liệu thật (cleanup lọc theo ngày này)
-const DAY = '2026-12-21'
+const DAY = new Date(Date.now() + 7 * 3600e3 + 30 * 86400e3).toISOString().slice(0, 10)   // tính theo hôm nay: ngày viết cứng 21/12 thành quá khứ là máy chốt lệnh, 9 phép đỏ oan
 
 console.log('── GÓI FILL-REPLENISH (v3 gom lệnh theo DATE) ──')
 await login()

@@ -91,3 +91,8 @@ Trước đó (10/07 → 19/11) `createOrder` chặn kho phụ (`Warehouse.paren
 ## Actions
 
 view, create, edit, scan, edit_pallet, force_edit_pallet, delete_pallet, force_delete_pallet, cancel, complete, uncomplete 
+
+## Quyền Nhận chuyển kho và đầu vào phiếu (22/12/2026)
+- Người chỉ có `tms_plan.confirm_receipt` chỉ quét, hoàn thành, huỷ, xoá pallet được trên phiếu CHUYỂN KHO; phiếu Nhập SX / NCC cần quyền của module Nhập kho.
+- Tạo và sửa phiếu: kế hoạch ≥ 0, ngày không quá một năm tới. Pallet có tem không sửa về 0 (xoá pallet thay vì ghi 0).
+- Quét tem đang còn tồn ở kho khác: vẫn nhập được, có cảnh báo.

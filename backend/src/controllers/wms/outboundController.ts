@@ -186,9 +186,9 @@ type DateRuleGateItem = { date_rule?: unknown; date_required?: number | null; ma
 const DATE_RULE_SOURCE_LABEL: Record<string, string> = { CHANNEL: 'theo kênh', CUSTOMER: 'theo khách', SYSTEM: 'hệ thống đặt', MANUAL: 'chốt tay' }
 // (Ca đêm 20/09 từng chặn pallet HẾT HẠN ở cửa quét — user hoàn lại cùng ngày: "có trường hợp xuất huỷ thì vẫn xuất".
 //  Dòng đòi mức tự chặn pallet 0 % qua dateRuleBelowError; dòng không đòi mốc lấy được. Xem utils/rotation.ts.)
-/** Tập pallet đã được ghim cho CHÍNH chuyến này (việc PICK còn treo) — loại khỏi phép so "pallet phải lấy trước" */
+/** Tập pallet đã được ghim cho CHÍNH chuyến này (việc còn treo: ra cửa hoặc hạ xuống ô nhặt lẻ) — loại khỏi phép so "pallet phải lấy trước" */
 async function plannedEntryIdsOf(gdoId: string): Promise<Set<string>> {
-  const { data } = await supabase.from('wms_tasks').select('entry_id').eq('gdo_id', gdoId).eq('status', 'PENDING').eq('kind', 'PICK').limit(1000)
+  const { data } = await supabase.from('wms_tasks').select('entry_id').eq('gdo_id', gdoId).eq('status', 'PENDING').in('kind', ['PICK', 'LOOSE_FEED']).limit(1000)
   return new Set(((data ?? []) as { entry_id: string | null }[]).map(t => t.entry_id).filter((x): x is string => !!x))
 }
 function dateRuleBelowError(inv: DateRulePallet, mat: MaterialShelfInfo | null, item: DateRuleGateItem, qr: string): string | null {
@@ -2951,11 +2951,16 @@ export async function patchGDO(req: Request, res: Response) {
       const { data: dos } = await supabase.from('OutboundDelivery')
         .select('id').eq('gdo_id', req.params.id)
       const doIds = ((dos ?? []) as { id: string }[]).map(d => d.id)
+      const EMPTY_TRIP = 'Chuyến không có hàng (không còn DO, hoặc mọi dòng đơn bằng 0) — không hoàn thành được. DO đã bị xoá / giảm về 0 ở SAP thì huỷ chuyến hoặc bỏ DO khỏi xe.'
+      if (!doIds.length) return fail(res, 422, 'TRIP_EMPTY', EMPTY_TRIP)
       if (doIds.length) {
         // Cắt lô 300 + phân trang (OUT-24, 15/12): gác "đủ số" đọc thiếu dòng là cho hoàn thành chuyến còn thiếu.
         const items = await fetchAllByIdChunks(doIds, c => supabase.from('OutboundItem')
           .select('id, material_id, material_code_raw, cartons_ordered, cartons_scanned, material:Material!material_id(base_unit, entry_unit, units_per_carton)').in('do_id', c).order('id'))
         const itemRows = items as { id: string; material_id: string | null; material_code_raw: string | null; cartons_ordered: number; cartons_scanned: number; material?: MatUnitsQ | null }[]
+        // CHUYẾN RỖNG (22/12): mọi dòng đơn 0 và chưa quét gì ⇒ "đủ số" đúng một cách vô nghĩa, hoàn thành là DO bị tính "đã xuất" mà không có hàng
+        if (!itemRows.some(i => Number(i.cartons_ordered) > 0 || Number(i.cartons_scanned) > 0))
+          return fail(res, 422, 'TRIP_EMPTY', EMPTY_TRIP)
         const short = itemRows.filter(i => Number(i.cartons_scanned) < Number(i.cartons_ordered))
         if (short.length) {
           const e = short[0]

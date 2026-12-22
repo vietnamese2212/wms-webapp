@@ -372,7 +372,9 @@ export async function deleteDoSap(req: Request, res: Response) {
     const { error } = await supabase.from('erp_outbound_orders').delete().eq('id', req.params.id)
     if (error) throw error
     await reconcileQuiet([{ od_number: dr.od_number, od_item: dr.od_item }], req.user?.name ?? null)
-    return ok(res, { deleted: 1, blocked })
+    // Xoá dòng SAP cũng là SAP đổi ⇒ dội về Kế hoạch xuất / chuyến như cửa sửa và cửa nạp ZSD02 (22/12: trước đó chuyến chờ còn lại rỗng)
+    const { chain_error } = await chainSapLineChanges(req, [dr.od_number], [], req.user?.name || 'DO-SAP-DELETE')
+    return ok(res, { deleted: 1, blocked, ...(chain_error ? { chain_error } : {}) })
   } catch (e) { return failAny(res, e) }
 }
 
@@ -400,7 +402,11 @@ export async function bulkDeleteDoSap(req: Request, res: Response) {
       const { error } = await supabase.from('erp_outbound_orders').delete().in('id', delIds.slice(i, i + 300))
       if (error) throw error
     }
-    if (deletable.length) await reconcileQuiet(deletable.map(d => ({ od_number: d.od_number, od_item: d.od_item })), req.user?.name ?? null)
-    return ok(res, { deleted: delIds.length, blocked_count: blocked.length, blocked: blockedOut })
+    let chain_error: string | null = null
+    if (deletable.length) {
+      await reconcileQuiet(deletable.map(d => ({ od_number: d.od_number, od_item: d.od_item })), req.user?.name ?? null)
+      chain_error = (await chainSapLineChanges(req, deletable.map(d => d.od_number), [], req.user?.name || 'DO-SAP-DELETE')).chain_error
+    }
+    return ok(res, { deleted: delIds.length, blocked_count: blocked.length, blocked: blockedOut, ...(chain_error ? { chain_error } : {}) })
   } catch (e) { return failAny(res, e) }
 }

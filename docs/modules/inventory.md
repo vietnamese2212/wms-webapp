@@ -75,3 +75,8 @@ mặc định đổi khoá ⇒ gọi lần hai — mỗi lần mở Tồn kho t�
 effect gán Kho đã chạy + (effect gán Loại kho đã chạy, hoặc danh mục Loại kho đã xong mà rỗng / lỗi). Đọc danh mục bằng
 **`isPending`, không `isLoading`** — hai lượt vẽ đầu query chưa kịp bắt đầu nên `isLoading = false` dù chưa có gì. Lưới:
 `scripts/qa/ui-mobile-sweep.mjs` báo `tải-trùng-lúc-mở` khi cùng một GET ≥ 20 KB đi với ≥ 2 bộ tham số khác nhau trong một lần mở.
+
+## Loại kho của ô và vết sửa thông tin (22/12/2026)
+- Mọi cửa đưa hàng vào ô (quét nhập, nhận trả, chuyển vị trí, dồn, tách, upload tồn, Fill, Việc cần làm) hỏi `utils/locationCategory.ts`: ô có khai loại chỉ nhận đúng loại; ô hoặc mã chưa khai loại thì cho qua. Upload không xét lại pallet đứng yên ở ô cũ và giữ nguyên mã.
+- Đổi mã hàng, QA, NSX, NCC, bỏ cờ kiểm kê, sửa số nhập đều ghi một dòng vết "Đổi thông tin" ở Sổ pallet (`services/entryChangeLog.ts`). Pallet đã xuất hết không đổi mã được. NSX không được ở tương lai.
+- Dồn pallet chạy trong hàm DB `pallet_merge_apply`; hai người dồn ngược chiều cùng lúc thì một người nhận 409.

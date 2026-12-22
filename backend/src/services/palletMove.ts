@@ -1,3 +1,4 @@
+import { locationTakesCategory, locationCategoryError, LOCATION_CATEGORY_CODE } from '../utils/locationCategory'
 import type { Request } from 'express'
 import { db } from '../lib/supabase'
 import { fetchAllByIdChunks } from '../utils/pagination'
@@ -87,7 +88,7 @@ export async function movePalletsChecked(req: Request, ids: string[], location_i
   // Select đủ trường snapshot cho StocktakeLog (nhánh count_as_stocktake) — chụp TRƯỚC khi move
   // để còn biết vị trí CŨ; nhánh thường chỉ dùng 5 cột đầu, thừa vài cột không đáng kể.
   const SNAP_EXTRA = `warehouse_id, ncc_id, production_date, import_date, expiry_date, shelf_life_days,
-      material:Material!material_id(material_code, short_name, base_unit, entry_unit, units_per_carton),
+      material:Material!material_id(material_code, short_name, category, base_unit, entry_unit, units_per_carton),
       location:Location!location_id(location_code, warehouse_id)`
   const picked = await fetchAllByIdChunks(ids, chunk => db.from('InventoryEntry')
     .select(`id, pallet_code, location_id, cartons_remaining, material_id, ${SNAP_EXTRA}`).in('id', chunk))
@@ -117,6 +118,12 @@ export async function movePalletsChecked(req: Request, ids: string[], location_i
       return { ok: false, status: 422, code: 'CROSS_WAREHOUSE', message:
         `Vị trí đích thuộc KHO KHÁC với ${crossing.length} pallet đang chọn (vd ${crossing[0].pallet_code}). `
         + 'Chuyển hàng giữa 2 kho phải đi qua lệnh Chuyển kho, không đổi vị trí trực tiếp.' }
+  }
+  // LOẠI KHO của ô (22/12) — cùng luật cửa nhập / Fill. Pallet đang đứng sẵn ở ô này thì không phải một lần cất mới.
+  {
+    type CatRow = { pallet_code: string; location_id: string | null; material?: { category?: string | null } | null }
+    const wrong = (moving as unknown as CatRow[]).find(e => e.location_id !== location_id && !locationTakesCategory(destLoc?.categories, e.material?.category))
+    if (wrong) return { ok: false, status: 422, code: LOCATION_CATEGORY_CODE, message: `Pallet ${wrong.pallet_code}: ${locationCategoryError(destLoc, wrong.material?.category)}` }
   }
   const put = await guardPutawayBatch({
     warehouseId: (destLoc as { warehouse_id?: string | null } | null)?.warehouse_id ?? null,

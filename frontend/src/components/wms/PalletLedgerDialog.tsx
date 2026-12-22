@@ -58,12 +58,13 @@ function qtyOf(e: PalletLedgerEvent, units: MatUnits | null): string | null {
   if (e.qty_cartons != null) return `${nf(Number(e.qty_cartons))} thùng`   // dự phòng: hiện chưa nguồn nào dùng
   if (e.qty_base == null) return null
   const n = Number(e.qty_base)
+  if (e.kind === 'ADJUSTED' && n === 0) return null   // đổi thông tin (mã, QA, NCC, NSX…) — tồn không đổi, nội dung nằm ở ghi chú
   const s = qtyLabel(Math.abs(n), units ?? {})
   return e.kind === 'ADJUSTED' ? `${n > 0 ? '+' : '−'}${s}` : s
 }
 
 function EventRow({ e, units }: { e: PalletLedgerEvent; units: MatUnits | null }) {
-  const k = kindOf(e.kind)
+  const k = e.kind === 'ADJUSTED' && Number(e.qty_base) === 0 ? { label: 'Đổi thông tin', cls: 'bg-slate-100 text-slate-600' } : kindOf(e.kind)
   const qty = qtyOf(e, units)
   return (
     <div className="flex gap-2 py-1.5 border-b border-slate-100 last:border-0">

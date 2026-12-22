@@ -96,6 +96,30 @@ export async function relinkGatesByPlate(plate: string, orderId: string) {
   }
 }
 
+/**
+ * XE ĐÃ ĐẾN KHO = trạng thái ARRIVED/DONE HOẶC đã vào cổng (22/12, F3). Cửa Vào cổng (gateRegistrationController.doEntry) chỉ ghi
+ * `gate_entry_at` / `gate_export_status`, không đổi `status` — gác chỉ đọc status thì xe đang trong kho vẫn bị Trả lại khung / huỷ lệnh.
+ * (Gác huỷ lệnh / Trả lại khung theo luật này: chưa làm — ghi ở báo cáo QA 22/12.)
+ */
+export function vslotArrived(v: { status?: string | null; gate_entry_at?: string | null } | null | undefined): boolean {
+  return !!v && (v.status === 'ARRIVED' || v.status === 'DONE' || !!v.gate_entry_at)
+}
+
+/**
+ * TRẠNG THÁI MÀ CLIENT ĐƯỢC GỬI (22/12, F2). App chỉ ghi tới BOOKED — ARRIVED / DONE là trạng thái chỉ ĐỌC trong các gác, CANCELLED không có
+ * đường ghi nào. Trước đây PATCH nhận mọi giá trị trong danh sách: nhà xe đặt DONE là khoá chỗ vĩnh viễn (Trả lại chặn DONE), BOOKED khi chưa
+ * có khung là "đã đặt" mà không giữ chỗ nào, PENDING / CANCELLED khi đang giữ khung là dòng xe vẫn mang slot_id mà sổ đếm bỏ qua.
+ * Trả câu lỗi, hoặc null khi hợp lệ. `finalSlotId` = khung giờ dòng xe sẽ mang sau lệnh này.
+ */
+export function vslotStatusError(from: string | null | undefined, to: string | undefined, finalSlotId: string | null | undefined): string | null {
+  if (to === undefined || to === from) return null
+  if (from === 'ARRIVED' || from === 'DONE') return 'Xe đã đến kho / đã làm hàng — không đổi trạng thái dòng xe được nữa.'
+  if (to !== 'PENDING' && to !== 'BOOKED') return 'Trạng thái này do kho ghi khi xe đến / làm hàng — không đặt tay được (chỉ Chờ đặt lịch hoặc Đã đặt lịch).'
+  if (to === 'BOOKED' && !finalSlotId) return 'Chưa chọn khung giờ — chọn khung giờ để đặt lịch.'
+  if (to === 'PENDING' && finalSlotId) return 'Dòng xe đang giữ khung giờ — muốn bỏ đặt lịch thì bấm "Trả lại".'
+  return null
+}
+
 const VSLOT_OCCUPYING = new Set(['BOOKED', 'ARRIVED', 'DONE'])
 /** Đổi trạng thái from → to làm dòng xe BẮT ĐẦU chiếm một chỗ của khung (cùng tập RPC book_vehicle_slot đếm). */
 export function vslotStartsOccupying(from: string | null | undefined, to: string | null | undefined): boolean {
@@ -151,16 +175,19 @@ export async function updateVehicleSlot(req: Request, res: Response) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: existing, error: fetchErr } = await supabase.from('TmsVehicleSlot')
-      .select('id, slot_id, status, order_id, license_plate, consolidation_group_id, is_consolidation_primary').eq('id', id).maybeSingle()
+      .select('id, slot_id, status, order_id, license_plate, consolidation_group_id, is_consolidation_primary, gate_entry_at').eq('id', id).maybeSingle()
     if (fetchErr) return fail(res, fetchErr)
     if (!existing) return fail(res, 'Không tìm thấy vehicle slot', 404)
 
-    // Không cho thay đổi slot sau ARRIVED/DONE
-    if (['ARRIVED', 'DONE'].includes(existing.status as string) && slot_id !== undefined) {
+    // Không cho thay đổi slot sau khi xe đã đến (kể cả đã vào cổng) / đã xong
+    if (vslotArrived(existing) && slot_id !== undefined && (slot_id || null) !== (existing.slot_id ?? null)) {
       return fail(res, 'Không thể thay đổi khung giờ sau khi xe đã đến hoặc hoàn thành', 400)
     }
 
     const newSlotId = slot_id !== undefined ? slot_id : existing.slot_id
+    // Trạng thái client gửi phải khớp khung giờ sau lệnh này, và không vượt BOOKED (F2, 22/12)
+    const stErr = vslotStatusError(existing.status as string, status, newSlotId as string | null)
+    if (stErr) return fail(res, 422, 'VSLOT_STATUS_NOT_ALLOWED', stErr)
     const isChangingSlot = newSlotId !== existing.slot_id
     // Biển số về dạng chuẩn NGAY tại rìa (chỉ chữ+số, in hoa) — DB có CHECK chặn dạng khác
     const newPlate = license_plate !== undefined ? normalizePlate(license_plate) : ((existing.license_plate as string | null) ?? null)

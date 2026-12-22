@@ -28,17 +28,18 @@ async function cleanup() {
   await restWrite('carrier_share_target', 'DELETE', `from_warehouse_id=eq.${WH}`)
   await restWrite('Customer', 'DELETE', `ship_to_code=like.${T}*`)
   await restWrite('vehicle_model', 'DELETE', `sap_code=like.${T}*`)
+  await restWrite('Vehicle', 'DELETE', `license_plate=like.${T}*`)
   await restWrite('VehicleType', 'DELETE', `code=like.${T}*`)
-  await restWrite('TransportCompany', 'DELETE', `code=like.${T}*`)
   for (const e of await restAll('Employee', `select=id&employee_code=like.${T}*`)) { await restWrite('UserWarehouseAccess', 'DELETE', `employee_id=eq.${e.id}`); await restWrite('Employee', 'DELETE', `id=eq.${e.id}`) }
+  await restWrite('TransportCompany', 'DELETE', `code=like.${T}*`)
   await restWrite('JobTitle', 'DELETE', `name=like.${T}*`)
   await restWrite('Warehouse', 'DELETE', `id=in.(${WH},${WN})`)
 }
 let userN = 0
-async function user(perms, wh, cats = []) {
+async function user(perms, wh, cats = [], extra = {}) {
   const jid = randomUUID(), eid = randomUUID(), pw = 'Qa81' + randomUUID().slice(0, 10) + '!', tag = `${T}U${++userN}`, email = `${tag.toLowerCase()}-${randomUUID().slice(0, 6)}@test.local`
   await restWrite('JobTitle', 'POST', null, { id: jid, name: tag, updated_at: now(), module_permissions: perms })
-  await restWrite('Employee', 'POST', null, { id: eid, employee_code: tag, name: tag, email, password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jid, warehouse_id: wh, warehouse_scope: 'ASSIGNED', allowed_categories: cats, updated_at: now() })
+  await restWrite('Employee', 'POST', null, { id: eid, employee_code: tag, name: tag, email, password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jid, warehouse_id: wh, warehouse_scope: 'ASSIGNED', allowed_categories: cats, updated_at: now(), ...extra })
   await restWrite('UserWarehouseAccess', 'POST', null, { id: randomUUID(), employee_id: eid, warehouse_id: wh })
   const tk = (await (await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: pw }) })).json().catch(() => null))?.data?.token
   return async (p, method = 'GET', body) => { const r = await fetch(`${BASE}/api${p}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` }, body: body ? JSON.stringify(body) : undefined }); return { s: r.status, j: await r.json().catch(() => null) } }
@@ -105,6 +106,7 @@ try {
 
   const oP = os[0], vP = (await restAll('TmsVehicleSlot', `select=id&order_id=eq.${oP?.id}`))[0]
   const pmD1 = s1.find(s => s.date === D1 && s.cargo_type === 'PM01'), pmD2 = s1.find(s => s.date === D2 && s.cargo_type === 'PM01')
+  await restWrite('TmsOrder', 'PATCH', `id=eq.${oP?.id}`, { warehouse_type: 'PM01' })   // lệnh PM01 mới đặt được khung PM01 (máy chủ gác như ô chọn khung — 22/12)
   const bk = await api(`/tms/vehicle-slots/${vP?.id}`, 'PATCH', { slot_id: pmD1?.id, license_plate: `${T}900`, driver_name: 'Nguyễn Văn Tài', driver_phone: '0900000081' })
   const ed = await api('/tms/slot-templates/batch', 'POST', batch('FG01', [{ time_from: '08:00', time_to: '09:00', max_vehicles: 5 }]))
   const s2 = await slots()
@@ -214,6 +216,31 @@ try {
   const dm = await api(`/tms/vehicle-models/${vm}`, 'DELETE'), dt = await api(`/tms/vehicle-types/${VT2}`, 'DELETE'), dm2 = await api(`/tms/vehicle-models/${vm2}`, 'DELETE'), dt2 = await api(`/tms/vehicle-types/${VT2}`, 'DELETE')
   check('[19] Xoá dòng xe mà khách đang khai "được vào" ⇒ 409 nêu nơi dùng (cũ: xoá, cấu hình khách còn mã ma) · xoá loại xe còn dòng xe con ⇒ 409 · hết nơi dùng thì xoá được',
     dm.s === 409 && /khách hàng/.test(dm.j?.error?.message ?? '') && dt.s === 409 && dm2.s === 200 && dt2.s === 200, `${err(dm)} · ${err(dt)} · ${dm2.s}/${dt2.s}`)
+
+  // ── RÀ VẬN HÀNH 22/12: dòng xe · nhà xe · lượt cổng (F1–F6, F11) ──
+  const DX = VN(3), VT3 = randomUUID()
+  await restWrite('VehicleType', 'POST', null, { id: VT3, code: `${T}V3`, name: `${T} loại 3`, is_active: true, updated_at: now() })
+  const mkSlot = async x => (await restWrite('DeliverySlot', 'POST', null, { id: randomUUID(), warehouse_id: WH, vehicle_type_id: VT, cargo_type: 'FG01', date: DX, max_vehicles: 5, booked_count: 0, status: 'OPEN', created_at: now(), updated_at: now(), ...x }))[0]
+  const S1 = await mkSlot({ time_from: '10:00', time_to: '11:00', max_vehicles: 1 }), S2 = await mkSlot({ time_from: '11:00', time_to: '12:00' })
+  const S3 = await mkSlot({ time_from: '12:00', time_to: '13:00', vehicle_type_id: VT3 }), S4 = await mkSlot({ time_from: '13:00', time_to: '14:00', cargo_type: 'PM01' })
+  const carrierPerm = { tms_plan: ['view', 'book', 'release', 'edit'], gate_registration: ['view'] }
+  const xA = await user(carrierPerm, WH, [], { ncc_id: CO[0].id }), xB = await user(carrierPerm, WH, [], { ncc_id: CO[1].id })
+  const mkO = async ncc => { const o = (await mkOrder({ date: DX, ncc_id: ncc })).j?.data; return { o, v: o?.vehicle_slots?.[0]?.id } }
+  const A1 = await mkO(CO[0].id), A2 = await mkO(CO[0].id), A3 = await mkO(CO[0].id), B1 = await mkO(CO[1].id), B2 = await mkO(CO[1].id)
+  const vRow = async id => (await restAll('TmsVehicleSlot', `select=*&id=eq.${id}`))[0]
+  const is4 = r => r.s >= 400 && r.s < 500
+
+  const f2a = await xA(`/tms/vehicle-slots/${A1.v}`, 'PATCH', { status: 'BOOKED' }), v2a = await vRow(A1.v)
+  const f2b = await xA(`/tms/vehicle-slots/${A1.v}`, 'PATCH', { slot_id: S2.id, license_plate: `${T}A01` })
+  const f2c = await xA(`/tms/vehicle-slots/${A1.v}`, 'PATCH', { status: 'DONE' }), f2d = await xA(`/tms/vehicle-slots/${A1.v}`, 'PATCH', { status: 'ARRIVED' })
+  const f2e = await xA(`/tms/vehicle-slots/${A1.v}`, 'PATCH', { status: 'PENDING' }), f2f = await xA(`/tms/vehicle-slots/${A1.v}`, 'PATCH', { status: 'CANCELLED' })
+  const v20 = await vRow(A1.v)
+  check('[20] Dòng xe: BOOKED khi chưa có khung ⇒ 4xx · nhà xe tự đặt DONE / ARRIVED / PENDING / CANCELLED khi đang giữ khung ⇒ 4xx (cũ: 200, DONE khoá chỗ vĩnh viễn) · đặt khung đúng ⇒ 200',
+    is4(f2a) && v2a?.status === 'PENDING' && f2b.s === 200 && [f2c, f2d, f2e, f2f].every(is4) && v20?.status === 'BOOKED' && v20?.slot_id === S2.id,
+    `chưa khung=${err(f2a)}→${v2a?.status} đặt=${err(f2b)} DONE=${f2c.s} ARRIVED=${f2d.s} PENDING=${f2e.s} CANCELLED=${f2f.s} còn=${v20?.status}/${v20?.slot_id === S2.id}`)
+
+  // [21]–[26] (xe đã vào cổng, biển của nhà xe khác, loại khung, nhà xe sửa lệnh, nhìn lượt cổng nhà xe khác, lượt cổng sai đầu vào): lỗi đã
+  // tìm ra lượt đóng vai 22/12 nhưng CHƯA sửa — phép kiểm viết sẵn nằm trong bản vá để riêng, gắn lại khi sửa xong
 } finally {
   await cleanup()
   const left = (await restAll('gate_registrations', `select=id&license_plate=like.${T}*`)).length + (await restAll('TmsOrder', `select=id&warehouse_id=in.(${WH},${WN})`)).length + (await restAll('Warehouse', `select=id&id=in.(${WH},${WN})`)).length

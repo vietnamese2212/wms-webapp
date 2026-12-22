@@ -265,7 +265,7 @@ try {
   const d = (await r.json()).data
   if (!d?.token) throw new Error(`đăng nhập hỏng (${r.status})`)
   const ticket = JSON.stringify({ state: { user: d.user, isAuthenticated: true, token: d.token, realtimeToken: d.realtime_token ?? null }, version: 0 })
-  const browser = await chromium.launch({ headless: true })
+  const browser = await chromium.launch({ headless: true, channel: process.env.PW_CHANNEL || undefined })   // PW_CHANNEL=chrome: dùng Chrome của máy khi thiếu bản Chromium của Playwright
   const DEVICES = [{ w: 1280, h: 800, more: [] }, { w: 390, h: 844, mobile: true, more: [[360, 780]] }]
   for (const dev of DEVICES) {
     const ctx = await browser.newContext({ viewport: { width: dev.w, height: dev.h }, serviceWorkers: 'block', ...(dev.mobile ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) })

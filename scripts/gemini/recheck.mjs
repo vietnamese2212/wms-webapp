@@ -10,13 +10,15 @@ import path from 'node:path'
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const AGY = path.join(os.homedir(), '.gemini/bin/agy.exe')
 const [dir, groups] = process.argv.slice(2)
-const MODEL = process.env.GEMINI_MODEL ?? 'gemini-4-neon-medium'
-const FLOOR_WEEK = Number(process.env.GEMINI_FLOOR_WEEK ?? 10), FLOOR_5H = 20   // một nhóm tốn khoảng 1–2 % tuần, 4–5 % khung 5 giờ
+const MODEL = process.env.GEMINI_MODEL ?? 'gemini-4-hydrogen-medium'
+const FLOOR_WEEK = Number(process.env.GEMINI_FLOOR_WEEK ?? 10), FLOOR_5H = 20   // 22/12 đo: một nhóm tốn khoảng 24 % tuần (171 nghìn token)
 const LIMIT_S = 2400
 if (!dir || !groups || !fs.existsSync(path.join(ROOT, 'docs/plans', dir, 'BRIEF.md'))) { console.error('Cách dùng: recheck.mjs <thư mục docs/plans có BRIEF.md> <nhóm>'); process.exit(1) }
 const OUT = path.join(ROOT, '.localdb', 'gemini'); fs.mkdirSync(OUT, { recursive: true })
 const SETTINGS = JSON.stringify({ permissions: { allow: ['command(*)', 'read_file(*)', 'write_file(*)'] } })
-const usage = () => { const u = {}; for (const l of execFileSync(AGY, ['usage'], { encoding: 'utf8', timeout: 60_000 }).split(/\r?\n/)) { const c = l.split('\t'); if (c[0] === 'Gemini Models') u[/Weekly/.test(c[1]) ? 'week' : 'h5'] = parseInt(c[2], 10) } return u }
+const usage = () => { const u = {}; for (const l of execFileSync(AGY, ['usage'], { encoding: 'utf8', timeout: 60_000 }).split(/\r?\n/)) { const c = l.split('\t'); if (c[0] === 'Gemini Models') u[/Weekly/.test(c[1]) ? 'week' : 'h5'] = parseInt(c[2], 10) }
+  if (u.h5 === undefined && u.week === 100) u.h5 = 100   // chưa dùng gì trong tuần thì agy không in dòng 5 giờ (22/12) — các ca thiếu số khác vẫn dừng
+  return u }
 const dirty = () => new Set(execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: ROOT, encoding: 'utf8' }).split(/\r?\n/).filter(Boolean))
 const run = (args, tag) => new Promise(res => {
   const out = fs.openSync(path.join(OUT, `${tag}.json`), 'w'), err = fs.openSync(path.join(OUT, `${tag}.err`), 'w')

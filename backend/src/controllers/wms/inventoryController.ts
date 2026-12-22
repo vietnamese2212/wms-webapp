@@ -23,7 +23,7 @@ import { excelNumber } from '../../utils/excelNumber'
 import { resolveActorId } from '../../utils/actor'
 import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
 import { logEntryChanges, type EntryChange } from '../../services/entryChangeLog'
-import { locationCategoryError } from '../../utils/locationCategory'
+import { LOCATION_CATEGORY_CODE, locationCategoryError } from '../../utils/locationCategory'
 
 // Quyền duyệt cất khác quy tắc — MỘT quyền cho cả app (`inbound.putaway_override`), không đẻ thêm
 // bản riêng cho từng trang: nó là một NĂNG LỰC ("được cất lệch luật"), không phải một cái nút.
@@ -1088,8 +1088,8 @@ export async function bulkTransferMaterial(req: Request, res: Response) {
   // Mã đích có thùng ⇒ số gốc phải nguyên (qtyIntegerError) — cùng luật mọi cửa ghi tồn.
   {
     const rows = await fetchAllByIdChunks(ids, chunk => supabase.from('InventoryEntry')
-      .select('id, pallet_code, status, cartons_imported, cartons_remaining, cartons_reserved').in('id', chunk)) as
-      { pallet_code: string; status: string | null; cartons_imported: number | null; cartons_remaining: number | null; cartons_reserved: number | null }[]
+      .select('id, pallet_code, status, cartons_imported, cartons_remaining, cartons_reserved, material:Material!material_id(category), location:Location!location_id(location_code, categories)').in('id', chunk)) as unknown as
+      { material: { category: string | null } | null; location: { location_code: string | null; categories: string[] | null } | null; pallet_code: string; status: string | null; cartons_imported: number | null; cartons_remaining: number | null; cartons_reserved: number | null }[]
     // Pallet đã xuất hết không còn tồn để đổi: sửa mã trên nó là viết lại lịch sử lô đã giao khách (22/12)
     const gone = rows.find(r => !STOCKTAKE_COUNTABLE.includes(String(r.status)))
     if (gone) return fail(res, 409, 'NOT_IN_STOCK', `Pallet ${gone.pallet_code} không còn tồn (đã xuất) — không đổi mã hàng được`)
@@ -1099,6 +1099,10 @@ export async function bulkTransferMaterial(req: Request, res: Response) {
     const blocked = await openBlockEntryIds(ids)
     if (blocked.size) return fail(res, 409, 'BLOCKED_STOCK', `${blocked.size} pallet đang có hàng bị chặn (Sản xuất) theo mã cũ — điều chỉnh / bỏ chặn trước khi đổi mã`)
     for (const r of rows) {
+      // Đổi sang mã KHÁC loại kho thì ô đang đứng cũng phải nhận loại mới — như upload tồn (22/12, Gemini kiểm lại tìm ra)
+      const newCat = (mat as { category?: string | null }).category
+      const ce = r.material?.category === newCat ? null : locationCategoryError(r.location, newCat)
+      if (ce) return fail(res, 422, LOCATION_CATEGORY_CODE, `Pallet ${r.pallet_code}: ${ce}`)
       const ie = qtyIntegerError(Number(r.cartons_remaining ?? 0), mat as MatUnits)
         ?? qtyIntegerError(Number(r.cartons_imported ?? 0), mat as MatUnits)
       if (ie) return fail(res, 422, 'VALIDATION_ERROR', `Pallet ${r.pallet_code}: ${ie}`)

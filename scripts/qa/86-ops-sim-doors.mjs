@@ -93,6 +93,8 @@ try {
   const p3 = await pal(M1, LALL), pX = await pal(M1, LALL, { status: 'EXPORTED', cartons_remaining: 0 })
   const rX = await api('/wms/inventory/bulk-material', 'PATCH', { ids: [pX.id], material_id: M2 })
   check('[3a] Đổi mã hàng pallet đã xuất hết ⇒ 409, mã giữ nguyên (cũ: 200 — viết lại lịch sử lô đã giao)', rX.s === 409 && (await row(pX.id)).material_id === M1, err(rX))
+  const p3d = await pal(M1, LTP2), rC = await api('/wms/inventory/bulk-material', 'PATCH', { ids: [p3d.id], material_id: M2 })
+  check('[3d] Đổi mã TP → mã NVL khi pallet nằm ở ô chỉ nhận TP ⇒ 422, mã giữ nguyên (cũ: 200 — Gemini tìm ra khi kiểm lại)', rC.s === 422 && rC.j?.error?.code === 'LOCATION_CATEGORY_MISMATCH' && (await row(p3d.id)).material_id === M1, err(rC))
   const [qaX] = (await restAll('QAStatus', 'select=id,code,name')).filter(q => q.code !== 'OK')
   const b1 = await api('/wms/inventory/bulk-material', 'PATCH', { ids: [p3.id], material_id: M2 }), b2 = await api('/wms/inventory/bulk-qa', 'PATCH', { ids: [p3.id], qa_status_id: qaX.id })
   const b3 = await api('/wms/inventory/bulk-production-date', 'PATCH', { ids: [p3.id], production_date: day(-20) }), b4 = await api('/wms/inventory/bulk-ncc', 'PATCH', { ids: [p3.id], ncc_id: null, shelf_life_days: 90 })

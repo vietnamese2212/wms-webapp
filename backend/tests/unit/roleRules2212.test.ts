@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { stripRivalFreight, stripShares, RIVAL_FREIGHT_TEXT } from '../../src/utils/tmsScope'
+import { stripRivalFreight, stripShares, stripTripFreight, RIVAL_FREIGHT_TEXT } from '../../src/utils/tmsScope'
 import { transferUndoable, type TankMove } from '../../src/utils/tankRoute'
 import { pctDateShown } from '../../src/utils/shelfLife'
 
@@ -27,6 +27,14 @@ describe('nhà xe không thấy giá cước của nhà xe khác', () => {
     expect(r).toEqual({ items: [{ id: 'A', tender_required: false, freight: 5 }, { id: 'B', tender_required: false, freight: null, reason: RIVAL_FREIGHT_TEXT }], tariffs: [{ transport_company_id: 'B', price: null }], gdos: [{ dvvt: 'Vận tải A', freight_estimated: 5 }, { dvvt: 'Vận tải B', freight_estimated: null }] })
   })
   it('câu có số tiền bị bỏ', () => expect(stripRivalFreight({ reasons: ['Ghép 2 xe 900 ₫', 'Gần nhất'] }, own)).toEqual({ reasons: ['Gần nhất'] }))
+})
+
+describe('người kho không có quyền Cước / Điều vận không thấy giá cước của chuyến', () => {
+  it('che ba cột tiền, giữ phần còn lại, không sửa bản gốc', () => {
+    const src = { items: [{ id: 'g', dvvt: 'A', load: { pct: 80 }, freight_estimated: 5, freight_detail: { total: 5 }, freight_tariff_id: 't' }], total: 1 }
+    expect(stripTripFreight(src)).toEqual({ items: [{ id: 'g', dvvt: 'A', load: { pct: 80 }, freight_estimated: null, freight_detail: null, freight_tariff_id: null }], total: 1 })
+    expect(src.items[0].freight_estimated).toBe(5)
+  })
 })
 
 describe('nút Hủy chuyển chỉ hiện khi còn huỷ được', () => {

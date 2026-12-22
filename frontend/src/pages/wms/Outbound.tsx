@@ -332,6 +332,11 @@ export default function Outbound() {
   const isDesktop = useIsDesktop()
   // v2 (23/09): thêm 3 cột giữa bảng — độ rộng lưu theo CHỈ SỐ nên phải đổi khóa, kẻo cột cũ đội nhãn cột mới
   const { widths: colW, startResize, totalWidth } = useColumnResize('outbound_col_widths_v2', OUTBOUND_COL_DEFAULTS)
+  // Giá cước chỉ hiện với người có quyền Cước / Điều vận, và nhà xe (tiền của chính mình) — máy chủ cũng trả rỗng (`hideTripFreight`).
+  // Độ rộng lưu theo CHỈ SỐ của OUTBOUND_COLS nên cột ẩn bỏ lúc vẽ, không lọc mảng.
+  const showFreight = can(perms, 'freight', 'view') || can(perms, 'dispatch', 'view') || !!user?.ncc_id
+  const hiddenCol = showFreight ? -1 : OUTBOUND_COLS.findIndex(c => c.id === 'freight')
+  const colCount = OUTBOUND_COLS.length - (hiddenCol < 0 ? 0 : 1)
   function toggleDensity() {
     setDense(d => { localStorage.setItem('outbound_density', d ? 'comfortable' : 'compact'); return !d })
   }
@@ -866,11 +871,11 @@ export default function Outbound() {
             {!hasDate && <p className="text-xs">Upload file Excel để bắt đầu</p>}
           </div>
         ) : (
-          <Table className="table-fixed [&_td]:overflow-hidden [&_th]:overflow-hidden [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100" style={{ width: totalWidth, minWidth: '100%' }}>
-            <colgroup>{colW.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+          <Table className="table-fixed [&_td]:overflow-hidden [&_th]:overflow-hidden [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100" style={{ width: totalWidth - (hiddenCol < 0 ? 0 : colW[hiddenCol]), minWidth: '100%' }}>
+            <colgroup>{colW.map((w, i) => i === hiddenCol ? null : <col key={i} style={{ width: w }} />)}</colgroup>
             <TableHeader>
               <TableRow className="bg-slate-50">
-                {OUTBOUND_COLS.map((c, i) => (
+                {OUTBOUND_COLS.map((c, i) => i === hiddenCol ? null : (
                   <TableHead key={c.id}
                     style={i <= 1 ? { left: i === 0 ? 0 : colW[0] } : undefined}
                     className={`text-[10px] font-medium text-slate-500 whitespace-nowrap px-2 py-1.5 ${c.align === 'right' ? 'text-right' : ''} ${i <= 1 ? 'sticky z-20 bg-slate-50' : ''}`}>
@@ -895,13 +900,14 @@ export default function Outbound() {
                 const spacerBefore = bpos === 'first' && i > 0 && prevBpos !== 'last'
                 const spacerAfter  = bpos === 'last'
                 const nodes: React.ReactNode[] = []
-                if (spacerBefore) nodes.push(<tr key={`sp-b-${gdo.id}`} aria-hidden><td colSpan={OUTBOUND_COLS.length} className="p-0 border-0 bg-transparent"><div className="h-2.5" /></td></tr>)
+                if (spacerBefore) nodes.push(<tr key={`sp-b-${gdo.id}`} aria-hidden><td colSpan={colCount} className="p-0 border-0 bg-transparent"><div className="h-2.5" /></td></tr>)
                 nodes.push(
                   <GDORow
                     key={gdo.id}
                     gdo={gdo}
                     seq={bookingSeqOf(seqRows, gdo)}
                     dense={dense}
+                    showFreight={showFreight}
                     pinW={colW[0]}
                     selected={gdo.id === selectedId}
                     whInfoByKey={whInfoByKey}
@@ -915,7 +921,7 @@ export default function Outbound() {
                     onToggleCheck={() => toggleCheck(gdo.id)}
                   />
                 )
-                if (spacerAfter) nodes.push(<tr key={`sp-a-${gdo.id}`} aria-hidden><td colSpan={OUTBOUND_COLS.length} className="p-0 border-0 bg-transparent"><div className="h-2.5" /></td></tr>)
+                if (spacerAfter) nodes.push(<tr key={`sp-a-${gdo.id}`} aria-hidden><td colSpan={colCount} className="p-0 border-0 bg-transparent"><div className="h-2.5" /></td></tr>)
                 return nodes
               })}
             </TableBody>
@@ -1048,8 +1054,9 @@ export default function Outbound() {
 
 // ─── GDO Row ──────────────────────────────────────────────────
 
-function GDORow({ gdo, seq = null, onClick, onDoubleClick, onAssign, dense = true, pinW = 34, selected = false, whInfoByKey, bracketPos = 'none', checkable = false, checked = false, onToggleCheck, sapLocked = false }: {
+function GDORow({ gdo, showFreight, seq = null, onClick, onDoubleClick, onAssign, dense = true, pinW = 34, selected = false, whInfoByKey, bracketPos = 'none', checkable = false, checked = false, onToggleCheck, sapLocked = false }: {
   gdo: GDO
+  showFreight: boolean
   seq?: BookingSeqRow | null   // STT chuẩn bị theo booking khung giờ (null = xe chưa đặt lịch)
   onClick: () => void
   onDoubleClick?: () => void
@@ -1170,7 +1177,7 @@ function GDORow({ gdo, seq = null, onClick, onDoubleClick, onAssign, dense = tru
           : <span className="text-slate-300" title="Chưa chọn dòng xe con — chọn ở bàn ghép xe (Điều vận) hoặc tab Kế hoạch xuất (Dữ liệu bên ngoài)">—</span>}
       </TableCell>
       <TableCell className="px-2 py-1 text-right whitespace-nowrap"><GdoLoad load={gdo.load} /></TableCell>
-      <TableCell className="px-2 py-1 text-right whitespace-nowrap"><GdoFreight gdo={gdo} /></TableCell>
+      {showFreight && <TableCell className="px-2 py-1 text-right whitespace-nowrap"><GdoFreight gdo={gdo} /></TableCell>}
       <TableCell className="px-2 py-1 whitespace-nowrap">
         <span className="text-[10px]">{gdo.warehouse?.name ?? '—'}</span>
       </TableCell>

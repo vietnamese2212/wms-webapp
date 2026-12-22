@@ -20,4 +20,7 @@ Cài đặt TMS
 
 ## Actions
 
-view, manage 
+view, manage
+
+## Số điện thoại liên hệ (user duyệt 22/12/2026)
+Danh mục nhà xe là nguồn của mọi ô chọn nên ai đăng nhập cũng đọc được danh sách, nhưng `contact_phone` chỉ trả cho người có quyền view / create / edit ở module này và cho tài khoản nhà xe. Lưới: gói 87.

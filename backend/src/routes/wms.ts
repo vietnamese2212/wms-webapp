@@ -36,7 +36,7 @@ import * as geoConfig from '../controllers/integration/geoConfigController'
 import { inboundEmitter } from '../lib/events'
 import { requirePerm, requireAnyPerm } from '../middlewares/auth'
 import { validate, z, zText } from '../middlewares/validate'
-import { hideRivalFreight } from '../utils/tmsScope'
+import { hideRivalFreight, hideTripFreight } from '../utils/tmsScope'
 import { excelFromStorage, signExcelUpload } from '../middlewares/excelUpload'
 
 // Chỉ nhận file Excel (chặn feed binary lạ vào XLSX.read) + 1 file + trần 10MB.
@@ -49,6 +49,7 @@ const upload = multer({
 
 const router = Router()
 router.use(hideRivalFreight)   // chuyến xuất mang giá cước (22/12)
+router.use('/outbound', hideTripFreight)   // giá cước chỉ cho người có quyền Cước / Điều vận
 
 // SSE – real-time push (Railway persistent server only; Vercel serverless will close early)
 router.get('/events', (req, res) => {

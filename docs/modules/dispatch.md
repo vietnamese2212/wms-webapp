@@ -885,3 +885,11 @@ các lần nạp). Phần chạm bàn điều vận:
 - Middleware `hideRivalFreight` (utils/tmsScope) gắn ở cả hai router TMS và WMS. Số tiền chỉ còn khi công ty gần nhất bọc ngoài nó (`transport_company_id`, dòng bảng chọn ĐVVT, `dvvt` của chuyến) là công ty của tài khoản; tổng cước của cả kế hoạch cũng che.
 - Trường tiền mới đặt tên bắt đầu bằng `freight` thì tự được che. Bảng cước và phụ phí: nhà xe chỉ nhận dòng của mình. Bảng chọn ĐVVT xếp theo mã, không theo giá.
 - Lưới: gói 81 [20c], test `roleRules2212`.
+
+## Một ngày một kế hoạch còn sống, một đơn một ngày (22/12/2026, gói 90)
+- Mỗi kho × ngày × mảng chỉ có MỘT kế hoạch chưa bỏ, kể cả bản đã xác nhận (index `uq_dispatch_plan_live`). `POST /dispatch/plan` không kèm `reuse` trên ngày đã xác nhận trả 409 `PLAN_CONFIRMED_EXISTS`: thêm xe thì mở Sửa trên kế hoạch đó.
+- Lập lại bị từ chối khi bản nháp đang chứa xe đã vào Kế hoạch xuất (`PLAN_EDITING_SAVED`: Lưu hoặc Khôi phục trước) và khi người khác đang ghi (`PLAN_BUSY`).
+- Đơn đã lên xe ở một ngày thì rời khung chờ của mọi kế hoạch còn sống, kể cả bản đã xác nhận. Dời xe sang ngày khác thì phần còn chờ của đơn đi theo.
+- Rào "một đơn chỉ trên xe ở một kế hoạch" nằm ở trigger `dispatch_od_one_open_vehicle`, khoá theo plant. Kéo nhiều đơn là một câu lệnh: rào chặn một dòng thì không dòng nào sang; xe mới dựng dở bị bỏ.
+- Kho bấm Bắt đầu đúng lúc dời ngày: hàm dời khoá chuyến rồi hỏi lại, trả `TRIP_STARTED`.
+- Lưới: gói 90 (chuỗi ngẫu nhiên, chỉ chạy tại máy: `QA90_SEED=<n> node scripts/localdb/qa.mjs 90-random-dispatch.mjs`; chạy lần lượt, không song song), gói 61 [4a0].

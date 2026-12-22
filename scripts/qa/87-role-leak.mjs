@@ -175,6 +175,9 @@ try {
   const RULES = [
     ['Giá cước nhà xe khác', 'nhà xe không bao giờ thấy (22/12)', t => !t.carrier],
     ['Tỷ trọng chia chuyến', 'nhà xe không bao giờ thấy (22/12)', t => !t.carrier],
+    ['Giá cước nhà xe khác', 'người kho chỉ thấy khi có quyền Cước hoặc Điều vận (22/12)', t => t.carrier || can(t, ['freight.view', 'dispatch.view'])],
+    ['Giá cước nhà xe mình', 'người kho chỉ thấy khi có quyền Cước hoặc Điều vận (22/12)', t => t.carrier || can(t, ['freight.view', 'dispatch.view'])],
+    ['Điện thoại liên hệ nhà xe', 'cần quyền ở danh mục ĐVVT / NCC (22/12)', t => can(t, ['tms_companies.view', 'tms_companies.create', 'tms_companies.edit'])],
     ['Lý do nghỉ', 'chỉ người duyệt phép thấy (22/12)', t => can(t, ['leave.approve'])],
     ['Chi phí kho', 'cần quyền Chi phí kho', t => can(t, ['warehouse_cost.view'])],
     ['Điểm / biên bản KPI', 'cần quyền KPI nhân viên', t => can(t, ['staff_kpi.view'])],

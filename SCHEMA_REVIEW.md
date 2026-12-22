@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 23/12/2026 — Điều vận: một ngày một kế hoạch còn sống (`20261222w_dispatch_one_live_plan.sql`)
+- Index `uq_dispatch_plan_live` thay `uq_dispatch_plan_open`; thay thân `dispatch_move_trips_date`, `dispatch_od_one_open_vehicle`, `dispatch_od_leave_other_pools`.
+- **Tự từ chối khi còn ngày có hai kế hoạch chưa bỏ**: phải gộp tay trước rồi áp lại. Áp TRƯỚC bản code.
+- Không đổi dữ liệu có sẵn. Đã áp DB tại máy và staging 23/12; chưa áp DB chính.
+
 ## 22/12/2026 — Dồn pallet gỡ liên kết của pallet con đã xuất hết (`20261222v_merge_frees_exported_kids.sql`)
 - Thay thân `pallet_merge_apply` (= `20261222i` + một câu UPDATE). Áp sau `20261222i`; thứ tự với bản code không quan trọng.
 - Không đổi dữ liệu có sẵn. Đã áp DB tại máy và staging 22/12; chưa áp DB chính.

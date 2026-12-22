@@ -111,3 +111,7 @@ User: đổi xe pallet sang thùng rời mất ~15 giây. Đo 512 ca: thùng r�
 ## 22/12 — Xoá lượt quét khi người khác đang quét cùng dòng (gói QA 88)
 
 "Đã xuất" của dòng chỉ được cộng / trừ qua `settleItemScanned` (ghi có điều kiện), không cộng lại từ danh sách rồi ghi đè: bản cũ nuốt lượt người khác vừa quét, dòng xuất vượt đơn (44/38). Hoàn tồn theo dòng LÚC XOÁ (`DELETE … RETURNING`), vì "Check nhặt lẻ" có thể vừa trừ tồn xong. Dòng còn nhặt lẻ chờ xác nhận thì chưa "đủ". Quét đúng lúc pallet bị xoá ⇒ 409 `STOCK_CHANGED`, không 500.
+
+## Giá cước của chuyến chỉ cho người có quyền Cước hoặc Điều vận (user duyệt 22/12/2026)
+- Middleware `hideTripFreight` (utils/tmsScope) gắn ở `/wms/outbound`: thiếu cả `freight.view` lẫn `dispatch.view` thì `freight_estimated`, `freight_detail`, `freight_tariff_id` trả null. Nhà xe theo luật riêng (chỉ thấy giá của mình).
+- Màn danh sách ẩn hẳn cột "Cước dự tính" với người không có quyền. Lưới: gói 87.

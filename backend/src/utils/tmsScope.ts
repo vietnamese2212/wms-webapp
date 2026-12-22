@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express'
 import { db } from '../lib/supabase'
+import { hasPerm } from '../middlewares/auth'
 
 /**
  * PHẠM VI KHO của người gọi cho các cửa TMS — MỘT luật cho mọi controller (10/12, rà Gemini TMS-04).
@@ -70,6 +71,21 @@ export async function hideRivalFreight(req: Request, res: Response, next: NextFu
   }
   const own = { id, names: hit.names }, send = res.json.bind(res)
   res.json = (body: unknown) => send(stripRivalFreight(body, own))
+  next()
+}
+
+/** GIÁ CƯỚC của chuyến ở Xuất kho (user duyệt 22/12): chỉ người có quyền xem Cước hoặc Điều vận thấy; lái xe nâng, thủ kho… không cần tới.
+ *  Tài khoản nhà xe đi theo luật riêng ở `hideRivalFreight` (thấy tiền của chính mình). */
+const TRIP_FREIGHT_KEYS = new Set(['freight_estimated', 'freight_detail', 'freight_tariff_id'])
+export function stripTripFreight(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(stripTripFreight)
+  if (!v || typeof v !== 'object' || v instanceof Date) return v
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, TRIP_FREIGHT_KEYS.has(k) ? null : stripTripFreight(x)]))
+}
+export function hideTripFreight(req: Request, res: Response, next: NextFunction) {
+  if (carrierNccOf(req) || hasPerm(req, 'freight', 'view') || hasPerm(req, 'dispatch', 'view')) return next()
+  const send = res.json.bind(res)
+  res.json = (body: unknown) => send(stripTripFreight(body))
   next()
 }
 

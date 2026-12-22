@@ -2,6 +2,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase, db } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
+import { hasPerm } from '../../middlewares/auth'
 import { fetchAllRowsParallel } from '../../utils/pagination'
 import { parseListParam } from '../../utils/httpQuery'
 
@@ -41,7 +42,10 @@ export async function listTransportCompanies(req: Request, res: Response) {
       if (type) q = q.eq('type', type)   // 'NCC' | 'ĐVVT' — chỗ chỉ cần NCC (vd Sửa NCC tồn kho) khỏi kéo cả ĐVVT
       return q
     })
-    return ok(res, data ?? [])
+    // Danh mục là nguồn của mọi ô chọn nên cửa đọc mở cho mọi người; SĐT liên hệ chỉ cho người có quyền ở danh mục ĐVVT / NCC và chính nhà xe đó (user duyệt 22/12)
+    const seesPhone = !!userNccId || ['view', 'create', 'edit'].some(a => hasPerm(req, 'tms_companies', a))
+    const rows = (data ?? []) as Record<string, unknown>[]
+    return ok(res, seesPhone ? rows : rows.map(r => ({ ...r, contact_phone: null })))
   } catch (e) { return fail(res, String(e)) }
 }
 

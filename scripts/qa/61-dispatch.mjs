@@ -109,6 +109,7 @@ async function cleanupTrips() {
     await restWrite('GroupDeliveryOrder', 'DELETE', `id=in.${csv}`).catch(() => {})
   }
   await restWrite('reconcile_tasks', 'DELETE', `group_code=like.${PREFIX}*`).catch(() => {})
+  await restWrite('outbound_events', 'DELETE', `group_code=like.${QAWH.code}_X_${DAY2.slice(8)}${DAY2.slice(5, 7)}${DAY2.slice(2, 4)}*`).catch(() => {})
   await restWrite('outbound_events', 'DELETE', `group_code=like.${PREFIX.replace(/_$/, '')}*`).catch(() => {})   // cả vết mức kế hoạch (tiền tố KHÔNG có `_` cuối — 19/10)
   for (const o of await restAll('TmsOrder', `select=id&order_code=like.${PREFIX}*`)) {
     await restWrite('TmsVehicleSlot', 'DELETE', `order_id=eq.${o.id}`).catch(() => {})
@@ -467,8 +468,11 @@ try {
   check('3n. Chốt lại xe đã chốt → 409 (kế hoạch đã xác nhận)', st2.s === 409, `http=${st2.s} code=${st2.j?.error?.code}`)
 
   // ── [4] Pool sau khi mọi OD đã vào Kế hoạch xuất ──
-  const p3 = await mkPlan(PLAN_BODY)
-  check('4a. Lập lại sau khi kế hoạch CONFIRMED → 201, pool trống (in_plan = 3 OD), 0 xe', p3.s === 201 && (p3.j?.data?.trips ?? []).length === 0 && (p3.j?.data?.in_plan ?? []).length === 3, `http=${p3.s} trips=${p3.j?.data?.trips?.length} in_plan=${p3.j?.data?.in_plan?.length}`)
+  // 22/12: mỗi kho × ngày × mảng MỘT kế hoạch còn sống — ngày đã xác nhận thì lập lại bị từ chối; nháp dùng cho [4b] lập ở ngày kế
+  const p3x = await mkPlan(PLAN_BODY)
+  check('4a0. Lập lại trên ngày ĐÃ XÁC NHẬN → 409 PLAN_CONFIRMED_EXISTS, không sinh kế hoạch thứ hai', p3x.s === 409 && p3x.j?.error?.code === 'PLAN_CONFIRMED_EXISTS' && (await restAll('dispatch_plan', `select=id&warehouse_id=eq.${WH}&plan_date=eq.${DAY}&segment=eq.SALES&status=neq.DISCARDED`)).length === 1, `http=${p3x.s} ${p3x.j?.error?.code}`)
+  const p3 = await mkPlan({ warehouse_id: WH, plan_date: DAY2 })
+  check('4a. Lập ngày kế khi 3 OD đã vào Kế hoạch xuất → 201, 3 OD đó không vào khung chờ (một đơn một ngày), 0 xe', p3.s === 201 && (p3.j?.data?.trips ?? []).length === 0 && !(p3.j?.data?.pool ?? []).some(r => OD.includes(r.od_number)), `http=${p3.s} trips=${p3.j?.data?.trips?.length} in_plan=${p3.j?.data?.in_plan?.length}`)
   // [4b0] SAP-02 (14/12): khvc_lines không mang id kế hoạch, chỉ mang Số xe. Nháp p3 có một xe NHÁP (chưa từng chốt) lỡ mang Số xe của
   // xe 1 kế hoạch P (đã vào Kế hoạch xuất) — hai người lập cùng lúc tính trùng STT. Xoá nháp p3 trước đây gỡ luôn 2 dòng Kế hoạch xuất
   // của xe 1 (coi "có dòng mang Số xe này" là "của mình"). Nay chỉ Số xe p3 ĐÃ TỪNG ghi mới bị gỡ.
@@ -491,12 +495,14 @@ try {
   //      · bỏ nháp [4b]; xe hết đơn bị bỏ khi kéo [2e] có PLAN_TRIP_DISCARDED; cửa GET /plans/:id/events trả cả vết kế hoạch lẫn vết từng xe
   {
     const planCode = PREFIX.replace(/_$/, '')
-    const evP = await restAll('outbound_events', `select=event_type,actor,detail&group_code=eq.${planCode}&order=created_at.desc`)
+    const planCode2 = `${QAWH.code}_X_${DAY2.slice(8)}${DAY2.slice(5, 7)}${DAY2.slice(2, 4)}`   // [4b] bỏ nháp của ngày kế
+    const evP = await restAll('outbound_events', `select=event_type,actor,detail&group_code=in.(${planCode},${planCode2})&order=created_at.desc`)
     const evX = await restAll('outbound_events', `select=event_type,group_code&group_code=like.${PREFIX}*&event_type=eq.PLAN_TRIP_DISCARDED`)
     // 20/10 (user: "lịch sử toàn bộ, có search, filter" + "list các DO trong chiếc xe bị xoá"): cửa GET /tms/dispatch/history phân trang + lọc ngày
     //       kế hoạch / loại việc / tìm; vết "Bỏ xe" của [2e] mang "DO: <OD2>"
     const hist = await api(`/tms/dispatch/history?warehouse_id=${WH}&plan_date=${DAY}&page_size=200`)
     const hv = hist.j?.data?.items ?? []
+    const hv2 = (await api(`/tms/dispatch/history?warehouse_id=${WH}&plan_date=${DAY2}&page_size=200`)).j?.data?.items ?? []   // bỏ nháp [4b] ở ngày kế
     const TODAY_VN = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
     const histQ = await api(`/tms/dispatch/history?warehouse_id=${WH}&q=${OD[1]}&types=PLAN_TRIP_DISCARDED&from=${TODAY_VN}&to=${TODAY_VN}`)
     const hvQ = histQ.j?.data?.items ?? []
@@ -554,7 +560,7 @@ try {
     }
     check('4d. LỊCH SỬ (19–20/10): tiền tố có DISPATCH_PLAN_CREATED + CONFIRMED + DISCARDED (có người làm) · xe hết đơn khi chuyển OD có PLAN_TRIP_DISCARDED kèm "DO: <số>" · GET /dispatch/history lọc ngày kế hoạch 200 gộp vết kế hoạch + từng Số xe, code = tiền tố, total ≥ n · tìm q + types ra đúng vết',
       ['DISPATCH_PLAN_CREATED', 'DISPATCH_PLAN_CONFIRMED', 'DISPATCH_PLAN_DISCARDED'].every(k => evP.some(e => e.event_type === k && !!e.actor)) && evX.length >= 1
-      && hist.s === 200 && hist.j?.data?.code === planCode && hv.some(e => e.event_type === 'DISPATCH_PLAN_DISCARDED') && hv.some(e => e.group_code !== planCode) && (hist.j?.data?.total ?? 0) >= hv.length
+      && hist.s === 200 && hist.j?.data?.code === planCode && hv2.some(e => e.event_type === 'DISPATCH_PLAN_DISCARDED') && hv.some(e => e.group_code !== planCode) && (hist.j?.data?.total ?? 0) >= hv.length
       && histQ.s === 200 && hvQ.length >= 1 && hvQ.every(e => e.event_type === 'PLAN_TRIP_DISCARDED') && hvQ.some(e => (e.detail ?? '').includes(`DO: ${OD[1]}`)),
       `plan=${evP.map(e => e.event_type).join(',')} xeBỏ=${evX.length} http=${hist.s} ${hist.j?.error?.message ?? ''} n=${hv.length}/${hist.j?.data?.total} code=${hist.j?.data?.code} · q=${histQ.s} n=${hvQ.length} ${(hvQ[0]?.detail ?? '').slice(0, 120)}`)
   }
@@ -1173,10 +1179,11 @@ try {
       source: 'EXCEL', sync_status: 'ACTIVE', last_synced_at: nowIso(), updated_at: nowIso(),
     })
   }
-  const pRd = await api('/tms/dispatch/plan', 'POST', PLAN_BODY)
+  const pRd0 = await api('/tms/dispatch/plan', 'POST', { ...PLAN_BODY, reuse: true })   // 22/12: ngày đã có kế hoạch thì mở lại rồi nạp đơn mới
+  const pRd = pRd0.j?.data?.reused ? await api(`/tms/dispatch/plans/${pRd0.j.data.id}/refresh-pool`, 'POST', {}) : pRd0
   const exR = (pRd.j?.data?.params?.excluded ?? []).find(x => x.od_number === ODR)
   check('11i. OD mới thay OD ĐÃ lên xe → không vào khung chờ, params.excluded kind REDO_DISPATCHED nêu OD cũ + Số xe (tab Đã điều "DO tạo lại – đã điều")',
-    !!khR && pRd.s === 201 && exR?.kind === 'REDO_DISPATCHED' && (exR?.info ?? '').includes(khR.do_no) && (exR?.info ?? '').includes(khR.group_code) && !rowOf(pRd.j?.data, ODR),
+    !!khR && [200, 201].includes(pRd.s) && exR?.kind === 'REDO_DISPATCHED' && (exR?.info ?? '').includes(khR.do_no) && (exR?.info ?? '').includes(khR.group_code) && !rowOf(pRd.j?.data, ODR),
     `kh=${JSON.stringify(khR ?? null)} http=${pRd.s} ${pRd.j?.error?.message ?? ''} ex=${JSON.stringify(exR ?? null)} inPool=${!!rowOf(pRd.j?.data, ODR)}`)
   if (khR) await restWrite('erp_outbound_orders', 'PATCH', `od_number=eq.${khR.do_no}`, { sync_status: 'ACTIVE', replaced_by_od: null, replaced_at: null, updated_at: nowIso() })
   await restWrite('erp_outbound_orders', 'DELETE', `od_number=eq.${ODR}`).catch(() => {})

@@ -831,7 +831,9 @@ export async function createPlan(req: Request, res: Response) {
       if (hit) return ok(res, { ...(await readPlan(hit.id)), reused: true })
     }
     // kế hoạch đang CHỜ ĐVVT phản hồi: OD của các xe chờ chưa nằm trong Kế hoạch xuất nên lập lại sẽ xếp trùng — xử lý xong (nhận / từ chối / bỏ xe chờ) rồi mới lập lại
-    const { data: open } = await db.from('dispatch_plan').select('id, status').eq('warehouse_id', wh.id).eq('plan_date', b.plan_date).eq('segment', seg).eq('status', 'TENDERED').maybeSingle()
+    const { data: open } = await db.from('dispatch_plan').select('id, status').eq('warehouse_id', wh.id).eq('plan_date', b.plan_date).eq('segment', seg).in('status', ['TENDERED', 'CONFIRMED']).order('status', { ascending: false }).limit(1).maybeSingle()
+    // 22/12: ngày đã xác nhận thì thêm đơn bằng "Sửa", không lập kế hoạch thứ hai (C95 trước đây chỉ giữ ở cờ reuse; DB gác bằng uq_dispatch_plan_live)
+    if (open?.status === 'CONFIRMED') return fail(res, 409, 'PLAN_CONFIRMED_EXISTS', `Kho × ngày này (mảng ${SEGMENT_VI[seg]}) đã có kế hoạch xác nhận — bấm Xem đơn để mở lại, rồi Sửa để thêm đơn.`)
     if (open) return fail(res, 409, 'PLAN_TENDERED_EXISTS', `Kho × ngày này (mảng ${SEGMENT_VI[seg]}) đang có kế hoạch chờ ĐVVT phản hồi — ghi phản hồi (nhận / từ chối) hoặc bỏ các xe chờ trước khi lập lại.`)
 
     const [catCfg, condition_labels] = await Promise.all([getDispatchCategoryConfig(), loadConditionLabels()])
@@ -887,8 +889,17 @@ export async function createPlan(req: Request, res: Response) {
     // từng xoá nháp lượt trước vừa ghi (cả hai nhận 201, một bản đã mất). Nay lượt sau vấp chỉ mục một-nháp-mỗi-ngày ⇒ 409 rõ ràng.
     const oldIds = (oldDrafts ?? []).map(d => (d as { id: string }).id)
     if (oldIds.length) {
-      const { error: delErr } = await db.from('dispatch_plan').delete().in('id', oldIds).eq('status', 'DRAFT')
+      // 22/12 (gói 90): nháp có xe ĐÃ CHỐT đang mở khoá sửa ⇒ Kế hoạch xuất + chuyến của xe đó còn sống; xoá nháp là bỏ rơi chúng (và mất bản để Khôi phục)
+      const { data: held, error: hErr } = await db.from('dispatch_trip').select('group_code').in('plan_id', oldIds).not('confirmed_at', 'is', null).neq('status', 'DISCARDED').limit(20)
+      if (hErr) throw hErr
+      const { data: base, error: bErr } = await db.from('dispatch_plan_edit').select('plan_id, base').in('plan_id', oldIds)
+      if (bErr) throw bErr
+      const saved = uniq([...(held ?? []).map(x => x.group_code), ...(base ?? []).flatMap(x => ((x.base as unknown as EditBase | null)?.trips ?? []).filter(tr => tr.confirmed_at != null).map(tr => tr.group_code))])
+      if (saved.length) return fail(res, 409, 'PLAN_EDITING_SAVED', `Kế hoạch ngày này đang sửa xe đã vào Kế hoạch xuất (${saved.slice(0, 5).join(', ')}) — bấm Lưu hoặc Khôi phục trước rồi mới lập lại.`)
+      // chỉ xoá nháp KHÔNG ai đang ghi (thuê kế hoạch): lập lại giữa lúc người khác Xác nhận / ghép thì nhường
+      const { data: gone, error: delErr } = await db.from('dispatch_plan').delete().in('id', oldIds).eq('status', 'DRAFT').or(`busy_until.is.null,busy_until.lt."${now()}"`).select('id')
       if (delErr) throw delErr
+      if ((gone ?? []).length !== oldIds.length) return fail(res, 409, 'PLAN_BUSY', 'Kế hoạch ngày này đang được người khác cập nhật (ghép / xác nhận) — đợi vài giây rồi tải lại.')
     }
     const t = now()
     const planId = randomUUID()
@@ -1470,7 +1481,7 @@ async function moveOdInner(req: Request, res: Response) {
       if (error) throw error
     }
     const { error: mvErr } = await db.from('dispatch_trip_od').update({ trip_id: targetId, updated_at: t }).in('id', moving.map(o => o.id).slice(0, 300))
-    if (mvErr) throw mvErr
+    if (mvErr) { if (!b.to_trip_id) await dropNewTrip(plan.id, targetId); throw mvErr }
 
     const wh = await loadWarehouse(plan.warehouse_id)
     const allWards = uniq([...src.ods.map(o => o.ward_code)].filter((x): x is string => !!x))
@@ -1630,6 +1641,11 @@ async function markReviewed(rows: TripOdRow[], actor: string | null, t: string):
 }
 
 // POST /tms/dispatch/plans/:id/move — thả OD (một hay nhiều dòng) vào xe · xe mới · khung chờ · bỏ khỏi kế hoạch
+/** Xe MỚI vừa dựng mà đơn không lên được (rào DB) ⇒ bỏ xe, kẻo bàn còn xe rỗng — kế hoạch đã xác nhận thì thành "có xe nháp" (22/12, gói 90). */
+async function dropNewTrip(planId: string, tripId: string) {
+  const { error } = await db.from('dispatch_trip').delete().eq('id', tripId).eq('plan_id', planId).eq('status', 'DRAFT')
+  if (error) console.error('[dispatch] bỏ xe mới không nhận được đơn: hỏng', tripId, error.message)
+}
 async function moveOdsInner(req: Request, res: Response) {
   try {
     const b = req.body as z.infer<typeof zMove>
@@ -1696,14 +1712,12 @@ async function moveOdsInner(req: Request, res: Response) {
     } else {
       // kéo vào xe / khung chờ của kế hoạch = đơn THUỘC kế hoạch (07/10): dòng Chờ điều nhận mốc, dòng đã có mốc giữ vết cũ
       const fresh = new Set(rows.filter(o => !o.reviewed_at).map(o => o.id))
-      const parts: [string[], Tables['dispatch_trip_od']['Update']][] = [
-        [ids.filter(id => fresh.has(id)), { reviewed_at: t, reviewed_by: req.user?.name ?? null }],
-        [ids.filter(id => !fresh.has(id)), {}],
-      ]
-      for (const [part, extra] of parts) {
-        if (!part.length) continue
-        const { error } = await db.from('dispatch_trip_od').update({ ...extra, trip_id: targetId, updated_at: t }).in('id', part.slice(0, 300)).eq('plan_id', plan.id)
-        if (error) throw error
+      // ≤300: zMove chặn. MỘT câu cho mọi dòng (22/12, gói 90): rào DB chặn một dòng (đơn đang trên xe ngày khác) thì không dòng nào sang nửa chừng
+      const { error } = await db.from('dispatch_trip_od').update({ trip_id: targetId, updated_at: t }).in('id', ids.slice(0, 300)).eq('plan_id', plan.id)
+      if (error) { if (b.to === 'new' && targetId) await dropNewTrip(plan.id, targetId); throw error }
+      if (fresh.size) {
+        const { error: rErr } = await db.from('dispatch_trip_od').update({ reviewed_at: t, reviewed_by: req.user?.name ?? null }).in('id', [...fresh].slice(0, 300)).eq('plan_id', plan.id)
+        if (rErr) throw rErr
       }
     }
     // XE HẾT OD ⇒ BỎ NGAY (15/10, user: "gỡ đơn ra khỏi xe 31 thì phải xoá cả xe — nó vẫn đang treo ở đó") — như Không điều / Ngoài app /
@@ -2487,10 +2501,16 @@ async function rebaseEdit(planId: string, tripIds: string[], readd = true, keep 
     const liveIds = new Set(live.map(t => t.id))
     if (!live.some(t => t.status === 'DRAFT') && base.trips.every(t => ids.has(t.id) || liveIds.has(t.id))) return dropEdit(planId)
   }
-  const [rows, ods] = readd ? await Promise.all([
+  let [rows, ods] = readd ? await Promise.all([
     fetchAllByIdChunks(tripIds, c => db.from('dispatch_trip').select('*').in('id', c).order('id')) as Promise<TripRow[]>,
     fetchAllByIdChunks(tripIds, c => db.from('dispatch_trip_od').select('*').in('trip_id', c).order('id')) as Promise<TripOdRow[]>,
   ]) : [[] as TripRow[], [] as TripOdRow[]]
+  // 22/12 (gói 90): xe NHÁP mang đơn mà bản đã lưu đang ghi trên xe ĐÃ CHỐT khác (đơn rời xe mở khoá sang ngày kia rồi quay về) ⇒ bản đã lưu
+  // thắng: không chép xe nháp đó, kẻo Khôi phục trả xe đã chốt thiếu đơn trong khi Kế hoạch xuất còn đủ
+  const savedTrips = new Set(base.trips.filter(t => t.status === 'CONFIRMED' && !ids.has(t.id)).map(t => t.id))
+  const savedOds = new Set(base.ods.filter(o => savedTrips.has(o.trip_id ?? '')).map(o => o.od_number))
+  const clash = new Set(rows.filter(t => t.status !== 'CONFIRMED' && ods.some(o => o.trip_id === t.id && savedOds.has(o.od_number))).map(t => t.id))
+  rows = rows.filter(t => !clash.has(t.id)); ods = ods.filter(o => !clash.has(o.trip_id ?? ''))
   const odNos = new Set(ods.map(o => o.od_number))
   const next: EditBase = {
     trips: [...base.trips.filter(t => !ids.has(t.id)), ...rows],
@@ -2906,6 +2926,8 @@ async function editPlanInner(req: Request, res: Response) {
       if (uErr) throw uErr
       return ok(res, { plan_id: full.id, edit: null, stamp: (await planStamp(full.id))?.stamp ?? null })
     }
+    // hỏi trước (đang giữ thuê kế hoạch nên không đua): RPC báo NO_EDIT bằng P0002, PostgREST đổi thành 500 không mã ⇒ người bấm thấy "Lỗi hệ thống"
+    if (!(await editBaseOf(full.id))) return fail(res, 409, 'NO_EDIT', 'Kế hoạch không có thay đổi nào chưa Lưu — không có gì để khôi phục')
     step(res, 'khôi phục bản đã lưu (RPC dispatch_edit_restore)')
     const { data, error } = await db.rpc('dispatch_edit_restore', { p_plan_id: full.id })
     if (error) {
@@ -2932,6 +2954,8 @@ export const editPlan = withPlanLease(editPlanInner)
 // Xe nháp / chờ ĐVVT / từ chối: chỉ chuyển dòng kế hoạch. Quyền dispatch.confirm (đụng xe đã chốt).
 export const zMoveDate = z.object({ trip_ids: z.array(zId).min(1).max(300), new_date: zDay, reason: zText(1, 500).optional() })
 async function moveTripsDateInner(req: Request, res: Response) {
+  let tgLease: { id: string; token: string } | null = null   // kế hoạch ĐÍCH cũng phải thuê (22/12): nạp đơn / ghép bên đó chen giữa là đơn đứng hai dòng
+  const freeTarget = async () => { const l = tgLease; tgLease = null; if (l) await releasePlan(l.id, l.token) }
   try {
     const b = req.body as z.infer<typeof zMoveDate>
     const full = await readPlan(String(req.params.id))
@@ -2992,11 +3016,15 @@ async function moveTripsDateInner(req: Request, res: Response) {
         summary: asJson({}), unplanned: asJson([]), created_by: actor, updated_at: t,
         ...(allConfirmed ? { confirmed_at: t, confirmed_by: actor } : {}),
       }).select('*').single()
+      if (iErr?.code === '23505') return fail(res, 409, 'PLAN_BUSY', `Kế hoạch ngày ${dmyOf(b.new_date)} vừa được lập ở một lượt khác — tải lại rồi đổi ngày lại.`)
       if (iErr) throw iErr
       target = np as PlanRow
       targetCreated = true
       await logPlanEvent(target, actor, 'DISPATCH_PLAN_CREATED', `tự lập khi dời ${moving.length} xe từ ngày ${dmyOf(full.plan_date)}${b.reason ? ` · ${b.reason}` : ''}`)
     }
+    const tgToken = await leasePlan(target.id)
+    if (!tgToken) return fail(res, 409, 'PLAN_BUSY', `Kế hoạch ngày ${dmyOf(b.new_date)} đang được người khác cập nhật — đợi vài giây rồi đổi ngày lại.`)
+    tgLease = { id: target.id, token: tgToken }
     // số thứ tự nối tiếp trong kế hoạch đích (Số xe giữ nguyên)
     const { data: tgTop, error: tErr } = await db.from('dispatch_trip').select('seq').eq('plan_id', target.id).order('seq', { ascending: false }).limit(1)
     if (tErr) throw tErr
@@ -3046,8 +3074,9 @@ async function moveTripsDateInner(req: Request, res: Response) {
     await writeSummary(full as PlanRow)
     const target_status = await syncPlanStatus(target, actor)
     await writeSummary(target)
+    await freeTarget()   // nhả trước khi trả lời, như leasedRun
     return ok(res, { ...(await readPlan(full.id)), moved: { trips: moving.length, group_codes: moving.map(x => x.group_code), lines, slots_released: released, blocked, target_plan_id: target.id, target_created: targetCreated, target_status, plan_status, replan_error } })
-  } catch (e) { return failAny(res, e) }
+  } catch (e) { return failAny(res, e) } finally { await freeTarget().catch(e => console.error('[dispatch] nhả thuê kế hoạch đích hỏng', e)) }
 }
 export const moveTripsDate = withPlanLease(moveTripsDateInner)
 

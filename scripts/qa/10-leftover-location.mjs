@@ -113,6 +113,14 @@ try {
       `HTTP ${r.s} · tồn ${e.cartons_remaining}/100`)
   }
 
+  // 1a) 22/12 (đóng vai vận hành): số lấy âm / 0 ⇒ 422, không ghi gì (bản cũ kẹp -5 thành 1 và trừ tồn 1)
+  {
+    const rs = await Promise.all([-5, 0].map(q => scan(itPartial, { qr_code: `${TAG}-A`, cartons_override: q })))
+    const e = await entryOf(pA)
+    check('Số lấy âm / 0 → 422 và KHÔNG ghi gì', rs.every(r => r.s === 422) && Number(e.cartons_remaining) === 100 && (await scanCount(itPartial)) === 0,
+      `HTTP ${rs.map(r => r.s).join('/')} · tồn ${e.cartons_remaining}/100`)
+  }
+
   // 1b) FE bản CŨ (PWA chưa cập nhật — KHÔNG khai leftover_ui, không gửi vị trí) → vẫn quét được,
   // pallet dư giữ chỗ cũ. Đây là lỗi thật user gặp 30/07: siết BE mà bundle cũ không có ô chọn ⇒
   // người quét bị khoá không lưu được gì. Sau khi lưu thì HOÀN NGUYÊN để các bước sau chạy tiếp.

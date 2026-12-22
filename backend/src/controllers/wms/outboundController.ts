@@ -2473,7 +2473,8 @@ export async function deleteGDO(req: Request, res: Response) {
       .select('id', { count: 'exact', head: true }).eq('group_code', gdo.group_code)
       .neq('sync_status', 'OBSOLETE')
     if ((khvcCount ?? 0) > 0) {
-      return fail(res, `Chuyến "${gdo.group_code}" thuộc Kế hoạch xuất upload từ SAP — không xóa tại đây. Xóa Số xe ở tab Kế hoạch xuất (Dữ liệu bên ngoài) trước, rồi quay lại xóa chuyến.`, 422)
+      // xe do BÀN GHÉP XE ghi thì tab Kế hoạch xuất cũng khoá ⇒ chỉ đúng đường về nguồn (khvcSourceHint, cùng các cửa sửa chuyến ở dưới)
+      return fail(res, 422, 'SAP_PLAN_LOCKED', `Chuyến "${gdo.group_code}" sinh từ Kế hoạch xuất — không xóa tại đây. Bỏ Số xe ở ${await khvcSourceHint(gdo.group_code)} trước, rồi quay lại xóa chuyến.`)
     }
 
     // Đơn từng hoàn thành rồi gỡ → lệnh chuyển kho vẫn còn (giữ tracking) — xóa cả chuyến thì xóa lệnh theo
@@ -7050,11 +7051,15 @@ export async function scanItem(req: Request, res: Response) {
     }
 
     // BASE UNIT: cartons_override từ FE = SỐ BASE — mã có entry phải nguyên (0,5 hộp không tồn tại)
-    if (cartons_override != null) {
-      const ie = qtyIntegerError(Number(cartons_override), (shelfMat ?? null) as MatUnitsQ | null)
+    // Số âm / 0 / không phải số ⇒ 422, KHÔNG kẹp về 1 (bản cũ kẹp: gửi -5 vẫn trừ tồn 1 thùng — QA đêm 22/12, F6)
+    const overrideGiven = cartons_override != null && String(cartons_override) !== ''
+    if (overrideGiven) {
+      const ov = Number(cartons_override)
+      if (!Number.isFinite(ov) || ov <= 0) return fail(res, 422, 'INVALID_QTY', 'Số lượng lấy phải là số lớn hơn 0')
+      const ie = qtyIntegerError(ov, (shelfMat ?? null) as MatUnitsQ | null)
       if (ie) return fail(res, ie, 422)
     }
-    const wanted = cartons_override ? Math.min(Math.max(1, Number(cartons_override)), cap) : cap
+    const wanted = overrideGiven ? Math.min(Number(cartons_override), cap) : cap
 
     // ── ĐẶT GẠCH HẠN MỨC DÒNG HÀNG (nguyên tử) TRƯỚC KHI GHI BẤT CỨ THỨ GÌ ──────────
     // Nhặt lẻ chưa xác nhận thì dòng hàng KHÔNG được tự COMPLETE dù đủ số — hỏi trước vì trạng thái

@@ -375,6 +375,12 @@ try {
       check('3f8. Cửa dẫn xuất: sửa chuyến Xuất kho (dvvt) → 422 SAP_PLAN_LOCKED · sửa lệnh VC (ncc_id) → 422 TMS_PLAN_DERIVED · xoá lệnh VC → 422 — cả ba câu chỉ đường về "Bàn ghép xe" (không về tab đang khoá); dòng KH xuất không đổi',
         gPut.s === 422 && gPut.j?.error?.code === 'SAP_PLAN_LOCKED' && toBoard(gPut) && oPat.s === 422 && oPat.j?.error?.code === 'TMS_PLAN_DERIVED' && toBoard(oPat) && oDel.s === 422 && toBoard(oDel) && khAfter.every(k => k.dvvt === DA.name),
         `gdo=${gPut.s}/${gPut.j?.error?.code} "${String(gPut.j?.error?.message ?? '').slice(0, 90)}" · tms=${oPat.s}/${oPat.j?.error?.code} · del=${oDel.s}/${oDel.j?.error?.code} · kh=${khAfter.map(k => k.dvvt).join(',')}`)
+      // QA đêm 22/12 (F8): XOÁ chuyến Xuất kho của xe do bàn ghi cũng phải chỉ đường về bàn (bản cũ bảo "Xóa Số xe ở tab Kế hoạch xuất" — tab đang khoá)
+      const gDel = gdoSw?.id ? await api(`/wms/outbound/${gdoSw.id}`, 'DELETE') : { s: -1, j: null }
+      const gdoStill = gdoSw?.id ? (await restAll('GroupDeliveryOrder', `select=id&id=eq.${gdoSw.id}`)).length : 0
+      check('3f8b. Xoá chuyến Xuất kho của xe do bàn ghi → 422 SAP_PLAN_LOCKED, câu chỉ đường về "Bàn ghép xe"; chuyến còn nguyên',
+        gDel.s === 422 && gDel.j?.error?.code === 'SAP_PLAN_LOCKED' && toBoard(gDel) && gdoStill === 1,
+        `del=${gDel.s}/${gDel.j?.error?.code} "${String(gDel.j?.error?.message ?? '').slice(0, 120)}" still=${gdoStill}`)
       // sự kiện của chuyến ghi old → new bằng TÊN (hộp "Thông tin chuyến" in thẳng hai giá trị) — bản đầu ghi uuid dòng xe
       const vm0 = T1.vehicle_model_id
       const two = await api(`/tms/dispatch/trips/${T1.id}`, 'PATCH', { vehicle_model_ids: [vmId, vmId] })

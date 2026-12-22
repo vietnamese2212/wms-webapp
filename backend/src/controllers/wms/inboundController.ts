@@ -2390,7 +2390,7 @@ export async function scanManual(req: Request, res: Response) {
 
     const { data: order } = await supabase
       .from('ProductionImport')
-      .select('id, status, source_type, return_id, material_id, warehouse_id, warehouse_type, planned_cartons, posm_entry_id, ncc_id, transfer_production_date, material:Material!material_id(material_code, category, base_unit, entry_unit, units_per_carton)')
+      .select('id, status, source_type, return_id, material_id, warehouse_id, warehouse_type, planned_cartons, posm_entry_id, posm_cartons, ncc_id, transfer_production_date, material:Material!material_id(material_code, category, base_unit, entry_unit, units_per_carton)')
       .eq('id', order_id).maybeSingle()
     if (!order)                  return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy phiếu nhập')
     if (order.status !== 'OPEN') return fail(res, 400, 'ORDER_CLOSED', 'Phiếu nhập không còn ở trạng thái mở')
@@ -2421,7 +2421,8 @@ export async function scanManual(req: Request, res: Response) {
     }
 
     const now = new Date().toISOString()
-    const cartonsNum = Math.max(0, Number(cartons) || 0)
+    const cartonsNum = Number(cartons)
+    if (!Number.isFinite(cartonsNum) || cartonsNum < 0) return fail(res, 400, 'VALIDATION_ERROR', 'Số lượng phải là số không âm')
     const warehouseId = (order as { warehouse_id?: string | null }).warehouse_id ?? null
     // Nhập vượt kế hoạch (26/11, cờ 2 tầng) — cùng luật cửa quét tem; phiếu trả về có luật hàng THỪA riêng
     if (!isReturn) {
@@ -2461,83 +2462,101 @@ export async function scanManual(req: Request, res: Response) {
     const sharedPalletCode = ((order as any).material as any)?.material_code
       ?? `POSM-${order.material_id.replace(/-/g, '').slice(0, 12)}`
 
-    // Tìm-hoặc-tạo entry chung (POSM/no-QR: 1 entry/(kho,mã), pallet_code = mã hàng) NGUYÊN TỬ trong 1
-    // vòng retry — xử lý CẢ 2 đua đồng thời khi nhiều phiếu lưu cùng (kho,mã):
-    //   (a) entry đã có → CAS `cartons_remaining = đọc + delta` (ghi mù sẽ mất cộng dồn);
-    //   (b) entry CHƯA có → INSERT; nếu phiếu khác vừa tạo (23505 do unique wh+pallet) → đọc lại + CAS,
-    //       KHÔNG trả 409 (tự merge, người dùng không phải bấm lại).
-    let entryId: string | null = null
-    for (let attempt = 0; attempt < 15 && !entryId; attempt++) {
+    // Ba bước (22/12 — bấm đúp "Xác nhận" từng cộng tồn hai lần mà phiếu chỉ ghi một):
+    //   (1) tìm-hoặc-tạo dòng tồn chung (1 dòng / (kho, mã[, NSX]), pallet_code = mã hàng) — chưa cộng số;
+    //   (2) GIỮ PHIẾU bằng ghi có điều kiện "posm_entry_id vẫn như lúc đọc" — chỉ một lời gọi qua, lời gọi trùng nhận 409;
+    //   (3) cộng số vào dòng tồn chung bằng CAS (nhiều phiếu cùng (kho, mã) cộng song song không mất phần nhau).
+    const actorId = resolveActorId(req, employee_id)
+    let target: { id: string; created: boolean } | null = null
+    for (let attempt = 0; attempt < 15 && !target; attempt++) {
       // Theo NSX: lọc ĐÚNG NSX ngay từ DB (kho tích lũy 1 dòng/NSX — tránh kéo cả trăm dòng + cap 1000)
       let candQ = supabase
         .from('InventoryEntry')
-        .select('id, cartons_remaining, cartons_imported, warehouse_id, production_date, location:Location!location_id(warehouse_id)')
+        .select('id, warehouse_id, location:Location!location_id(warehouse_id)')
         .eq('pallet_code', sharedPalletCode)
         .in('status', ['IN_STOCK', 'PARTIAL', 'LOOSE_PICKING'])
       if (pool.byDate) candQ = candQ.eq('production_date', `${prodDate}T00:00:00`)
       const { data: candidates } = await candQ
-      const existingPallet = ((candidates ?? []) as any[])
+      const existingPallet = ((candidates ?? []) as unknown as Array<{ id: string; warehouse_id: string | null; location: { warehouse_id: string | null } | null }>)
         .find(e => (e.warehouse_id ?? e.location?.warehouse_id) === warehouseId) ?? null
-
-      if (existingPallet) {
-        const before = Number(existingPallet.cartons_remaining)
-        const { data: upd, error: updErr } = await supabase
-          .from('InventoryEntry')
-          .update({
-            cartons_remaining: before + cartonsNum,
-            cartons_imported:  Number(existingPallet.cartons_imported) + cartonsNum,
-            warehouse_id:      warehouseId,
-            update_date:       vnDate(),
-            updated_at:        now,
-            updated_by:        resolveActorId(req, employee_id),
-          })
-          .eq('id', existingPallet.id).eq('cartons_remaining', before).select('id')
-        if (updErr) throw updErr
-        if (upd?.length) { entryId = existingPallet.id; break }
-        // CAS trượt (phiếu khác vừa cộng) → jitter rồi đọc lại
-      } else {
-        const { data: newEntry, error: insErr } = await supabase
-          .from('InventoryEntry')
-          .insert({
-            id:                randomUUID(),
-            pallet_code:       sharedPalletCode,
-            location_id:       null,
-            warehouse_id:      warehouseId,
-            material_id:       order.material_id,
-            production_date:   prodDate ? `${prodDate}T00:00:00` : null,
-            cartons_imported:  cartonsNum,
-            cartons_remaining: cartonsNum,
-            stack_layer:       1,
-            import_order_id:   order_id,
-            created_by:        resolveActorId(req, employee_id),
-            updated_by:        resolveActorId(req, employee_id),
-            status:            'IN_STOCK',
-            import_date:       vnDate(),
-            update_date:       vnDate(),
-            created_at:        now,
-            updated_at:        now,
-          })
-          .select('id')
-          .single()
-        if (!insErr) { entryId = newEntry.id; break }
-        if (insErr.code !== '23505') throw insErr
-        // 23505: phiếu khác vừa tạo entry chung → jitter rồi đọc lại + CAS ở vòng sau
-      }
+      if (existingPallet) { target = { id: existingPallet.id, created: false }; break }
+      const { data: newEntry, error: insErr } = await supabase
+        .from('InventoryEntry')
+        .insert({
+          id:                randomUUID(),
+          pallet_code:       sharedPalletCode,
+          location_id:       null,
+          warehouse_id:      warehouseId,
+          material_id:       order.material_id,
+          production_date:   prodDate ? `${prodDate}T00:00:00` : null,
+          cartons_imported:  0,
+          cartons_remaining: 0,
+          stack_layer:       1,
+          import_order_id:   order_id,
+          created_by:        actorId,
+          updated_by:        actorId,
+          status:            'IN_STOCK',
+          import_date:       vnDate(),
+          update_date:       vnDate(),
+          created_at:        now,
+          updated_at:        now,
+        })
+        .select('id')
+        .single()
+      if (!insErr) { target = { id: newEntry.id, created: true }; break }
+      if (insErr.code !== '23505') throw insErr
+      // 23505: phiếu khác vừa tạo dòng chung → jitter rồi đọc lại
       await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
     }
-    if (!entryId) return fail(res, 409, 'STOCK_CHANGED', 'Tồn POSM đang bận (nhiều người lưu) — thử lại')
+    if (!target) return fail(res, 409, 'STOCK_CHANGED', 'Tồn POSM đang bận (nhiều người lưu) — thử lại')
+    const dropEmptyNew = async () => {
+      if (target?.created) await supabase.from('InventoryEntry').delete().eq('id', target.id).eq('cartons_imported', 0)
+    }
 
-    // Đánh dấu phiếu này đã lưu thủ công (lock tránh lưu 2 lần) + ghi đóng góp của phiếu
-    // imported_by = người quét thực tế (để detail hiển thị đúng người/giờ của phiếu này)
-    const orderPatch: Record<string, unknown> = { posm_entry_id: entryId, posm_cartons: cartonsNum, updated_at: now }
+    // (2) Giữ phiếu — imported_by = người quét thực tế (detail hiển thị đúng người/giờ của phiếu này)
+    const prevPosm = ((order as { posm_entry_id?: string | null }).posm_entry_id) ?? null
+    const orderPatch: Record<string, unknown> = { posm_entry_id: target.id, posm_cartons: cartonsNum, updated_at: now }
     if (employee_id) orderPatch.imported_by = employee_id
     // Đồng bộ nhãn NSX của phiếu = NSX thực lưu (người nhận sửa NSX / phiếu chưa gắn NSX gõ tay)
     if (pool.byDate && prodDate && prodDate !== phieuNsx) orderPatch.transfer_production_date = prodDate
-    const { error: markErr } = await supabase
-      .from('ProductionImport')
-      .update(orderPatch)
-      .eq('id', order_id)
-    if (markErr) throw markErr
+    let claimQ = supabase.from('ProductionImport').update(orderPatch).eq('id', order_id).eq('status', 'OPEN')
+    claimQ = prevPosm ? claimQ.eq('posm_entry_id', prevPosm) : claimQ.is('posm_entry_id', null)
+    const { data: claimed, error: claimErr } = await claimQ.select('id')
+    if (claimErr) { await dropEmptyNew(); throw claimErr }
+    if (!claimed?.length) {
+      await dropEmptyNew()
+      return fail(res, 409, 'ALREADY_SAVED', 'Phiếu nhập này vừa được lưu thủ công (bấm hai lần?) — tải lại để xem số đã lưu')
+    }
+
+    // (3) Cộng số vào dòng tồn chung — CAS "số còn vẫn như lúc đọc"
+    let entryId: string | null = null
+    for (let attempt = 0; attempt < 15 && !entryId; attempt++) {
+      const { data: cur } = await supabase.from('InventoryEntry')
+        .select('cartons_remaining, cartons_imported').eq('id', target.id).maybeSingle()
+      if (!cur) break
+      const before = Number(cur.cartons_remaining)
+      const { data: upd, error: updErr } = await supabase
+        .from('InventoryEntry')
+        .update({
+          cartons_remaining: before + cartonsNum,
+          cartons_imported:  Number(cur.cartons_imported) + cartonsNum,
+          warehouse_id:      warehouseId,
+          update_date:       vnDate(),
+          updated_at:        now,
+          updated_by:        actorId,
+        })
+        .eq('id', target.id).eq('cartons_remaining', before).select('id')
+      if (updErr) throw updErr
+      if (upd?.length) { entryId = target.id; break }
+      await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
+    }
+    if (!entryId) {
+      // Không cộng được ⇒ nhả phiếu về như cũ để người dùng bấm lại
+      await supabase.from('ProductionImport').update({ posm_entry_id: prevPosm, posm_cartons: (order as { posm_cartons?: number | null }).posm_cartons ?? null, updated_at: new Date().toISOString() })
+        .eq('id', order_id).eq('posm_entry_id', target.id)
+      await dropEmptyNew()
+      return fail(res, 409, 'STOCK_CHANGED', 'Tồn POSM đang bận (nhiều người lưu) — thử lại')
+    }
 
     // Trả entry đã cập nhật
     const { data: entry } = await supabase

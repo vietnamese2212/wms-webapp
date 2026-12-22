@@ -264,7 +264,10 @@ try {
   // ── [8] Lưu thủ công tạo POOL đích + lưu lần 2 → 409 ALREADY_SAVED ─────────
   const [imp] = await restAll('ProductionImport', `select=id&from_gdo_id=eq.${created.gdo}&status=neq.CANCELLED`)
   {
-    const r = await api(`/wms/inbound-orders/${imp.id}/scan-manual`, 'POST', { cartons: QTY })
+    // 22/12: bấm đúp "Xác nhận" = 3 lời gọi cùng lúc — đúng MỘT lần cộng tồn, các lần trùng nhận 409 (trước đây cộng 3 lần)
+    const burst = await Promise.all([1, 2, 3].map(() => api(`/wms/inbound-orders/${imp.id}/scan-manual`, 'POST', { cartons: QTY })))
+    const r = burst.find(x => x.s === 200) ?? burst[0]
+    check('[8a] Lưu thủ công bấm 3 lần cùng lúc → 1 lần 200, 2 lần 409', burst.filter(x => x.s === 200).length === 1 && burst.filter(x => x.s === 409).length === 2, burst.map(x => x.s).join(','))
     const pool = await restAll('InventoryEntry',
       `select=id,pallet_code,cartons_imported,cartons_remaining,warehouse_id&pallet_code=eq.${TAG}001&warehouse_id=eq.${FIX.WH_QTY.id}`)
     check('[8] Lưu thủ công 60 → pool kho đích sinh đúng (pallet_code=mã hàng, imported=remaining=60)',

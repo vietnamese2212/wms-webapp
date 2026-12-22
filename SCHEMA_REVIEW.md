@@ -1107,16 +1107,16 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - `20261222i`: hàm mới `pallet_merge_apply` khoá mọi pallet tham gia rồi mới dồn. **Áp TRƯỚC bản code**: code mới gọi hàm này, thiếu hàm thì nút Dồn pallet báo lỗi (tách pallet không ảnh hưởng).
 - `20261222o`: thay thân `warehouse_map_occupancy` — ô có pallet trạng thái QUARANTINE hoặc mã QA khác OK đều tính là QA giữ. Không phụ thuộc code.
 - `20261222t`: hàm mới `tms_same_carrier`; `book_vehicle_slot` trả `PLATE_OTHER_CARRIER` khi biển đang giữ khung cho lệnh nhà xe khác; `tms_order_cancel` từ chối khi xe đã vào cổng. Áp SAU code (code cũ không biết mã trả về mới).
-- Không đổi bảng, không đổi dữ liệu. Đã áp DB tại máy 22/12; **chưa áp staging**, chưa áp DB chính.
+- Không đổi bảng, không đổi dữ liệu. Đã áp DB tại máy và staging 22/12; chưa áp DB chính.
 
 ## 22/12/2026 — MES: sửa lượng rút sau "Rót xong" · ô số phiếu theo dõi (`20261222m_mes_redraw_after_finish.sql`, `20261222n_mes_log_cell_num.sql`)
 - Thay thân `mes_run_redraw` (chữ ký giữ nguyên): lô đã bị xả cạn ("Rót xong" / Xả bỏ) thì phần trang khai rút bớt ghi cặp DRAW (+) / DISCARD (−) cùng lô — lô giữ cạn, bồn giữ trống. Lô cạn vì rút / chuyển giữ luật cũ.
 - Thay thân `mes_log_cell`: ô có `kind = num` (nhóm ô hoặc ô bảng) chỉ nhận giá trị khi `p.num_ok = true` (máy chủ đọc số bằng `parseVnNumber`), sai ⇒ lỗi `MESERR:NUM`. Kiểu `ProcessBlock` cho phép ô bảng mang `kind`.
-- Áp sau `20261222a` và **SAU khi bản code đã lên**: hàm mới thiếu `num_ok` coi ô số là chữ ⇒ áp trước code thì mọi ô số bị chặn; code mới chạy với hàm cũ thì không sao (hàm cũ bỏ qua khoá lạ). Đã áp DB tại máy 22/12; **chưa áp staging**, chưa áp DB chính.
+- Áp sau `20261222a` và **SAU khi bản code đã lên**: hàm mới thiếu `num_ok` coi ô số là chữ ⇒ áp trước code thì mọi ô số bị chặn; code mới chạy với hàm cũ thì không sao (hàm cũ bỏ qua khoá lạ). Đã áp DB tại máy và staging 22/12; chưa áp DB chính.
 
 ## 22/12/2026 — KPI: trigger đẩy câu hỏi lên đầu buổi ôn chạy theo lô (`20261222a_kpi_event_quiz_priority_stmt.sql`)
 - Thay `trg_kpi_event_quiz_priority` (FOR EACH ROW) bằng bản FOR EACH STATEMENT + bảng chuyển tiếp `new_events`; hàm mới `kpi_event_quiz_priority_stmt()`, bỏ hàm cũ `kpi_event_quiz_priority()`. Cùng hành vi. Không đổi bảng, không đổi dữ liệu.
-- Áp sau `20261219b`; không phụ thuộc bản code. Đã áp DB tại máy 22/12; **chưa áp staging** (đêm 21–22/12 không chạm Supabase), chưa áp DB chính.
+- Áp sau `20261219b`; không phụ thuộc bản code. Đã áp DB tại máy và staging 22/12; chưa áp DB chính.
 
 ## 19/12/2026 — Module mới: KPI nhân viên + Quy định & ôn đầu ca (`20261219a_staff_kpi_rules_module.sql`, `20261219b_staff_kpi_save_rpcs.sql`, `20261219c_hr_rules_positions.sql`)
 - Cột mới `Warehouse.kpi_enabled boolean NOT NULL DEFAULT false` (công tắc theo kho). 19 bảng mới `hr_rules*`, `hr_quiz_*`, `kpi_*` (RLS bật, 0 policy; `trg_wms_notify` tự gắn, riêng `hr_quiz_state` gỡ vì là sổ nội bộ của buổi ôn).

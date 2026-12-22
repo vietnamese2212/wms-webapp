@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-19T04:57:22.992Z · 157 bảng/view · 385 hàm · 0 enum
+// Sinh lúc 2026-12-22T03:13:19.171Z · 157 bảng/view · 387 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -9420,6 +9420,10 @@ export type Database = {
         Args: { p_pallet_code: string | null; p_warehouse_ids?: unknown | null; p_limit?: number | null }
         Returns: Json
       }
+      pallet_merge_apply: {
+        Args: { p_target_id: string | null; p_child_ids: unknown | null; p_expected_parents: unknown | null; p_location_id: string | null; p_update_date: string | null; p_now: string | null }
+        Returns: Json
+      }
       pallet_op_material_code: {
         Args: { p_target: unknown | null; p_source: unknown | null }
         Returns: string
@@ -9604,6 +9608,10 @@ export type Database = {
         Args: { p_date_from: string | null; p_date_to: string | null; p_warehouse_id?: string | null; p_ncc_user?: string | null; p_categories?: unknown | null; p_scope_wh?: unknown | null; p_directions?: unknown | null; p_dvvt?: unknown | null; p_wh_types?: unknown | null; p_vehicle_types?: unknown | null; p_slot_ids?: unknown | null; p_unbooked?: boolean | null; p_search?: string | null }
         Returns: Json
       }
+      tms_same_carrier: {
+        Args: { a: string | null; b: string | null }
+        Returns: boolean
+      }
       tms_vehicle_slot_delete: {
         Args: { p_id: string | null }
         Returns: string
@@ -9629,7 +9637,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {

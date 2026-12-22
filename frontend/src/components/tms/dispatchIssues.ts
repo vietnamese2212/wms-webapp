@@ -72,7 +72,7 @@ export const ISSUES: { key: IssueKey; label: string; tip: string; todo: boolean;
   { key: 'over',      label: 'Vượt tải',       todo: true,  tip: 'Xe vượt trần tải của dòng xe — kéo bớt OD sang xe khác hoặc đổi xe lớn hơn. Xe vượt tải KHÔNG xác nhận được (14/10)', test: t => t.oversize },
   { key: 'rule',      label: 'Sai quy định',   todo: true,  tip: 'Xe sai luật ghép xe (vượt số khách · đi xe riêng · trộn kênh khách · dòng xe không chở được điều kiện bảo quản · khách không được vào dòng xe · chở lẫn Loại kho) — kéo bớt OD hoặc đổi dòng xe. Kéo thả mới đã bị chặn; xe này sai từ trước và KHÔNG xác nhận được', test: (t, c) => ruleWarnings(t, c.mixChannels).length > 0 },
   { key: 'under',     label: 'Non tải',        todo: true,  tip: 'Dưới ngưỡng Non tải — máy đã thử gộp cùng vùng, còn lại cần người quyết', test: t => t.underload },
-  { key: 'nofreight', label: 'Chưa có cước',   todo: false, tip: 'Thường vì bảng cước chưa có tuyến + dòng xe này — xác nhận vẫn được, chuyến sẽ không có cước dự tính', test: t => t.ods.length > 0 && t.freight_estimated == null },
+  { key: 'nofreight', label: 'Chưa có cước',   todo: false, tip: 'Thường vì bảng cước chưa có tuyến + dòng xe này — xác nhận vẫn được, chuyến sẽ không có cước dự tính', test: t => t.ods.length > 0 && t.freight_estimated == null && !freightHidden(t.detail.freight?.reason) },
   { key: 'warn',      label: 'Có cảnh báo',    todo: false, tip: 'Máy ghi lại chỗ nó không tự xử được — đọc Ghi chú máy',          test: t => t.detail.warnings.length > 0 },
 ]
 export const TODO_KEYS = new Set(ISSUES.filter(i => i.todo).map(i => i.key))
@@ -293,3 +293,7 @@ export const FLAG_VI: Record<DispatchOdFlag['kind'], string> = {
   KIN_SHIPPED: 'Họ hàng đã đi',   // 03/10: OD cùng dòng SO với OD đã đi — cờ CỨNG, người bấm "Xác nhận đơn bổ sung" ở tab Xem đơn mới đi được
   WH_SCANNED: 'Kho đã quét',      // 17/10: hàng đã quét bên Xuất trên chuyến của xe đã rút — về đúng xe cũ hoặc kho trả hàng
 }
+
+function freightHidden(reason: string | null | undefined) { return !!reason?.startsWith('Cước của nhà xe khác') }
+/** Chữ thay số tiền khi xe không có cước: thiếu bảng cước, hoặc máy chủ che giá của nhà xe khác (`RIVAL_FREIGHT_TEXT`, backend/src/utils/tmsScope.ts). */
+export const noFreightText = (reason: string | null | undefined) => (freightHidden(reason) ? 'không hiển thị' : 'chưa có cước')

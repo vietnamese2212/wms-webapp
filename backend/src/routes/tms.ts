@@ -15,10 +15,11 @@ import * as gateReg          from '../controllers/tms/gateRegistrationController
 import * as tripFlow         from '../controllers/tms/tripFlowController'
 import * as ledger           from '../controllers/tms/dispatchHistoryController'
 import { requirePerm, requireAnyPerm } from '../middlewares/auth'
-import { hideSharesFromCarrier } from '../utils/tmsScope'
+import { hideRivalFreight, hideSharesFromCarrier } from '../utils/tmsScope'
 
 const router = Router()
 router.use(['/dispatch', '/freight'], hideSharesFromCarrier)
+router.use(hideRivalFreight)
 
 // Helper: view bất kỳ module TMS — dùng cho GET masterdata được dùng chung nhiều tab
 const requireTmsView = requireAnyPerm(

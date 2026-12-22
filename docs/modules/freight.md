@@ -28,3 +28,8 @@ view, **manage**=thêm/sửa/kết thúc hiệu lực · upload cước · phụ
 ## Nhà xe không thấy tỷ trọng chia chuyến (user chốt 22/12/2026)
 - Middleware `hideSharesFromCarrier` (utils/tmsScope) đứng trước mọi đường `/tms/dispatch` và `/tms/freight`: tài khoản nhà xe nhận phản hồi đã gỡ các trường tỷ trọng / phân tuyến. Trường tỷ trọng mới phải thêm vào `SHARE_KEYS`.
 - Lưới: gói 81 [20b], test `roleRules2212`.
+
+## Nhà xe không thấy giá cước của nhà xe khác (user chốt 22/12/2026)
+- Middleware `hideRivalFreight` (utils/tmsScope) gắn ở cả hai router TMS và WMS. Số tiền chỉ còn khi công ty gần nhất bọc ngoài nó (`transport_company_id`, dòng bảng chọn ĐVVT, `dvvt` của chuyến) là công ty của tài khoản; tổng cước của cả kế hoạch cũng che.
+- Trường tiền mới đặt tên bắt đầu bằng `freight` thì tự được che. Bảng cước và phụ phí: nhà xe chỉ nhận dòng của mình. Bảng chọn ĐVVT xếp theo mã, không theo giá.
+- Lưới: gói 81 [20c], test `roleRules2212`.

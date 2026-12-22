@@ -25,6 +25,8 @@ async function cleanup() {
   await restWrite('GroupDeliveryOrder', 'DELETE', `group_code=like.${T}*`)
   await restWrite('DeliverySlot', 'DELETE', `warehouse_id=in.(${WH},${WN})`)
   await restWrite('SlotTemplate', 'DELETE', `warehouse_id=in.(${WH},${WN})`)
+  for (const p of await restAll('dispatch_plan', `select=id&warehouse_id=eq.${WH}`)) { for (const t of ['dispatch_trip_od', 'dispatch_trip']) await restWrite(t, 'DELETE', `plan_id=eq.${p.id}`); await restWrite('dispatch_plan', 'DELETE', `id=eq.${p.id}`) }
+  for (const t of ['freight_tariff', 'freight_surcharge']) await restWrite(t, 'DELETE', `from_warehouse_id=eq.${WH}`)
   await restWrite('carrier_share_target', 'DELETE', `from_warehouse_id=eq.${WH}`)
   await restWrite('Customer', 'DELETE', `ship_to_code=like.${T}*`)
   await restWrite('vehicle_model', 'DELETE', `sap_code=like.${T}*`)
@@ -259,6 +261,27 @@ try {
     const leak = r => /"(share_pct|target_pct)":\s*\d/.test(JSON.stringify(r.j ?? ''))
     check('[20b] Tài khoản nhà xe mở Điều vận / Cước: không có tỷ trọng của nhà xe nào (cũ: thấy 60 / 40) · nhân viên kho vẫn thấy',
       cr.every(r => r.s === 200 && !leak(r)) && sr.every(r => r.s === 200 && leak(r)), `nhà xe=${cr.map(r => r.s + (leak(r) ? ' LỘ' : ' kín'))} nhân viên=${sr.map(r => r.s + (leak(r) ? ' thấy' : ' KHÔNG'))}`)
+    // (user chốt 22/12) và không thấy GIÁ CƯỚC của nhà xe khác ở mọi cửa: kế hoạch · bảng chọn ĐVVT · bảng giá · phụ phí · chuyến xuất
+    const MD = randomUUID(), TR = CO.slice(0, 2).map(() => randomUUID()), G = CO.slice(0, 2).map(() => randomUUID()), PR = [811111, 822222]
+    await restWrite('vehicle_model', 'POST', null, { id: MD, sap_code: `${T}CUOC`, name: `${T} dòng xe cước`, tariff_unit: 'PER_TRIP', is_active: true, updated_at: now() })
+    for (const i of [0, 1]) {
+      await restWrite('freight_tariff', 'POST', null, { id: randomUUID(), from_warehouse_id: WH, transport_company_id: CO[i].id, vehicle_model_id: MD, ward_code: `${T}P`, price: PR[i], effective_from: TODAY, is_active: true, updated_at: now() })
+      await restWrite('freight_surcharge', 'POST', null, { id: randomUUID(), from_warehouse_id: WH, transport_company_id: CO[i].id, kind: 'ROT_DIEM', amount: PR[i], per: 'PER_STOP', effective_from: TODAY, is_active: true, updated_at: now() })
+      await restWrite('dispatch_trip', 'POST', null, { id: TR[i], plan_id: PL, seq: i + 1, group_code: `${T}C${i}`, vehicle_model_id: MD, transport_company_id: CO[i].id, status: 'DRAFT', freight_estimated: PR[i], updated_at: now(),
+        detail: { carrier: { id: CO[i].id, code: CO[i].code, name: CO[i].code }, freight: { total: PR[i], base: PR[i], surcharges: [], reason: null }, vehicles: [], warnings: [], carrier_reasons: [], categories: [], conditions: [], load: {} } })
+      await restWrite('dispatch_trip_od', 'POST', null, { id: randomUUID(), plan_id: PL, trip_id: TR[i], od_number: `${T}OD${i}`, ship_to_code: `${T}S`, ward_code: `${T}P`, pallets: 1, tons: 1, updated_at: now() })
+      await restWrite('GroupDeliveryOrder', 'POST', null, { id: G[i], group_code: `${T}C${i}`, warehouse_id: WH, delivery_date: DX, planned_date: DX, dvvt: `${CO[i].code} vận tải`, status: 'PENDING', freight_estimated: PR[i], updated_at: now() })
+    }
+    const vq = { ...vp, outbound: ['view'] }, xF = await user(vq, WH, [], { ncc_id: CO[0].id }), sF = await user(vq, WH)
+    const doors = [`/tms/dispatch/plans/${PL}`, `/tms/dispatch/trips/${TR[0]}/carriers`, `/tms/dispatch/trips/${TR[1]}/carriers`, `/tms/freight/tariffs?warehouse_id=${WH}`, `/tms/freight/surcharges?warehouse_id=${WH}`, `/wms/outbound?warehouse_id=${WH}&date_from=${DX}&date_to=${DX}`, `/wms/outbound/${G[1]}`]
+    const has = (r, n) => JSON.stringify(r.j ?? '').includes(String(n)), seen = []
+    for (const u of doors) { const c = await xF(u), s = await sF(u); seen.push({ u: u.replace(/[0-9a-f-]{36}/g, '…').slice(0, 44), c: c.s, s: s.s, leak: has(c, PR[1]), own: has(c, PR[0]), staff: has(s, PR[1]) }) }
+    const last = seen.length - 1
+    check('[20c] Tài khoản nhà xe: 7 cửa Điều vận / Cước / Xuất kho không lộ giá của nhà xe khác (cũ: lộ), vẫn thấy giá của mình · nhân viên kho thấy đủ',
+      seen.every((x, i) => x.c === 200 && x.s === 200 && !x.leak && x.staff && (i === last || x.own)), seen.map(x => `${x.u}: ${x.c}/${x.s} ${x.leak ? 'LỘ' : 'kín'} mình=${x.own ? 1 : 0} nv=${x.staff ? 1 : 0}`).join(' | '))
+    for (const t of ['freight_tariff', 'freight_surcharge']) await restWrite(t, 'DELETE', `from_warehouse_id=eq.${WH}`)
+    await restWrite('GroupDeliveryOrder', 'DELETE', `id=in.(${G})`)
+    await restWrite('dispatch_trip_od', 'DELETE', `plan_id=eq.${PL}`); await restWrite('dispatch_trip', 'DELETE', `plan_id=eq.${PL}`)
     await restWrite('dispatch_plan', 'DELETE', `id=eq.${PL}`)
   }
 

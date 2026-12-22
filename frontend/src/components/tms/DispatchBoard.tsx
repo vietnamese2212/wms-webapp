@@ -51,7 +51,7 @@ import { DispatchLoadBandDialog, DispatchLoadBandChip, useLoadBandParents, fullB
 import { NewOdChip, LateSoChip, isLateSo } from './DispatchReviewTable'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
-import { EDITABLE, tripStatus, issuesOf, needsWork, ISSUE_ORDER, ISSUE_SHORT, TODO_KEYS, RED_ISSUES, FLAG_VI, selectionAfterMove, poolLotGroups, lotTip, liveTripId, undoSteps, routeMatches, routeOff, fitPairs, routeTags, lockAsk, type IssueKey, type IssueCtx, type RouteMatch, type RouteRuleCtx } from './dispatchIssues'
+import { noFreightText, EDITABLE, tripStatus, issuesOf, needsWork, ISSUE_ORDER, ISSUE_SHORT, TODO_KEYS, RED_ISSUES, FLAG_VI, selectionAfterMove, poolLotGroups, lotTip, liveTripId, undoSteps, routeMatches, routeOff, fitPairs, routeTags, lockAsk, type IssueKey, type IssueCtx, type RouteMatch, type RouteRuleCtx } from './dispatchIssues'
 import { useScopeCatSet } from '@/hooks/useUserScope'
 
 const nf = (n: number | string | null | undefined, d = 0) => (n == null ? '—' : Number(n).toLocaleString('vi-VN', { maximumFractionDigits: d }))
@@ -750,7 +750,7 @@ export function DispatchBoard({ plan, editable, flags, work, onOpenTrip, focusTr
             <DispatchCarrierPicker trip={t} editable={ed} busy={patchTrip.isPending}
               onPick={id => patchTrip.mutateAsync({ id: t.id, transport_company_id: id }).then(() => setJustHit(t.id)).catch(e => err(e, 'Không đổi được ĐVVT'))} />
           </div>
-          <span className="shrink-0 text-[11px] font-semibold tabular-nums" title={t.detail.freight.reason ?? undefined}>{t.freight_estimated == null ? <span className="font-normal text-amber-700">chưa có cước</span> : money(t.freight_estimated)}</span>
+          <span className="shrink-0 text-[11px] font-semibold tabular-nums" title={t.detail.freight.reason ?? undefined}>{t.freight_estimated == null ? <span className="font-normal text-amber-700">{noFreightText(t.detail.freight.reason)}</span> : money(t.freight_estimated)}</span>
         </div>
         <div className="px-2 pt-1">{loadBar(t)}</div>
         {/* gợi ý gộp của máy cho xe Non tải (30/09: trước chỉ có ở Danh sách xe, bàn ghép không thấy) */}

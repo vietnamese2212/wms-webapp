@@ -27,7 +27,7 @@ import { DispatchCarrierPicker } from './DispatchCarrierPicker'
 import { NewOdChip, LateSoChip, isLateSo } from './DispatchReviewTable'
 import { SapFlagIcon } from './SapFlagIcon'
 import { formatDate } from '@/utils/formatters'
-import { tripStatus, issuesOf, ISSUE_ORDER, ISSUE_SHORT, TODO_KEYS, RED_ISSUES, FLAG_VI, SOFT_FLAG_KINDS, lotTip, ROUTE_LEVEL_VI, type IssueCtx, type PoolLot, type PoolRoute, type TripRouteTag } from './dispatchIssues'
+import { noFreightText, tripStatus, issuesOf, ISSUE_ORDER, ISSUE_SHORT, TODO_KEYS, RED_ISSUES, FLAG_VI, SOFT_FLAG_KINDS, lotTip, ROUTE_LEVEL_VI, type IssueCtx, type PoolLot, type PoolRoute, type TripRouteTag } from './dispatchIssues'
 
 const nf = (n: number | string | null | undefined, d = 0) => (n == null ? '—' : Number(n).toLocaleString('vi-VN', { maximumFractionDigits: d }))
 const money = (n: number | string | null | undefined) => {
@@ -439,7 +439,7 @@ function tripCells(ops: BoardOps, t: DispatchTrip, hv: BoardHover, open: boolean
             <div className="truncate pl-10 text-[10px] leading-tight text-slate-500" title={`${t.detail.carrier?.name ?? 'Chưa có ĐVVT'} · ${t.freight_estimated == null ? (fr.reason ?? 'chưa có cước') : money(t.freight_estimated)}`}>
               <span className={t.detail.carrier ? '' : 'text-amber-700'}>{t.detail.carrier?.name ?? 'chưa có ĐVVT'}</span>
               <span className="text-slate-300"> · </span>
-              <span className={`tabular-nums ${t.freight_estimated == null ? 'text-amber-700' : 'font-medium text-slate-600'}`}>{t.freight_estimated == null ? 'chưa có cước' : money(t.freight_estimated)}</span>
+              <span className={`tabular-nums ${t.freight_estimated == null ? 'text-amber-700' : 'font-medium text-slate-600'}`}>{t.freight_estimated == null ? noFreightText(fr.reason) : money(t.freight_estimated)}</span>
             </div>
           )}
         </div>
@@ -460,7 +460,7 @@ function tripCells(ops: BoardOps, t: DispatchTrip, hv: BoardHover, open: boolean
       node: pv
         ? <span className="text-sky-700">→ {money(pv.freight_estimated)}{pv.freight_before != null && pv.freight_estimated != null && Number(pv.freight_estimated) !== Number(pv.freight_before)
             ? <span className="ml-0.5 font-normal">({Number(pv.freight_estimated) > Number(pv.freight_before) ? '+' : '−'}{money(Math.abs(Number(pv.freight_estimated) - Number(pv.freight_before)))})</span> : null}</span>
-        : t.freight_estimated == null ? (t.ods.length ? <span className="font-normal text-amber-700">chưa có cước</span> : <span className="text-slate-300">—</span>) : money(t.freight_estimated),
+        : t.freight_estimated == null ? (t.ods.length ? <span className="font-normal text-amber-700">{noFreightText(fr.reason)}</span> : <span className="text-slate-300">—</span>) : money(t.freight_estimated),
     },
     carrier: {
       stop: true,

@@ -23,7 +23,7 @@ import { db } from '../../lib/supabase'
 import { haversineKm, geoProviderStatus, GeoNotConfigured } from '../../services/geo'
 import { distancesFor, unmeasured, measurePairs, whKey, custKey } from '../../services/geoDistance'
 import { ok, fail, raisedUserError, recordServerError, type PgLikeError } from '../../utils/response'
-import { tmsScopeWhIds } from '../../utils/tmsScope'
+import { carrierNccOf, tmsScopeWhIds } from '../../utils/tmsScope'
 import { categoryAllowed } from '../../utils/categoryScope'
 import { fetchAllByIdChunks, fetchAllRowsParallel, isQueryTimeout } from '../../utils/pagination'
 import { utcMs, vnDayOf } from '../../utils/dates'
@@ -1431,7 +1431,7 @@ export async function tripCarriers(req: Request, res: Response) {
         share_pct: t ? sharePct(t.basis, others[c.id] ?? { trips: 0, pallets: 0, tons: 0 }, totals) : null,
         target_pct: t ? Number(t.share_pct) : null, alloc: allocOf(c.id),
       }
-    }).sort((a, b) => (Number(a.freight == null) - Number(b.freight == null)) || ((a.freight ?? 0) - (b.freight ?? 0)) || a.code.localeCompare(b.code))
+    }).sort((a, b) => carrierNccOf(req) ? a.code.localeCompare(b.code) /* thứ hạng giá cũng là giá (22/12) */ : (Number(a.freight == null) - Number(b.freight == null)) || ((a.freight ?? 0) - (b.freight ?? 0)) || a.code.localeCompare(b.code))
     return ok(res, { vehicle_model: model ? { id: model.id, name: model.name } : null, items })
   } catch (e) { return failAny(res, e) }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { stripShares } from '../../src/utils/tmsScope'
+import { stripRivalFreight, stripShares, RIVAL_FREIGHT_TEXT } from '../../src/utils/tmsScope'
 import { transferUndoable, type TankMove } from '../../src/utils/tankRoute'
 import { pctDateShown } from '../../src/utils/shelfLife'
 
@@ -10,6 +10,23 @@ describe('nhà xe không thấy tỷ trọng giữa các nhà xe', () => {
     expect(stripShares(src)).toEqual({ summary: { trips: 3, shares: [] }, params: { share_targets: [], share_base: null }, carriers: [{ id: 'a', target_pct: null, alloc: null, total: 5 }], reasons: ['Gần nhất'] })
   })
   it('không sửa đối tượng gốc', () => expect(src.summary.shares).toHaveLength(1))
+})
+
+describe('nhà xe không thấy giá cước của nhà xe khác', () => {
+  const own = { id: 'A', names: ['VTA', 'Vận tải A'] }
+  const trip = (co: string | null) => ({ transport_company_id: co, freight_estimated: 500, detail: { carrier_reasons: ['Cước thấp nhất'], freight: { total: 500, base: 400, surcharges: [{ total: 100 }], reason: null }, vehicles: [{ name: 'x', freight: 500 }] } })
+  const plan = { summary: { trips: 2, freight_total: 1000, freight_per_pallet: 7 }, trips: [trip('A'), trip('B'), trip(null)] }
+  const out = stripRivalFreight(plan, own) as typeof plan
+  it('xe của mình giữ nguyên', () => expect(out.trips[0]).toEqual(trip('A')))
+  it('xe nhà khác / chưa có nhà xe: không còn số tiền nào', () => {
+    for (const t of out.trips.slice(1)) { expect(JSON.stringify(t)).not.toMatch(/[45]00|100/); expect(t.detail.freight.reason).toBe(RIVAL_FREIGHT_TEXT); expect(t.detail.freight.surcharges).toEqual([]) }
+  })
+  it('tổng cả kế hoạch cũng che', () => expect(out.summary).toEqual({ trips: 2, freight_total: null, freight_per_pallet: null }))
+  it('bảng chọn nhà xe, bảng giá, chuyến xuất', () => {
+    const r = stripRivalFreight({ items: [{ id: 'A', tender_required: false, freight: 5 }, { id: 'B', tender_required: false, freight: 6, reason: null }], tariffs: [{ transport_company_id: 'B', price: 9 }], gdos: [{ dvvt: 'Vận tải A', freight_estimated: 5 }, { dvvt: 'Vận tải B', freight_estimated: 6 }] }, own)
+    expect(r).toEqual({ items: [{ id: 'A', tender_required: false, freight: 5 }, { id: 'B', tender_required: false, freight: null, reason: RIVAL_FREIGHT_TEXT }], tariffs: [{ transport_company_id: 'B', price: null }], gdos: [{ dvvt: 'Vận tải A', freight_estimated: 5 }, { dvvt: 'Vận tải B', freight_estimated: null }] })
+  })
+  it('câu có số tiền bị bỏ', () => expect(stripRivalFreight({ reasons: ['Ghép 2 xe 900 ₫', 'Gần nhất'] }, own)).toEqual({ reasons: ['Gần nhất'] }))
 })
 
 describe('nút Hủy chuyển chỉ hiện khi còn huỷ được', () => {

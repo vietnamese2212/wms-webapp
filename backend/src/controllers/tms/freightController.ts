@@ -14,7 +14,7 @@ import { randomUUID } from 'crypto'
 import { isDay } from '../../utils/dates'
 import { db } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
-import { tmsScopeWhIds } from '../../utils/tmsScope'
+import { carrierNccOf, tmsScopeWhIds } from '../../utils/tmsScope'
 import { isQueryTimeout, QUERY_TIMEOUT_MSG, fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 import { isPreflight, buildPreflight, type PreflightExtra } from '../../utils/uploadPreflight'
 import { parseSheetByHeader, readWorkbookSafe, expandMergedCells, BAD_EXCEL_MSG, normHeader, type FieldDef } from '../../utils/excelHeader'
@@ -141,6 +141,8 @@ export async function listTariffs(req: Request, res: Response) {
     if (scoped === 'EMPTY') return ok(res, { items: [], total: 0, page, pageSize })
     q = scoped
     if (qy.company_id) q = q.eq('transport_company_id', qy.company_id)
+    const ownCo = carrierNccOf(req)   // nhà xe chỉ xem bảng giá của chính mình (22/12)
+    if (ownCo) q = q.eq('transport_company_id', ownCo)
     if (qy.model_id) q = q.eq('vehicle_model_id', qy.model_id)
     if (qy.ward) q = q.ilike('ward_code', `%${safeSearch(qy.ward)}%`)
     if (qy.active_on) q = q.lte('effective_from', qy.active_on).or(`effective_to.is.null,effective_to.gte.${qy.active_on}`).eq('is_active', true)
@@ -414,6 +416,8 @@ export async function listSurcharges(req: Request, res: Response) {
     if (scoped === 'EMPTY') return ok(res, { items: [] })
     q = scoped
     if (qy.company_id) q = q.eq('transport_company_id', qy.company_id)
+    const ownCo = carrierNccOf(req)   // nhà xe chỉ xem bảng giá của chính mình (22/12)
+    if (ownCo) q = q.eq('transport_company_id', ownCo)
     const { data, error } = await q.order('kind').order('effective_from', { ascending: false }).limit(1000)
     if (error) return fail(res, error)
     const rows = (data ?? []) as SurchargeRow[]

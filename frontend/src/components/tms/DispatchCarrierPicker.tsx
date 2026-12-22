@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Check, Send } from 'lucide-react'
+import { noFreightText } from './dispatchIssues'
 import { usePopoverAnchor } from '@/components/shared/usePopoverAnchor'
 import { useDispatchTripCarriers, type DispatchTrip } from '@/api/hooks'
 
@@ -86,7 +87,7 @@ export function DispatchCarrierPicker({ trip, editable, busy, onPick, field }: {
                   </span>
                 </span>
                 <span className="shrink-0 text-right tabular-nums">
-                  <span className={`block font-semibold ${it.freight == null ? 'text-slate-300 font-normal' : ''}`}>{it.freight == null ? 'chưa có cước' : money(it.freight)}</span>
+                  <span className={`block font-semibold ${it.freight == null ? 'text-slate-300 font-normal' : ''}`}>{it.freight == null ? noFreightText(it.reason) : money(it.freight)}</span>
                   {d != null && d !== 0 && <span className={`block text-[10px] ${d > 0 ? 'text-red-600' : 'text-green-700'}`}>{d > 0 ? '+' : '−'}{money(Math.abs(d))}</span>}
                 </span>
               </button>

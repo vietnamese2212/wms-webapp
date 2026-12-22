@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express'
+import { db } from '../lib/supabase'
 
 /**
  * PHẠM VI KHO của người gọi cho các cửa TMS — MỘT luật cho mọi controller (10/12, rà Gemini TMS-04).
@@ -32,6 +33,43 @@ export function stripShares(v: unknown): unknown {
 export function hideSharesFromCarrier(req: Request, res: Response, next: NextFunction) {
   const send = res.json.bind(res)
   res.json = (body: unknown) => send(carrierNccOf(req) ? stripShares(body) : body)
+  next()
+}
+
+/** GIÁ CƯỚC của nhà xe khác (user chốt 22/12): tài khoản nhà xe chỉ thấy tiền của chính mình. Chủ của một con số = công ty gần nhất bọc ngoài nó
+ *  (`transport_company_id`, dòng của bảng chọn ĐVVT, tên ĐVVT của chuyến xuất). Không rõ chủ (tổng của cả kế hoạch) cũng che, vì trừ đi phần mình là ra phần kia. */
+export const RIVAL_FREIGHT_TEXT = 'Cước của nhà xe khác, không hiển thị'
+export function stripRivalFreight(v: unknown, own: { id: string; names: string[] }, mine = false): unknown {
+  if (Array.isArray(v)) return v.filter(x => !(typeof x === 'string' && x.includes('₫'))).map(x => stripRivalFreight(x, own, mine))
+  if (!v || typeof v !== 'object' || v instanceof Date) return v
+  const o = v as Record<string, unknown>
+  const priceRow = 'transport_company_id' in o
+  const pickRow = 'tender_required' in o && 'freight' in o
+  const isMine = priceRow ? o.transport_company_id === own.id : pickRow ? o.id === own.id : 'dvvt' in o ? own.names.includes(String(o.dvvt ?? '').trim()) : mine
+  return Object.fromEntries(Object.entries(o).map(([k, x]) => {
+    if (isMine) return [k, stripRivalFreight(x, own, true)]
+    if (k === 'carrier_reasons') return [k, []]
+    if (k === 'freight_reason' || (k === 'reason' && pickRow)) return [k, RIVAL_FREIGHT_TEXT]
+    if (priceRow && (k === 'price' || k === 'amount')) return [k, null]
+    if (!/^freight(_|$)/.test(k)) return [k, stripRivalFreight(x, own, false)]
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return [k, null]
+    return [k, { ...(stripRivalFreight(x, own, false) as object), total: null, base: null, tariff_id: null, surcharges: [], reason: RIVAL_FREIGHT_TEXT }]
+  }))
+}
+const carrierNames = new Map<string, { at: number; names: string[] }>()
+/** Gắn cho CẢ router TMS và WMS: cửa mới trả giá cước tự được che. Người không phải nhà xe đi thẳng, không tốn gì. */
+export async function hideRivalFreight(req: Request, res: Response, next: NextFunction) {
+  const id = carrierNccOf(req)
+  if (!id) return next()
+  let hit = carrierNames.get(id)
+  if (!hit || Date.now() - hit.at > 300_000) {
+    // không đọc được tên ⇒ chỉ nhận ra công ty theo id (che thừa, không lộ), lượt sau đọc lại
+    const { data } = await db.from('TransportCompany').select('code, name').eq('id', id).maybeSingle()
+    hit = { at: data ? Date.now() : 0, names: data ? [data.code, data.name].filter((x): x is string => !!x).map(x => x.trim()) : [] }
+    carrierNames.set(id, hit)
+  }
+  const own = { id, names: hit.names }, send = res.json.bind(res)
+  res.json = (body: unknown) => send(stripRivalFreight(body, own))
   next()
 }
 

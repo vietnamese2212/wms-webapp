@@ -13,6 +13,7 @@ import { invalidatePutawayZones } from '../../services/putawayContext'
 import { logPalletMoves } from '../../services/palletMoveLog'
 import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
 import { fetchAllByIdChunks } from '../../utils/pagination'
+import { locationTakesCategory } from '../../utils/locationCategory'
 import { getMonitorCacheSeconds } from '../../utils/settings'
 import { slottingNeverTarget, slottingTakesMaterial } from '../../utils/putaway'
 
@@ -318,14 +319,18 @@ export async function previewPlan(req: Request, res: Response) {
       .map((q: { id: string }) => q.id))
 
     // ST-38 (15/12): TRẦN SỐ MÃ của ô (`Location.max_materials`, 26/08) — cửa chuyển vị trí (movePalletsChecked) chặn
-    // MAX_MATERIALS, nên kế hoạch đưa mã thứ hai vào ô chỉ nhận một mã là lệnh không làm được. Chỉ ô có khai trần mới đọc
-    // (thường rất ít); tập mã đang ở ô tính MỌI loại kho, không chỉ loại đang lập kế hoạch.
+    // MAX_MATERIALS, nên kế hoạch đưa mã thứ hai vào ô chỉ nhận một mã là lệnh không làm được. Tập mã chỉ đọc
+    // cho ô có khai trần (thường rất ít); tập mã đang ở ô tính MỌI loại kho, không chỉ loại đang lập kế hoạch.
     const maxMatByLoc = new Map<string, number>()
+    // 22/12: LOẠI KHO của chính ô (khu nhận loại này nhưng ô có thể khai hẹp hơn) — cửa quét thực hiện chặn, nên không được đề xuất.
+    const catsByLoc = new Map<string, string[]>()
     {
       const rows = await fetchAllRowsParallel(() => supabase.from('Location')
-        .select('id, max_materials').eq('warehouse_id', warehouse_id).not('max_materials', 'is', null).order('id'))
-      for (const r of rows as { id: string; max_materials: number | null }[])
+        .select('id, max_materials, categories').eq('warehouse_id', warehouse_id).order('id'))
+      for (const r of rows as { id: string; max_materials: number | null; categories: string[] | null }[]) {
         if (r.max_materials != null && locById.has(r.id)) maxMatByLoc.set(r.id, Number(r.max_materials))
+        if (r.categories?.length) catsByLoc.set(r.id, r.categories)
+      }
     }
     const matsAtLoc = new Map<string, Set<string>>()
     for (const c of chunk([...maxMatByLoc.keys()], 300)) {
@@ -338,7 +343,8 @@ export async function previewPlan(req: Request, res: Response) {
         s.add(r.material_id); matsAtLoc.set(r.location_id, s)
       }
     }
-    const canTake = (locId: string, matId: string) => slottingTakesMaterial({ max_materials: maxMatByLoc.get(locId) ?? null }, matsAtLoc.get(locId), matId)
+    const canTake = (locId: string, matId: string) => locationTakesCategory(catsByLoc.get(locId), matById.get(matId)?.category)
+      && slottingTakesMaterial({ max_materials: maxMatByLoc.get(locId) ?? null }, matsAtLoc.get(locId), matId)
 
     const entries: EntryRow[] = []
     // Ảnh chụp "đang chứa gì" per vị trí (trong phạm vi loại đã chọn) — gồm CẢ pallet reserved/kẹt
@@ -1045,8 +1051,13 @@ export async function updatePlan(req: Request, res: Response) {
     const patch: Record<string, unknown> = { status, updated_at: now, updated_by: actor }
     if (status === 'COMPLETED' || status === 'CANCELLED') { patch.completed_at = now; patch.completed_by = actor }
     else { patch.completed_at = null; patch.completed_by = null }
-    const { error } = await supabase.from('SlottingPlan').update(patch).eq('id', plan.id)
+    // Cùng luật với nút trên màn (22/12): Hoàn thành / Hủy chỉ từ Đang thực hiện, Mở lại chỉ khi đã đóng — bản cũ hủy được kế hoạch đã hoàn thành.
+    // Điều kiện nằm trong lệnh ghi nên hai người bấm cùng lúc thì chỉ một người được.
+    let q = supabase.from('SlottingPlan').update(patch).eq('id', plan.id)
+    q = status === 'ACTIVE' ? q.neq('status', 'ACTIVE') : q.eq('status', 'ACTIVE')
+    const { data: done, error } = await q.select('id')
     if (error) return fail(res, error)
+    if (!done?.length) return fail(res, 409, 'PLAN_STATUS_CHANGED', status === 'ACTIVE' ? 'Kế hoạch đang thực hiện rồi — tải lại trang.' : 'Kế hoạch đã đóng (hoàn thành / hủy) — mở lại rồi mới đổi được.')
     return ok(res, { id: plan.id, status })
   } catch (e) { console.error(e); return fail(res, 500, 'SERVER_ERROR', String(e)) }
 }

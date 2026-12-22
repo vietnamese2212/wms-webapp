@@ -162,6 +162,7 @@ const mkLoc = async (shelf, cap, pick = false) => {
     warehouse_id: FIX.WH_QR.id, sub_code: ZONE.code, sub_name: ZONE.name, row: T, shelf, max_pallets: cap,
   })
   const d = r.j?.data
+  if (d?.id && MAT.category) await restWrite('Location', 'PATCH', `id=eq.${d.id}`, { categories: [MAT.category] })   // ô chỉ nhận đúng loại (22/12) ⇒ ô thử phải cùng loại với mã thử
   if (d?.id && pick) await api(`/masterdata/locations/${d.id}`, 'PUT', { is_pick_face: true })
   return d
 }
@@ -425,6 +426,9 @@ let PLAN = null
   const sm = await api(`/wms/slotting/plans/${PLAN}/scan-move`, 'POST', { qr: P2 })
   check('[23] Kế hoạch đã Hoàn thành → không quét thực hiện được nữa',
     r.s === 200 && sm.s === 409 && sm.j?.error?.code === 'PLAN_NOT_ACTIVE', `hoàn thành=${r.s} · quét=${sm.s} ${err(sm)}`)
+  r = await api(`/wms/slotting/plans/${PLAN}`, 'PATCH', { status: 'CANCELLED' })
+  check('[sort-status] Hủy kế hoạch ĐÃ hoàn thành → 409, vẫn là đã hoàn thành (cũ: 200, viết lại lịch sử; màn không có nút này)',
+    r.s === 409 && (await restAll('SlottingPlan', `select=status&id=eq.${PLAN}`))[0]?.status === 'COMPLETED', `s=${r.s}`)
   await api(`/wms/slotting/plans/${PLAN}`, 'PATCH', { status: 'ACTIVE' })
 
   // Cấu hình khu: đổi hạng nhặt rồi TRẢ LẠI giá trị cũ (đọc lại giá trị cũ ngay trước khi đụng)

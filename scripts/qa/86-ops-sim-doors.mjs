@@ -32,6 +32,7 @@ async function cleanup() {
     await restWrite('InventoryEntry', 'DELETE', `warehouse_id=eq.${w.id}`)
     await restWrite('ProductionImport', 'DELETE', `warehouse_id=eq.${w.id}`)
     await restWrite('Location', 'DELETE', `warehouse_id=eq.${w.id}`)
+    await restWrite('WarehouseZone', 'DELETE', `warehouse_id=eq.${w.id}`)
     await restWrite('UserWarehouseAccess', 'DELETE', `warehouse_id=eq.${w.id}`)
   }
   for (const e of await restAll('Employee', `select=id&employee_code=like.${T}*`)) { await restWrite('auth_login_events', 'DELETE', `employee_id=eq.${e.id}`).catch(() => {}); await restWrite('Employee', 'DELETE', `id=eq.${e.id}`) }
@@ -142,6 +143,18 @@ try {
   const occ = (await restRpc('warehouse_map_occupancy', { p_warehouse_id: WH })).find(o => o.location_id && o.quarantine > 0 && o.pallets === 1)
   const ct = await api(`/masterdata/locations/${(await row(pq.id)).location_id}/contents`)
   check('[7] Pallet mang cờ QA giữ (trạng thái IN_STOCK): sơ đồ + bảng nội dung ô đều đếm là QA giữ (cũ: 0)', occ?.quarantine === 1 && ct.j?.data?.qa_hold === 1, `sơ đồ=${occ?.quarantine} ô=${ct.s}/${ct.j?.data?.qa_hold}`)
+
+  // ── [8] Tối ưu vị trí: khu nhận cả TP lẫn NVL, ô đông hàng nhất chỉ nhận NVL ⇒ không gom hàng TP về đó (lúc quét thực hiện sẽ bị chặn) ──
+  await restWrite('WarehouseZone', 'POST', null, { id: randomUUID(), warehouse_id: WH, code: `${T}Z`, name: `${T} khu`, categories: ['TP', 'NVL'], is_active: true, pick_rank: 1, created_at: now(), updated_at: now() })
+  const LD = await loc('ZD', ['NVL']), LE = await loc('ZE', ['TP'])
+  await restWrite('Location', 'PATCH', `id=in.(${LD},${LE})`, { sub_code: `${T}Z` })
+  await pal(M1, LD); await pal(M1, LD); await pal(M1, LE)
+  const pvBody = { warehouse_id: WH, level: 'EASY', principle: 'FEFO', days: 30, max_moves: 50, categories: ['TP'] }
+  const toLD = r => (r.j?.data?.lines ?? []).filter(l => l.to_location_id === LD).length
+  const pv1 = await api('/wms/slotting/plans/preview', 'POST', pvBody)
+  await restWrite('Location', 'PATCH', `id=eq.${LD}`, { categories: ['TP', 'NVL'] })
+  const pv2 = await api('/wms/slotting/plans/preview', 'POST', pvBody)
+  check('[8] Tối ưu vị trí không gom hàng TP về ô chỉ nhận NVL (cũ: có đề xuất, quét mới bị chặn) · ô nhận cả hai loại thì vẫn gom', pv1.s === 200 && toLD(pv1) === 0 && toLD(pv2) === 1, `${err(pv1)} vào ô NVL=${toLD(pv1)} · ${err(pv2)} ô mở=${toLD(pv2)}`)
 } finally {
   await cleanup()
   const left = (await restAll('Warehouse', `select=id&code=like.${T}*`)).length + (await restAll('Material', `select=id&material_code=like.${T}*`)).length + (await restAll('Employee', `select=id&employee_code=like.${T}*`)).length

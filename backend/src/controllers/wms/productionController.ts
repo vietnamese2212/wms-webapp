@@ -18,7 +18,7 @@ import { normalizeCycle, CYCLE_RE, parseBatchLabel, batchLabelQr } from '../../u
 import { processBlocksError, processNumCellError, type ProcessBlock } from '../../utils/processBlocks'
 import { parseVnNumber } from '../../utils/vnNumber'
 import { btpUseError } from '../../utils/semiFinished'
-import { parseRouteGraph, routeIsFinal, routeNodeName, routeTypeRanks, batchTankPaths, routeStageNodes, routeAhead, type RouteGraph, type TankMove } from '../../utils/tankRoute'
+import { transferUndoable, parseRouteGraph, routeIsFinal, routeNodeName, routeTypeRanks, batchTankPaths, routeStageNodes, routeAhead, type RouteGraph, type TankMove } from '../../utils/tankRoute'
 import { PRODUCTION_QA_GATES } from '../../utils/putaway'
 import { invalidatePutawayConfig } from '../../services/putawayContext'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
@@ -1421,7 +1421,7 @@ export async function listTanks(req: Request, res: Response) {
     const liveBatches = [...new Set(lots.map(l => l.batch_id))]
     // 16/12 (rà Gemini): mỗi mẻ vài dòng sổ bồn ⇒ một lô 300 mẻ vượt 1.000 dòng là PostgREST cắt âm thầm — nạp đủ trang
     const moves = await fetchAllByIdChunks(liveBatches, chunk => db.from('tank_movement').select('batch_id, tank_id, ref_tank_id, kind, qty, machine_code, off_route, created_at')
-      .in('batch_id', chunk).in('kind', ['FILL', 'TRANSFER_IN']).order('created_at').order('id')) as TankMove[]
+      .in('batch_id', chunk).order('created_at').order('id')) as TankMove[]
     const tankCode = new Map((tanks ?? []).map(t => [t.id, t.code]))
     const strange = [...new Set(moves.flatMap(m => [m.tank_id, m.ref_tank_id]).filter((x): x is string => !!x && !tankCode.has(x)))]
     for (let i = 0; i < strange.length; i += 300) {   // bồn ngoài danh sách đang xem (đã ngừng / kho khác) — chỉ lấy mã để in đường đi
@@ -1429,7 +1429,7 @@ export async function listTanks(req: Request, res: Response) {
       if (ce) throw ce
       for (const x of data ?? []) tankCode.set(x.id, x.code)
     }
-    const paths = batchTankPaths(moves, id => (id ? tankCode.get(id) ?? null : null))
+    const paths = batchTankPaths(moves.filter(m => m.kind === 'FILL' || m.kind === 'TRANSFER_IN'), id => (id ? tankCode.get(id) ?? null : null))
     // 2/12 ĐƯỜNG SẮP ĐI: bồn đã chọn trên mẻ cho các chặng sau (kế hoạch) — sơ đồ chỉ vẽ khi bấm một bồn, nét khác hẳn đường đã đi
     const stageTanks = new Map<string, string[]>()   // batch|node → bồn
     const picked = await fetchAllByIdChunks(liveBatches, chunk => db.from('production_batch_stage_tank').select('batch_id, node_id, tank_id')
@@ -1464,6 +1464,9 @@ export async function listTanks(req: Request, res: Response) {
         runs: runs.filter(r => r.tank_id === t.id).map(r => ({ id: r.id, machine_code: r.machine_code, material_code: r.material_code, start_at: r.start_at, shift: r.shift })),
         qa_state: !ls.length ? 'EMPTY' : qa.includes('REJECTED') ? 'REJECTED' : qa.some(x => x !== 'RELEASED') ? 'HOLD' : 'RELEASED',
         qa_pending: ls.some(l => l.qa_status !== 'RELEASED'),
+        // 22/12: mẻ bị QA loại (dù loại ở bồn khác) ⇒ dịch ở bồn này chỉ được xả bỏ (mes_tank_take)
+        batch_rejected: lots.some(l => l.tank_id === t.id && l.batch?.qa_status === 'REJECTED'),
+        can_undo_transfer: transferUndoable(moves, t.id),
         expired: ls.some(l => !!l.expires_at && Date.parse(l.expires_at) < now),
         next_expiry: ls.map(l => l.expires_at).filter((x): x is string => !!x).sort()[0] ?? null,
       }

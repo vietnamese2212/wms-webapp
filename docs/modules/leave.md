@@ -27,3 +27,8 @@ view, request, approve, delete, **export**=Xuất Excel đơn nghỉ (có LÝ DO
 - Duyệt đè lên ngày đã chấm công: bản cũ giữ ở `Attendance.replaced`, gỡ duyệt thì trả lại. Người đang có trong phiếu phân công: phản hồi trả `scheduled` để màn nhắc xếp lại.
 - Đơn ĐÃ DUYỆT: đổi ngày hoặc đổi loại nghỉ chỉ người duyệt làm được, và đơn về Chờ duyệt. Lý do thì sửa tự do.
 - "Chờ tôi duyệt" = đơn Chờ duyệt của cấp dưới chung kho, phân trang máy chủ. Lọc Kho theo kho được giao của người nghỉ.
+
+## Lý do nghỉ là chuyện riêng (user chốt 22/12/2026)
+- Đồng nghiệp thấy ai nghỉ ngày nào; KHÔNG thấy lý do và loại nghỉ (loại "Nghỉ ốm" cũng lộ lý do). Đọc được: chính người nghỉ, người có quyền Duyệt nghỉ, cấp trên cùng kho, superadmin.
+- Che ở máy chủ bằng một hàm `hidePrivateLeave` cho mọi cửa đọc danh sách (bảng, Excel, ô "ai đang nghỉ").
+- Đơn đã bị từ chối không sửa được nữa (409), phải tạo đơn mới. Lưới: gói 83 [6b] [6c].

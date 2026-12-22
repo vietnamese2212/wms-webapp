@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-22T03:13:19.171Z · 157 bảng/view · 387 hàm · 0 enum
+// Sinh lúc 2026-12-22T05:26:39.396Z · 157 bảng/view · 388 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -8756,6 +8756,10 @@ export type Database = {
         Args: { p_head: Json | null; p_imports: Json | null; p_lines: Json | null; p_gdo_id?: string | null; p_limits?: Json | null }
         Returns: string
       }
+      inbound_return_log: {
+        Args: { p: Json | null }
+        Returns: number
+      }
       inbound_return_report: {
         Args: { p_wh_ids?: unknown | null; p_cats?: unknown | null; p_from?: string | null; p_to?: string | null; p_kind?: string | null; p_reason?: string | null; p_recall_id?: string | null; p_search?: string | null; p_limit?: number | null }
         Returns: Json
@@ -9637,7 +9641,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
+        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
         Returns: string
       }
       unaccent_init: {

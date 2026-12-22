@@ -249,6 +249,8 @@ export interface TankRow {
   warehouse: { code: string; name: string } | null
   content: number; lots: TankLotView[]; qa_pending: boolean; expired: boolean; next_expiry: string | null
   incoming: TankIncoming[]; reserved: number; qa_state: TankQaState
+  /** 22/12: mẻ trong bồn đã bị QA loại (kể cả loại ở bồn khác) ⇒ chỉ xả bỏ · lần chuyển cuối còn huỷ được */
+  batch_rejected?: boolean; can_undo_transfer?: boolean
   /** sơ đồ 2D (18/11 g): chỗ đặt trong khu kho chế biến — null = tự xếp */
   map_x: number | null; map_y: number | null
   /** sổ đóng gói ĐANG MỞ rút từ bồn (ống ra của bồn tới máy) */

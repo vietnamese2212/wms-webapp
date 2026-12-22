@@ -76,6 +76,21 @@ try {
   const ue = u1.j?.data?.errors ?? []
   check('[1f] Upload tồn: dòng sai loại kho + dòng NSX tương lai báo lỗi, dòng đúng không (cũ: 0 lỗi)', u1.s === 200 && ue.length === 2 && ue.some(e => /thuộc loại/.test(e)) && ue.some(e => /TƯƠNG LAI/.test(e)), `http=${u1.s} ${JSON.stringify(ue).slice(0, 250)}`)
 
+  const LSM = await loc('SM', ['TP'], 2)
+  await pal(M1, LSM)
+  const u2 = await up([1, 2].map(i => [`221226_${T}M1_1_M1_91${i}_B`, `${T}M1`, `${T}WH`, `${T}-SM`, 5, day(-3)]))
+  const u3 = await up([[`221226_${T}M1_1_M1_914_B`, `${T}M1`, `${T}WH`, `${T}-SM`, 5, day(-3)]])
+  const wOf = u => (u.j?.data?.warnings ?? []).filter(w => /vượt sức chứa/.test(w))
+  check('[1g] Upload tồn 2 pallet vào ô chứa 2 đang có 1 ⇒ cảnh báo vượt sức chứa 3/2, không chặn (cũ: im) · nạp 1 ⇒ không cảnh báo', u2.s === 200 && wOf(u2).length === 1 && /3\/2/.test(wOf(u2)[0]) && u3.s === 200 && wOf(u3).length === 0, JSON.stringify([u2.j?.data?.warnings, u3.j?.data?.warnings]).slice(0, 300))
+  // mã chỉ khác chữ hoa / thường không thành bản ghi thứ hai
+  const dup = async (t, b) => { try { await restWrite(t, 'POST', null, b); return 'GHI ĐƯỢC' } catch (e) { return /23505|duplicate/i.test(String(e?.message ?? e)) ? 'chặn' : String(e?.message ?? e).slice(0, 120) } }
+  const pc = await pal(M1, LTP)
+  const [dm, dl, dp] = [
+    await dup('Material', { id: randomUUID(), material_code: `${T}m1`, material_description: 'x', short_name: 'x', category: 'TP', base_unit: 'KG', is_active: true, updated_at: now() }),
+    await dup('Location', { id: randomUUID(), location_code: `${T}-tp`, warehouse_id: WH, row: T, shelf: 'tp', sub_code: T, max_pallets: 1, is_active: true, created_at: now(), updated_at: now() }),
+    await dup('InventoryEntry', { ...(await row(pc.id)), id: randomUUID(), pallet_code: pc.code.toLowerCase() })]
+  check('[1h] Mã hàng · mã vị trí · tem còn tồn chỉ khác chữ hoa / thường ⇒ DB chặn (cũ: hai bản ghi)', [dm, dl, dp].every(x => x === 'chặn'), `${dm} · ${dl} · ${dp}`)
+
   // ── [2] dồn đua ──
   let cyc = 0, bothOk = 0
   const wrong = []

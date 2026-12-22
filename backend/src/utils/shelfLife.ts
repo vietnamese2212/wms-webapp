@@ -121,3 +121,6 @@ export function computePctDate(
   const totalMs = shelfDays * 86_400_000
   return Math.max(0, ((prodMs + totalMs - nowMs) / totalMs) * 100)
 }
+
+/** Số %Date để IN RA và để lọc: làm tròn XUỐNG, khớp luật chặn (so trên số thật). Làm tròn gần nhất thì 79,6 % in "80 %" mà vẫn bị chặn ở mức 80 (22/12). */
+export const pctDateShown = (pct: number | null | undefined): number | null => (pct == null ? null : Math.floor(pct))

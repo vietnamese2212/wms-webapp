@@ -987,7 +987,7 @@ export async function uploadExcel(req: Request, res: Response) {
     // ── PHA 2: ghi theo LÔ ───────────────────────────────────────────────────
     // Nạp vị trí đã có bằng select('*') → merge FULL RECORD (cột không khai trong file
     // giữ nguyên; upsert lô lấy HỢP key cả lô nên thiếu cột = bị ghi NULL đè).
-    const codes = parsed.map(p => p.code)
+    const codes = [...new Set(parsed.flatMap(p => [p.code, p.code.toUpperCase()]))]   // 22/12: DB chặn trùng không phân biệt hoa thường
     const exRows: ExistingLoc[] = []
     for (let i = 0; i < codes.length; i += 300) {
       exRows.push(...await fetchAllRowsParallel(() => supabase.from('Location')

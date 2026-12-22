@@ -128,6 +128,18 @@ await login()
     check('[4a] Mẻ 2 bồn: bồn 2 Không đạt rồi bồn 1 Đạt ⇒ mẻ Không đạt, giữ lý do; bồn 1 vẫn Đạt (cũ: mẻ hiện Đạt, mất lý do)',
       [rT1.s, rT2.s, rB.s].every(s => s === 201) && [f1.s, f2.s, q1.s, q2.s].every(s => s === 200) && b?.qa_status === 'REJECTED' && b?.qa_note === 'QA70 bồn 2 không đạt' && t1 === 'RELEASED',
       `mẻ=${b?.qa_status} lý do=${b?.qa_note} bồn1=${t1} (T=${rT1.s}/${rT2.s} B=${rB.s} nạp=${f1.s}/${f2.s} QA=${q2.s}/${q1.s})`)
+    // [4b] (user chốt 22/12) mẻ Không đạt ⇒ dịch của mẻ ở MỌI bồn chỉ được xả bỏ, kể cả bồn đang ghi Đạt
+    const T3 = (await api('/wms/production/tanks', 'POST', { warehouse_id: site.WC, code: 'QA70-T33', capacity: 1000, unit: 'L', tank_type: 'ASEP' })).j?.data
+    const dr = await api(`/wms/production/tanks/${T1?.id}/draw`, 'POST', { qty: 10 })
+    const tf = await api(`/wms/production/tanks/${T1?.id}/transfer`, 'POST', { to_tank_id: T3?.id, qty: 10, off_route: true, reason: 'QA70 thử chuyển' })
+    const row = ((await api(`/wms/production/tanks?warehouse_id=${site.WC}`)).j?.data ?? []); const list = Array.isArray(row) ? row : (row.items ?? row.tanks ?? [])
+    const flag = list.find(t => t.id === T1?.id)?.batch_rejected
+    const dc = await api(`/wms/production/tanks/${T2?.id}/discard`, 'POST', { qty: 200, reason: 'QA70 xả bồn không đạt' })
+    const q3 = await api(`/wms/production/tanks/${T1?.id}/qa`, 'POST', { qa_status: 'RELEASED' })
+    const dr2 = await api(`/wms/production/tanks/${T1?.id}/draw`, 'POST', { qty: 10 })
+    check('[4b] Mẻ Không đạt: rút / chuyển bồn còn lại ⇒ 409 MES_QA_REJECTED (cũ: rút được), màn Bồn biết để khoá nút; xả bồn hỏng rồi QA kết luận lại Đạt ⇒ rút được',
+      dr.s === 409 && dr.j?.error?.code === 'MES_QA_REJECTED' && tf.s === 409 && tf.j?.error?.code === 'MES_QA_REJECTED' && flag === true && dc.s === 200 && q3.s === 200 && dr2.s === 200,
+      `rút=${dr.s}/${dr.j?.error?.code} chuyển=${tf.s}/${tf.j?.error?.code} cờ=${flag} xả=${dc.s} QA=${q3.s} rút lại=${dr2.s}/${dr2.j?.error?.code}`)
   } finally { await cleanup(site.WP, site.WC, site.MAT) }
 }
 

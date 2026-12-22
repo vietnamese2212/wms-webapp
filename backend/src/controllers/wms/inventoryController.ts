@@ -4,7 +4,8 @@ import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
 import { ok, fail, isMissingRpc, type PgLikeError } from '../../utils/response'
 import { randomUUID } from 'crypto'
-import { computePctDate, type MaterialShelfInfo } from '../../utils/shelfLife'
+import { computePctDate, pctDateShown, type MaterialShelfInfo } from '../../utils/shelfLife'
+import { IN_SLOT_STATUSES, inventoryInSlot } from '../../utils/slotOccupancy'
 import { fetchAllRowsParallel, fetchAllByIdChunks, chunkForIn, isRangeNotSatisfiable, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { scopeCategoriesOf, categoryAllowed, categoriesOrScopeFilter, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { safeSearch, safeFilterValue, searchLooksLikeInjection, SEARCH_INVALID_MSG } from '../../utils/search'
@@ -528,7 +529,7 @@ async function resolveInventoryFilter(req: Request): Promise<ResolvedFilter> {
       .filter((e: any) => {
         const pct = computePctDate(e, e.material, now)   // ưu tiên HSD tường minh (tem V2), fallback NSX+shelflife
         if (pct == null) return false
-        return datePctRanges.some(r => matchDatePct(Math.round(pct), r))
+        return datePctRanges.some(r => matchDatePct(Math.floor(pct), r))
       })
       // Sort khớp listInventory: import_date desc (null cuối) + id asc → slice trang là ra đúng trang.
       .sort((a: any, b: any) => {
@@ -745,7 +746,7 @@ export async function summaryInventory(req: Request, res: Response) {
       warehouse_id: g.warehouse_id, warehouse_name: g.warehouse_name, material_id: g.material_id,
       material_code: g.material_code, short_name: g.short_name, category: g.category,
       production_date: g.production_date,
-      date_pct: pct == null ? null : Math.round(pct),
+      date_pct: pctDateShown(pct),
       ncc_name: g.ncc_name,
       cartons_imported: Number(g.cartons_imported) || 0,
       cartons_remaining: Number(g.cartons_remaining) || 0,
@@ -1722,6 +1723,27 @@ function makeNccResolver(items: { id: string; code?: string | null; name?: strin
   }
 }
 
+/** Ô VƯỢT SỨC CHỨA sau khi nạp file — chỉ CẢNH BÁO ở bước kiểm trước (file tồn chụp thực tế kho, chặn thì không nạp được sổ đúng). Cùng luật chiếm ô với
+ *  cửa quét nhập (inventory_in_slot: tầng 1, còn tồn). Ô chỉ đứng yên / bớt đi thì không nhắc. */
+async function uploadOverfull(records: Record<string, unknown>[], updates: Record<string, unknown>[], exRows: Record<string, unknown>[],
+  locById: Map<string, { location_code: string; max_pallets: number | null }>): Promise<string[]> {
+  const inSlot = (e: Record<string, unknown>) => inventoryInSlot(String(e.status), Number(e.cartons_remaining), Number(e.stack_layer ?? 1))
+  const delta = new Map<string, number>()
+  const add = (loc: unknown, n: number) => { if (loc) delta.set(String(loc), (delta.get(String(loc)) ?? 0) + n) }
+  const exById = new Map(exRows.map(e => [String(e.id), e]))
+  for (const r of [...records, ...updates]) if (inSlot(r)) add(r.location_id, 1)
+  for (const u of updates) { const e = exById.get(String(u.id)); if (e && inSlot(e)) add(e.location_id, -1) }
+  const grown = [...delta].filter(([id, n]) => n > 0 && Number(locById.get(id)?.max_pallets ?? 0) > 0).map(([id]) => id)
+  const now = await fetchAllByIdChunks(grown, c => supabase.from('InventoryEntry').select('id, location_id')
+    .in('location_id', c).in('status', [...IN_SLOT_STATUSES]).eq('stack_layer', 1).gt('cartons_remaining', 0).order('id')) as { location_id: string }[]
+  const used = new Map<string, number>()
+  for (const e of now) used.set(e.location_id, (used.get(e.location_id) ?? 0) + 1)
+  return grown.flatMap(id => {
+    const l = locById.get(id), after = (used.get(id) ?? 0) + (delta.get(id) ?? 0), max = Number(l?.max_pallets ?? 0)
+    return after > max ? [`Vị trí ${l?.location_code} vượt sức chứa sau khi nạp: ${after}/${max} pallet`] : []
+  })
+}
+
 export async function uploadExcel(req: Request, res: Response) {
   try {
     if (!req.file) return fail(res, 'Không có file upload', 400)
@@ -1741,13 +1763,13 @@ export async function uploadExcel(req: Request, res: Response) {
     const [mats, whs, locs, cos, qas] = await Promise.all([
       fetchAllRowsParallel(() => supabase.from('Material').select('id, material_code, category, base_unit, entry_unit, units_per_carton')),
       fetchAllRowsParallel(() => supabase.from('Warehouse').select('id, code, name, nmsx_code')),
-      fetchAllRowsParallel(() => supabase.from('Location').select('id, location_code, warehouse_id, categories')),
+      fetchAllRowsParallel(() => supabase.from('Location').select('id, location_code, warehouse_id, categories, max_pallets')),
       fetchAllRowsParallel(() => supabase.from('TransportCompany').select('id, code, name, type, alias_codes')),
       fetchAllRowsParallel(() => supabase.from('QAStatus').select('id, code, name')),
     ]) as [
       ({ id: string; material_code: string; category: string | null } & MatUnits)[],
       { id: string; code: string; name: string; nmsx_code: string | null }[],
-      { id: string; location_code: string; warehouse_id: string | null; categories: string[] | null }[],
+      { id: string; location_code: string; warehouse_id: string | null; categories: string[] | null; max_pallets: number | null }[],
       { id: string; code: string | null; name: string | null; type: string; alias_codes: string[] | null }[],
       { id: string; code: string | null; name: string }[],
     ]
@@ -2036,14 +2058,17 @@ export async function uploadExcel(req: Request, res: Response) {
 
     // KIỂM TRƯỚC (preflight): trả báo cáo từ CHÍNH kết quả PHA 1 — số trên dialog = số sẽ ghi thật.
     // Kèm số dòng ghi AdjustmentLog (pallet đã có bị đổi số lượng) để user thấy tác động lên tồn.
-    if (isPreflight(req)) return ok(res, buildPreflight({
-      unit: 'pallet', total: rows.length, errors,
+    if (isPreflight(req)) {
+      const over = await uploadOverfull(records, updates, exRows, locById)
+      return ok(res, buildPreflight({
+      unit: 'pallet', total: rows.length, errors, warnings: over,
       toInsert: records.length, toUpdate: updates.length,
       extra: [
         ...(adjustLogs.length ? [{ label: 'Pallet bị ĐỔI số lượng', value: adjustLogs.length, warn: true }] : []),
         ...(moves.length ? [{ label: 'Pallet ĐỔI vị trí', value: moves.length, warn: true }] : []),
       ],
-    }))
+      }))
+    }
 
     if (errors.length) return ok(res, { inserted: 0, updated: 0, errors })
     if (!records.length && !updates.length) return ok(res, { inserted: 0, updated: 0, errors: [] })

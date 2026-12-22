@@ -127,6 +127,17 @@ async function leaveScopeEmpIds(req: Request, warehouse_id?: string): Promise<st
   return [...new Set([...((access ?? []) as { employee_id: string }[]).map(a => a.employee_id), ...(uL.sub ? [uL.sub] : [])])]
 }
 
+/** LÝ DO và LOẠI NGHỈ là chuyện riêng (user chốt 22/12): chỉ chính mình, người có quyền Duyệt nghỉ và cấp trên cùng kho đọc được. Người khác
+ *  vẫn thấy AI nghỉ NGÀY NÀO để xếp việc. Che ở máy chủ, một hàm cho mọi cửa đọc danh sách (bảng · Excel · ô "ai đang nghỉ" của form). */
+async function hidePrivateLeave<T>(req: Request, rows: T[]): Promise<T[]> {
+  const u = userOf(req)
+  if (u.is_superadmin === true || (req.user?.module_permissions ?? {})['leave']?.includes('approve')) return rows
+  const foreign = (r: T) => (r as { employee_id?: string }).employee_id !== u.sub
+  if (!rows.some(foreign)) return rows
+  const subs = new Set(await approvableEmployeeIds(u.sub, false))
+  return rows.map(r => (foreign(r) && !subs.has(String((r as { employee_id?: string }).employee_id)) ? { ...r, reason: null, leave_type: null, private: true } : r))
+}
+
 // Tab Nghỉ phép — PHÂN TRANG SERVER (?page=). Bộ lọc NGÀY mặc định của trang là CẢ NĂM: đo 28/07
 // với 6.001 đơn = 3.812KB, sát trần 4,5MB của Vercel ⇒ công ty vài nghìn người là vượt trần ngay
 // ở màn hình mặc định. Hàng rào `rowCapForBytes` chặn đúng nhưng lại chặn chính màn hình đó.
@@ -167,14 +178,14 @@ async function listLeavesPaged(req: Request, res: Response) {
   if (!ids.length) return ok(res, { items: [], ...meta })
   // RPC trả THẲNG rows + employee embed (migration 20260729) ⇒ 1 request thay vì 4
   // (trước: nạp LeaveRequest chunk + attachEmployees = Employee + JobTitle).
-  if (p.rows) return ok(res, { items: p.rows, ...meta })
+  if (p.rows) return ok(res, { items: await hidePrivateLeave(req, p.rows), ...meta })
   // Nhánh dự phòng cửa sổ triển khai (code mới chạy trước khi migration được apply)
   const rows = await fetchAllByIdChunks(ids, chunk =>
     supabase.from('LeaveRequest').select(LEAVE_SELECT).in('id', chunk)) as { id: string; employee_id: string }[]
   const withEmp = await attachEmployees(rows)
   // `.in()` không giữ thứ tự → sắp lại theo thứ tự RPC đã trả (date_from desc, id)
   const byId = new Map(withEmp.map(r => [(r as { id: string }).id, r]))
-  return ok(res, { items: ids.map(id => byId.get(id)).filter(Boolean), ...meta })
+  return ok(res, { items: await hidePrivateLeave(req, ids.map(id => byId.get(id)).filter(Boolean)), ...meta })
 }
 
 export async function listLeaves(req: Request, res: Response) {
@@ -217,7 +228,7 @@ export async function listLeaves(req: Request, res: Response) {
     if (department_id) {
       withEmp = withEmp.filter(r => (r.employee as { department_id?: string } | null)?.department_id === department_id)
     }
-    return ok(res, withEmp)
+    return ok(res, await hidePrivateLeave(req, withEmp))
   } catch (e) { return fail(res, String(e)) }
 }
 
@@ -298,6 +309,7 @@ export async function updateLeave(req: Request, res: Response) {
     if (!r) return fail(res, 'Không tìm thấy đơn nghỉ', 404)
     const why = (r as { error?: string }).error
     if (why === 'RANGE') return fail(res, 'Đến ngày phải >= Từ ngày', 400)
+    if (why === 'REJECTED') return fail(res, 'Đơn đã bị từ chối — không sửa được nữa, hãy tạo đơn mới', 409)
     if (why) return fail(res, 'Đơn đã được duyệt — không tự đổi ngày / loại nghỉ được. '
       + 'Hãy nhờ người duyệt đơn sửa, hoặc huỷ đơn rồi tạo đơn mới cho khoảng ngày cần nghỉ.', 403)
     const { data, error: readErr } = await supabase.from('LeaveRequest').select(LEAVE_SELECT).eq('id', id).single()

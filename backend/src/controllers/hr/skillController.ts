@@ -4,6 +4,8 @@ import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { parseListParam } from '../../utils/httpQuery'
+import { scopeWarehouseIdsOf } from '../../utils/categoryScope'
+import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 
 type Actor = string | null
 const actorOf = (req: Request): Actor => (req as { user?: { name?: string } }).user?.name ?? null
@@ -56,6 +58,26 @@ async function manageableJobTitleIds(req: Request): Promise<Set<string> | null> 
   const jtId = (emp as { job_title_id: string | null } | null)?.job_title_id
   if (!jtId) return new Set<string>()
   return new Set(await scopeJobTitleIds(jtId))   // self + cấp dưới
+}
+
+/** Skill là danh mục DÙNG CHUNG: sửa / ẩn / xoá ở kho này đổi luôn phân công của kho khác. User chốt 22/12: chỉ người phụ trách đủ các kho đang dùng
+ *  skill (cùng luật Quy định nhiều kho). Đang dùng = có trong layout của kho, hoặc gán cho người chỉ làm ở kho ngoài phạm vi. Trả câu lỗi / null. */
+async function skillOutsideScope(req: Request, skillId: string): Promise<string | null> {
+  const sc = scopeWarehouseIdsOf(req)
+  if (sc === null) return null
+  const mine = new Set(sc), out = new Set<string>()
+  const { data: ls, error } = await supabase.from('WorkLayoutSkill').select('layout_id').eq('skill_id', skillId).limit(1000)
+  if (error) throw error
+  const lays = await fetchAllByIdChunks([...new Set((ls ?? []).map(l => l.layout_id as string))], c => supabase.from('WorkLayout').select('id, warehouse_id').in('id', c).order('id')) as { warehouse_id: string }[]
+  for (const l of lays) if (!mine.has(l.warehouse_id)) out.add(l.warehouse_id)
+  const es = await fetchAllRowsParallel(() => supabase.from('EmployeeSkill').select('employee_id').eq('skill_id', skillId).order('id')) as { employee_id: string }[]
+  const acc = await fetchAllByIdChunks([...new Set(es.map(e => e.employee_id))], c => supabase.from('UserWarehouseAccess').select('employee_id, warehouse_id').in('employee_id', c).order('id')) as { employee_id: string; warehouse_id: string }[]
+  const whsOf = new Map<string, string[]>()
+  for (const a of acc) whsOf.set(a.employee_id, [...(whsOf.get(a.employee_id) ?? []), a.warehouse_id])
+  for (const whs of whsOf.values()) if (!whs.some(w => mine.has(w))) whs.forEach(w => out.add(w))
+  if (!out.size) return null
+  const { data: names } = await supabase.from('Warehouse').select('name').in('id', [...out].slice(0, 5))
+  return `Vị trí này đang dùng ở kho khác (${(names ?? []).map(n => n.name).join(', ')}) — chỉ người phụ trách đủ các kho đó sửa / xóa được. Cần khác đi thì tạo vị trí mới.`
 }
 
 /** Ca của vị trí: rỗng = không gắn ca; mã lạ thì xếp tự động không xếp vào tầng nào ⇒ vị trí thiếu người mãi. */
@@ -123,6 +145,8 @@ export async function updateSkill(req: Request, res: Response) {
       const jt = (sk as { job_title_id: string | null } | null)?.job_title_id
       if (!jt || !allowed.has(jt)) return fail(res, NO_PERM_MSG, 403)
     }
+    const outside = await skillOutsideScope(req, id)
+    if (outside) return fail(res, outside, 403)
     const { name, shift_tag, sort_order, is_active } = req.body as {
       name?: string; shift_tag?: string | null; sort_order?: number; is_active?: boolean
     }
@@ -149,6 +173,8 @@ export async function deleteSkill(req: Request, res: Response) {
       const jt = (sk as { job_title_id: string | null } | null)?.job_title_id
       if (!jt || !allowed.has(jt)) return fail(res, NO_PERM_MSG, 403)
     }
+    const outside = await skillOutsideScope(req, id)
+    if (outside) return fail(res, outside, 403)
     const uses = await Promise.all([
       supabase.from('EmployeeSkill').select('id', { count: 'exact', head: true }).eq('skill_id', id),
       supabase.from('WorkAssignmentDemand').select('id', { count: 'exact', head: true }).eq('skill_id', id),

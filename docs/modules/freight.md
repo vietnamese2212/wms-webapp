@@ -23,4 +23,8 @@
 
 ## Actions
 
-view, **manage**=thêm/sửa/kết thúc hiệu lực · upload cước · phụ phí · phân tuyến, **export**=Xuất Excel bảng cước / cước tháng (đợt 3). **Đã cấp cho chức danh 24/09** (`20260924d`, 7 chức danh / 7 người xem được, 2 chức danh sửa được): cước là dữ liệu TIỀN theo hợp đồng nên hẹp hơn Điều vận — `view` ← quản danh mục vận tải hoặc đã được xem tiền, `manage` ← đang khai chi phí kho hoặc làm chủ danh mục dòng xe 
+view, **manage**=thêm/sửa/kết thúc hiệu lực · upload cước · phụ phí · phân tuyến, **export**=Xuất Excel bảng cước / cước tháng (đợt 3). **Đã cấp cho chức danh 24/09** (`20260924d`, 7 chức danh / 7 người xem được, 2 chức danh sửa được): cước là dữ liệu TIỀN theo hợp đồng nên hẹp hơn Điều vận — `view` ← quản danh mục vận tải hoặc đã được xem tiền, `manage` ← đang khai chi phí kho hoặc làm chủ danh mục dòng xe
+
+## Nhà xe không thấy tỷ trọng chia chuyến (user chốt 22/12/2026)
+- Middleware `hideSharesFromCarrier` (utils/tmsScope) đứng trước mọi đường `/tms/dispatch` và `/tms/freight`: tài khoản nhà xe nhận phản hồi đã gỡ các trường tỷ trọng / phân tuyến. Trường tỷ trọng mới phải thêm vào `SHARE_KEYS`.
+- Lưới: gói 81 [20b], test `roleRules2212`.

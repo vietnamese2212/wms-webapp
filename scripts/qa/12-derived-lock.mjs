@@ -348,6 +348,19 @@ check('thêm dòng KH với DO chưa có raw → NHẬN (chuyến sẽ chờ d�
   check('nhặt lẻ ngày tương lai: SOẠN được nhưng XÁC NHẬN (trừ tồn) bị chặn',
     rLoose.s === 200 && rConfirm.s === 422 && rConfirm.j?.error?.code === 'FUTURE_DATE',
     `loose=${rLoose.s} confirm=${rConfirm.s}/${rConfirm.j?.error?.code}`)
+  // 12d — (user chốt 22/12) soạn chỉ GIỮ HÀNG; "Check nhặt lẻ" (trừ tồn) chỉ khi chuyến đã Bắt đầu
+  {
+    const [g0] = await restAll('GroupDeliveryOrder', `select=started_at&id=eq.${gk.id}`)
+    await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${gk.id}`, { delivery_date: today, started_at: null, updated_at: now() })
+    const pool = async () => (await restAll('InventoryEntry', `select=cartons_remaining,cartons_reserved&warehouse_id=eq.${whId}&pallet_code=eq.${FIX.MAT_POOL}`))[0]
+    const p0 = await pool()
+    const rNs = await api(`/wms/outbound/${gk.id}/items/${itK.id}/confirm-loose`, 'POST', {})
+    const p1 = await pool()
+    check('nhặt lẻ khi chuyến CHƯA Bắt đầu: hàng được giữ, xác nhận trừ tồn ⇒ 409 TRIP_NOT_STARTED, tồn y nguyên (cũ: trừ tồn)',
+      rNs.s === 409 && rNs.j?.error?.code === 'TRIP_NOT_STARTED' && Number(p1.cartons_remaining) === Number(p0.cartons_remaining) && Number(p1.cartons_remaining) === 50,
+      `http=${rNs.s}/${rNs.j?.error?.code} tồn ${p0?.cartons_remaining}→${p1?.cartons_remaining} giữ=${p1?.cartons_reserved}`)
+    await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${gk.id}`, { started_at: g0.started_at, updated_at: now() })
+  }
   await api(`/wms/outbound/${gk.id}/items/${itK.id}/manual-loose`, 'POST', { cartons: 0, qty_semantics: 'base' })
   await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${gk.id}`, { delivery_date: today, updated_at: now() })
 }

@@ -719,6 +719,13 @@ export async function uploadExcel(req: Request, res: Response) {
     )) as ExistingMat[]
     const existingByCode = new Map<string, ExistingMat>()
     for (const m of existing) existingByCode.set(String(m.material_code).trim(), m)
+    // 22/12: file gõ mã khác chữ hoa thường ("abc1" / "ABC1") là CHÍNH mã đã có, không phải mã mới (DB chặn trùng không phân biệt hoa thường)
+    const codeByUpper = new Map(existing.map(m => [String(m.material_code).trim().toUpperCase(), String(m.material_code).trim()]))
+    const canonCode = (raw: unknown): string | null => {
+      const s = mStr(raw); if (!s) return s
+      const k = s.toUpperCase(); if (!codeByUpper.has(k)) codeByUpper.set(k, s)
+      return codeByUpper.get(k) ?? s
+    }
 
     // Danh mục Loại kho hợp lệ (để chặn loại lạ trong file → loại mồ côi)
     const { data: whTypes } = await supabase.from('LookupValue').select('value').eq('type', 'warehouse_type')
@@ -737,7 +744,7 @@ export async function uploadExcel(req: Request, res: Response) {
     let mesTouched = false
 
     for (const row of rows) {
-      const material_code = mStr(row.material_code)
+      const material_code = canonCode(row.material_code)
       if (!material_code) { skipped++; continue }
 
       const description  = mStr(row.material_description)
@@ -761,7 +768,7 @@ export async function uploadExcel(req: Request, res: Response) {
       const noQr         = mBool(row.no_qr_tracking)      // mã không quản QR (kho QTY, hàng không tem)
       const nonStock     = mBool(row.is_non_stock)        // mã chiết khấu/dịch vụ — loại khỏi Xuất/Nhập/Tồn
       const palletCarry  = mBool(row.is_pallet_carrier)   // pallet mang hàng (Loscam) — không đếm trùng
-      const dichOf       = mStr(row.dich_parent_code)     // mã dịch của mã BTP nào (mã hàng của mã cha)
+      const dichOf       = canonCode(row.dich_parent_code)     // mã dịch của mã BTP nào (mã hàng của mã cha)
       const semiFin      = dichOf ? true : mBool(row.is_semi_finished)    // bán thành phẩm (dịch trộn, vào bồn) — C117; mã dịch luôn là BTP
       const lpkRaw       = mStr(row.liters_per_kg) == null ? null : excelNumber(row.liters_per_kg)
       const dichDef      = mBool(row.dich_default)

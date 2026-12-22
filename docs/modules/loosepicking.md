@@ -33,4 +33,8 @@ Nhặt lẻ. **"TỐI ƯU TUYẾN" (tên cũ "Theo vị trí", user đổi 15/09
 
 ## Actions
 
-view (mở Theo vị trí), scan (nút quét trong đó; thiếu quyền ⇒ chỉ xem bảng), complete (create/start/cancel ĐÃ BỎ 27/06 — nhặt lẻ tạo/bắt đầu/hủy đều qua Outbound, không route riêng) 
+view (mở Theo vị trí), scan (nút quét trong đó; thiếu quyền ⇒ chỉ xem bảng), complete (create/start/cancel ĐÃ BỎ 27/06 — nhặt lẻ tạo/bắt đầu/hủy đều qua Outbound, không route riêng)
+
+## Soạn chỉ giữ hàng, trừ tồn khi chuyến đã Bắt đầu (user chốt 22/12/2026)
+- Quét / nhập tay ở Nhặt lẻ chỉ GIỮ hàng (`cartons_reserved`). "Check nhặt lẻ" ở chuyến xuất mới trừ tồn.
+- Máy chủ từ chối Check nhặt lẻ khi chuyến chưa Bắt đầu (409 `TRIP_NOT_STARTED`); màn hình vốn đã ẩn nút. Lưới: gói 12.

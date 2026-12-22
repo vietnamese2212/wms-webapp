@@ -818,7 +818,7 @@ function StockPanel({ materialId, warehouseId }: { materialId: string | null; wa
           <span key={k} className={`rounded-md border px-1.5 py-1 text-[10px] whitespace-nowrap ${
             v.held ? 'border-purple-200 bg-purple-50 text-purple-800' : 'border-sky-200 bg-white'}`}>
             <b className="font-mono">{k.split('|')[0]}</b>
-            {v.pct != null && <span className={v.held ? 'text-purple-700' : 'text-slate-500'}> · {Math.round(v.pct)} %</span>}
+            {v.pct != null && <span className={v.held ? 'text-purple-700' : 'text-slate-500'}> · {Math.floor(v.pct)} %</span>}
             <span className={v.held ? 'text-purple-700' : 'text-slate-500'}> · {nf(v.pallets)} pallet</span>
             {v.held && <span className="ml-1 rounded bg-purple-100 px-1 font-medium text-purple-700">QA giữ</span>}
           </span>

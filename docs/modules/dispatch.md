@@ -876,3 +876,7 @@ các lần nạp). Phần chạm bàn điều vận:
 - DO chia hai xe: đổi số từng xe; DO con chỉ về Chờ điều khi không xe nào còn DO gốc.
 - Đổi ĐVVT / dòng xe của xe đã chốt: RPC `dispatch_apply_fleet` ghi xe + Kế hoạch xuất + chuyến + lệnh vận chuyển một giao dịch, kiểm lại trạng thái chuyến trong khoá; sau đó cập nhật bản chụp và tính lại cước chuyến.
 - "Thử lại" (`resync-outbound`) chỉ dội Số xe kế hoạch đã ghi; chuyến đang xuất / đã xong chỉ đồng bộ lệnh vận chuyển.
+
+## Nhà xe không thấy tỷ trọng chia chuyến (user chốt 22/12/2026)
+- Middleware `hideSharesFromCarrier` (utils/tmsScope) đứng trước mọi đường `/tms/dispatch` và `/tms/freight`: tài khoản nhà xe nhận phản hồi đã gỡ các trường tỷ trọng / phân tuyến. Trường tỷ trọng mới phải thêm vào `SHARE_KEYS`.
+- Lưới: gói 81 [20b], test `roleRules2212`.

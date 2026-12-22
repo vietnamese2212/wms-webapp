@@ -753,3 +753,8 @@ view · **configure** = sửa Cài đặt MES (cấp theo năng lực: `wms_sett
 ## Ngoài giai đoạn 1
 
 Định mức nhiều phiên bản / theo kho · lệnh sản xuất từ SAP · yield & hao hụt · tự trừ bao bì · hạn sau khi mở bao · OEE · check list CCP / CIP.
+
+## Mẻ bị QA loại: dịch ở mọi bồn chỉ được xả bỏ (user chốt 22/12/2026, `20261222u`)
+- `mes_tank_take` từ chối rút và chuyển khi mẻ REJECTED, kể cả bồn đang ghi Đạt (`MES_QA_REJECTED`). Xả bỏ và chỉnh số vẫn được.
+- Lối ra: xả hết bồn không đạt, rồi QA kết luận lại ở bồn còn dịch.
+- Danh sách bồn trả `batch_rejected` (khoá nút) và `can_undo_transfer` (chỉ hiện "Hủy chuyển" khi còn huỷ được). Lưới: gói 70 [4b], gói 82 [06b].

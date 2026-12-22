@@ -218,6 +218,17 @@ try {
     surScan.s === 200 && surScan.j?.data?.merged === true && p2after2 - p2before === 2 * F && Number(surEnt?.cartons_imported) === 3 * F,
     `http=${surScan.s} ${surScan.j?.error?.message ?? ''} merged=${surScan.j?.data?.merged} +${(p2after2 - p2before) / F} thùng child=${surChild} ${JSON.stringify(surEnt)}`)
 
+  // [8g] hai người nhận hàng lẻ của CÙNG tem cùng lúc: phần "thừa" chia dưới khoá, sổ không ghi quá số đã xuất
+  {
+    const P3 = `${PFX}003_B`, tg = new Date().toISOString()
+    await restWrite('OutboundScanEntry', 'POST', null, { id: randomUUID(), item_id: it.id, pallet_code: P3, cartons_scanned: 4 * F, scanned_at: tg, production_date: '2026-10-01', created_at: tg, updated_at: tg })
+    const rs = await Promise.all(Array.from({ length: 5 }, () => api(`/wms/inbound-orders/${imp.id}/return-loose`, 'POST', { source_pallet_code: P3, qty_base: 2 * F, location_id: LOC, stack_layer: 3 })))
+    const okN = rs.filter(r => r.s === 201), sum = okN.reduce((a, r) => a + Number(r.j?.data?.surplus_base ?? 0), 0)
+    const row = ((await api(`/wms/inbound-returns/by-order/${imp.id}`)).j?.data?.pallets ?? []).find(p => p.pallet_code === P3)
+    check('8g0. 5 người nhận 2 thùng của một tem (đã xuất 4) cùng lúc ⇒ trong trần đúng 4, phần còn lại là THỪA (cũ: ghi trong trần quá 4)',
+      okN.length >= 3 && row?.returned_base === 4 * F && row?.surplus_base === (okN.length * 2 - 4) * F && sum === row?.surplus_base, `http=${rs.map(r => r.s)} sổ=${JSON.stringify(row ?? null)} báo thừa=${sum / F}`)
+  }
+
   // ── [8f] hàng NPP chuyển về: chuyến từ kho loại NPP (Bluestar) ⇒ phiếu TF ở kho QR — gắn lý do + đợt ──
   const tsN = new Date().toISOString()
   const [gN] = await restWrite('GroupDeliveryOrder', 'POST', null, { id: randomUUID(), group_code: GC_NPP, warehouse_id: FIX.WH_QTY.id, delivery_date: todayVN, planned_date: todayVN, status: 'COMPLETED', completed_at: tsN, license_plate: 'QA62NPP', created_at: tsN, updated_at: tsN })

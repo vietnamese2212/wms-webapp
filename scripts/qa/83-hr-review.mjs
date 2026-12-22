@@ -102,6 +102,21 @@ try {
   r = await mgr('/hr/leaves', 'POST', { employee_id: E.N2, date_from: day(40), date_to: '2062-01-01' })
   check('[6] Gõ nhầm năm (nghỉ tới 2062) → chặn 400', r.s === 400, `s=${r.s}`)
 
+  // (user chốt 22/12) lý do + loại nghỉ là chuyện riêng: đồng nghiệp chỉ thấy "nghỉ ngày nào"
+  {
+    const secret = `${TAG} khám bệnh`
+    const lp = (await n1('/hr/leaves', 'POST', { date_from: day(45), date_to: day(45), leave_type: 'SICK', reason: secret })).j?.data?.id
+    const n2 = await as('N2')
+    const see = async (who, q = '&page=1&page_size=200') => { const x = await who(`/hr/leaves?date_from=${day(45)}&date_to=${day(45)}${q}`); const d = x.j?.data; return (Array.isArray(d) ? d : d?.items ?? []).find(l => l.id === lp) }
+    const [oth, oth2, self, boss] = [await see(n2), await see(n2, ''), await see(n1), await see(mgr)]
+    check('[6b] Đồng nghiệp thấy ai nghỉ ngày nào nhưng KHÔNG thấy lý do / loại nghỉ (cũ: thấy cả) · chính mình và người duyệt vẫn đọc được',
+      [oth, oth2].every(l => l && l.reason === null && l.leave_type === null) && self?.reason === secret && boss?.reason === secret && boss?.leave_type === 'SICK',
+      `đồng nghiệp=${JSON.stringify([oth, oth2].map(l => l && [l.reason, l.leave_type]))} mình=${self?.reason} sếp=${boss?.reason}`)
+    await mgr(`/hr/leaves/${lp}/decide`, 'PATCH', { status: 'REJECTED' })
+    const re = await n1(`/hr/leaves/${lp}`, 'PUT', { reason: 'đổi lý do' })
+    check('[6c] Sửa đơn đã bị Từ chối ⇒ 409 (cũ: 200)', re.s === 409 && (await leaveRow(lp)).reason === secret, `s=${re.s}`)
+  }
+
   // lọc kho + chờ tôi duyệt
   r = await n1('/hr/leaves', 'POST', { date_from: day(50), date_to: day(50) })
   const LV5 = r.j?.data?.id
@@ -194,6 +209,18 @@ try {
   const rs = await mgr(`/hr/employees/${E.N1}/skills`, 'PUT', {})
   const nSk = (await restAll('EmployeeSkill', `select=id&employee_id=eq.${E.N1}`)).length
   check('[25] Gọi lưu thiếu danh sách → 400, không xoá sạch kỹ năng / vị trí', r.s === 400 && rs.s === 400 && nSk === 2, `${r.s}/${rs.s} · kỹ năng còn ${nSk}`)
+  {
+    const jm = (await restAll('JobTitle', `select=module_permissions&id=eq.${jtMgr}`))[0].module_permissions
+    const LB = randomUUID(), LS = randomUUID()
+    await restWrite('WorkLayout', 'POST', '', [{ id: LB, warehouse_id: whB, name: `${TAG} LB`, is_active: true, created_at: now(), updated_at: now() }])
+    await restWrite('WorkLayoutSkill', 'POST', '', [{ id: LS, layout_id: LB, skill_id: skC, required_count: 1, created_at: now(), updated_at: now() }])
+    const e1 = await mgr(`/hr/skills/${skC}`, 'PUT', { name: `${TAG} đổi tên` }), d1 = await mgr(`/hr/skills/${skC}`, 'DELETE')
+    const kept = (await restAll('Skill', `select=name,is_active&id=eq.${skC}`))[0]
+    const e2 = await mgr(`/hr/skills/${skA}`, 'PUT', { name: `${TAG} vị trí 0` })
+    check('[25b] Vị trí đang dùng ở kho khác: quản lý kho này sửa / xoá ⇒ 403 (cũ: đổi luôn của kho kia) · vị trí chỉ kho mình dùng ⇒ 200',
+      e1.s === 403 && d1.s === 403 && kept?.is_active === true && kept?.name !== `${TAG} đổi tên` && e2.s === 200, `sửa=${e1.s} xoá=${d1.s} kho mình=${e2.s} quyền=${JSON.stringify(jm?.work_skill ?? null)}`)
+    await restWrite('WorkLayout', 'DELETE', `id=eq.${LB}`)
+  }
   r = await mgr(`/hr/skills/${skB}`, 'DELETE')
   check('[26] Xoá vị trí đang nằm trong layout → chỉ ẩn, layout không rụng vị trí', r.j?.data?.deleted === 'soft' && (await restAll('WorkLayoutSkill', `select=id&layout_id=eq.${L1}`)).length === 2, JSON.stringify(r.j?.data ?? r.j?.error ?? null).slice(0, 90))
 

@@ -171,6 +171,14 @@ export function routeTypeRanks(graphs: (RouteGraph | null)[]): Map<string, numbe
   return rank
 }
 
+/** Lần chuyển cuối vào bồn còn huỷ được không: sau nó, bồn và các mẻ trong lần chuyển chưa có thao tác nào khác (luật mes_tank_transfer_undo — ở đây chỉ để ẨN nút). */
+export function transferUndoable(moves: TankMove[], tankId: string): boolean {
+  const ins = moves.filter(m => m.tank_id === tankId && m.kind === 'TRANSFER_IN')
+  if (!ins.length) return false
+  const at = ins.reduce((a, m) => (m.created_at > a ? m.created_at : a), '')
+  const ids = new Set(ins.filter(m => m.created_at === at).map(m => m.batch_id))
+  return !moves.some(m => m.created_at > at && (m.tank_id === tankId || ids.has(m.batch_id)))
+}
 export type TankMove = { batch_id: string; tank_id: string; ref_tank_id: string | null; kind: string; qty: number | string | null; machine_code: string | null; off_route: boolean | null; created_at: string }
 export type TankPathStep = { tank_id: string; code: string | null; from_tank_id: string | null; from_code: string | null; at: string; kind: 'FILL' | 'TRANSFER_IN'; qty: number; machine: string | null; off_route: boolean }
 /** ĐƯỜNG ĐI của từng mẻ qua các bồn: các lần NẠP + CHUYỂN TỚI theo thời gian (sổ bồn chỉ ghi thêm ⇒ đọc thẳng từ sổ) */

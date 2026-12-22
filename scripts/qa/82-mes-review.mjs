@@ -168,7 +168,9 @@ try {
     const r2 = await un(x2.b)
     const x3 = await mk(); await runOf(x3.b)
     const r3 = await un(x3.b)
-    const x4 = await mk(), r4 = await un(x4.b)
+    const flag = async t => { const d = (await api(`/wms/production/tanks?warehouse_id=${t.warehouse_id}`)).j?.data; return (Array.isArray(d) ? d : d?.items ?? d?.tanks ?? []).find(x => x.id === t.id)?.can_undo_transfer }
+    const x4 = await mk(), f4 = await flag(x4.b), r4 = await un(x4.b), f5 = await flag(x4.b)
+    check('[06b] Màn Bồn chỉ mời "Hủy chuyển" ở bồn vừa nhận chuyển; huỷ xong thì thôi', f4 === true && f5 === false, `vừa chuyển=${f4} sau huỷ=${f5}`)
     check('[06] Huỷ chuyển: bồn nguồn đã ngừng dùng ⇒ chặn', r1.s === 409 && code(r1) === 'MES_TANK_INACTIVE', err(r1))
     check('[06] Huỷ chuyển: bồn nguồn đã đặt cho mẻ mã khác ⇒ chặn (cũ: dịch quay về, mẻ kia kẹt không nạp được)', r2.s === 409 && code(r2) === 'MES_MIX_MATERIAL', err(r2))
     check('[06] Huỷ chuyển: bồn đích đang có trang sổ mở ⇒ chặn', r3.s === 409 && code(r3) === 'MES_RUN_OPEN', err(r3))

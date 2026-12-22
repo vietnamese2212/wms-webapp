@@ -1,4 +1,4 @@
-import type { Request } from 'express'
+import type { NextFunction, Request, Response } from 'express'
 
 /**
  * PHẠM VI KHO của người gọi cho các cửa TMS — MỘT luật cho mọi controller (10/12, rà Gemini TMS-04).
@@ -19,6 +19,20 @@ export function tmsScopeWhIds(req: Request, opts: { carrierAllWarehouses?: boole
 export function carrierNccOf(req: Request): string | null {
   const u = req.user
   return u?.is_superadmin !== true && u?.warehouse_scope !== 'NATIONAL' && u?.ncc_id ? String(u.ncc_id) : null
+}
+
+/** TỶ TRỌNG / PHÂN TUYẾN giữa các nhà xe là chuyện nội bộ (user chốt 22/12): tài khoản nhà xe gọi cửa Điều vận / Cước thì các trường này bị gỡ khỏi phản hồi.
+ *  Đặt ở một middleware vì số nằm rải trong nhiều cửa (kế hoạch, dải chỉ số, bảng chọn ĐVVT, lý do máy chọn xe) — cửa mới tự được che. */
+const SHARE_KEYS = new Set(['shares', 'share_base', 'share_targets', 'share_pct', 'target_pct', 'alloc', 'allocations'])
+export function stripShares(v: unknown): unknown {
+  if (Array.isArray(v)) return v.filter(x => !(typeof x === 'string' && /tỷ trọng|phân tuyến/i.test(x))).map(stripShares)
+  if (!v || typeof v !== 'object' || v instanceof Date) return v
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SHARE_KEYS.has(k) ? (Array.isArray(x) ? [] : null) : stripShares(x)]))
+}
+export function hideSharesFromCarrier(req: Request, res: Response, next: NextFunction) {
+  const send = res.json.bind(res)
+  res.json = (body: unknown) => send(carrierNccOf(req) ? stripShares(body) : body)
+  next()
 }
 
 /** Kho `whId` có nằm trong phạm vi không (null = không giới hạn). */

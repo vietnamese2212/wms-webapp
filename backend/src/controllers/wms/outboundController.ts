@@ -13,7 +13,7 @@ import { applyWarehouseOverrides, loadWarehouseOverrides, loadWarehouseOverrides
 import { estimateFreightSafely, sapLoadRefs, sapRefKey, loadOfWithSap } from '../../services/freightEstimate'
 import { normalizeQR } from '../../utils/qrParser'
 import { wrongFormatHint, getDeliveryConfirmation } from './systemSettingController'
-import { computePctDate, computeDaysLeft, type MaterialShelfInfo } from '../../utils/shelfLife'
+import { computePctDate, computeDaysLeft, pctDateShown, type MaterialShelfInfo } from '../../utils/shelfLife'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import {
   PICKABLE_STATUSES, asRotationPrinciple, availableOf, isPickEligible, isRotationViolation, isRotationReason,
@@ -950,7 +950,7 @@ async function fetchGDOFull(id: string) {
       if (shelfDays > 0 && s.production_date) {
         // qua helper chung (đọc mốc DB như UTC — C45 lặp 14/12), không tự chép công thức %Date
         const p = computePctDate({ production_date: s.production_date, shelf_life_days: shelfDays }, null, nowMs)
-        pct_date = p == null ? null : Math.round(p)
+        pct_date = pctDateShown(p)
       }
     }
     const list = scansByItem.get(s.item_id) ?? []
@@ -5899,7 +5899,7 @@ async function fetchMaterialInventory(materialId: string, warehouseId: string | 
   const now = Date.now()
   return (data ?? []).map((e: any) => {
     const pctRaw = computePctDate(e, e.material, now)   // ưu tiên HSD tường minh (tem V2)
-    const pct_date: number | null = pctRaw == null ? null : Math.round(pctRaw)
+    const pct_date: number | null = pctDateShown(pctRaw)
     const reserved = Number(e.cartons_reserved ?? 0)
     return {
       id:                e.id,
@@ -6064,7 +6064,7 @@ export async function rotationSuggestionsFor(
       if (g.accept && !g.accept(e)) continue
       const principle = rotCfg.of(e.location?.warehouse_id, e.material?.category).principle
       const pctRaw = computePctDate(e, e.material, nowMs)   // ưu tiên HSD tường minh (tem V2)
-      const pct_date: number | null = pctRaw == null ? null : Math.round(pctRaw)
+      const pct_date: number | null = pctDateShown(pctRaw)
       const rot_key  = rotationSortKey(e, e.material, principle)
       const rot_date = rotationDateOf(e, e.material, principle)
       const loc = e.location?.location_code ?? '(chưa xác định)'
@@ -7148,7 +7148,7 @@ export async function scanItem(req: Request, res: Response) {
     }
 
     // pct_date tại thời điểm quét — khóa cứng, không thay đổi theo thời gian (dùng lại pctRaw đã tính trên)
-    const pct_date: number | null = pctRaw == null ? null : Math.round(pctRaw)
+    const pct_date: number | null = pctDateShown(pctRaw)
 
     const t = now()
 
@@ -7398,6 +7398,9 @@ export async function confirmLoosePickingItem(req: Request, res: Response) {
     { const inertErr = inertError(gdo as GdoInertState | null)
       if (inertErr) return fail(res, 422, 'TRIP_INERT', inertErr) }
     if (!item) return fail(res, 'Không tìm thấy mặt hàng', 404)
+    // 22/12 (user chốt): soạn nhặt lẻ chỉ GIỮ HÀNG; trừ tồn là bước kiểm lại lúc xuất ⇒ chuyến phải đã Bắt đầu (màn hình vốn chỉ hiện nút khi đó)
+    if (!(gdo as { started_at?: string | null } | null)?.started_at)
+      return fail(res, 409, 'TRIP_NOT_STARTED', 'Chuyến chưa Bắt đầu — hàng nhặt lẻ đang được giữ. Bấm "Bắt đầu" chuyến rồi mới Check nhặt lẻ (trừ tồn).')
     // Kho Hướng dẫn: XÁC NHẬN nhặt lẻ là bước TRỪ TỒN THẬT ⇒ cũng phải có %Date đã chốt như xuất
     { const drErr = dateRuleGateError(gdo, item as DateRuleGateItem, 'nhặt lẻ')
       if (drErr) return fail(res, 422, 'DATE_RULE_REQUIRED', drErr) }

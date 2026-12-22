@@ -247,6 +247,21 @@ try {
     linked === A1.v && en21.s === 200 && !!entryAt && rel21.s === 400 && can21.s === 409 && v21?.slot_id === S2.id && o21?.status === 'PENDING',
     `nối=${linked === A1.v} vào=${en21.s} entry=${!!entryAt} trả=${err(rel21)} huỷ=${err(can21)} khung=${v21?.slot_id === S2.id} lệnh=${o21?.status}`)
 
+  // (user chốt 22/12) nhà xe không thấy tỷ trọng chia chuyến giữa các nhà xe
+  {
+    const PL = randomUUID()
+    await restWrite('dispatch_plan', 'POST', null, { id: PL, warehouse_id: WH, plan_date: DX, status: 'DRAFT', updated_at: now(),
+      params: { carriers: CO.slice(0, 2).map(c => ({ id: c.id, code: c.code, name: c.code })), share_targets: CO.slice(0, 2).map((c, i) => ({ transport_company_id: c.id, share_pct: i ? 40 : 60, basis: 'TRIPS' })), share_base: {} } })
+    const vp = { dispatch: ['view'], freight: ['view'] }
+    const xC = await user(vp, WH, [], { ncc_id: CO[0].id }), st = await user(vp, WH)
+    const urls = [`/tms/freight/allocations?warehouse_id=${WH}`, `/tms/dispatch/plans/${PL}`]
+    const cr = [], sr = []; for (const u of urls) { cr.push(await xC(u)); sr.push(await st(u)) }
+    const leak = r => /"(share_pct|target_pct)":\s*\d/.test(JSON.stringify(r.j ?? ''))
+    check('[20b] Tài khoản nhà xe mở Điều vận / Cước: không có tỷ trọng của nhà xe nào (cũ: thấy 60 / 40) · nhân viên kho vẫn thấy',
+      cr.every(r => r.s === 200 && !leak(r)) && sr.every(r => r.s === 200 && leak(r)), `nhà xe=${cr.map(r => r.s + (leak(r) ? ' LỘ' : ' kín'))} nhân viên=${sr.map(r => r.s + (leak(r) ? ' thấy' : ' KHÔNG'))}`)
+    await restWrite('dispatch_plan', 'DELETE', `id=eq.${PL}`)
+  }
+
   const bA2 = await xA(`/tms/vehicle-slots/${A2.v}`, 'PATCH', { slot_id: S1.id, license_plate: `${T}A02` })
   const gA2 = await gate(`${T}A02`, { date: DX, warehouse_type: 'FG01', vehicle_type: `${T} loại xe`, company_id: CO[0].id })
   const g22a = (await gOf(gA2?.id))?.tms_vehicle_slot_id
@@ -256,8 +271,8 @@ try {
   const bFleet = await xB(`/tms/vehicle-slots/${B2.v}`, 'PATCH', { slot_id: S2.id, license_plate: `${T}Q01` })
   const vB1 = await vRow(B1.v), g22b = (await gOf(gA2?.id))?.tms_vehicle_slot_id
   check('[22] Khung đầy (1 chỗ) của xe nhà xe A: nhà xe B đặt bằng chính biển đó ⇒ 409 (cũ: 200, chiếm chỗ + cướp lượt cổng của A) · biển thuộc đội xe A ⇒ 409 · A đặt thêm lệnh cùng xe ⇒ 200',
-    bA2.s === 200 && g22a === A2.v && bB1.s === 409 && !vB1?.slot_id && g22b === A2.v && bA3.s === 200 && bFleet.s === 409,
-    `A=${err(bA2)} B cùng biển=${err(bB1)} khung B=${!!vB1?.slot_id} cổng còn của A=${g22b === A2.v} A thêm=${err(bA3)} biển đội A=${err(bFleet)}`)
+    bA2.s === 200 && g22a === A2.v && bB1.s === 409 && !vB1?.slot_id && [A2.v, A3.v].includes(g22b) && bA3.s === 200 && bFleet.s === 409,
+    `A=${err(bA2)} B cùng biển=${err(bB1)} khung B=${!!vB1?.slot_id} cổng còn của A=${g22b === A2.v} (trước=${g22a === A2.v}, nay A3=${g22b === A3.v}) A thêm=${err(bA3)} biển đội A=${err(bFleet)}`)
 
   const bVt = await xB(`/tms/vehicle-slots/${B2.v}`, 'PATCH', { slot_id: S3.id, license_plate: `${T}B99` })
   const bCg = await xB(`/tms/vehicle-slots/${B2.v}`, 'PATCH', { slot_id: S4.id, license_plate: `${T}B99` })

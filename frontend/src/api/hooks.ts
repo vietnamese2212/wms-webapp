@@ -7918,7 +7918,9 @@ export function useSetEmployeeSkills() {
 // ── Nghỉ phép ──
 export type LeaveRow = {
   id: string; employee_id: string; warehouse_id: string | null
-  date_from: string; date_to: string; leave_type: string; reason: string | null
+  date_from: string; date_to: string; leave_type: string | null; reason: string | null
+  /** máy chủ đã che lý do + loại nghỉ (đơn của người khác) */
+  private?: boolean
   status: 'PENDING' | 'APPROVED' | 'REJECTED'; approved_by: string | null; approved_at: string | null
   created_at: string
   employee: { id: string; name: string; employee_code: string; department_id: string | null; job_title: string | null } | null

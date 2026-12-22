@@ -18,4 +18,8 @@ trong Quản lý người dùng (gán skill)
 
 ## Actions
 
-view, manage, assign 
+view, manage, assign
+
+## Vị trí dùng chung nhiều kho (user chốt 22/12/2026)
+- Sửa / ẩn / xoá một vị trí: chỉ người phụ trách đủ các kho đang dùng nó (403 kèm tên kho). Đang dùng = có trong layout của kho, hoặc gán cho người chỉ làm ở kho ngoài phạm vi.
+- Hàm `skillOutsideScope`. Lưới: gói 83 [25b].

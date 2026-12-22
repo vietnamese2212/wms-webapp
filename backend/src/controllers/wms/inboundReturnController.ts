@@ -297,18 +297,23 @@ export async function returnHoldQaId(): Promise<string | null> {
 }
 /** Ghi SỔ NHẬN TRẢ (lỗi ghi sổ không làm hỏng lượt nhận đã ghi tồn — nhưng nói ra). `room` = phần còn "trả về" được
  *  (null = không trần — phiếu lập tay): lượt nhận vượt `room` ghi thành HAI dòng — phần trong trần + phần THỪA. */
-export async function logReturnScan(r: { return_id: string; import_order_id: string; entry_id: string | null; source_pallet_code: string | null; merged: boolean; qty_base: number; actor: string | null; room?: number | null }): Promise<string | null> {
-  if (!(r.qty_base > 0)) return null
+export async function logReturnScan(r: { return_id: string; import_order_id: string; entry_id: string | null; source_pallet_code: string | null; merged: boolean; qty_base: number; actor: string | null; room?: number | null; trip?: { gdo_id: string; shipped: number } | null }): Promise<{ warn: string | null; surplus: number }> {
+  if (!(r.qty_base > 0)) return { warn: null, surplus: 0 }
   const t = nowIso()
-  const { actor, room, qty_base, ...cols } = r
+  const { actor, room, qty_base, trip, ...cols } = r
+  const bad = (m: string) => { console.error('[inboundReturn] ghi sổ nhận trả:', m); return `Chưa ghi được sổ nhận trả: ${m}` }
+  // Phiếu theo chuyến + có tem gốc: chia trong trần / THỪA dưới khoá ở DB — hai người nhận cùng tem cùng lúc không cùng thấy "còn chỗ" (22/12)
+  if (trip && r.source_pallet_code) {
+    const { data, error } = await db.rpc('inbound_return_log', { p: { ...cols, qty_base, actor, ...trip } })
+    return error ? { warn: bad(error.message), surplus: Math.max(0, qty_base - Math.max(0, room ?? qty_base)) } : { warn: null, surplus: Number(data ?? 0) }
+  }
   const inCap = room == null ? qty_base : Math.min(qty_base, Math.max(0, room))
   const rows = [
     ...(inCap > 0 ? [{ id: randomUUID(), ...cols, qty_base: inCap, surplus: false, created_by: actor, created_at: t, updated_at: t }] : []),
     ...(qty_base - inCap > 0 ? [{ id: randomUUID(), ...cols, qty_base: qty_base - inCap, surplus: true, created_by: actor, created_at: t, updated_at: t }] : []),
   ]
   const { error } = await db.from('inbound_return_scan').insert(rows)
-  if (error) { console.error('[inboundReturn] ghi sổ nhận trả:', error); return `Chưa ghi được sổ nhận trả: ${error.message}` }
-  return null
+  return { warn: error ? bad(error.message) : null, surplus: qty_base - inCap }
 }
 
 /** SỬA / XOÁ một lượt nhận ⇒ viết lại đúng phần sổ nhận trả của lượt đó. Trước 16/12 sửa số pallet hoặc xoá phần lưu thủ công chỉ
@@ -336,7 +341,7 @@ export async function resyncReturnScan(r: { orderId: string; returnId: string; m
         ? Math.max(0, await tripPalletShipped(head.gdo_id, r.materialId, src) - await tripPalletReturned(head.gdo_id, src) + mine)
         : await tripMaterialRoom(head.gdo_id, r.materialId) + mine
     }
-    const warn = await logReturnScan({ return_id: r.returnId, import_order_id: r.orderId, entry_id: r.entryId, source_pallet_code: src,
+    const { warn } = await logReturnScan({ return_id: r.returnId, import_order_id: r.orderId, entry_id: r.entryId, source_pallet_code: src,
       merged: rows[0]?.merged ?? !r.entryId, qty_base: r.qtyBase, actor: r.actor, room })
     if (warn) throw new Error(warn)
   }
@@ -462,13 +467,14 @@ export async function createReturnChild(req: Request, b: ChildIn): Promise<Child
     if (parsed.material_code !== mat.material_code) return no(400, 'MATERIAL_MISMATCH', `Tem gốc là mã "${parsed.material_code}" nhưng phiếu nhập là "${mat.material_code}"`)
     const ret = await returnHead(imp.return_id)
     // phiếu theo chuyến: tem phải đi trên chuyến; phần vượt "đã xuất − đã nhận về" của tem = HÀNG THỪA (vẫn nhận, ghi riêng)
-    let room: number | null = null
+    let room: number | null = null, trip: { gdo_id: string; shipped: number } | null = null
     if (ret?.gdo_id) {
       const shipped = await tripPalletShipped(ret.gdo_id, mat.id, src)
       if (!shipped) return no(422, 'RETURN_FOREIGN_PALLET', foreignPalletMsg(src, ret.group_code))
       room = Math.max(0, shipped - await tripPalletReturned(ret.gdo_id, src))
+      trip = { gdo_id: ret.gdo_id, shipped }
     }
-    const surplusQty = room == null ? 0 : Math.max(0, b.qty_base - room)
+    let surplusQty = room == null ? 0 : Math.max(0, b.qty_base - room)
     const { base: cb, error: cbErr } = childBaseOf(src)
     if (!cb) return no(400, 'INVALID_QR', cbErr ?? 'Tem gốc không đúng định dạng')
     // thuộc tính lô của tem gốc (dòng tồn gần nhất cùng mã tem — kể cả đã xuất hết); không có thì đọc từ chính QR
@@ -530,7 +536,8 @@ export async function createReturnChild(req: Request, b: ChildIn): Promise<Child
       entryId = parts[1] ?? null
     }
     if (!entryId) return no(409, 'BUSY', 'Nhiều người cùng nhận hàng lẻ của tem này — thử lại')
-    const warn = await logReturnScan({ return_id: imp.return_id, import_order_id: imp.id, entry_id: entryId, source_pallet_code: src, merged: false, qty_base: b.qty_base, actor, room })
+    const { warn, surplus } = await logReturnScan({ return_id: imp.return_id, import_order_id: imp.id, entry_id: entryId, source_pallet_code: src, merged: false, qty_base: b.qty_base, actor, room, trip })
+    surplusQty = surplus
     emitInboundChanged()
     const surplusMsg = surplusQty > 0 ? [`${qtyLabel(surplusQty, mat as MatUnits)} vượt số tem ${src} đã xuất trên chuyến — ghi là hàng THỪA (chuyến chỉ tính trả về tới số đã xuất).`] : []
     return { ok: true, entryId, childCode, surplusQty, warnings: [...surplusMsg, ...(put.warning ? [put.warning] : []), ...(warn ? [warn] : [])] }

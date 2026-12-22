@@ -80,3 +80,8 @@ effect gán Kho đã chạy + (effect gán Loại kho đã chạy, hoặc danh m
 - Mọi cửa đưa hàng vào ô (quét nhập, nhận trả, chuyển vị trí, dồn, tách, upload tồn, đổi mã hàng, Fill, Việc cần làm) hỏi `utils/locationCategory.ts`: ô có khai loại chỉ nhận đúng loại; ô hoặc mã chưa khai loại thì cho qua. Upload không xét lại pallet đứng yên ở ô cũ và giữ nguyên mã.
 - Đổi mã hàng, QA, NSX, NCC, bỏ cờ kiểm kê, sửa số nhập đều ghi một dòng vết "Đổi thông tin" ở Sổ pallet (`services/entryChangeLog.ts`). Pallet đã xuất hết không đổi mã được. NSX không được ở tương lai.
 - Dồn pallet chạy trong hàm DB `pallet_merge_apply`; hai người dồn ngược chiều cùng lúc thì một người nhận 409.
+
+## Upload vượt sức chứa · %Date · tem khác chữ hoa (22/12/2026)
+- Bước kiểm trước của upload tồn cảnh báo ô sẽ vượt sức chứa; không chặn.
+- %Date hiển thị và lọc đều làm tròn XUỐNG qua `pctDateShown`, để 69,9% không hiện thành 70%.
+- Trong một kho, tem còn tồn chỉ khác chữ hoa / thường bị chặn ở DB (`uq_inventory_active_wh_pallet_ci`). Lưới: gói 86 [1g] [1h].

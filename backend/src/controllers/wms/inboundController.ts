@@ -2064,11 +2064,12 @@ export async function scanQR(req: Request, res: Response) {
     // Phiếu trả THEO CHUYẾN (user 26/10): chỉ nhận tem đã đi trên chuyến đó (lập tay thì không ràng); mỗi tem chỉ "trả về"
     // tới số tem đó đã xuất − đã nhận về, phần VƯỢT là HÀNG THỪA ⇒ tự tách TEM CON mang NSX / lô tem gốc (sổ nhận trả ghi
     // `surplus`, truy xuất lô không trừ phần thừa khỏi "đã giao khách").
-    let surplusQty = 0
+    let surplusQty = 0, retTrip: { gdo_id: string; shipped: number } | null = null
     if (isReturn && ret?.gdo_id) {
       const shippedOnTrip = await tripPalletShipped(ret.gdo_id, material.id, parsed.pallet_code)
       if (!shippedOnTrip) return fail(res, 422, 'RETURN_FOREIGN_PALLET', foreignPalletMsg(parsed.pallet_code, ret.group_code))
       const room = Math.max(0, shippedOnTrip - await tripPalletReturned(ret.gdo_id, parsed.pallet_code))
+      retTrip = { gdo_id: ret.gdo_id, shipped: shippedOnTrip }
       if (qtyIn > room) { surplusQty = qtyIn - room; qtyIn = room }
     }
     const childInput = (qty: number, note: string) => ({
@@ -2157,7 +2158,7 @@ export async function scanQR(req: Request, res: Response) {
       }
       if (!done) return fail(res, 409, 'STOCK_CHANGED', 'Tồn pallet này đang bận (nhiều người nhập) — thử lại')
 
-      const logWarn = ret ? await logReturnScan({ return_id: ret.id, import_order_id: order_id, entry_id: existingPallet.id, source_pallet_code: parsed.pallet_code, merged: true, qty_base: addCartons, actor: resolveActorId(req, employee_id) }) : null
+      const logWarn = ret ? (await logReturnScan({ return_id: ret.id, import_order_id: order_id, entry_id: existingPallet.id, source_pallet_code: parsed.pallet_code, merged: true, qty_base: addCartons, actor: resolveActorId(req, employee_id), trip: retTrip })).warn : null
       emitInboundChanged()
       return respond({
         merged:        true,
@@ -2366,7 +2367,7 @@ export async function scanQR(req: Request, res: Response) {
     if (parsed.production_date && parsed.production_date.toISOString().slice(0, 10) > vnDate())
       warnings.push('NSX trên tem là ngày tương lai — kiểm lại tem')
     if (ret) {
-      const w = await logReturnScan({ return_id: ret.id, import_order_id: order_id, entry_id: (entry as { id?: string } | null)?.id ?? null, source_pallet_code: parsed.pallet_code, merged: false, qty_base: cartons_imported, actor: resolveActorId(req, employee_id) })
+      const { warn: w } = await logReturnScan({ return_id: ret.id, import_order_id: order_id, entry_id: (entry as { id?: string } | null)?.id ?? null, source_pallet_code: parsed.pallet_code, merged: false, qty_base: cartons_imported, actor: resolveActorId(req, employee_id), trip: retTrip })
       if (w) warnings.push(w)
     }
     // QUÉT NHẬP KHÔNG CẢNH BÁO QUY TẮC CẤT (user chốt 18/08). Chỗ QUYẾT ĐỊNH nơi cất là lúc CHỌN
@@ -2591,7 +2592,7 @@ export async function scanManual(req: Request, res: Response) {
 
     // Phiếu trả (mã không theo QR): sổ nhận trả không có tem gốc. Pool chung nên KHÔNG gắn QA giữ (giữ cả pool) — FE nói rõ.
     const retWarn = isReturn && (order as { return_id?: string | null }).return_id
-      ? await logReturnScan({ return_id: (order as { return_id: string }).return_id, import_order_id: order_id, entry_id: null, source_pallet_code: null, merged: true, qty_base: cartonsNum, actor: resolveActorId(req, employee_id), room: roomM })
+      ? (await logReturnScan({ return_id: (order as { return_id: string }).return_id, import_order_id: order_id, entry_id: null, source_pallet_code: null, merged: true, qty_base: cartonsNum, actor: resolveActorId(req, employee_id), room: roomM })).warn
       : null
     const surplusM = roomM == null ? 0 : Math.max(0, cartonsNum - roomM)
     emitInboundChanged()

@@ -59,12 +59,15 @@ export function useTankOps(tanks: TankRow[], opts: { fill?: boolean } = {}) {
     const has = Number(t.content) > 0
     const routed = !!t.steps?.length
     const final = routed ? !!t.can_draw : true
-    const released = t.qa_state === 'RELEASED'
+    // mẻ bị loại ở bồn khác thì bồn này cũng chỉ được xả bỏ, cho tới khi QA kết luận lại
+    const rejected = t.qa_state === 'REJECTED' || !!t.batch_rejected
+    const released = t.qa_state === 'RELEASED' && !rejected
+    const onlyDiscard = 'Mẻ đã bị QA loại — dịch còn trong bồn chỉ được xả bỏ'
     // ── KẾ TIẾP ──
     if (canQa && t.lots.length > 0 && !released)
       out.push({ key: 'qa', group: 'next', label: 'QA bồn', icon: ShieldCheck, primary: t.qa_state === 'HOLD', tip: 'QA đạt / không đạt cho mọi mẻ trong bồn', onClick: () => open(t, 'QA') })
     if (canOps && has && routed && !final)
-      out.push({ key: 'move', group: 'next', label: 'Chuyển sang chặng kế', icon: ArrowLeftRight, primary: released, tip: 'Chuyển dịch sang bồn của chặng kế tiếp (bồn đã chọn trên mẻ)', onClick: () => open(t, 'TRANSFER') })
+      out.push({ key: 'move', group: 'next', label: 'Chuyển sang chặng kế', icon: ArrowLeftRight, primary: released, disabled: rejected, tip: rejected ? onlyDiscard : 'Chuyển dịch sang bồn của chặng kế tiếp (bồn đã chọn trên mẻ)', onClick: () => open(t, 'TRANSFER') })
     if (has && final) {
       const run = t.runs?.[0]
       if (run) {
@@ -72,23 +75,23 @@ export function useTankOps(tanks: TankRow[], opts: { fill?: boolean } = {}) {
         out.push({ key: 'run', group: 'next', label: `Đang rót — trang sổ máy ${run.machine_code}`, icon: BookOpen, primary: released && canPacking, disabled: !canPacking,
           tip: canPacking ? 'Bồn đang có trang Sổ đóng gói mở — khai lượng rót khi đóng trang sổ' : 'Bồn đang có trang Sổ đóng gói mở — lượng rót khai khi người phụ trách đóng trang sổ đó', onClick: () => navigate('/wms/packing') })
       } else {
-        if (canOps) out.push({ key: 'draw', group: 'next', label: 'Xác nhận rót', icon: GlassWater, primary: released, tip: 'Khai lượng đã rót; chọn "Rót xong" thì phần còn lại ghi xả bỏ, bồn về trống', onClick: () => open(t, 'DRAW') })
+        if (canOps) out.push({ key: 'draw', group: 'next', label: 'Xác nhận rót', icon: GlassWater, primary: released, disabled: rejected, tip: rejected ? onlyDiscard : 'Khai lượng đã rót; chọn "Rót xong" thì phần còn lại ghi xả bỏ, bồn về trống', onClick: () => open(t, 'DRAW') })
         if (canPacking) out.push({ key: 'run', group: 'more', label: 'Sổ đóng gói', icon: BookOpen, tip: 'Mở trang Sổ đóng gói để rót có pallet thành phẩm (truy xuất lô)', onClick: () => navigate('/wms/packing') })
       }
     }
     if (canOps && has)
       out.push({ key: 'discard', group: 'next', label: 'Xả bỏ', icon: Trash2, danger: true, tip: 'Đổ bỏ dịch trong bồn (bắt buộc lý do) — không gỡ lại được', onClick: () => open(t, 'DISCARD') })
     // ── QUAY LẠI ──
-    if (canQa && t.lots.length > 0 && (released || t.qa_state === 'REJECTED'))
+    if (canQa && t.lots.length > 0 && (t.qa_state === 'RELEASED' || t.qa_state === 'REJECTED'))
       out.push({ key: 'undo-qa', group: 'back', label: 'Gỡ QA bồn', icon: Undo2, tip: 'Đưa bồn về "Chờ QA" (bắt buộc lý do) — bấm nhầm đạt / không đạt', onClick: () => open(t, 'UNDO_QA') })
     const lt = lastTransferIn(t)
-    if (canOps && lt)
+    if (canOps && lt && t.can_undo_transfer !== false)
       out.push({ key: 'undo-move', group: 'back', label: `Hủy chuyển ${lt.from_code ?? '?'} → ${t.code}`, icon: Undo2, tip: 'Trả dịch về bồn trước — chỉ khi sau lần chuyển chưa có thao tác nào khác', onClick: () => open(t, 'UNDO_TRANSFER') })
     // ── KHÁC ──
     if (canOps && opts.fill && t.is_active)
       out.push({ key: 'fill', group: 'more', label: 'Nạp từ mẻ', icon: ArrowDownToLine, onClick: () => open(t, 'FILL') })
     if (canOps && has && !routed)
-      out.push({ key: 'move', group: 'more', label: 'Chuyển sang bồn khác', icon: ArrowLeftRight, onClick: () => open(t, 'TRANSFER') })
+      out.push({ key: 'move', group: 'more', label: 'Chuyển sang bồn khác', icon: ArrowLeftRight, disabled: rejected, tip: rejected ? onlyDiscard : undefined, onClick: () => open(t, 'TRANSFER') })
     if (canOps && t.lots.length > 0)
       out.push({ key: 'adjust', group: 'more', label: 'Điều chỉnh mức', icon: Gauge, tip: 'Khớp mức bồn với đồng hồ (bắt buộc lý do)', onClick: () => open(t, 'ADJUST') })
     out.push({ key: 'moves', group: 'more', label: 'Sổ bồn', icon: History, onClick: () => open(t, 'MOVES') })

@@ -8,5 +8,5 @@ export const LEAVE_TYPES: { value: string; label: string }[] = [
 ]
 
 /** Nhãn tiếng Việt của loại nghỉ; giá trị lạ (dữ liệu cũ) hiện nguyên văn. */
-export const leaveTypeLabel = (t: string): string =>
-  LEAVE_TYPES.find(o => o.value === t)?.label ?? t
+export const leaveTypeLabel = (t: string | null | undefined): string =>
+  t ? LEAVE_TYPES.find(o => o.value === t)?.label ?? t : 'Nghỉ'   // trống = máy chủ che (đơn của người khác)

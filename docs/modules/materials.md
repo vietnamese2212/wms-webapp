@@ -52,4 +52,7 @@ Mã hàng (+ Nhà sản xuất)
 
 ## Actions
 
-view, create, edit, delete 
+view, create, edit, delete
+
+## Mã chỉ khác chữ hoa / thường là một mã (22/12/2026)
+- DB chặn bằng `uq_material_code_ci` (mã vị trí: `uq_location_code_ci`); upload khớp mã đang có không phân biệt chữ hoa / thường. Lưới: gói 86 [1h].

@@ -99,3 +99,7 @@ view, create, edit, scan, edit_pallet, force_edit_pallet, delete_pallet, force_d
 
 ## Hai người nhận hàng trả của cùng một tem (22/12/2026, `20261222u`)
 - Phần trong trần / THỪA chia trong hàm DB `inbound_return_log`, có khoá theo chuyến × tem gốc. Trước đó hai lượt cùng lúc đều thấy "còn chỗ". Lưới: gói 62 [8g0].
+
+## Sửa số nhập khi người khác đang động vào pallet (22/12/2026, gói QA 88)
+
+Sửa số nhập ghi đè số tồn, nên chỉ ghi khi pallet vẫn nguyên như lúc đọc (IN_STOCK, chưa giữ, tồn chưa đổi); không thì 409 `INVENTORY_CHANGED`. Bản cũ xoá mất lượt điều chỉnh vừa ghi mà cả hai người đều được báo thành công. Xoá pallet đang là đầu nhóm dồn: xem `pallet_ops.md`.

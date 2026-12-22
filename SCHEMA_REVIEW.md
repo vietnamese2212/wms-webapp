@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 22/12/2026 — Dồn pallet gỡ liên kết của pallet con đã xuất hết (`20261222v_merge_frees_exported_kids.sql`)
+- Thay thân `pallet_merge_apply` (= `20261222i` + một câu UPDATE). Áp sau `20261222i`; thứ tự với bản code không quan trọng.
+- Không đổi dữ liệu có sẵn. Đã áp DB tại máy và staging 22/12; chưa áp DB chính.
+
 ## 22/12/2026 — Năm luật user chốt + lỗi nhỏ (`20261222u_role_rules_small_rails.sql`)
 - Thay thân `mes_tank_take` (mẻ bị loại chỉ được xả bỏ) và `leave_update` (đơn bị từ chối không sửa). Hàm mới `inbound_return_log`. Ba unique index `uq_material_code_ci`, `uq_location_code_ci`, `uq_inventory_active_wh_pallet_ci` trên `upper(mã)`.
 - **Áp TRƯỚC bản code**: nhận hàng trả theo chuyến gọi `inbound_return_log`. Trước khi áp phải đếm mã trùng chỉ khác chữ hoa / thường (mã hàng, vị trí, tem còn tồn trong một kho); còn trùng thì index không tạo được, phải xử lý tay trước.

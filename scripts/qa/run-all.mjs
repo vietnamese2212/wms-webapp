@@ -152,6 +152,9 @@ const FULL = [
   qa('86-ops-sim-doors.mjs'),         // Cửa Nhập · Tồn · Xuất · Sơ đồ kho tìm ra khi đóng vai vận hành (22/12)
   qa('85-staff-kpi.mjs'),             // KPI nhân viên + Quy định & ôn đầu ca (19/12): ba vai thật, cấu hình → ghi lỗi → duyệt → chốt / mở lại → điểm của tôi → ôn đầu ca → bảng công
   qa('08-perm-coverage.mjs'),       // FE⇄BE config khớp + action không ai được cấp (WARN; --strict mới FAIL)
+  qa('87-role-leak.mjs'),             // Quét dữ liệu lộ theo vai: giá trị mồi × mọi API đọc × mọi chức danh (22/12; chỉ chạy DB tại máy)
+  qa('88-random-day.mjs'),            // Một ngày kho ngẫu nhiên, so với sổ tính riêng (22/12; chỉ chạy DB tại máy)
+  qa('89-random-tanks.mjs'),          // Một ca chế biến ngẫu nhiên: sổ bồn (22/12; chỉ chạy DB tại máy)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),
 ]

@@ -107,3 +107,7 @@ User (ảnh pallet gộp cao 2,03 m): "xây tháp". Lớp ghép 7 thùng cao 265
 ## 07/11 — `levelFill` tính nhanh hơn, không đổi kết quả
 
 User: đổi xe pallet sang thùng rời mất ~15 giây. Đo 512 ca: thùng rời lâu nhất 13,3 giây (đơn nhiều mã, nhiều đơn), pallet ≤ 0,13 giây; 86% thời gian ở `levelFill` (lưới ô 10 mm, mỗi lớp rà lại cả lưới), 672/990 lần gọi trùng hệt lần trước. Hai sửa: dải sàn không đủ a × b ô đặt được thì bỏ qua (`stripEmpty`), làn vướng thùng đã chọn thì nhảy qua; nhớ kết quả theo băm đầu vào (`fillMemo`, chứa tối đa 200.000 thùng rồi xoá hết). `levelFill` phải giữ là hàm thuần — thêm đầu vào mới thì thêm vào `fillKey`. So bản cũ 1.110 sơ đồ (xá, xá nhanh, chưa biết tải, hàng nhẹ riêng, pallet): giống hệt từng thùng. Chromium: 13,3 → 1,2 giây; chuyến thật 4,1 → 0,8 giây.
+
+## 22/12 — Xoá lượt quét khi người khác đang quét cùng dòng (gói QA 88)
+
+"Đã xuất" của dòng chỉ được cộng / trừ qua `settleItemScanned` (ghi có điều kiện), không cộng lại từ danh sách rồi ghi đè: bản cũ nuốt lượt người khác vừa quét, dòng xuất vượt đơn (44/38). Hoàn tồn theo dòng LÚC XOÁ (`DELETE … RETURNING`), vì "Check nhặt lẻ" có thể vừa trừ tồn xong. Dòng còn nhặt lẻ chờ xác nhận thì chưa "đủ". Quét đúng lúc pallet bị xoá ⇒ 409 `STOCK_CHANGED`, không 500.

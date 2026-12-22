@@ -14,7 +14,7 @@ import { isDay } from '../../utils/dates'
 import { safeFilterValue } from '../../utils/search'
 import { logPalletMoves } from '../../services/palletMoveLog'
 import { actorUuid } from '../../utils/actor'
-import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
+import { movePalletsChecked, logRideAlong, groupHeadBlock, detachKidsOf } from '../../services/palletMove'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import { locationCategoryError, LOCATION_CATEGORY_CODE } from '../../utils/locationCategory'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
@@ -610,9 +610,22 @@ export async function undoOp(req: Request, res: Response) {
         await release()
         return failCode(res, 409, 'NOTHING_TO_UNDO', 'Không hoàn tác được: các pallet con đã xuất hoặc đã đổi nhóm sau lần dồn này')
       }
+      // Trả về nhóm CŨ chỉ khi tem đầu nhóm cũ còn tồn, đứng riêng và cùng ô (như nhánh UNGROUP) — 22/12, gói QA 88: tem đầu nhóm cũ đã vào
+      // nhóm khác mà vẫn gắn lại ⇒ nhóm hai tầng. Tem cũ có thể chính là pallet đang được trả về riêng trong cùng lượt này.
+      const backBy = new Map(live.map(x => [x.p.code, x.p]))
+      const oldParents = new Map<string, any>()
+      for (const e of await fetchInWh([...new Set(live.map(x => x.p.parent).filter((c): c is string => !!c))], 'status, cartons_remaining, parent_pallet_code, location_id'))
+        if (ACTIVE.includes(e.status) && Number(e.cartons_remaining) > 0) oldParents.set(e.pallet_code, e)
+      const parentBack = (p: { parent: string | null; location_id: string | null }, e: any): string | null => {
+        const par = p.parent ? oldParents.get(p.parent) : null
+        if (!par) return null
+        const back = backBy.get(par.pallet_code)
+        if (back ? back.parent : par.parent_pallet_code) return null
+        return (back?.location_id ?? par.location_id) === (p.location_id ?? e.location_id) ? p.parent : null
+      }
       for (const { p, e } of live) {
         await supabase.from('InventoryEntry')
-          .update({ parent_pallet_code: p.parent ?? null, update_date: vnDate(), updated_at: now }).eq('id', e.id)
+          .update({ parent_pallet_code: parentBack(p, e), update_date: vnDate(), updated_at: now }).eq('id', e.id)
       }
       const byLoc = new Map<string, any[]>()
       for (const { p, e } of live) {
@@ -692,10 +705,19 @@ export async function undoOp(req: Request, res: Response) {
       const srcRows = await fetchInWh([srcCode], 'cartons_imported, cartons_remaining')
       const src = srcRows[0]
       if (!src) { await release(); return fail(res, `Không hoàn tác được: không thấy pallet gốc "${srcCode}" trong kho của thao tác.`) }
+      const grp = await groupHeadBlock(found.map(k => k.id))
+      if (grp.message) { await release(); return failCode(res, 409, 'GROUP_HEAD', `Không hoàn tác được: ${grp.message}`) }
       const { data: deleted, error: delErr } = await supabase.from('InventoryEntry').delete()
         .in('id', found.map(k => k.id)).eq('origin', 'SPLIT').is('parent_pallet_code', null).eq('cartons_reserved', 0)
         .select('id, cartons_remaining')
-      if (delErr) { await release(); return fail(res, delErr.message, 500) }
+      if (delErr) {
+        await release()
+        // 23503: pallet con vừa được quét xuất / cấp vào mẻ giữa lúc kiểm và xoá
+        if (delErr.code === '23503') return failCode(res, 409, 'STOCK_CHANGED', 'Không hoàn tác được: pallet con vừa được dùng ở nơi khác (quét xuất, cấp nguyên liệu)')
+        return fail(res, delErr.message, 500)
+      }
+      const deletedIds = new Set(((deleted ?? []) as { id: string }[]).map(d => d.id))
+      await detachKidsOf(grp.heads.filter(h => deletedIds.has(h.id)))
       const total = ((deleted ?? []) as { cartons_remaining: number | string }[]).reduce((t, k) => t + Number(k.cartons_remaining), 0)
       if (total > 0) {
         const { data: adj, error: adjErr } = await supabase.rpc('outbound_adjust_entry', {

@@ -48,6 +48,36 @@ export async function groupChildrenOf<T extends RideAlongChild = RideAlongChild>
   return out
 }
 
+export type GroupHead = { id: string; pallet_code: string | null; warehouse_id: string | null }
+/**
+ * XOÁ pallet khỏi tồn — MỘT luật cho mọi cửa (xoá pallet vừa nhập, xoá hàng loạt, hoàn tác tách): tem đang là đầu nhóm dồn của pallet
+ * CÒN TỒN thì phải gỡ nhóm trước. Không chặn thì pallet con trỏ tới tem không còn tồn tại (gói QA 88, 22/12).
+ * Trả `heads` để cửa gọi đưa vào `detachKidsOf` sau khi xoá xong.
+ */
+export async function groupHeadBlock(entryIds: string[]): Promise<{ message: string | null; heads: GroupHead[] }> {
+  const ids = [...new Set(entryIds.filter(Boolean))]
+  if (!ids.length) return { message: null, heads: [] }
+  const heads = await fetchAllByIdChunks(ids, c => db.from('InventoryEntry').select('id, pallet_code, warehouse_id').in('id', c).order('id')) as GroupHead[]
+  const codes = [...new Set(heads.map(h => h.pallet_code).filter((c): c is string => !!c))]
+  if (!codes.length) return { message: null, heads }
+  const kids = await fetchAllByIdChunks(codes, c => db.from('InventoryEntry').select('id, pallet_code, parent_pallet_code, warehouse_id')
+    .in('parent_pallet_code', c).in('status', [...RIDE_ALONG_STATUSES]).gt('cartons_remaining', 0).order('id')) as (GroupHead & { parent_pallet_code: string | null })[]
+  const gone = new Set(ids)
+  const kid = kids.find(k => !gone.has(k.id) && heads.some(h => h.pallet_code === k.parent_pallet_code
+    && (!h.warehouse_id || !k.warehouse_id || h.warehouse_id === k.warehouse_id)))   // cùng mã tem ở kho khác thì không liên quan
+  return { heads, message: kid ? `Tem "${kid.parent_pallet_code}" đang là đầu nhóm dồn của pallet "${kid.pallet_code}" — gỡ nhóm trước` : null }
+}
+/** Sau khi xoá: gỡ liên kết của pallet con đã xuất hết (hoặc vừa được dồn vào đúng lúc xoá) để không còn ai trỏ tới tem đã mất. */
+export async function detachKidsOf(heads: GroupHead[]): Promise<void> {
+  for (const h of heads) {
+    if (!h.pallet_code) continue
+    let q = db.from('InventoryEntry').update({ parent_pallet_code: null, updated_at: new Date().toISOString() }).eq('parent_pallet_code', h.pallet_code)
+    if (h.warehouse_id) q = q.eq('warehouse_id', h.warehouse_id)
+    const { error } = await q
+    if (error) throw error
+  }
+}
+
 /** Ghi Sổ chuyển vị trí cho tem con đã đi theo đầu nhóm (sau khi RPC báo OK). */
 export async function logRideAlong(kids: RideAlongChild[], to_location_id: string, ctx: {
   actor_id: string | null; actor_name: string | null; where: string; at?: string; mark_stocktake?: boolean

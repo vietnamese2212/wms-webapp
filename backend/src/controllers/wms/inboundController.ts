@@ -2,6 +2,7 @@ import { locationTakesCategory, locationCategoryError, LOCATION_CATEGORY_CODE } 
 import { Request, Response, NextFunction } from 'express'
 import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
+import { groupHeadBlock, detachKidsOf } from '../../services/palletMove'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail, failAny, isMissingRpc } from '../../utils/response'
@@ -2741,10 +2742,16 @@ export async function updateEntry(req: Request, res: Response) {
     }
     if (stack_layer      !== undefined) patch.stack_layer = Number(stack_layer)
 
-    const { data: updated, error } = await supabase
-      .from('InventoryEntry').update(patch).eq('id', entryId).select(ENTRY_SELECT).maybeSingle()
+    let upd = supabase.from('InventoryEntry').update(patch).eq('id', entryId)
+    // Sửa số = ghi đè số tồn ⇒ chỉ ghi khi pallet VẪN nguyên như lúc đọc (22/12, gói QA 88: người khác điều chỉnh +5 đúng lúc này thì +5 bị
+    // xoá mất mà cả hai đều được báo thành công; quét xuất / soạn nhặt lẻ chen vào cũng vậy)
+    if (cartons_imported !== undefined)
+      upd = upd.eq('status', 'IN_STOCK').eq('cartons_remaining', Number(entry.cartons_remaining)).or('cartons_reserved.is.null,cartons_reserved.eq.0')
+    const { data: updated, error } = await upd.select(ENTRY_SELECT).maybeSingle()
     if (error) throw error
-    if (!updated) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
+    if (!updated) return cartons_imported !== undefined
+      ? fail(res, 409, 'INVENTORY_CHANGED', 'Pallet vừa được người khác điều chỉnh, giữ hoặc xuất — tải lại rồi sửa')
+      : fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
 
     emitInboundChanged()
     if (cartons_imported !== undefined && Number(cartons_imported) !== Number(entry.cartons_imported))
@@ -2892,7 +2899,11 @@ export async function removeEntry(req: Request, res: Response) {
     const inv = checkInventoryUnchanged([entry])
     if (!inv.allowed) return fail(res, 400, 'INVENTORY_CHANGED', inv.reason!)
 
+    const grp = await groupHeadBlock([entryId])
+    if (grp.message) return fail(res, 409, 'GROUP_HEAD', grp.message)
+
     const { error } = await supabase.from('InventoryEntry').delete().eq('id', entryId)
+    if (!error) await detachKidsOf(grp.heads)
     if (error) return fail(res, error)   // 25/11 (X8): đã từng cấp vào mẻ (batch_consumption) ⇒ 23503 → 409, không 500
 
     emitInboundChanged()
@@ -2943,10 +2954,14 @@ export async function removeEntries(req: Request, res: Response) {
     const inv = checkInventoryUnchanged(entries)
     if (!inv.allowed) return fail(res, 400, 'INVENTORY_CHANGED', inv.reason!)
 
+    const grp = await groupHeadBlock(entries.map(e => e.id))
+    if (grp.message) return fail(res, 409, 'GROUP_HEAD', grp.message)
+
     for (const c of chunkForIn(entries.map(e => e.id))) {
       const { error } = await supabase
         .from('InventoryEntry').delete().in('id', c).eq('import_order_id', order_id)
       if (error) return fail(res, error)   // 25/11 (X8): 23503 → 409
+      await detachKidsOf(grp.heads.filter(h => c.includes(h.id)))
     }
 
     emitInboundChanged()

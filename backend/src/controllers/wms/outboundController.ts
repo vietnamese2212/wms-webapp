@@ -743,6 +743,19 @@ async function addItemScanned(itemId: string, delta: number, statusOf: (total: n
 }
 
 /**
+ * Cộng / trừ "đã xuất" của dòng rồi chốt trạng thái theo TỔNG MỚI (delta 0 = chỉ chốt lại trạng thái). Dòng còn nhặt lẻ chờ xác nhận thì
+ * chưa "đủ". 22/12 (gói QA 88): xoá lượt quét từng cộng lại từ danh sách rồi GHI MÙ ⇒ nuốt lượt người khác vừa quét ⇒ dòng xuất vượt đơn (44/38).
+ */
+async function settleItemScanned(itemId: string, delta: number, ordered: number): Promise<{ total: number; status: string } | null> {
+  const { count, error } = await supabase.from('OutboundScanEntry').select('id', { count: 'exact', head: true })
+    .eq('item_id', itemId).eq('is_loose_picking', true).eq('loose_confirmed', false)
+  if (error) throw error
+  const statusOf = (n: number) => n <= 0 ? 'PENDING' : n >= ordered && !count ? 'COMPLETED' : 'IN_PROGRESS'
+  const total = await addItemScanned(itemId, delta, statusOf)
+  return total == null ? null : { total, status: statusOf(total) }
+}
+
+/**
  * ĐẶT GẠCH hạn mức của dòng hàng NGUYÊN TỬ — trả SỐ THỰC ĐƯỢC CẤP (có thể nhỏ hơn số muốn).
  *
  * VÌ SAO (bug thật, tái hiện 100% ngày 29/08): trần "còn được quét bao nhiêu" được tính từ bản
@@ -7177,6 +7190,8 @@ export async function scanItem(req: Request, res: Response) {
     })
     if (insertErr) {
       await releaseQuota()
+      // 23503: pallet vừa bị xoá giữa lúc đọc và ghi (hoàn tác tách, xoá pallet vừa nhập) — đua thường gặp, không phải hỏng
+      if (insertErr.code === '23503') return fail(res, 409, 'STOCK_CHANGED', `Pallet "${qr}" vừa được người khác hoàn tác hoặc xóa — kiểm lại tem rồi quét lại`)
       return fail(res, `Lỗi lưu scan entry: ${insertErr.message}`, 500, req.originalUrl)
     }
 
@@ -7306,17 +7321,19 @@ export async function deleteScanEntry(req: Request, res: Response) {
     { const closedErr = closedTripError(gdo?.status); if (closedErr) return fail(res, 409, 'TRIP_CLOSED', closedErr) }
     if (!itemRef) return fail(res, 'Không tìm thấy mặt hàng', 404)
 
-    const { data: scan } = await supabase.from('OutboundScanEntry')
-      .select('*').eq('id', scanId).eq('item_id', itemId).single()
-    if (!scan) return fail(res, 'Không tìm thấy bản ghi quét', 404)
+    const { data: found } = await supabase.from('OutboundScanEntry')
+      .select('id').eq('id', scanId).eq('item_id', itemId).maybeSingle()
+    if (!found) return fail(res, 'Không tìm thấy bản ghi quét', 404)
 
     const t = now()
 
     // CHIẾM trước, hoàn tồn sau (10/12, rà Gemini OUT-03): bản cũ hoàn tồn rồi mới xoá ⇒ hai lượt xoá cùng một QR (bấm đúp, mạng
     // chập chờn, hai máy) đều đọc thấy dòng và đều hoàn ⇒ tồn tăng gấp đôi. Nay chỉ lượt XOÁ ĐƯỢC dòng mới hoàn tồn.
-    const { data: gone, error: delErr } = await supabase.from('OutboundScanEntry').delete().eq('id', scanId).select('id')
+    const { data: gone, error: delErr } = await supabase.from('OutboundScanEntry').delete().eq('id', scanId)
+      .select('cartons_scanned, is_loose_picking, loose_confirmed, inventory_entry_id')
     if (delErr) return fail(res, delErr)
     if (!gone?.length) return fail(res, 409, 'ALREADY_REMOVED', 'QR này vừa được xoá ở phiên khác — tải lại để xem số mới.')
+    const scan = gone[0]   // dòng LÚC XOÁ, không dùng bản đọc trước: "Check nhặt lẻ" có thể vừa trừ tồn xong ở giữa ⇒ hoàn sai cột
     if (scan.inventory_entry_id) {
       // Công thức chung ở utils/scanRelease (đã xác nhận ⇒ chỉ hoàn remaining; reserved đã nhả lúc xác nhận)
       const d = scanReleaseDelta(scan)
@@ -7327,14 +7344,9 @@ export async function deleteScanEntry(req: Request, res: Response) {
     const { data: item } = await supabase.from('OutboundItem')
       .select('*').eq('id', itemId).single()
     if (item) {
-      const { data: remainingScans } = await supabase.from('OutboundScanEntry')
-        .select('cartons_scanned').eq('item_id', itemId)
-      const newCartons  = (remainingScans ?? []).reduce((s: number, e: any) => s + Number(e.cartons_scanned), 0)
-      const newItemStatus = newCartons === 0 ? 'PENDING'
-        : newCartons >= Number(item.cartons_ordered) ? 'COMPLETED'
-        : 'IN_PROGRESS'
-      await supabase.from('OutboundItem')
-        .update({ cartons_scanned: newCartons, status: newItemStatus, updated_at: t }).eq('id', itemId)
+      const settled = await settleItemScanned(itemId, -Number(scan.cartons_scanned), Number(item.cartons_ordered))
+      if (!settled) return fail(res, 409, 'STOCK_BUSY', 'Đã xóa lượt quét và trả tồn, nhưng dòng hàng đang quá nhiều người thao tác nên chưa trừ được số đã xuất — báo quản lý kiểm lại dòng này')
+      const newItemStatus = settled.status
 
       // Recalculate DO
       const { data: siblingItems } = await supabase.from('OutboundItem')
@@ -7437,10 +7449,7 @@ export async function confirmLoosePickingItem(req: Request, res: Response) {
     }
 
     // Re-check item completion
-    const newCartons = Number(item.cartons_scanned)
-    const newItemStatus = newCartons >= Number(item.cartons_ordered) ? 'COMPLETED' : 'IN_PROGRESS'
-    await supabase.from('OutboundItem')
-      .update({ status: newItemStatus, updated_at: t }).eq('id', itemId)
+    const newItemStatus = (await settleItemScanned(itemId, 0, Number(item.cartons_ordered)))?.status ?? 'IN_PROGRESS'
 
     // Cascade DO → GDO (chỉ khi xe đã bắt đầu)
     if (gdo?.started_at) {

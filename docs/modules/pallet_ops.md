@@ -44,4 +44,10 @@ Dồn / Tách pallet
 
 ## Actions
 
-view, merge, ungroup, split 
+view, merge, ungroup, split
+
+## Nhóm dồn không để tem mồ côi, không hai tầng (22/12/2026, gói QA 88)
+- **Xoá pallet khỏi tồn** (xoá pallet vừa nhập, xoá hàng loạt, hoàn tác tách) đi qua `groupHeadBlock` ở `services/palletMove.ts`: tem đang là đầu nhóm của pallet còn tồn ⇒ 409 `GROUP_HEAD`, gỡ nhóm trước. Xoá xong gọi `detachKidsOf` để pallet con đã xuất hết không trỏ tới tem đã mất.
+- **Hoàn tác dồn** chỉ trả pallet về nhóm cũ khi tem đầu nhóm cũ còn tồn, đứng riêng và cùng ô; không thì pallet đứng riêng.
+- **Dồn một tem từng là đầu nhóm** (`20261222v`): pallet con đã xuất hết của nó được gỡ liên kết. Không gỡ thì xoá lượt quét là pallet đó sống lại dưới một tem đã thành con.
+- Tem con chuyển riêng sang ô khác vẫn được phép.

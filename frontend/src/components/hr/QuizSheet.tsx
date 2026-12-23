@@ -1,6 +1,7 @@
 // ÔN ĐẦU CA — mỗi lần một câu (23/12/2026): chạm đáp án là chấm ngay → thấy đúng / sai + minh họa → câu tiếp theo → kết quả.
 // Bố cục trình làm bài (tham khảo các trình học mã nguồn mở kiểu Duolingo): tiến độ trên cùng · câu hỏi ở giữa · dải đáy đổi màu theo đúng / sai.
 // Điện thoại phủ kín màn, máy tính là hộp giữa màn; bàn phím 1–9 / A–J trả lời, Enter đi tiếp.
+// Chấm xong tự sang câu mới sau vài giây (AUTO_NEXT_S), bấm nút để sang ngay.
 // Không có nút "Trả lời" riêng: 23/12 người dùng chọn xong tưởng đã trả lời, thấy app đứng yên. Nút "Câu tiếp theo" luôn hiện, mờ tới khi chấm xong.
 // Lựa chọn đã trả lời thì khoá ở máy chủ; thoát giữa chừng, đổi máy ⇒ mở lại đúng câu đang dở. Luật: docs/modules/hr_rules.md.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
@@ -15,6 +16,8 @@ import { RuleClip } from './RuleClip'
 import { fmtPct } from './kpiFormat'
 
 const LETTERS = 'ABCDEFGHIJ'
+/** Chấm xong tự sang câu mới sau chừng này giây; sai thì lâu hơn để kịp đọc đáp án. Chạm vào phần giải thích ⇒ dừng đếm, tự bấm khi đọc xong. */
+const AUTO_NEXT_S = { right: 3, wrong: 8 }
 const isAnswered = (x: QuizQuestion) => x.choice !== undefined
 const isRight = (x: QuizQuestion) => isAnswered(x) && x.choice === x.correct_index
 
@@ -56,6 +59,17 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
   function next() { setPick(null); setErr(null); setAt(i => { const k = qs.findIndex((x, n) => n > i && !isAnswered(x)); return k < 0 ? qs.length : k }) }
   const last = !qs.some((x, n) => n !== at && !isAnswered(x))
 
+  // Tự chuyển câu. Chỉ đếm cho câu VỪA trả lời ở màn này
+  const [left, setLeft] = useState<number | null>(null)
+  const justDone = !!cur && !!revealed[cur.id], right = !!cur && isRight(cur)
+  useEffect(() => { setLeft(justDone ? (right ? AUTO_NEXT_S.right : AUTO_NEXT_S.wrong) : null) }, [at, justDone, right])
+  const nextRef = useRef(next); nextRef.current = next
+  useEffect(() => {
+    if (left === null) return
+    const id = setTimeout(() => { if (left > 1) setLeft(left - 1); else { setLeft(null); nextRef.current() } }, 1000)
+    return () => clearTimeout(id)
+  }, [left])
+
   function onKey(e: KeyboardEvent<HTMLElement>) {
     if (!cur || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === 'Enter') {
@@ -89,7 +103,7 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
               </div>
               <Options q={cur} pick={pick} onPick={i => void send(i)} disabled={answer.isPending} />
               {done && (
-                <div className="space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback">
+                <div className="space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback" onPointerDown={() => setLeft(null)}>
                   <RuleClip clip={cur.clip} url={cur.clip_url} scene={cur.clip_scene} seed={at} hideTitle={cur.clip?.title === cur.question} />
                   {cur.rule_body && <RuleText body={cur.rule_body} />}
                 </div>
@@ -105,7 +119,7 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
                   : cur ? <p className="text-sm text-slate-500">{answer.isPending ? 'Đang chấm…' : 'Chọn một đáp án'}{!answer.isPending && <span className="hidden [@media(hover:hover)]:sm:inline"> (phím 1–{cur.options.length})</span>}</p> : null}
             </div>
             {!cur ? <Button className={btn} onClick={onClose}>Đóng</Button>
-              : <Button ref={main} data-quiz-main className={btn} disabled={!done} onClick={next}>{last ? 'Xem kết quả' : <>Câu tiếp theo<ArrowRight className="ml-1.5 h-4 w-4" /></>}</Button>}
+              : <Button ref={main} data-quiz-main className={btn} disabled={!done} onClick={next}>{last ? 'Xem kết quả' : 'Câu tiếp theo'}{left !== null && <span className="ml-1 tabular-nums" aria-hidden>({left})</span>}{!last && <ArrowRight className="ml-1.5 h-4 w-4" />}</Button>}
           </div>
         </footer>
       </DialogContent>

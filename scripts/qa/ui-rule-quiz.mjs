@@ -100,19 +100,21 @@ try {
   let posts = 0; await p.route('**/hr/quiz/answer', async r => { posts++; await new Promise(z => setTimeout(z, 1200)); await r.continue() })
   const wrongI = (first.correct_index + 1) % first.options.length
   await nth(wrongI).click(); await shot(p, 'quiz390-pick'); await nth(first.correct_index).click({ force: true, timeout: 800 }).catch(() => {})
-  await q.locator('[data-testid=quiz-feedback]').waitFor(); await p.unroute('**/hr/quiz/answer')
+  await q.locator('[data-testid=quiz-feedback]').waitFor(); await q.locator('[data-testid=rule-clip]').click({ position: { x: 5, y: 5 } }); await p.unroute('**/hr/quiz/answer')
   check('[17] Mạng chậm, bấm liền hai đáp án → chỉ nhận lần đầu', posts === 1 && (await dayNow()).items[0].choice === wrongI, `${posts} lượt gửi`)
   await p.waitForTimeout(2500); await shot(p, 'quiz390-wrong')
   check('[10] Trả lời sai → báo ngay, chỉ ra đáp án đúng, có minh họa', /Chưa đúng/.test(await q.innerText()) && await q.getByLabel('Đáp án đúng').count() === 1 && await q.locator('[data-testid=rule-clip]').count() === 1 && await overflow(p) === 0, `${await overflow(p)} tràn`)
   await q.getByRole('button', { name: /Câu tiếp theo/ }).click()
   await solve(day.items[1], true); await p.waitForTimeout(600); await shot(p, 'quiz390-right')
+  await q.locator('[data-testid=quiz-question]', { hasText: day.items[2].question }).waitFor({ timeout: 5000 }).catch(() => {})
+  check('[19] Trả lời xong không bấm gì → tự sang câu mới', (await q.locator('[data-testid=quiz-question]').innerText()) === day.items[2].question && await nextBtn.isDisabled(), '')
   // Thoát giữa chừng, tải lại trang ⇒ làm tiếp câu 3
   await p.setViewportSize({ width: 360, height: 740 }); await p.reload({ waitUntil: 'networkidle' }); await hideDevtools?.(p)
   const c2 = p.getByRole('button', { name: /Ôn đầu ca/ }).first()
   check('[13] Thoát ra vào lại: thẻ hiện đang làm dở', N < 3 || new RegExp(`Đang làm 2/${N} câu`).test(await c2.innerText()), await c2.innerText())
   await c2.click(); await q.waitFor()
   for (const i of day.items.slice(2)) { if (i !== day.items[2]) await q.getByRole('button', { name: /Câu tiếp theo/ }).click(); await solve(i, true) }
-  await p.waitForTimeout(1500)   // lượt tải lại nền sau câu cuối không được làm mất phần giải thích
+  await q.locator('[data-testid=rule-clip]').click({ position: { x: 5, y: 5 } }); await p.waitForTimeout(3600)   // dừng đếm thì không tự chuyển; lượt tải lại nền sau câu cuối không được làm mất phần giải thích
   check('[14] Câu cuối vẫn còn phần giải thích sau khi chốt bài', await q.locator('[data-testid=rule-clip]').count() === 1 && await overflow(p) === 0, '')
   await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor(); await p.waitForTimeout(1500); await shot(p, 'result360')
   const fin = await dayNow(), txt = await q.innerText()
@@ -131,7 +133,7 @@ try {
   for (const [n, i] of kd.items.entries()) {
     await k.locator('[data-testid=quiz-question]', { hasText: i.question }).waitFor()
     await p.keyboard.press(String(i.correct_index + 1)); await k.locator('[data-testid=quiz-feedback]').waitFor()
-    if (n === 0) { await p.waitForTimeout(2500); await shot(p, 'quiz1280-right') }
+    if (n === 0) { await p.waitForTimeout(1200); await shot(p, 'quiz1280-right') }
     await p.keyboard.press('Enter')
   }
   await k.locator('[data-testid=quiz-result]').waitFor()

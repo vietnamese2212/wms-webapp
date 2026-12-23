@@ -53,3 +53,8 @@ Xong mỗi phần (module / đợt sửa): Claude sửa và tự kiểm → Gemi
 - `scripts/qa/checks-lock.mjs` so hai đầu của lượt đẩy bằng cây cú pháp: phép kiểm bị xoá, sửa, tắt (`skip` / `only`), mốc baseline bị nâng, bước ở pre-push / CI bị bỏ ⇒ chặn, trừ khi một commit của lượt đó có dòng `Doi-phep-kiem: <lý do, từ 15 ký tự>`.
 - Thêm phép kiểm, đổi thụt lề, chuyển sang file khác, hạ mốc: không cần lý do. Xem trước khi commit: `node scripts/qa/checks-lock.mjs origin/dev WORK`.
 - Còn hở: nới một hằng số nằm ngoài lời gọi `check()` / `expect()` thì không thấy.
+
+## Sao lưu và khôi phục (23/12/2026)
+
+- Supabase Free không tự sao lưu. `node scripts/localdb/backup-restore.mjs local` diễn tập tại máy; `staging --toi-da-duyet` tải khoảng 115 MB nên hỏi người dùng trước. Bản sao lưu nằm ở `.localdb/backups/`, có dữ liệu thật: không đưa vào repo (repo công khai).
+- Bản sao lưu không gồm tệp Storage, event trigger `auto_realtime_new_tables`, extension, vai trò: làm tay khi khôi phục lên Supabase.

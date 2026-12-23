@@ -75,6 +75,7 @@ export function SingleSelect({
         <button
           ref={triggerRef}
           type="button"
+          data-form-value
           disabled={disabled}
           onClick={() => setOpen(o => !o)}
           // Hiến pháp UI v2: điện thoại 44 px (min-h-11), desktop 36 px (sm:min-h-9) khớp đồng đều với Input trong form;

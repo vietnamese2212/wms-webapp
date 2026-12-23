@@ -23,10 +23,12 @@ import { RuleReminderBar } from '@/components/hr/RuleReminder'
 import { AppUpdateBanner } from '@/components/shared/AppUpdateButton'
 import { OfflineQueuePanel } from '@/offline/OfflineQueuePanel'
 import { initScanQueue } from '@/offline/scanQueue'
+import { noteLocation } from '@/lib/backStack'
 
 export function Shell() {
   const qc = useQueryClient()
   const location = useLocation()
+  useEffect(noteLocation, [location])   // nút Quay lại khi đang mở form (lib/backStack.ts)
   // Quy cách GỢI Ý của mã cân / đong (27/11 — đường 1 bao = 20 kg): vài mã, nạp một lần cho dòng "50 bao" ở mọi màn số lượng.
   // Là query (không phải gọi một lần) để sửa Mã hàng — ở máy này hay máy khác (realtime bảng Material) — thì gợi ý theo kịp.
   const { data: packHints } = useQuery({

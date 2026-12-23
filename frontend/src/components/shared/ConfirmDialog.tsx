@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { setBackAsk } from '@/lib/backStack'
 
 export interface ConfirmOptions {
   title: string
@@ -46,7 +47,7 @@ export function useConfirmDialog() {
   const blocked = !!opts?.input?.required && !text.trim()
   const node = (
     <Dialog open={!!opts} onOpenChange={o => { if (!o) close(null) }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent data-back-plain className="sm:max-w-md">
         {opts && (<>
           <DialogHeader>
             <DialogTitle className="text-sm flex items-start gap-2">
@@ -91,6 +92,7 @@ export function GlobalConfirmHost() {
   const [ask, node] = useConfirmDialog()
   useEffect(() => {
     globalAsk = ask
+    setBackAsk(async () => (await ask({ title: 'Bỏ phần đang nhập?', body: 'Form chưa lưu. Đóng lại thì phần vừa nhập sẽ mất.', confirmLabel: 'Bỏ và đóng', cancelLabel: 'Nhập tiếp', danger: true })) !== null)
     return () => { if (globalAsk === ask) globalAsk = null }
   }, [ask])
   return node

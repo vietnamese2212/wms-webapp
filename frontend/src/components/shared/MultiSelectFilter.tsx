@@ -115,6 +115,7 @@ export function MultiSelectFilter({
       <button
         ref={triggerRef}
         type="button"
+        data-form-value
         onClick={() => { if (!open && selectedFirst) openSelectedRef.current = new Set(selected); setOpen(v => !v) }}
         className={`${isFormFull ? 'min-h-11 sm:min-h-9 px-2.5 rounded-md justify-between' : 'h-7 px-2 rounded'} text-xs border flex items-center gap-1 whitespace-nowrap transition-colors ${width ?? ''}
           ${active

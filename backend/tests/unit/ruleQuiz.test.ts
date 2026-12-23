@@ -1,0 +1,134 @@
+// Bộ sinh câu hỏi từ quy định (23/12/2026) — bảng tình huống: docs/modules/hr_rules.md mục "Ý của quy định và bộ sinh câu".
+import { describe, it, expect } from 'vitest'
+import { chooseVariant, clipOf, factHash, nearNumbers, parseFact, pushRecent, serve, variantsOf, type Fact, type FactKind } from '../../src/utils/ruleQuiz'
+import { nextQuizState, pickQuestions, zKpiParams, type QuizState } from '../../src/utils/staffKpi'
+
+const seeded = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
+const fact = (kind: FactKind, question: string, data: unknown, extra: Partial<Fact> = {}): Fact => ({ id: 'f', kind, question, options: [], correct_index: 0, data, ...extra })
+const FACTS: Fact[] = [
+  fact('number', 'PO-STO đi riêng: date', { value: 75, unit: '%', op: 'min' }),
+  fact('number', 'Pallet lên máy quấn màng: chiều cao', { value: 10, unit: 'pallet', op: 'max' }),
+  fact('number', 'Lệch cân phải lập biên bản từ', { value: 50, unit: 'kg' }),
+  fact('cases', 'Đi làm', { rows: [{ when: 'Ngày chẵn', then: 'Được đi làm', examples: ['hôm nay ngày 12'] }, { when: 'Ngày lẻ', then: 'Không được đi làm', examples: ['hôm nay ngày 15'] }] }),
+  fact('cases', 'Date xuất hàng', { rows: [{ when: 'NPP không note', then: 'Trên 60%' }, { when: 'NPP lấy cho siêu thị', then: 'Trên 75%' }, { when: 'PO-STO đi riêng', then: 'Trên 75%' }], wrong: ['Mới nhất', 'Bất kỳ'] }),
+  fact('steps', 'Rút sạc xe nâng', { steps: ['Bấm Stop', 'Tháo hết chốt', 'Rút thẳng'], wrong: ['Lắc đầu sạc cho lỏng'] }),
+  fact('dos', 'Khi làm rơi hàng', { dos: ['Chụp ảnh báo nhóm'], donts: ['Tự lấy hàng của bao gói', 'Để lẫn hàng móp với hàng tốt'] }),
+  fact('who', 'Phát hiện pallet hỏng', { who: 'Người phụ trách pallet', others: ['Bảo vệ', 'Lái xe tải'] }),
+  fact('manual', 'Câu tự viết', {}, { options: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], correct_index: 2 }),
+]
+
+describe('bộ sinh câu', () => {
+  it('mọi cách hỏi của mọi kiểu: đúng một đáp án đúng, không trùng đáp án, đủ số lựa chọn khi kho đủ', () => {
+    for (const f of FACTS) {
+      const vs = variantsOf(f)
+      expect(vs.length, f.question).toBeGreaterThan(0)
+      expect(new Set(vs.map(v => v.key)).size).toBe(vs.length)
+      for (const v of vs) for (let s = 1; s <= 30; s++) {
+        const q = serve(v, 4, seeded(s))
+        expect(q.options[q.correct_index]).toBe(v.correct)
+        expect(new Set(q.options).size).toBe(q.options.length)
+        expect(q.options.length).toBe(Math.min(4, v.wrongs.length + 1))
+      }
+    }
+  })
+  it('đáp án sai đổi giữa các lần (A-B-C-D rồi A-D-E-F) và vị trí đáp án đúng đi khắp các ô', () => {
+    const [v] = variantsOf(FACTS[8])
+    const sets = new Set<string>(), pos = new Set<number>()
+    for (let s = 1; s <= 60; s++) { const q = serve(v, 4, seeded(s)); sets.add([...q.options].sort().join('')); pos.add(q.correct_index); expect(q.options).toContain('C') }
+    expect(sets.size).toBeGreaterThan(8)
+    expect(pos.size).toBe(4)
+  })
+  it('đổi con số trong ý ⇒ câu và đáp án đổi theo, không sót số cũ ở đáp án đúng', () => {
+    const v = variantsOf(fact('number', 'PO-STO đi riêng: date', { value: 70, unit: '%', op: 'min' })).find(x => x.key === 'n-ask')
+    expect(v?.correct).toBe('70%')
+    expect(v?.wrongs).not.toContain('70%')
+  })
+  it('câu đạt / không đạt đúng chiều, không hỏi đúng ngay con số giới hạn, phần trăm không quá 100', () => {
+    for (const [f, okWhen] of [[FACTS[0], (n: number) => n > 75], [FACTS[1], (n: number) => n < 10]] as const) {
+      const vs = variantsOf(f).filter(v => /^n-(ok|bad)-/.test(v.key))
+      expect(vs.length).toBeGreaterThanOrEqual(4)
+      for (const v of vs) { const n = Number(v.key.split('-').pop()); expect(n).not.toBe((f.data as { value: number }).value); expect(v.correct).toBe(okWhen(n) ? 'Đạt' : 'Không đạt') }
+    }
+    expect(nearNumbers(95, '%').every(n => n <= 100 && n > 0 && n !== 95)).toBe(true)
+    for (const v of [1, 2, 0.5, 45, 141, 1000]) expect(nearNumbers(v, '').length).toBeGreaterThanOrEqual(3)
+  })
+  it('hai trường hợp cùng cách làm: không đưa trường hợp kia làm đáp án sai', () => {
+    const vs = variantsOf(FACTS[4]).filter(v => v.key.startsWith('r-') && v.correct === 'PO-STO đi riêng')
+    expect(vs).toHaveLength(1)
+    expect(vs[0].wrongs).toEqual(['NPP không note'])
+  })
+  it('các bước: không đưa chính bước đang nói tới làm đáp án; câu thứ tự có đúng một thứ tự đúng', () => {
+    const vs = variantsOf(FACTS[5])
+    const after = vs.find(v => v.question.includes('"Bấm Stop"'))
+    expect(after?.correct).toBe('Tháo hết chốt')
+    expect(after?.wrongs).not.toContain('Bấm Stop')
+    const ord = vs.find(v => v.key === 's-order')
+    expect(ord?.correct).toBe('Bấm Stop → Tháo hết chốt → Rút thẳng')
+    expect(ord?.wrongs).not.toContain(ord?.correct)
+  })
+  it('tắt một cách hỏi và sửa lời', () => {
+    const f = fact('who', 'Pallet hỏng', { who: 'Phụ trách pallet', others: ['Bảo vệ'], off: ['w-ok'], text: { 'w-ask': 'Thấy pallet hỏng thì báo ai?' } })
+    expect(variantsOf(f).map(v => v.key)).not.toContain('w-ok')
+    expect(variantsOf(f, true).map(v => v.key)).toContain('w-ok')
+    expect(variantsOf(f)[0].question).toBe('Thấy pallet hỏng thì báo ai?')
+  })
+  it('xoay cách hỏi: không lặp lại trước khi hỏi hết, hỏi hết thì lấy cách lâu nhất', () => {
+    const vs = variantsOf(FACTS[5]); let recent: string[] = []; const rng = seeded(7)
+    const seen = vs.map(() => { const v = chooseVariant(vs, recent, rng); recent = pushRecent(recent, v!.key); return v!.key })
+    expect(new Set(seen).size).toBe(vs.length)
+    expect(chooseVariant(vs, recent, rng)?.key).toBe(seen[0])
+  })
+  it('từ chối ý khai thiếu / mâu thuẫn', () => {
+    const bad: [FactKind, unknown][] = [
+      ['number', { value: 5, wrong: [5] }], ['number', {}], ['cases', { rows: [{ when: 'x', then: 'y' }] }], ['cases', { rows: [{ when: 'x', then: 'y' }, { when: 'X ', then: 'z' }] }],
+      ['cases', { rows: [{ when: 'a', then: 'y' }, { when: 'b', then: 'z' }], wrong: ['Y'] }], ['steps', { steps: ['a', 'b'] }], ['steps', { steps: ['a', 'A', 'b'] }],
+      ['dos', { dos: [], donts: ['x'] }], ['dos', { dos: ['x'], donts: ['X'] }], ['who', { who: 'x', others: ['X'] }], ['who', { who: 'x', others: [] }],
+    ]
+    for (const [kind, data] of bad) expect(parseFact({ kind, question: 'q', data }).ok, JSON.stringify(data)).toBe(false)
+    expect(parseFact({ kind: 'manual', question: 'q', options: ['a', 'A'] }).ok).toBe(false)
+    for (const f of FACTS) expect(parseFact({ kind: f.kind as FactKind, question: f.question, options: f.options as string[], correct_index: f.correct_index, data: f.data }).ok).toBe(true)
+  })
+  it('dấu vân tay đổi theo nội dung, không đổi theo thứ tự khoá jsonb', () => {
+    expect(factHash(fact('number', 'q', { value: 1, unit: 'kg' }))).toBe(factHash(fact('number', 'q', { unit: 'kg', value: 1 })))
+    expect(factHash(fact('number', 'q', { value: 1, unit: 'kg' }))).not.toBe(factHash(fact('number', 'q', { value: 2, unit: 'kg' })))
+  })
+  it('clip chữ: dòng vừa hỏi đứng đầu, việc cấm mang dấu sai', () => {
+    const f = FACTS[4], key = variantsOf(f).find(v => v.question.includes('PO-STO đi riêng thì'))!.key
+    expect(clipOf(f, key).lines[0].text).toBe('PO-STO đi riêng → Trên 75%')
+    expect(clipOf(FACTS[6]).lines.filter(l => !l.ok)).toHaveLength(2)
+    expect(clipOf(FACTS[0]).lines[0].text).toBe('Tối thiểu 75%')
+  })
+})
+
+describe('chọn ý cho buổi ôn', () => {
+  const day = '2027-01-10'
+  const st = (id: string, due: string, priority = false): [string, QuizState] => [id, { question_id: id, streak: 1, next_due: due, priority }]
+  it('hết câu tới hạn thì ôn sớm câu gần hạn nhất, tắt cấu hình thì thôi', () => {
+    const states = new Map([st('a', '2027-02-01'), st('b', '2027-01-15')]), c = ['a', 'b'].map(id => ({ id, ruleUpdatedAt: '' }))
+    expect(pickQuestions(c, states, day, 1, { fill: true })).toEqual(['b'])
+    expect(pickQuestions(c, states, day, 1)).toEqual([])
+  })
+  it('giữ tỷ lệ loại 2:2:1, không dồn vào một quy định', () => {
+    const c = ['x', 'y', 'z'].flatMap(cat => [0, 1, 2, 3, 4, 5].map(i => ({ id: `${cat}${i}`, ruleUpdatedAt: '2027-01-01', ruleId: `${cat}r${i >> 1}`, categoryId: cat })))
+    const got = pickQuestions(c, new Map(), day, 5, { weights: new Map([['x', 2], ['y', 2], ['z', 1]]), tie: id => id })
+    expect(got.map(i => i[0]).sort().join('')).toBe('xxyyz')
+    expect(new Set(got.map(i => c.find(q => q.id === i)!.ruleId)).size).toBe(5)
+  })
+  it('loại không đủ câu thì loại khác bù, vẫn đủ số câu; loại chưa gắn vẫn được hỏi', () => {
+    const c = [{ id: 'x0', ruleUpdatedAt: '', categoryId: 'x' }, ...[0, 1, 2, 3].map(i => ({ id: `n${i}`, ruleUpdatedAt: '', categoryId: null }))]
+    expect(pickQuestions(c, new Map(), day, 4, { weights: new Map([['x', 5]]) })).toHaveLength(4)
+  })
+  it('câu ưu tiên luôn đứng trước tỷ lệ loại', () => {
+    const c = [{ id: 'p', ruleUpdatedAt: '', categoryId: 'y' }, { id: 'q', ruleUpdatedAt: '', categoryId: 'x' }]
+    expect(pickQuestions(c, new Map([st('p', day, true)]), day, 1, { weights: new Map([['x', 9]]) })).toEqual(['p'])
+  })
+  it('ôn sớm mà đúng thì giữ lịch cũ, mà sai thì hỏi lại sớm', () => {
+    const p = { quiz: { wrong_retry_days: 2, spacing_days: [7, 30], priority_correct_needed: 2 } } as never
+    const prev = { question_id: 'a', streak: 1, next_due: '2027-01-15', priority: false }
+    expect(nextQuizState(p, prev, 'a', true, day)).toMatchObject({ streak: 1, next_due: '2027-01-15' })
+    expect(nextQuizState(p, prev, 'a', false, day)).toMatchObject({ streak: 0, next_due: '2027-01-12' })
+  })
+  it('bộ luật lưu trước 23/12 (chưa có số đáp án, ôn sớm) vẫn đọc được', () => {
+    expect(zKpiParams.shape.quiz.parse({ per_shift: 3, wrong_retry_days: 2, spacing_days: [7], priority_correct_needed: 2 })).toMatchObject({ options: 4, always_fill: true })
+  })
+})

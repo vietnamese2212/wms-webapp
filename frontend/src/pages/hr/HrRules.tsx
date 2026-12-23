@@ -2,13 +2,14 @@
 // Tab Quy định: viết / sửa (đổi cách làm ⇒ phiên bản mới, mọi người xác nhận lại), câu hỏi ôn, dòng nhắc ở màn làm việc, ai đã đọc.
 // Tab Báo cáo ôn: tỉ lệ ôn từng người và các câu hay sai nhất.
 import { useMemo, useState } from 'react'
-import { Pencil, Plus, Trash2, Users, X } from 'lucide-react'
+import { Pencil, Plus, Tags, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { ResizableTable, type RtColDef } from '@/components/shared/ResizableTable'
 import { FormSheet } from '@/components/shared/FormSheet'
+import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -27,10 +28,16 @@ import { formatDate, formatDateTime, formatTimestampDate } from '@/utils/formatt
 import { TODAY } from '@/utils/kpiPeriods'
 import { apiErrorMessage } from '@/utils/apiError'
 import { toast } from '@/components/ui/use-toast'
-import { useHrRules, useHrRule, useRuleAcks, useRuleMutations, useQuizReport, type HrRule } from '@/api/staffKpi'
+import { useHrRules, useHrRule, useRuleAcks, useRuleMutations, useQuizReport, useRuleCategories, type HrRule, type HrQuestion } from '@/api/staffKpi'
+import { RuleFactsEditor, factReady, toBody, toDraft, type FactDraft } from '@/components/hr/RuleFactsEditor'
+import { RuleCategoriesSheet } from '@/components/hr/RuleCategoriesSheet'
 import { RULE_SCREENS } from '@/components/hr/RuleReminder'
 
 type Tab = 'rules' | 'report'
+const STATUS = {
+  live: { label: 'Đang áp', tone: 'green' }, draft: { label: 'Bản nháp', tone: 'slate' }, soon: { label: 'Chưa tới ngày', tone: 'slate' },
+  ended: { label: 'Hết hiệu lực', tone: 'slate' }, off: { label: 'Đã tắt', tone: 'slate' },
+} as const
 
 export default function HrRules() {
   const user = useAuthStore(s => s.user)
@@ -68,30 +75,46 @@ function RulesTab({ canManage }: { canManage: boolean }) {
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<string | 'new' | null>(null)
   const [acks, setAcks] = useState<HrRule | null>(null)
+  const [catsOpen, setCatsOpen] = useState(false)
+  const [cat, setCat] = useState('')
+  const [st, setSt] = useState('')
+  const { data: cats = [] } = useRuleCategories()
+  const status = (r: HrRule) => !r.is_active ? 'off' : r.is_draft ? 'draft' : r.active_from && r.active_from > TODAY() ? 'soon' : r.active_to && r.active_to < TODAY() ? 'ended' : 'live'
   const whName = (id: string) => (warehouses as { id: string; name: string }[]).find(w => w.id === id)?.name ?? '…'
   const tName = (id: string) => (titles as { id: string; name: string }[]).find(t => t.id === id)?.name ?? '…'
-  const rows = data.filter(r => !q.trim() || `${r.title} ${r.body}`.toLowerCase().includes(q.trim().toLowerCase()))
+  const rows = data.filter(r => (!cat || r.category_id === cat) && (!st || (st === 'review' ? r.is_active && !!r.review_note : status(r) === st))).filter(r => !q.trim() || `${r.title} ${r.body}`.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(b.is_active) - Number(a.is_active) || b.updated_at.localeCompare(a.updated_at))
-  const actions: ActionItem[] = canManage ? [{ key: 'add', icon: Plus, label: 'Thêm quy định', tip: 'Viết một quy định mới kèm câu hỏi ôn', primary: true, variant: 'default', onClick: () => setEdit('new') }] : []
+  const defs: FilterDef[] = [
+    { key: 'cat', label: 'Loại', type: 'single', options: cats.map(c => ({ value: c.id, label: c.name })), value: cat, onChange: setCat },
+    { key: 'st', label: 'Trạng thái', type: 'single', options: [...Object.entries(STATUS).map(([value, x]) => ({ value, label: x.label })), { value: 'review', label: 'Cần làm rõ' }], value: st, onChange: setSt },
+  ]
+  const actions: ActionItem[] = canManage ? [{ key: 'add', icon: Plus, label: 'Thêm quy định', tip: 'Viết một quy định mới kèm câu hỏi ôn', primary: true, variant: 'default', onClick: () => setEdit('new') },
+    { key: 'cats', icon: Tags, label: 'Loại quy định', tip: 'Loại quy định và tỷ lệ câu trong một buổi ôn', onClick: () => setCatsOpen(true) }] : []
   const cols: RtColDef[] = [
-    { id: 'title', label: 'Quy định', w: 260 }, { id: 'scope', label: 'Áp cho', w: 240 }, { id: 'ver', label: 'Phiên bản', w: 70, align: 'center' },
-    { id: 'q', label: 'Câu ôn', w: 62, align: 'right' }, { id: 'ack', label: 'Đã đọc', w: 70, align: 'right' }, { id: 'screen', label: 'Nhắc ở màn', w: 110 },
-    { id: 'st', label: 'Trạng thái', w: 84 }, { id: 'upd', label: 'Sửa', w: 120 }, { id: 'act', label: '', w: 80, stickyRight: true },
+    { id: 'title', label: 'Quy định', w: 250 }, { id: 'st', label: 'Trạng thái', w: 136 }, { id: 'cat', label: 'Loại', w: 112 }, { id: 'scope', label: 'Áp cho', w: 190 }, { id: 'ver', label: 'Phiên bản', w: 70, align: 'center' },
+    { id: 'q', label: 'Số ý', w: 62, align: 'right' }, { id: 'ack', label: 'Đã đọc', w: 70, align: 'right' }, { id: 'screen', label: 'Nhắc ở màn', w: 110 },
+    { id: 'upd', label: 'Sửa', w: 120 }, { id: 'act', label: '', w: 80, stickyRight: true },
   ]
   return (
     <>
-      <div className="px-3 py-1.5 border-b flex items-center gap-2 flex-wrap xl:flex-nowrap">
-        <div className="flex-1 min-w-[180px]"><SearchInput noScan value={q} onChange={setQ} placeholder="Tìm quy định…" /></div>
-        <ActionCluster items={actions} mobileInline />
+      <div className="px-3 py-1.5 border-b space-y-1.5">
+        <div className="flex items-center gap-2 flex-wrap xl:flex-nowrap">
+          <div className="flex-1 min-w-[140px]"><SearchInput noScan value={q} onChange={setQ} placeholder="Tìm quy định…" /></div>
+          <FilterSheetButton defs={defs} className="sm:hidden" />
+          <ActionCluster items={actions} mobileInline />
+        </div>
+        <div className="hidden sm:flex"><FilterBar defs={defs} /></div>
       </div>
       {error && <div className="mx-3 mt-2 text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{apiErrorMessage(error)}</div>}
       <SummaryBand tiles={[
-        { label: 'Quy định', value: data.filter(r => r.is_active).length },
+        { label: 'Đang áp', value: data.filter(r => status(r) === 'live').length },
+        { label: 'Bản nháp', value: data.filter(r => status(r) === 'draft').length },
+        { label: 'Cần làm rõ', value: data.filter(r => r.is_active && r.review_note).length, tip: 'Quy định nháp còn ghi chú phải hỏi lại' },
         { label: 'Có câu ôn', value: data.filter(r => r.is_active && (r.question_count ?? 0) > 0).length },
         { label: 'Có dòng nhắc', value: data.filter(r => r.is_active && r.screen_key && r.reminder).length },
       ]} />
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-        <ResizableTable storageKey="hr_rules_cols_v1" cols={cols}>
+        <ResizableTable storageKey="hr_rules_cols_v2" cols={cols}>
           <TableBody>
             {isLoading ? <TableEmptyRow colSpan={cols.length}>Đang tải…</TableEmptyRow>
               : !rows.length ? <TableEmptyRow colSpan={cols.length}>Chưa có quy định nào</TableEmptyRow>
@@ -100,12 +123,13 @@ function RulesTab({ canManage }: { canManage: boolean }) {
                 return (
                   <TableRow key={r.id} className={`text-[11px] cursor-pointer ${r.is_active ? '' : 'text-slate-400'}`} onClick={() => setEdit(r.id)}>
                     <TableCell className="px-2 py-1.5 whitespace-nowrap sticky left-0 bg-white truncate font-medium" title={r.title}>{r.title}</TableCell>
+                    <TableCell className="px-2 py-1.5 whitespace-nowrap"><span className="inline-flex items-center gap-1"><StatusBadge tone={STATUS[status(r)].tone}>{STATUS[status(r)].label}</StatusBadge>{r.review_note && <span title={r.review_note}><StatusBadge tone="amber">Cần rõ</StatusBadge></span>}</span></TableCell>
+                    <TableCell className="px-2 py-1.5 whitespace-nowrap truncate">{cats.find(c => c.id === r.category_id)?.name ?? ''}</TableCell>
                     <TableCell className="px-2 py-1.5 whitespace-nowrap truncate" title={scope}>{scope}</TableCell>
                     <TableCell className="px-1 py-1.5 whitespace-nowrap text-center tabular-nums">{r.version}</TableCell>
                     <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums">{r.question_count || '—'}</TableCell>
                     <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums">{r.ack_count ?? 0}</TableCell>
                     <TableCell className="px-2 py-1.5 whitespace-nowrap truncate">{RULE_SCREENS.find(s => s.value === r.screen_key)?.label ?? ''}</TableCell>
-                    <TableCell className="px-2 py-1.5 whitespace-nowrap"><StatusBadge tone={r.is_active ? 'green' : 'slate'}>{r.is_active ? 'Đang áp' : 'Đã tắt'}</StatusBadge></TableCell>
                     <TableCell className="px-2 py-1 whitespace-nowrap"><div className="text-[10px] text-slate-600 truncate">{r.updated_by_name ?? r.created_by_name}</div><div className="text-[9px] text-slate-400">{formatTimestampDate(r.updated_at, true)}</div></TableCell>
                     <TableCell className="px-1 py-1 whitespace-nowrap sticky right-0 z-10 bg-white">
                       <div className="flex items-center gap-1 justify-end">
@@ -120,19 +144,19 @@ function RulesTab({ canManage }: { canManage: boolean }) {
         </ResizableTable>
       </div>
       {edit && <RuleSheet id={edit === 'new' ? null : edit} readOnly={!canManage} onClose={() => setEdit(null)} />}
+      {catsOpen && <RuleCategoriesSheet categories={cats} onClose={() => setCatsOpen(false)} />}
       {acks && <AcksSheet rule={acks} whName={whName} onClose={() => setAcks(null)} />}
     </>
   )
 }
 
-type QDraft = { id?: string; question: string; options: string[]; correct_index: number; is_active: boolean }
 function RuleSheet({ id, readOnly, onClose }: { id: string | null; readOnly: boolean; onClose: () => void }) {
   const { data: r, isLoading } = useHrRule(id)
   if (id && (isLoading || !r)) return <FormSheet open onClose={onClose} size="lg" title="Quy định"><p className="text-sm text-slate-400">Đang tải…</p></FormSheet>
   return <RuleForm key={r?.id ?? 'new'} rule={r ?? null} readOnly={readOnly} onClose={onClose} />
 }
 
-function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: QDraft[] }) | null; readOnly: boolean; onClose: () => void }) {
+function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: HrQuestion[] }) | null; readOnly: boolean; onClose: () => void }) {
   const { save } = useRuleMutations()
   const { data: warehouses = [] } = useScopedWarehouses()
   const { data: titles = [] } = useJobTitles()
@@ -148,13 +172,24 @@ function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: QD
   const [screen, setScreen] = useState(rule?.screen_key ?? '')
   const [reminder, setReminder] = useState(rule?.reminder ?? '')
   const [active, setActive] = useState(rule?.is_active ?? true)
-  const [qs, setQs] = useState<QDraft[]>(rule?.questions.map(q => ({ id: q.id, question: q.question, options: [...q.options], correct_index: q.correct_index, is_active: q.is_active })) ?? [])
+  const [facts, setFacts] = useState<FactDraft[]>(() => rule?.questions.map(toDraft) ?? [])
   const [err, setErr] = useState<string | null>(null)
   const changedContent = !!rule && body.trim() !== rule.body.trim()
+  // Đổi ý (con số, trường hợp, các bước…) cũng là đổi cách làm; đổi lời câu hỏi hay tắt một cách hỏi thì không
+  const core = (f: FactDraft) => { const b = toBody(f) as { data?: Record<string, unknown> }; const { off: _o, text: _t, ...d } = b.data ?? {}; return { ...b, data: d } }
+  const [facts0] = useState(() => JSON.stringify(facts.map(core)))
+  const changedFacts = !!rule && JSON.stringify(facts.map(core)) !== facts0
   const [bump, setBump] = useState(true)
-  const qOk = qs.every(q => !q.is_active || (q.question.trim() && q.options.filter(o => o.trim()).length >= 2 && q.options[q.correct_index]?.trim()))
-  const ok = title.trim() && body.trim() && qOk && (!scoped || whIds.length > 0)
-  const upQ = (i: number, f: (q: QDraft) => QDraft) => setQs(s => s.map((q, k) => k === i ? f(q) : q))
+  const qOk = facts.every(factReady)
+  const { data: cats = [] } = useRuleCategories()
+  const [cat, setCat] = useState(rule?.category_id ?? '')
+  const [draft, setDraft] = useState(rule?.is_draft ?? false)
+  const [from, setFrom] = useState(rule?.active_from ?? '')
+  const [to, setTo] = useState(rule?.active_to ?? '')
+  const [clipUrl, setClipUrl] = useState(rule?.clip_url ?? '')
+  const [note, setNote] = useState(rule?.review_note ?? '')
+  const needsReview = !draft && !!note.trim()
+  const ok = !needsReview && title.trim() && body.trim() && qOk && (!scoped || whIds.length > 0)
 
   async function submit() {
     setErr(null)
@@ -162,12 +197,9 @@ function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: QD
       await save.mutateAsync({ id: rule?.id, body: {
         title: title.trim(), body: body.trim(), warehouse_ids: whIds, job_title_ids: titleIds, skill_ids: skillIds,
         screen_key: screen || null, reminder: screen && reminder.trim() ? reminder.trim() : null, is_active: active,
-        bump_version: !!rule && changedContent && bump,
-        questions: qs.map(q => {
-          const opts = q.options.map(o => o.trim())
-          const kept = opts.filter(Boolean)
-          return { ...(q.id ? { id: q.id } : {}), question: q.question.trim(), options: kept, correct_index: Math.max(0, kept.indexOf(opts[q.correct_index])), is_active: q.is_active }
-        }).filter(q => q.question && q.options.length >= 2),
+        bump_version: !!rule && !rule.is_draft && (changedContent || changedFacts) && bump,
+        category_id: cat || null, is_draft: draft, active_from: from || null, active_to: to || null, clip_url: clipUrl.trim() || null, review_note: note.trim() || null,
+        questions: facts.filter(f => f.id || f.question.trim()).map(toBody),
       } })
       toast({ title: rule ? 'Đã lưu quy định' : 'Đã thêm quy định' })
       onClose()
@@ -180,11 +212,11 @@ function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: QD
         : <><Button variant="outline" className="h-11 sm:h-9" onClick={onClose}>Hủy</Button>
           <Button className="h-11 sm:h-9 flex-1" disabled={!ok || save.isPending} onClick={submit}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button></>}>
       {err && <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2 mb-2">{err}</div>}
-      <fieldset disabled={readOnly} className="space-y-3">
+      <fieldset disabled={readOnly} className="space-y-3 min-w-0">
         <div className="space-y-1"><label className="text-xs">Tên quy định <span className="text-red-500">*</span></label><Input className="h-11 sm:h-9" value={title} onChange={e => setTitle(e.target.value)} maxLength={200} /></div>
         <div className="space-y-1"><label className="text-xs">Nội dung <span className="text-red-500">*</span></label>
           <textarea rows={6} value={body} onChange={e => setBody(e.target.value)} maxLength={20000} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 outline-none disabled:bg-slate-50" /></div>
-        {changedContent && !readOnly && (
+        {(changedContent || changedFacts) && !rule?.is_draft && !readOnly && (
           <label className="flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">
             <input type="checkbox" className="mt-0.5" checked={bump} onChange={e => setBump(e.target.checked)} />
             <span>Đây là thay đổi cách làm — lên phiên bản {rule!.version + 1}, mọi người phải đọc và xác nhận lại, câu ôn được hỏi lại sớm. Bỏ tích nếu chỉ sửa chính tả.</span>
@@ -203,31 +235,21 @@ function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: QD
             <SingleSelect searchable={false} value={screen} onChange={setScreen} options={[{ value: '', label: '— Không nhắc —' }, ...RULE_SCREENS]} /></div>
           {screen && <div className="space-y-1"><label className="text-xs">Dòng nhắc (ngắn)</label><Input className="h-11 sm:h-9" value={reminder} onChange={e => setReminder(e.target.value)} maxLength={160} placeholder="Ví dụ: Kiểm date trước khi bốc" /></div>}
         </div>
+        <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+          <div className="space-y-1 col-span-2 sm:col-span-1"><label className="text-xs">Loại</label><SingleSelect searchable={false} value={cat} onChange={setCat} options={[{ value: '', label: '— Chưa chọn —' }, ...cats.filter(c => c.is_active || c.id === cat).map(c => ({ value: c.id, label: c.name }))]} /></div>
+          <div className="space-y-1"><label className="text-xs">Hiệu lực từ</label><Input type="date" className="h-11 sm:h-9" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></div>
+          <div className="space-y-1"><label className="text-xs">Hết hiệu lực</label><Input type="date" className="h-11 sm:h-9" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></div>
+          <div className="space-y-1 col-span-2 sm:col-span-1"><label className="text-xs flex items-center gap-1">Link video<InfoTip tip="Không bắt buộc. App đã tự sinh clip chữ cho mỗi ý; dán link video tự quay nếu có." /></label><Input className="h-11 sm:h-9" placeholder="https://…" value={clipUrl} maxLength={500} onChange={e => setClipUrl(e.target.value)} /></div>
+        </div>
+        <div className={`rounded-lg border p-3 space-y-2 ${draft ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'}`}>
+          <label className="flex items-center gap-2 text-sm"><Switch checked={draft} onCheckedChange={setDraft} disabled={readOnly} />Bản nháp — nhân viên chưa thấy</label>
+          {(draft || note) && <div className="space-y-1"><label className="text-xs flex items-center gap-1">Cần làm rõ<InfoTip tip="Ghi chỗ còn phải hỏi lại. Còn ghi chú này thì chưa phát hành được, để không đem câu sai đi hỏi mỗi ngày." /></label>
+            <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} maxLength={1000} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 outline-none" /></div>}
+          {needsReview && <p className="text-xs text-red-600">Xử lý xong thì xoá ghi chú rồi mới phát hành được.</p>}
+        </div>
         <label className="flex items-center gap-2 text-sm"><Switch checked={active} onCheckedChange={setActive} disabled={readOnly} />Đang áp dụng</label>
 
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-slate-600 flex items-center gap-1">Câu hỏi ôn đầu ca <InfoTip tip="Mỗi ca app hỏi vài câu theo vị trí được phân công. Câu trả lời sai được hỏi lại sớm hơn; câu đã thuộc thì lâu lâu mới hỏi." /></p>
-          {qs.map((q, i) => (
-            <div key={i} className={`rounded-lg border p-3 space-y-2 ${q.is_active ? 'border-slate-200' : 'border-slate-100 opacity-60'}`}>
-              <div className="flex items-center gap-2">
-                <Input className="h-11 sm:h-9 flex-1" placeholder={`Câu ${i + 1}`} value={q.question} onChange={e => upQ(i, x => ({ ...x, question: e.target.value }))} maxLength={500} />
-                {q.id ? <label className="flex items-center gap-1 text-[11px] text-slate-500 whitespace-nowrap"><input type="checkbox" checked={q.is_active} onChange={e => upQ(i, x => ({ ...x, is_active: e.target.checked }))} />dùng</label>
-                  : <button type="button" aria-label="Bỏ câu" className="px-1.5 py-1 rounded text-red-600 hover:bg-red-50" onClick={() => setQs(s => s.filter((_, k) => k !== i))}><Trash2 className="h-3.5 w-3.5" /></button>}
-              </div>
-              {q.options.map((o, oi) => (
-                <div key={oi} className="flex items-center gap-2">
-                  <input type="radio" name={`ans-${i}`} className="h-4 w-4" checked={q.correct_index === oi} onChange={() => upQ(i, x => ({ ...x, correct_index: oi }))} title="Đáp án đúng" />
-                  <Input className={`h-11 sm:h-9 flex-1 ${q.correct_index === oi ? 'border-blue-500' : ''}`} placeholder={`Phương án ${oi + 1}`} value={o} maxLength={300}
-                    onChange={e => upQ(i, x => ({ ...x, options: x.options.map((y, k) => k === oi ? e.target.value : y) }))} />
-                  {q.options.length > 2 && <button type="button" aria-label="Bỏ phương án" className="px-1 text-slate-400" onClick={() => upQ(i, x => ({ ...x, options: x.options.filter((_, k) => k !== oi), correct_index: x.correct_index === oi ? 0 : x.correct_index > oi ? x.correct_index - 1 : x.correct_index }))}><X className="h-3.5 w-3.5" /></button>}
-                </div>
-              ))}
-              {q.options.length < 6 && <button type="button" className="text-xs text-blue-700" onClick={() => upQ(i, x => ({ ...x, options: [...x.options, ''] }))}>+ Thêm phương án</button>}
-              <p className="text-[11px] text-slate-400">Chấm tròn đánh dấu đáp án đúng.</p>
-            </div>
-          ))}
-          {!readOnly && qs.length < 50 && <Button variant="outline" className="h-9" onClick={() => setQs(s => [...s, { question: '', options: ['', ''], correct_index: 0, is_active: true }])}><Plus className="h-4 w-4 mr-1" />Thêm câu hỏi</Button>}
-        </div>
+        <RuleFactsEditor facts={facts} onChange={setFacts} readOnly={readOnly} />
         {rule && <p className="text-[11px] text-slate-400">Tạo: {rule.created_by_name} · Sửa gần nhất: {rule.updated_by_name ?? '—'} {formatDateTime(rule.updated_at)}</p>}
       </fieldset>
     </FormSheet>
@@ -303,7 +325,7 @@ function ReportTab() {
                   <TableCell className="px-2 py-1.5 whitespace-nowrap sticky left-0 bg-white truncate">{p.name ?? '—'} <span className="text-slate-400">{p.employee_code}</span></TableCell>
                   <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums">{p.served}</TableCell>
                   <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums">{p.done}</TableCell>
-                  <TableCell className={`px-2 py-1.5 whitespace-nowrap text-right tabular-nums ${p.served && p.done / p.served < 0.8 ? 'text-red-600' : ''}`}>{pct(p.done, p.served)}</TableCell>
+                  <TableCell className={`px-2 py-1.5 whitespace-nowrap text-right tabular-nums ${!p.served || p.done / p.served < 0.8 ? 'text-red-600' : ''}`}>{p.served ? pct(p.done, p.served) : 'Chưa mở'}</TableCell>
                   <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums">{pct(p.correct, p.asked)}</TableCell>
                 </TableRow>
               ))}

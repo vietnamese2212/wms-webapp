@@ -13,6 +13,7 @@ import {
   useSelfFlags, useQuizToday, useQuizSubmit, useMyRules, useRuleMutations, useMyKpi, useKpiMutations,
   quizOn, myKpiOn, type QuizResult, type KpiEvent, type MyRule,
 } from '@/api/staffKpi'
+import { RuleClip } from './RuleClip'
 import { fmtPts, gradeTone, levelName, eventStatusTone, eventStatusLabel } from './kpiFormat'
 
 export function SelfKpiPanel() {
@@ -93,11 +94,12 @@ function QuizSheet({ onClose }: { onClose: () => void }) {
       {result ? (
         <div className="space-y-3">
           <p className="text-sm font-semibold text-slate-700">Đúng {result.correct}/{result.asked} câu{!result.accepted && <span className="ml-1 text-xs font-normal text-slate-500">(hôm nay bạn đã nộp — lần này không tính)</span>}</p>
-          {result.results.map(r => (
+          {result.results.map((r, i) => (
             <div key={r.question_id} className={`rounded-lg border p-2.5 space-y-1.5 ${r.correct ? 'border-slate-200' : 'border-red-200 bg-red-50/40'}`}>
               <p className="text-xs font-medium text-slate-700">{r.question}</p>
-              <p className="text-xs">{r.correct ? <span className="text-blue-700">Đúng: {r.options[r.correct_index]}</span>
+              <p className="text-xs">{r.correct ? <span className="text-blue-700">Bạn chọn đúng: {r.options[r.correct_index]}</span>
                 : <><span className="text-red-600">Bạn chọn: {r.options[r.choice]}</span><br /><span className="text-blue-700">Đáp án đúng: {r.options[r.correct_index]}</span></>}</p>
+              <RuleClip clip={r.clip} url={r.clip_url} seed={i} />
               <details className="text-xs text-slate-600"><summary className="cursor-pointer text-slate-500">Quy định: {r.rule_title}</summary><p className="whitespace-pre-wrap mt-1">{r.rule_body}</p></details>
             </div>
           ))}

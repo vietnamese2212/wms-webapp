@@ -179,6 +179,7 @@ const TABLE_QUERY_MAP: Record<string, string[][]> = {
   kpi_months:           [['kpi-month'], ['kpi-period'], ['kpi-me']],
   kpi_month_scores:     [['kpi-period'], ['kpi-me']],
   hr_rules:             [['hr-rules'], ['hr-rules-mine'], ['hr-rule-acks'], ['kpi-config']],
+  hr_rule_categories:   [['hr-rules']],
   hr_rule_questions:    [['hr-rules'], ['hr-quiz']],
   hr_rule_acks:         [['hr-rules'], ['hr-rules-mine'], ['hr-rule-acks']],
   hr_quiz_days:         [['hr-quiz'], ['hr-quiz-report'], ['hr-attendance-matrix']],

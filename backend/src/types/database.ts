@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-23T02:22:29.208Z · 158 bảng/view · 390 hàm · 0 enum
+// Sinh lúc 2026-12-23T07:36:28.953Z · 159 bảng/view · 390 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -4962,6 +4962,7 @@ export type Database = {
           completed_at: string | null
           created_at: string
           updated_at: string
+          items: Json | null
         }
         Insert: {
           id: string
@@ -4975,6 +4976,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           updated_at?: string
+          items?: Json | null
         }
         Update: {
           id?: string
@@ -4988,6 +4990,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           updated_at?: string
+          items?: Json | null
         }
         Relationships: []
       }
@@ -5001,6 +5004,7 @@ export type Database = {
           last_at: string | null
           created_at: string
           updated_at: string
+          recent: string[]
         }
         Insert: {
           employee_id: string
@@ -5011,6 +5015,7 @@ export type Database = {
           last_at?: string | null
           created_at?: string
           updated_at?: string
+          recent?: string[]
         }
         Update: {
           employee_id?: string
@@ -5021,6 +5026,7 @@ export type Database = {
           last_at?: string | null
           created_at?: string
           updated_at?: string
+          recent?: string[]
         }
         Relationships: []
       }
@@ -5054,6 +5060,39 @@ export type Database = {
         }
         Relationships: []
       }
+      hr_rule_categories: {
+        Row: {
+          id: string
+          name: string
+          weight: number
+          sort_order: number
+          is_active: boolean
+          updated_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          name: string
+          weight?: number
+          sort_order?: number
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          weight?: number
+          sort_order?: number
+          is_active?: boolean
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       hr_rule_questions: {
         Row: {
           id: string
@@ -5064,6 +5103,9 @@ export type Database = {
           is_active: boolean
           created_at: string
           updated_at: string
+          kind: string
+          data: Json
+          sort_order: number
         }
         Insert: {
           id: string
@@ -5074,6 +5116,9 @@ export type Database = {
           is_active?: boolean
           created_at?: string
           updated_at?: string
+          kind?: string
+          data?: Json
+          sort_order?: number
         }
         Update: {
           id?: string
@@ -5084,6 +5129,9 @@ export type Database = {
           is_active?: boolean
           created_at?: string
           updated_at?: string
+          kind?: string
+          data?: Json
+          sort_order?: number
         }
         Relationships: []
       }
@@ -5103,6 +5151,12 @@ export type Database = {
           created_at: string
           updated_at: string
           skill_ids: string[]
+          category_id: string | null
+          is_draft: boolean
+          active_from: string | null
+          active_to: string | null
+          clip_url: string | null
+          review_note: string | null
         }
         Insert: {
           id: string
@@ -5119,6 +5173,12 @@ export type Database = {
           created_at?: string
           updated_at?: string
           skill_ids?: string[]
+          category_id?: string | null
+          is_draft?: boolean
+          active_from?: string | null
+          active_to?: string | null
+          clip_url?: string | null
+          review_note?: string | null
         }
         Update: {
           id?: string
@@ -5135,6 +5195,12 @@ export type Database = {
           created_at?: string
           updated_at?: string
           skill_ids?: string[]
+          category_id?: string | null
+          is_draft?: boolean
+          active_from?: string | null
+          active_to?: string | null
+          clip_url?: string | null
+          review_note?: string | null
         }
         Relationships: []
       }
@@ -9676,7 +9742,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {

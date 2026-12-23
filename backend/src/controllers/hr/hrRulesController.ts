@@ -7,22 +7,26 @@
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { db } from '../../lib/supabase'
+import type { Json } from '../../types/database'
 import { ok, fail } from '../../utils/response'
 import { scopeWarehouseIdsOf } from '../../utils/categoryScope'
 import { vnDayOf } from '../../utils/dates'
 import { resolveActorName } from '../../utils/actor'
 import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
+import { createHash } from 'crypto'
 import { nextQuizState, pickQuestions, rulesetFor, type QuizState } from '../../utils/staffKpi'
+import { chooseVariant, clipOf, factHash, parseFact, pushRecent, serve, shuffled, variantsOf, type Fact, type FactKind } from '../../utils/ruleQuiz'
 import { loadRulesets } from '../../services/staffKpi'
 
 type Rule = {
   id: string; title: string; body: string; version: number; warehouse_ids: string[]; job_title_ids: string[]; skill_ids: string[]
   screen_key: string | null; reminder: string | null; is_active: boolean; updated_at: string; updated_by_name: string | null; created_by_name: string | null; created_at: string
+  category_id: string | null; is_draft: boolean; active_from: string | null; active_to: string | null; clip_url: string | null; review_note: string | null
 }
 type Me = { id: string; name: string; warehouse_id: string | null; job_title_id: string | null }
 type Ctx = { me: Me; enabled: boolean; skills: Set<string>; todaySkill: string | null; workDate: string }
 
-const RULE_SELECT = 'id, title, body, version, warehouse_ids, job_title_ids, skill_ids, screen_key, reminder, is_active, updated_at, updated_by_name, created_by_name, created_at'
+const RULE_SELECT = 'id, title, body, version, warehouse_ids, job_title_ids, skill_ids, screen_key, reminder, is_active, updated_at, updated_by_name, created_by_name, created_at, category_id, is_draft, active_from, active_to, clip_url, review_note'
 const todayVN = (): string => vnDayOf(new Date()) as string
 const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
@@ -61,16 +65,18 @@ async function contextOf(req: Request): Promise<Ctx | null> {
 }
 
 const inWarehouse = (r: Rule, wh: string | null) => !!wh && (r.warehouse_ids.length === 0 || r.warehouse_ids.includes(wh))
+/** Đang phát cho nhân viên: đang áp dụng, không còn là nháp, trong khoảng ngày hiệu lực. */
+const isLive = (r: Rule, day: string) => r.is_active && !r.is_draft && (!r.active_from || r.active_from <= day) && (!r.active_to || r.active_to >= day)
 /** Quy định áp cho người này (đọc, xác nhận, dòng nhắc): đúng kho và đúng chức danh hoặc một vị trí của người đó. */
 function appliesTo(r: Rule, c: Ctx): boolean {
-  if (!r.is_active || !inWarehouse(r, c.me.warehouse_id)) return false
+  if (!isLive(r, c.workDate || todayVN()) || !inWarehouse(r, c.me.warehouse_id)) return false
   if (!r.job_title_ids.length && !r.skill_ids.length) return true
   if (c.me.job_title_id && r.job_title_ids.includes(c.me.job_title_id)) return true
   return r.skill_ids.some(s => s === c.todaySkill || c.skills.has(s))
 }
 /** C1: câu ôn theo VỊ TRÍ được phân công hôm đó; không có phân công thì theo chức danh. */
 function appliesForQuiz(r: Rule, c: Ctx): boolean {
-  if (!r.is_active || !inWarehouse(r, c.me.warehouse_id)) return false
+  if (!isLive(r, c.workDate || todayVN()) || !inWarehouse(r, c.me.warehouse_id)) return false
   if (r.skill_ids.length && c.todaySkill && r.skill_ids.includes(c.todaySkill)) return true
   if (c.me.job_title_id && r.job_title_ids.includes(c.me.job_title_id)) return true
   return !r.job_title_ids.length && !r.skill_ids.length
@@ -80,7 +86,7 @@ function appliesForQuiz(r: Rule, c: Ctx): boolean {
 const rowsIn = <T>(ids: string[], mk: Parameters<typeof fetchAllByIdChunks>[1]): Promise<T[]> => fetchAllByIdChunks(ids, mk) as Promise<T[]>
 
 async function activeRules(): Promise<Rule[]> {
-  return await fetchAllRowsParallel(() => db.from('hr_rules').select(RULE_SELECT).eq('is_active', true).order('id')) as Rule[]
+  return await fetchAllRowsParallel(() => db.from('hr_rules').select(RULE_SELECT).eq('is_active', true).eq('is_draft', false).order('id')) as Rule[]
 }
 
 /** Cờ cho menu: kho của người đăng nhập đã bật "Quy định & KPI" chưa (trang "Của tôi" chỉ hiện khi đã bật — kho chưa chạy
@@ -163,15 +169,16 @@ export async function getRule(req: Request, res: Response) {
   const { data: r, error } = await db.from('hr_rules').select(RULE_SELECT).eq('id', String(req.params.id)).maybeSingle()
   if (error) return fail(res, error)
   if (!r || !ruleInScope(req, r as Rule)) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy quy định')
-  const { data: qs, error: qErr } = await db.from('hr_rule_questions').select('id, question, options, correct_index, is_active').eq('rule_id', r.id).order('created_at')
+  const { data: qs, error: qErr } = await db.from('hr_rule_questions').select('id, kind, data, question, options, correct_index, is_active').eq('rule_id', r.id).order('sort_order').order('created_at')
   if (qErr) return fail(res, qErr)
   return ok(res, { ...r, questions: qs ?? [] })
 }
 
+type FactBody = { id?: string; kind?: FactKind; data?: unknown; question: string; options?: string[]; correct_index?: number; is_active?: boolean }
 type RuleBody = {
   title: string; body: string; warehouse_ids: string[]; job_title_ids: string[]; skill_ids: string[]; screen_key?: string | null; reminder?: string | null
-  is_active?: boolean; bump_version?: boolean
-  questions?: { id?: string; question: string; options: string[]; correct_index: number; is_active?: boolean }[]
+  is_active?: boolean; bump_version?: boolean; category_id?: string | null; is_draft?: boolean; active_from?: string | null; active_to?: string | null
+  clip_url?: string | null; review_note?: string | null; questions?: FactBody[]
 }
 export async function saveRule(req: Request, res: Response) {
   const b = req.body as RuleBody
@@ -181,8 +188,9 @@ export async function saveRule(req: Request, res: Response) {
     return fail(res, 403, 'FORBIDDEN', 'Chỉ chọn được kho trong phạm vi được giao')
   }
   const id = typeof req.params.id === 'string' ? req.params.id : randomUUID()
+  let wasDraft = false
   if (typeof req.params.id === 'string') {
-    const { data: cur, error } = await db.from('hr_rules').select('warehouse_ids').eq('id', id).maybeSingle()
+    const { data: cur, error } = await db.from('hr_rules').select('warehouse_ids, is_draft, review_note').eq('id', id).maybeSingle()
     if (error) return fail(res, error)
     if (!cur || !ruleInScope(req, cur)) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy quy định')
     // Xem được khi chung ít nhất một kho, nhưng SỬA phải phủ mọi kho của quy định: 22/12 quản lý Ba Vì sửa quy định Ba Vì + Bàu Bàng
@@ -190,19 +198,65 @@ export async function saveRule(req: Request, res: Response) {
     if (sc !== null && (cur.warehouse_ids.length === 0 || cur.warehouse_ids.some((w: string) => !sc.includes(w)))) {
       return fail(res, 403, 'FORBIDDEN', 'Quy định này áp cả kho ngoài phạm vi của bạn — chỉ người quản lý các kho đó sửa được')
     }
+    wasDraft = cur.is_draft
+    if (b.is_draft === undefined) b.is_draft = cur.is_draft
+    if (b.review_note === undefined) b.review_note = cur.review_note
   }
+  if (b.active_from && b.active_to && b.active_from > b.active_to) return fail(res, 400, 'VALIDATION', 'Ngày hết hiệu lực phải sau ngày bắt đầu')
+  // Còn chỗ chưa rõ thì chưa phát cho nhân viên: đáp án sai mà đem hỏi mỗi ngày thì học sai cả kho
+  if (!b.is_draft && b.review_note?.trim()) return fail(res, 409, 'RULE_NEEDS_REVIEW', 'Quy định còn ghi chú "cần làm rõ" — xử lý và xoá ghi chú rồi mới phát hành')
+  const facts: { id: string; kind: FactKind; data: Json; question: string; options: string[]; correct_index: number; is_active: boolean }[] = []
   for (const q of b.questions ?? []) {
-    if (q.correct_index >= q.options.length) return fail(res, 400, 'VALIDATION', `Câu "${q.question}": đáp án đúng nằm ngoài danh sách lựa chọn`)
+    const kind = q.kind ?? 'manual'
+    const p = parseFact({ ...q, kind })
+    if (!p.ok) return fail(res, 400, 'VALIDATION', p.message)
+    const f = { id: q.id || randomUUID(), kind, data: p.data as Json, question: q.question, options: kind === 'manual' ? q.options ?? [] : [], correct_index: kind === 'manual' ? q.correct_index ?? 0 : 0, is_active: q.is_active ?? true }
+    if (f.is_active && !variantsOf(f).length) return fail(res, 400, 'VALIDATION', `"${q.question}": mọi cách hỏi đều đang tắt — bật lại một cách, hoặc tắt cả ý`)
+    facts.push(f)
   }
   const payload = {
     id, title: b.title, body: b.body, warehouse_ids: b.warehouse_ids, job_title_ids: b.job_title_ids, skill_ids: b.skill_ids,
-    screen_key: b.screen_key ?? null, reminder: b.reminder ?? null, is_active: b.is_active ?? true, bump_version: b.bump_version === true,
+    screen_key: b.screen_key ?? null, reminder: b.reminder ?? null, is_active: b.is_active ?? true, bump_version: b.bump_version === true && !wasDraft,
     by: resolveActorName(req),
-    ...(b.questions ? { questions: b.questions.map(q => ({ id: q.id || randomUUID(), question: q.question, options: q.options, correct_index: q.correct_index, is_active: q.is_active ?? true })) } : {}),
+    // Trường không gửi thì giữ giá trị đang có (RPC đọc theo khoá có mặt)
+    ...Object.fromEntries((['category_id', 'is_draft', 'active_from', 'active_to', 'clip_url', 'review_note'] as const).filter(k => b[k] !== undefined).map(k => [k, b[k]])),
+    ...(b.questions ? { questions: facts } : {}),
   }
   const { data, error } = await db.rpc('hr_save_rule', { p: payload })
   if (error) return fail(res, error)
   return ok(res, { id, version: data })
+}
+
+/** Xem trước mọi cách hỏi + clip mà app sẽ sinh từ các ý đang khai (chưa lưu). Không chạm DB. */
+export async function previewFacts(req: Request, res: Response) {
+  const qs = (req.body as { questions: FactBody[] }).questions
+  return ok(res, qs.map(q => {
+    const kind = q.kind ?? 'manual'
+    const p = parseFact({ ...q, kind })
+    if (!p.ok) return { error: p.message, variants: [], clip: null }
+    const f: Fact = { id: '', kind, data: p.data, question: q.question, options: q.options ?? [], correct_index: q.correct_index ?? 0 }
+    const auto = new Map(variantsOf({ ...f, data: { ...p.data, text: undefined } }, true).map(v => [v.key, v.question]))
+    const off = new Set((p.data.off as string[] | undefined) ?? [])
+    return { error: null, clip: clipOf(f), variants: variantsOf(f, true).map(v => ({ key: v.key, auto: auto.get(v.key) ?? v.question, wrong_pool: v.wrongs.length, off: off.has(v.key), ...serve(v, 4, Math.random) })) }
+  }))
+}
+
+// ── Loại quy định + tỷ lệ câu trong một buổi ôn ──
+export async function listCategories(_req: Request, res: Response) {
+  const { data, error } = await db.from('hr_rule_categories').select('id, name, weight, sort_order, is_active').order('sort_order').order('id')
+  if (error) return fail(res, error)
+  return ok(res, data ?? [])
+}
+export async function saveCategories(req: Request, res: Response) {
+  const items = (req.body as { items: { id?: string; name: string; weight: number; is_active: boolean }[] }).items
+  const names = items.map(i => i.name.toLowerCase())
+  if (new Set(names).size !== names.length) return fail(res, 400, 'VALIDATION', 'Có hai loại trùng tên')
+  const now = new Date().toISOString()
+  const { error } = await db.from('hr_rule_categories').upsert(items.map((i, k) => ({
+    id: i.id || randomUUID(), name: i.name, weight: i.weight, is_active: i.is_active, sort_order: k + 1, updated_by_name: resolveActorName(req), updated_at: now,
+  })), { onConflict: 'id' })
+  if (error) return fail(res, error)
+  return listCategories(req, res)
 }
 
 /** B3: số người đã xác nhận phiên bản hiện tại / tổng số người trong phạm vi, kèm danh sách chưa xác nhận. */
@@ -235,83 +289,122 @@ export async function ruleAcks(req: Request, res: Response) {
 }
 
 // ════ ÔN ĐẦU CA ══════════════════════════════════════════════════════════════════════════════════════════════════════
-type QRow = { id: string; rule_id: string; question: string; options: unknown; correct_index: number }
+type QRow = Fact & { rule_id: string }
+/** Một câu đã phát, nguyên văn: đây là thứ nhân viên nhìn thấy và là căn cứ khi đối chiếu đánh giá. `hash` = nội dung ý lúc phát. */
+type Item = { question_id: string; rule_id: string; variant: string; hash: string; question: string; options: string[]; correct_index: number; rule_title: string; rule_version: number }
+type StateRow = QuizState & { recent: string[] }
 
 async function quizSetup(c: Ctx) {
   const rs = rulesetFor(await loadRulesets(), c.workDate.slice(0, 7))
   const rules = (await activeRules()).filter(r => appliesForQuiz(r, c))
   const ruleById = new Map(rules.map(r => [r.id, r]))
   const qs = await rowsIn<QRow>([...ruleById.keys()], chunk =>
-    db.from('hr_rule_questions').select('id, rule_id, question, options, correct_index').eq('is_active', true).in('rule_id', chunk).order('id'))
+    db.from('hr_rule_questions').select('id, rule_id, kind, data, question, options, correct_index').eq('is_active', true).in('rule_id', chunk).order('id'))
   return { rs, ruleById, qs }
 }
 
-const statesOf = (empId: string, qids: string[]) => rowsIn<QuizState>(qids, chunk =>
-  db.from('hr_quiz_state').select('question_id, streak, next_due, priority').eq('employee_id', empId).in('question_id', chunk).order('question_id'))
+const statesOf = (empId: string, qids: string[]) => rowsIn<StateRow>(qids, chunk =>
+  db.from('hr_quiz_state').select('question_id, streak, next_due, priority, recent').eq('employee_id', empId).in('question_id', chunk).order('question_id'))
+const stateMap = async (empId: string, qids: string[]) => new Map((await statesOf(empId, qids)).map(s => [s.question_id, s]))
 
-const publicQ = (q: QRow) => ({ id: q.id, rule_id: q.rule_id, question: q.question, options: q.options })
+const DAY_SELECT = 'items, asked, correct, completed_at'
+const dayOf = (c: Ctx) => db.from('hr_quiz_days').select(DAY_SELECT).eq('employee_id', c.me.id).eq('work_date', c.workDate).maybeSingle()
+const itemsOf = (x: unknown): Item[] => (Array.isArray(x) ? x as Item[] : [])
 
 export async function quizToday(req: Request, res: Response) {
   const c = await contextOf(req)
   if (!c || !c.enabled) return ok(res, { enabled: false })
-  const { data: day, error } = await db.from('hr_quiz_days').select('question_ids, answers, asked, correct, completed_at').eq('employee_id', c.me.id).eq('work_date', c.workDate).maybeSingle()
+  const { data: day, error } = await dayOf(c)
   if (error) return fail(res, error)
+  const done = (d: { completed_at: string | null; asked: number; correct: number }) =>
+    ok(res, { enabled: true, work_date: c.workDate, completed_at: d.completed_at, asked: d.asked, correct: d.correct, questions: [] })
+  if (day?.completed_at) return done(day)
+
   const { rs, ruleById, qs } = await quizSetup(c)
   const qById = new Map(qs.map(q => [q.id, q]))
-  if (day?.completed_at) {
-    return ok(res, { enabled: true, work_date: c.workDate, completed_at: day.completed_at, asked: day.asked, correct: day.correct, questions: [] })
+  const optionCount = rs?.params.quiz.options ?? 4
+  const make = (q: QRow, recent: string[]): Item | null => {
+    const v = chooseVariant(variantsOf(q), recent, Math.random)
+    const rule = ruleById.get(q.rule_id)
+    return v && rule ? { question_id: q.id, rule_id: q.rule_id, variant: v.key, hash: factHash(q), rule_title: rule.title, rule_version: rule.version, ...serve(v, optionCount, Math.random) } : null
   }
-  // Đã phát câu hôm nay (mở lại / máy thứ hai) ⇒ giữ đúng bộ câu cũ
-  let ids = (day?.question_ids ?? []).filter(id => qById.has(id))
-  if (!ids.length) {
-    const states = new Map<string, QuizState>()
-    for (const s of await statesOf(c.me.id, qs.map(q => q.id))) states.set(s.question_id, s)
-    const n = rs?.params.quiz.per_shift ?? 3
-    ids = pickQuestions(qs.map(q => ({ id: q.id, ruleUpdatedAt: ruleById.get(q.rule_id)?.updated_at ?? '' })), states, c.workDate, n)
+  // Đã phát hôm nay (mở lại / máy thứ hai) ⇒ giữ đúng bộ câu, đúng thứ tự đáp án. Ý vừa bị sửa ⇒ chỉ câu đó phát lại; ý vừa bị gỡ ⇒ bỏ câu.
+  const old = itemsOf(day?.items)
+  const fresh = (i: Item) => { const q = qById.get(i.question_id); return !!q && factHash(q) === i.hash }
+  let items = old
+  if (!old.length || old.some(i => !fresh(i))) {
+    const usable = qs.filter(q => variantsOf(q).length > 0)
+    const states = await stateMap(c.me.id, usable.map(q => q.id))
+    items = old.map(i => { const q = qById.get(i.question_id); return !q ? null : fresh(i) ? i : make(q, states.get(q.id)?.recent ?? []) }).filter((i): i is Item => !!i)
+    if (!items.length) {
+      const { data: cats, error: cErr } = await db.from('hr_rule_categories').select('id, weight').eq('is_active', true)
+      if (cErr) return fail(res, cErr)
+      const ids = pickQuestions(usable.map(q => ({ id: q.id, ruleId: q.rule_id, categoryId: ruleById.get(q.rule_id)?.category_id, ruleUpdatedAt: ruleById.get(q.rule_id)?.updated_at ?? '' })),
+        states, c.workDate, rs?.params.quiz.per_shift ?? 3, {
+          fill: rs?.params.quiz.always_fill ?? true, weights: new Map((cats ?? []).map(x => [x.id, x.weight])),
+          tie: id => createHash('sha1').update(c.me.id + id).digest('hex'),
+        })
+      items = shuffled(ids.map(id => make(qById.get(id) as QRow, states.get(id)?.recent ?? [])).filter((i): i is Item => !!i), Math.random)
+    }
     // C9: không có câu nào ⇒ không tạo dòng ngày (chấm công để trống, không tính "Chưa ôn")
-    if (!ids.length) return ok(res, { enabled: true, work_date: c.workDate, completed_at: null, questions: [] })
+    if (!items.length) return ok(res, { enabled: true, work_date: c.workDate, completed_at: null, questions: [] })
+    const now = new Date().toISOString()
     const { error: iErr } = await db.from('hr_quiz_days').upsert({
-      id: randomUUID(), employee_id: c.me.id, work_date: c.workDate, warehouse_id: c.me.warehouse_id, question_ids: ids, updated_at: new Date().toISOString(),
+      id: randomUUID(), employee_id: c.me.id, work_date: c.workDate, warehouse_id: c.me.warehouse_id, question_ids: items.map(i => i.question_id), items, updated_at: now,
     }, { onConflict: 'employee_id,work_date', ignoreDuplicates: true })
     if (iErr) return fail(res, iErr)
+    if (day) {
+      const { error: uErr } = await db.from('hr_quiz_days').update({ items, question_ids: items.map(i => i.question_id), updated_at: now })
+        .eq('employee_id', c.me.id).eq('work_date', c.workDate).is('completed_at', null)
+      if (uErr) return fail(res, uErr)
+    }
+    // Đọc lại: hai máy cùng mở lần đầu thì chỉ một bộ câu được giữ, máy kia phải hiện đúng bộ đó (đáp án chấm theo bộ đã lưu)
+    const { data: saved, error: sErr } = await dayOf(c)
+    if (sErr) return fail(res, sErr)
+    if (saved?.completed_at) return done(saved)
+    items = itemsOf(saved?.items)
   }
   return ok(res, {
     enabled: true, work_date: c.workDate, completed_at: null,
-    questions: ids.map(id => qById.get(id)).filter((q): q is QRow => !!q).map(q => ({ ...publicQ(q), rule_title: ruleById.get(q.rule_id)?.title ?? '' })),
+    questions: items.map(i => ({ id: i.question_id, rule_id: i.rule_id, question: i.question, options: i.options, rule_title: i.rule_title })),
   })
 }
 
 export async function quizSubmit(req: Request, res: Response) {
   const c = await contextOf(req)
   if (!c || !c.enabled) return fail(res, 409, 'KPI_DISABLED', 'Kho của bạn chưa bật Quy định & KPI')
-  const answers = (req.body as { answers: { question_id: string; choice: number }[] }).answers
+  const answers = new Map((req.body as { answers: { question_id: string; choice: number }[] }).answers.map(a => [a.question_id, a.choice]))
   const { rs, ruleById, qs } = await quizSetup(c)
   if (!rs) return fail(res, 409, 'KPI_NO_RULESET', 'Chưa có bộ luật cho tháng này')
-  const qById = new Map(qs.map(q => [q.id, q]))
-  const { data: day, error } = await db.from('hr_quiz_days').select('question_ids').eq('employee_id', c.me.id).eq('work_date', c.workDate).maybeSingle()
+  const { data: day, error } = await dayOf(c)
   if (error) return fail(res, error)
-  const served = new Set(day?.question_ids ?? [])
-  const valid = answers.filter(a => qById.has(a.question_id) && (served.size === 0 || served.has(a.question_id)))
-  if (!valid.length) return fail(res, 400, 'VALIDATION', 'Câu trả lời không khớp câu hỏi hôm nay — tải lại trang')
-  const prev = new Map<string, QuizState>()
-  for (const s of await statesOf(c.me.id, valid.map(a => a.question_id))) prev.set(s.question_id, s)
-  const results = valid.map(a => {
-    const q = qById.get(a.question_id) as QRow
-    return { question_id: q.id, choice: a.choice, correct_index: q.correct_index, correct: a.choice === q.correct_index }
-  })
-  const states = results.map(r => nextQuizState(rs.params, prev.get(r.question_id) ?? null, r.question_id, r.correct, c.workDate))
+  // Chấm theo đúng câu đã phát (thứ tự đáp án của từng người khác nhau), không theo thứ tự trong quy định
+  const items = itemsOf(day?.items)
+  if (!items.length) return fail(res, 409, 'QUIZ_STALE', 'Bài ôn hôm nay chưa sẵn sàng — tải lại trang')
+  if (items.length !== answers.size || items.some(i => { const x = answers.get(i.question_id); return x === undefined || x >= i.options.length })) {
+    return fail(res, 400, 'QUIZ_INCOMPLETE', 'Cần trả lời đủ các câu của hôm nay — tải lại trang nếu câu không khớp')
+  }
+  const qById = new Map(qs.map(q => [q.id, q]))
+  if (!day?.completed_at && items.some(i => { const q = qById.get(i.question_id); return !!q && factHash(q) !== i.hash })) {
+    return fail(res, 409, 'QUIZ_STALE', 'Quy định vừa được sửa — tải lại trang để làm câu mới')
+  }
+  const prev = await stateMap(c.me.id, items.map(i => i.question_id))
+  const results = items.map(i => { const choice = answers.get(i.question_id) as number; return { question_id: i.question_id, choice, correct_index: i.correct_index, correct: choice === i.correct_index } })
+  const states = results.map((r, k) => ({
+    ...nextQuizState(rs.params, prev.get(r.question_id) ?? null, r.question_id, r.correct, c.workDate),
+    recent: pushRecent(prev.get(r.question_id)?.recent ?? [], items[k].variant),
+  }))
   const { data: accepted, error: rErr } = await db.rpc('hr_quiz_submit', {
-    p_emp: c.me.id, p_day: c.workDate, p_wh: c.me.warehouse_id, p_qids: results.map(r => r.question_id),
+    p_emp: c.me.id, p_day: c.workDate, p_wh: c.me.warehouse_id as string, p_qids: results.map(r => r.question_id),
     p_answers: results, p_correct: results.filter(r => r.correct).length, p_states: states,
   })
   if (rErr) return fail(res, rErr)
-  // C3: trả đáp án đúng + toàn văn quy định để xem ngay; C11: lần nộp thứ hai không được tính
+  // C3: trả đáp án đúng + toàn văn quy định + clip để xem ngay; C11: lần nộp thứ hai không được tính
   return ok(res, {
     accepted: accepted === true, asked: results.length, correct: results.filter(r => r.correct).length,
-    results: results.map(r => {
-      const q = qById.get(r.question_id) as QRow
-      const rule = ruleById.get(q.rule_id)
-      return { ...r, question: q.question, options: q.options, rule_title: rule?.title ?? '', rule_body: rule?.body ?? '' }
+    results: results.map((r, k) => {
+      const i = items[k], rule = ruleById.get(i.rule_id), q = qById.get(i.question_id)
+      return { ...r, question: i.question, options: i.options, rule_title: i.rule_title, rule_body: rule?.body ?? '', clip: q ? clipOf(q, i.variant) : null, clip_url: rule?.clip_url ?? null }
     }),
   })
 }
@@ -324,11 +417,15 @@ export async function quizReport(req: Request, res: Response) {
   const days = await fetchAllRowsParallel(() => db.from('hr_quiz_days').select('employee_id, work_date, asked, correct, completed_at, answers')
     .eq('warehouse_id', q.warehouse_id).gte('work_date', q.from).lte('work_date', q.to).order('id')) as
     { employee_id: string; work_date: string; asked: number; correct: number; completed_at: string | null; answers: unknown }[]
-  const empIds = [...new Set(days.map(d => d.employee_id))]
+  // Người chưa mở bài ôn lần nào không có dòng ngày: vẫn phải có tên trong báo cáo
+  const staff = await fetchAllRowsParallel(() => db.from('Employee').select('id').eq('warehouse_id', q.warehouse_id).eq('is_active', true).is('deleted_at', null).order('id')) as { id: string }[]
+  const expected = await quizApplicable(staff.map(e => e.id))
+  const empIds = [...new Set([...days.map(d => d.employee_id), ...expected])]
   const emps = new Map<string, { name: string; employee_code: string | null; job_title_id: string | null }>()
   for (const e of await rowsIn<{ id: string; name: string; employee_code: string | null; job_title_id: string | null }>(empIds, chunk =>
     db.from('Employee').select('id, name, employee_code, job_title_id').in('id', chunk).order('id'))) emps.set(e.id, e)
   const byEmp = new Map<string, { served: number; done: number; asked: number; correct: number }>()
+  for (const id of expected) byEmp.set(id, { served: 0, done: 0, asked: 0, correct: 0 })
   const byQ = new Map<string, { asked: number; wrong: number }>()
   for (const d of days) {
     const x = byEmp.get(d.employee_id) ?? { served: 0, done: 0, asked: 0, correct: 0 }
@@ -347,7 +444,7 @@ export async function quizReport(req: Request, res: Response) {
   for (const x of await rowsIn<{ id: string; question: string; rule_id: string }>(qIds, chunk =>
     db.from('hr_rule_questions').select('id, question, rule_id').in('id', chunk).order('id'))) qText.set(x.id, x)
   return ok(res, {
-    people: [...byEmp].map(([id, x]) => ({ employee_id: id, ...emps.get(id), ...x })).sort((a, b) => a.done / a.served - b.done / b.served),
+    people: [...byEmp].map(([id, x]) => ({ employee_id: id, ...emps.get(id), ...x })).sort((a, b) => (a.served ? a.done / a.served : -1) - (b.served ? b.done / b.served : -1) || (a.name ?? '').localeCompare(b.name ?? '', 'vi')),
     questions: [...byQ].map(([id, x]) => ({ question_id: id, question: qText.get(id)?.question ?? '', rule_id: qText.get(id)?.rule_id ?? null, ...x }))
       .sort((a, b) => b.wrong / b.asked - a.wrong / a.asked).slice(0, 50),
   })
@@ -363,20 +460,26 @@ export async function quizStatusFor(empIds: string[], from: string | undefined, 
   const { count: anyOn, error: oErr } = await db.from('Warehouse').select('id', { count: 'exact', head: true }).eq('kpi_enabled', true)
   if (oErr) throw oErr
   if (!anyOn || !empIds.length) return { days: [] as Day[], applicable: [] as string[] }
-  const [days, emps] = await Promise.all([
+  const [days, applicable] = await Promise.all([
     rowsIn<Day>(empIds, chunk => {
       let x = db.from('hr_quiz_days').select('employee_id, work_date, asked, correct, completed_at').in('employee_id', chunk)
       if (from) x = x.gte('work_date', from)
       if (to) x = x.lte('work_date', to)
       return x.order('id')
     }),
-    rowsIn<Me>(empIds, chunk => db.from('Employee').select('id, name, warehouse_id, job_title_id').in('id', chunk).order('id')),
+    quizApplicable(empIds),
   ])
+  return { days, applicable }
+}
+
+/** Trong các người này, ai có ít nhất một câu ôn (kho đã bật module + quy định đang phát áp cho họ). */
+async function quizApplicable(empIds: string[]): Promise<string[]> {
+  const emps = await rowsIn<Me>(empIds, chunk => db.from('Employee').select('id, name, warehouse_id, job_title_id').in('id', chunk).order('id'))
   const whIds = [...new Set(emps.map(e => e.warehouse_id).filter((w): w is string => !!w))]
-  if (!whIds.length) return { days, applicable: [] as string[] }
+  if (!whIds.length) return []
   const wh = await rowsIn<{ id: string }>(whIds, chunk => db.from('Warehouse').select('id').in('id', chunk).eq('kpi_enabled', true).order('id'))
   const enabled = new Set(wh.map(w => w.id))
-  if (!enabled.size) return { days, applicable: [] as string[] }
+  if (!enabled.size) return []
   const rules = await activeRules()
   const withQ = new Set((await rowsIn<{ rule_id: string }>(rules.map(r => r.id), chunk =>
     db.from('hr_rule_questions').select('rule_id').eq('is_active', true).in('rule_id', chunk).order('id'))).map(q => q.rule_id))
@@ -387,6 +490,5 @@ export async function quizStatusFor(empIds: string[], from: string | undefined, 
     db.from('EmployeeSkill').select('employee_id, skill_id').in('employee_id', chunk).order('id'))) {
     skillOf.set(x.employee_id, (skillOf.get(x.employee_id) ?? new Set()).add(x.skill_id))
   }
-  const applicable = cand.filter(e => quizRules.some(r => appliesTo(r, { me: e, enabled: true, skills: skillOf.get(e.id) ?? new Set(), todaySkill: null, workDate: '' })))
-  return { days, applicable: applicable.map(e => e.id) }
+  return cand.filter(e => quizRules.some(r => appliesTo(r, { me: e, enabled: true, skills: skillOf.get(e.id) ?? new Set(), todaySkill: null, workDate: '' }))).map(e => e.id)
 }

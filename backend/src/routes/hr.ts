@@ -7,6 +7,7 @@ import * as att from '../controllers/hr/attendanceController'
 import * as shiftRule from '../controllers/hr/shiftRuleController'
 import * as kpi from '../controllers/hr/staffKpiController'
 import * as rules from '../controllers/hr/hrRulesController'
+import { FACT_KINDS } from '../utils/ruleQuiz'
 import { requirePerm, requireAnyPerm } from '../middlewares/auth'
 import { validate, z, zText, zId, zIdParam, zDay, zBool } from '../middlewares/validate'
 
@@ -119,11 +120,21 @@ router.post('/rules/:id/ack',               validate({ params: zIdParam }), rule
 router.get('/rules',                        requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report'], ['staff_kpi', 'configure']), rules.listRules)
 router.get('/rules/:id',                    requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report']), validate({ params: zIdParam }), rules.getRule)
 router.get('/rules/:id/acks',               requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report']), validate({ params: zIdParam }), rules.ruleAcks)
+// Nội dung từng kiểu ý kiểm ở utils/ruleQuiz.parseFact (báo lỗi theo tên ý)
+const zFacts = z.array(z.object({
+  id: zId.optional(), kind: z.enum(FACT_KINDS).optional(), question: zText(1, 500), data: z.record(z.string(), z.unknown()).optional(),
+  options: z.array(zText(1, 300)).max(12).optional(), correct_index: z.number().int().min(0).max(11).optional(), is_active: z.boolean().optional(),
+})).max(50)
 const zRule = z.object({
   title: zText(1, 200), body: zText(1, 20000), warehouse_ids: zIds(), job_title_ids: zIds(), skill_ids: zIds(),
   screen_key: zText(0, 60).nullish(), reminder: zText(0, 160).nullish(), is_active: z.boolean().optional(), bump_version: z.boolean().optional(),
-  questions: z.array(z.object({ id: zId.optional(), question: zText(1, 500), options: z.array(zText(1, 300)).min(2).max(6), correct_index: z.number().int().min(0).max(5), is_active: z.boolean().optional() })).max(50).optional(),
+  category_id: zId.nullish(), is_draft: z.boolean().optional(), active_from: zDay.nullish(), active_to: zDay.nullish(),
+  clip_url: z.string().trim().max(500).regex(/^https:\/\//, 'Link clip phải bắt đầu bằng https://').nullish(), review_note: zText(0, 1000).nullish(),
+  questions: zFacts.optional(),
 })
+router.get('/rule-categories',              requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report']), rules.listCategories)
+router.put('/rule-categories',              requirePerm('hr_rules', 'manage'), validate({ body: z.object({ items: z.array(z.object({ id: zId.optional(), name: zText(1, 60), weight: z.number().int().min(0).max(100), is_active: z.boolean() })).min(1).max(30) }) }), rules.saveCategories)
+router.post('/rules/preview',               requirePerm('hr_rules', 'manage'), validate({ body: z.object({ questions: zFacts }) }), rules.previewFacts)
 router.post('/rules',                       requirePerm('hr_rules', 'manage'), validate({ body: zRule }), rules.saveRule)
 router.put('/rules/:id',                    requirePerm('hr_rules', 'manage'), validate({ params: zIdParam, body: zRule }), rules.saveRule)
 router.get('/quiz/today',                   rules.quizToday)

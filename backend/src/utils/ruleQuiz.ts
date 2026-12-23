@@ -1,0 +1,182 @@
+// BỘ SINH CÂU HỎI TỪ QUY ĐỊNH (23/12/2026) — hàm thuần, không chạm DB. Luật: docs/modules/hr_rules.md.
+// Người quản lý khai Ý theo kiểu; mỗi ý sinh nhiều CÁCH HỎI (variant). Mỗi lần phát: chọn cách hỏi chưa gặp gần đây, rút đáp án sai từ
+// kho đáp án sai của ý (lần này A-B-C-D, lần sau A-D-E-F), đảo vị trí. Đổi số trong ý thì câu, đáp án, clip đổi theo — không có câu viết cứng.
+import { createHash } from 'crypto'
+import { z } from 'zod'
+
+const t = (max: number) => z.string().trim().min(1).max(max)
+const zMeta = { off: z.array(z.string().max(80)).max(200).optional(), text: z.record(z.string().max(80), t(500)).optional() }
+const uniq = (xs: string[]) => new Set(xs.map(norm)).size === xs.length
+const norm = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+const zUniqList = (item: number, min: number, max: number) => z.array(t(item)).min(min).max(max).refine(uniq, 'Có dòng bị trùng')
+
+export const zNumberData = z.object({
+  value: z.number().finite(), unit: z.string().trim().max(30).default(''), op: z.enum(['eq', 'max', 'min']).default('eq'),
+  wrong: z.array(z.number().finite()).max(12).default([]), ...zMeta,
+}).refine(d => !d.wrong.includes(d.value), 'Số sai trùng với số đúng')
+export const zCasesData = z.object({
+  rows: z.array(z.object({ when: t(300), then: t(300), examples: z.array(t(300)).max(10).default([]) })).min(1).max(30)
+    .refine(r => uniq(r.map(x => x.when)), 'Có trường hợp bị trùng'),
+  wrong: z.array(t(300)).max(12).default([]), ...zMeta,
+}).refine(d => new Set([...d.rows.map(r => norm(r.then)), ...d.wrong.map(norm)]).size >= 2, 'Cần ít nhất hai cách làm khác nhau (thêm trường hợp hoặc đáp án sai)')
+  .refine(d => { const s = new Set(d.rows.map(r => norm(r.then))); return !d.wrong.some(w => s.has(norm(w))) }, 'Đáp án sai trùng với một cách làm đúng')
+export const zStepsData = z.object({ steps: zUniqList(300, 2, 12), wrong: z.array(t(300)).max(12).default([]), ...zMeta })
+  .refine(d => { const s = new Set(d.steps.map(norm)); return !d.wrong.some(w => s.has(norm(w))) }, 'Đáp án sai trùng với một bước')
+  .refine(d => d.steps.length + d.wrong.length >= 3, 'Cần ít nhất 3 bước, hoặc thêm đáp án sai')
+export const zDosData = z.object({ dos: zUniqList(300, 0, 12), donts: zUniqList(300, 0, 12), ...zMeta })
+  .refine(d => d.dos.length >= 1 && d.donts.length >= 1, 'Cần ít nhất một việc được làm và một việc không được làm')
+  .refine(d => uniq([...d.dos, ...d.donts]), 'Một việc nằm ở cả hai danh sách')
+export const zWhoData = z.object({ who: t(200), others: zUniqList(200, 1, 12), ...zMeta })
+  .refine(d => !d.others.some(o => norm(o) === norm(d.who)), 'Người phụ trách nằm trong danh sách đáp án sai')
+
+export const FACT_KINDS = ['manual', 'number', 'cases', 'steps', 'dos', 'who'] as const
+export type FactKind = (typeof FACT_KINDS)[number]
+export type Fact = { id: string; kind: string; question: string; options: unknown; correct_index: number; data: unknown }
+
+/** Kiểm một ý trước khi lưu; trả câu báo lỗi, hoặc `data` đã chuẩn hoá. */
+export function parseFact(f: { kind: FactKind; question: string; options?: string[]; correct_index?: number; data?: unknown }):
+  { ok: true; data: Record<string, unknown> } | { ok: false; message: string } {
+  const bad = (m: string) => ({ ok: false as const, message: `"${f.question}": ${m}` })
+  if (f.kind === 'manual') {
+    const o = f.options ?? []
+    if (o.length < 2) return bad('cần ít nhất hai đáp án')
+    if ((f.correct_index ?? 0) >= o.length) return bad('đáp án đúng nằm ngoài danh sách lựa chọn')
+    if (!uniq(o)) return bad('có đáp án bị trùng')
+    return { ok: true, data: {} }
+  }
+  const sch = { number: zNumberData, cases: zCasesData, steps: zStepsData, dos: zDosData, who: zWhoData }[f.kind]
+  const r = sch.safeParse(f.data ?? {})
+  if (!r.success) return bad(r.error.issues[0]?.message ?? 'thiếu dữ liệu')
+  return { ok: true, data: r.data as Record<string, unknown> }
+}
+
+/** Một cách hỏi: đáp án đúng + KHO đáp án sai (rút ngẫu nhiên khi phát). `binary` = câu hai lựa chọn. */
+export type Variant = { key: string; question: string; correct: string; wrongs: string[] }
+const h = (s: string) => createHash('sha1').update(norm(s)).digest('hex').slice(0, 8)
+const fmt = (n: number, unit: string) => {
+  const s = n.toLocaleString('vi-VN', { maximumFractionDigits: 3 })
+  return !unit ? s : unit === '%' ? `${s}%` : `${s} ${unit}`
+}
+
+/** Số sai gần số đúng: đủ xa để không gây cãi, đủ gần để phải nhớ. Phần trăm không vượt 100. */
+export function nearNumbers(v: number, unit: string): number[] {
+  const a = Math.abs(v)
+  const step = a === 0 ? 1 : a < 10 ? 1 : a < 30 ? 2 : a < 100 ? 5 : 10 ** Math.floor(Math.log10(a)) / 10
+  const isInt = Number.isInteger(v)
+  const raw = [-3, -2, -1, 1, 2, 3].map(k => v + k * step).concat([v * 2, v / 2])
+  const out = raw.map(x => isInt ? Math.round(x) : Math.round(x * 1000) / 1000)
+  return [...new Set(out)].filter(x => x !== v && (v < 0 || x > 0 || (v === 0 && x >= 0)) && !(unit === '%' && x > 100))
+}
+
+/** Mọi cách hỏi của một ý (đã bỏ cách bị tắt, đã thay lời do người quản lý sửa). `all` = kể cả cách đang tắt, để màn xem trước. */
+export function variantsOf(f: Fact, all = false): Variant[] {
+  const q = f.question.trim()
+  const out: Variant[] = []
+  const add = (key: string, question: string, correct: string, wrongs: string[]) => {
+    const seen = new Set([norm(correct)])
+    const w = wrongs.filter(x => { const n = norm(x); if (!n || seen.has(n)) return false; seen.add(n); return true })
+    if (w.length) out.push({ key, question, correct, wrongs: w })
+  }
+  let meta: { off?: string[]; text?: Record<string, string> } = {}
+  if (f.kind === 'manual') {
+    const o = (Array.isArray(f.options) ? f.options : []) as string[]
+    if (o[f.correct_index]) add('m', q, o[f.correct_index], o.filter((_, i) => i !== f.correct_index))
+  } else if (f.kind === 'number') {
+    const p = zNumberData.safeParse(f.data); if (!p.success) return []
+    const d = p.data; meta = d
+    const near = [...new Set([...d.wrong, ...nearNumbers(d.value, d.unit)])]
+    const word = d.op === 'max' ? 'tối đa ' : d.op === 'min' ? 'tối thiểu ' : ''
+    add('n-ask', `${q}: ${word}bao nhiêu?`, fmt(d.value, d.unit), near.map(n => fmt(n, d.unit)))
+    add('n-pick', 'Câu nào đúng quy định?', `${q}: ${word}${fmt(d.value, d.unit)}`, near.map(n => `${q}: ${word}${fmt(n, d.unit)}`))
+    if (d.op !== 'eq') {
+      // Không bao giờ hỏi đúng ngay con số giới hạn: "trên 75" hay "từ 75" là chỗ dễ cãi
+      const okSide = near.filter(n => d.op === 'max' ? n < d.value : n > d.value), badSide = near.filter(n => d.op === 'max' ? n > d.value : n < d.value)
+      for (const n of okSide.slice(0, 3)) add(`n-ok-${n}`, `${q}. Thực tế là ${fmt(n, d.unit)}, đạt hay không đạt?`, 'Đạt', ['Không đạt'])
+      for (const n of badSide.slice(0, 3)) add(`n-bad-${n}`, `${q}. Thực tế là ${fmt(n, d.unit)}, đạt hay không đạt?`, 'Không đạt', ['Đạt'])
+    }
+  } else if (f.kind === 'cases') {
+    const p = zCasesData.safeParse(f.data); if (!p.success) return []
+    const d = p.data; meta = d
+    for (const r of d.rows) {
+      const thens = [...d.rows.filter(x => norm(x.then) !== norm(r.then)).map(x => x.then), ...d.wrong]
+      add(`c-${h(r.when)}`, `${q}. ${r.when} thì thế nào?`, r.then, thens)
+      for (const e of r.examples) add(`e-${h(r.when + '|' + e)}`, `${q}. Tình huống: ${e}. Đúng quy định là gì?`, r.then, thens)
+      add(`r-${h(r.when)}`, `${q}. Trường hợp nào thì: ${r.then}?`, r.when, d.rows.filter(x => norm(x.then) !== norm(r.then)).map(x => x.when))
+    }
+  } else if (f.kind === 'steps') {
+    const p = zStepsData.safeParse(f.data); if (!p.success) return []
+    const d = p.data; meta = d
+    const pool = (skip: number[]) => [...d.steps.filter((_, i) => !skip.includes(i)), ...d.wrong]
+    add('s-first', `${q}: việc đầu tiên phải làm là gì?`, d.steps[0], pool([0]))
+    d.steps.slice(0, -1).forEach((s, i) => add(`s-${h(s)}`, `${q}: xong bước "${s}" thì làm gì tiếp?`, d.steps[i + 1], pool([i, i + 1])))
+    if (d.steps.length >= 3 && d.steps.length <= 5 && d.steps.join('').length <= 220) {
+      const orders: string[] = []
+      for (let i = 0; i < d.steps.length; i++) for (let j = i + 1; j < d.steps.length; j++) {
+        const x = [...d.steps]; [x[i], x[j]] = [x[j], x[i]]; orders.push(x.join(' → '))
+      }
+      add('s-order', `${q}: thứ tự nào đúng?`, d.steps.join(' → '), orders)
+    }
+  } else if (f.kind === 'dos') {
+    const p = zDosData.safeParse(f.data); if (!p.success) return []
+    const d = p.data; meta = d
+    for (const x of d.donts) { add(`x-${h(x)}`, `${q}: việc nào KHÔNG được làm?`, x, d.dos); add(`xb-${h(x)}`, `${q}: "${x}" — được hay không được?`, 'Không được', ['Được']) }
+    for (const x of d.dos) { add(`d-${h(x)}`, `${q}: việc nào làm đúng quy định?`, x, d.donts); add(`db-${h(x)}`, `${q}: "${x}" — đúng hay sai quy định?`, 'Đúng', ['Sai']) }
+  } else if (f.kind === 'who') {
+    const p = zWhoData.safeParse(f.data); if (!p.success) return []
+    const d = p.data; meta = d
+    add('w-ask', `${q}: báo hoặc giao cho ai?`, d.who, d.others)
+    add('w-ok', `${q}: người phụ trách là ${d.who}. Đúng hay sai?`, 'Đúng', ['Sai'])
+    for (const o of d.others) add(`w-${h(o)}`, `${q}: người phụ trách là ${o}. Đúng hay sai?`, 'Sai', ['Đúng'])
+  }
+  const named = out.map(v => ({ ...v, question: meta.text?.[v.key] ?? v.question }))
+  return all ? named : named.filter(v => !meta.off?.includes(v.key))
+}
+
+export type Rng = () => number
+export function shuffled<T>(xs: T[], rng: Rng): T[] {
+  const a = [...xs]
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] }
+  return a
+}
+/** Phát một cách hỏi: đáp án đúng + (n−1) đáp án sai rút từ kho, vị trí ngẫu nhiên. */
+export function serve(v: Variant, optionCount: number, rng: Rng): { question: string; options: string[]; correct_index: number } {
+  const options = shuffled([v.correct, ...shuffled(v.wrongs, rng).slice(0, Math.max(1, optionCount - 1))], rng)
+  return { question: v.question, options, correct_index: options.indexOf(v.correct) }
+}
+/** Cách hỏi chưa gặp gần đây; gặp hết rồi thì lấy cách gặp lâu nhất. `recent` xếp cũ → mới. */
+export function chooseVariant(vs: Variant[], recent: string[], rng: Rng): Variant | null {
+  if (!vs.length) return null
+  const unseen = vs.filter(v => !recent.includes(v.key))
+  if (unseen.length) return unseen[Math.floor(rng() * unseen.length)]
+  return [...vs].sort((a, b) => recent.lastIndexOf(a.key) - recent.lastIndexOf(b.key))[0]
+}
+export const pushRecent = (recent: string[], key: string): string[] => [...recent.filter(k => k !== key), key].slice(-20)
+
+/** Dấu vân tay của ý: đổi nội dung ý thì câu đã phát mà chưa nộp phải phát lại. */
+export const factHash = (f: Fact): string => createHash('sha1').update(JSON.stringify([f.kind, f.question, f.options, f.correct_index, stable(f.data)])).digest('hex').slice(0, 12)
+function stable(x: unknown): unknown {
+  if (Array.isArray(x)) return x.map(stable)
+  if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, stable(v)]))
+  return x
+}
+
+/** Nội dung clip chữ tự sinh: các dòng đúng ✓ / sai ✗ của ý (màn hình vẽ nhân vật + hiện từng dòng). */
+export type ClipCard = { title: string; numbered: boolean; lines: { text: string; ok: boolean }[] }
+export function clipOf(f: Fact, focus?: string): ClipCard {
+  const title = f.question.trim()
+  const ok = (text: string) => ({ text, ok: true }), no = (text: string) => ({ text, ok: false })
+  let lines: ClipCard['lines'] = [], numbered = false
+  if (f.kind === 'number') { const d = zNumberData.safeParse(f.data); if (d.success) lines = [ok(`${d.data.op === 'max' ? 'Tối đa ' : d.data.op === 'min' ? 'Tối thiểu ' : ''}${fmt(d.data.value, d.data.unit)}`)] }
+  else if (f.kind === 'cases') {
+    const d = zCasesData.safeParse(f.data)
+    if (d.success) {
+      // Câu vừa hỏi về dòng nào thì dòng đó đứng đầu
+      const hit = d.data.rows.filter(r => focus && [`c-${h(r.when)}`, `r-${h(r.when)}`, ...r.examples.map(e => `e-${h(r.when + '|' + e)}`)].includes(focus))
+      lines = [...hit, ...d.data.rows.filter(r => !hit.includes(r))].map(r => ok(`${r.when} → ${r.then}`))
+    }
+  } else if (f.kind === 'steps') { const d = zStepsData.safeParse(f.data); if (d.success) { lines = d.data.steps.map(ok); numbered = true } }
+  else if (f.kind === 'dos') { const d = zDosData.safeParse(f.data); if (d.success) lines = [...d.data.dos.slice(0, 3).map(ok), ...d.data.donts.slice(0, 3).map(no)] }
+  else if (f.kind === 'who') { const d = zWhoData.safeParse(f.data); if (d.success) lines = [ok(d.data.who)] }
+  else { const o = (Array.isArray(f.options) ? f.options : []) as string[]; if (o[f.correct_index]) lines = [ok(o[f.correct_index])] }
+  return { title, numbered, lines: lines.slice(0, 6) }
+}

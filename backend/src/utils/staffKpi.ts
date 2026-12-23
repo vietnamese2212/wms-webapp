@@ -59,6 +59,9 @@ export const zKpiParams = z.object({
     wrong_retry_days: z.number().int().min(0).max(60),
     spacing_days: z.array(z.number().int().min(1).max(365)).min(1).max(10),
     priority_correct_needed: z.number().int().min(1).max(10),
+    // 23/12: thêm sau ⇒ có mặc định, bộ luật lưu trước đó vẫn đọc được
+    options: z.number().int().min(2).max(6).default(4),        // số đáp án mỗi câu, đáp án sai rút từ kho của ý
+    always_fill: z.boolean().default(true),                    // hết câu tới hạn thì ôn sớm câu gần hạn nhất, ngày nào cũng có bài
   }),
 }).superRefine((p, ctx) => {
   const codes = new Set<string>()
@@ -269,6 +272,8 @@ const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T
 
 /** Sau một câu trả lời: sai → hỏi lại sau `wrong_retry_days`; đúng → giãn theo `spacing_days`; câu ưu tiên (vừa bị ghi lỗi) hết ưu tiên khi đúng đủ số lần liên tiếp. */
 export function nextQuizState(p: KpiParams, prev: QuizState | null, questionId: string, correct: boolean, today: string): QuizState {
+  // Ôn sớm (buổi hết câu tới hạn nên lấy thêm) mà đúng ⇒ giữ nguyên lịch: trả lời dồn trong vài ngày không được tính là đã thuộc
+  if (correct && prev && !prev.priority && today < prev.next_due) return { ...prev }
   if (!correct) return { question_id: questionId, streak: 0, next_due: addDays(today, p.quiz.wrong_retry_days), priority: prev?.priority ?? false }
   const streak = (prev?.streak ?? 0) + 1
   const gap = p.quiz.spacing_days[Math.min(streak - 1, p.quiz.spacing_days.length - 1)]
@@ -276,19 +281,49 @@ export function nextQuizState(p: KpiParams, prev: QuizState | null, questionId: 
   return { question_id: questionId, streak, next_due: priority ? addDays(today, 1) : addDays(today, gap), priority }
 }
 
-/** Chọn câu cho buổi ôn: câu ưu tiên (vừa bị ghi lỗi) → câu chưa hỏi lần nào, của quy định mới / vừa sửa trước → câu tới hạn, hạn cũ trước. */
-export function pickQuestions(cands: { id: string; ruleUpdatedAt: string }[], states: Map<string, QuizState>, today: string, n: number): string[] {
-  const pri: { id: string; due: string }[] = []
-  const fresh: { id: string; at: string }[] = []
-  const due: { id: string; due: string }[] = []
+export type QuizCand = { id: string; ruleUpdatedAt: string; ruleId?: string; categoryId?: string | null }
+export type PickOpts = { fill?: boolean; weights?: Map<string, number>; tie?: (id: string) => string }
+/** Chọn câu cho buổi ôn: câu ưu tiên (vừa bị ghi lỗi) → câu chưa hỏi lần nào, của quy định mới / vừa sửa trước → câu tới hạn, hạn cũ trước
+ *  → (`fill`) câu gần tới hạn nhất. Trong mỗi bậc: giữ tỷ lệ loại quy định (`weights`), mỗi quy định một câu trước đã. `tie` = thứ tự riêng
+ *  của từng người khi ngang nhau (31 quy định nạp cùng ngày thì mỗi người vẫn gặp một thứ tự khác). */
+export function pickQuestions(cands: QuizCand[], states: Map<string, QuizState>, today: string, n: number, o: PickOpts = {}): string[] {
+  const tie = o.tie ?? (() => '')
+  type C = QuizCand & { k: string; t: string }
+  const pri: C[] = [], fresh: C[] = [], due: C[] = [], early: C[] = []
   for (const c of cands) {
-    const s = states.get(c.id)
-    if (!s) fresh.push({ id: c.id, at: c.ruleUpdatedAt })
-    else if (s.priority && s.next_due <= today) pri.push({ id: c.id, due: s.next_due })
-    else if (s.next_due <= today) due.push({ id: c.id, due: s.next_due })
+    const s = states.get(c.id), t = tie(c.id)
+    if (!s) fresh.push({ ...c, k: o.tie ? c.ruleUpdatedAt.slice(0, 10) : c.ruleUpdatedAt, t })
+    else if (s.next_due > today) early.push({ ...c, k: s.next_due, t })
+    else (s.priority ? pri : due).push({ ...c, k: s.next_due, t })
   }
-  pri.sort((a, b) => a.due.localeCompare(b.due))
-  fresh.sort((a, b) => b.at.localeCompare(a.at))
-  due.sort((a, b) => a.due.localeCompare(b.due))
-  return [...pri.map(x => x.id), ...fresh.map(x => x.id), ...due.map(x => x.id)].slice(0, n)
+  const asc = (a: C, b: C) => a.k.localeCompare(b.k) || a.t.localeCompare(b.t)
+  pri.sort(asc); due.sort(asc); early.sort(asc)
+  fresh.sort((a, b) => b.k.localeCompare(a.k) || a.t.localeCompare(b.t))
+  const out = pri.slice(0, n)
+  const ruleUsed = new Set(out.map(c => c.ruleId).filter(Boolean))
+  const cat = (c: C) => c.categoryId ?? ''
+  const take = (pool: C[]) => {
+    const left = n - out.length
+    if (left <= 0) return
+    // Chia chỗ theo tỷ lệ cho các loại còn câu trong bậc này (phần dư lớn nhất)
+    const cats = [...new Set(pool.map(cat))].filter(c => (o.weights?.get(c) ?? 0) > 0)
+    const sum = cats.reduce((a, c) => a + (o.weights?.get(c) ?? 0), 0)
+    const share = cats.map(c => ({ c, x: left * (o.weights?.get(c) ?? 0) / sum })).map(q => ({ ...q, n: Math.floor(q.x) }))
+    let rest = left - share.reduce((a, q) => a + q.n, 0)
+    for (const q of [...share].sort((a, b) => (b.x - b.n) - (a.x - a.n))) if (rest > 0 && sum > 0) { q.n++; rest-- }
+    const quota = new Map(share.map(q => [q.c, q.n]))
+    const pass = (byQuota: boolean, newRule: boolean) => {
+      for (const c of pool) {
+        if (out.length >= n) return
+        if (out.includes(c) || (newRule && c.ruleId && ruleUsed.has(c.ruleId))) continue
+        if (byQuota) { const k = quota.get(cat(c)) ?? 0; if (k <= 0) continue; quota.set(cat(c), k - 1) }
+        out.push(c); if (c.ruleId) ruleUsed.add(c.ruleId)
+      }
+    }
+    if (sum > 0) { pass(true, true); pass(true, false) }
+    pass(false, true); pass(false, false)
+  }
+  take([...fresh, ...due])
+  if (o.fill) take(early)
+  return out.map(c => c.id)
 }

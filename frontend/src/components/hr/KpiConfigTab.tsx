@@ -319,6 +319,8 @@ function RulesetSheet({ rs, copyOf, onClose }: { rs: Ruleset | null; copyOf?: Ru
           </SettingsGroup>
           <SettingsGroup title="Ôn đầu ca">
             <SettingRow label="Số câu mỗi ca" control={<N v={p.quiz.per_shift} on={n => set('quiz', { ...p.quiz, per_shift: n })} />} />
+            <SettingRow label="Số đáp án mỗi câu" desc="Đáp án sai rút ngẫu nhiên, mỗi lần một khác" control={<N v={p.quiz.options ?? 4} on={n => set('quiz', { ...p.quiz, options: n })} />} />
+            <SettingRow label="Ngày nào cũng có bài" desc="Hết câu tới hạn thì ôn sớm câu gần hạn nhất" control={<Switch checked={p.quiz.always_fill ?? true} onCheckedChange={v => set('quiz', { ...p.quiz, always_fill: v })} />} />
             <SettingRow label="Trả lời sai thì hỏi lại sau" desc="Số ngày" control={<N v={p.quiz.wrong_retry_days} on={n => set('quiz', { ...p.quiz, wrong_retry_days: n })} />} />
             <SettingRow label="Giãn cách khi trả lời đúng" desc="Số ngày, cách nhau bằng dấu phẩy">
               <Input className="h-11 sm:h-9" value={p.quiz.spacing_days.join(', ')} onChange={e => set('quiz', { ...p.quiz, spacing_days: e.target.value.split(/[,\s]+/).map(Number).filter(n => Number.isInteger(n) && n > 0) })} />

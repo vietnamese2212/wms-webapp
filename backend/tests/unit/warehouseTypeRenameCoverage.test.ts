@@ -13,6 +13,7 @@ const NAME = /(categor|warehouse_type|cargo_type|type_code|material_type|wh_type
 
 // Trùng chữ, khác nghĩa — KHÔNG phải mã Loại kho của app
 const EXEMPT: Record<string, string> = {
+  'hr_rules.category_id': 'mã loại QUY ĐỊNH (An toàn / Chuyên môn / Lưu ý → hr_rule_categories), không phải Loại kho',
   'Warehouse.warehouse_type': 'kiểu KHO (NPP / CENTRAL), không phải Loại kho',
   'Material.storage_category': 'nhóm bảo quản cũ (UHT / Fresh / Frozen) từ bản Prisma đầu',
   'erp_outbound_orders.item_category': 'Item Category thô của SAP (ZSD02), giữ nguyên văn nguồn',

@@ -44,7 +44,7 @@ export async function getConfig(req: Request, res: Response) {
   const [wh, rulesets, sets, teams, titles, rules] = await Promise.all([
     whQ, loadRulesets(), loadCriteriaSets(), loadTeams(sc),
     db.from('JobTitle').select('id, name').eq('is_active', true).order('name'),
-    db.from('hr_rules').select('id, title, is_active').order('title'),
+    db.from('hr_rules').select('id, title, is_active').eq('is_draft', false).order('title'),
   ])
   if (wh.error) return fail(res, wh.error)
   if (titles.error) return fail(res, titles.error)

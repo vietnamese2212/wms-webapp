@@ -1103,6 +1103,12 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 23/12/2026 — Bộ quy định tự sinh câu hỏi ôn (`20261223b_hr_rule_facts_quiz.sql`)
+
+- Bảng `hr_rule_categories` (loại quy định + tỷ lệ câu). `hr_rules` thêm `category_id`, `is_draft`, `active_from`, `active_to`, `clip_url`, `review_note`. `hr_rule_questions` thêm `kind`, `data`, `sort_order` (một dòng = một ý; `manual` = câu tự viết, tới 12 đáp án). `hr_quiz_days.items` = nguyên văn câu đã phát; `hr_quiz_state.recent` = các cách hỏi gần đây.
+- Thay thân `hr_save_rule`, `hr_quiz_submit` (tương thích bản code cũ). Hai bộ luật mặc định đổi `quiz.per_shift` 3 → 5.
+- **Áp TRƯỚC bản code.** Đã áp DB tại máy và staging 23/12; chưa áp DB chính. Nội dung quy định nạp riêng bằng `scripts/kpi/import-rules.ts` (file nội bộ, không trong repo).
+
 ## 23/12/2026 — Chống ghi hai lần khi bấm lại (`20261223a_api_retry_guard.sql`)
 
 - Bảng `api_retry_guard` (mã lượt gửi, người, cửa, trả lời đã gửi; tự dọn sau 1 ngày) + hàm `api_retry_begin`, `api_retry_end`. RLS bật, chỉ service_role; không trigger realtime.

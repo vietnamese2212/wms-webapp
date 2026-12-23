@@ -234,13 +234,22 @@ try {
   r = await d1('/hr/quiz/today')
   const qs = r.j?.data?.questions ?? []
   const again = await d1('/hr/quiz/today')
-  check('[C1] Ôn đầu ca có câu, không lộ đáp án; mở lại cùng bộ câu', qs.length === 2 && qs.every(q => q.correct_index === undefined)
+  check('[C1] Ôn đầu ca có câu, không lộ đáp án; mở lại cùng bộ câu', qs.filter(q => q.rule_id === ruleId).length === 2 && qs.every(q => q.correct_index === undefined)
     && JSON.stringify(again.j?.data?.questions?.map(q => q.id)) === JSON.stringify(qs.map(q => q.id)), JSON.stringify(r.j).slice(0, 160))
-  r = await d1('/hr/quiz/today', 'POST', { answers: qs.map(q => ({ question_id: q.id, choice: 0 })) })
+  check('[C1b] Mở lại giữ nguyên cả thứ tự đáp án', JSON.stringify(again.j?.data?.questions) === JSON.stringify(qs), '')
+  // Đáp án đã đảo ⇒ đáp án đúng đọc từ câu đã phát (hr_quiz_days.items), không phải vị trí trong quy định
+  const today0 = r.j?.data?.work_date
+  const served = async (emp) => (await restAll('hr_quiz_days', `select=items&employee_id=eq.${emp}&work_date=eq.${today0}`))[0]?.items ?? []
+  const right = (await served(E.D1)).map(i => ({ question_id: i.question_id, choice: i.correct_index }))
+  r = await d1('/hr/quiz/today', 'POST', { answers: right.slice(0, 1) })
+  check('[C13] Nộp thiếu câu → từ chối, chưa tính là đã ôn', r.s === 400 && r.j?.error?.code === 'QUIZ_INCOMPLETE', `s=${r.s} ${r.j?.error?.code}`)
+  r = await d1('/hr/quiz/today', 'POST', { answers: right })
+  check('[C14] Chấm theo thứ tự đáp án đã phát: trả lời đúng hết → đúng hết', r.j?.data?.asked === right.length && r.j.data.correct === right.length && r.j.data.results.every(x => x.clip?.lines?.length), JSON.stringify(r.j).slice(0, 160))
   check('[C3] Nộp bài → trả đáp án đúng + toàn văn quy định', r.j?.data?.accepted === true && r.j.data.results.every(x => typeof x.correct_index === 'number' && x.rule_body), JSON.stringify(r.j).slice(0, 160))
   r = await d1('/hr/quiz/today', 'POST', { answers: qs.map(q => ({ question_id: q.id, choice: 1 })) })
   check('[C11] Nộp lần hai không được tính', r.j?.data?.accepted === false, JSON.stringify(r.j).slice(0, 120))
-  const st = await restAll('hr_quiz_state', `select=question_id,streak,priority&employee_id=eq.${E.D1}`)
+  const own = qs.filter(q => q.rule_id === ruleId).map(q => q.id)   // kho thử có thể đang có quy định khác cùng áp cho người này
+  const st = (await restAll('hr_quiz_state', `select=question_id,streak,priority&employee_id=eq.${E.D1}`)).filter(x => own.includes(x.question_id))
   check('[C6] Câu của quy định vừa vi phạm vẫn ưu tiên sau một lần đúng', st.length === 2 && st.some(s => s.streak === 1 && s.priority === true), JSON.stringify(st))
   r = await mgr(`/hr/rules/${ruleId}/acks`)
   check('[B3] Quản lý thấy số đã xác nhận / tổng', r.j?.data?.acked === 1 && r.j?.data?.total === 2, JSON.stringify(r.j?.data ?? r.j).slice(0, 160))
@@ -251,6 +260,49 @@ try {
   r = await mgr(`/hr/rules/${ruleId}`, 'PUT', { title: `${TAG} Kiểm date trước khi bốc`, body: 'Xem date và %Date trên tem.', warehouse_ids: [WA], job_title_ids: [jtDrv], skill_ids: [], screen_key: 'outbound', reminder: 'Kiểm date trước khi bốc', bump_version: true })
   const mine2 = await d1('/hr/rules/mine')
   check('[B4] Đổi cách làm → phiên bản 2, phải xác nhận lại', r.j?.data?.version === 2 && mine2.j?.data?.rules?.find(x => x.id === ruleId)?.need_ack === true, `${r.j?.data?.version}`)
+
+  // ── H. Bộ quy định sinh câu hỏi (23/12) ──
+  const N = (value) => ({ kind: 'number', question: 'PO-STO đi riêng, date', data: { value, unit: '%', op: 'min' } })
+  const base = { title: `${TAG} Date PO-STO`, body: 'PO-STO đi riêng đi date trên 75%.', warehouse_ids: [WA], job_title_ids: [jtLead], skill_ids: [] }
+  r = await d1('/hr/rules/preview', 'POST', { questions: [N(75)] })
+  check('[H1] Lái xe không xem trước được câu hỏi kèm đáp án (403)', r.s === 403, `s=${r.s}`)
+  r = await mgr('/hr/rules/preview', 'POST', { questions: [N(75), { kind: 'steps', question: 'Rút sạc', data: { steps: ['a', 'b'] } }] })
+  check('[H2] Xem trước: sinh nhiều cách hỏi; ý thiếu báo lỗi riêng ý đó', r.j?.data?.[0]?.variants?.length >= 6 && !r.j.data[0].error && !!r.j.data[1].error, JSON.stringify(r.j).slice(0, 160))
+  r = await mgr('/hr/rules', 'POST', { ...base, is_draft: true, review_note: 'Hỏi lại mức date', questions: [N(75)] })
+  const ruleH = r.j?.data?.id
+  let lm = await lead('/hr/rules/mine')
+  check('[H3] Bản nháp: nhân viên chưa thấy', r.s === 200 && !lm.j?.data?.rules?.some(x => x.id === ruleH), JSON.stringify(r.j).slice(0, 120))
+  const got = (await mgr(`/hr/rules/${ruleH}`)).j?.data
+  const qH = got?.questions?.[0]
+  r = await mgr(`/hr/rules/${ruleH}`, 'PUT', { ...base, is_draft: false, review_note: 'Hỏi lại mức date', questions: [{ ...N(75), id: qH?.id }] })
+  check('[H4] Còn ghi chú cần làm rõ → chưa phát hành được', r.s === 409 && r.j?.error?.code === 'RULE_NEEDS_REVIEW', `s=${r.s} ${r.j?.error?.code}`)
+  r = await mgr(`/hr/rules/${ruleH}`, 'PUT', { ...base, is_draft: false, review_note: null, active_from: '2099-01-01', questions: [{ ...N(75), id: qH?.id }] })
+  lm = await lead('/hr/rules/mine')
+  check('[H5] Chưa tới ngày hiệu lực: nhân viên chưa thấy', r.s === 200 && !lm.j?.data?.rules?.some(x => x.id === ruleH), `s=${r.s}`)
+  r = await mgr(`/hr/rules/${ruleH}`, 'PUT', { ...base, active_from: null, bump_version: true, questions: [{ ...N(75), id: qH?.id }] })
+  lm = await lead('/hr/rules/mine')
+  check('[H6] Phát hành → nhân viên thấy', r.s === 200 && lm.j?.data?.rules?.some(x => x.id === ruleH), `s=${r.s}`)
+  // Kho thử có thể đang có nhiều quy định khác ⇒ đặt ưu tiên để câu của gói chắc chắn nằm trong buổi ôn
+  await restWrite('hr_quiz_state', 'POST', '', [{ employee_id: E.LEAD, question_id: qH?.id, streak: 0, next_due: today0, priority: true, updated_at: now() }])
+  await Promise.all([1, 2, 3, 4].map(() => lead('/hr/quiz/today')))
+  const two = await Promise.all([lead('/hr/quiz/today'), lead('/hr/quiz/today')])
+  const itH = (await served(E.LEAD)).find(i => i.rule_id === ruleH)
+  check('[H7] Nhiều máy mở cùng lúc → cùng một bộ câu, đúng bộ dùng để chấm', !!itH && JSON.stringify(two[0].j?.data?.questions) === JSON.stringify(two[1].j?.data?.questions)
+    && JSON.stringify(two[0].j.data.questions.find(x => x.rule_id === ruleH)?.options) === JSON.stringify(itH.options), JSON.stringify(two[0].j).slice(0, 160))
+  const ansOld = (await served(E.LEAD)).map(i => ({ question_id: i.question_id, choice: i.correct_index }))
+  await mgr(`/hr/rules/${ruleH}`, 'PUT', { ...base, bump_version: true, questions: [{ ...N(70), id: qH?.id }] })
+  r = await lead('/hr/quiz/today', 'POST', { answers: ansOld })
+  check('[H8] Quy định vừa sửa số trong lúc làm bài → không chấm theo số cũ', r.s === 409 && r.j?.error?.code === 'QUIZ_STALE', `s=${r.s} ${r.j?.error?.code}`)
+  await lead('/hr/quiz/today')
+  const itN = (await served(E.LEAD)).find(i => i.rule_id === ruleH)
+  check('[H9] Tải lại → câu theo số mới 70%', !!itN && !/75%/.test(itN.options[itN.correct_index]) && itN.hash !== itH?.hash && itN.rule_version > itH?.rule_version, JSON.stringify(itN).slice(0, 200))
+  r = await mgr(`/hr/quiz/report?warehouse_id=${WA}&from=2020-01-01&to=2020-01-02`)
+  check('[H10] Người chưa mở bài ôn lần nào vẫn có tên trong báo cáo', r.j?.data?.people?.some(p => p.employee_id === E.LEAD && p.served === 0 && p.name), `${r.j?.data?.people?.length} người`)
+  r = await mgr('/hr/rule-categories')
+  const catsH = r.j?.data ?? []
+  const dup = await mgr('/hr/rule-categories', 'PUT', { items: [...catsH, catsH[0]].map(({ name, weight, is_active }) => ({ name, weight, is_active })) })
+  const d1c = await d1('/hr/rule-categories', 'PUT', { items: [{ name: 'x', weight: 1, is_active: true }] })
+  check('[H11] Loại quy định: có sẵn ba loại, trùng tên bị chặn, lái xe không sửa được', catsH.length >= 3 && dup.s === 400 && d1c.s === 403, `${catsH.length} · ${dup.s} · ${d1c.s}`)
 
   // ── Bảng công có cột ôn ──
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)

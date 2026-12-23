@@ -2,6 +2,7 @@
 // Luật: docs/modules/staff_kpi.md · docs/modules/hr_rules.md. Realtime: TABLE_QUERY_MAP (api/realtimeEvents.ts) theo các khoá dưới.
 import { useMutation, useQuery, useQueryClient, keepPreviousData, type QueryClient } from '@tanstack/react-query'
 import { apiClient } from './client'
+import type { ClipCard } from '@/components/hr/RuleClip'
 
 // ── Kiểu dữ liệu (khớp backend/src/services/staffKpi.ts + controllers/hr/*) ──
 export type KpiLevel = { code: string; name: string; pct: number; needs_approval: boolean }
@@ -15,7 +16,7 @@ export type KpiParams = {
   rating: { grade: number; min: number; inclusive: boolean }[]
   official_period: 'year' | 'quarter'
   feedback_days: number
-  quiz: { per_shift: number; wrong_retry_days: number; spacing_days: number[]; priority_correct_needed: number }
+  quiz: { per_shift: number; wrong_retry_days: number; spacing_days: number[]; priority_correct_needed: number; options?: number; always_fill?: boolean }
 }
 export type Ruleset = { id: string; name: string; effective_from: string; params: KpiParams }
 export type KpiCriterion = { id: string; group_id: string; name: string; default_level: string; rule_id: string | null; is_other: boolean; is_active: boolean; sort_order: number }
@@ -137,9 +138,15 @@ export const useMyKpi = (year: number) => useQuery({ queryKey: [...KPI_KEYS.me, 
 export type HrRule = {
   id: string; title: string; body: string; version: number; warehouse_ids: string[]; job_title_ids: string[]; skill_ids: string[]
   screen_key: string | null; reminder: string | null; is_active: boolean; updated_at: string; updated_by_name: string | null; created_by_name: string | null
+  category_id: string | null; is_draft: boolean; active_from: string | null; active_to: string | null; clip_url: string | null; review_note: string | null
   question_count?: number; ack_count?: number
 }
-export type HrQuestion = { id: string; question: string; options: string[]; correct_index: number; is_active: boolean }
+export type FactKind = 'manual' | 'number' | 'cases' | 'steps' | 'dos' | 'who'
+export type HrQuestion = { id: string; kind: FactKind; data: unknown; question: string; options: string[]; correct_index: number; is_active: boolean }
+export type RuleCategory = { id: string; name: string; weight: number; sort_order: number; is_active: boolean }
+export type FactPreview = { error: string | null; clip: ClipCard | null; variants: { key: string; auto: string; wrong_pool: number; off: boolean; question: string; options: string[]; correct_index: number }[] }
+export const previewFacts = (questions: unknown[]) => apiClient.post('/hr/rules/preview', { questions }).then(r => r.data.data as FactPreview[])
+export const useRuleCategories = () => useQuery({ queryKey: [...KPI_KEYS.rules, 'categories'], queryFn: () => get<RuleCategory[]>('/hr/rule-categories') })
 export type MyRule = { id: string; title: string; body: string; version: number; reminder: string | null; screen_key: string | null; updated_at: string; acked_version: number | null; need_ack: boolean }
 export const useHrRules = (enabled = true) => useQuery({ queryKey: [...KPI_KEYS.rules], enabled, queryFn: () => get<HrRule[]>('/hr/rules') })
 export const useHrRule = (id: string | null) => useQuery({ queryKey: [...KPI_KEYS.rules, id], enabled: !!id, queryFn: () => get<HrRule & { questions: HrQuestion[] }>(`/hr/rules/${id}`) })
@@ -157,6 +164,7 @@ export function useRuleMutations() {
   return {
     save: useMutation({ mutationFn: ({ id, body }: { id?: string; body: unknown }) => (id ? apiClient.put(`/hr/rules/${id}`, body) : apiClient.post('/hr/rules', body)).then(r => r.data.data as { id: string; version: number }),
       onSettled: () => inval(qc, KPI_KEYS.rules, KPI_KEYS.rulesMine, KPI_KEYS.ruleAcks, KPI_KEYS.config) }),
+    saveCategories: useMutation({ mutationFn: (items: unknown[]) => apiClient.put('/hr/rule-categories', { items }), onSettled: () => inval(qc, KPI_KEYS.rules) }),
     ack: useMutation({ mutationFn: (id: string) => apiClient.post(`/hr/rules/${id}/ack`), onSettled: () => inval(qc, KPI_KEYS.rulesMine, KPI_KEYS.ruleAcks, KPI_KEYS.rules) }),
   }
 }
@@ -164,7 +172,7 @@ export function useRuleMutations() {
 // ── Ôn đầu ca ──
 export type QuizQuestion = { id: string; rule_id: string; question: string; options: string[]; rule_title: string }
 export type QuizToday = { enabled: false } | { enabled: true; work_date: string; completed_at: string | null; asked?: number; correct?: number; questions: QuizQuestion[] }
-export type QuizResult = { accepted: boolean; asked: number; correct: number; results: { question_id: string; choice: number; correct_index: number; correct: boolean; question: string; options: string[]; rule_title: string; rule_body: string }[] }
+export type QuizResult = { accepted: boolean; asked: number; correct: number; results: { question_id: string; choice: number; correct_index: number; correct: boolean; question: string; clip?: ClipCard | null; clip_url?: string | null; options: string[]; rule_title: string; rule_body: string }[] }
 export const useQuizToday = (enabled = true) => useQuery({ queryKey: [...KPI_KEYS.quiz], enabled, queryFn: () => get<QuizToday>('/hr/quiz/today') })
 export function useQuizSubmit() {
   const qc = useQueryClient()

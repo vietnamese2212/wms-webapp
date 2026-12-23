@@ -26,14 +26,41 @@
 - Sửa chính tả: giữ phiên bản.
 - Gỡ quy định (`is_active=false`): hết câu ôn, không chọn được khi ghi lỗi mới; lỗi cũ gắn quy định vẫn tính.
 
+## Trạng thái và ngày hiệu lực
+
+- Nhân viên chỉ thấy quy định: đang áp dụng, không còn là nháp, trong khoảng `active_from`–`active_to` (`isLive`).
+- `review_note` (Cần làm rõ) còn chữ ⇒ không phát hành được (`RULE_NEEDS_REVIEW`): đáp án sai đem hỏi mỗi ngày thì cả kho học sai.
+- Sửa bản nháp không tăng phiên bản.
+- Loại quy định (`hr_rule_categories`): thêm, đổi tên, tắt ở nút Loại quy định; `weight` = tỷ lệ câu trong một buổi ôn.
+
+## Ý của quy định và bộ sinh câu (user chốt 23/12: khai cấu hình, app sinh câu, không viết cứng, không dùng AI)
+
+- Một ý = một dòng `hr_rule_questions`; lịch ôn, độ thuộc, ưu tiên khi vi phạm tính theo ý. Logic: `backend/src/utils/ruleQuiz.ts` (thuần, test `tests/unit/ruleQuiz.test.ts`). Màn hình không tự sinh câu, xem trước gọi `POST /hr/rules/preview`.
+
+| Kiểu (`kind`) | Khai trong `data` | Cách hỏi sinh ra |
+|---|---|---|
+| `number` | value, unit, op (đúng bằng / tối đa / tối thiểu), wrong | bao nhiêu · câu nào đúng · thực tế là X đạt hay không (không hỏi đúng ngay con số giới hạn) |
+| `cases` | rows (when, then, examples), wrong | trường hợp → cách làm · cách làm → trường hợp · tình huống ví dụ |
+| `steps` | steps, wrong | việc đầu tiên · bước kế tiếp · thứ tự nào đúng (3–5 bước) |
+| `dos` | dos, donts | việc nào cấm · việc nào đúng · được hay không |
+| `who` | who, others | báo ai · đúng hay sai |
+| `manual` | question, options (2–12), correct_index | câu tự viết |
+
+- Mỗi lần phát: chọn cách hỏi chưa gặp gần đây (`hr_quiz_state.recent`), rút đáp án sai từ kho của ý (A-B-C-D rồi A-D-E-F), đảo vị trí. Số đáp án: `quiz.options`.
+- `data.off` = cách hỏi bị tắt, `data.text` = lời câu người quản lý sửa; ý đang dùng phải còn ít nhất một cách hỏi.
+- Clip chữ tự sinh từ chính ý (`clipOf` → `components/hr/RuleClip.tsx`), chỉ hiện sau khi nộp; `clip_url` = link video tự quay. Cảnh vẽ riêng từng quy định: chưa làm.
+
 ## Ôn đầu ca (chỉ nhắc, không chặn)
 
-- Chọn câu (`pickQuestions`): câu ưu tiên (vừa bị ghi lỗi theo quy định đó, trigger `kpi_event_quiz_priority`) → câu chưa hỏi, quy định mới trước → câu tới hạn. Số câu `quiz.per_shift` của bộ luật (3).
+- Chọn ý (`pickQuestions`): ý ưu tiên (vừa bị ghi lỗi theo quy định đó, trigger `kpi_event_quiz_priority`) → ý chưa hỏi, quy định mới trước → ý tới hạn → (`quiz.always_fill`) ý gần hạn nhất. Trong mỗi bậc giữ tỷ lệ loại, mỗi quy định một ý trước; ngang nhau thì mỗi người một thứ tự. Số câu `quiz.per_shift` (5).
 - Câu theo vị trí phân công hôm đó (`WorkAssignment.skill_id`); không có phân công thì theo chức danh.
-- Sai ⇒ hỏi lại sau `wrong_retry_days` ngày lịch (bảng tình huống ghi "2 ngày làm việc" — đang dùng ngày lịch); đúng ⇒ giãn `spacing_days` (7, 30); câu ưu tiên hết ưu tiên khi đúng `priority_correct_needed` lần liên tiếp.
-- Mở lại / máy thứ hai ⇒ cùng bộ câu (lưu ở `hr_quiz_days.question_ids`). Chỉ lần nộp đầu được tính (RPC `hr_quiz_submit` khoá dòng).
+- Sai ⇒ hỏi lại sau `wrong_retry_days` ngày lịch; đúng ⇒ giãn `spacing_days` (7, 30); ôn sớm mà đúng ⇒ giữ lịch cũ; ý ưu tiên hết ưu tiên khi đúng `priority_correct_needed` lần liên tiếp.
+- Câu đã phát lưu nguyên văn ở `hr_quiz_days.items` (câu, đáp án đã đảo, phiên bản quy định): mở lại / máy thứ hai ⇒ đúng bộ đó, chấm theo bộ đó, là căn cứ đối chiếu khi đánh giá. Ý bị sửa trong lúc làm bài ⇒ `QUIZ_STALE`, tải lại chỉ phát lại câu đó.
+- Phải trả lời đủ câu (`QUIZ_INCOMPLETE`). Chỉ lần nộp đầu được tính (RPC `hr_quiz_submit` khoá dòng).
 - Ca đêm qua 0 giờ: trước 6 giờ sáng, người có phân công hôm qua mà chưa có phân công hôm nay ⇒ tính cho ngày hôm qua.
 - Không có câu nào ⇒ không tạo dòng ngày; bảng công để trống, không hiện "Chưa ôn" (C9).
+- Báo cáo ôn gồm cả người chưa mở bài lần nào ("Chưa mở").
+- Kết quả ôn mới chỉ ghi nhận; điểm chuyên cần / độ thuộc và việc tính vào KPI chưa làm.
 
 ## Bảng công
 

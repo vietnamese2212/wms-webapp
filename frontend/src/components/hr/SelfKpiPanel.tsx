@@ -6,14 +6,15 @@ import { BookOpenCheck, CheckCircle2, ChevronRight, ClipboardCheck, Trophy } fro
 import { Button } from '@/components/ui/button'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { formatDate, formatDateTime, utcMs } from '@/utils/formatters'
+import { formatDate, utcMs } from '@/utils/formatters'
 import { TODAY } from '@/utils/kpiPeriods'
 import { apiErrorMessage } from '@/utils/apiError'
 import {
-  useSelfFlags, useQuizToday, useQuizSubmit, useMyRules, useRuleMutations, useMyKpi, useKpiMutations,
-  quizOn, myKpiOn, type QuizResult, type KpiEvent, type MyRule,
+  useSelfFlags, useQuizToday, useMyRules, useRuleMutations, useMyKpi, useKpiMutations,
+  quizOn, myKpiOn, type KpiEvent, type MyRule,
 } from '@/api/staffKpi'
 import { RuleClip } from './RuleClip'
+import { QuizSheet } from './QuizSheet'
 import { fmtPct, fmtPts, gradeTone, levelName, eventStatusTone, eventStatusLabel } from './kpiFormat'
 
 export function SelfKpiPanel() {
@@ -31,9 +32,10 @@ export function SelfKpiPanel() {
   const totalRules = rules.data?.rules.length ?? 0
   const k = myKpiOn(kpi.data)
 
+  const answered = q?.questions.filter(x => x.choice !== undefined).length ?? 0
   const quizLine = !q ? 'Đang tải…'
     : q.completed_at ? `Đã ôn ${q.correct ?? 0}/${q.asked ?? 0} câu đúng`
-    : q.questions.length ? `${q.questions.length} câu, chưa ôn hôm nay` : 'Hôm nay không có câu ôn'
+    : answered ? `Đang làm ${answered}/${q.questions.length} câu` : q.questions.length ? `${q.questions.length} câu, chưa ôn hôm nay` : 'Hôm nay không có câu ôn'
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-w-4xl">
@@ -65,72 +67,6 @@ function Card({ icon: Icon, title, line, tone, onClick }: { icon: typeof Trophy;
       </span>
       {tone === 'done' ? <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0" /> : onClick ? <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" /> : null}
     </button>
-  )
-}
-
-// ── Ôn đầu ca: chọn đáp án từng câu → Nộp → thấy đáp án đúng + toàn văn quy định (C3) ──
-function QuizSheet({ onClose }: { onClose: () => void }) {
-  const { data } = useQuizToday(true)
-  const submit = useQuizSubmit()
-  const [pick, setPick] = useState<Record<string, number>>({})
-  const [result, setResult] = useState<QuizResult | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const q = quizOn(data)
-  const qs = q?.questions ?? []
-  const allPicked = qs.length > 0 && qs.every(x => pick[x.id] !== undefined)
-
-  async function send() {
-    setErr(null)
-    try { setResult(await submit.mutateAsync(qs.map(x => ({ question_id: x.id, choice: pick[x.id] })))) }
-    catch (e) { setErr(apiErrorMessage(e)) }
-  }
-
-  return (
-    <FormSheet open onClose={onClose} size="sm" title="Ôn đầu ca"
-      footer={result || q?.completed_at ? <Button className="h-11 sm:h-9 flex-1" onClick={onClose}>Đóng</Button>
-        : <><Button variant="outline" className="h-11 sm:h-9" onClick={onClose}>Hủy</Button>
-          <Button className="h-11 sm:h-9 flex-1" disabled={!allPicked || submit.isPending} onClick={send}>{submit.isPending ? 'Đang gửi…' : 'Nộp bài'}</Button></>}>
-      {err && <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2 mb-2">{err}</div>}
-      {result ? (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-slate-700">Đúng {result.correct}/{result.asked} câu{!result.accepted && <span className="ml-1 text-xs font-normal text-slate-500">(hôm nay bạn đã nộp — lần này không tính)</span>}</p>
-          {result.results.map((r, i) => (
-            <div key={r.question_id} className={`rounded-lg border p-2.5 space-y-1.5 ${r.correct ? 'border-slate-200' : 'border-red-200 bg-red-50/40'}`}>
-              <p className="text-xs font-medium text-slate-700">{r.question}</p>
-              <p className="text-xs">{r.correct ? <span className="text-blue-700">Bạn chọn đúng: {r.options[r.correct_index]}</span>
-                : <><span className="text-red-600">Bạn chọn: {r.options[r.choice]}</span><br /><span className="text-blue-700">Đáp án đúng: {r.options[r.correct_index]}</span></>}</p>
-              <RuleClip clip={r.clip} url={r.clip_url} scene={r.clip_scene} seed={i} />
-              <details className="text-xs text-slate-600"><summary className="cursor-pointer text-slate-500">Quy định: {r.rule_title}</summary><p className="whitespace-pre-wrap mt-1">{r.rule_body}</p></details>
-            </div>
-          ))}
-        </div>
-      ) : q?.completed_at ? (
-        <div className="space-y-3">
-          <p className="text-sm text-slate-600">Bạn đã ôn hôm nay lúc {formatDateTime(q.completed_at)} — đúng {q.correct ?? 0}/{q.asked ?? 0} câu.</p>
-          {q.month && (
-            <div className="grid grid-cols-2 gap-2" data-testid="quiz-month">
-              <div className="rounded-lg border border-slate-200 px-3 py-2"><p className="text-xs text-slate-500">Chuyên cần tháng này</p><p className="text-lg font-semibold tabular-nums text-slate-800">{fmtPct(q.month.diligence)}</p><p className="text-xs text-slate-500">{q.month.work_days ? `Ôn ${q.month.done_days}/${q.month.work_days} ngày đi làm` : 'Chưa có chấm công'}</p></div>
-              <div className="rounded-lg border border-slate-200 px-3 py-2"><p className="text-xs text-slate-500">Độ thuộc</p><p className="text-lg font-semibold tabular-nums text-slate-800">{fmtPct(q.month.mastery)}</p><p className="text-xs text-slate-500">{q.month.mastery == null ? 'Ôn thêm vài ngày sẽ có' : `Thuộc ${q.month.mastered}/${q.month.tested} ý`}</p></div>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {qs.map((x, i) => (
-            <div key={x.id} className="space-y-1.5">
-              <p className="text-xs text-slate-400">Câu {i + 1} · {x.rule_title}</p>
-              <p className="text-sm font-medium text-slate-800">{x.question}</p>
-              <div className="space-y-1.5">
-                {x.options.map((o, oi) => (
-                  <button key={oi} type="button" onClick={() => setPick(p => ({ ...p, [x.id]: oi }))}
-                    className={`w-full text-left text-sm rounded-lg border px-3 py-2 min-h-11 sm:min-h-9 ${pick[x.id] === oi ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-200 hover:bg-slate-50'}`}>{o}</button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </FormSheet>
   )
 }
 

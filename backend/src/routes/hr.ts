@@ -138,7 +138,7 @@ router.post('/rules/preview',               requirePerm('hr_rules', 'manage'), v
 router.post('/rules',                       requirePerm('hr_rules', 'manage'), validate({ body: zRule }), rules.saveRule)
 router.put('/rules/:id',                    requirePerm('hr_rules', 'manage'), validate({ params: zIdParam, body: zRule }), rules.saveRule)
 router.get('/quiz/today',                   rules.quizToday)
-router.post('/quiz/today',                  validate({ body: z.object({ answers: z.array(z.object({ question_id: zId, choice: z.number().int().min(0).max(5) })).min(1).max(10) }) }), rules.quizSubmit)
+router.post('/quiz/answer',                 validate({ body: z.object({ question_id: zId, choice: z.number().int().min(0).max(9) }) }), rules.quizAnswer)
 router.get('/quiz/report',                  requirePerm('hr_rules', 'report'), validate({ query: z.object({ warehouse_id: zId, from: zDay, to: zDay }) }), rules.quizReport)
 
 export default router

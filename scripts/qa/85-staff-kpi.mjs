@@ -26,7 +26,7 @@ async function cleanup() {
   await restWrite('kpi_month_scores', 'DELETE', `warehouse_id=eq.${WA}&month=eq.${TM}`)
   await restWrite('kpi_team_results', 'DELETE', `warehouse_id=eq.${WA}&month=eq.${TM}`)
   for (const e of emps) {
-    for (const t of ['kpi_events', 'kpi_bonus', 'kpi_month_exclusions', 'kpi_month_scores', 'hr_quiz_days', 'hr_quiz_state', 'hr_rule_acks', 'UserWarehouseAccess', 'Attendance']) await restWrite(t, 'DELETE', `employee_id=eq.${e}`)
+    for (const t of ['kpi_events', 'kpi_bonus', 'kpi_month_exclusions', 'kpi_month_scores', 'hr_quiz_days', 'hr_quiz_state', 'hr_rule_acks', 'UserWarehouseAccess', 'Attendance', 'EmployeeSkill']) await restWrite(t, 'DELETE', `employee_id=eq.${e}`)
   }
   for (const t of await restAll('kpi_teams', `select=id&name=like.${TAG}*`)) await restWrite('kpi_teams', 'DELETE', `id=eq.${t.id}`)
   for (const s of await restAll('kpi_criteria_sets', `select=id&name=like.${TAG}*`)) await restWrite('kpi_criteria_sets', 'DELETE', `id=eq.${s.id}`)
@@ -240,14 +240,27 @@ try {
   // Đáp án đã đảo ⇒ đáp án đúng đọc từ câu đã phát (hr_quiz_days.items), không phải vị trí trong quy định
   const today0 = r.j?.data?.work_date
   const served = async (emp) => (await restAll('hr_quiz_days', `select=items&employee_id=eq.${emp}&work_date=eq.${today0}`))[0]?.items ?? []
-  const right = (await served(E.D1)).map(i => ({ question_id: i.question_id, choice: i.correct_index }))
-  r = await d1('/hr/quiz/today', 'POST', { answers: right.slice(0, 1) })
-  check('[C13] Nộp thiếu câu → từ chối, chưa tính là đã ôn', r.s === 400 && r.j?.error?.code === 'QUIZ_INCOMPLETE', `s=${r.s} ${r.j?.error?.code}`)
-  r = await d1('/hr/quiz/today', 'POST', { answers: right })
-  check('[C14] Chấm theo thứ tự đáp án đã phát: trả lời đúng hết → đúng hết', r.j?.data?.asked === right.length && r.j.data.correct === right.length && r.j.data.results.every(x => x.clip?.lines?.length), JSON.stringify(r.j).slice(0, 160))
-  check('[C3] Nộp bài → trả đáp án đúng + toàn văn quy định', r.j?.data?.accepted === true && r.j.data.results.every(x => typeof x.correct_index === 'number' && x.rule_body), JSON.stringify(r.j).slice(0, 160))
-  r = await d1('/hr/quiz/today', 'POST', { answers: qs.map(q => ({ question_id: q.id, choice: 1 })) })
-  check('[C11] Nộp lần hai không được tính', r.j?.data?.accepted === false, JSON.stringify(r.j).slice(0, 120))
+  const right = (await served(E.D1)).map(i => ({ question_id: i.question_id, choice: i.correct_index, n: i.options.length }))
+  const ans = (who, x, choice = x.choice) => who('/hr/quiz/answer', 'POST', { question_id: x.question_id, choice })
+  const dayRow = async () => (await restAll('hr_quiz_days', `select=completed_at,items,asked,correct&employee_id=eq.${E.D1}&work_date=eq.${today0}`))[0]
+  r = await ans(d1, right[0])
+  check('[C3] Trả lời một câu → thấy ngay đáp án + toàn văn quy định + clip', r.j?.data?.question?.correct_index === right[0].choice && !!r.j.data.question.rule_body && r.j.data.question.clip?.lines?.length > 0 && (right.length === 1 || r.j.data.result === null), JSON.stringify(r.j).slice(0, 200))
+  check('[C13] Mới trả lời một phần → chưa tính là đã ôn', right.length > 1 && (await dayRow()).completed_at === null, '')
+  r = await ans(d1, right[0], (right[0].choice + 1) % right[0].n)
+  check('[C15] Đã thấy đáp án thì không đổi được lựa chọn', r.s === 200 && r.j?.data?.question?.choice === right[0].choice, `s=${r.s} ${r.j?.data?.question?.choice}`)
+  r = await ans(d1, right[1], right[1].n)
+  check('[C16] Đáp án ngoài danh sách → từ chối', r.s === 400, `s=${r.s}`)
+  r = await d1('/hr/quiz/today')
+  const mid = r.j?.data?.questions ?? []
+  check('[C17] Thoát ra vào lại → giữ câu đã làm, câu chưa làm không lộ đáp án', mid.length === right.length && mid.filter(x => x.choice !== undefined).length === 1 && mid.every(x => (x.choice === undefined) === (x.correct_index === undefined) && (x.choice !== undefined || x.rule_body === undefined)), JSON.stringify(mid).slice(0, 200))
+  // Hai máy trả lời các câu khác nhau cùng lúc ⇒ không mất câu nào, chốt đúng một lần
+  const rs2 = await Promise.all(right.slice(1).map(x => ans(d1, x)))
+  let dr = await dayRow()
+  check('[C14] Trả lời đồng thời các câu còn lại → đủ câu, đúng hết, chốt bài', rs2.every(x => x.s === 200 || x.j?.error?.code === 'QUIZ_DONE') && !!dr.completed_at && dr.asked === right.length && dr.correct === right.length && dr.items.every(i => i.choice === i.correct_index), JSON.stringify({ s: rs2.map(x => x.s), asked: dr.asked, correct: dr.correct }))
+  r = await ans(d1, right[0], (right[0].choice + 1) % right[0].n); dr = await dayRow()
+  check('[C11] Ôn xong rồi thì trả lời nữa không được tính', r.s === 409 && r.j?.error?.code === 'QUIZ_DONE' && dr.correct === right.length, `s=${r.s} ${r.j?.error?.code}`)
+  r = await d1('/hr/quiz/today')
+  check('[C18] Ôn xong mở lại → xem lại được cả bài', !!r.j?.data?.completed_at && r.j.data.questions?.length === right.length && r.j.data.questions.every(x => x.choice === x.correct_index), JSON.stringify(r.j).slice(0, 160))
   const own = qs.filter(q => q.rule_id === ruleId).map(q => q.id)   // kho thử có thể đang có quy định khác cùng áp cho người này
   const st = (await restAll('hr_quiz_state', `select=question_id,streak,priority&employee_id=eq.${E.D1}`)).filter(x => own.includes(x.question_id))
   check('[C6] Câu của quy định vừa vi phạm vẫn ưu tiên sau một lần đúng', st.length === 2 && st.some(s => s.streak === 1 && s.priority === true), JSON.stringify(st))
@@ -282,6 +295,7 @@ try {
   r = await mgr(`/hr/rules/${ruleH}`, 'PUT', { ...base, active_from: null, bump_version: true, questions: [{ ...N(75), id: qH?.id }] })
   lm = await lead('/hr/rules/mine')
   check('[H6] Phát hành → nhân viên thấy', r.s === 200 && lm.j?.data?.rules?.some(x => x.id === ruleH), `s=${r.s}`)
+  check('[H12] Câu mang nhãn riêng / chung đúng theo đối tượng của quy định', qs.filter(q => q.rule_id === ruleId).every(q => q.common === false), '')
   // Kho thử có thể đang có nhiều quy định khác ⇒ đặt ưu tiên để câu của gói chắc chắn nằm trong buổi ôn
   await restWrite('hr_quiz_state', 'POST', '', [{ employee_id: E.LEAD, question_id: qH?.id, streak: 0, next_due: today0, priority: true, updated_at: now() }])
   await Promise.all([1, 2, 3, 4].map(() => lead('/hr/quiz/today')))
@@ -289,15 +303,32 @@ try {
   const itH = (await served(E.LEAD)).find(i => i.rule_id === ruleH)
   check('[H7] Nhiều máy mở cùng lúc → cùng một bộ câu, đúng bộ dùng để chấm', !!itH && JSON.stringify(two[0].j?.data?.questions) === JSON.stringify(two[1].j?.data?.questions)
     && JSON.stringify(two[0].j.data.questions.find(x => x.rule_id === ruleH)?.options) === JSON.stringify(itH.options), JSON.stringify(two[0].j).slice(0, 160))
-  const ansOld = (await served(E.LEAD)).map(i => ({ question_id: i.question_id, choice: i.correct_index }))
   await mgr(`/hr/rules/${ruleH}`, 'PUT', { ...base, bump_version: true, questions: [{ ...N(70), id: qH?.id }] })
-  r = await lead('/hr/quiz/today', 'POST', { answers: ansOld })
+  r = await ans(lead, { question_id: itH.question_id, choice: itH.correct_index })
   check('[H8] Quy định vừa sửa số trong lúc làm bài → không chấm theo số cũ', r.s === 409 && r.j?.error?.code === 'QUIZ_STALE', `s=${r.s} ${r.j?.error?.code}`)
   await lead('/hr/quiz/today')
   const itN = (await served(E.LEAD)).find(i => i.rule_id === ruleH)
   check('[H9] Tải lại → câu theo số mới 70%', !!itN && !/75%/.test(itN.options[itN.correct_index]) && itN.hash !== itH?.hash && itN.rule_version > itH?.rule_version, JSON.stringify(itN).slice(0, 200))
   r = await mgr(`/hr/quiz/report?warehouse_id=${WA}&from=2020-01-01&to=2020-01-02`)
   check('[H10] Người chưa mở bài ôn lần nào vẫn có tên trong báo cáo', r.j?.data?.people?.some(p => p.employee_id === E.LEAD && p.served === 0 && p.name), `${r.j?.data?.people?.length} người`)
+
+  // ── P. Một quy định áp cho 2–3 vị trí (23/12) ──
+  const d2 = await as('D2'), ask = [{ kind: 'who', question: 'Báo hàng hỏng', data: { who: 'Quản lý kho', others: ['Bảo vệ', 'Lái xe'] } }]
+  const [sk1, sk2] = await restAll('Skill', 'select=id&is_active=eq.true&order=id&limit=2')
+  const mkP = async (name, extra) => { const x = await mgr('/hr/rules', 'POST', { title: `${TAG} ${name}`, body: name, warehouse_ids: [WA], job_title_ids: [], skill_ids: [], questions: ask, ...extra }); return x.j?.data?.id }
+  const p2 = await mkP('Hai chức danh', { job_title_ids: [jtDrv, jtLead] }), pS = await mkP('Hai vị trí', { skill_ids: [sk1.id, sk2.id] }), pAll = await mkP('Chung', {})
+  await restWrite('EmployeeSkill', 'POST', '', [{ id: randomUUID(), employee_id: E.D2, skill_id: sk2.id, priority: 1, updated_at: now() }])
+  const pq = await restAll('hr_rule_questions', `select=id,rule_id&rule_id=in.(${[p2, pS, pAll].join(',')})`)
+  const got3 = {}
+  for (const [k, who] of [['D2', d2], ['LEAD', lead], ['MGR', mgr]]) {
+    await restWrite('hr_quiz_days', 'DELETE', `employee_id=eq.${E[k]}`); await restWrite('hr_quiz_state', 'DELETE', `employee_id=eq.${E[k]}`)
+    await restWrite('hr_quiz_state', 'POST', '', pq.map(x => ({ employee_id: E[k], question_id: x.id, streak: 0, next_due: today0, priority: true, updated_at: now() })))
+    const qz = (await who('/hr/quiz/today')).j?.data?.questions ?? []
+    got3[k] = Object.fromEntries([['p2', p2], ['pS', pS], ['pAll', pAll]].map(([n, id]) => [n, qz.find(x => x.rule_id === id)?.common]))
+  }
+  check('[P1] Chọn hai chức danh → cả hai được hỏi, chức danh khác không', got3.D2.p2 === false && got3.LEAD.p2 === false && got3.MGR.p2 === undefined, JSON.stringify(got3))
+  check('[P2] Chọn hai vị trí → người có một trong hai được hỏi dù hôm nay chưa phân công, người khác không', got3.D2.pS === false && got3.LEAD.pS === undefined && got3.MGR.pS === undefined, JSON.stringify(got3))
+  check('[P3] Không chọn gì → quy định chung, ai cũng được hỏi', ['D2', 'LEAD', 'MGR'].every(k => got3[k].pAll === true), JSON.stringify(got3))
   r = await mgr('/hr/rule-categories')
   const catsH = r.j?.data ?? []
   const dup = await mgr('/hr/rule-categories', 'PUT', { items: [...catsH, catsH[0]].map(({ name, weight, is_active }) => ({ name, weight, is_active })) })

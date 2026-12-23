@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 23/12/2026 — Ôn đầu ca trả lời từng câu (`20261223d_hr_quiz_answer_one.sql`)
+
+- Hàm mới `hr_quiz_answer(p_emp, p_day, p_qid, p_hash, p_choice)`; trigger `trg_wms_notify` của `hr_quiz_days` chỉ còn phát khi thêm / xoá dòng hoặc ghi `completed_at`.
+- **Áp sau `20261223c`, TRƯỚC bản code.** Đã áp DB tại máy và staging 23/12; chưa áp DB chính.
+
 ## 23/12/2026 — Cảnh hoạt hình + điểm ôn theo tháng (`20261223c_hr_quiz_scores_scenes.sql`)
 
 - `hr_rules.clip_scene`, thân mới của `hr_save_rule`, chỉ mục `ix_hr_quiz_days_wh_date`, hàm `hr_quiz_scores(p_emps, p_from, p_to, p_streak)` (chuyên cần + độ thuộc). Cấu hình `quiz.score` nằm trong `kpi_rulesets.params`, vắng = chỉ ghi nhận.

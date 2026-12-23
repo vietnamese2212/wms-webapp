@@ -54,10 +54,12 @@
 ## Ôn đầu ca (chỉ nhắc, không chặn)
 
 - Chọn ý (`pickQuestions`): ý ưu tiên (vừa bị ghi lỗi theo quy định đó, trigger `kpi_event_quiz_priority`) → ý chưa hỏi, quy định mới trước → ý tới hạn → (`quiz.always_fill`) ý gần hạn nhất. Trong mỗi bậc giữ tỷ lệ loại, mỗi quy định một ý trước; ngang nhau thì mỗi người một thứ tự. Số câu `quiz.per_shift` (5).
-- Câu theo vị trí phân công hôm đó (`WorkAssignment.skill_id`); không có phân công thì theo chức danh.
+- Câu chọn theo chức danh, hoặc theo vị trí được phân công hôm đó (`WorkAssignment.skill_id`); hôm đó chưa có phân công thì lấy các vị trí trong hồ sơ (`EmployeeSkill`), cùng cách `quizApplicable` tính ai phải ôn. Một quy định chọn được nhiều chức danh và nhiều vị trí; không chọn gì = quy định chung.
+- Màn ôn (`components/hr/QuizSheet.tsx`): màn riêng (điện thoại phủ kín, máy tính hộp giữa màn), mỗi lần một câu, trả lời xong mới có nút qua câu, dải đáy đổi xanh / đỏ kèm đáp án, chọn được bằng phím 1–9 và Enter; nhãn "Chung cả kho" / "Theo vị trí của bạn" đọc từ `items[].common`.
 - Sai ⇒ hỏi lại sau `wrong_retry_days` ngày lịch; đúng ⇒ giãn `spacing_days` (7, 30); ôn sớm mà đúng ⇒ giữ lịch cũ; ý ưu tiên hết ưu tiên khi đúng `priority_correct_needed` lần liên tiếp.
 - Câu đã phát lưu nguyên văn ở `hr_quiz_days.items` (câu, đáp án đã đảo, phiên bản quy định): mở lại / máy thứ hai ⇒ đúng bộ đó, chấm theo bộ đó, là căn cứ đối chiếu khi đánh giá. Ý bị sửa trong lúc làm bài ⇒ `QUIZ_STALE`, tải lại chỉ phát lại câu đó.
-- Phải trả lời đủ câu (`QUIZ_INCOMPLETE`). Chỉ lần nộp đầu được tính (RPC `hr_quiz_submit` khoá dòng).
+- Trả lời từng câu: `POST /hr/quiz/answer` chấm ngay và trả đáp án + giải thích. RPC `hr_quiz_answer` khoá dòng ngày, giữ lựa chọn đầu tiên trong `items[].choice` (đã thấy đáp án thì không đổi được), khớp `hash` để không nhận lựa chọn của câu cũ. `GET /hr/quiz/today` chỉ kèm đáp án cho câu đã trả lời.
+- Đủ câu mới chốt bài (`finishDay` → `hr_quiz_submit`, chỉ lần đầu được tính); làm dở không tính là đã ôn, mở lại thì làm tiếp. Realtime của `hr_quiz_days` chỉ phát khi `completed_at` được ghi, không phát theo từng câu.
 - Ca đêm qua 0 giờ: trước 6 giờ sáng, người có phân công hôm qua mà chưa có phân công hôm nay ⇒ tính cho ngày hôm qua.
 - Không có câu nào ⇒ không tạo dòng ngày; bảng công để trống, không hiện "Chưa ôn" (C9).
 - Báo cáo ôn gồm cả người chưa mở bài lần nào ("Chưa mở").

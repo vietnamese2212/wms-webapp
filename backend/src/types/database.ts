@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-23T09:09:02.204Z · 159 bảng/view · 391 hàm · 0 enum
+// Sinh lúc 2026-12-23T14:16:47.678Z · 159 bảng/view · 392 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -8808,6 +8808,10 @@ export type Database = {
         Args: { p_scope_emp_ids: unknown | null; p_warehouse: string | null; p_dept: string | null; p_employee: string | null; p_jt_name: string | null; p_status: string | null; p_from: string | null; p_to: string | null; p_offset: number | null; p_limit: number | null }
         Returns: Json
       }
+      hr_quiz_answer: {
+        Args: { p_emp: string | null; p_day: string | null; p_qid: string | null; p_hash: string | null; p_choice: number | null }
+        Returns: Json
+      }
       hr_quiz_scores: {
         Args: { p_emps: unknown | null; p_from: string | null; p_to: string | null; p_streak: number | null }
         Returns: Record<string, unknown>[]
@@ -9749,7 +9753,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {

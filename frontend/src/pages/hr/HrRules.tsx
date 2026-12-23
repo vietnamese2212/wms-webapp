@@ -122,7 +122,7 @@ function RulesTab({ canManage }: { canManage: boolean }) {
             {isLoading ? <TableEmptyRow colSpan={cols.length}>Đang tải…</TableEmptyRow>
               : !rows.length ? <TableEmptyRow colSpan={cols.length}>Chưa có quy định nào</TableEmptyRow>
               : rows.map(r => {
-                const scope = [r.warehouse_ids.length ? r.warehouse_ids.map(whName).join(', ') : 'Mọi kho', r.job_title_ids.length ? r.job_title_ids.map(tName).join(', ') : '', r.skill_ids.length ? `${r.skill_ids.length} vị trí` : ''].filter(Boolean).join(' · ')
+                const scope = [r.warehouse_ids.length ? r.warehouse_ids.map(whName).join(', ') : 'Mọi kho', r.job_title_ids.length ? r.job_title_ids.map(tName).join(', ') : r.skill_ids.length ? '' : 'Chung mọi chức danh', r.skill_ids.length ? `${r.skill_ids.length} vị trí` : ''].filter(Boolean).join(' · ')
                 return (
                   <TableRow key={r.id} className={`text-[11px] cursor-pointer ${r.is_active ? '' : 'text-slate-400'}`} onClick={() => setEdit(r.id)}>
                     <TableCell className="px-2 py-1.5 whitespace-nowrap sticky left-0 bg-white truncate font-medium" title={r.title}>{r.title}</TableCell>
@@ -229,9 +229,9 @@ function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: Hr
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1"><label className="text-xs flex items-center gap-1">Kho áp dụng{scoped && <span className="text-red-500">*</span>}<InfoTip tip="Để trống = mọi kho (chỉ người phụ trách toàn quốc chọn được). Kho chưa bật module thì quy định chưa hiện cho nhân viên." /></label>
             <MultiSelectFilter label="Kho" width="w-full" selected={whIds} onChange={setWhIds} options={(warehouses as { id: string; name: string }[]).map(w => ({ value: w.id, label: w.name }))} /></div>
-          <div className="space-y-1"><label className="text-xs flex items-center gap-1">Chức danh<InfoTip tip="Để trống cả chức danh lẫn vị trí = áp cho mọi người ở kho đã chọn." /></label>
+          <div className="space-y-1"><label className="text-xs flex items-center gap-1">Chức danh<InfoTip tip="Chọn được nhiều chức danh. Để trống cả chức danh lẫn vị trí = quy định chung, áp cho mọi người ở kho đã chọn." /></label>
             <MultiSelectFilter label="Chức danh" width="w-full" selected={titleIds} onChange={setTitleIds} options={(titles as { id: string; name: string }[]).map(t => ({ value: t.id, label: t.name }))} /></div>
-          <div className="space-y-1 sm:col-span-2"><label className="text-xs flex items-center gap-1">Vị trí công việc<InfoTip tip="Người được phân công vị trí này trong ngày sẽ được ôn câu của quy định ở đầu ca (lấy từ Phân công)." /></label>
+          <div className="space-y-1 sm:col-span-2"><label className="text-xs flex items-center gap-1">Vị trí công việc<InfoTip tip="Chọn được nhiều vị trí. Người được phân công một trong các vị trí này trong ngày sẽ được hỏi; hôm đó chưa phân công thì tính theo vị trí trong hồ sơ. Chọn cả chức danh và vị trí = đúng một trong hai là được hỏi." /></label>
             <MultiSelectFilter label="Vị trí" width="w-full" selected={skillIds} onChange={setSkillIds} options={skills.filter(s => s.is_active).map(s => ({ value: s.id, label: s.job_title ? `${s.name} (${s.job_title})` : s.name }))} /></div>
         </div>
         <div className="grid gap-3 sm:grid-cols-[200px_1fr]">

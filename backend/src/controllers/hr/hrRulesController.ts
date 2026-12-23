@@ -14,7 +14,7 @@ import { vnDayOf } from '../../utils/dates'
 import { resolveActorName } from '../../utils/actor'
 import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 import { createHash } from 'crypto'
-import { nextQuizState, pickQuestions, quizScoreOf, rulesetFor, type QuizState, type QuizStats } from '../../utils/staffKpi'
+import { nextQuizState, pickQuestions, quizScoreOf, rulesetFor, type KpiParams, type QuizState, type QuizStats } from '../../utils/staffKpi'
 import { chooseVariant, clipOf, factHash, parseFact, pushRecent, serve, shuffled, variantsOf, type Fact, type FactKind } from '../../utils/ruleQuiz'
 import { loadRulesets, quizStatsOf } from '../../services/staffKpi'
 
@@ -74,10 +74,11 @@ function appliesTo(r: Rule, c: Ctx): boolean {
   if (c.me.job_title_id && r.job_title_ids.includes(c.me.job_title_id)) return true
   return r.skill_ids.some(s => s === c.todaySkill || c.skills.has(s))
 }
-/** C1: câu ôn theo VỊ TRÍ được phân công hôm đó; không có phân công thì theo chức danh. */
+/** C1: câu ôn theo VỊ TRÍ được phân công hôm đó, và theo chức danh. Hôm đó chưa có phân công ⇒ lấy các vị trí trong hồ sơ
+ *  (cùng cách `quizApplicable` tính ai phải ôn — lệch nhau thì người không có câu nào vẫn bị ghi "Chưa ôn"). */
 function appliesForQuiz(r: Rule, c: Ctx): boolean {
   if (!isLive(r, c.workDate || todayVN()) || !inWarehouse(r, c.me.warehouse_id)) return false
-  if (r.skill_ids.length && c.todaySkill && r.skill_ids.includes(c.todaySkill)) return true
+  if (r.skill_ids.some(k => c.todaySkill ? k === c.todaySkill : c.skills.has(k))) return true
   if (c.me.job_title_id && r.job_title_ids.includes(c.me.job_title_id)) return true
   return !r.job_title_ids.length && !r.skill_ids.length
 }
@@ -291,7 +292,9 @@ export async function ruleAcks(req: Request, res: Response) {
 // ════ ÔN ĐẦU CA ══════════════════════════════════════════════════════════════════════════════════════════════════════
 type QRow = Fact & { rule_id: string }
 /** Một câu đã phát, nguyên văn: đây là thứ nhân viên nhìn thấy và là căn cứ khi đối chiếu đánh giá. `hash` = nội dung ý lúc phát. */
-type Item = { question_id: string; rule_id: string; variant: string; hash: string; question: string; options: string[]; correct_index: number; rule_title: string; rule_version: number }
+type Item = { question_id: string; rule_id: string; variant: string; hash: string; question: string; options: string[]; correct_index: number; rule_title: string; rule_version: number
+  /** true = quy định chung cả kho, false = riêng theo chức danh / vị trí. */ common?: boolean
+  /** Đáp án nhân viên đã chọn. Có giá trị = đã chấm, đã thấy đáp án, không đổi được nữa. */ choice?: number }
 type StateRow = QuizState & { recent: string[] }
 
 async function quizSetup(c: Ctx) {
@@ -307,9 +310,34 @@ const statesOf = (empId: string, qids: string[]) => rowsIn<StateRow>(qids, chunk
   db.from('hr_quiz_state').select('question_id, streak, next_due, priority, recent').eq('employee_id', empId).in('question_id', chunk).order('question_id'))
 const stateMap = async (empId: string, qids: string[]) => new Map((await statesOf(empId, qids)).map(s => [s.question_id, s]))
 
-const DAY_SELECT = 'items, asked, correct, completed_at'
+const DAY_SELECT = 'items, answers, asked, correct, completed_at, updated_at'
 const dayOf = (c: Ctx) => db.from('hr_quiz_days').select(DAY_SELECT).eq('employee_id', c.me.id).eq('work_date', c.workDate).maybeSingle()
 const itemsOf = (x: unknown): Item[] => (Array.isArray(x) ? x as Item[] : [])
+const answered = (i: Item): i is Item & { choice: number } => i.choice !== undefined
+
+/** Câu gửi cho nhân viên. Đáp án đúng chỉ đi kèm câu ĐÃ trả lời. */
+const viewOf = (i: Item) => ({
+  id: i.question_id, rule_id: i.rule_id, question: i.question, options: i.options, rule_title: i.rule_title, common: i.common,
+  ...(answered(i) ? { choice: i.choice, correct_index: i.correct_index } : {}),
+})
+
+/** Mọi câu đã trả lời ⇒ chốt bài: ghi kết quả, lịch ôn từng ý. Gọi lại nhiều lần vô hại (hr_quiz_submit chỉ nhận lần đầu). */
+async function finishDay(c: Ctx, params: KpiParams, items: (Item & { choice: number })[]) {
+  const prev = await stateMap(c.me.id, items.map(i => i.question_id))
+  const results = items.map(i => ({ question_id: i.question_id, choice: i.choice, correct_index: i.correct_index, correct: i.choice === i.correct_index }))
+  const states = results.map((r, k) => ({
+    ...nextQuizState(params, prev.get(r.question_id) ?? null, r.question_id, r.correct, c.workDate),
+    recent: pushRecent(prev.get(r.question_id)?.recent ?? [], items[k].variant),
+  }))
+  const correct = results.filter(r => r.correct).length
+  const { error } = await db.rpc('hr_quiz_submit', {
+    p_emp: c.me.id, p_day: c.workDate, p_wh: c.me.warehouse_id as string, p_qids: results.map(r => r.question_id),
+    // streak = chuỗi đúng SAU câu này: căn cứ tính độ thuộc của tháng, không phụ thuộc lịch ôn về sau
+    p_answers: results.map((r, k) => ({ ...r, streak: states[k].streak })), p_correct: correct, p_states: states,
+  })
+  if (error) throw error
+  return { asked: results.length, correct }
+}
 
 /** Kết quả ôn tháng này của một người, hiện cho chính họ sau khi ôn xong. */
 async function myQuizMonth(empId: string, day: string) {
@@ -324,8 +352,12 @@ export async function quizToday(req: Request, res: Response) {
   if (!c || !c.enabled) return ok(res, { enabled: false })
   const { data: day, error } = await dayOf(c)
   if (error) return fail(res, error)
-  const done = async (d: { completed_at: string | null; asked: number; correct: number }) =>
-    ok(res, { enabled: true, work_date: c.workDate, completed_at: d.completed_at, asked: d.asked, correct: d.correct, questions: [], month: await myQuizMonth(c.me.id, c.workDate) })
+  // Ôn xong ⇒ trả lại cả bài để xem lại. Bài nộp trước 23/12 chưa có `choice` trong câu: lấy từ answers
+  const done = async (d: { completed_at: string | null; asked: number; correct: number; items: unknown; answers: unknown }) => {
+    const chose = new Map((Array.isArray(d.answers) ? d.answers as { question_id: string; choice: number }[] : []).map(a => [a.question_id, a.choice]))
+    return ok(res, { enabled: true, work_date: c.workDate, completed_at: d.completed_at, asked: d.asked, correct: d.correct,
+      questions: itemsOf(d.items).map(i => viewOf({ ...i, choice: i.choice ?? chose.get(i.question_id) })), month: await myQuizMonth(c.me.id, c.workDate) })
+  }
   if (day?.completed_at) return done(day)
 
   const { rs, ruleById, qs } = await quizSetup(c)
@@ -334,16 +366,17 @@ export async function quizToday(req: Request, res: Response) {
   const make = (q: QRow, recent: string[]): Item | null => {
     const v = chooseVariant(variantsOf(q), recent, Math.random)
     const rule = ruleById.get(q.rule_id)
-    return v && rule ? { question_id: q.id, rule_id: q.rule_id, variant: v.key, hash: factHash(q), rule_title: rule.title, rule_version: rule.version, ...serve(v, optionCount, Math.random) } : null
+    return v && rule ? { question_id: q.id, rule_id: q.rule_id, variant: v.key, hash: factHash(q), rule_title: rule.title, rule_version: rule.version, common: !rule.job_title_ids.length && !rule.skill_ids.length, ...serve(v, optionCount, Math.random) } : null
   }
   // Đã phát hôm nay (mở lại / máy thứ hai) ⇒ giữ đúng bộ câu, đúng thứ tự đáp án. Ý vừa bị sửa ⇒ chỉ câu đó phát lại; ý vừa bị gỡ ⇒ bỏ câu.
+  // Câu đã trả lời thì giữ nguyên: đó là kết quả của nhân viên.
   const old = itemsOf(day?.items)
-  const fresh = (i: Item) => { const q = qById.get(i.question_id); return !!q && factHash(q) === i.hash }
+  const fresh = (i: Item) => { if (answered(i)) return true; const q = qById.get(i.question_id); return !!q && factHash(q) === i.hash }
   let items = old
   if (!old.length || old.some(i => !fresh(i))) {
     const usable = qs.filter(q => variantsOf(q).length > 0)
     const states = await stateMap(c.me.id, usable.map(q => q.id))
-    items = old.map(i => { const q = qById.get(i.question_id); return !q ? null : fresh(i) ? i : make(q, states.get(q.id)?.recent ?? []) }).filter((i): i is Item => !!i)
+    items = old.map(i => { const q = qById.get(i.question_id); return fresh(i) ? i : !q ? null : make(q, states.get(q.id)?.recent ?? []) }).filter((i): i is Item => !!i)
     if (!items.length) {
       const { data: cats, error: cErr } = await db.from('hr_rule_categories').select('id, weight').eq('is_active', true)
       if (cErr) return fail(res, cErr)
@@ -363,7 +396,8 @@ export async function quizToday(req: Request, res: Response) {
     if (iErr) return fail(res, iErr)
     if (day) {
       const { error: uErr } = await db.from('hr_quiz_days').update({ items, question_ids: items.map(i => i.question_id), updated_at: now })
-        .eq('employee_id', c.me.id).eq('work_date', c.workDate).is('completed_at', null)
+        // Máy khác vừa trả lời một câu ⇒ dòng đã đổi ⇒ không ghi đè; đọc lại ở dưới
+        .eq('employee_id', c.me.id).eq('work_date', c.workDate).is('completed_at', null).eq('updated_at', day.updated_at)
       if (uErr) return fail(res, uErr)
     }
     // Đọc lại: hai máy cùng mở lần đầu thì chỉ một bộ câu được giữ, máy kia phải hiện đúng bộ đó (đáp án chấm theo bộ đã lưu)
@@ -372,50 +406,47 @@ export async function quizToday(req: Request, res: Response) {
     if (saved?.completed_at) return done(saved)
     items = itemsOf(saved?.items)
   }
+  // Trả lời hết rồi mà chưa chốt (mất mạng đúng lúc câu cuối, hoặc câu còn lại vừa bị gỡ) ⇒ chốt luôn
+  if (rs && items.length && items.every(answered)) {
+    await finishDay(c, rs.params, items)
+    const { data: d, error: dErr } = await dayOf(c)
+    if (dErr) return fail(res, dErr)
+    if (d?.completed_at) return done(d)
+  }
   return ok(res, {
     enabled: true, work_date: c.workDate, completed_at: null,
-    questions: items.map(i => ({ id: i.question_id, rule_id: i.rule_id, question: i.question, options: i.options, rule_title: i.rule_title })),
+    questions: items.map(i => (answered(i) ? { ...viewOf(i), ...revealOf(i, ruleById.get(i.rule_id), qById.get(i.question_id)) } : viewOf(i))),
   })
 }
 
-export async function quizSubmit(req: Request, res: Response) {
+/** C3: phần giải thích sau khi trả lời — toàn văn quy định + clip. */
+const revealOf = (i: Item, rule: Rule | undefined, q: QRow | undefined) => ({
+  rule_body: rule?.body ?? '', clip: q ? clipOf(q, i.variant) : null, clip_url: rule?.clip_url ?? null, clip_scene: rule?.clip_scene ?? null,
+})
+
+/** Trả lời MỘT câu: chấm ngay, khoá lựa chọn, trả đáp án + giải thích. Câu cuối ⇒ chốt bài trong cùng lời gọi. */
+export async function quizAnswer(req: Request, res: Response) {
   const c = await contextOf(req)
   if (!c || !c.enabled) return fail(res, 409, 'KPI_DISABLED', 'Kho của bạn chưa bật Quy định & KPI')
-  const answers = new Map((req.body as { answers: { question_id: string; choice: number }[] }).answers.map(a => [a.question_id, a.choice]))
+  const { question_id, choice } = req.body as { question_id: string; choice: number }
   const { rs, ruleById, qs } = await quizSetup(c)
   if (!rs) return fail(res, 409, 'KPI_NO_RULESET', 'Chưa có bộ luật cho tháng này')
   const { data: day, error } = await dayOf(c)
   if (error) return fail(res, error)
+  if (day?.completed_at) return fail(res, 409, 'QUIZ_DONE', 'Hôm nay bạn đã ôn xong')
   // Chấm theo đúng câu đã phát (thứ tự đáp án của từng người khác nhau), không theo thứ tự trong quy định
-  const items = itemsOf(day?.items)
-  if (!items.length) return fail(res, 409, 'QUIZ_STALE', 'Bài ôn hôm nay chưa sẵn sàng — tải lại trang')
-  if (items.length !== answers.size || items.some(i => { const x = answers.get(i.question_id); return x === undefined || x >= i.options.length })) {
-    return fail(res, 400, 'QUIZ_INCOMPLETE', 'Cần trả lời đủ các câu của hôm nay — tải lại trang nếu câu không khớp')
-  }
-  const qById = new Map(qs.map(q => [q.id, q]))
-  if (!day?.completed_at && items.some(i => { const q = qById.get(i.question_id); return !!q && factHash(q) !== i.hash })) {
-    return fail(res, 409, 'QUIZ_STALE', 'Quy định vừa được sửa — tải lại trang để làm câu mới')
-  }
-  const prev = await stateMap(c.me.id, items.map(i => i.question_id))
-  const results = items.map(i => { const choice = answers.get(i.question_id) as number; return { question_id: i.question_id, choice, correct_index: i.correct_index, correct: choice === i.correct_index } })
-  const states = results.map((r, k) => ({
-    ...nextQuizState(rs.params, prev.get(r.question_id) ?? null, r.question_id, r.correct, c.workDate),
-    recent: pushRecent(prev.get(r.question_id)?.recent ?? [], items[k].variant),
-  }))
-  const { data: accepted, error: rErr } = await db.rpc('hr_quiz_submit', {
-    p_emp: c.me.id, p_day: c.workDate, p_wh: c.me.warehouse_id as string, p_qids: results.map(r => r.question_id),
-    // streak = chuỗi đúng SAU câu này: căn cứ tính độ thuộc của tháng, không phụ thuộc lịch ôn về sau
-    p_answers: results.map((r, k) => ({ ...r, streak: states[k].streak })), p_correct: results.filter(r => r.correct).length, p_states: states,
-  })
-  if (rErr) return fail(res, rErr)
-  // C3: trả đáp án đúng + toàn văn quy định + clip để xem ngay; C11: lần nộp thứ hai không được tính
-  return ok(res, {
-    accepted: accepted === true, asked: results.length, correct: results.filter(r => r.correct).length,
-    results: results.map((r, k) => {
-      const i = items[k], rule = ruleById.get(i.rule_id), q = qById.get(i.question_id)
-      return { ...r, question: i.question, options: i.options, rule_title: i.rule_title, rule_body: rule?.body ?? '', clip: q ? clipOf(q, i.variant) : null, clip_url: rule?.clip_url ?? null, clip_scene: rule?.clip_scene ?? null }
-    }),
-  })
+  const item = itemsOf(day?.items).find(i => i.question_id === question_id)
+  if (!item) return fail(res, 409, 'QUIZ_STALE', 'Bài ôn vừa thay đổi, đã tải lại câu mới')
+  if (choice >= item.options.length) return fail(res, 400, 'VALIDATION', 'Đáp án không có trong câu này')
+  const q = qs.find(x => x.id === question_id)
+  if (!answered(item) && (!q || factHash(q) !== item.hash)) return fail(res, 409, 'QUIZ_STALE', 'Quy định vừa được sửa, đã tải lại câu mới')
+  const { data: saved, error: aErr } = await db.rpc('hr_quiz_answer', { p_emp: c.me.id, p_day: c.workDate, p_qid: question_id, p_hash: item.hash, p_choice: choice })
+  if (aErr) return fail(res, aErr)
+  const items = itemsOf(saved)
+  const mine = items.find(i => i.question_id === question_id)
+  if (!mine || !answered(mine)) return fail(res, 409, 'QUIZ_STALE', 'Quy định vừa được sửa, đã tải lại câu mới')
+  const result = items.every(answered) ? await finishDay(c, rs.params, items) : null
+  return ok(res, { question: { ...viewOf(mine), ...revealOf(mine, ruleById.get(mine.rule_id), q) }, result })
 }
 
 /** C12: tỉ lệ ôn theo người, theo vị trí; các câu hay sai nhất. */

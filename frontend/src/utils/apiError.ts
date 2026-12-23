@@ -8,3 +8,6 @@ export function apiErrorMessage(e: unknown, fallback = 'Không thực hiện đ�
   if (ax?.response || /^(Request failed|Network Error|timeout of)/i.test(String(ax?.message ?? ''))) return ax?.response ? fallback : 'Không kết nối được máy chủ — kiểm tra mạng rồi thử lại'
   return ax?.message || fallback
 }
+
+/** Mã lỗi của máy chủ (vd QUIZ_STALE) để màn hình xử lý riêng từng trường hợp; không có thì undefined. */
+export const apiErrorCode = (e: unknown): string | undefined => (e as { response?: { data?: { error?: { code?: string } } } } | null)?.response?.data?.error?.code

@@ -173,15 +173,21 @@ export function useRuleMutations() {
 }
 
 // ── Ôn đầu ca ──
-export type QuizQuestion = { id: string; rule_id: string; question: string; options: string[]; rule_title: string }
+/** choice / correct_index / phần giải thích chỉ có ở câu ĐÃ trả lời. common: true = quy định chung cả kho. */
+export type QuizQuestion = { id: string; rule_id: string; question: string; options: string[]; rule_title: string; common?: boolean; choice?: number; correct_index?: number
+  rule_body?: string; clip?: ClipCard | null; clip_url?: string | null; clip_scene?: string | null }
 export type QuizToday = { enabled: false } | { enabled: true; work_date: string; completed_at: string | null; asked?: number; correct?: number; questions: QuizQuestion[]; month?: (QuizScore & { min_facts: number }) | null }
-export type QuizResult = { accepted: boolean; asked: number; correct: number; results: { question_id: string; choice: number; correct_index: number; correct: boolean; question: string; clip?: ClipCard | null; clip_url?: string | null; clip_scene?: string | null; options: string[]; rule_title: string; rule_body: string }[] }
+export type QuizAnswerResult = { question: QuizQuestion; result: { asked: number; correct: number } | null }
 export const useQuizToday = (enabled = true) => useQuery({ queryKey: [...KPI_KEYS.quiz], enabled, queryFn: () => get<QuizToday>('/hr/quiz/today') })
-export function useQuizSubmit() {
+/** Trả lời một câu. Câu cuối chốt bài ⇒ làm mới báo cáo, bảng công, KPI; câu giữa chỉ làm mới bài ôn. */
+export function useQuizAnswer() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (answers: { question_id: string; choice: number }[]) => apiClient.post('/hr/quiz/today', { answers }).then(r => r.data.data as QuizResult),
-    onSettled: () => inval(qc, KPI_KEYS.quiz, KPI_KEYS.quizReport, KPI_KEYS.me, ['hr-attendance-matrix']),
+    mutationFn: (b: { question_id: string; choice: number }) => apiClient.post('/hr/quiz/answer', b).then(r => r.data.data as QuizAnswerResult),
+    onSuccess: r => {
+      qc.setQueryData<QuizToday>(KPI_KEYS.quiz, d => (d?.enabled ? { ...d, questions: d.questions.map(x => (x.id === r.question.id ? r.question : x)) } : d))
+      if (r.result) inval(qc, KPI_KEYS.quiz, KPI_KEYS.quizReport, KPI_KEYS.me, ['hr-attendance-matrix'])
+    },
   })
 }
 export const useQuizReport = (p: { warehouse_id: string; from: string; to: string }, enabled = true) => useQuery({

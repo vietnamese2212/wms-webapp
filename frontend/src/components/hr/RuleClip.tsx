@@ -40,17 +40,17 @@ function Worker({ mood, look, beat }: { mood: 'idle' | 'ok' | 'no'; look: number
   )
 }
 
-function TextCard({ clip, seed, worker }: { clip: ClipCard; seed: number; worker: boolean }) {
+function TextCard({ clip, seed, worker, hideTitle }: { clip: ClipCard; seed: number; worker: boolean; hideTitle?: boolean }) {
   const { box, step: shown } = useStepper(clip.lines.length, STEP_MS)
   const last = clip.lines[shown - 1]
   return (
     <div ref={box} className="flex items-end gap-2">
       {worker && <Worker mood={!last ? 'idle' : last.ok ? 'ok' : 'no'} look={seed} beat={shown} />}
       <div className="flex-1 min-w-0 self-stretch rounded-lg border-2 border-slate-300 bg-white px-2.5 py-2">
-        <p className="text-xs font-semibold text-slate-800">{clip.title}</p>
+        {!hideTitle && <p className="text-sm font-semibold text-slate-800">{clip.title}</p>}
         <ul className="mt-1 space-y-1">
           {clip.lines.map((l, i) => (
-            <li key={i} className={`flex items-start gap-1.5 text-xs ${i < shown ? 'rc-line' : 'invisible'} ${l.ok ? 'text-slate-700' : 'text-red-700'}`}>
+            <li key={i} className={`flex items-start gap-1.5 text-sm ${i < shown ? 'rc-line' : 'invisible'} ${l.ok ? 'text-slate-700' : 'text-red-700'}`}>
               <span className={`shrink-0 font-bold ${l.ok ? 'text-green-600' : 'text-red-600'}`}>{l.ok ? (clip.numbered ? `${i + 1}.` : '✓') : '✗'}</span><span className="min-w-0 break-words">{l.text}</span>
             </li>
           ))}
@@ -60,8 +60,8 @@ function TextCard({ clip, seed, worker }: { clip: ClipCard; seed: number; worker
   )
 }
 
-/** Quy định có cảnh vẽ sẵn ⇒ cảnh ở trên, các dòng của ý ở dưới; không có ⇒ nhân vật cầm bảng. */
-export function RuleClip({ clip, url, scene, seed = 0 }: { clip: ClipCard | null | undefined; url?: string | null; scene?: string | null; seed?: number }) {
+/** hideTitle: màn đang hiện nguyên câu hỏi ngay trên clip thì không nhắc lại tiêu đề. Quy định có cảnh vẽ sẵn ⇒ cảnh ở trên, các dòng của ý ở dưới; không có ⇒ nhân vật cầm bảng. */
+export function RuleClip({ clip, url, scene, seed = 0, hideTitle }: { clip: ClipCard | null | undefined; url?: string | null; scene?: string | null; seed?: number; hideTitle?: boolean }) {
   const [round, setRound] = useState(0)   // đổi khoá = dựng lại cả hai phần, chạy từ đầu
   const hasScene = !!sceneOf(scene), hasText = !!clip?.lines.length
   if (!hasScene && !hasText) return null
@@ -70,7 +70,7 @@ export function RuleClip({ clip, url, scene, seed = 0 }: { clip: ClipCard | null
       <style>{CSS}</style>
       <div key={round} className="space-y-2">
         {hasScene && <RuleScene code={scene} />}
-        {clip && hasText && <TextCard clip={clip} seed={seed} worker={!hasScene} />}
+        {clip && hasText && <TextCard clip={clip} seed={seed} worker={!hasScene} hideTitle={hideTitle} />}
       </div>
       <div className="mt-1.5 flex items-center gap-3 text-xs">
         <button type="button" className="inline-flex items-center gap-1 text-sky-700 min-h-8" onClick={() => setRound(r => r + 1)}><RotateCcw className="h-3.5 w-3.5" />Xem lại</button>

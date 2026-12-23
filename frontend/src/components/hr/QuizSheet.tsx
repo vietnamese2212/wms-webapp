@@ -1,6 +1,7 @@
-// ÔN ĐẦU CA — mỗi lần một câu (23/12/2026): chọn → Trả lời → thấy ngay đúng / sai + minh họa → câu tiếp theo → kết quả.
+// ÔN ĐẦU CA — mỗi lần một câu (23/12/2026): chạm đáp án là chấm ngay → thấy đúng / sai + minh họa → câu tiếp theo → kết quả.
 // Bố cục trình làm bài (tham khảo các trình học mã nguồn mở kiểu Duolingo): tiến độ trên cùng · câu hỏi ở giữa · dải đáy đổi màu theo đúng / sai.
-// Điện thoại phủ kín màn, máy tính là hộp giữa màn; bàn phím 1–9 / A–J chọn, Enter đi tiếp.
+// Điện thoại phủ kín màn, máy tính là hộp giữa màn; bàn phím 1–9 / A–J trả lời, Enter đi tiếp.
+// Không có nút "Trả lời" riêng: 23/12 người dùng chọn xong tưởng đã trả lời, thấy app đứng yên. Nút "Câu tiếp theo" luôn hiện, mờ tới khi chấm xong.
 // Lựa chọn đã trả lời thì khoá ở máy chủ; thoát giữa chừng, đổi máy ⇒ mở lại đúng câu đang dở. Luật: docs/modules/hr_rules.md.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowRight, Check, ChevronDown, Lightbulb, User, Users, X } from 'lucide-react'
@@ -28,27 +29,27 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
   const [at, setAt] = useState(() => { const i = qs.findIndex(x => !isAnswered(x)); return i < 0 ? qs.length : i })
   const [pick, setPick] = useState<number | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const body = useRef<HTMLDivElement>(null), feedback = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null), main = useRef<HTMLButtonElement>(null)
+  const body = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null), main = useRef<HTMLButtonElement>(null)
   const cur = qs[at]
   const done = cur ? isAnswered(cur) : false
   // Câu mới ⇒ về đầu, đặt tiêu điểm vào câu hỏi (máy đọc màn hình đọc câu, phím số dùng được ngay); chấm xong ⇒ tiêu điểm vào nút đi tiếp
   useEffect(() => { body.current?.scrollTo({ top: 0 }); heading.current?.focus({ preventScroll: true }) }, [at])
-  useEffect(() => { if (done) { main.current?.focus({ preventScroll: true }); feedback.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } }, [done])
+  useEffect(() => { if (done) { main.current?.focus({ preventScroll: true }); body.current?.scrollTo({ top: 0 }) } }, [done])
 
-  async function send() {
-    if (!cur || done || pick === null || answer.isPending) return
-    setErr(null)
+  async function send(choice: number) {
+    if (!cur || done || answer.isPending) return
+    setErr(null); setPick(choice)
     try {
-      const r = await answer.mutateAsync({ question_id: cur.id, choice: pick })
+      const r = await answer.mutateAsync({ question_id: cur.id, choice })
       setRevealed(m => ({ ...m, [cur.id]: r.question }))
     } catch (e) {
-      setErr(apiErrorMessage(e))
+      setErr(apiErrorMessage(e)); setPick(null)
       // Quy định vừa sửa, hoặc máy khác đã làm xong ⇒ lấy bộ câu hiện tại
       if (['QUIZ_STALE', 'QUIZ_DONE'].includes(apiErrorCode(e) ?? '')) {
         await qc.invalidateQueries({ queryKey: KPI_KEYS.quiz })
         const now = quizOn(qc.getQueryData(KPI_KEYS.quiz))?.questions ?? []
         const i = now.findIndex(x => !isAnswered(x))
-        setPick(null); setAt(i < 0 ? now.length : i)
+        setAt(i < 0 ? now.length : i)
       }
     }
   }
@@ -59,12 +60,12 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
     if (!cur || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === 'Enter') {
       if ((e.target as HTMLElement).closest('summary,a,[data-back-close],[data-quiz-main],[data-testid=rule-clip]')) return
-      e.preventDefault(); if (done) next(); else void send()
+      if (done) { e.preventDefault(); next() }
       return
     }
     if (done || answer.isPending || e.key.length !== 1) return
     const i = /[1-9]/.test(e.key) ? Number(e.key) - 1 : LETTERS.indexOf(e.key.toUpperCase())
-    if (i >= 0 && i < cur.options.length) setPick(i)
+    if (i >= 0 && i < cur.options.length) void send(i)
   }
   const btn = 'h-12 sm:h-10 w-full sm:w-auto sm:min-w-[160px] text-sm font-semibold'
 
@@ -86,9 +87,9 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
                 </div>
                 <h3 ref={heading} tabIndex={-1} className="text-xl font-semibold leading-snug text-slate-900 outline-none [text-wrap:pretty]" data-testid="quiz-question">{cur.question}</h3>
               </div>
-              <Options q={cur} pick={pick} onPick={setPick} disabled={answer.isPending} />
+              <Options q={cur} pick={pick} onPick={i => void send(i)} disabled={answer.isPending} />
               {done && (
-                <div ref={feedback} className="space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback">
+                <div className="space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback">
                   <RuleClip clip={cur.clip} url={cur.clip_url} scene={cur.clip_scene} seed={at} hideTitle={cur.clip?.title === cur.question} />
                   {cur.rule_body && <RuleText body={cur.rule_body} />}
                 </div>
@@ -101,11 +102,10 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
             <div aria-live="polite" className="min-w-0 flex-1">
               {err ? <p role="alert" className="text-sm text-red-700">{err}</p>
                 : cur && done ? <Verdict q={cur} />
-                  : cur ? <p className="hidden text-xs text-slate-500 [@media(hover:hover)]:sm:block">Phím 1–{cur.options.length} để chọn, Enter để trả lời</p> : null}
+                  : cur ? <p className="text-sm text-slate-500">{answer.isPending ? 'Đang chấm…' : 'Chọn một đáp án'}{!answer.isPending && <span className="hidden [@media(hover:hover)]:sm:inline"> (phím 1–{cur.options.length})</span>}</p> : null}
             </div>
             {!cur ? <Button className={btn} onClick={onClose}>Đóng</Button>
-              : done ? <Button ref={main} data-quiz-main className={btn} onClick={next}>{last ? 'Xem kết quả' : <>Câu tiếp theo<ArrowRight className="ml-1.5 h-4 w-4" /></>}</Button>
-                : <Button data-quiz-main className={btn} disabled={pick === null || answer.isPending} onClick={send}>{answer.isPending ? 'Đang chấm…' : 'Trả lời'}</Button>}
+              : <Button ref={main} data-quiz-main className={btn} disabled={!done} onClick={next}>{last ? 'Xem kết quả' : <>Câu tiếp theo<ArrowRight className="ml-1.5 h-4 w-4" /></>}</Button>}
           </div>
         </footer>
       </DialogContent>
@@ -157,6 +157,8 @@ function Options({ q, pick, onPick, disabled }: { q: QuizQuestion; pick: number 
     <div role="radiogroup" aria-label={q.question} className={pair ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
       {q.options.map((o, i) => {
         const right = done && i === q.correct_index, wrong = done && i === q.choice && !right, on = !done && pick === i
+        // Chấm xong chỉ giữ đáp án đúng và đáp án đã chọn: câu hỏi, đáp án, minh họa cùng nằm trong một màn
+        if (done && !right && !wrong && !pair) return null
         const box = right ? 'border-green-600 bg-green-50 text-green-900' : wrong ? 'border-red-500 bg-red-50 text-red-900'
           : on ? 'border-blue-600 bg-blue-50 text-blue-900' : done ? 'border-slate-200 text-slate-500' : 'border-slate-300 text-slate-800 hover:border-slate-400 hover:bg-slate-50'
         const mark = right ? 'bg-green-600 text-white' : wrong ? 'bg-red-500 text-white' : on ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'

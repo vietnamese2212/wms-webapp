@@ -81,15 +81,28 @@ try {
   const day = await dayNow(), N = day.items.length
   const seen = await q.innerText(), first = day.items[0]
   check('[9] Mỗi lần một câu, đúng nguyên văn, không lộ đáp án', N > 1 && await q.locator('[data-testid=quiz-question]').count() === 1 && seen.includes(first.question) && first.options.every(o => seen.includes(o)) && !seen.includes(day.items[1].question) && !(await q.getByLabel('Đáp án đúng').count()), `${N} câu`)
-  const go = q.getByRole('button', { name: 'Trả lời' })
-  check('[9b] Chưa chọn thì chưa trả lời được, chưa có nút qua câu', await go.isDisabled() && !(await q.getByRole('button', { name: /Câu tiếp theo/ }).count()), '')
+  const nextBtn = q.getByRole('button', { name: /Câu tiếp theo|Xem kết quả/ })
+  check('[9b] Chưa trả lời thì nút qua câu hiện nhưng chưa bấm được', await nextBtn.isDisabled(), '')
   const solve = async (i, right) => {
     await q.locator('[data-testid=quiz-question]', { hasText: i.question }).waitFor()
     await q.getByRole('radio').nth(right ? i.correct_index : (i.correct_index + 1) % i.options.length).click()
-    await go.click(); await q.locator('[data-testid=quiz-feedback]').waitFor()
+    await q.locator('[data-testid=quiz-feedback]').waitFor()
   }
-  await q.getByRole('radio').first().click(); await shot(p, 'quiz390-pick')
-  await solve(first, false); await p.waitForTimeout(2500); await shot(p, 'quiz390-wrong')
+  // Rớt mạng, máy chủ lỗi: báo lỗi, giữ nguyên câu, bấm lại được
+  const nth = i => q.getByRole('radio').nth(i)
+  await p.route('**/hr/quiz/answer', r => r.abort()); await nth(0).click(); await q.getByRole('alert').waitFor()
+  const netErr = await q.getByRole('alert').innerText()
+  await p.unroute('**/hr/quiz/answer'); await p.route('**/hr/quiz/answer', r => r.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false,"error":{"code":"X","message":"Máy chủ đang bận"}}' }))
+  await nth(0).click(); await q.getByText('Máy chủ đang bận').waitFor()
+  check('[16] Rớt mạng / máy chủ lỗi → báo rõ, câu còn nguyên, bấm lại được', /kết nối|mạng/i.test(netErr) && await nth(0).isEnabled() && await nextBtn.isDisabled() && (await dayNow()).items.every(x => x.choice === undefined), netErr)
+  await p.unroute('**/hr/quiz/answer')
+  // Mạng chậm + bấm dồn dập hai đáp án: chỉ lần đầu được nhận
+  let posts = 0; await p.route('**/hr/quiz/answer', async r => { posts++; await new Promise(z => setTimeout(z, 1200)); await r.continue() })
+  const wrongI = (first.correct_index + 1) % first.options.length
+  await nth(wrongI).click(); await shot(p, 'quiz390-pick'); await nth(first.correct_index).click({ force: true, timeout: 800 }).catch(() => {})
+  await q.locator('[data-testid=quiz-feedback]').waitFor(); await p.unroute('**/hr/quiz/answer')
+  check('[17] Mạng chậm, bấm liền hai đáp án → chỉ nhận lần đầu', posts === 1 && (await dayNow()).items[0].choice === wrongI, `${posts} lượt gửi`)
+  await p.waitForTimeout(2500); await shot(p, 'quiz390-wrong')
   check('[10] Trả lời sai → báo ngay, chỉ ra đáp án đúng, có minh họa', /Chưa đúng/.test(await q.innerText()) && await q.getByLabel('Đáp án đúng').count() === 1 && await q.locator('[data-testid=rule-clip]').count() === 1 && await overflow(p) === 0, `${await overflow(p)} tràn`)
   await q.getByRole('button', { name: /Câu tiếp theo/ }).click()
   await solve(day.items[1], true); await p.waitForTimeout(600); await shot(p, 'quiz390-right')
@@ -112,13 +125,17 @@ try {
   await p.goto(`${BASE}/hr/attendance`, { waitUntil: 'networkidle' }); await hideDevtools?.(p)
   await p.getByRole('button', { name: /Ôn đầu ca/ }).first().click(); const k = p.locator('[role=dialog]'); await k.locator('[data-testid=quiz-question]').waitFor(); await p.waitForTimeout(300); await shot(p, 'quiz1280')
   const kd = await dayNow()
+  // Máy khác vừa trả lời câu đầu trong lúc màn này đang mở
+  const api = (path, body) => fetch(`${BASE}/api${path}`, { method: 'POST', headers: { Authorization: `Bearer ${authToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json())
+  for (const i of kd.items.slice(0, 1)) await api('/hr/quiz/answer', { question_id: i.question_id, choice: i.correct_index })
   for (const [n, i] of kd.items.entries()) {
     await k.locator('[data-testid=quiz-question]', { hasText: i.question }).waitFor()
-    await p.keyboard.press(String(i.correct_index + 1)); await p.keyboard.press('Enter'); await k.locator('[data-testid=quiz-feedback]').waitFor()
+    await p.keyboard.press(String(i.correct_index + 1)); await k.locator('[data-testid=quiz-feedback]').waitFor()
     if (n === 0) { await p.waitForTimeout(2500); await shot(p, 'quiz1280-right') }
     await p.keyboard.press('Enter')
   }
   await k.locator('[data-testid=quiz-result]').waitFor()
+  check('[18] Máy khác đã trả lời câu này → giữ kết quả cũ, vẫn qua câu được', (await dayNow()).items[0].choice === kd.items[0].correct_index, '')
   check('[15] Máy tính: chọn và đi tiếp bằng bàn phím, đúng hết', (await dayNow()).correct === kd.items.length && /Đúng hết/.test(await k.innerText()), '')
   check('[12] Không lỗi trình duyệt (lái xe)', !p.errs.length, p.errs.join(' | '))
 } finally {

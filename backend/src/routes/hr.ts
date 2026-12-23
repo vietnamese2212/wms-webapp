@@ -139,6 +139,8 @@ router.post('/rules',                       requirePerm('hr_rules', 'manage'), v
 router.put('/rules/:id',                    requirePerm('hr_rules', 'manage'), validate({ params: zIdParam, body: zRule }), rules.saveRule)
 router.get('/quiz/today',                   rules.quizToday)
 router.post('/quiz/answer',                 validate({ body: z.object({ question_id: zId, choice: z.number().int().min(0).max(9) }) }), rules.quizAnswer)
+// Trang mở từ trước 23/12 còn nộp cả bài qua cửa cũ: nói rõ phải tải lại, không để 404 trơ
+router.post('/quiz/today',                  rules.quizOldPage)
 router.get('/quiz/report',                  requirePerm('hr_rules', 'report'), validate({ query: z.object({ warehouse_id: zId, from: zDay, to: zDay }) }), rules.quizReport)
 
 export default router

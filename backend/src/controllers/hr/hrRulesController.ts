@@ -449,6 +449,8 @@ export async function quizAnswer(req: Request, res: Response) {
   return ok(res, { question: { ...viewOf(mine), ...revealOf(mine, ruleById.get(mine.rule_id), q) }, result })
 }
 
+export const quizOldPage = (_req: Request, res: Response) => fail(res, 409, 'APP_OUTDATED', 'App vừa có bản mới, bài ôn làm từng câu. Tải lại trang rồi làm lại, câu hỏi hôm nay vẫn giữ nguyên')
+
 /** C12: tỉ lệ ôn theo người, theo vị trí; các câu hay sai nhất. */
 export async function quizReport(req: Request, res: Response) {
   const q = req.query as { warehouse_id: string; from: string; to: string }

@@ -260,6 +260,8 @@ try {
   r = await ans(d1, right[0], (right[0].choice + 1) % right[0].n); dr = await dayRow()
   check('[C11] Ôn xong rồi thì trả lời nữa không được tính', r.s === 409 && r.j?.error?.code === 'QUIZ_DONE' && dr.correct === right.length, `s=${r.s} ${r.j?.error?.code}`)
   r = await d1('/hr/quiz/today')
+  const oldPage = await d1('/hr/quiz/today', 'POST', { answers: [] })
+  check('[C19] Trang bản cũ nộp cả bài → báo tải lại trang', oldPage.s === 409 && oldPage.j?.error?.code === 'APP_OUTDATED', `s=${oldPage.s}`)
   check('[C18] Ôn xong mở lại → xem lại được cả bài', !!r.j?.data?.completed_at && r.j.data.questions?.length === right.length && r.j.data.questions.every(x => x.choice === x.correct_index), JSON.stringify(r.j).slice(0, 160))
   const own = qs.filter(q => q.rule_id === ruleId).map(q => q.id)   // kho thử có thể đang có quy định khác cùng áp cho người này
   const st = (await restAll('hr_quiz_state', `select=question_id,streak,priority&employee_id=eq.${E.D1}`)).filter(x => own.includes(x.question_id))

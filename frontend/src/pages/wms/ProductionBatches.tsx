@@ -44,7 +44,7 @@ const COLS: RtColDef[] = [
   { id: 'tank', label: 'Bồn', w: 64 }, { id: 'mat', label: 'Bán thành phẩm', w: 200 },
   { id: 'stage', label: 'Tình trạng', w: 172 },   // mẻ đang làm ghi bước đang tới — "Check trước khi đổ bồn trộn" là chữ dài nhất
   { id: 'rm', label: 'NVL đã rút', w: 88, align: 'right' }, { id: 'filled', label: 'Đã nạp bồn', w: 96, align: 'right' },
-  { id: 'intank', label: 'Còn trong bồn', w: 100, align: 'right' }, { id: 'plan', label: 'Kế hoạch', w: 86, align: 'right' },
+  { id: 'intank', label: 'Còn trong bồn', w: 110, align: 'right' }, { id: 'plan', label: 'Kế hoạch', w: 86, align: 'right' },
   { id: 'wh', label: 'Kho chế biến', w: 150 }, { id: 'machine', label: 'Máy · Ca', w: 100 }, { id: 'by', label: 'Người mở', w: 130 },
   { id: 'code', label: 'Mã lô', w: 130 },
 ]
@@ -138,14 +138,14 @@ export default function ProductionBatches() {
           { label: 'Chờ QA duyệt', value: nf(sum?.wait_qa), accent: Number(sum?.wait_qa ?? 0) > 0, tip: BATCH_STAGE.wait_qa.tip },
           { label: 'Đang làm', value: nf(sum?.working), tip: BATCH_STAGE.working.tip },
           { label: 'Chờ QA bồn', value: nf(sum?.filled), tip: BATCH_STAGE.filled.tip },
-          ...(Number(sum?.closing ?? 0) > 0 ? [{ label: 'Chờ đóng phiếu', value: nf(sum?.closing), accent: true, tip: BATCH_STAGE.closing.tip }] : []),
+          ...(Number(sum?.closing ?? 0) > 0 ? [{ label: 'Chờ đóng', value: nf(sum?.closing), accent: true, tip: BATCH_STAGE.closing.tip }] : []),
           { label: 'QA đạt', value: nf(sum?.released), tip: BATCH_STAGE.released.tip },
           ...(Number(sum?.done ?? 0) > 0 ? [{ label: 'Xong', value: nf(sum?.done), tip: BATCH_STAGE.done.tip }] : []),
           { label: 'QA loại', value: nf(sum?.rejected), danger: Number(sum?.rejected ?? 0) > 0, tip: BATCH_STAGE.rejected.tip },
           ...(totalPages > 1 ? [{ label: 'Trang', value: `${page}/${totalPages}` }] : []),
         ]} />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-          <ResizableTable storageKey="production_batches_cols_v7" cols={COLS}>
+          <ResizableTable storageKey="production_batches_cols_v8" cols={COLS}>
             <TableBody>
               {q.isError && <TableEmptyRow colSpan={COLS.length}><span className="text-red-600">{apiMsg(q.error)}</span></TableEmptyRow>}
               {!q.isError && q.isLoading && !rows.length && <TableEmptyRow colSpan={COLS.length}>Đang tải…</TableEmptyRow>}

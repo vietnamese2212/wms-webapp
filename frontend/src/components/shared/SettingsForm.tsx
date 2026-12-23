@@ -13,6 +13,7 @@ import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { InfoTip } from '@/components/shared/InfoTip'
+import { usePageDraft } from '@/hooks/usePageDraft'
 import { formatDateTime } from '@/utils/formatters'
 
 /** Lưới cụm cấu hình: 1 cột (phone) → 2 (tablet) → 3 (desktop) */
@@ -91,6 +92,7 @@ export function SettingSaveBar({ dirty, saving, onReset, onSave, extra }: {
   onSave: () => void
   extra?: ReactNode
 }) {
+  usePageDraft(dirty)
   return (
     <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-2.5 flex items-center gap-3">
       <span className={`text-[11px] ${dirty ? 'text-amber-600 font-medium' : 'text-slate-400'}`}>

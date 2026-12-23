@@ -826,6 +826,24 @@ const RULES = [
       return n
     },
   },
+  // Trang nhập thẳng trên màn mà không khai usePageDraft ⇒ hết phiên là mất phần đang gõ (C204, 23/12). Form trượt / hộp thoại tự đo rồi.
+  {
+    key: 'page_draft_not_held',
+    label: 'trang có thay đổi chưa lưu (dirty) nhưng không khai usePageDraft / SettingSaveBar — hết phiên là mất phần đang gõ',
+    count: (s) => {
+      // GeoPicker nằm trong form; bàn Điều vận giữ bản sửa dở trên máy chủ
+      const skip = /(GeoPicker|Dispatch)\.tsx$/
+      let n = 0
+      for (const f of walk(join(ROOT, 'frontend/src'), ['.tsx'])) {
+        const src = readFileSync(f, 'utf8')
+        if (skip.test(f) || !/const dirty\s*=|const \[dirty,/.test(src)) continue
+        if (/usePageDraft\(|<SettingSaveBar|<(FormSheet|SheetContent|DialogContent|DetailSheet)\b/.test(src)) continue
+        n++
+        if (s && s.length < 5) s.push(f)
+      }
+      return n
+    },
+  },
   {
     key: 'col_defaults_length_mismatch',
     label: 'mảng cột và mảng độ rộng LỆCH số phần tử — cột lệch nhãn + cột cuối bóp về 0 (thêm cột phải thêm số)',

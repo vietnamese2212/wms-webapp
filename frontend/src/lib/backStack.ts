@@ -43,7 +43,10 @@ type Layer = (typeof layers)[number]
 const isPlain = (l: Layer) => l.el.hasAttribute('data-back-plain')
 const isDirty = (l: Layer) => l.touched && l.start !== null && !isPlain(l) && values(l.el) !== l.start
 /** Có form nào đang nhập dở không (hết phiên thì giữ form lại, cho đăng nhập tại chỗ). */
-export const hasUnsaved = () => layers.some(l => isOpen(l) && isDirty(l))
+export const hasUnsaved = () => pageDrafts.size > 0 || layers.some(l => isOpen(l) && isDirty(l))
+/** Trang nhập thẳng trên màn (Cài đặt WMS, phiếu chi phí…) đang có thay đổi chưa lưu — trang khai qua hook usePageDraft. */
+const pageDrafts = new Set<symbol>()
+export function holdPageDraft(): () => void { const k = Symbol(); pageDrafts.add(k); return () => { pageDrafts.delete(k) } }
 /** Vừa ghi xong xuống máy chủ: phần đang có trong form trên cùng coi như đã lưu. Form nằm dưới (mở "Thêm nhanh" từ form khác) vẫn là nhập dở. */
 export function noteSaved(): void { const l = layers.filter(l => isOpen(l) && !isPlain(l)).at(-1); if (l) { l.start = null; l.touched = false } }
 

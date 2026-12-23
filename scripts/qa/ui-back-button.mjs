@@ -109,5 +109,31 @@ try {
     check(`${T('hết phiên')} Không nhập dở ⇒ về trang đăng nhập, xoá phiên`, new URL(p.url()).pathname === '/login' && await p.evaluate(() => !JSON.parse(localStorage.getItem('wms-auth') ?? 'null')?.state?.token), p.url())
     check(`${T('lỗi')} Không lỗi trình duyệt`, errs.length === 0, errs.join(' | '))
   }))
+
+  // ── Trang nhập thẳng trên màn (Cài đặt WMS): đang sửa dở mà hết phiên ⇒ đăng nhập lại tại chỗ, số đang sửa còn nguyên ──
+  const [cfg] = (await restAll('JobTitle', 'select=id,name,module_permissions')).filter(j => j.module_permissions?.wms_settings?.includes('manage_system'))
+  await restWrite('Employee', 'PATCH', `email=eq.${encodeURIComponent(email)}`, { job_title_id: cfg.id, updated_at: new Date().toISOString() })
+  await login()
+  const me = (await (await fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${authToken()}` } })).json()).data.user
+  await Promise.all([[390, 800], [1280, 800]].map(async ([w, h]) => {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' })
+    await c.addInitScript(a => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('wms-auth', a) } }, JSON.stringify({ state: { user: me, isAuthenticated: true, token: authToken(), realtimeToken: null }, version: 0 }))
+    await c.route(u => u.pathname.startsWith('/api/'), r => ['GET', 'HEAD'].includes(r.request().method()) || new URL(r.request().url()).pathname === '/api/auth/login' ? r.continue() : r.abort())
+    const p = await c.newPage(); p.setDefaultTimeout(8000); const wait = ms => p.waitForTimeout(ms)
+    await p.goto(`${BASE}/wms/settings`, { waitUntil: 'networkidle' }); await hideDevtools?.(p)
+    await p.getByRole('tab', { name: /Hệ thống/ }).click(); await wait(800)
+    const num = p.locator('[role=tabpanel][data-state=active] input:not([type=date]):not([type=checkbox]):enabled').filter({ visible: true }).first()
+    const old = await num.inputValue(), typed = /^\d+$/.test(old) ? String(Number(old) + 1) : `${old}9`
+    await num.fill(typed); await wait(150); const marked = await p.getByText('Có thay đổi chưa lưu').count()
+    const expire = async () => { await p.evaluate(async () => { const a = JSON.parse(localStorage.getItem('wms-auth')); a.state.token = 'het-han'; localStorage.setItem('wms-auth', JSON.stringify(a)); const { apiClient } = await import('/src/api/client.ts'); await apiClient.get('/auth/me').catch(() => {}) }); await wait(700) }
+    await expire(); const box = p.getByTestId('relogin'), b = await box.count(); if (SHOTS) await p.screenshot({ path: `${SHOTS}/page-relogin${w}.png` })
+    if (b) { await box.locator('input[type=password]').fill(process.env.QA_ADMIN_PASSWORD); await box.getByRole('button', { name: 'Đăng nhập lại' }).click(); await wait(1800) }
+    const kept = await num.inputValue().catch(() => '')
+    check(`[${w} · trang cài đặt] Đang sửa dở mà hết phiên ⇒ đăng nhập lại tại chỗ, số đang sửa còn nguyên`, marked === 1 && b === 1 && !(await box.count()) && kept === typed, `vai ${cfg.name} · hộp=${b} · ${old} → ${typed} · còn "${kept}"`)
+    if (kept === typed) { await p.getByRole('button', { name: 'Hoàn tác' }).click(); await wait(200) }
+    await expire()
+    check(`[${w} · trang cài đặt] Đã hoàn tác ⇒ hết phiên về trang đăng nhập như cũ`, new URL(p.url()).pathname === '/login', p.url())
+    await c.close()
+  }))
 } finally { await browser.close() }
 finish('BACK-BUTTON')

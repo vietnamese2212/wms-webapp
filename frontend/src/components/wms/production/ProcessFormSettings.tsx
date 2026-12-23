@@ -18,6 +18,7 @@ import { useProcessForms, useSaveProcessForm, useSemiFinishedSearch, SEMI_FINISH
 import { useMaterialsByIds } from '@/api/hooks'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { usePageDraft } from '@/hooks/usePageDraft'
 import { formatDateTime } from '@/utils/formatters'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Không lưu được — thử lại'
@@ -85,6 +86,7 @@ export function ProcessFormSettings({ canConfigure }: { canConfigure: boolean })
   useEffect(() => { if (server) { setDraft(toDraft(server)); setErr('') } }, [stamp]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const dirty = !!draft && (draft.isNew || !server || JSON.stringify(toDraft(server)) !== JSON.stringify({ ...draft, isNew: false }))
+  usePageDraft(dirty)
   const invalid = !draft ? '' : !draft.title.trim() ? 'Chưa đặt tên phiếu' : !draft.short.trim() ? 'Chưa đặt tên ngắn' : blocksError(draft.blocks)
   const lockedKeys = useMemo(() => (server ? blockKeys(server.blocks) : new Set<string>()), [server])
 

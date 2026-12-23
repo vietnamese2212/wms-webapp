@@ -29,6 +29,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { money, parseMoney, warehouseKeyOf, SHARED_KEY } from './costShared'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
+import { usePageDraft } from '@/hooks/usePageDraft'
 
 /** `raw` = chữ đang hiện trong ô Khoản mục; `cost_item` rỗng = chưa khớp danh mục (dòng đỏ). */
 type Row = { key: string; id?: string; cost_item: string; raw: string; amount: number; note: string }
@@ -91,9 +92,10 @@ export default function WarehouseCostVoucher() {
     const b = base.map(r => `${r.cost_item}:${Math.round(r.amount)}:${(r.note ?? '').trim()}`).sort().join('|')
     return a !== b
   }, [rows, base])
+  const typing = rows.some(r => !r.cost_item && (r.raw.trim() || r.amount || r.note.trim()))   // dòng mới chưa chọn khoản mục cũng là phần đang nhập
+  usePageDraft(dirty || typing)
   // Dữ liệu máy chủ đổi: đang gõ dở thì GIỮ số đang gõ + báo, không nạp đè (trước 16/12 người khác bấm Lưu là mất trắng phần vừa nhập)
   useEffect(() => {
-    const typing = rows.some(r => !r.cost_item && (r.raw.trim() || r.amount || r.note.trim()))   // dòng mới chưa chọn khoản mục cũng là phần đang nhập
     if ((dirty || typing) && !justSaved.current) { setOthersSaved(true); return }
     justSaved.current = false
     loadFromServer()

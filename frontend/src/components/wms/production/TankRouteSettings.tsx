@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { SettingsGroup } from '@/components/shared/SettingRow'
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { usePageDraft } from '@/hooks/usePageDraft'
 import {
   useTankTypes, useCreateTankType, useUpdateTankType, useTankRoutes, useSaveRoute, useDeleteRoute, useProductionTanks,
   type RouteGraph, type RouteRow, type TankType,
@@ -78,6 +79,7 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
   const [name, setName] = useState(''); const [note, setNote] = useState(''); const [active, setActive] = useState(true)
   const [graph, setGraph] = useState<RouteGraph>(EMPTY)
   const [dirty, setDirty] = useState(false)
+  usePageDraft(dirty)
   const [err, setErr] = useState(''); const [bad, setBad] = useState<Set<string>>(new Set())
   const cur = routes.find(r => r.id === selId)
   const [find, setFind] = useState('')

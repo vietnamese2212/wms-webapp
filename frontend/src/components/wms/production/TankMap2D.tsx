@@ -391,9 +391,9 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   const layout: MapLayout = useMemo(() => layoutTanks(tanks, names, lv.W || 1200, lv.H || 700, arrange ? draft : undefined), [tanks, names, lv.W, lv.H, arrange, draft])
   const layoutRef = useRef(layout); layoutRef.current = layout
   const sizeRef = useRef(size); sizeRef.current = size
-  // khung nổi ở đáy (chú giải trái · bản đồ thu nhỏ phải) đang mở ⇒ "Vừa màn" chừa phần đáy đó
+  // bản đồ thu nhỏ (góc phải đáy) đang mở ⇒ "Vừa màn" chừa phần đáy đó
   const mmW = 168, mmH = Math.round(Math.min(Math.max(mmW * layout.height / Math.max(layout.width, 1), 56), 150))
-  const padRef = useRef(0); padRef.current = Math.max(legend ? 96 : 0, mini ? mmH + 20 : 0)
+  const padRef = useRef(0); padRef.current = mini ? mmH + 20 : 0
 
   const fit = useCallback(() => {
     const L = layoutRef.current, s = sizeRef.current
@@ -793,23 +793,6 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
           </div>
         )}
 
-        {/* dưới-trái: chú giải */}
-        {legend && (
-          <div className="absolute bottom-2 left-2 z-20 max-w-[calc(100%-1rem)] sm:max-w-[360px] rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-[10px] text-slate-600 shadow-sm" data-map-ui data-testid="board-legend">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.filled.a }} />Chờ QA bồn</span>
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.released.a }} />QA đạt</span>
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.rejected.a }} />QA loại / quá hạn lưu</span>
-              {showPlan && <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm border border-slate-400" style={{ background: 'repeating-linear-gradient(45deg,#94a3b8 0 1.5px,#f1f5f9 1.5px 3px)' }} />Mẻ sắp vào (kế hoạch)</span>}
-              <span className="inline-flex items-center gap-1"><span className="w-5 border-t-2 border-dashed border-slate-400" />Đường mẻ đã đi (quá khứ)</span>
-              <span className="inline-flex items-center gap-1"><span className="w-5 border-t-2 border-dotted border-amber-500" />Sắp đi (kế hoạch)</span>
-              <span className="text-slate-500">Bấm bồn: xem đường đi · bấm lần nữa: mở chi tiết</span>
-              {pathTank && <button type="button" data-map-ui data-testid="map-path-clear" onClick={() => setPathTank(null)} className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">Ẩn đường đi {codeOf.get(pathTank) ?? ''} <X className="h-3 w-3" /></button>}
-              <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-green-500" />Máy đóng gói đang rút</span>
-            </div>
-          </div>
-        )}
-
         {/* SẮP XẾP: thanh lưu */}
         {arrange && (
           <div className="absolute left-1/2 top-12 sm:top-2 z-30 w-[min(560px,calc(100%-1rem))] -translate-x-1/2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 shadow" data-map-ui data-testid="arrange-bar">
@@ -829,7 +812,22 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
           </div>
         )}
       </div>}
+      {/* CHÚ GIẢI: một dải DƯỚI bản vẽ (trước là khung nổi góc trái, che nút việc của bồn nằm dưới). Điện thoại tắt sẵn, bật bằng nút ⓘ */}
+      {legend && !tiles && (
+        <div className="shrink-0 border-t border-slate-200 bg-white px-2.5 py-1.5 text-[10px] text-slate-600" data-testid="board-legend">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.filled.a }} />Chờ QA bồn</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.released.a }} />QA đạt</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: STAGE_LIQUID.rejected.a }} />QA loại / quá hạn lưu</span>
+            {showPlan && <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm border border-slate-400" style={{ background: 'repeating-linear-gradient(45deg,#94a3b8 0 1.5px,#f1f5f9 1.5px 3px)' }} />Mẻ sắp vào (kế hoạch)</span>}
+            <span className="inline-flex items-center gap-1"><span className="w-5 border-t-2 border-dashed border-slate-400" />Đường mẻ đã đi (quá khứ)</span>
+            <span className="inline-flex items-center gap-1"><span className="w-5 border-t-2 border-dotted border-amber-500" />Sắp đi (kế hoạch)</span>
+            <span className="text-slate-500">Bấm bồn: xem đường đi · bấm lần nữa: mở chi tiết</span>
+            {pathTank && <button type="button" data-map-ui data-testid="map-path-clear" onClick={() => setPathTank(null)} className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">Ẩn đường đi {codeOf.get(pathTank) ?? ''} <X className="h-3 w-3" /></button>}
+            <span className="inline-flex items-center gap-1"><span className="h-1 w-4 rounded bg-green-500" />Máy đóng gói đang rút</span>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
-

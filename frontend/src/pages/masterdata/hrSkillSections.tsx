@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageDraft } from '@/hooks/usePageDraft'
 import { Plus, Trash2, Pencil, Check, X, Save, Award } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -133,6 +134,8 @@ export function EmployeeSkillSection({ employeeId }: { employeeId: string }) {
   const [err, setErr] = useState<string | null>(null)
   const [edits, setEdits] = useState<Record<string, number>>({})
   const [dirty, setDirty] = useState(false)
+  const [touched, setTouched] = useState(false)   // dirty bật sẵn khi chưa khai kỹ năng nào ⇒ phần đang nhập phải đo riêng
+  usePageDraft(dirty && touched)
 
   useEffect(() => {
     if (!data) return
@@ -143,12 +146,12 @@ export function EmployeeSkillSection({ employeeId }: { employeeId: string }) {
     setEdits(m); setDirty(!hasSaved)
   }, [data])
 
-  function setCell(skillId: string, v: number) { setEdits(p => ({ ...p, [skillId]: Math.max(0, Math.min(3, v)) })); setDirty(true) }
+  function setCell(skillId: string, v: number) { setEdits(p => ({ ...p, [skillId]: Math.max(0, Math.min(3, v)) })); setDirty(true); setTouched(true) }
   async function save() {
     setErr(null)
     try {
       const list = Object.entries(edits).filter(([, p]) => p > 0).map(([skill_id, priority]) => ({ skill_id, priority }))
-      await setSkills.mutateAsync({ employee_id: employeeId, skills: list }); setDirty(false)
+      await setSkills.mutateAsync({ employee_id: employeeId, skills: list }); setDirty(false); setTouched(false)
     } catch (e) { setErr(apiErrorMessage(e)) }
   }
 

@@ -22,6 +22,7 @@ import { can, type ModulePermissions } from '@/config/permissions'
 import { useProductionWarehouses, useProductionSettings, useSaveProductionSettings, defaultKitchen, useSemiFinishedSearch, useRecipes, recipeListOnly, SEMI_FINISHED_PLACEHOLDER, type ProductionSettings as Settings } from '@/api/productionHooks'
 import { NoSemiFinishedHint } from '@/components/wms/production/NoSemiFinishedHint'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
+import { usePageDraft } from '@/hooks/usePageDraft'
 import { ProcessFormSettings } from '@/components/wms/production/ProcessFormSettings'
 import { TankRouteSettings } from '@/components/wms/production/TankRouteSettings'
 import { BtpRouteSettings } from '@/components/wms/production/BtpRouteSettings'
@@ -109,6 +110,7 @@ export default function ProductionSettings() {
   const dirty = !!changes && (changes.gate !== undefined || changes.flow !== undefined || changes.noNorm !== undefined || changes.blockRev !== undefined || changes.types.length > 0 || changes.hold.length > 0
     || changes.dev !== undefined || changes.pass !== undefined)
   dirtyRef.current = dirty
+  usePageDraft(dirty)
   const targetErr = (v: string, max: number) => {
     if (v.trim() === '') return ''
     const n = parseVnNumber(v)

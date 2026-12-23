@@ -30,3 +30,9 @@
 
 - Mọi cập nhật trên **bộ đếm/tổng/tồn/sức chứa DÙNG CHUNG** phải nguyên tử: đếm sống dưới row-lock (RPC, vd `book_vehicle_slot`) hoặc **optimistic-CAS** (`update … WHERE col=giá_trị_đọc`) — KHÔNG ghi mù `col = đọc + delta` (mất cập nhật khi đua). Mẫu: `consumeInventoryExact`, `addItemScanned`, `adjustInventoryAtomic`.
 - **Optimistic-CAS / retry-on-conflict PHẢI có jitter+backoff** giữa các lần thử (không thì thundering herd → nửa số request 409 oan).
+
+## Bấm lại sau rớt mạng (23/12/2026)
+
+- Trình duyệt gắn `X-Idem-Key` cho mọi lệnh ghi (trừ quét pallet, nạp tệp, xem trước). Không nhận được trả lời mà bấm lại cùng nội dung trong 5 phút thì gửi mã cũ; máy chủ đã ghi xong thì phát lại kết quả cũ. Cửa ghi mới không phải làm gì thêm, miễn là trả lời bằng `res.json`.
+- Nội dung gửi phải giống nhau giữa hai lần bấm: không nhét giờ hiện tại hay mã ngẫu nhiên vào thân yêu cầu ở FE.
+- Mỗi lệnh ghi thêm hai lời gọi DB nhỏ (một chạy song song với việc xử lý).

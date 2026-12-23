@@ -1,9 +1,10 @@
 import { create } from 'zustand'
-import { get as idbGet, set as idbSet } from 'idb-keyval'
+import { get as idbGet, update as idbUpdate } from 'idb-keyval'
 import type { AxiosError } from 'axios'
 import { apiClient, OfflineError } from '@/api/client'
 import { queryClient } from '@/api/queryClient'
 import { invalidateInbound } from '@/api/inboundKeys'
+import { useAuthStore } from '@/stores/authStore'
 
 // ─── Hàng đợi quét offline ────────────────────────────────────────────────────
 // Nguyên tắc (rút bài học AppSheet "double lệnh, nhận cả 2"):
@@ -14,9 +15,14 @@ import { invalidateInbound } from '@/api/inboundKeys'
 //    → dòng ĐỎ kèm lý do server trả, không âm thầm.
 // 3. Gửi lại chỉ khi lỗi MẠNG; nếu lần gửi trước KHÔNG rõ kết quả (response rớt)
 //    mà server trả "trùng" → hiểu là ĐÃ lên từ lần trước → đánh dấu thành công.
+// 4. (23/12) IndexedDB là bản gốc, RAM là bản nhìn. Hai tab dùng chung một hàng đợi: mỗi thay đổi áp lên bản gốc
+//    trong một giao dịch, và chỉ MỘT tab gửi tại một thời điểm (trước đó tab sau ghi đè mất lượt của tab trước,
+//    cả hai cùng gửi rồi một tab báo đỏ "đã được quét").
+// 5. (23/12) Mỗi lượt có chủ. Hết phiên hoặc đăng xuất thì giữ lại, chính chủ đăng nhập lại mới thấy và gửi tiếp.
 
 export interface QueuedScan {
   id: string
+  owner?: string                    // user id người quét (dòng cũ trước 23/12 không có)
   kind: 'inbound' | 'outbound'
   url: string                       // endpoint replay (y hệt online)
   body: Record<string, unknown>
@@ -33,6 +39,7 @@ export interface QueuedScan {
 }
 
 const IDB_KEY = 'wms-scan-queue-v1'
+const LOCK = 'wms-scan-replay'
 const KEEP_DONE = 20   // giữ tối đa N dòng đã lên để user soi lại, tránh phình IDB
 
 interface ScanQueueState {
@@ -47,14 +54,32 @@ export const useScanQueue = create<ScanQueueState>((set) => ({
   setItems: (items) => set({ items }),
 }))
 
-function persist(items: QueuedScan[]): void {
-  idbSet(IDB_KEY, items).catch(() => {})   // IDB hỏng (private mode…) → queue chỉ sống trong RAM
+const me = (): string | undefined => useAuthStore.getState().user?.id
+const isMine = (i: QueuedScan): boolean => !i.owner || i.owner === me()
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('wms-scan-queue')
+let writes: Promise<void> = Promise.resolve()
+
+/** Đổi bản nhìn ngay, rồi áp đúng phép đổi đó lên bản gốc (giữ nguyên lượt của người khác và của tab khác). */
+function mutateItems(fn: (items: QueuedScan[]) => QueuedScan[]): void {
+  useScanQueue.getState().setItems(fn(useScanQueue.getState().items))
+  const owner = me()
+  const mine = (i: QueuedScan) => !i.owner || i.owner === owner
+  writes = writes
+    .then(() => idbUpdate<QueuedScan[]>(IDB_KEY, (cur) => {
+      const all = Array.isArray(cur) ? cur : []
+      return [...all.filter(i => !mine(i)), ...fn(all.filter(mine))]
+    }))
+    .then(() => { channel?.postMessage('changed') })
+    .catch(() => {})   // IDB hỏng (private mode…) → queue chỉ sống trong RAM
 }
 
-function mutateItems(fn: (items: QueuedScan[]) => QueuedScan[]): void {
-  const next = fn(useScanQueue.getState().items)
-  useScanQueue.getState().setItems(next)
-  persist(next)
+/** Nạp bản nhìn từ bản gốc, sau khi mọi thay đổi của tab này đã ghi xong. */
+async function reload(): Promise<void> {
+  await writes
+  try {
+    const stored = await idbGet<QueuedScan[]>(IDB_KEY)
+    if (Array.isArray(stored)) useScanQueue.getState().setItems(stored.filter(isMine))
+  } catch { /* IDB hỏng → giữ bản RAM */ }
 }
 
 // ─── API cho component scan ──────────────────────────────────────────────────
@@ -79,12 +104,8 @@ export function enqueueScan(input: EnqueueInput): { queued: number; duplicate: b
     i.orderId === input.orderId && i.itemId === input.itemId
   )
   if (!dup) {
-    mutateItems(list => [...list, {
-      ...input,
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-      status: 'pending' as const,
-    }])
+    const item: QueuedScan = { ...input, id: crypto.randomUUID(), owner: me(), createdAt: new Date().toISOString(), status: 'pending' }
+    mutateItems(list => [...list, item])
   }
   return { queued: pendingCount(), duplicate: dup }
 }
@@ -132,10 +153,17 @@ function setItem(id: string, patch: Partial<QueuedScan>): void {
 }
 
 export async function processScanQueue(): Promise<void> {
-  const st = useScanQueue.getState()
-  if (st.replaying) return
+  if (useScanQueue.getState().replaying) return
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return
-  const pending = st.items.filter(i => i.status === 'pending')
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined   // trang mở qua http nội bộ không có
+  if (!locks) return replay()
+  await locks.request(LOCK, replay)   // tab khác đang gửi thì chờ, tới lượt sẽ đọc lại hàng đợi rồi gửi phần còn sót
+}
+
+async function replay(): Promise<void> {
+  if (useScanQueue.getState().replaying) return
+  await reload()   // tab khác có thể vừa gửi xong
+  const pending = useScanQueue.getState().items.filter(i => i.status === 'pending')
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   if (!pending.length) return
 
@@ -145,6 +173,7 @@ export async function processScanQueue(): Promise<void> {
 
   try {
     for (const item of pending) {
+      if (!isMine(item)) break   // vừa đổi người đăng nhập — không gửi hộ bằng phiên của người khác
       const wasUncertain = item.uncertain === true
       // Đánh dấu "không rõ kết quả" TRƯỚC khi gửi + persist — crash/kill app giữa
       // chừng thì lần replay sau vẫn biết lượt này có thể đã lên (dup → thành công).
@@ -162,7 +191,11 @@ export async function processScanQueue(): Promise<void> {
         }
         const resp = (err as AxiosError<{ error?: { message?: string; code?: string } }>)?.response
         if (!resp) break                       // lỗi mạng giữa chừng — giữ pending (uncertain=true), thử đợt sau
-        if (resp.status >= 500) break          // server lỗi tạm — đừng đốt queue, thử đợt sau
+        if (resp.status >= 500 || resp.status === 408 || resp.status === 429) break   // server lỗi / bận tạm — đừng đốt queue, thử đợt sau
+        if (resp.status === 401) {             // hết phiên: chưa ghi gì — giữ lượt này, đăng nhập lại rồi gửi tiếp
+          setItem(item.id, { uncertain: wasUncertain })
+          break
+        }
         const msg = resp.data?.error?.message ?? `HTTP ${resp.status}`
         const errCode = resp.data?.error?.code ?? ''
         if (wasUncertain && (DUP_RE.test(msg) || DUP_RE.test(errCode))) {
@@ -184,6 +217,7 @@ export async function processScanQueue(): Promise<void> {
       const drop = new Set(done.slice(0, done.length - KEEP_DONE).map(i => i.id))
       return list.filter(i => !drop.has(i.id))
     })
+    await writes   // ghi xong kết quả rồi mới nhả lượt — không thì tab kia đọc bản cũ và gửi lại
     useScanQueue.setState({ replaying: false })
   }
 
@@ -209,12 +243,17 @@ let initialized = false
 export function initScanQueue(): void {
   if (initialized) return
   initialized = true
-  idbGet(IDB_KEY).then((stored) => {
-    if (Array.isArray(stored) && stored.length) {
-      useScanQueue.getState().setItems(stored as QueuedScan[])
-    }
-    void processScanQueue()   // mở app có mạng + còn hàng chờ → đẩy luôn
-  }).catch(() => {})
+  void reload().then(() => processScanQueue())   // mở app có mạng + còn hàng chờ → đẩy luôn
+  if (channel) channel.onmessage = () => { void reload() }
+  // Đổi người trên cùng máy: thay bằng hàng đợi của người mới (đăng xuất ⇒ rỗng), không để sót lượt của người trước
+  let owner = me()
+  useAuthStore.subscribe(() => {
+    const now = me()
+    if (now === owner) return
+    owner = now
+    useScanQueue.getState().setItems([])
+    if (now) void reload().then(() => processScanQueue())
+  })
   window.addEventListener('online', () => {
     // chờ 1.5s cho mạng ổn định rồi mới replay (wifi vừa bắt lại hay chớp)
     setTimeout(() => void processScanQueue(), 1500)

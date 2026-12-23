@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { withRetryGuard } from './retryGuard'
 
 // Dev: Vite proxy chuyển /api → localhost:4000
 // Prod: VITE_API_URL trỏ đến Railway backend (VD: https://wms-backend.railway.app)
@@ -8,6 +9,10 @@ export const apiClient = axios.create({
   // timeout quá ngắn → axios hủy request (ERR_ABORTED) → login/ì ạch bị "thất bại" oan.
   timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
+})
+// Bấm lặp / bấm lại sau rớt mạng không ghi hai lần (xem retryGuard.ts)
+apiClient.defaults.adapter = withRetryGuard(axios.getAdapter(apiClient.defaults.adapter), () => {
+  import('@/components/ui/use-toast').then(m => m.toast({ title: 'Lượt gửi trước đã ghi xong', description: 'Không ghi thêm lần nữa.' })).catch(() => {})
 })
 
 // Lỗi ném ra khi thao tác GHI lúc trình duyệt chắc chắn offline — từ chối tức thì
@@ -63,7 +68,7 @@ apiClient.interceptors.response.use(
       import('@/stores/authStore').then(m => m.useAuthStore.persist.rehydrate()).catch(() => {})
     } else if (error.response?.status === 401 && hadToken) {
       localStorage.removeItem('wms-auth')
-      // Dọn cache + hàng đợi quét khỏi IndexedDB khi phiên hết hạn (máy dùng chung).
+      // Dọn cache khỏi IndexedDB khi phiên hết hạn (máy dùng chung); lượt quét chưa gửi vẫn giữ cho chính chủ.
       // import động để tránh phụ thuộc vòng ở tầng client thấp.
       import('@/offline/persist').then(m => m.clearOfflineData()).catch(() => {})
       // 19/11: phiên bị đá vì mật khẩu vừa đổi ⇒ trang đăng nhập nói rõ lý do (không thì người dùng tưởng app lỗi)

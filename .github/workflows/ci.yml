@@ -31,6 +31,12 @@ jobs:
           cd backend && npm ci --no-audit --no-fund &
           cd frontend && npm ci --no-audit --no-fund &
           wait
+      # 23/12: bớt / sửa phép kiểm có sẵn thì commit phải có dòng "Doi-phep-kiem: <lý do>" (cùng luật với .githooks/pre-push)
+      - name: Khoá phép kiểm (bớt hoặc sửa phép kiểm phải ghi lý do)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        run: |
+          git fetch --no-tags --quiet --depth=100 origin "$GITHUB_REF" || true
+          node scripts/qa/checks-lock.mjs "${{ github.event.before }}" "$GITHUB_SHA"
       - name: Cổng tĩnh ratchet (as any / split(',') / timezone / nhãn quy đổi)
         run: node scripts/qa/09-static-gate.mjs
       - name: Lỗ hổng thư viện (npm audit ratchet — high/critical không được tăng so audit-baseline.json)

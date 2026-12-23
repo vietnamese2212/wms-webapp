@@ -47,3 +47,9 @@ Xong mỗi phần (module / đợt sửa): Claude sửa và tự kiểm → Gemi
 - `node scripts/qa/mutation.mjs <nhóm>` (nhóm: qty · date · rotation · trip · freight · tank · dispatch). StrykerJS sửa từng chỗ nhỏ trong hàm luật rồi chạy test; dòng "SỐNG" / "KHÔNG CHẠM" là chỗ hỏng mà test vẫn xanh.
 - Chạy trên bản sao ở thư mục tạm (`wms-mutation`), StrykerJS chỉ cài ở đó, không vào `package.json` của app: cài vào backend thì thêm 172 gói cho mỗi lần dựng Vercel và CI.
 - Không gắn vào cổng push. Chạy tay khi sửa hàm luật; test bổ sung đặt ở `backend/tests/unit/mutation/<nhóm>.test.ts`. Nhiều dòng còn sống là tương đương (đổi mà kết quả không khác), không đuổi 100 %.
+
+## Khoá phép kiểm (23/12/2026)
+
+- `scripts/qa/checks-lock.mjs` so hai đầu của lượt đẩy bằng cây cú pháp: phép kiểm bị xoá, sửa, tắt (`skip` / `only`), mốc baseline bị nâng, bước ở pre-push / CI bị bỏ ⇒ chặn, trừ khi một commit của lượt đó có dòng `Doi-phep-kiem: <lý do, từ 15 ký tự>`.
+- Thêm phép kiểm, đổi thụt lề, chuyển sang file khác, hạ mốc: không cần lý do. Xem trước khi commit: `node scripts/qa/checks-lock.mjs origin/dev WORK`.
+- Còn hở: nới một hằng số nằm ngoài lời gọi `check()` / `expect()` thì không thấy.

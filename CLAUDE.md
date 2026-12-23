@@ -51,6 +51,7 @@
 - Tầng rẻ nhất chạy trước: `cd backend && npm test` (vài giây, không cần DB) → `node scripts/qa/09-static-gate.mjs` → `tsc`. Cổng `.githooks/pre-push` chạy đủ các bước này.
 - **Mỗi bản sửa lỗi kèm một lưới máy** ở tầng rẻ nhất bắt được: kiểu TypeScript → test trong `backend/tests` → luật ở cổng tĩnh → phép kiểm trong gói QA. Luật viết bằng chữ không tự thi hành. Phép kiểm mới phải đỏ trên bản lỗi rồi mới tin.
 - Mỗi lỗi ghi vào `docs/qa/BUG_CLASSES.md`: **LẶP** (lớp đã có: sửa lưới của lớp đó) hoặc **MỚI** (thêm dòng và lưới).
+- Bớt, sửa, tắt phép kiểm hoặc nâng mốc baseline thì commit phải có dòng `Doi-phep-kiem: <lý do>`, nếu không pre-push và CI chặn.
 - Đổi một luật thì rà cả phép kiểm đang đọc luật đó. Phép kiểm khoá hành vi cũ sẽ đỏ oan mỗi lượt.
 - Giao diện: `scripts/qa/ui-mobile-sweep.mjs` (mọi trang và form ở 1280 / 390 / 360) và `scripts/qa/ui-layout-sync.mjs` (bố cục máy tính giống nhau ở mọi cỡ màn từ 1280).
 - Chi tiết, các bậc `fast` / `full`, quy trình lên production: `docs/rules/qa-and-release.md`.

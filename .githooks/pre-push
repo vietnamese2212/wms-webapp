@@ -56,6 +56,11 @@ MSG
   exit 1
 }
 
+# Khoá phép kiểm (23/12): bớt / sửa phép kiểm có sẵn thì commit phải có dòng "Doi-phep-kiem: <lý do>".
+for R in $LOCK_RANGES; do
+  node scripts/qa/checks-lock.mjs "${R%%:*}" "${R##*:}" || fail "khoá phép kiểm (scripts/qa/checks-lock.mjs)"
+done
+
 echo "[pre-push] cổng rẻ (cổng tĩnh · npm audit · npm test · ratchet độ phủ) — ~35 giây…"
 node scripts/qa/run-all.mjs --tier fast --offline || fail "bậc fast (offline)"
 

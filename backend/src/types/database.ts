@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-22T05:26:39.396Z · 157 bảng/view · 388 hàm · 0 enum
+// Sinh lúc 2026-12-23T02:22:29.208Z · 158 bảng/view · 390 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -3161,6 +3161,33 @@ export type Database = {
           created_at?: string
           updated_at?: string
           warehouse_name?: string | null
+        }
+        Relationships: []
+      }
+      api_retry_guard: {
+        Row: {
+          key: string
+          user_id: string
+          route: string
+          status: number | null
+          response: Json | null
+          created_at: string
+        }
+        Insert: {
+          key: string
+          user_id: string
+          route: string
+          status?: number | null
+          response?: Json | null
+          created_at?: string
+        }
+        Update: {
+          key?: string
+          user_id?: string
+          route?: string
+          status?: number | null
+          response?: Json | null
+          created_at?: string
         }
         Relationships: []
       }
@@ -8255,6 +8282,14 @@ export type Database = {
       alerts_packing_unreceived: {
         Args: { p_hours?: number | null; p_window_days?: number | null }
         Returns: Record<string, unknown>[]
+      }
+      api_retry_begin: {
+        Args: { p_key: string | null; p_user: string | null; p_route: string | null }
+        Returns: Json
+      }
+      api_retry_end: {
+        Args: { p_key: string | null; p_user: string | null; p_status: number | null; p_response: Json | null }
+        Returns: undefined
       }
       archive_delete: {
         Args: { p_table: string | null; p_from: string | null; p_to: string | null; p_first_ts: string | null; p_first_id: string | null; p_last_ts: string | null; p_last_id: string | null; p_expected: number | null }

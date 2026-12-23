@@ -12,6 +12,7 @@ import integrationRouter from './routes/integration'
 import externalRouter from './routes/external'
 import notifyRouter from './routes/notify'
 import { carrierNoWarehouse, verifyToken } from './middlewares/auth'
+import { retryGuard } from './middlewares/retryGuard'
 import { supabase } from './lib/supabase'
 import { recordServerError } from './utils/response'
 import { searchLooksLikeInjection } from './utils/search'
@@ -42,6 +43,7 @@ const extraOrigins = (process.env.CORS_ORIGINS ?? 'https://wms-webapp.vercel.app
 app.use(cors({
   origin: [process.env.FRONTEND_URL ?? 'http://localhost:5173', ...extraOrigins],
   credentials: true,
+  exposedHeaders: ['X-Idem-Replayed'],
 }))
 // Limit mặc định 100kb làm upload bulk JSON (KH xuất/nhập hàng nghìn dòng) chết 413.
 // Trần thực tế là 4.5MB của Vercel serverless — 8mb để express không bao giờ chặn trước.
@@ -203,11 +205,11 @@ app.use('/api', (req, res, next) => {
 // Mọi router đi qua catchAsyncErrors: handler async ném lỗi → 500 JSON ngay, không treo tới 504
 // (xem middlewares/asyncErrors.ts — đo 07/09: body sai kiểu ở một route làm lambda treo 60s).
 app.use('/api/auth',       catchAsyncErrors(authRouter))
-app.use('/api/masterdata', verifyToken, catchAsyncErrors(masterdataRouter))
-app.use('/api/wms',        verifyToken, carrierNoWarehouse, catchAsyncErrors(wmsRouter))
-app.use('/api/tms',        verifyToken, catchAsyncErrors(tmsRouter))
-app.use('/api/hr',         verifyToken, carrierNoWarehouse, catchAsyncErrors(hrRouter))
-app.use('/api/external',   verifyToken, catchAsyncErrors(externalRouter))   // Dữ liệu bên ngoài (ERP/SAP)
+app.use('/api/masterdata', verifyToken, retryGuard, catchAsyncErrors(masterdataRouter))
+app.use('/api/wms',        verifyToken, carrierNoWarehouse, retryGuard, catchAsyncErrors(wmsRouter))
+app.use('/api/tms',        verifyToken, retryGuard, catchAsyncErrors(tmsRouter))
+app.use('/api/hr',         verifyToken, carrierNoWarehouse, retryGuard, catchAsyncErrors(hrRouter))
+app.use('/api/external',   verifyToken, retryGuard, catchAsyncErrors(externalRouter))   // Dữ liệu bên ngoài (ERP/SAP)
 app.use('/api/notify',     verifyToken, catchAsyncErrors(notifyRouter))     // Web Push — thiết bị của chính user
 // Cổng tích hợp ERP: auth RIÊNG bằng API key (requireApiKey trong router), KHÔNG dùng verifyToken.
 app.use('/api/integration', catchAsyncErrors(integrationRouter))

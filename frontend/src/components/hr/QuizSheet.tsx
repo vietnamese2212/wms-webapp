@@ -11,33 +11,42 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { apiErrorCode, apiErrorMessage } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/formatters'
-import { KPI_KEYS, quizOn, useMyRules, useQuizAnswer, useQuizToday, type QuizQuestion } from '@/api/staffKpi'
+import { KPI_KEYS, quizOn, useMyRules, useQuizAnswer, useQuizToday, type QuizOn, type QuizQuestion } from '@/api/staffKpi'
 import { RuleClip } from './RuleClip'
 import { fmtPct } from './kpiFormat'
 
 const LETTERS = 'ABCDEFGHIJ'
 /** Chấm xong tự sang câu mới sau chừng này giây; sai thì lâu hơn để kịp đọc đáp án. Chạm vào phần giải thích ⇒ dừng đếm, tự bấm khi đọc xong. */
 const AUTO_NEXT_S = { right: 3, wrong: 8 }
+/** Màn vừa đổi câu thì chưa nhận chạm trong chừng này: cú chạm đó nhắm vào câu cũ, mà chạm là chấm luôn. */
+const TAP_GUARD_MS = 400
 const isAnswered = (x: QuizQuestion) => x.choice !== undefined
 const isRight = (x: QuizQuestion) => isAnswered(x) && x.choice === x.correct_index
 
+/** Mỗi ngày một bài: sang ngày mới (app để mở qua đêm) thì dựng lại từ đầu, không mang vị trí câu và đáp án của bài hôm trước. */
 export function QuizSheet({ onClose }: { onClose: () => void }) {
+  const q = quizOn(useQuizToday(true).data)
+  return q ? <Player key={q.work_date} q={q} onClose={onClose} /> : null
+}
+
+function Player({ q, onClose }: { q: QuizOn; onClose: () => void }) {
   const qc = useQueryClient()
-  const { data } = useQuizToday(true)
   const answer = useQuizAnswer()
-  const q = quizOn(data)
   // Phần giải thích giữ tại màn: lượt tải lại nền sau câu cuối không được làm mất clip đang xem
   const [revealed, setRevealed] = useState<Record<string, QuizQuestion>>({})
-  const qs = (q?.questions ?? []).map(x => revealed[x.id] ?? x)
+  const qs = q.questions.map(x => revealed[x.id] ?? x)
   const [at, setAt] = useState(() => { const i = qs.findIndex(x => !isAnswered(x)); return i < 0 ? qs.length : i })
   const [pick, setPick] = useState<number | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [armed, setArmed] = useState(false)
   const body = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null), main = useRef<HTMLButtonElement>(null)
   const cur = qs[at]
   const done = cur ? isAnswered(cur) : false
   // Câu mới ⇒ về đầu, đặt tiêu điểm vào câu hỏi (máy đọc màn hình đọc câu, phím số dùng được ngay); chấm xong ⇒ tiêu điểm vào nút đi tiếp
   useEffect(() => { body.current?.scrollTo({ top: 0 }); heading.current?.focus({ preventScroll: true }) }, [at])
   useEffect(() => { if (done) { main.current?.focus({ preventScroll: true }); body.current?.scrollTo({ top: 0 }) } }, [done])
+
+  useEffect(() => { setArmed(false); const id = setTimeout(() => setArmed(true), TAP_GUARD_MS); return () => clearTimeout(id) }, [at])
 
   async function send(choice: number) {
     if (!cur || done || answer.isPending) return
@@ -50,6 +59,7 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
       // Quy định vừa sửa, hoặc máy khác đã làm xong ⇒ lấy bộ câu hiện tại
       if (['QUIZ_STALE', 'QUIZ_DONE'].includes(apiErrorCode(e) ?? '')) {
         await qc.invalidateQueries({ queryKey: KPI_KEYS.quiz })
+        setRevealed({})
         const now = quizOn(qc.getQueryData(KPI_KEYS.quiz))?.questions ?? []
         const i = now.findIndex(x => !isAnswered(x))
         setAt(i < 0 ? now.length : i)
@@ -70,8 +80,9 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(id)
   }, [left])
 
+  const hold = () => setLeft(null)   // đang đọc (chạm, cuộn, đi bàn phím vào phần giải thích) ⇒ thôi tự chuyển
   function onKey(e: KeyboardEvent<HTMLElement>) {
-    if (!cur || e.ctrlKey || e.metaKey || e.altKey) return
+    if (!cur || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === 'Enter') {
       if ((e.target as HTMLElement).closest('summary,a,[data-back-close],[data-quiz-main],[data-testid=rule-clip]')) return
       if (done) { e.preventDefault(); next() }
@@ -91,7 +102,7 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
           <DialogTitle className="shrink-0 text-sm font-semibold text-slate-800">{cur ? 'Ôn đầu ca' : 'Kết quả ôn'}</DialogTitle>
           {cur && <Progress qs={qs} at={at} />}
         </header>
-        <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-10 sm:py-8">
+        <div ref={body} onWheel={hold} onTouchMove={hold} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-10 sm:py-8">
           {cur ? (
             <div key={cur.id} className="mx-auto max-w-xl space-y-5 animate-in fade-in duration-150">
               <div className="space-y-2.5">
@@ -101,15 +112,15 @@ export function QuizSheet({ onClose }: { onClose: () => void }) {
                 </div>
                 <h3 ref={heading} tabIndex={-1} className="text-xl font-semibold leading-snug text-slate-900 outline-none [text-wrap:pretty]" data-testid="quiz-question">{cur.question}</h3>
               </div>
-              <Options q={cur} pick={pick} onPick={i => void send(i)} disabled={answer.isPending} />
+              <Options q={cur} pick={pick} onPick={i => void send(i)} disabled={answer.isPending || !armed} />
               {done && (
-                <div className="space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback" onPointerDown={() => setLeft(null)}>
+                <div className="space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback" onPointerDown={hold} onFocus={hold}>
                   <RuleClip clip={cur.clip} url={cur.clip_url} scene={cur.clip_scene} seed={at} hideTitle={cur.clip?.title === cur.question} />
                   {cur.rule_body && <RuleText body={cur.rule_body} />}
                 </div>
               )}
             </div>
-          ) : <div className="mx-auto max-w-xl"><Result qs={qs} at={q?.completed_at ?? null} month={q?.month ?? null} /></div>}
+          ) : <div className="mx-auto max-w-xl"><Result qs={qs} at={q.completed_at} month={q.month ?? null} /></div>}
         </div>
         <footer className={`shrink-0 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-colors duration-200 sm:px-10 sm:py-4 ${!cur || !done ? 'border-slate-200 bg-white' : isRight(cur) ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
           <div className="mx-auto flex max-w-xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -206,6 +217,7 @@ function Result({ qs, at, month }: { qs: QuizQuestion[]; at: string | null; mont
   const right = qs.filter(isRight).length, n = qs.length, part = n ? right / n : 0
   const R = 42, C = 2 * Math.PI * R
   const tone = part >= 0.8 ? 'stroke-green-500' : part >= 0.5 ? 'stroke-amber-500' : 'stroke-red-500'
+  if (!n) return <p className="text-sm text-slate-500">Hôm nay không có câu ôn.</p>
   return (
     <div className="space-y-5 animate-in fade-in duration-150" data-testid="quiz-result">
       <div className="flex items-center gap-4">

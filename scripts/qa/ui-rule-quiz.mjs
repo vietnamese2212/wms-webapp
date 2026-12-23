@@ -139,6 +139,34 @@ try {
   await k.locator('[data-testid=quiz-result]').waitFor()
   check('[18] Máy khác đã trả lời câu này → giữ kết quả cũ, vẫn qua câu được', (await dayNow()).items[0].choice === kd.items[0].correct_index, '')
   check('[15] Máy tính: chọn và đi tiếp bằng bàn phím, đúng hết', (await dayNow()).correct === kd.items.length && /Đúng hết/.test(await k.innerText()), '')
+  await p.context().close()
+  // App để mở qua đêm: bộ nhớ còn bài HÔM QUA đã ôn xong. Mở bài / quay lại app phải ra bài hôm nay
+  await restWrite('hr_quiz_days', 'DELETE', `employee_id=eq.${acc.id}`)
+  p = await session(drvJt, 'ASSIGNED', { width: 390, height: 800 })
+  const old = { enabled: true, work_date: new Date(Date.now() + 7 * 3600e3 - 864e5).toISOString().slice(0, 10), completed_at: new Date(Date.now() - 864e5).toISOString(), asked: kd.items.length, correct: kd.items.length, month: null,
+    questions: kd.items.map(i => ({ id: i.question_id, rule_id: i.rule_id, question: i.question, options: i.options, rule_title: i.rule_title, choice: i.correct_index, correct_index: i.correct_index })) }
+  const stale = r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: old }) })
+  const openStale = async () => { await p.route('**/hr/quiz/today', stale); await p.goto(`${BASE}/hr/attendance`, { waitUntil: 'networkidle' }); await hideDevtools?.(p); await p.evaluate(() => localStorage.length); await p.getByText('Đã ôn').first().waitFor(); await p.unroute('**/hr/quiz/today') }
+  await openStale()
+  await p.evaluate(() => window.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(2500)
+  const line = await p.getByRole('button', { name: /Ôn đầu ca/ }).first().innerText()
+  check('[20] Quay lại app sang ngày mới → thẻ báo chưa ôn hôm nay', /chưa ôn hôm nay/.test(line), line.replace(/\n/g, ' '))
+  await openStale(); await p.getByRole('button', { name: /Ôn đầu ca/ }).first().click()
+  const m = p.locator('[role=dialog]'), mq = m.locator('[data-testid=quiz-question]')
+  const fresh = await mq.waitFor({ timeout: 5000 }).then(() => true, () => false)
+  check('[21] Mở bài khi bộ nhớ còn bài hôm qua → vào câu 1 của hôm nay', fresh && /1\/\d/.test(await m.locator('header').innerText()), fresh ? '' : (await m.innerText()).slice(0, 60))
+  if (fresh) {
+    const td = await dayNow(); let sent = 0; p.on('request', r => { if (r.url().endsWith('/hr/quiz/answer')) sent++ })
+    const ask = async i => { await mq.filter({ hasText: i.question }).waitFor(); await m.getByRole('radio').nth((i.correct_index + 1) % i.options.length).click(); await m.locator('[data-testid=quiz-feedback]').waitFor() }
+    await ask(td.items[0])
+    // Chạm đúng lúc màn vừa đổi câu: cú chạm đó nhắm vào câu cũ, không được tính là trả lời câu mới
+    await p.evaluate(async () => { document.querySelector('[data-quiz-main]').click(); await new Promise(z => setTimeout(z, 120)); document.querySelector('[role=radio]').click() }); await p.waitForTimeout(900)
+    check('[22] Chạm rơi vào câu vừa hiện → không bị tính là trả lời', sent === 1 && await m.locator('[data-testid=quiz-feedback]').count() === 0, `${sent} lượt gửi`)
+    if (sent === 1) {
+      await ask(td.items[1]); await m.locator('[data-testid=quiz-question]').hover(); await p.mouse.wheel(0, 200); await p.waitForTimeout(1200)
+      check('[23] Cuộn để đọc → dừng đếm, không tự nhảy câu', !/\(\d\)/.test(await m.locator('[data-quiz-main]').innerText()), await m.locator('[data-quiz-main]').innerText())
+    }
+  }
   check('[12] Không lỗi trình duyệt (lái xe)', !p.errs.length, p.errs.join(' | '))
 } finally {
   await browser.close()

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData, type QueryClient } from '@tanstack/react-query'
 import { apiClient } from './client'
 import type { ClipCard } from '@/components/hr/RuleClip'
+import { TODAY } from '@/utils/kpiPeriods'
 
 // ── Kiểu dữ liệu (khớp backend/src/services/staffKpi.ts + controllers/hr/*) ──
 export type KpiLevel = { code: string; name: string; pct: number; needs_approval: boolean }
@@ -178,11 +179,20 @@ export type QuizQuestion = { id: string; rule_id: string; question: string; opti
   rule_body?: string; clip?: ClipCard | null; clip_url?: string | null; clip_scene?: string | null }
 export type QuizToday = { enabled: false } | { enabled: true; work_date: string; completed_at: string | null; asked?: number; correct?: number; questions: QuizQuestion[]; month?: (QuizScore & { min_facts: number }) | null }
 export type QuizAnswerResult = { question: QuizQuestion; result: { asked: number; correct: number } | null }
-export const useQuizToday = (enabled = true) => useQuery({ queryKey: [...KPI_KEYS.quiz], enabled, queryFn: () => get<QuizToday>('/hr/quiz/today') })
+/** App để mở qua đêm vẫn giữ bài hôm qua ("Đã ôn") ⇒ người đó tưởng đã ôn mà bảng công ghi "Chưa ôn". Bài khác ngày hôm nay thì
+ *  coi là cũ: mở lại màn, quay lại app là hỏi lại máy chủ. Ca đêm trước 6 giờ sáng bài mang ngày hôm qua là đúng, chỉ tốn thêm một lời đọc nhỏ. */
+const quizFromPast = (d: QuizToday | undefined) => d?.enabled === true && d.work_date !== TODAY()
+export const useQuizToday = (enabled = true) => useQuery({
+  queryKey: [...KPI_KEYS.quiz], enabled, queryFn: () => get<QuizToday>('/hr/quiz/today'),
+  staleTime: q => (quizFromPast(q.state.data as QuizToday | undefined) ? 0 : 5 * 60_000),
+  refetchOnWindowFocus: q => quizFromPast(q.state.data as QuizToday | undefined),
+})
 /** Trả lời một câu. Câu cuối chốt bài ⇒ làm mới báo cáo, bảng công, KPI; câu giữa chỉ làm mới bài ôn. */
 export function useQuizAnswer() {
   const qc = useQueryClient()
   return useMutation({
+    // Lượt tải bài đang bay mang dữ liệu trước câu này, về sau thì đè mất kết quả vừa chấm
+    onMutate: () => qc.cancelQueries({ queryKey: KPI_KEYS.quiz }),
     mutationFn: (b: { question_id: string; choice: number }) => apiClient.post('/hr/quiz/answer', b).then(r => r.data.data as QuizAnswerResult),
     onSuccess: r => {
       qc.setQueryData<QuizToday>(KPI_KEYS.quiz, d => (d?.enabled ? { ...d, questions: d.questions.map(x => (x.id === r.question.id ? r.question : x)) } : d))

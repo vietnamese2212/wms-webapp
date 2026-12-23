@@ -49,3 +49,5 @@ User: "khách Trung chuyển mà đi FG01 thì đi một mình, còn FG02 thì g
 - Danh sách và "chọn tất cả theo bộ lọc" dùng chung hàm DB `customer_pick` qua `customerFilterArgs`. Thêm bộ lọc mới thì thêm ở hai chỗ này, không viết bản lọc thứ hai.
 - Mức date ghi qua RPC `date_rule_master_write` (xoá + chèn một giao dịch). Tạo, sửa, ngừng khách đều áp lại mức cho đơn đang mở.
 - Máy định vị không ghi đè ghim MANUAL / GPS, kể cả ghim chấm trong lúc lượt máy đang chạy.
+
+**Mức date theo bảng quy định của user (23/12):** bảng ghi "trên x%" = đúng x% KHÔNG được đi; %Date trên màn làm tròn xuống, nên khai "≥ x+1 %" (trên 60 % ⇒ khai 61). Kênh: GT 61 % · MT 71 % · KA 61 % · BHX 81 % · Trung chuyển 91 %. Hàng sữa chua ăn (FG02) tính theo NGÀY còn lại: GT 30 · MT 35 · BHX 35. Đơn NPP lấy về giao hộ siêu thị (75 %) và PO-STO đi riêng không tách được theo kênh: đi theo ghi chú / chốt tay. Bàu Bàng ("date mới nhất") không có kiểu mức tương ứng nên không khai.

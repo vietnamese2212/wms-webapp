@@ -1406,3 +1406,5 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - `cycle_count_info` (Luân phiên ABC) và `stocktake_log_page` (Lịch sử kiểm) chỉ đọc dòng `is_count`. Lý do: một cú "✓ Xong" / chuyển vị trí hàng loạt / quét Fill đã đặt lại "vừa kiểm" cho mã hàng.
 - Dữ liệu cũ: UPDATE dòng không đếm số + có ô đích + có ghi chú chuyển ⇒ `is_count = false` (trừ "Kiểm kê qua chuyển vị trí (quét QR)"). Staging: 127 dòng chuyển, 9 dòng kiểm.
 - **Production:** áp trước khi deploy code (code mới ghi cột `is_count`). UPDATE chạy một lượt trên toàn bảng StocktakeLog — đo số dòng trước, nếu lớn thì chạy ngoài giờ cao điểm.
+
+- **23/12 — cấu hình mức date (dữ liệu, không phải schema):** staging đã đổi `date_rule_master` theo bảng của user (docs/modules/customers.md, đoạn 23/12). Khi lên production phải khai lại cùng mức ở Khách hàng → Kênh.

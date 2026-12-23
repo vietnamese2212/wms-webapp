@@ -42,3 +42,8 @@ Xong mỗi phần (module / đợt sửa): Claude sửa và tự kiểm → Gemi
 1. Viết `docs/plans/gemini-test-<ngày>-recheck/BRIEF.md` theo mẫu 2026-12-16, sửa bảng nhóm → commit.
 2. DB + backend tại máy đang chạy; chạy nền `node scripts/gemini/recheck.mjs <thư mục> <nhóm>`. Không sửa `backend/src` trong lúc chạy.
 3. Sửa xong thì chạy lại chính script của Gemini, đảo kỳ vọng thành hành vi đúng và thêm vào gói 79.
+
+## Đo phép kiểm bằng cách cố ý làm hỏng code (23/12)
+- `node scripts/qa/mutation.mjs <nhóm>` (nhóm: qty · date · rotation · trip · freight · tank · dispatch). StrykerJS sửa từng chỗ nhỏ trong hàm luật rồi chạy test; dòng "SỐNG" / "KHÔNG CHẠM" là chỗ hỏng mà test vẫn xanh.
+- Chạy trên bản sao ở thư mục tạm (`wms-mutation`), StrykerJS chỉ cài ở đó, không vào `package.json` của app: cài vào backend thì thêm 172 gói cho mỗi lần dựng Vercel và CI.
+- Không gắn vào cổng push. Chạy tay khi sửa hàm luật; test bổ sung đặt ở `backend/tests/unit/mutation/<nhóm>.test.ts`. Nhiều dòng còn sống là tương đương (đổi mà kết quả không khác), không đuổi 100 %.

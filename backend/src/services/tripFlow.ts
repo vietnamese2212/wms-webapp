@@ -122,6 +122,8 @@ export async function tripFlowOf(codes0: string[]): Promise<TripFlow[]> {
       ? { key: 'BOOKING', state: 'pending', label: 'Chưa có lệnh', doc: null, at: null, by: null, ref: null, note: null }
       : o.plan_dropped
         ? { key: 'BOOKING', state: 'blocked', label: 'Lệnh ngừng', doc: gc, at: null, by: null, ref: { kind: 'order', id: o.id, date: o.date }, note: 'Kế hoạch đã bỏ Số xe — khung giờ đã nhả' }
+        : o.status === 'CANCELLED'   // hủy lệnh nhả khung giờ ⇒ trước 23/12 rơi xuống nhánh "Chưa đặt khung", nhìn như đang chờ nhà xe
+        ? { key: 'BOOKING', state: 'blocked', label: 'Lệnh đã hủy', doc: gc, at: null, by: null, ref: { kind: 'order', id: o.id, date: o.date }, note: 'Lệnh vận chuyển đã hủy, khung giờ đã nhả' }
         : s?.slot_id && s.slot
           ? { key: 'BOOKING', state: 'done', label: `Khung ${hhmm(s.slot.time_from)}`, doc: [hhmm(s.slot.time_from), s.license_plate].filter(Boolean).join(' · '), at: s.updated_at, by: s.booked_by, ref: { kind: 'order', id: o.id, date: o.date }, note: `${dmy(s.slot.date)} ${hhmm(s.slot.time_from)}–${hhmm(s.slot.time_to)} · biển ${s.license_plate ?? '—'}${s.driver_name ? ` · tài xế ${s.driver_name}` : ''}` }
           : { key: 'BOOKING', state: 'active', label: 'Chưa đặt khung', doc: gc, at: null, by: null, ref: { kind: 'order', id: o.id, date: o.date }, note: 'ĐVVT / tài xế chưa đặt khung giờ cho xe này' })

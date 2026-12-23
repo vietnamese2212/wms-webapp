@@ -14,19 +14,19 @@ import { vnDayOf } from '../../utils/dates'
 import { resolveActorName } from '../../utils/actor'
 import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 import { createHash } from 'crypto'
-import { nextQuizState, pickQuestions, rulesetFor, type QuizState } from '../../utils/staffKpi'
+import { nextQuizState, pickQuestions, quizScoreOf, rulesetFor, type QuizState, type QuizStats } from '../../utils/staffKpi'
 import { chooseVariant, clipOf, factHash, parseFact, pushRecent, serve, shuffled, variantsOf, type Fact, type FactKind } from '../../utils/ruleQuiz'
-import { loadRulesets } from '../../services/staffKpi'
+import { loadRulesets, quizStatsOf } from '../../services/staffKpi'
 
 type Rule = {
   id: string; title: string; body: string; version: number; warehouse_ids: string[]; job_title_ids: string[]; skill_ids: string[]
   screen_key: string | null; reminder: string | null; is_active: boolean; updated_at: string; updated_by_name: string | null; created_by_name: string | null; created_at: string
-  category_id: string | null; is_draft: boolean; active_from: string | null; active_to: string | null; clip_url: string | null; review_note: string | null
+  category_id: string | null; is_draft: boolean; active_from: string | null; active_to: string | null; clip_url: string | null; clip_scene: string | null; review_note: string | null
 }
 type Me = { id: string; name: string; warehouse_id: string | null; job_title_id: string | null }
 type Ctx = { me: Me; enabled: boolean; skills: Set<string>; todaySkill: string | null; workDate: string }
 
-const RULE_SELECT = 'id, title, body, version, warehouse_ids, job_title_ids, skill_ids, screen_key, reminder, is_active, updated_at, updated_by_name, created_by_name, created_at, category_id, is_draft, active_from, active_to, clip_url, review_note'
+const RULE_SELECT = 'id, title, body, version, warehouse_ids, job_title_ids, skill_ids, screen_key, reminder, is_active, updated_at, updated_by_name, created_by_name, created_at, category_id, is_draft, active_from, active_to, clip_url, clip_scene, review_note'
 const todayVN = (): string => vnDayOf(new Date()) as string
 const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
@@ -113,7 +113,7 @@ export async function myRules(req: Request, res: Response) {
   for (const a of mine) acks.set(a.rule_id, Math.max(acks.get(a.rule_id) ?? 0, a.version))
   return ok(res, {
     enabled: true,
-    rules: rules.map(r => ({ id: r.id, title: r.title, body: r.body, version: r.version, reminder: r.reminder, screen_key: r.screen_key, updated_at: r.updated_at,
+    rules: rules.map(r => ({ id: r.id, clip_scene: r.clip_scene, title: r.title, body: r.body, version: r.version, reminder: r.reminder, screen_key: r.screen_key, updated_at: r.updated_at,
       acked_version: acks.get(r.id) ?? null, need_ack: (acks.get(r.id) ?? 0) < r.version }))
       .sort((a, b) => Number(b.need_ack) - Number(a.need_ack) || b.updated_at.localeCompare(a.updated_at)),
   })
@@ -178,7 +178,7 @@ type FactBody = { id?: string; kind?: FactKind; data?: unknown; question: string
 type RuleBody = {
   title: string; body: string; warehouse_ids: string[]; job_title_ids: string[]; skill_ids: string[]; screen_key?: string | null; reminder?: string | null
   is_active?: boolean; bump_version?: boolean; category_id?: string | null; is_draft?: boolean; active_from?: string | null; active_to?: string | null
-  clip_url?: string | null; review_note?: string | null; questions?: FactBody[]
+  clip_url?: string | null; clip_scene?: string | null; review_note?: string | null; questions?: FactBody[]
 }
 export async function saveRule(req: Request, res: Response) {
   const b = req.body as RuleBody
@@ -219,7 +219,7 @@ export async function saveRule(req: Request, res: Response) {
     screen_key: b.screen_key ?? null, reminder: b.reminder ?? null, is_active: b.is_active ?? true, bump_version: b.bump_version === true && !wasDraft,
     by: resolveActorName(req),
     // Trường không gửi thì giữ giá trị đang có (RPC đọc theo khoá có mặt)
-    ...Object.fromEntries((['category_id', 'is_draft', 'active_from', 'active_to', 'clip_url', 'review_note'] as const).filter(k => b[k] !== undefined).map(k => [k, b[k]])),
+    ...Object.fromEntries((['category_id', 'is_draft', 'active_from', 'active_to', 'clip_url', 'clip_scene', 'review_note'] as const).filter(k => b[k] !== undefined).map(k => [k, b[k]])),
     ...(b.questions ? { questions: facts } : {}),
   }
   const { data, error } = await db.rpc('hr_save_rule', { p: payload })
@@ -311,13 +311,21 @@ const DAY_SELECT = 'items, asked, correct, completed_at'
 const dayOf = (c: Ctx) => db.from('hr_quiz_days').select(DAY_SELECT).eq('employee_id', c.me.id).eq('work_date', c.workDate).maybeSingle()
 const itemsOf = (x: unknown): Item[] => (Array.isArray(x) ? x as Item[] : [])
 
+/** Kết quả ôn tháng này của một người, hiện cho chính họ sau khi ôn xong. */
+async function myQuizMonth(empId: string, day: string) {
+  const rs = rulesetFor(await loadRulesets(), day.slice(0, 7))
+  if (!rs) return null
+  const s = (await quizStatsOf([empId], `${day.slice(0, 7)}-01`, day, rs.params)).get(empId)
+  return s ? { ...quizScoreOf(rs.params, s), min_facts: rs.params.quiz.score.min_facts } : null
+}
+
 export async function quizToday(req: Request, res: Response) {
   const c = await contextOf(req)
   if (!c || !c.enabled) return ok(res, { enabled: false })
   const { data: day, error } = await dayOf(c)
   if (error) return fail(res, error)
-  const done = (d: { completed_at: string | null; asked: number; correct: number }) =>
-    ok(res, { enabled: true, work_date: c.workDate, completed_at: d.completed_at, asked: d.asked, correct: d.correct, questions: [] })
+  const done = async (d: { completed_at: string | null; asked: number; correct: number }) =>
+    ok(res, { enabled: true, work_date: c.workDate, completed_at: d.completed_at, asked: d.asked, correct: d.correct, questions: [], month: await myQuizMonth(c.me.id, c.workDate) })
   if (day?.completed_at) return done(day)
 
   const { rs, ruleById, qs } = await quizSetup(c)
@@ -396,7 +404,8 @@ export async function quizSubmit(req: Request, res: Response) {
   }))
   const { data: accepted, error: rErr } = await db.rpc('hr_quiz_submit', {
     p_emp: c.me.id, p_day: c.workDate, p_wh: c.me.warehouse_id as string, p_qids: results.map(r => r.question_id),
-    p_answers: results, p_correct: results.filter(r => r.correct).length, p_states: states,
+    // streak = chuỗi đúng SAU câu này: căn cứ tính độ thuộc của tháng, không phụ thuộc lịch ôn về sau
+    p_answers: results.map((r, k) => ({ ...r, streak: states[k].streak })), p_correct: results.filter(r => r.correct).length, p_states: states,
   })
   if (rErr) return fail(res, rErr)
   // C3: trả đáp án đúng + toàn văn quy định + clip để xem ngay; C11: lần nộp thứ hai không được tính
@@ -404,7 +413,7 @@ export async function quizSubmit(req: Request, res: Response) {
     accepted: accepted === true, asked: results.length, correct: results.filter(r => r.correct).length,
     results: results.map((r, k) => {
       const i = items[k], rule = ruleById.get(i.rule_id), q = qById.get(i.question_id)
-      return { ...r, question: i.question, options: i.options, rule_title: i.rule_title, rule_body: rule?.body ?? '', clip: q ? clipOf(q, i.variant) : null, clip_url: rule?.clip_url ?? null }
+      return { ...r, question: i.question, options: i.options, rule_title: i.rule_title, rule_body: rule?.body ?? '', clip: q ? clipOf(q, i.variant) : null, clip_url: rule?.clip_url ?? null, clip_scene: rule?.clip_scene ?? null }
     }),
   })
 }
@@ -439,12 +448,17 @@ export async function quizReport(req: Request, res: Response) {
       byQ.set(a.question_id, y)
     }
   }
+  const rs = rulesetFor(await loadRulesets(), q.to.slice(0, 7))
+  const stats = rs ? await quizStatsOf(empIds, q.from, q.to, rs.params) : new Map<string, QuizStats>()
+  const scoreOf = (id: string) => { const s = stats.get(id); return rs && s ? quizScoreOf(rs.params, s) : null }
   const qIds = [...byQ.keys()]
   const qText = new Map<string, { question: string; rule_id: string }>()
   for (const x of await rowsIn<{ id: string; question: string; rule_id: string }>(qIds, chunk =>
     db.from('hr_rule_questions').select('id, question, rule_id').in('id', chunk).order('id'))) qText.set(x.id, x)
   return ok(res, {
-    people: [...byEmp].map(([id, x]) => ({ employee_id: id, ...emps.get(id), ...x })).sort((a, b) => (a.served ? a.done / a.served : -1) - (b.served ? b.done / b.served : -1) || (a.name ?? '').localeCompare(b.name ?? '', 'vi')),
+    people: [...byEmp].map(([id, x]) => ({ employee_id: id, ...emps.get(id), ...x, score: scoreOf(id) }))
+      .sort((a, b) => (a.score?.diligence ?? (a.served ? 100 : -1)) - (b.score?.diligence ?? (b.served ? 100 : -1)) || (a.name ?? '').localeCompare(b.name ?? '', 'vi')),
+    targets: rs?.params.quiz.score ?? null,
     questions: [...byQ].map(([id, x]) => ({ question_id: id, question: qText.get(id)?.question ?? '', rule_id: qText.get(id)?.rule_id ?? null, ...x }))
       .sort((a, b) => b.wrong / b.asked - a.wrong / a.asked).slice(0, 50),
   })

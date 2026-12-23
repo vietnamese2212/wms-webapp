@@ -31,6 +31,7 @@ Bộ luật áp cho tháng = bộ có `effective_from` lớn nhất ≤ tháng (
 - Điểm tháng = 100 − điểm KPI nhóm (nếu thuộc nhóm) chia theo trọng số nhóm tiêu chí; mỗi lỗi trừ `pct` % phần của nhóm đó; được âm. Thuộc nhóm KPI: đạt ⇒ cộng đủ điểm nhóm, chưa nhập ⇒ tạm coi đạt + cờ `pending`.
 - Chỉ sự việc **đã duyệt** được tính. Mức có `needs_approval` (HB, HC) do người không có quyền `approve` ghi ⇒ chờ duyệt; người có quyền duyệt ghi ⇒ có hiệu lực ngay.
 - Khen cộng `commend.points`, tối đa `max_per_month`. Thưởng năng lực theo `bonus` (2026: 0,5 phẳng khi không lỗi + nhóm đạt + không khen; 2027: 1 điểm / tiêu chí có ví dụ, tối đa 5, cộng cả khi có khen).
+- Ôn quy định: `quiz.score` bật thì cộng điểm khi đạt cả mốc chuyên cần và độ thuộc; mặc định chỉ hiện số. Luật: [`hr_rules`](hr_rules.md) mục "Đánh giá kết quả ôn".
 - Quý / năm: trung bình các tháng **đã chốt** − trừ theo lần (2027: HB 8, HC 16 mỗi lần) hoặc theo bậc (2026), + bù khen (mỗi khen bù tối đa một HB). Xếp loại theo mốc `rating`; xếp loại chính thức theo `official_period` (mặc định năm).
 - Xếp hạng chỉ so trong cùng bộ tiêu chí (lái xe nâng với lái xe nâng); bằng điểm thì xét thưởng rồi số lỗi.
 - Gợi ý mức: mức mặc định của tiêu chí + `escalation.intentional` nếu cố ý + `escalation.repeat` nếu tái phạm cùng tiêu chí trong `window_days` (không tính lỗi bị huỷ). Chọn mức khác gợi ý phải ghi lý do.

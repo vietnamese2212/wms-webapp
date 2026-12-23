@@ -15,3 +15,7 @@ export const levelName = (levels: KpiLevel[], code: string | null | undefined): 
 
 export const eventStatusTone = (s: string): BadgeTone => s === 'approved' ? 'blue' : s === 'rejected' ? 'slate' : 'amber'
 export const eventStatusLabel = (s: string): string => s === 'approved' ? 'Đã tính' : s === 'rejected' ? 'Không tính' : 'Chờ duyệt'
+
+/** Chuyên cần / độ thuộc: null = chưa đủ dữ liệu để kết luận. Làm tròn XUỐNG để 79,6% không hiện 80% mà lại chưa đạt mốc 80. */
+export const fmtPct = (v: number | null | undefined): string => (v == null ? '—' : `${Math.floor(v)}%`)
+export const QUIZ_REASON: Record<'record' | 'no_data' | 'below' | 'ok', string> = { record: 'chỉ ghi nhận', no_data: 'chưa đủ dữ liệu', below: 'chưa đạt mốc', ok: 'đạt' }

@@ -29,7 +29,7 @@ async function rest(path: string, body?: unknown) {
   return t ? JSON.parse(t) : null
 }
 type Fact = { kind: FactKind; question: string; data?: unknown; options?: string[]; correct_index?: number }
-type Rule = { n: number; category_id: string; job_title_ids: string[]; title: string; body: string; facts: Fact[]; review_note: string | null }
+type Rule = { n: number; category_id: string; job_title_ids: string[]; title: string; body: string; facts: Fact[]; review_note: string | null; clip_scene?: string | null }
 
 async function main() {
   const rules = require(resolve(file as string)) as Rule[]
@@ -53,7 +53,7 @@ async function main() {
       if (args.includes('--show')) for (const x of v) console.log(`${r.n}.${i + 1} ${x.question}  ✓ ${x.correct}  ✗ ${x.wrongs.join(' | ')}`)
       return q
     })
-    return { id, title: r.title, body: r.body, warehouse_ids: [wh], job_title_ids: r.job_title_ids, skill_ids: [], is_active: true, is_draft: true, category_id: r.category_id, review_note: r.review_note, by: 'Nạp từ danh sách quy định', questions }
+    return { id, title: r.title, body: r.body, warehouse_ids: [wh], job_title_ids: r.job_title_ids, skill_ids: [], is_active: true, is_draft: true, category_id: r.category_id, clip_scene: r.clip_scene ?? null, review_note: r.review_note, by: 'Nạp từ danh sách quy định', questions }
   })
   console.log(`${rules.length} quy định · ${facts} ý · ${variants} cách hỏi · ${rules.filter(r => r.review_note).length} cần làm rõ · ${have.size} đã có (bỏ qua)`)
   if (bad) { console.error(`${bad} lỗi — không nạp`); process.exit(1) }

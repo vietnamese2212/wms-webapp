@@ -26,7 +26,7 @@ async function cleanup() {
   await restWrite('kpi_month_scores', 'DELETE', `warehouse_id=eq.${WA}&month=eq.${TM}`)
   await restWrite('kpi_team_results', 'DELETE', `warehouse_id=eq.${WA}&month=eq.${TM}`)
   for (const e of emps) {
-    for (const t of ['kpi_events', 'kpi_bonus', 'kpi_month_exclusions', 'kpi_month_scores', 'hr_quiz_days', 'hr_quiz_state', 'hr_rule_acks', 'UserWarehouseAccess']) await restWrite(t, 'DELETE', `employee_id=eq.${e}`)
+    for (const t of ['kpi_events', 'kpi_bonus', 'kpi_month_exclusions', 'kpi_month_scores', 'hr_quiz_days', 'hr_quiz_state', 'hr_rule_acks', 'UserWarehouseAccess', 'Attendance']) await restWrite(t, 'DELETE', `employee_id=eq.${e}`)
   }
   for (const t of await restAll('kpi_teams', `select=id&name=like.${TAG}*`)) await restWrite('kpi_teams', 'DELETE', `id=eq.${t.id}`)
   for (const s of await restAll('kpi_criteria_sets', `select=id&name=like.${TAG}*`)) await restWrite('kpi_criteria_sets', 'DELETE', `id=eq.${s.id}`)
@@ -303,6 +303,41 @@ try {
   const dup = await mgr('/hr/rule-categories', 'PUT', { items: [...catsH, catsH[0]].map(({ name, weight, is_active }) => ({ name, weight, is_active })) })
   const d1c = await d1('/hr/rule-categories', 'PUT', { items: [{ name: 'x', weight: 1, is_active: true }] })
   check('[H11] Loại quy định: có sẵn ba loại, trùng tên bị chặn, lái xe không sửa được', catsH.length >= 3 && dup.s === 400 && d1c.s === 403, `${catsH.length} · ${dup.s} · ${d1c.s}`)
+
+  // ── S. Chuyên cần + độ thuộc (23/12). Ngày của năm 2020 để không lẫn bài ôn thật; D1 có 4 ngày công + 1 nghỉ phép, ôn 3 ngày ──
+  const sDay = (n) => `2020-05-${String(n).padStart(2, '0')}`
+  const at = [4, 5, 6, 7].map(n => ({ kind: 'CA1', n })).concat([{ kind: 'LEAVE', n: 8 }])
+  await restWrite('Attendance', 'POST', '', at.map(x => ({ id: randomUUID(), employee_id: E.D1, warehouse_id: WA, work_date: sDay(x.n), kind: x.kind, ot_hours: 0, early_leave_hours: 0, updated_at: now() })))
+  const [qa, qb] = own
+  const quizDay = (n, answers) => ({ id: randomUUID(), employee_id: E.D1, warehouse_id: WA, work_date: sDay(n), question_ids: answers.map(x => x.question_id), answers, asked: answers.length, correct: answers.filter(x => x.correct).length, completed_at: `${sDay(n)}T01:00:00Z`, updated_at: now() })
+  const an = (question_id, correct, streak) => ({ question_id, correct, streak, choice: 0, correct_index: correct ? 0 : 1 })
+  // qa: đúng, đúng ⇒ thuộc. qb: đúng, đúng rồi SAI ⇒ không còn thuộc dù từng đúng hai lần
+  await restWrite('hr_quiz_days', 'POST', '', [quizDay(4, [an(qa, true, 1), an(qb, true, 1)]), quizDay(5, [an(qa, true, 2), an(qb, true, 2)]), quizDay(7, [an(qb, false, 0)])])
+  r = await mgr(`/hr/quiz/report?warehouse_id=${WA}&from=2020-05-01&to=2020-05-31`)
+  const s1 = r.j?.data?.people?.find(p => p.employee_id === E.D1)?.score
+  check('[S1] Chuyên cần: 3 ngày ôn / 4 ngày đi làm, ngày nghỉ phép không tính', s1?.work_days === 4 && s1.done_days === 3 && s1.diligence === 75, JSON.stringify(s1))
+  check('[S2] Độ thuộc: đúng hai lần liên tiếp mới thuộc, sai lại là mất; dưới số ý tối thiểu thì chưa kết luận', s1?.tested === 2 && s1.mastered === 1 && s1.mastery === null, JSON.stringify(s1))
+  r = await mgr(`/hr/quiz/report?warehouse_id=${WA}&from=2020-05-01&to=2020-05-05`)
+  const s2 = r.j?.data?.people?.find(p => p.employee_id === E.D1)?.score
+  check('[S3] Tính lại một khoảng cũ ra đúng số lúc đó (chưa có câu sai ngày 7)', s2?.work_days === 2 && s2.mastered === 2, JSON.stringify(s2))
+  const cfgS = (await mgr('/hr/kpi/config')).j?.data
+  const rsNow = [...(cfgS?.rulesets ?? [])].filter(x => x.effective_from <= '2020-05').sort((x, y) => (x.effective_from < y.effective_from ? 1 : -1))[0]
+  r = await mgr(`/hr/kpi/month?warehouse_id=${WA}&month=2020-05`)
+  const mS = r.j?.data?.rows?.find(x => x.employee_id === E.D1)?.breakdown
+  check('[S4] Bảng điểm KPI cùng số với báo cáo ôn, mặc định chỉ ghi nhận', !!rsNow && mS?.quiz?.done_days === 3 && mS.quiz.work_days === 4 && mS.quiz.points === 0 && mS.quiz.reason === 'record', JSON.stringify(mS?.quiz))
+  // Bộ luật thử riêng cho tháng 05/2020 (không đụng bộ luật đang dùng); cleanup xoá theo tên
+  const w = await mgr('/hr/kpi/rulesets', 'POST', { name: `${TAG} luật ôn`, effective_from: '2020-05', params: { ...rsNow?.params, quiz: { ...rsNow?.params?.quiz, score: { count: true, points: 3, min_diligence: 75, min_mastery: 50, streak: 2, min_facts: 2 } } } })
+  r = await mgr(`/hr/kpi/month?warehouse_id=${WA}&month=2020-05`)
+  const mC = r.j?.data?.rows?.find(x => x.employee_id === E.D1)?.breakdown
+  check('[S5] Bật tính điểm, đạt cả hai mốc → tổng tăng đúng số điểm cộng', w.s === 200 && mC?.quiz?.points === 3 && near(mC.total - mS.total, 3), `s=${w.s} ${mS?.total} → ${mC?.total}`)
+  r = await d1('/hr/quiz/today')
+  check('[S6] Ôn xong thấy kết quả tháng của chính mình', !!r.j?.data?.completed_at && typeof r.j.data.month?.done_days === 'number', JSON.stringify(r.j?.data?.month))
+  const sv = (await restAll('hr_quiz_days', `select=answers&employee_id=eq.${E.D1}&work_date=eq.${today0}`))[0]?.answers
+  check('[S7] Bài nộp lưu chuỗi đúng của từng câu', Array.isArray(sv) && sv.length > 0 && sv.every(x => x.streak >= 1), JSON.stringify(sv).slice(0, 140))
+  r = await mgr(`/hr/rules/${ruleH}`, 'PUT', { ...base, clip_scene: 'charger' })
+  const scn = (await mgr(`/hr/rules/${ruleH}`)).j?.data?.clip_scene
+  await mgr(`/hr/rules/${ruleH}`, 'PUT', base)
+  check('[S8] Cảnh hoạt hình lưu được; bản lưu không gửi khoá này thì giữ nguyên', scn === 'charger' && (await mgr(`/hr/rules/${ruleH}`)).j?.data?.clip_scene === 'charger', String(scn))
 
   // ── Bảng công có cột ôn ──
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)

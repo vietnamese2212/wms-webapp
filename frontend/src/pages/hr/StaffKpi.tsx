@@ -29,7 +29,7 @@ import {
   useKpiConfig, useKpiMonth, useKpiPeriod, useKpiEvents, useKpiMutations, fetchSuggestion,
   type KpiConfig, type MonthRow, type MonthView, type KpiEvent, type Ruleset, type Suggestion,
 } from '@/api/staffKpi'
-import { fmtPts, gradeTone, levelName, eventStatusLabel, eventStatusTone } from '@/components/hr/kpiFormat'
+import { QUIZ_REASON, fmtPct, fmtPts, gradeTone, levelName, eventStatusLabel, eventStatusTone } from '@/components/hr/kpiFormat'
 import { KpiConfigTab } from '@/components/hr/KpiConfigTab'
 
 type Tab = 'score' | 'events' | 'rank' | 'config'
@@ -139,6 +139,9 @@ function ScoreTab({ wh, month, cfg, c }: { wh: string; month: string; cfg?: KpiC
       o['KPI nhóm'] = r.breakdown?.team.member ? r.breakdown.team.points : ''
       o['Khen'] = r.breakdown?.commendPoints || ''
       o['Thưởng năng lực'] = r.breakdown?.bonus.applied || ''
+      o['Chuyên cần ôn (%)'] = r.breakdown?.quiz?.diligence ?? ''
+      o['Độ thuộc (%)'] = r.breakdown?.quiz?.mastery ?? ''
+      o['Điểm ôn quy định'] = r.breakdown?.quiz?.points || ''
       o['Tổng'] = r.excluded ? 'Không tính' : r.total ?? ''
       o['Hạng'] = r.rank ?? ''
       o['Ghi chú'] = r.excluded ? r.exclude_reason ?? '' : ''
@@ -156,10 +159,11 @@ function ScoreTab({ wh, month, cfg, c }: { wh: string; month: string; cfg?: KpiC
     ...(c('reopen_month') && closed ? [{ key: 'reopen', icon: Unlock, label: 'Mở lại', tip: 'Mở lại tháng đã chốt (cần lý do)', onClick: () => void reopen() }] : []),
     ...(c('export') ? [{ key: 'export', icon: Download, label: 'Xuất Excel', tip: 'Xuất bảng điểm tháng', mobileHidden: true, disabled: !rows.length, onClick: exportExcel }] : []),
   ]
+  const quizCounts = v?.ruleset?.params.quiz.score?.count === true || rows.some(r => (r.breakdown?.quiz?.points ?? 0) > 0)
   const cols: RtColDef[] = [
     { id: 'name', label: 'Nhân viên', w: 170 }, { id: 'set', label: 'Bộ tiêu chí', w: 150 }, { id: 'rank', label: 'Hạng', w: 52, align: 'center' },
     { id: 'viol', label: 'Lỗi', w: 52, align: 'right' }, { id: 'ded', label: 'Bị trừ', w: 64, align: 'right' }, { id: 'team', label: 'KPI nhóm', w: 74, align: 'right' },
-    { id: 'com', label: 'Khen', w: 56, align: 'right' }, { id: 'bonus', label: 'Thưởng', w: 70, align: 'right' }, { id: 'total', label: 'Tổng', w: 70, align: 'right' },
+    { id: 'com', label: 'Khen', w: 56, align: 'right' }, { id: 'bonus', label: 'Thưởng', w: 70, align: 'right' }, ...(quizCounts ? [{ id: 'quiz', label: 'Ôn', w: 60, align: 'right' as const }] : []), { id: 'total', label: 'Tổng', w: 70, align: 'right' },
   ]
 
   return (
@@ -200,6 +204,7 @@ function ScoreTab({ wh, month, cfg, c }: { wh: string; month: string; cfg?: KpiC
                     <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums" title={b ? BONUS_REASON[b.bonus.reason] : ''}>
                       {b?.bonus.applied ? `+${fmtPts(b.bonus.applied)}` : b?.bonus.scored ? <s className="text-slate-400">+{fmtPts(b.bonus.scored)}</s> : r.bonus_scored ? '0' : <span className="text-slate-300">—</span>}
                     </TableCell>
+                    {quizCounts && <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums" title={b?.quiz ? `Chuyên cần ${fmtPct(b.quiz.diligence)} · độ thuộc ${fmtPct(b.quiz.mastery)} (${QUIZ_REASON[b.quiz.reason]})` : ''}>{b?.quiz?.points ? `+${fmtPts(b.quiz.points)}` : '—'}</TableCell>}
                     <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums font-semibold">{r.excluded ? 'Không tính' : fmtPts(r.total)}</TableCell>
                   </TableRow>
                 )
@@ -240,6 +245,7 @@ function PersonSheet({ row, view, onClose, onBonus, onExclude }: { row: MonthRow
               {b.team.member && <tr className="border-t border-slate-100"><td className="py-1">KPI nhóm{row.team_name ? ` (${row.team_name})` : ''}</td><td colSpan={2} className="text-right text-slate-500">{b.team.pending ? 'chưa nhập' : b.team.met ? 'Đạt' : 'Không đạt'}</td><td className="text-right tabular-nums">{fmtPts(b.team.points)}</td></tr>}
               {b.commendPoints > 0 && <tr className="border-t border-slate-100"><td className="py-1">Khen ({b.commends})</td><td colSpan={2} /><td className="text-right tabular-nums">+{fmtPts(b.commendPoints)}</td></tr>}
               {b.bonus.scored > 0 && <tr className="border-t border-slate-100"><td className="py-1">Thưởng năng lực {BONUS_REASON[b.bonus.reason] && <span className="text-slate-400">({BONUS_REASON[b.bonus.reason]})</span>}</td><td colSpan={2} /><td className="text-right tabular-nums">+{fmtPts(b.bonus.applied)}</td></tr>}
+              {b.quiz && <tr className="border-t border-slate-100"><td className="py-1">Ôn quy định <span className="text-slate-400">({QUIZ_REASON[b.quiz.reason]})</span></td><td colSpan={2} className="text-right text-slate-500">chuyên cần {fmtPct(b.quiz.diligence)} · độ thuộc {fmtPct(b.quiz.mastery)}</td><td className="text-right tabular-nums">{b.quiz.points ? `+${fmtPts(b.quiz.points)}` : ''}</td></tr>}
               <tr className="border-t-2 border-slate-300 font-semibold"><td className="py-1">Tổng</td><td colSpan={2} /><td className="text-right tabular-nums">{fmtPts(b.total)}</td></tr>
             </tbody>
           </table>

@@ -14,7 +14,7 @@ import {
   quizOn, myKpiOn, type QuizResult, type KpiEvent, type MyRule,
 } from '@/api/staffKpi'
 import { RuleClip } from './RuleClip'
-import { fmtPts, gradeTone, levelName, eventStatusTone, eventStatusLabel } from './kpiFormat'
+import { fmtPct, fmtPts, gradeTone, levelName, eventStatusTone, eventStatusLabel } from './kpiFormat'
 
 export function SelfKpiPanel() {
   const flags = useSelfFlags()
@@ -99,13 +99,21 @@ function QuizSheet({ onClose }: { onClose: () => void }) {
               <p className="text-xs font-medium text-slate-700">{r.question}</p>
               <p className="text-xs">{r.correct ? <span className="text-blue-700">Bạn chọn đúng: {r.options[r.correct_index]}</span>
                 : <><span className="text-red-600">Bạn chọn: {r.options[r.choice]}</span><br /><span className="text-blue-700">Đáp án đúng: {r.options[r.correct_index]}</span></>}</p>
-              <RuleClip clip={r.clip} url={r.clip_url} seed={i} />
+              <RuleClip clip={r.clip} url={r.clip_url} scene={r.clip_scene} seed={i} />
               <details className="text-xs text-slate-600"><summary className="cursor-pointer text-slate-500">Quy định: {r.rule_title}</summary><p className="whitespace-pre-wrap mt-1">{r.rule_body}</p></details>
             </div>
           ))}
         </div>
       ) : q?.completed_at ? (
-        <p className="text-sm text-slate-600">Bạn đã ôn hôm nay lúc {formatDateTime(q.completed_at)} — đúng {q.correct ?? 0}/{q.asked ?? 0} câu.</p>
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">Bạn đã ôn hôm nay lúc {formatDateTime(q.completed_at)} — đúng {q.correct ?? 0}/{q.asked ?? 0} câu.</p>
+          {q.month && (
+            <div className="grid grid-cols-2 gap-2" data-testid="quiz-month">
+              <div className="rounded-lg border border-slate-200 px-3 py-2"><p className="text-xs text-slate-500">Chuyên cần tháng này</p><p className="text-lg font-semibold tabular-nums text-slate-800">{fmtPct(q.month.diligence)}</p><p className="text-xs text-slate-500">{q.month.work_days ? `Ôn ${q.month.done_days}/${q.month.work_days} ngày đi làm` : 'Chưa có chấm công'}</p></div>
+              <div className="rounded-lg border border-slate-200 px-3 py-2"><p className="text-xs text-slate-500">Độ thuộc</p><p className="text-lg font-semibold tabular-nums text-slate-800">{fmtPct(q.month.mastery)}</p><p className="text-xs text-slate-500">{q.month.mastery == null ? 'Ôn thêm vài ngày sẽ có' : `Thuộc ${q.month.mastered}/${q.month.tested} ý`}</p></div>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="space-y-4">
           {qs.map((x, i) => (
@@ -145,6 +153,7 @@ function RulesSheet({ rules, onClose }: { rules: MyRule[]; onClose: () => void }
             {openId === r.id && (
               <div className="px-3 pb-3 space-y-2">
                 <p className="text-sm text-slate-700 whitespace-pre-wrap">{r.body}</p>
+                <RuleClip clip={null} scene={r.clip_scene} />
                 <p className="text-[11px] text-slate-400">Phiên bản {r.version} · cập nhật {formatDate(r.updated_at.slice(0, 10))}</p>
                 {r.need_ack && (
                   <Button className="h-11 sm:h-9 w-full" disabled={ack.isPending}

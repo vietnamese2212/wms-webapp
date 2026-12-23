@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 23/12/2026 — Cảnh hoạt hình + điểm ôn theo tháng (`20261223c_hr_quiz_scores_scenes.sql`)
+
+- `hr_rules.clip_scene`, thân mới của `hr_save_rule`, chỉ mục `ix_hr_quiz_days_wh_date`, hàm `hr_quiz_scores(p_emps, p_from, p_to, p_streak)` (chuyên cần + độ thuộc). Cấu hình `quiz.score` nằm trong `kpi_rulesets.params`, vắng = chỉ ghi nhận.
+- **Áp sau `20261223b`, TRƯỚC bản code.** Đã áp DB tại máy và staging 23/12; chưa áp DB chính.
+
 ## 23/12/2026 — Bộ quy định tự sinh câu hỏi ôn (`20261223b_hr_rule_facts_quiz.sql`)
 
 - Bảng `hr_rule_categories` (loại quy định + tỷ lệ câu). `hr_rules` thêm `category_id`, `is_draft`, `active_from`, `active_to`, `clip_url`, `review_note`. `hr_rule_questions` thêm `kind`, `data`, `sort_order` (một dòng = một ý; `manual` = câu tự viết, tới 12 đáp án). `hr_quiz_days.items` = nguyên văn câu đã phát; `hr_quiz_state.recent` = các cách hỏi gần đây.

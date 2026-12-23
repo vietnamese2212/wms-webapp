@@ -6,6 +6,7 @@
 //   Điểm tháng = Σ nhóm tiêu chí [điểm nhóm − Σ (% mức lỗi × điểm nhóm)]       (điểm nhóm = trọng số / Σ trọng số × phần Tuân thủ;
 //                + KPI nhóm (Đạt: team_points, không: 0)                          phần Tuân thủ = 100, hoặc 100 − team_points nếu
 //                + thưởng (nếu đủ điều kiện) + khen × số lần (tối đa / tháng)     chức danh thuộc một nhóm). Điểm nhóm ĐƯỢC ÂM.
+//                + điểm ôn quy định (chỉ khi `quiz.score.count` bật và đạt cả hai mốc)
 //   Điểm kỳ (quý / năm) = trung bình các tháng có điểm − khoản trừ theo mức (từng lần hoặc theo bậc) + bù khen (một lần, không quá khoản trừ)
 //   Xếp loại = bậc đầu tiên trong `rating` mà điểm kỳ vượt mốc.
 //
@@ -62,6 +63,15 @@ export const zKpiParams = z.object({
     // 23/12: thêm sau ⇒ có mặc định, bộ luật lưu trước đó vẫn đọc được
     options: z.number().int().min(2).max(6).default(4),        // số đáp án mỗi câu, đáp án sai rút từ kho của ý
     always_fill: z.boolean().default(true),                    // hết câu tới hạn thì ôn sớm câu gần hạn nhất, ngày nào cũng có bài
+    // Đánh giá kết quả ôn. count=false ⇒ chỉ ghi nhận, điểm tháng không đổi. Chỉ CỘNG khi đạt cả hai mốc, không trừ theo từng câu sai
+    score: z.object({
+      count: z.boolean(),
+      points: z.number().finite().min(0).max(100),
+      min_diligence: z.number().finite().min(0).max(100),      // % ngày đi làm có ôn
+      min_mastery: z.number().finite().min(0).max(100),        // % ý đã thuộc
+      streak: z.number().int().min(1).max(5),                  // đúng liên tiếp mấy lần thì tính là thuộc
+      min_facts: z.number().int().min(1).max(200),             // hỏi đủ chừng này ý mới kết luận độ thuộc
+    }).default({ count: false, points: 2, min_diligence: 80, min_mastery: 70, streak: 2, min_facts: 5 }),
   }),
 }).superRefine((p, ctx) => {
   const codes = new Set<string>()
@@ -143,6 +153,8 @@ export type MonthInput = {
   teamMet: boolean | null
   events: MonthEvent[]
   bonusPoints: number
+  /** Số liệu ôn của tháng; vắng = không đọc (bản cũ) ⇒ không có phần ôn trong bảng điểm */
+  quiz?: QuizStats | null
 }
 export type MonthBreakdown = {
   base: number
@@ -154,7 +166,22 @@ export type MonthBreakdown = {
   commends: number
   commendPoints: number
   bonus: { scored: number; applied: number; reason: 'ok' | 'none' | 'violation' | 'team' | 'commend' }
+  quiz?: QuizScore
   total: number
+}
+
+// ── KẾT QUẢ ÔN CỦA THÁNG ─────────────────────────────────────────────────────────────────────────────────────────────
+/** Số đếm từ RPC hr_quiz_scores. */
+export type QuizStats = { work_days: number; done_days: number; tested: number; mastered: number }
+export type QuizScore = QuizStats & { diligence: number | null; mastery: number | null; points: number; reason: 'record' | 'no_data' | 'below' | 'ok' }
+/** Chuyên cần, độ thuộc (%) và điểm cộng. Chưa đủ dữ liệu để kết luận thì null, không coi là 0%. */
+export function quizScoreOf(p: KpiParams, s: QuizStats): QuizScore {
+  const c = p.quiz.score
+  const diligence = s.work_days > 0 ? s.done_days * 100 / s.work_days : null
+  const mastery = s.tested >= c.min_facts ? s.mastered * 100 / s.tested : null
+  const reason: QuizScore['reason'] = !c.count ? 'record' : diligence === null || mastery === null ? 'no_data'
+    : diligence >= c.min_diligence && mastery >= c.min_mastery ? 'ok' : 'below'
+  return { ...s, diligence: diligence === null ? null : round4(diligence), mastery: mastery === null ? null : round4(mastery), points: reason === 'ok' ? c.points : 0, reason }
 }
 
 export const round4 = (n: number): number => Math.round(n * 10_000) / 10_000
@@ -203,7 +230,8 @@ export function monthScore(inp: MonthInput): MonthBreakdown {
   else if (!p.bonus.allow_with_commend && commends > 0) reason = 'commend'
   const applied = reason === 'ok' ? inp.bonusPoints : 0
 
-  const total = round4(exact.reduce((a, x) => a + x.points - x.deducted, 0) + teamPts + applied + commendPoints)
+  const quiz = inp.quiz ? quizScoreOf(p, inp.quiz) : undefined
+  const total = round4(exact.reduce((a, x) => a + x.points - x.deducted, 0) + teamPts + applied + commendPoints + (quiz?.points ?? 0))
   return {
     base, groups,
     team: { member: inp.teamMember, met, pending, points: teamPts },
@@ -211,6 +239,7 @@ export function monthScore(inp: MonthInput): MonthBreakdown {
     pendingEvents: inp.events.filter(e => e.status === 'pending').length,
     levelCounts, commends, commendPoints,
     bonus: { scored: inp.bonusPoints, applied, reason },
+    ...(quiz ? { quiz } : {}),
     total,
   }
 }

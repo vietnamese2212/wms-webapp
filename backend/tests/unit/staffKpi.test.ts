@@ -6,7 +6,7 @@ import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import {
   zKpiParams, type KpiParams, suggestLevel, monthScore, periodScore, gradeOf, teamMet, bonusPointsOf, rankRows,
-  nextQuizState, pickQuestions, rulesetFor, repeatWindowStart, type MonthEvent,
+  nextQuizState, pickQuestions, rulesetFor, repeatWindowStart, quizScoreOf, type MonthEvent, type QuizStats,
 } from '../../src/utils/staffKpi'
 
 const sql = readFileSync(join(__dirname, '../../migrations/20261219a_staff_kpi_rules_module.sql'), 'utf8')
@@ -229,4 +229,31 @@ describe('monthScore không cộng dồn sai số làm tròn', () => {
     const r = monthScore({ params: P26, groups: FORKLIFT, teamMember: false, teamMet: null, events: [], bonusPoints: 0 })
     expect(r.groups.map(g => g.points)).toEqual([22.2222, 33.3333, 33.3333, 11.1111])
   })
+})
+
+describe('Q — kết quả ôn quy định trong điểm tháng', () => {
+  const p = (score: Partial<KpiParams['quiz']['score']>): KpiParams => ({ ...P27, quiz: { ...P27.quiz, score: { ...P27.quiz.score, ...score } } })
+  const good = { work_days: 20, done_days: 16, tested: 10, mastered: 7 }
+  const run = (params: KpiParams, quiz: QuizStats | null) => monthScore({ params, groups: FORKLIFT, teamMember: true, teamMet: true, events: [], bonusPoints: 0, quiz })
+  it('Q1 bộ luật cũ chưa có phần đánh giá: mặc định chỉ ghi nhận, điểm không đổi', () => {
+    const r = run(P27, good)
+    expect(r.total).toBe(100)
+    expect(r.quiz).toMatchObject({ diligence: 80, mastery: 70, points: 0, reason: 'record' })
+  })
+  it('Q2 bật tính điểm, đạt đúng cả hai mốc → cộng điểm', () => expect(run(p({ count: true, points: 2 }), good).total).toBe(102))
+  it('Q3 hụt một trong hai mốc → không cộng, cũng không trừ', () => {
+    for (const s of [{ ...good, done_days: 15 }, { ...good, mastered: 6 }]) {
+      const r = run(p({ count: true }), s)
+      expect(r.total).toBe(100)
+      expect(r.quiz?.reason).toBe('below')
+    }
+  })
+  it('Q4 chưa có chấm công hoặc hỏi chưa đủ ý → chưa kết luận, không ghi 0%', () => {
+    expect(quizScoreOf(p({ count: true }), { ...good, work_days: 0, done_days: 0 })).toMatchObject({ diligence: null, reason: 'no_data', points: 0 })
+    expect(quizScoreOf(p({ count: true }), { ...good, tested: 4, mastered: 4 })).toMatchObject({ mastery: null, reason: 'no_data', points: 0 })
+  })
+  it('Q5 đạt đúng mốc không bị lệch số lẻ', () => {
+    for (let m = 1; m <= 100; m++) expect(quizScoreOf(p({ count: true, min_diligence: m, min_mastery: 0 }), { work_days: 100, done_days: m, tested: 5, mastered: 5 }).reason).toBe('ok')
+  })
+  it('Q6 không có số liệu ôn → bảng điểm như cũ', () => expect(run(p({ count: true }), null)).not.toHaveProperty('quiz'))
 })

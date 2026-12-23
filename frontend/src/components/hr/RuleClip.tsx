@@ -1,13 +1,13 @@
 // CLIP CHỮ TỰ SINH (23/12/2026) — nhân vật hoạt hình cầm bảng, từng dòng đúng ✓ / sai ✗ của quy định hiện lần lượt.
 // Nội dung lấy từ chính ý đã khai (backend utils/ruleQuiz.clipOf) nên quy định nào cũng có, đổi số thì clip đổi theo. Không có tệp video.
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ExternalLink, RotateCcw } from 'lucide-react'
+import { RuleScene, sceneOf, useStepper } from './RuleScene'
 
 export type ClipCard = { title: string; numbered: boolean; lines: { text: string; ok: boolean }[] }
 const STEP_MS = 1100
 const VESTS = ['#f97316', '#eab308', '#16a34a']
 const HATS = ['#facc15', '#f8fafc', '#38bdf8']
-const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const CSS = `
 @keyframes rc-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -40,44 +40,40 @@ function Worker({ mood, look, beat }: { mood: 'idle' | 'ok' | 'no'; look: number
   )
 }
 
-export function RuleClip({ clip, url, seed = 0 }: { clip: ClipCard | null | undefined; url?: string | null; seed?: number }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [shown, setShown] = useState(0)
-  const [run, setRun] = useState(false)
-  const total = clip?.lines.length ?? 0
-  // Chỉ chạy khi cuộn tới: trang kết quả có nhiều clip, chạy cùng lúc thì không ai xem được cái nào
-  useEffect(() => {
-    if (!box.current) return
-    if (reduced() || typeof IntersectionObserver !== 'function') { setShown(total); return }
-    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { setRun(true); io.disconnect() } }, { threshold: 0.6 })
-    io.observe(box.current)
-    return () => io.disconnect()
-  }, [total])
-  useEffect(() => {
-    if (!run || shown >= total) return
-    const id = setTimeout(() => setShown(s => s + 1), shown === 0 ? 400 : STEP_MS)
-    return () => clearTimeout(id)
-  }, [run, shown, total])
-  if (!clip || !total) return null
+function TextCard({ clip, seed, worker }: { clip: ClipCard; seed: number; worker: boolean }) {
+  const { box, step: shown } = useStepper(clip.lines.length, STEP_MS)
   const last = clip.lines[shown - 1]
   return (
-    <div ref={box} className="rounded-lg border border-sky-200 bg-sky-50 p-2.5" data-testid="rule-clip">
+    <div ref={box} className="flex items-end gap-2">
+      {worker && <Worker mood={!last ? 'idle' : last.ok ? 'ok' : 'no'} look={seed} beat={shown} />}
+      <div className="flex-1 min-w-0 self-stretch rounded-lg border-2 border-slate-300 bg-white px-2.5 py-2">
+        <p className="text-xs font-semibold text-slate-800">{clip.title}</p>
+        <ul className="mt-1 space-y-1">
+          {clip.lines.map((l, i) => (
+            <li key={i} className={`flex items-start gap-1.5 text-xs ${i < shown ? 'rc-line' : 'invisible'} ${l.ok ? 'text-slate-700' : 'text-red-700'}`}>
+              <span className={`shrink-0 font-bold ${l.ok ? 'text-green-600' : 'text-red-600'}`}>{l.ok ? (clip.numbered ? `${i + 1}.` : '✓') : '✗'}</span><span className="min-w-0 break-words">{l.text}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+/** Quy định có cảnh vẽ sẵn ⇒ cảnh ở trên, các dòng của ý ở dưới; không có ⇒ nhân vật cầm bảng. */
+export function RuleClip({ clip, url, scene, seed = 0 }: { clip: ClipCard | null | undefined; url?: string | null; scene?: string | null; seed?: number }) {
+  const [round, setRound] = useState(0)   // đổi khoá = dựng lại cả hai phần, chạy từ đầu
+  const hasScene = !!sceneOf(scene), hasText = !!clip?.lines.length
+  if (!hasScene && !hasText) return null
+  return (
+    <div className="rounded-lg border border-sky-200 bg-sky-50 p-2.5" data-testid="rule-clip">
       <style>{CSS}</style>
-      <div className="flex items-end gap-2">
-        <Worker mood={!last ? 'idle' : last.ok ? 'ok' : 'no'} look={seed} beat={shown} />
-        <div className="flex-1 min-w-0 self-stretch rounded-lg border-2 border-slate-300 bg-white px-2.5 py-2">
-          <p className="text-xs font-semibold text-slate-800">{clip.title}</p>
-          <ul className="mt-1 space-y-1">
-            {clip.lines.map((l, i) => (
-              <li key={i} className={`flex items-start gap-1.5 text-xs ${i < shown ? 'rc-line' : 'invisible'} ${l.ok ? 'text-slate-700' : 'text-red-700'}`}>
-                <span className={`shrink-0 font-bold ${l.ok ? 'text-green-600' : 'text-red-600'}`}>{l.ok ? (clip.numbered ? `${i + 1}.` : '✓') : '✗'}</span><span className="min-w-0 break-words">{l.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+      <div key={round} className="space-y-2">
+        {hasScene && <RuleScene code={scene} />}
+        {clip && hasText && <TextCard clip={clip} seed={seed} worker={!hasScene} />}
       </div>
       <div className="mt-1.5 flex items-center gap-3 text-xs">
-        <button type="button" className="inline-flex items-center gap-1 text-sky-700 min-h-8" onClick={() => { setShown(0); setRun(true) }}><RotateCcw className="h-3.5 w-3.5" />Xem lại</button>
+        <button type="button" className="inline-flex items-center gap-1 text-sky-700 min-h-8" onClick={() => setRound(r => r + 1)}><RotateCcw className="h-3.5 w-3.5" />Xem lại</button>
         {url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky-700 min-h-8"><ExternalLink className="h-3.5 w-3.5" />Xem video</a>}
       </div>
     </div>

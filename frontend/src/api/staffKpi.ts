@@ -16,8 +16,10 @@ export type KpiParams = {
   rating: { grade: number; min: number; inclusive: boolean }[]
   official_period: 'year' | 'quarter'
   feedback_days: number
-  quiz: { per_shift: number; wrong_retry_days: number; spacing_days: number[]; priority_correct_needed: number; options?: number; always_fill?: boolean }
+  quiz: { per_shift: number; wrong_retry_days: number; spacing_days: number[]; priority_correct_needed: number; options?: number; always_fill?: boolean; score?: QuizScoreRule }
 }
+export type QuizScoreRule = { count: boolean; points: number; min_diligence: number; min_mastery: number; streak: number; min_facts: number }
+export type QuizScore = { work_days: number; done_days: number; tested: number; mastered: number; diligence: number | null; mastery: number | null; points: number; reason: 'record' | 'no_data' | 'below' | 'ok' }
 export type Ruleset = { id: string; name: string; effective_from: string; params: KpiParams }
 export type KpiCriterion = { id: string; group_id: string; name: string; default_level: string; rule_id: string | null; is_other: boolean; is_active: boolean; sort_order: number }
 export type KpiGroup = { id: string; name: string; weight: number; sort_order: number; criteria: KpiCriterion[] }
@@ -36,6 +38,7 @@ export type MonthBreakdown = {
   violations: number; pendingEvents: number; levelCounts: Record<string, number>
   commends: number; commendPoints: number
   bonus: { scored: number; applied: number; reason: 'ok' | 'none' | 'violation' | 'team' | 'commend' }
+  quiz?: QuizScore
   total: number
 }
 export type MonthRow = {
@@ -138,7 +141,7 @@ export const useMyKpi = (year: number) => useQuery({ queryKey: [...KPI_KEYS.me, 
 export type HrRule = {
   id: string; title: string; body: string; version: number; warehouse_ids: string[]; job_title_ids: string[]; skill_ids: string[]
   screen_key: string | null; reminder: string | null; is_active: boolean; updated_at: string; updated_by_name: string | null; created_by_name: string | null
-  category_id: string | null; is_draft: boolean; active_from: string | null; active_to: string | null; clip_url: string | null; review_note: string | null
+  category_id: string | null; is_draft: boolean; active_from: string | null; active_to: string | null; clip_url: string | null; clip_scene: string | null; review_note: string | null
   question_count?: number; ack_count?: number
 }
 export type FactKind = 'manual' | 'number' | 'cases' | 'steps' | 'dos' | 'who'
@@ -147,7 +150,7 @@ export type RuleCategory = { id: string; name: string; weight: number; sort_orde
 export type FactPreview = { error: string | null; clip: ClipCard | null; variants: { key: string; auto: string; wrong_pool: number; off: boolean; question: string; options: string[]; correct_index: number }[] }
 export const previewFacts = (questions: unknown[]) => apiClient.post('/hr/rules/preview', { questions }).then(r => r.data.data as FactPreview[])
 export const useRuleCategories = () => useQuery({ queryKey: [...KPI_KEYS.rules, 'categories'], queryFn: () => get<RuleCategory[]>('/hr/rule-categories') })
-export type MyRule = { id: string; title: string; body: string; version: number; reminder: string | null; screen_key: string | null; updated_at: string; acked_version: number | null; need_ack: boolean }
+export type MyRule = { id: string; title: string; body: string; version: number; reminder: string | null; screen_key: string | null; updated_at: string; acked_version: number | null; need_ack: boolean; clip_scene?: string | null }
 export const useHrRules = (enabled = true) => useQuery({ queryKey: [...KPI_KEYS.rules], enabled, queryFn: () => get<HrRule[]>('/hr/rules') })
 export const useHrRule = (id: string | null) => useQuery({ queryKey: [...KPI_KEYS.rules, id], enabled: !!id, queryFn: () => get<HrRule & { questions: HrQuestion[] }>(`/hr/rules/${id}`) })
 export const useRuleAcks = (id: string | null) => useQuery({
@@ -171,19 +174,19 @@ export function useRuleMutations() {
 
 // ── Ôn đầu ca ──
 export type QuizQuestion = { id: string; rule_id: string; question: string; options: string[]; rule_title: string }
-export type QuizToday = { enabled: false } | { enabled: true; work_date: string; completed_at: string | null; asked?: number; correct?: number; questions: QuizQuestion[] }
-export type QuizResult = { accepted: boolean; asked: number; correct: number; results: { question_id: string; choice: number; correct_index: number; correct: boolean; question: string; clip?: ClipCard | null; clip_url?: string | null; options: string[]; rule_title: string; rule_body: string }[] }
+export type QuizToday = { enabled: false } | { enabled: true; work_date: string; completed_at: string | null; asked?: number; correct?: number; questions: QuizQuestion[]; month?: (QuizScore & { min_facts: number }) | null }
+export type QuizResult = { accepted: boolean; asked: number; correct: number; results: { question_id: string; choice: number; correct_index: number; correct: boolean; question: string; clip?: ClipCard | null; clip_url?: string | null; clip_scene?: string | null; options: string[]; rule_title: string; rule_body: string }[] }
 export const useQuizToday = (enabled = true) => useQuery({ queryKey: [...KPI_KEYS.quiz], enabled, queryFn: () => get<QuizToday>('/hr/quiz/today') })
 export function useQuizSubmit() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (answers: { question_id: string; choice: number }[]) => apiClient.post('/hr/quiz/today', { answers }).then(r => r.data.data as QuizResult),
-    onSettled: () => inval(qc, KPI_KEYS.quiz, KPI_KEYS.quizReport, ['hr-attendance-matrix']),
+    onSettled: () => inval(qc, KPI_KEYS.quiz, KPI_KEYS.quizReport, KPI_KEYS.me, ['hr-attendance-matrix']),
   })
 }
 export const useQuizReport = (p: { warehouse_id: string; from: string; to: string }, enabled = true) => useQuery({
   queryKey: [...KPI_KEYS.quizReport, p], enabled: enabled && !!p.warehouse_id,
-  queryFn: () => get<{ people: { employee_id: string; name?: string; employee_code?: string | null; job_title_id?: string | null; served: number; done: number; asked: number; correct: number }[]; questions: { question_id: string; question: string; rule_id: string | null; asked: number; wrong: number }[] }>('/hr/quiz/report', p),
+  queryFn: () => get<{ people: { employee_id: string; name?: string; employee_code?: string | null; job_title_id?: string | null; served: number; done: number; asked: number; correct: number; score: QuizScore | null }[]; targets: QuizScoreRule | null; questions: { question_id: string; question: string; rule_id: string | null; asked: number; wrong: number }[] }>('/hr/quiz/report', p),
 })
 
 // Thu hẹp kiểu "bật / tắt" một chỗ (TS không thu hẹp qua `query.data` của useQuery)

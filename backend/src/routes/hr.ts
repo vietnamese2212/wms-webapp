@@ -129,7 +129,7 @@ const zRule = z.object({
   title: zText(1, 200), body: zText(1, 20000), warehouse_ids: zIds(), job_title_ids: zIds(), skill_ids: zIds(),
   screen_key: zText(0, 60).nullish(), reminder: zText(0, 160).nullish(), is_active: z.boolean().optional(), bump_version: z.boolean().optional(),
   category_id: zId.nullish(), is_draft: z.boolean().optional(), active_from: zDay.nullish(), active_to: zDay.nullish(),
-  clip_url: z.string().trim().max(500).regex(/^https:\/\//, 'Link clip phải bắt đầu bằng https://').nullish(), review_note: zText(0, 1000).nullish(),
+  clip_url: z.string().trim().max(500).regex(/^https:\/\//, 'Link clip phải bắt đầu bằng https://').nullish(), clip_scene: z.string().regex(/^[a-z_]{1,40}$/, 'mã cảnh không hợp lệ').nullish(), review_note: zText(0, 1000).nullish(),
   questions: zFacts.optional(),
 })
 router.get('/rule-categories',              requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report']), rules.listCategories)

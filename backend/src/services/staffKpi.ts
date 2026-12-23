@@ -5,7 +5,7 @@ import { db } from '../lib/supabase'
 import { chunkForIn, fetchAllByIdChunks, fetchAllRowsParallel } from '../utils/pagination'
 import type { Json } from '../types/database'
 import {
-  zKpiParams, type KpiParams, type KpiGroup, type MonthEvent, type MonthBreakdown, type TeamMetric,
+  zKpiParams, type KpiParams, type KpiGroup, type QuizStats, type MonthEvent, type MonthBreakdown, type TeamMetric,
   monthScore, periodScore, rankRows, rulesetFor, teamMet, monthsOfPeriod, round4, type PeriodResult,
 } from '../utils/staffKpi'
 
@@ -106,6 +106,19 @@ async function eventsOf(employeeIds: string[], months: string[]): Promise<EventR
   return out
 }
 
+// ── KẾT QUẢ ÔN ĐẦU CA (chuyên cần + độ thuộc) ─────────────────────────────────────────────────────────────────────────
+/** MỘT cửa đọc số liệu ôn cho báo cáo ôn, bảng điểm KPI và "Của tôi" — đếm ở DB (RPC hr_quiz_scores), không kéo câu trả lời về. */
+export async function quizStatsOf(employeeIds: string[], from: string, to: string, params: KpiParams): Promise<Map<string, QuizStats>> {
+  const out = new Map<string, QuizStats>()
+  for (let i = 0; i < employeeIds.length; i += 500) {
+    const { data, error } = await db.rpc('hr_quiz_scores', { p_emps: employeeIds.slice(i, i + 500), p_from: from, p_to: to, p_streak: params.quiz.score.streak })
+    if (error) throw error
+    for (const { employee_id, ...s } of (data ?? []) as (QuizStats & { employee_id: string })[]) out.set(employee_id, s)
+  }
+  return out
+}
+export const lastDayOf = (month: string): string => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10)
+
 // ── ĐIỂM THÁNG CỦA MỘT KHO ───────────────────────────────────────────────────────────────────────────────────────────
 export type MonthRow = {
   employee_id: string; name: string; employee_code: string | null; job_title_id: string | null
@@ -168,10 +181,11 @@ export async function monthView(warehouseId: string, month: string): Promise<Mon
   const ids = staff.map(s => s.id)
   // Một kho vài chục người ⇒ bảng thưởng / loại trừ của kho-tháng nhỏ: lọc theo kho + tháng rồi giữ người trong danh sách
   const idSet = new Set(ids)
-  const [events, bonus, excl] = await Promise.all([
+  const [events, bonus, excl, quizBy] = await Promise.all([
     ids.length ? eventsOf(ids, [month]) : Promise.resolve([] as EventRow[]),
     db.from('kpi_bonus').select('employee_id, items, points').eq('warehouse_id', warehouseId).eq('month', month),
     db.from('kpi_month_exclusions').select('employee_id, reason').eq('warehouse_id', warehouseId).eq('month', month),
+    rs && ids.length ? quizStatsOf(ids, `${month}-01`, lastDayOf(month), rs.params) : Promise.resolve(new Map<string, QuizStats>()),
   ])
   if (bonus.error) throw bonus.error
   if (excl.error) throw excl.error
@@ -189,6 +203,7 @@ export async function monthView(warehouseId: string, month: string): Promise<Mon
     const breakdown = rs && set && !excluded ? monthScore({
       params: rs.params, groups: set.groups, teamMember: !!team, teamMet: team ? (res ? res.met : null) : null,
       events: (evBy.get(s.id) ?? []).map(toMonthEvent), bonusPoints: Number(b?.points ?? 0),
+      quiz: quizBy.get(s.id) ?? null,
     }) : null
     return {
       employee_id: s.id, name: s.name, employee_code: s.employee_code, job_title_id: s.job_title_id,

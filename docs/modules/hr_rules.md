@@ -48,7 +48,8 @@
 
 - Mỗi lần phát: chọn cách hỏi chưa gặp gần đây (`hr_quiz_state.recent`), rút đáp án sai từ kho của ý (A-B-C-D rồi A-D-E-F), đảo vị trí. Số đáp án: `quiz.options`.
 - `data.off` = cách hỏi bị tắt, `data.text` = lời câu người quản lý sửa; ý đang dùng phải còn ít nhất một cách hỏi.
-- Clip chữ tự sinh từ chính ý (`clipOf` → `components/hr/RuleClip.tsx`), chỉ hiện sau khi nộp; `clip_url` = link video tự quay. Cảnh vẽ riêng từng quy định: chưa làm.
+- Clip chữ tự sinh từ chính ý (`clipOf` → `components/hr/RuleClip.tsx`), chỉ hiện sau khi nộp; `clip_url` = link video tự quay.
+- Cảnh hoạt hình vẽ sẵn: `hr_rules.clip_scene` chọn một cảnh trong `SCENES` (`components/hr/RuleScene.tsx`): rút sạc, làm rơi hàng, quét tem khi dồn, hàng lạnh lên xe, cân lệch. Hiện trên clip chữ ở màn kết quả và trong thẻ Quy định. Lời của cảnh không ghi con số (số lấy từ ý đã khai), vì cảnh không tự đổi theo quy định. Thêm cảnh = thêm một mục vào `SCENES`; kiểm bằng `scripts/qa/ui-rule-scenes.mjs`.
 
 ## Ôn đầu ca (chỉ nhắc, không chặn)
 
@@ -60,7 +61,13 @@
 - Ca đêm qua 0 giờ: trước 6 giờ sáng, người có phân công hôm qua mà chưa có phân công hôm nay ⇒ tính cho ngày hôm qua.
 - Không có câu nào ⇒ không tạo dòng ngày; bảng công để trống, không hiện "Chưa ôn" (C9).
 - Báo cáo ôn gồm cả người chưa mở bài lần nào ("Chưa mở").
-- Kết quả ôn mới chỉ ghi nhận; điểm chuyên cần / độ thuộc và việc tính vào KPI chưa làm.
+
+## Đánh giá kết quả ôn
+
+- Một cửa đếm: RPC `hr_quiz_scores` (qua `quizStatsOf`), dùng cho báo cáo ôn, bảng điểm KPI và "Của tôi". Quy ra % và điểm: `quizScoreOf` (`utils/staffKpi.ts`).
+- **Chuyên cần** = ngày đi làm có ôn / ngày đi làm. Ngày đi làm lấy từ chấm công, bỏ nghỉ phép, tính từ ngày kho có bài ôn đầu tiên; hôm nay chưa ôn thì chưa tính là thiếu. Không có chấm công ⇒ để trống, không phải 0%.
+- **Độ thuộc** = ý đúng liên tiếp đủ `streak` lần / ý đã hỏi đủ `streak` lần (180 ngày gần nhất, chỉ quy định đang áp dụng). Dưới `min_facts` ý ⇒ để trống. Chuỗi đúng lưu trong `hr_quiz_days.answers[].streak` nên tính lại tháng cũ vẫn đúng số lúc đó.
+- Mốc và điểm là cấu hình ở bộ luật KPI (`quiz.score`: KPI nhân viên → Cấu hình → Đánh giá kết quả ôn). Mặc định `count=false`: chỉ ghi nhận. Bật thì cộng `points` khi đạt cả hai mốc; không bao giờ trừ, để không ai phải chép đáp án. Muốn tính từ tháng nào thì tạo bộ luật hiệu lực từ tháng đó.
 
 ## Bảng công
 

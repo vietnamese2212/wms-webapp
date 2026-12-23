@@ -14,7 +14,7 @@ import { SettingsGroup, SettingRow } from '@/components/shared/SettingRow'
 import { InfoTip } from '@/components/shared/InfoTip'
 import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { apiErrorMessage } from '@/utils/apiError'
-import { useKpiConfigMutations, type KpiConfig, type CriteriaSet, type KpiTeam, type Ruleset, type KpiParams } from '@/api/staffKpi'
+import { useKpiConfigMutations, type KpiConfig, type CriteriaSet, type KpiTeam, type Ruleset, type KpiParams, type QuizScoreRule } from '@/api/staffKpi'
 
 const errBox = (e: string | null) => e && <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2 mb-2">{e}</div>
 const numOr = (s: string, d: number) => (s.trim() === '' || !Number.isFinite(Number(s)) ? d : Number(s))
@@ -223,6 +223,8 @@ function RulesetSheet({ rs, copyOf, onClose }: { rs: Ruleset | null; copyOf?: Ru
   const [p, setP] = useState<KpiParams>(() => structuredClone(src?.params ?? DEFAULT_PARAMS))
   const [err, setErr] = useState<string | null>(null)
   const set = <K extends keyof KpiParams>(k: K, v: KpiParams[K]) => setP(s => ({ ...s, [k]: v }))
+  const qs = p.quiz.score ?? DEFAULT_QUIZ_SCORE
+  const setQs = (v: Partial<QuizScoreRule>) => set('quiz', { ...p.quiz, score: { ...qs, ...v } })
   async function save() {
     setErr(null)
     try { await saveRuleset.mutateAsync({ id: rs?.id, body: { name: name.trim(), effective_from: from, params: p } }); onClose() }
@@ -327,11 +329,22 @@ function RulesetSheet({ rs, copyOf, onClose }: { rs: Ruleset | null; copyOf?: Ru
             </SettingRow>
             <SettingRow label="Quy định vừa vi phạm: ưu tiên tới khi đúng" desc="Số lần trả lời đúng" control={<N v={p.quiz.priority_correct_needed} on={n => set('quiz', { ...p.quiz, priority_correct_needed: n })} />} />
           </SettingsGroup>
+          <SettingsGroup title="Đánh giá kết quả ôn" tip="Chuyên cần = số ngày đi làm có ôn / số ngày đi làm. Độ thuộc = số ý trả lời đúng liên tiếp đủ lần / số ý đã hỏi đủ lần. Chỉ cộng điểm khi đạt cả hai mốc, không trừ điểm vì trả lời sai.">
+            <SettingRow label="Tính vào điểm KPI" desc="Tắt = chỉ ghi nhận, điểm tháng không đổi" control={<Switch checked={qs.count} onCheckedChange={v => setQs({ count: v })} />} />
+            {qs.count && <SettingRow label="Điểm cộng khi đạt" desc="Điểm mỗi tháng" control={<N v={qs.points} step={0.5} on={n => setQs({ points: n })} />} />}
+            <SettingRow label="Mốc chuyên cần" desc="% ngày đi làm có ôn" control={<N v={qs.min_diligence} on={n => setQs({ min_diligence: n })} />} />
+            <SettingRow label="Mốc độ thuộc" desc="% ý đã thuộc" control={<N v={qs.min_mastery} on={n => setQs({ min_mastery: n })} />} />
+            <SettingRow label="Tính là thuộc khi đúng liên tiếp" desc="Số lần" control={<N v={qs.streak} on={n => setQs({ streak: n })} />} />
+            <SettingRow label="Số ý tối thiểu để tính độ thuộc" desc="Ít hơn thì coi là chưa đủ dữ liệu" control={<N v={qs.min_facts} on={n => setQs({ min_facts: n })} />} />
+          </SettingsGroup>
         </div>
       </div>
     </FormSheet>
   )
 }
+
+// Khớp mặc định của zKpiParams (backend/src/utils/staffKpi.ts) — bộ luật lưu trước 23/12 chưa có khoá này
+const DEFAULT_QUIZ_SCORE: QuizScoreRule = { count: false, points: 2, min_diligence: 80, min_mastery: 70, streak: 2, min_facts: 5 }
 
 const DEFAULT_PARAMS: KpiParams = {
   levels: [

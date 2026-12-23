@@ -28,6 +28,9 @@ import { formatDate, formatDateTime, formatTimestampDate } from '@/utils/formatt
 import { TODAY } from '@/utils/kpiPeriods'
 import { apiErrorMessage } from '@/utils/apiError'
 import { toast } from '@/components/ui/use-toast'
+import { RuleClip } from '@/components/hr/RuleClip'
+import { SCENES } from '@/components/hr/RuleScene'
+import { fmtPct } from '@/components/hr/kpiFormat'
 import { useHrRules, useHrRule, useRuleAcks, useRuleMutations, useQuizReport, useRuleCategories, type HrRule, type HrQuestion } from '@/api/staffKpi'
 import { RuleFactsEditor, factReady, toBody, toDraft, type FactDraft } from '@/components/hr/RuleFactsEditor'
 import { RuleCategoriesSheet } from '@/components/hr/RuleCategoriesSheet'
@@ -187,6 +190,7 @@ function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: Hr
   const [from, setFrom] = useState(rule?.active_from ?? '')
   const [to, setTo] = useState(rule?.active_to ?? '')
   const [clipUrl, setClipUrl] = useState(rule?.clip_url ?? '')
+  const [scene, setScene] = useState(rule?.clip_scene ?? '')
   const [note, setNote] = useState(rule?.review_note ?? '')
   const needsReview = !draft && !!note.trim()
   const ok = !needsReview && title.trim() && body.trim() && qOk && (!scoped || whIds.length > 0)
@@ -198,7 +202,7 @@ function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: Hr
         title: title.trim(), body: body.trim(), warehouse_ids: whIds, job_title_ids: titleIds, skill_ids: skillIds,
         screen_key: screen || null, reminder: screen && reminder.trim() ? reminder.trim() : null, is_active: active,
         bump_version: !!rule && !rule.is_draft && (changedContent || changedFacts) && bump,
-        category_id: cat || null, is_draft: draft, active_from: from || null, active_to: to || null, clip_url: clipUrl.trim() || null, review_note: note.trim() || null,
+        category_id: cat || null, is_draft: draft, active_from: from || null, active_to: to || null, clip_url: clipUrl.trim() || null, clip_scene: scene || null, review_note: note.trim() || null,
         questions: facts.filter(f => f.id || f.question.trim()).map(toBody),
       } })
       toast({ title: rule ? 'Đã lưu quy định' : 'Đã thêm quy định' })
@@ -235,12 +239,14 @@ function RuleForm({ rule, readOnly, onClose }: { rule: (HrRule & { questions: Hr
             <SingleSelect searchable={false} value={screen} onChange={setScreen} options={[{ value: '', label: '— Không nhắc —' }, ...RULE_SCREENS]} /></div>
           {screen && <div className="space-y-1"><label className="text-xs">Dòng nhắc (ngắn)</label><Input className="h-11 sm:h-9" value={reminder} onChange={e => setReminder(e.target.value)} maxLength={160} placeholder="Ví dụ: Kiểm date trước khi bốc" /></div>}
         </div>
-        <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+        <div className="grid gap-3 grid-cols-2 sm:grid-cols-5">
           <div className="space-y-1 col-span-2 sm:col-span-1"><label className="text-xs">Loại</label><SingleSelect searchable={false} value={cat} onChange={setCat} options={[{ value: '', label: '— Chưa chọn —' }, ...cats.filter(c => c.is_active || c.id === cat).map(c => ({ value: c.id, label: c.name }))]} /></div>
           <div className="space-y-1"><label className="text-xs">Hiệu lực từ</label><Input type="date" className="h-11 sm:h-9" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></div>
           <div className="space-y-1"><label className="text-xs">Hết hiệu lực</label><Input type="date" className="h-11 sm:h-9" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></div>
           <div className="space-y-1 col-span-2 sm:col-span-1"><label className="text-xs flex items-center gap-1">Link video<InfoTip tip="Không bắt buộc. App đã tự sinh clip chữ cho mỗi ý; dán link video tự quay nếu có." /></label><Input className="h-11 sm:h-9" placeholder="https://…" value={clipUrl} maxLength={500} onChange={e => setClipUrl(e.target.value)} /></div>
+          <div className="space-y-1 col-span-2 sm:col-span-1"><label className="text-xs flex items-center gap-1">Cảnh hoạt hình<InfoTip tip="Cảnh vẽ sẵn, hiện phía trên clip chữ. Cảnh không tự đổi theo quy định: đổi cách làm thì xem lại cảnh còn đúng không." /></label><SingleSelect searchable={false} value={scene} onChange={setScene} options={[{ value: '', label: 'Chỉ clip chữ' }, ...SCENES.map(x => ({ value: x.value, label: x.label }))]} /></div>
         </div>
+        {scene && <RuleClip key={scene} clip={null} scene={scene} />}
         <div className={`rounded-lg border p-3 space-y-2 ${draft ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'}`}>
           <label className="flex items-center gap-2 text-sm"><Switch checked={draft} onCheckedChange={setDraft} disabled={readOnly} />Bản nháp — nhân viên chưa thấy</label>
           {(draft || note) && <div className="space-y-1"><label className="text-xs flex items-center gap-1">Cần làm rõ<InfoTip tip="Ghi chỗ còn phải hỏi lại. Còn ghi chú này thì chưa phát hành được, để không đem câu sai đi hỏi mỗi ngày." /></label>
@@ -287,24 +293,27 @@ function AcksSheet({ rule, whName, onClose }: { rule: HrRule; whName: (id: strin
 }
 
 function ReportTab() {
-  const { data: warehouses = [] } = useScopedWarehouses()
+  // Chỉ kho đã bật Quy định & KPI mới có bài ôn: mở báo cáo ra phải thấy đúng kho có số
+  const { data: scopedWh = [] } = useScopedWarehouses()
+  const warehouses = (scopedWh as { id: string; name: string; kpi_enabled?: boolean }[]).filter(w => w.kpi_enabled)
   const globalWh = useGlobalScopeStore(s => s.warehouseId)
   const [wh, setWh] = useState(globalWh)
   const today = TODAY()
   const [from, setFrom] = useState(`${today.slice(0, 8)}01`)
   const [to, setTo] = useState(today)
-  const whId = wh || (warehouses as { id: string }[])[0]?.id || ''
+  const whId = warehouses.find(w => w.id === wh)?.id ?? warehouses[0]?.id ?? ''
   const { data, isLoading, error } = useQuizReport({ warehouse_id: whId, from, to })
   const people = data?.people ?? []
-  const totalServed = people.reduce((a, p) => a + p.served, 0)
-  const totalDone = people.reduce((a, p) => a + p.done, 0)
   const asked = people.reduce((a, p) => a + p.asked, 0), correct = people.reduce((a, p) => a + p.correct, 0)
   const pct = (a: number, b: number) => (b ? `${Math.round(a / b * 100)}%` : '—')
-  const cols: RtColDef[] = [{ id: 'n', label: 'Nhân viên', w: 180 }, { id: 's', label: 'Ngày có câu', w: 90, align: 'right' }, { id: 'd', label: 'Đã ôn', w: 70, align: 'right' }, { id: 'r', label: 'Tỉ lệ ôn', w: 70, align: 'right' }, { id: 'c', label: 'Trả lời đúng', w: 90, align: 'right' }]
+  const cols: RtColDef[] = [{ id: 'n', label: 'Nhân viên', w: 190 }, { id: 'w', label: 'Ngày đi làm', w: 90, align: 'right' }, { id: 'd', label: 'Ngày đã ôn', w: 90, align: 'right' }, { id: 'r', label: 'Chuyên cần', w: 90, align: 'right' }, { id: 'c', label: 'Trả lời đúng', w: 90, align: 'right' }, { id: 'm', label: 'Độ thuộc', w: 90, align: 'right' }]
+  const t = data?.targets
+  const sum = (k: 'work_days' | 'done_days' | 'tested' | 'mastered') => people.reduce((a, p) => a + (p.score?.[k] ?? 0), 0)
+  const low = (v: number | null | undefined, min: number | undefined) => (v != null && min != null && v < min ? 'text-red-600' : v == null ? 'text-slate-400' : '')
   return (
     <>
       <div className="px-3 py-1.5 border-b flex items-center gap-2 flex-wrap">
-        <div className="w-44"><SingleSelect value={whId} onChange={setWh} options={(warehouses as { id: string; name: string }[]).map(w => ({ value: w.id, label: w.name }))} /></div>
+        <div className="w-44"><SingleSelect value={whId} onChange={setWh} options={warehouses.map(w => ({ value: w.id, label: w.name }))} /></div>
         <Input type="date" className="h-11 sm:h-9 w-40" value={from} max={to} onChange={e => setFrom(e.target.value)} />
         <span className="text-xs text-slate-400">→</span>
         <Input type="date" className="h-11 sm:h-9 w-40" value={to} min={from} max={today} onChange={e => setTo(e.target.value)} />
@@ -312,21 +321,23 @@ function ReportTab() {
       {error && <div className="mx-3 mt-2 text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{apiErrorMessage(error)}</div>}
       <SummaryBand tiles={[
         { label: 'Người', value: people.length },
-        { label: 'Tỉ lệ ôn', value: pct(totalDone, totalServed), tip: 'Số ngày đã ôn / số ngày có câu ôn' },
+        { label: 'Chuyên cần', value: pct(sum('done_days'), sum('work_days')), tip: `Số ngày đi làm có ôn / số ngày đi làm (theo chấm công, không tính nghỉ phép, tính từ ngày kho bắt đầu ôn)${t ? `. Mốc đạt: ${t.min_diligence}%` : ''}` },
         { label: 'Trả lời đúng', value: pct(correct, asked) },
+        { label: 'Độ thuộc', value: pct(sum('mastered'), sum('tested')), tip: t ? `Số ý đã trả lời đúng ${t.streak} lần liên tiếp / số ý đã được hỏi từ ${t.streak} lần. Cần ít nhất ${t.min_facts} ý mới tính cho từng người. Mốc đạt: ${t.min_mastery}%` : undefined },
       ]} />
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4 space-y-3">
-        <ResizableTable storageKey="hr_quiz_report_cols_v1" cols={cols}>
+        <ResizableTable storageKey="hr_quiz_report_cols_v2" cols={cols}>
           <TableBody>
             {isLoading ? <TableEmptyRow colSpan={cols.length}>Đang tải…</TableEmptyRow>
               : !people.length ? <TableEmptyRow colSpan={cols.length}>Chưa có lượt ôn trong khoảng ngày</TableEmptyRow>
               : people.map(p => (
                 <TableRow key={p.employee_id} className="text-[11px]">
                   <TableCell className="px-2 py-1.5 whitespace-nowrap sticky left-0 bg-white truncate">{p.name ?? '—'} <span className="text-slate-400">{p.employee_code}</span></TableCell>
-                  <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums">{p.served}</TableCell>
-                  <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums">{p.done}</TableCell>
-                  <TableCell className={`px-2 py-1.5 whitespace-nowrap text-right tabular-nums ${!p.served || p.done / p.served < 0.8 ? 'text-red-600' : ''}`}>{p.served ? pct(p.done, p.served) : 'Chưa mở'}</TableCell>
+                  <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums">{p.score?.work_days || '—'}</TableCell>
+                  <TableCell className={`px-2 py-1.5 whitespace-nowrap text-right tabular-nums ${p.served ? '' : 'text-red-600'}`}>{p.served ? p.done : 'Chưa mở'}</TableCell>
+                  <TableCell className={`px-2 py-1.5 whitespace-nowrap text-right tabular-nums ${low(p.score?.diligence, t?.min_diligence)}`} title={p.score?.work_days ? `Ôn ${p.score.done_days} trong ${p.score.work_days} ngày đi làm` : 'Chưa có chấm công trong khoảng này'}>{fmtPct(p.score?.diligence)}</TableCell>
                   <TableCell className="px-2 py-1.5 whitespace-nowrap text-right tabular-nums">{pct(p.correct, p.asked)}</TableCell>
+                  <TableCell className={`px-2 py-1.5 whitespace-nowrap text-right tabular-nums ${low(p.score?.mastery, t?.min_mastery)}`} title={p.score ? `Thuộc ${p.score.mastered} trong ${p.score.tested} ý đã hỏi đủ lần` : ''}>{fmtPct(p.score?.mastery)}</TableCell>
                 </TableRow>
               ))}
           </TableBody>

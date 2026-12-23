@@ -41,7 +41,7 @@ const NUM = `${TD} text-right font-semibold tabular-nums`
 const nf = (n: number | null | undefined) => Number(n ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const COLS: RtColDef[] = [
-  { id: 'day', label: 'Ngày', w: 78 }, { id: 'kind', label: 'Dạng', w: 70 }, { id: 'code', label: 'Số phiếu', w: 170 },
+  { id: 'day', label: 'Ngày', w: 88 }, { id: 'kind', label: 'Dạng', w: 70 }, { id: 'code', label: 'Số phiếu', w: 170 },
   { id: 'trip', label: 'Chuyến gốc', w: 150 }, { id: 'party', label: 'Khách / NPP', w: 190 }, { id: 'reason', label: 'Lý do', w: 140 },
   { id: 'recall', label: 'Đợt', w: 110 }, { id: 'nmat', label: 'Số mã', w: 56, align: 'right' },
   { id: 'declared', label: 'Khai (quy đổi)', w: 96, align: 'right' }, { id: 'received', label: 'Thực nhận (quy đổi)', w: 120, align: 'right' },
@@ -145,7 +145,7 @@ export default function InboundReturns() {
           { label: 'Chưa lý do', value: nf(sum?.no_reason), danger: Number(sum?.no_reason ?? 0) > 0, tip: 'Thường là hàng NPP chuyển về chưa gắn — mở phiếu để gắn lý do / đợt' },
         ]} />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-          <ResizableTable storageKey="inbound_returns_cols_v1" cols={COLS}>
+          <ResizableTable storageKey="inbound_returns_cols_v2" cols={COLS}>
             <TableBody>
               {q.isError && <TableEmptyRow colSpan={COLS.length}><span className="text-red-600">{apiMsg(q.error)}</span></TableEmptyRow>}
               {!q.isError && q.isLoading && !rows.length && <TableEmptyRow colSpan={COLS.length}>Đang tải…</TableEmptyRow>}

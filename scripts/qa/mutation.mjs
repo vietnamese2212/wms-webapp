@@ -18,7 +18,7 @@ const TARGETS = {
   trip: ['src/services/tripFlow.ts', ['unit/tripFlow', 'unit/mutation/trip']],
   freight: ['src/services/freight.ts', ['unit/freight', 'unit/mutation/freight']],
   tank: ['src/utils/tankRoute.ts', ['unit/tankRoute', 'unit/tankFlow', 'unit/stageNodes', 'unit/roleRules2212', 'unit/tankOptions', 'unit/mutation/tank']],
-  dispatch: ['src/services/dispatchEngine.ts', ['mirror/dispatch', 'unit/dispatchEngine', 'unit/dispatchPool', 'unit/dispatchRuleInvariant', 'unit/splitRuleAllowance', 'unit/mutation/dispatch']],
+  dispatch: ['src/services/dispatchEngine.ts', ['mirror/dispatch', 'unit/dispatchEngine', 'unit/dispatchPool', 'unit/dispatchRuleInvariant', 'unit/splitRuleAllowance', 'unit/mutation/dispatch', 'unit/mutation/dispatchBuild']],
 }
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const name = process.argv[2], lines = (process.argv.find(a => a.startsWith('--lines=')) ?? '').slice(8)

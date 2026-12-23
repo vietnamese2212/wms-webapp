@@ -4,6 +4,7 @@ import type { AxiosError } from 'axios'
 import { replaceEqualDeep } from '@tanstack/react-query'
 import { apiClient, rejectedStaleToken } from '@/api/client'
 import { clearOfflineData } from '@/offline/persist'
+import { keepForRelogin } from '@/lib/relogin'
 import { setRealtimeAuth } from '@/lib/supabase'
 import { disconnectRealtimeEvents } from '@/api/realtimeEvents'
 import type { User } from '@/types'
@@ -69,6 +70,7 @@ export const useAuthStore = create<AuthState>()(
           if ((err as AxiosError)?.response?.status === 401) {
             // token gửi đi đã cũ hơn token đang lưu (tab khác cùng trình duyệt vừa nhận token mới) ⇒ nhận lại phiên, KHÔNG xoá (19/11)
             if (rejectedStaleToken((err as AxiosError).config as { headers?: Record<string, unknown> } | undefined)) { await useAuthStore.persist.rehydrate(); return }
+            if (keepForRelogin((err as AxiosError<{ error?: { code?: string } }>).response?.data?.error?.code)) return   // đang nhập dở: ô đăng nhập lại đã mở (lib/relogin.ts)
             set({ user: null, isAuthenticated: false, token: null })
           }
         }

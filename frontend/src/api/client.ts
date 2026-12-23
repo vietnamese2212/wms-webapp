@@ -1,5 +1,7 @@
 import axios from 'axios'
 import { withRetryGuard } from './retryGuard'
+import { isSave, keepForRelogin } from '@/lib/relogin'
+import { noteSaved } from '@/lib/backStack'
 
 // Dev: Vite proxy chuyển /api → localhost:4000
 // Prod: VITE_API_URL trỏ đến Railway backend (VD: https://wms-backend.railway.app)
@@ -57,22 +59,26 @@ apiClient.interceptors.request.use((config) => {
 })
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (isSave(response.config.method, response.config.url)) noteSaved()   // form vừa lưu xong thì đóng lại không hỏi "bỏ phần đang nhập"
+    return response
+  },
   (error) => {
     // CHỈ đăng xuất khi request CÓ gửi token mà vẫn bị 401 (token thật sự hết hạn/sai).
     // Nếu 401 đến từ request bắn TRƯỚC lúc token kịp gắn (race khi tải lại trang nặng),
     // token trong localStorage vẫn hợp lệ → KHÔNG được xóa, để React Query thử lại.
-    const hadToken = !!(error.config?.headers?.Authorization)
+    // Sai mật khẩu ở /auth/login cũng là 401 nhưng không phải hết phiên.
+    const hadToken = !!(error.config?.headers?.Authorization) && !String(error.config?.url ?? '').startsWith('/auth/login')
+    const code = (error.response?.data as { error?: { code?: string } } | undefined)?.error?.code
     if (error.response?.status === 401 && hadToken && rejectedStaleToken(error.config)) {
       // tab khác đã lưu token mới ⇒ tab này nhận lại phiên từ bộ nhớ chung thay vì đăng xuất (import động: tránh vòng phụ thuộc)
       import('@/stores/authStore').then(m => m.useAuthStore.persist.rehydrate()).catch(() => {})
-    } else if (error.response?.status === 401 && hadToken) {
+    } else if (error.response?.status === 401 && hadToken && !keepForRelogin(code)) {   // đang nhập dở ⇒ đăng nhập lại tại chỗ
       localStorage.removeItem('wms-auth')
       // Dọn cache khỏi IndexedDB khi phiên hết hạn (máy dùng chung); lượt quét chưa gửi vẫn giữ cho chính chủ.
       // import động để tránh phụ thuộc vòng ở tầng client thấp.
       import('@/offline/persist').then(m => m.clearOfflineData()).catch(() => {})
       // 19/11: phiên bị đá vì mật khẩu vừa đổi ⇒ trang đăng nhập nói rõ lý do (không thì người dùng tưởng app lỗi)
-      const code = (error.response?.data as { error?: { code?: string } } | undefined)?.error?.code
       window.location.href = code === 'PASSWORD_CHANGED' ? '/login?reason=password_changed' : '/login'
     }
     return Promise.reject(error)

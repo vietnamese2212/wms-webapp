@@ -8,6 +8,7 @@ import { PageFallback } from '@/components/shared/PageFallback'
 import { PageErrorBoundary } from '@/components/shared/PageErrorBoundary'
 import { Toaster } from '@/components/ui/toaster'
 import { GlobalConfirmHost } from '@/components/shared/ConfirmDialog'
+import { ReloginHost } from '@/components/shared/ReloginDialog'
 import { apiClient } from '@/api/client'
 import { inboundPagedQueryOptions, inboundListParamsOf } from '@/api/hooks'
 import { connectRealtimeEvents, setSessionRevokedHandler } from '@/api/realtimeEvents'
@@ -131,6 +132,7 @@ export function Shell() {
       <OfflineQueuePanel />
       <AppUpdateBanner />
       <GlobalConfirmHost />
+      <ReloginHost />
       <Toaster />
     </div>
   )

@@ -3,6 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BackLayer } from './back-layer'
+import { guardDismiss } from '@/lib/backStack'
 
 const Dialog = DialogPrimitive.Root
 const DialogTrigger = DialogPrimitive.Trigger
@@ -27,7 +28,7 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, onInteractOutside, onEscapeKeyDown, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -37,6 +38,7 @@ const DialogContent = React.forwardRef<
         className
       )}
       {...props}
+      onInteractOutside={e => { onInteractOutside?.(e); guardDismiss(e) }} onEscapeKeyDown={e => { onEscapeKeyDown?.(e); guardDismiss(e) }}
     >
       {children}
       <DialogPrimitive.Close data-back-close className="absolute right-2 top-2 inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { apiErrorCode, apiErrorMessage } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/formatters'
-import { KPI_KEYS, quizOn, useMyRules, useQuizAnswer, useQuizToday, type QuizOn, type QuizQuestion } from '@/api/staffKpi'
+import { KPI_KEYS, quizOn, useMyRules, useQuizAnswer, useQuizPractice, useQuizToday, type QuizOn, type QuizQuestion } from '@/api/staffKpi'
 import { RuleClip } from './RuleClip'
 import { fmtPct } from './kpiFormat'
 
@@ -26,10 +26,17 @@ const isRight = (x: QuizQuestion) => isAnswered(x) && x.choice === x.correct_ind
 /** Mỗi ngày một bài: sang ngày mới (app để mở qua đêm) thì dựng lại từ đầu, không mang vị trí câu và đáp án của bài hôm trước. */
 export function QuizSheet({ onClose }: { onClose: () => void }) {
   const q = quizOn(useQuizToday(true).data)
-  return q ? <Player key={q.work_date} q={q} onClose={onClose} /> : null
+  const more = useQuizPractice()
+  const [set, setSet] = useState<{ n: number; questions: QuizQuestion[] } | null>(null)
+  if (!q) return null
+  // Luyện thêm: máy tự chấm, không gửi gì về máy chủ
+  const practise = { run: () => more.mutate(undefined, { onSuccess: questions => setSet(s => ({ n: (s?.n ?? 0) + 1, questions })) }), busy: more.isPending, err: more.error ? apiErrorMessage(more.error) : null }
+  return set ? <Player key={`luyen-${set.n}`} q={{ ...q, questions: set.questions, completed_at: null, month: null }} practice more={practise} onClose={onClose} />
+    : <Player key={q.work_date} q={q} more={practise} onClose={onClose} />
 }
 
-function Player({ q, onClose }: { q: QuizOn; onClose: () => void }) {
+type More = { run: () => void; busy: boolean; err: string | null }
+function Player({ q, practice = false, more, onClose }: { q: QuizOn; practice?: boolean; more: More; onClose: () => void }) {
   const qc = useQueryClient()
   const answer = useQuizAnswer()
   // Phần giải thích giữ tại màn: lượt tải lại nền sau câu cuối không được làm mất clip đang xem
@@ -51,6 +58,7 @@ function Player({ q, onClose }: { q: QuizOn; onClose: () => void }) {
   async function send(choice: number) {
     if (!cur || done || answer.isPending) return
     setErr(null); setPick(choice)
+    if (practice) { setRevealed(m => ({ ...m, [cur.id]: { ...cur, choice } })); return }
     try {
       const r = await answer.mutateAsync({ question_id: cur.id, choice })
       setRevealed(m => ({ ...m, [cur.id]: r.question }))
@@ -99,7 +107,7 @@ function Player({ q, onClose }: { q: QuizOn; onClose: () => void }) {
       <DialogContent data-testid="quiz" aria-describedby={undefined} onKeyDown={onKey} onOpenAutoFocus={e => { e.preventDefault(); heading.current?.focus() }}
         className="flex h-[100dvh] max-h-none w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[min(720px,calc(100dvh-3rem))] sm:w-full sm:max-w-2xl sm:rounded-xl sm:border">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 pl-4 pr-14 sm:pl-6">
-          <DialogTitle className="shrink-0 text-sm font-semibold text-slate-800">{cur ? 'Ôn đầu ca' : 'Kết quả ôn'}</DialogTitle>
+          <DialogTitle className="shrink-0 text-sm font-semibold text-slate-800">{practice ? (cur ? 'Luyện thêm' : 'Kết quả luyện') : cur ? 'Ôn đầu ca' : 'Kết quả ôn'}</DialogTitle>
           {cur && <Progress qs={qs} at={at} />}
         </header>
         <div ref={body} onWheel={hold} onTouchMove={hold} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-10 sm:py-8">
@@ -120,16 +128,16 @@ function Player({ q, onClose }: { q: QuizOn; onClose: () => void }) {
                 </div>
               )}
             </div>
-          ) : <div className="mx-auto max-w-xl"><Result qs={qs} at={q.completed_at} month={q.month ?? null} /></div>}
+          ) : <div className="mx-auto max-w-xl"><Result qs={qs} at={q.completed_at} month={q.month ?? null} practice={practice} /></div>}
         </div>
         <footer className={`shrink-0 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-colors duration-200 sm:px-10 sm:py-4 ${!cur || !done ? 'border-slate-200 bg-white' : isRight(cur) ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
           <div className="mx-auto flex max-w-xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div aria-live="polite" className="min-w-0 flex-1">
-              {err ? <p role="alert" className="text-sm text-red-700">{err}</p>
+              {err || (!cur && more.err) ? <p role="alert" className="text-sm text-red-700">{err || more.err}</p>
                 : cur && done ? <Verdict q={cur} />
                   : cur ? <p className="text-sm text-slate-500">{answer.isPending ? 'Đang chấm…' : 'Chọn một đáp án'}{!answer.isPending && <span className="hidden [@media(hover:hover)]:sm:inline"> (phím 1–{cur.options.length})</span>}</p> : null}
             </div>
-            {!cur ? <Button className={btn} onClick={onClose}>Đóng</Button>
+            {!cur ? <div className="flex gap-2">{(practice || q.completed_at) && qs.length > 0 && <Button variant="outline" className={btn} disabled={more.busy} onClick={more.run}>{more.busy ? 'Đang lấy câu…' : practice ? 'Luyện tiếp' : 'Luyện thêm'}</Button>}<Button className={btn} onClick={onClose}>Đóng</Button></div>
               : <Button ref={main} data-quiz-main className={btn} disabled={!done} onClick={next}>{last ? 'Xem kết quả' : 'Câu tiếp theo'}{left !== null && <span className="ml-1 tabular-nums" aria-hidden>({left})</span>}{!last && <ArrowRight className="ml-1.5 h-4 w-4" />}</Button>}
           </div>
         </footer>
@@ -212,7 +220,7 @@ function RuleText({ body }: { body: string }) {
   )
 }
 
-function Result({ qs, at, month }: { qs: QuizQuestion[]; at: string | null; month: NonNullable<ReturnType<typeof quizOn>>['month'] }) {
+function Result({ qs, at, month, practice }: { practice: boolean; qs: QuizQuestion[]; at: string | null; month: NonNullable<ReturnType<typeof quizOn>>['month'] }) {
   const rules = useMyRules(true)
   const right = qs.filter(isRight).length, n = qs.length, part = n ? right / n : 0
   const R = 42, C = 2 * Math.PI * R
@@ -228,7 +236,7 @@ function Result({ qs, at, month }: { qs: QuizQuestion[]; at: string | null; mont
         </svg>
         <div className="min-w-0">
           <p className="text-lg font-semibold text-slate-900">{right === n ? 'Đúng hết' : `Đúng ${right}/${n} câu`}</p>
-          <p className="text-sm text-slate-500">{right === n ? 'Hẹn bạn buổi ôn tiếp theo.' : 'Xem lại câu sai bên dưới.'}</p>
+          <p className="text-sm text-slate-500">{practice ? 'Bài luyện, không tính vào kết quả ôn.' : right === n ? 'Hẹn bạn buổi ôn tiếp theo.' : 'Xem lại câu sai bên dưới.'}</p>
           {at && <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(at)}</p>}
         </div>
       </div>

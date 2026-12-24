@@ -187,6 +187,8 @@ export const useQuizToday = (enabled = true) => useQuery({
   staleTime: q => (quizFromPast(q.state.data as QuizToday | undefined) ? 0 : 5 * 60_000),
   refetchOnWindowFocus: q => quizFromPast(q.state.data as QuizToday | undefined),
 })
+/** Bộ câu luyện thêm (kèm đáp án, không ghi kết quả). */
+export const useQuizPractice = () => useMutation({ mutationFn: () => apiClient.get('/hr/quiz/practice').then(r => r.data.data.questions as QuizQuestion[]) })
 /** Trả lời một câu. Câu cuối chốt bài ⇒ làm mới báo cáo, bảng công, KPI; câu giữa chỉ làm mới bài ôn. */
 export function useQuizAnswer() {
   const qc = useQueryClient()

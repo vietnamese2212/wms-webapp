@@ -119,6 +119,16 @@ try {
   await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor(); await p.waitForTimeout(1500); await shot(p, 'result360')
   const fin = await dayNow(), txt = await q.innerText()
   check('[11] Kết quả khớp số đã ghi, không tràn ở 360', !!fin.completed_at && fin.correct === N - 1 && txt.includes(`Đúng ${N - 1}/${N} câu`) && await overflow(p) === 0, `${fin.correct}/${N}`)
+  // Luyện thêm: làm lại bao nhiêu lần cũng được, không đụng kết quả đã ghi
+  const before = JSON.stringify(fin); let wrote = 0; p.on('request', r => { if (r.method() !== 'GET' && r.url().includes('/hr/quiz')) wrote++ })
+  for (const [i, name] of ['Luyện thêm', 'Luyện tiếp'].entries()) {
+    await q.getByRole('button', { name }).click(); await q.locator('[data-testid=quiz-question]').waitFor(); if (!i) await shot(p, 'practice360')
+    const m = Number((await q.locator('header').innerText()).match(/1\/(\d+)/)?.[1] ?? 0)
+    for (let k = 0; k < m; k++) { await q.getByRole('radio').first().click(); await q.locator('[data-testid=quiz-feedback]').waitFor(); await q.getByRole('button', { name: /Câu tiếp theo|Xem kết quả/ }).click(); await p.waitForTimeout(80) }
+    await q.getByText('Bài luyện, không tính vào kết quả ôn.').waitFor()
+  }
+  await shot(p, 'practice-result360')
+  check('[24] Luyện thêm hai lượt → có câu, tự chấm, không ghi gì', wrote === 0 && JSON.stringify(await dayNow()) === before && await overflow(p) === 0, `${wrote} lượt ghi`)
   await p.setViewportSize({ width: 1280, height: 850 }); await p.waitForTimeout(400); await shot(p, 'result1280')
   await p.context().close()
   // Máy tính: làm cả bài chỉ bằng bàn phím

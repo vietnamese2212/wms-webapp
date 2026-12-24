@@ -449,6 +449,29 @@ export async function quizAnswer(req: Request, res: Response) {
   return ok(res, { question: { ...viewOf(mine), ...revealOf(mine, ruleById.get(mine.rule_id), q) }, result })
 }
 
+/** Luyện thêm sau khi đã ôn xong bài trong ngày: bộ câu ngẫu nhiên mới mỗi lần, máy tự chấm. KHÔNG ghi gì (điểm, độ thuộc, lịch ôn giữ nguyên)
+ *  nên gửi kèm đáp án. Chưa xong bài chính thì không cho, để không xem trước đáp án. */
+export async function quizPractice(req: Request, res: Response) {
+  const c = await contextOf(req)
+  if (!c || !c.enabled) return fail(res, 409, 'KPI_DISABLED', 'Kho của bạn chưa bật Quy định & KPI')
+  const { data: day, error } = await dayOf(c)
+  if (error) return fail(res, error)
+  if (!day?.completed_at) return fail(res, 409, 'QUIZ_NOT_DONE', 'Làm xong bài ôn hôm nay rồi mới luyện thêm được')
+  const { rs, ruleById, qs } = await quizSetup(c)
+  const n = rs?.params.quiz.per_shift ?? 3
+  const pool = shuffled(qs.filter(q => variantsOf(q).length > 0), Math.random)
+  // Mỗi quy định một câu trước, thiếu mới lấy câu thứ hai của cùng quy định
+  const seen = new Set<string>()
+  const firsts = pool.filter(q => !seen.has(q.rule_id) && !!seen.add(q.rule_id))
+  const picked = [...firsts, ...pool.filter(q => !firsts.includes(q))].slice(0, n)
+  return ok(res, { questions: picked.flatMap(q => {
+    const v = chooseVariant(variantsOf(q), [], Math.random), rule = ruleById.get(q.rule_id)
+    if (!v || !rule) return []
+    const i: Item = { question_id: q.id, rule_id: q.rule_id, variant: v.key, hash: '', rule_title: rule.title, rule_version: rule.version, common: !rule.job_title_ids.length && !rule.skill_ids.length, ...serve(v, rs?.params.quiz.options ?? 4, Math.random) }
+    return [{ ...viewOf(i), correct_index: i.correct_index, ...revealOf(i, rule, q) }]
+  }) })
+}
+
 export const quizOldPage = (_req: Request, res: Response) => fail(res, 409, 'APP_OUTDATED', 'App vừa có bản mới, bài ôn làm từng câu. Tải lại trang rồi làm lại, câu hỏi hôm nay vẫn giữ nguyên')
 
 /** C12: tỉ lệ ôn theo người, theo vị trí; các câu hay sai nhất. */

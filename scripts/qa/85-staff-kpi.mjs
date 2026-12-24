@@ -248,6 +248,8 @@ try {
   check('[C13] Mới trả lời một phần → chưa tính là đã ôn', right.length > 1 && (await dayRow()).completed_at === null, '')
   r = await ans(d1, right[0], (right[0].choice + 1) % right[0].n)
   check('[C15] Đã thấy đáp án thì không đổi được lựa chọn', r.s === 200 && r.j?.data?.question?.choice === right[0].choice, `s=${r.s} ${r.j?.data?.question?.choice}`)
+  r = await d1('/hr/quiz/practice')
+  check('[C20] Chưa xong bài chính → không luyện thêm được (không xem trước đáp án)', r.s === 409 && r.j?.error?.code === 'QUIZ_NOT_DONE', `s=${r.s} ${r.j?.error?.code}`)
   r = await ans(d1, right[1], right[1].n)
   check('[C16] Đáp án ngoài danh sách → từ chối', r.s === 400, `s=${r.s}`)
   r = await d1('/hr/quiz/today')
@@ -263,6 +265,9 @@ try {
   const oldPage = await d1('/hr/quiz/today', 'POST', { answers: [] })
   check('[C19] Trang bản cũ nộp cả bài → báo tải lại trang', oldPage.s === 409 && oldPage.j?.error?.code === 'APP_OUTDATED', `s=${oldPage.s}`)
   check('[C18] Ôn xong mở lại → xem lại được cả bài', !!r.j?.data?.completed_at && r.j.data.questions?.length === right.length && r.j.data.questions.every(x => x.choice === x.correct_index), JSON.stringify(r.j).slice(0, 160))
+  const st0 = JSON.stringify([await dayRow(), await restAll('hr_quiz_state', `select=*&employee_id=eq.${E.D1}&order=question_id`)]), pr = await d1('/hr/quiz/practice'), luyen = pr.j?.data?.questions ?? []
+  check('[C21] Xong bài → luyện thêm có câu kèm đáp án, không ghi gì', luyen.length > 0 && luyen.every(x => x.options[x.correct_index] !== undefined && x.choice === undefined && !!x.rule_body) && new Set(luyen.map(x => x.id)).size === luyen.length
+    && st0 === JSON.stringify([await dayRow(), await restAll('hr_quiz_state', `select=*&employee_id=eq.${E.D1}&order=question_id`)]), `s=${pr.s} ${luyen.length} câu`)
   const own = qs.filter(q => q.rule_id === ruleId).map(q => q.id)   // kho thử có thể đang có quy định khác cùng áp cho người này
   const st = (await restAll('hr_quiz_state', `select=question_id,streak,priority&employee_id=eq.${E.D1}`)).filter(x => own.includes(x.question_id))
   check('[C6] Câu của quy định vừa vi phạm vẫn ưu tiên sau một lần đúng', st.length === 2 && st.some(s => s.streak === 1 && s.priority === true), JSON.stringify(st))

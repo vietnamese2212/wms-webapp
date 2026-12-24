@@ -9,13 +9,16 @@ import { InfoTip } from '@/components/shared/InfoTip'
 import { apiErrorMessage } from '@/utils/apiError'
 import { previewFacts, type FactKind, type HrQuestion, type FactPreview } from '@/api/staffKpi'
 import { RuleClip } from './RuleClip'
+import { PicPicker } from './PicPicker'
 
 /** Bản nháp trên màn: ô số giữ dạng chữ để gõ được "7," rồi mới tới "7,5". */
 export type FactDraft = {
   id?: string; key: string; kind: FactKind; question: string; is_active: boolean
   options: string[]; correct_index: number
   value: string; unit: string; op: 'eq' | 'max' | 'min'; wrongNums: string
-  rows: { when: string; then: string; examples: string }[]
+  rows: { when: string; then: string; examples: string; pic: string }[]
+  /** Mã ảnh song song với steps / dos / donts; onePic = ý chỉ có một dòng (con số, người phụ trách, câu tự viết) */
+  stepPics: string[]; doPics: string[]; dontPics: string[]; onePic: string
   steps: string[]; dos: string[]; donts: string[]; who: string; others: string[]; wrong: string[]
   off: string[]; text: Record<string, string>
 }
@@ -28,31 +31,43 @@ const KINDS: { value: FactKind; label: string; hint: string; ph: string }[] = [
   { value: 'manual', label: 'Câu tự viết', hint: 'Tự viết câu hỏi và đáp án. Nhập nhiều đáp án sai thì mỗi lần app rút vài cái khác nhau.', ph: 'Câu hỏi' },
 ]
 let seq = 0
+const newRow = () => ({ when: '', then: '', examples: '', pic: '' })
 export const newFact = (kind: FactKind = 'cases'): FactDraft => ({
   key: `n${++seq}`, kind, question: '', is_active: true, options: ['', ''], correct_index: 0, value: '', unit: '', op: 'eq', wrongNums: '',
-  rows: [{ when: '', then: '', examples: '' }, { when: '', then: '', examples: '' }], steps: ['', '', ''], dos: [''], donts: [''], who: '', others: ['', ''], wrong: [], off: [], text: {},
+  rows: [newRow(), newRow()], stepPics: [], doPics: [], dontPics: [], onePic: '', steps: ['', '', ''], dos: [''], donts: [''], who: '', others: ['', ''], wrong: [], off: [], text: {},
 })
-type Data = { value?: number; unit?: string; op?: FactDraft['op']; wrong?: (number | string)[]; rows?: { when: string; then: string; examples?: string[] }[]; steps?: string[]; dos?: string[]; donts?: string[]; who?: string; others?: string[]; off?: string[]; text?: Record<string, string> }
+type Data = { value?: number; unit?: string; op?: FactDraft['op']; wrong?: (number | string)[]; rows?: { when: string; then: string; examples?: string[] }[]; steps?: string[]; dos?: string[]; donts?: string[]; who?: string; others?: string[]; off?: string[]; text?: Record<string, string>; pics?: Record<string, string> }
 const vnNum = (n: number) => String(n).replace('.', ',')
 export function toDraft(q: HrQuestion): FactDraft {
-  const d = (q.data ?? {}) as Data, b = newFact(q.kind ?? 'manual')
+  const d = (q.data ?? {}) as Data, b = newFact(q.kind ?? 'manual'), pics = d.pics ?? {}
+  const picOfLine = (x: string) => pics[x] ?? ''
   return {
     ...b, id: q.id, key: q.id, question: q.question, is_active: q.is_active, options: q.options.length ? [...q.options] : b.options, correct_index: q.correct_index,
     value: d.value !== undefined ? vnNum(d.value) : '', unit: d.unit ?? '', op: d.op ?? 'eq', wrongNums: q.kind === 'number' ? (d.wrong ?? []).map(n => vnNum(Number(n))).join('; ') : '',
-    rows: d.rows?.map(r => ({ when: r.when, then: r.then, examples: (r.examples ?? []).join('; ') })) ?? b.rows,
+    rows: d.rows?.map(r => ({ when: r.when, then: r.then, examples: (r.examples ?? []).join('; '), pic: picOfLine(r.when) })) ?? b.rows,
+    stepPics: (d.steps ?? []).map(picOfLine), doPics: (d.dos ?? []).map(picOfLine), dontPics: (d.donts ?? []).map(picOfLine), onePic: picOfLine('*'),
     steps: d.steps ?? b.steps, dos: d.dos ?? b.dos, donts: d.donts ?? b.donts, who: d.who ?? '', others: d.others ?? b.others,
     wrong: q.kind === 'number' ? [] : (d.wrong ?? []).map(String), off: d.off ?? [], text: d.text ?? {},
   }
 }
 const clean = (xs: string[]) => xs.map(x => x.trim()).filter(Boolean)
 const num = (s: string) => { const t = s.trim().replace(/\s/g, '').replace(',', '.'); return t && Number.isFinite(Number(t)) ? Number(t) : undefined }
+/** Chữ của dòng → mã ảnh (máy chủ tra theo chữ, nên sửa chữ thì khoá đi theo). */
+function picsBody(f: FactDraft) {
+  const pairs: [string, string][] = f.kind === 'cases' ? f.rows.map(r => [r.when, r.pic])
+    : f.kind === 'steps' ? f.steps.map((x, i) => [x, f.stepPics[i] ?? ''])
+    : f.kind === 'dos' ? [...f.dos.map((x, i): [string, string] => [x, f.doPics[i] ?? '']), ...f.donts.map((x, i): [string, string] => [x, f.dontPics[i] ?? ''])]
+    : [['*', f.onePic]]
+  const m = Object.fromEntries(pairs.map(([k, v]) => [k.trim(), v]).filter(([k, v]) => k && v))
+  return Object.keys(m).length ? { pics: m } : {}
+}
 export function toBody(f: FactDraft) {
   const head = { ...(f.id ? { id: f.id } : {}), kind: f.kind, question: f.question.trim(), is_active: f.is_active }
   if (f.kind === 'manual') {
     const o = f.options.map(x => x.trim())
-    return { ...head, options: clean(o), correct_index: Math.max(0, clean(o).indexOf(o[f.correct_index])) }
+    return { ...head, options: clean(o), correct_index: Math.max(0, clean(o).indexOf(o[f.correct_index])), data: picsBody(f) }
   }
-  const meta = { ...(f.off.length ? { off: f.off } : {}), ...(Object.keys(f.text).length ? { text: f.text } : {}) }
+  const meta = { ...picsBody(f), ...(f.off.length ? { off: f.off } : {}), ...(Object.keys(f.text).length ? { text: f.text } : {}) }
   const wrong = clean(f.wrong)
   const data = f.kind === 'number' ? { value: num(f.value), unit: f.unit.trim(), op: f.op, wrong: f.wrongNums.split(/[;\n]/).map(num).filter((n): n is number => n !== undefined) }
     : f.kind === 'cases' ? { rows: f.rows.filter(r => r.when.trim() || r.then.trim()).map(r => ({ when: r.when.trim(), then: r.then.trim(), examples: clean(r.examples.split(/[;\n]/)) })), wrong }
@@ -76,18 +91,20 @@ export const factReady = (f: FactDraft): boolean => {
 }
 
 const IN = 'h-11 sm:h-9'
-function Lines({ label, tip, items, onChange, placeholder, numbered, min = 1, add }: { label: string; tip?: string; items: string[]; onChange: (x: string[]) => void; placeholder: string; numbered?: boolean; min?: number; add: string }) {
+function Lines({ label, tip, items, pics, onChange, placeholder, numbered, min = 1, add }: { label: string; tip?: string; items: string[]; pics?: string[]; onChange: (x: string[], pics: string[]) => void; placeholder: string; numbered?: boolean; min?: number; add: string }) {
+  const ps = items.map((_, i) => pics?.[i] ?? '')
   return (
     <div className="space-y-1.5">
       <p className="text-xs text-slate-600 flex items-center gap-1">{label}{tip && <InfoTip tip={tip} />}</p>
       {items.map((x, i) => (
         <div key={i} className="flex items-center gap-1.5">
           {numbered && <span className="w-5 text-right text-xs text-slate-500 shrink-0">{i + 1}.</span>}
-          <Input className={`${IN} flex-1 min-w-0`} value={x} maxLength={300} placeholder={placeholder} onChange={e => onChange(items.map((y, k) => k === i ? e.target.value : y))} />
-          {items.length > min && <button type="button" aria-label="Bỏ dòng" className="h-11 sm:h-9 w-9 shrink-0 inline-flex items-center justify-center text-slate-400 hover:text-red-600" onClick={() => onChange(items.filter((_, k) => k !== i))}><X className="h-4 w-4" /></button>}
+          <Input className={`${IN} flex-1 min-w-0`} value={x} maxLength={300} placeholder={placeholder} onChange={e => onChange(items.map((y, k) => k === i ? e.target.value : y), ps)} />
+          {pics && <PicPicker value={ps[i]} name={x} onChange={v => onChange(items, ps.map((y, k) => k === i ? v : y))} />}
+          {items.length > min && <button type="button" aria-label="Bỏ dòng" className="h-11 sm:h-9 w-9 shrink-0 inline-flex items-center justify-center text-slate-400 hover:text-red-600" onClick={() => onChange(items.filter((_, k) => k !== i), ps.filter((_, k) => k !== i))}><X className="h-4 w-4" /></button>}
         </div>
       ))}
-      {items.length < 12 && <button type="button" className="text-xs text-blue-700 min-h-8" onClick={() => onChange([...items, ''])}>+ {add}</button>}
+      {items.length < 12 && <button type="button" className="text-xs text-blue-700 min-h-8" onClick={() => onChange([...items, ''], [...ps, ''])}>+ {add}</button>}
     </div>
   )
 }
@@ -126,7 +143,7 @@ function Preview({ f, up, readOnly }: { f: FactDraft; up: (p: Partial<FactDraft>
               </div>
             )
           })}
-          <RuleClip clip={data.clip} />
+          <div className="max-w-md"><RuleClip clip={data.clip} /></div>
         </div>
       )}
     </div>
@@ -136,7 +153,7 @@ function Preview({ f, up, readOnly }: { f: FactDraft; up: (p: Partial<FactDraft>
 export function RuleFactsEditor({ facts, onChange, readOnly }: { facts: FactDraft[]; onChange: (f: (s: FactDraft[]) => FactDraft[]) => void; readOnly: boolean }) {
   return (
     <div className="space-y-2">
-      <p className="text-xs font-semibold text-slate-600 flex items-center gap-1">Ý cần nhớ — app tự sinh câu hỏi ôn <InfoTip tip="Chọn kiểu, điền ô, app sinh ra nhiều cách hỏi, tự lấy đáp án sai và clip minh họa. Sửa một con số thì câu hỏi, đáp án và clip đổi theo." /></p>
+      <p className="text-xs font-semibold text-slate-600 flex items-center gap-1">Ý cần nhớ — app tự sinh câu hỏi ôn <InfoTip tip="Chọn kiểu, điền ô, app sinh ra nhiều cách hỏi, tự lấy đáp án sai. Bấm ô ảnh cạnh mỗi dòng để chọn ảnh minh họa; ảnh hiện sau khi nhân viên trả lời." /></p>
       {facts.map((f, i) => {
         const up = (p: Partial<FactDraft>) => onChange(s => s.map(x => x.key === f.key ? { ...x, ...p } : x))
         const k = KINDS.find(x => x.value === f.kind) ?? KINDS[0]
@@ -150,7 +167,10 @@ export function RuleFactsEditor({ facts, onChange, readOnly }: { facts: FactDraf
               {f.id && <label className="flex items-center gap-1 text-xs text-slate-600 whitespace-nowrap"><input type="checkbox" checked={f.is_active} onChange={e => up({ is_active: e.target.checked })} />Đang dùng</label>}
               {!readOnly && !f.id && <button type="button" aria-label="Bỏ ý" className="h-9 w-9 inline-flex items-center justify-center rounded text-red-600 hover:bg-red-50" onClick={() => onChange(s => s.filter(x => x.key !== f.key))}><Trash2 className="h-4 w-4" /></button>}
             </div>
-            <Input className={IN} placeholder={k.ph} aria-label={`Ý ${i + 1}`} value={f.question} maxLength={300} onChange={e => up({ question: e.target.value })} />
+            <div className="flex items-center gap-1.5">
+              <Input className={`${IN} flex-1 min-w-0`} placeholder={k.ph} aria-label={`Ý ${i + 1}`} value={f.question} maxLength={300} onChange={e => up({ question: e.target.value })} />
+              {['number', 'who', 'manual'].includes(f.kind) && <PicPicker value={f.onePic} name={f.question} onChange={onePic => up({ onePic })} />}
+            </div>
             {f.kind === 'number' && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div className="space-y-1"><label className="text-xs">Loại số</label><SingleSelect searchable={false} value={f.op} onChange={v => up({ op: v as FactDraft['op'] })} options={[{ value: 'eq', label: 'Đúng bằng' }, { value: 'max', label: 'Tối đa' }, { value: 'min', label: 'Tối thiểu' }]} /></div>
@@ -170,17 +190,18 @@ export function RuleFactsEditor({ facts, onChange, readOnly }: { facts: FactDraf
                         <Input className={IN} placeholder="Cách làm đúng" value={r.then} maxLength={300} onChange={e => upR({ then: e.target.value })} />
                         <Input className={IN} placeholder="Ví dụ; cách nhau dấu ;" value={r.examples} maxLength={900} onChange={e => upR({ examples: e.target.value })} />
                       </div>
+                      <PicPicker value={r.pic} name={r.when} onChange={v => upR({ pic: v })} />
                       {f.rows.length > 1 && <button type="button" aria-label="Bỏ trường hợp" className="h-11 sm:h-9 w-9 shrink-0 inline-flex items-center justify-center text-slate-400 hover:text-red-600" onClick={() => up({ rows: f.rows.filter((_, n) => n !== ri) })}><X className="h-4 w-4" /></button>}
                     </div>
                   )
                 })}
-                {f.rows.length < 30 && <button type="button" className="text-xs text-blue-700 min-h-8" onClick={() => up({ rows: [...f.rows, { when: '', then: '', examples: '' }] })}>+ Thêm trường hợp</button>}
+                {f.rows.length < 30 && <button type="button" className="text-xs text-blue-700 min-h-8" onClick={() => up({ rows: [...f.rows, newRow()] })}>+ Thêm trường hợp</button>}
               </div>
             )}
-            {f.kind === 'steps' && <Lines label="Các bước theo đúng thứ tự" items={f.steps} min={2} numbered placeholder="Bước" add="Thêm bước" onChange={steps => up({ steps })} />}
+            {f.kind === 'steps' && <Lines label="Các bước theo đúng thứ tự" items={f.steps} pics={f.stepPics} min={2} numbered placeholder="Bước" add="Thêm bước" onChange={(steps, stepPics) => up({ steps, stepPics })} />}
             {f.kind === 'dos' && <div className="grid gap-3 sm:grid-cols-2">
-              <Lines label="Được / phải làm" items={f.dos} placeholder="Việc đúng" add="Thêm việc" onChange={dos => up({ dos })} />
-              <Lines label="Không được làm" items={f.donts} placeholder="Việc cấm" add="Thêm việc" onChange={donts => up({ donts })} />
+              <Lines label="Được / phải làm" items={f.dos} pics={f.doPics} placeholder="Việc đúng" add="Thêm việc" onChange={(dos, doPics) => up({ dos, doPics })} />
+              <Lines label="Không được làm" items={f.donts} pics={f.dontPics} placeholder="Việc cấm" add="Thêm việc" onChange={(donts, dontPics) => up({ donts, dontPics })} />
             </div>}
             {f.kind === 'who' && <>
               <div className="space-y-1"><label className="text-xs">Người / chức danh phụ trách <span className="text-red-500">*</span></label><Input className={IN} value={f.who} maxLength={200} onChange={e => up({ who: e.target.value })} /></div>

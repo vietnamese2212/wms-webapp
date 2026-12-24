@@ -1,81 +1,98 @@
-// CLIP CHỮ TỰ SINH (23/12/2026) — nhân vật hoạt hình cầm bảng, từng dòng đúng ✓ / sai ✗ của quy định hiện lần lượt.
-// Nội dung lấy từ chính ý đã khai (backend utils/ruleQuiz.clipOf) nên quy định nào cũng có, đổi số thì clip đổi theo.
+// MINH HỌA CỦA MỘT Ý — phim (nếu quy định có chọn), rồi từng dòng đúng ✓ / sai ✗ của ý kèm ảnh 3D đã chọn cho dòng đó.
+// Nội dung lấy từ chính ý đã khai (backend utils/ruleQuiz.clipOf) nên sửa quy định thì minh họa đổi theo. Dòng nào chưa chọn ảnh thì hiện chữ.
 import { useState } from 'react'
-import { ExternalLink, RotateCcw } from 'lucide-react'
-import { RuleScene, sceneOf, useStepper } from './RuleScene'
+import { Check, ExternalLink, RotateCcw, X, ZoomIn } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { RuleScene, sceneOf } from './RuleScene'
+import { picOf } from './rulePics'
 
-export type ClipCard = { title: string; numbered: boolean; lines: { text: string; ok: boolean }[] }
-const STEP_MS = 1100
-const VESTS = ['#f97316', '#eab308', '#16a34a']
-const HATS = ['#facc15', '#f8fafc', '#38bdf8']
+export type ClipLine = { text: string; ok: boolean; pic?: string; hit?: boolean; then?: string }
+export type ClipCard = { title: string; numbered: boolean; lines: ClipLine[] }
 
-const CSS = `
-@keyframes rc-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@keyframes rc-nod{0%,100%{transform:rotate(0)}30%{transform:rotate(7deg)}60%{transform:rotate(-2deg)}}
-@keyframes rc-no{0%,100%{transform:translateX(0)}20%{transform:translateX(-3px)}40%{transform:translateX(3px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
-@keyframes rc-point{0%,100%{transform:rotate(0)}50%{transform:rotate(-9deg)}}
-.rc-line{animation:rc-in .35s ease-out both}.rc-nod{animation:rc-nod .7s ease-out}.rc-no{animation:rc-no .6s ease-out}.rc-arm{animation:rc-point .7s ease-out}
-@media (prefers-reduced-motion:reduce){.rc-line,.rc-nod,.rc-no,.rc-arm{animation:none}}`
-
-function Worker({ mood, look, beat }: { mood: 'idle' | 'ok' | 'no'; look: number; beat: number }) {
-  const vest = VESTS[look % VESTS.length], hat = HATS[Math.floor(look / 3) % HATS.length]
-  const head = { transformOrigin: '50px 52px' } as const
+/** Dấu ✓ / ✗ chỉ cho việc được / không được làm. Dòng "trường hợp → cách làm" không có dấu: pallet hỏng mà mang dấu ✓ xanh thì dễ hiểu ngược. */
+function Mark({ line, no }: { line: ClipLine; no: number | null }) {
+  if (line.then && no === null) return null
   return (
-    <svg viewBox="0 0 100 150" className="h-32 w-[84px] shrink-0" aria-hidden>
-      <rect x="34" y="112" width="13" height="30" rx="4" fill="#334155" /><rect x="53" y="112" width="13" height="30" rx="4" fill="#334155" />
-      <rect x="31" y="138" width="18" height="8" rx="3" fill="#0f172a" /><rect x="51" y="138" width="18" height="8" rx="3" fill="#0f172a" />
-      <rect x="28" y="62" width="44" height="56" rx="11" fill={vest} />
-      <rect x="28" y="86" width="44" height="6" fill="#e2e8f0" /><rect x="28" y="100" width="44" height="6" fill="#e2e8f0" />
-      <rect x="18" y="66" width="12" height="38" rx="6" fill={vest} /><circle cx="24" cy="106" r="6" fill="#fcd9b6" />
-      <g key={`a${beat}`} className={beat ? 'rc-arm' : ''} style={{ transformOrigin: '72px 72px' }}>
-        <path d="M68 70 L92 58" stroke={vest} strokeWidth="12" strokeLinecap="round" /><circle cx="94" cy="57" r="6" fill="#fcd9b6" />
-      </g>
-      <g key={`h${beat}`} className={mood === 'ok' ? 'rc-nod' : mood === 'no' ? 'rc-no' : ''} style={head}>
-        <circle cx="50" cy="40" r="20" fill="#fcd9b6" />
-        <path d="M28 34 a22 20 0 0 1 44 0 z" fill={hat} stroke="#94a3b8" strokeWidth="1" /><rect x="25" y="32" width="50" height="5" rx="2.5" fill={hat} stroke="#94a3b8" strokeWidth="1" />
-        <circle cx="43" cy="43" r="2.4" fill="#0f172a" /><circle cx="57" cy="43" r="2.4" fill="#0f172a" />
-        {mood === 'no' ? <path d="M43 53 q7 -5 14 0" stroke="#0f172a" strokeWidth="2" fill="none" strokeLinecap="round" /> : <path d="M43 50 q7 6 14 0" stroke="#0f172a" strokeWidth="2" fill="none" strokeLinecap="round" />}
-      </g>
-    </svg>
+    <span className={`mt-px inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-xs font-bold text-white ${line.ok ? 'bg-green-600' : 'bg-red-600'}`}>
+      {no !== null ? no : line.ok ? <Check className="h-3 w-3" aria-label="Đúng" /> : <X className="h-3 w-3" aria-label="Không được" />}
+    </span>
+  )
+}
+function LineText({ line, bare }: { line: ClipLine; bare?: boolean }) {
+  if (!line.then) return <span className={`min-w-0 break-words ${line.ok ? 'text-slate-800' : 'text-red-700'}`}>{line.text}</span>
+  if (bare) return <span className="min-w-0 break-words text-slate-800">{line.text.slice(0, -line.then.length).replace(/ → $/, '')}</span>
+  return <span className="min-w-0 break-words text-slate-800">{line.text.slice(0, -line.then.length)}<b className="font-semibold">{line.then}</b></span>
+}
+
+type Shown = { line: ClipLine; no: number | null }
+/** Một dòng có ảnh. `big`: ảnh chính, chiếm cả bề ngang. */
+function PicCard({ x, big, bare, onZoom }: { x: Shown; big?: boolean; bare?: boolean; onZoom: () => void }) {
+  const pic = picOf(x.line.pic)!
+  return (
+    <figure className={`min-w-0 overflow-hidden rounded-lg border bg-white ${big ? 'col-span-2' : ''} ${!x.line.ok ? 'border-red-300' : x.no !== null && x.line.hit ? 'border-green-600 ring-1 ring-green-600' : 'border-slate-200'}`} data-testid="rule-pic" data-pic={pic.key}>
+      <button type="button" onClick={onZoom} aria-label={`Phóng to: ${x.line.text}`} className="group relative block aspect-[4/3] w-full bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600">
+        <img src={pic.src} alt={pic.label} width={800} height={600} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        <span className="absolute bottom-1.5 right-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-900/60 text-white"><ZoomIn className="h-3.5 w-3.5" aria-hidden /></span>
+      </button>
+      <figcaption className={`flex items-start gap-1.5 px-2.5 py-2 ${big ? 'text-sm' : 'text-xs'}`}><Mark line={x.line} no={x.no} /><LineText line={x.line} bare={bare} /></figcaption>
+    </figure>
   )
 }
 
-function TextCard({ clip, seed, worker, hideTitle }: { clip: ClipCard; seed: number; worker: boolean; hideTitle?: boolean }) {
-  const { box, step: shown } = useStepper(clip.lines.length, STEP_MS)
-  const last = clip.lines[shown - 1]
+function Lines({ clip, compact, hideTitle }: { clip: ClipCard; compact: boolean; hideTitle?: boolean }) {
+  const [zoom, setZoom] = useState<Shown | null>(null)
+  const all: Shown[] = clip.lines.map((line, i) => ({ line, no: clip.numbered ? i + 1 : null }))
+  const pics = all.filter(x => picOf(x.line.pic)), words = all.filter(x => !picOf(x.line.pic))
+  // Ảnh lớn = dòng câu vừa hỏi nói tới. Có phim ở trên rồi, hoặc là chuỗi bước, thì các ảnh bằng nhau.
+  const big = compact || clip.numbered ? null : pics[0] ?? null
+  // Mọi trường hợp chung một cách làm ⇒ nói một lần ở đầu, dưới ảnh chỉ còn tên trường hợp
+  const then = all[0]?.line.then, same = !!then && all.length > 1 && all.every(x => x.line.then === then)
+  const zoomPic = picOf(zoom?.line.pic)
   return (
-    <div ref={box} className="flex items-end gap-2">
-      {worker && <Worker mood={!last ? 'idle' : last.ok ? 'ok' : 'no'} look={seed} beat={shown} />}
-      <div className="flex-1 min-w-0 self-stretch rounded-lg border-2 border-slate-300 bg-white px-2.5 py-2">
-        {!hideTitle && <p className="text-sm font-semibold text-slate-800">{clip.title}</p>}
-        <ul className="mt-1 space-y-1">
-          {clip.lines.map((l, i) => (
-            <li key={i} className={`flex items-start gap-1.5 text-sm ${i < shown ? 'rc-line' : 'invisible'} ${l.ok ? 'text-slate-700' : 'text-red-700'}`}>
-              <span className={`shrink-0 font-bold ${l.ok ? 'text-green-600' : 'text-red-600'}`}>{l.ok ? (clip.numbered ? `${i + 1}.` : '✓') : '✗'}</span><span className="min-w-0 break-words">{l.text}</span>
-            </li>
-          ))}
+    <div className="space-y-2">
+      {!hideTitle && <p className="text-sm font-semibold text-slate-800">{clip.title}</p>}
+      {same && <p className="text-sm text-slate-800">Các trường hợp sau đều: <b className="font-semibold">{then}</b></p>}
+      {pics.length > 0 && (
+        <div className="grid grid-cols-2 gap-2">
+          {pics.map((x, i) => <PicCard key={i} x={x} big={x === big || pics.length === 1} bare={same} onZoom={() => setZoom(x)} />)}
+        </div>
+      )}
+      {words.length > 0 && (
+        <ul className="space-y-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm">
+          {words.map((x, i) => <li key={i} className="flex items-start gap-1.5"><Mark line={x.line} no={x.no} /><LineText line={x.line} bare={same} /></li>)}
         </ul>
-      </div>
+      )}
+      {zoom && zoomPic && (
+        <Dialog open onOpenChange={o => { if (!o) setZoom(null) }}>
+          {/* Chặn phím nổi lên màn ôn: Enter ở đây không được chuyển câu */}
+          <DialogContent aria-describedby={undefined} onKeyDown={e => e.stopPropagation()} data-testid="rule-pic-zoom" className="w-[calc(100vw-1rem)] max-w-4xl gap-0 rounded-xl p-0">
+            <DialogTitle className="flex min-h-12 items-center py-2 pl-3 pr-14 text-sm font-semibold leading-snug text-slate-800">{zoomPic.label}</DialogTitle>
+            <img src={zoomPic.src} alt={zoomPic.label} width={800} height={600} className="block max-h-[70dvh] w-full bg-slate-900 object-contain" />
+            <p className="flex items-start gap-1.5 px-3 py-3 text-sm"><Mark line={zoom.line} no={zoom.no} /><LineText line={zoom.line} /></p>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }
 
-/** hideTitle: màn đang hiện nguyên câu hỏi ngay trên clip thì không nhắc lại tiêu đề. Quy định có cảnh vẽ sẵn ⇒ cảnh ở trên, các dòng của ý ở dưới; không có ⇒ nhân vật cầm bảng. autoPlay: phim tự chạy khi vào màn (chỉ màn đang có một phim). */
-export function RuleClip({ clip, url, scene, seed = 0, hideTitle, autoPlay }: { autoPlay?: boolean; clip: ClipCard | null | undefined; url?: string | null; scene?: string | null; seed?: number; hideTitle?: boolean }) {
-  const [round, setRound] = useState(0)   // đổi khoá = dựng lại cả hai phần, chạy từ đầu
+/** hideTitle: màn đang hiện nguyên câu hỏi ngay trên minh họa thì không nhắc lại tiêu đề. autoPlay: phim tự chạy khi vào màn (chỉ màn đang có một phim). */
+export function RuleClip({ clip, url, scene, hideTitle, autoPlay }: { autoPlay?: boolean; clip: ClipCard | null | undefined; url?: string | null; scene?: string | null; hideTitle?: boolean }) {
+  const [round, setRound] = useState(0)   // đổi khoá = dựng lại phim, chạy từ đầu
   const hasScene = !!sceneOf(scene), hasText = !!clip?.lines.length
   if (!hasScene && !hasText) return null
   return (
     <div className="rounded-lg border border-sky-200 bg-sky-50 p-2.5" data-testid="rule-clip">
-      <style>{CSS}</style>
-      <div key={round} className="space-y-2">
-        {hasScene && <RuleScene code={scene} autoPlay={autoPlay} />}
-        {clip && hasText && <TextCard clip={clip} seed={seed} worker={!hasScene} hideTitle={hideTitle} />}
+      <div className="space-y-2">
+        {hasScene && <RuleScene key={round} code={scene} autoPlay={autoPlay} />}
+        {clip && hasText && <Lines clip={clip} compact={hasScene} hideTitle={hideTitle} />}
       </div>
-      <div className="mt-1.5 flex items-center gap-3 text-xs">
-        <button type="button" className="inline-flex items-center gap-1 text-sky-700 min-h-8" onClick={() => setRound(r => r + 1)}><RotateCcw className="h-3.5 w-3.5" />Xem lại</button>
-        {url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky-700 min-h-8"><ExternalLink className="h-3.5 w-3.5" />Xem video</a>}
-      </div>
+      {(hasScene || url) && (
+        <div className="mt-1.5 flex items-center gap-3 text-xs">
+          {hasScene && <button type="button" className="inline-flex items-center gap-1 text-sky-700 min-h-8" onClick={() => setRound(r => r + 1)}><RotateCcw className="h-3.5 w-3.5" />Xem lại</button>}
+          {url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky-700 min-h-8"><ExternalLink className="h-3.5 w-3.5" />Xem video</a>}
+        </div>
+      )}
     </div>
   )
 }

@@ -5,7 +5,9 @@ import { createHash } from 'crypto'
 import { z } from 'zod'
 
 const t = (max: number) => z.string().trim().min(1).max(max)
-const zMeta = { off: z.array(z.string().max(80)).max(200).optional(), text: z.record(z.string().max(80), t(500)).optional() }
+/** Ảnh minh hoạ của từng dòng: chữ của dòng (trường hợp thì là vế "khi nào"; ý một dòng thì '*') → mã ảnh trong kho ảnh của màn hình. */
+const zPics = z.record(z.string().max(300), z.string().regex(/^[a-z0-9_]{2,40}$/)).optional()
+const zMeta = { pics: zPics, off: z.array(z.string().max(80)).max(200).optional(), text: z.record(z.string().max(80), t(500)).optional() }
 const uniq = (xs: string[]) => new Set(xs.map(norm)).size === xs.length
 const norm = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 const zUniqList = (item: number, min: number, max: number) => z.array(t(item)).min(min).max(max).refine(uniq, 'Có dòng bị trùng')
@@ -42,7 +44,9 @@ export function parseFact(f: { kind: FactKind; question: string; options?: strin
     if (o.length < 2) return bad('cần ít nhất hai đáp án')
     if ((f.correct_index ?? 0) >= o.length) return bad('đáp án đúng nằm ngoài danh sách lựa chọn')
     if (!uniq(o)) return bad('có đáp án bị trùng')
-    return { ok: true, data: {} }
+    const pics = zPics.safeParse((f.data as { pics?: unknown } | null | undefined)?.pics)
+    if (!pics.success) return bad('ảnh minh họa không hợp lệ')
+    return { ok: true, data: pics.data && Object.keys(pics.data).length ? { pics: pics.data } : {} }
   }
   const sch = { number: zNumberData, cases: zCasesData, steps: zStepsData, dos: zDosData, who: zWhoData }[f.kind]
   const r = sch.safeParse(f.data ?? {})
@@ -152,8 +156,9 @@ export function chooseVariant(vs: Variant[], recent: string[], rng: Rng): Varian
 }
 export const pushRecent = (recent: string[], key: string): string[] => [...recent.filter(k => k !== key), key].slice(-20)
 
-/** Dấu vân tay của ý: đổi nội dung ý thì câu đã phát mà chưa nộp phải phát lại. */
-export const factHash = (f: Fact): string => createHash('sha1').update(JSON.stringify([f.kind, f.question, f.options, f.correct_index, stable(f.data)])).digest('hex').slice(0, 12)
+const withoutPics = (d: unknown) => { if (!d || typeof d !== 'object' || Array.isArray(d)) return d; const { pics: _pics, ...rest } = d as Record<string, unknown>; return rest }
+/** Dấu vân tay của ý: đổi nội dung ý thì câu đã phát mà chưa nộp phải phát lại (đổi ảnh minh hoạ thì không: câu hỏi vẫn y nguyên). */
+export const factHash = (f: Fact): string => createHash('sha1').update(JSON.stringify([f.kind, f.question, f.options, f.correct_index, stable(withoutPics(f.data))])).digest('hex').slice(0, 12)
 function stable(x: unknown): unknown {
   if (Array.isArray(x)) return x.map(stable)
   if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, stable(v)]))
@@ -185,23 +190,37 @@ export function whyOf(f: Fact, v: { variant: string; options: string[]; correct_
   return say(() => '')
 }
 
-/** Nội dung clip chữ tự sinh: các dòng đúng ✓ / sai ✗ của ý (màn hình vẽ nhân vật + hiện từng dòng). */
-export type ClipCard = { title: string; numbered: boolean; lines: { text: string; ok: boolean }[] }
+/** Minh hoạ tự sinh: các dòng đúng ✓ / sai ✗ của ý, mỗi dòng kèm ảnh đã chọn. `hit` = dòng câu vừa hỏi nói tới; `then` = vế "cách làm" của trường hợp. */
+export type ClipLine = { text: string; ok: boolean; pic?: string; hit?: boolean; then?: string }
+export type ClipCard = { title: string; numbered: boolean; lines: ClipLine[] }
+const CLIP_MAX = 8, CASES_MAX = 12
 export function clipOf(f: Fact, focus?: string): ClipCard {
-  const title = f.question.trim()
-  const ok = (text: string) => ({ text, ok: true }), no = (text: string) => ({ text, ok: false })
-  let lines: ClipCard['lines'] = [], numbered = false
-  if (f.kind === 'number') { const d = zNumberData.safeParse(f.data); if (d.success) lines = [ok(`${d.data.op === 'max' ? 'Tối đa ' : d.data.op === 'min' ? 'Tối thiểu ' : ''}${fmt(d.data.value, d.data.unit)}`)] }
+  const pics = zPics.safeParse((f.data as { pics?: unknown } | null | undefined)?.pics).data ?? {}
+  const at = (text: string, ok: boolean, hit = false, key = text, more: Partial<ClipLine> = {}): ClipLine => {
+    const pic = Object.prototype.hasOwnProperty.call(pics, key) ? pics[key] : undefined
+    return { text, ok, ...(pic ? { pic } : {}), ...(hit ? { hit } : {}), ...more }
+  }
+  // Dòng vừa hỏi đứng đầu; các bước thì giữ nguyên thứ tự
+  const hitFirst = (xs: ClipLine[]) => [...xs.filter(x => x.hit), ...xs.filter(x => !x.hit)]
+  let lines: ClipLine[] = [], numbered = false
+  if (f.kind === 'number') { const d = zNumberData.safeParse(f.data); if (d.success) lines = [at(`${d.data.op === 'max' ? 'Tối đa ' : d.data.op === 'min' ? 'Tối thiểu ' : ''}${fmt(d.data.value, d.data.unit)}`, true, false, '*')] }
   else if (f.kind === 'cases') {
     const d = zCasesData.safeParse(f.data)
+    if (d.success) lines = hitFirst(d.data.rows.map(r => at(`${r.when} → ${r.then}`, true,
+      !!focus && [`c-${h(r.when)}`, `r-${h(r.when)}`, ...r.examples.map(e => `e-${h(r.when + '|' + e)}`)].includes(focus), r.when, { then: r.then })))
+  } else if (f.kind === 'steps') {
+    const d = zStepsData.safeParse(f.data)
+    // "xong bước X thì làm gì tiếp" ⇒ dòng cần xem là bước SAU X
+    if (d.success) { lines = d.data.steps.map((s, i, all) => at(s, true, focus === (i ? `s-${h(all[i - 1])}` : 's-first'))); numbered = true }
+  } else if (f.kind === 'dos') {
+    const d = zDosData.safeParse(f.data)
     if (d.success) {
-      // Câu vừa hỏi về dòng nào thì dòng đó đứng đầu
-      const hit = d.data.rows.filter(r => focus && [`c-${h(r.when)}`, `r-${h(r.when)}`, ...r.examples.map(e => `e-${h(r.when + '|' + e)}`)].includes(focus))
-      lines = [...hit, ...d.data.rows.filter(r => !hit.includes(r))].map(r => ok(`${r.when} → ${r.then}`))
+      const hit = (x: string) => !!focus && ['x-', 'xb-', 'd-', 'db-'].some(p => focus === p + h(x))
+      const dos = hitFirst(d.data.dos.map(x => at(x, true, hit(x)))), donts = hitFirst(d.data.donts.map(x => at(x, false, hit(x))))
+      const nDo = Math.min(dos.length, Math.max(CLIP_MAX / 2, CLIP_MAX - donts.length))
+      lines = hitFirst([...dos.slice(0, nDo), ...donts.slice(0, CLIP_MAX - nDo)])
     }
-  } else if (f.kind === 'steps') { const d = zStepsData.safeParse(f.data); if (d.success) { lines = d.data.steps.map(ok); numbered = true } }
-  else if (f.kind === 'dos') { const d = zDosData.safeParse(f.data); if (d.success) lines = [...d.data.dos.slice(0, 3).map(ok), ...d.data.donts.slice(0, 3).map(no)] }
-  else if (f.kind === 'who') { const d = zWhoData.safeParse(f.data); if (d.success) lines = [ok(d.data.who)] }
-  else { const o = (Array.isArray(f.options) ? f.options : []) as string[]; if (o[f.correct_index]) lines = [ok(o[f.correct_index])] }
-  return { title, numbered, lines: lines.slice(0, 6) }
+  } else if (f.kind === 'who') { const d = zWhoData.safeParse(f.data); if (d.success) lines = [at(d.data.who, true, false, '*')] }
+  else { const o = (Array.isArray(f.options) ? f.options : []) as string[]; if (o[f.correct_index]) lines = [at(o[f.correct_index], true, false, '*')] }
+  return { title: f.question.trim(), numbered, lines: numbered ? lines : lines.slice(0, f.kind === 'cases' ? CASES_MAX : CLIP_MAX) }
 }

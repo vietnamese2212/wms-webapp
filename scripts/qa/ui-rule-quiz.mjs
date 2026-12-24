@@ -43,6 +43,11 @@ try {
   const cell = (ph, n) => fact.getByPlaceholder(ph).nth(n)
   await cell('Trường hợp', 0).fill('Ngày chẵn'); await cell('Cách làm đúng', 0).fill('Được đi làm'); await cell('Ví dụ; cách', 0).fill('hôm nay ngày 12')
   await cell('Trường hợp', 1).fill('Ngày lẻ'); await cell('Cách làm đúng', 1).fill('Không được đi làm'); await cell('Ví dụ; cách', 1).fill('hôm nay ngày 15')
+  // Chọn ảnh cho dòng thứ hai rồi sửa chữ của dòng đó: ảnh phải đi theo
+  await fact.getByTestId('pic-pick').nth(1).click(); const pd = p.getByTestId('pic-dialog'); await pd.waitFor()
+  const nPics = await pd.locator('button[aria-pressed]').count(); await pd.getByPlaceholder(/Tìm ảnh/).fill('moi mot'); await p.waitForTimeout(200); await shot(p, 'pick1280')
+  const nFound = await pd.locator('button[aria-pressed]').count(); await pd.getByRole('button', { name: 'Mối mọt', exact: true }).click(); await pd.waitFor({ state: 'hidden' })
+  await cell('Trường hợp', 1).fill('Ngày lẻ trong tháng'); await cell('Trường hợp', 1).fill('Ngày lẻ')
   await fact.getByRole('button', { name: 'Xem câu sẽ hỏi' }).click()
   const pv = fact.locator('[data-testid=fact-preview]'); await pv.waitFor()
   const nV = await pv.locator('textarea').count()
@@ -55,9 +60,10 @@ try {
   await dlg.getByRole('button', { name: 'Lưu' }).click(); await dlg.waitFor({ state: 'hidden' })
   const [saved] = await restAll('hr_rules', `select=id,is_draft,hr_rule_questions(id,kind,data)&title=eq.${encodeURIComponent(TITLE)}`)
   const d = saved?.hr_rule_questions?.[0]?.data
-  check('[3] Lưu đúng ý, lời câu đã sửa và cách hỏi đã tắt', d?.rows?.length === 2 && Object.values(d.text ?? {})[0] === 'Ngày chẵn có được đi làm không?' && d.off?.length === 1, JSON.stringify(d).slice(0, 200))
+  check('[3] Lưu đúng ý, lời câu đã sửa và cách hỏi đã tắt', d?.rows?.length === 2 && Object.values(d.text ?? {})[0] === 'Ngày chẵn có được đi làm không?' && d.off?.length === 1 && JSON.stringify(d.pics) === '{"Ngày lẻ":"ber_moi"}', JSON.stringify(d).slice(0, 200))
   await p.getByText(TITLE).first().click(); await dlg.waitFor(); await p.waitForTimeout(500)
-  check('[4] Mở lại thấy đúng phần đã khai', await fact.getByPlaceholder('Trường hợp').nth(1).inputValue() === 'Ngày lẻ', '')
+  check('[4] Mở lại thấy đúng phần đã khai, kể cả ảnh', await fact.getByPlaceholder('Trường hợp').nth(1).inputValue() === 'Ngày lẻ' && await fact.getByTestId('pic-pick').nth(1).locator('img').count() === 1 && await fact.getByTestId('pic-pick').nth(0).locator('img').count() === 0, '')
+  check('[4b] Bảng chọn ảnh: đủ kho ảnh, gõ không dấu vẫn tìm ra', nPics > 100 && nFound > 0 && nFound < 6, `${nPics} ảnh, tìm được ${nFound}`)
   await dlg.locator('[data-back-close]').click(); await p.waitForTimeout(400)
   check('[5] Mở xem rồi đóng ⇒ không hỏi thừa', !(await p.getByText('Bỏ phần đang nhập?').count()), '')
   await p.getByRole('button', { name: 'Loại quy định' }).first().click(); await dlg.waitFor(); await p.waitForTimeout(300); await shot(p, 'cats1280')
@@ -149,6 +155,23 @@ try {
     await q.locator('[data-testid=quiz-question]').scrollIntoViewIfNeeded(); await shot(p, `film-done${w}`); await film.scrollIntoViewIfNeeded(); await shot(p, `film-play${w}`)
     if (w < 800) await q.getByText('Vì sao 2 đáp án còn lại sai').click()
     check(`[25] Màn đáp án ${w}: phim tự chạy, bước chụp ảnh xem được, đủ lý do, không tràn`, ran > 0.5 && /Chụp ảnh, báo lên nhóm/.test(cap) && why === (w < 800 ? 2 : 4) && await overflow(p) === 0, `${ran.toFixed(1)} giây · ${why} lý do · ${await overflow(p)} tràn`)
+    await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor()
+  }
+  // Màn đáp án có ảnh từng dòng: ảnh tải được, dòng vừa hỏi là ảnh lớn đứng đầu, dòng chưa chọn ảnh hiện chữ, phóng to được và Enter lúc đang phóng to không nhảy câu
+  const PIC_Q = { id: 'y', rule_id: 'y', rule_title: 'Nhận pallet', question: 'Pallet mất 3 gù thì thế nào?', options: ['Dùng tiếp', 'Lập biên bản'], correct_index: 1, common: true, why: ['', ''], rule_body: 'Nguyên văn quy định.', clip_scene: null, clip_url: null,
+    clip: { title: 'Nhận pallet', numbered: false, lines: [['Pallet mất 3 gù', 'ber_gu', true], ['Pallet bị mối mọt', 'ber_moi'], ['Pallet quá bẩn', 'ber_ban'], ['Pallet có mùi lạ', 'ma_khong_co']].map(([w, pic, hit]) => ({ text: `${w} → Lập biên bản`, then: 'Lập biên bản', ok: true, pic, ...(hit ? { hit } : {}) })) } }
+  await p.unroute('**/hr/quiz/practice'); await p.route('**/hr/quiz/practice', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: { questions: [PIC_Q] } }) }))
+  for (const [w, h] of [[360, 740], [1280, 850]]) {
+    await p.setViewportSize({ width: w, height: h })
+    await q.getByRole('button', { name: 'Luyện tiếp' }).click(); await q.locator('[data-testid=quiz-question]', { hasText: PIC_Q.question }).waitFor(); await p.waitForTimeout(500)
+    await q.getByRole('radio').first().click(); const pics = q.locator('[data-testid=rule-pic]'); await pics.first().waitFor(); await pics.last().scrollIntoViewIfNeeded(); await p.waitForTimeout(700)
+    const got = await pics.evaluateAll(xs => xs.map(x => ({ k: x.dataset.pic, w: Math.round(x.getBoundingClientRect().width), ok: x.querySelector('img').naturalWidth === 800 })))
+    const plain = await q.locator('[data-testid=rule-clip] li').allInnerTexts(); await shot(p, `pics${w}`)
+    await pics.first().getByRole('button').click(); const zoom = p.locator('[data-testid=rule-pic-zoom]'); await zoom.waitFor(); await p.waitForTimeout(300); await shot(p, `zoom${w}`)
+    const zOver = await zoom.evaluate(z => { const r = z.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight })
+    await p.keyboard.press('Enter'); await p.waitForTimeout(300); if (await zoom.count()) await p.keyboard.press('Escape'); await zoom.waitFor({ state: 'detached' })
+    const still = await q.locator('[data-testid=quiz-question]', { hasText: PIC_Q.question }).count() === 1 && await q.locator('[data-testid=quiz-feedback]').count() === 1
+    check(`[26] Ảnh từng dòng ở ${w}: tải được, ảnh dòng vừa hỏi lớn nhất, dòng thiếu ảnh hiện chữ, phóng to không nhảy câu`, got.length === 3 && got.every(x => x.ok) && got[0].k === 'ber_gu' && got[0].w > got[1].w * 1.8 && plain.length === 1 && (await q.locator('[data-testid=rule-clip]').innerText()).split('Lập biên bản').length === 2 && /mùi lạ/.test(plain[0]) && !zOver && still && await overflow(p) === 0, `${JSON.stringify(got)} · ${plain.length} dòng chữ · ${still ? '' : 'nhảy câu'}`)
     await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor()
   }
   await p.waitForTimeout(400); await shot(p, 'result1280')

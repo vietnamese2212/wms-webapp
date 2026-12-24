@@ -119,6 +119,38 @@ describe('bộ sinh câu', () => {
   })
 })
 
+describe('ảnh minh hoạ của từng dòng', () => {
+  const steps = { steps: ['Bấm Stop', 'Tháo hết chốt', 'Rút thẳng'], wrong: ['Lắc đầu sạc'], pics: { 'Bấm Stop': 'sac_stop', 'Rút thẳng': 'sac_rut' } }
+  it('mọi kiểu ý đều giữ được ảnh khi lưu, mã ảnh lạ thì chặn', () => {
+    for (const f of FACTS) {
+      const r = parseFact({ kind: f.kind as FactKind, question: f.question, options: f.options as string[], correct_index: f.correct_index, data: { ...(f.data as object), pics: { '*': 'pallet_tot' } } })
+      expect(r.ok && r.data.pics, f.kind).toEqual({ '*': 'pallet_tot' })
+      expect(parseFact({ kind: f.kind as FactKind, question: f.question, options: f.options as string[], correct_index: f.correct_index, data: { ...(f.data as object), pics: { '*': '../x' } } }).ok, f.kind).toBe(false)
+    }
+  })
+  it('đổi ảnh không làm câu đã phát bị coi là cũ', () => {
+    const { pics: _p, ...bare } = steps
+    expect(factHash(fact('steps', 'q', steps))).toBe(factHash(fact('steps', 'q', bare)))
+    expect(factHash(fact('manual', 'q', { pics: { '*': 'ber' } }))).toBe(factHash(fact('manual', 'q', {})))
+  })
+  it('các bước giữ thứ tự; hỏi "xong bước X thì làm gì tiếp" thì đánh dấu bước sau X', () => {
+    const f = fact('steps', 'Rút sạc', steps), key = variantsOf(f).find(v => v.correct === 'Rút thẳng')!.key
+    expect(clipOf(f, key).lines).toEqual([{ text: 'Bấm Stop', ok: true, pic: 'sac_stop' }, { text: 'Tháo hết chốt', ok: true }, { text: 'Rút thẳng', ok: true, pic: 'sac_rut', hit: true }])
+    expect(clipOf(f, 's-first').lines[0].hit).toBe(true)
+  })
+  it('được / không được: việc vừa hỏi đứng đầu, nhiều dòng vẫn còn đủ hai phía', () => {
+    const many = fact('dos', 'q', { dos: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'], donts: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'], pics: { b6: 'ber' } })
+    const c = clipOf(many, variantsOf(many).find(v => v.correct === 'b6')!.key).lines
+    expect(c[0]).toEqual({ text: 'b6', ok: false, pic: 'ber', hit: true })
+    expect([c.length, c.filter(l => l.ok).length]).toEqual([8, 4])
+  })
+  it('ý một dòng lấy ảnh ở "*", trường hợp tra theo vế khi nào', () => {
+    expect(clipOf(fact('number', 'q', { value: 3, unit: 'gù', pics: { '*': 'ber_gu' } })).lines[0].pic).toBe('ber_gu')
+    expect(clipOf(fact('manual', 'q', { pics: { '*': 'ber' } }, { options: ['x', 'y'], correct_index: 1 })).lines).toEqual([{ text: 'y', ok: true, pic: 'ber' }])
+    expect(clipOf(fact('cases', 'q', { rows: [{ when: 'toString', then: 'A' }, { when: 'Mối mọt', then: 'B' }], pics: { 'Mối mọt': 'ber_moi' } })).lines.map(l => l.pic)).toEqual([undefined, 'ber_moi'])
+  })
+})
+
 describe('chọn ý cho buổi ôn', () => {
   const day = '2027-01-10'
   const st = (id: string, due: string, priority = false): [string, QuizState] => [id, { question_id: id, streak: 1, next_due: due, priority }]

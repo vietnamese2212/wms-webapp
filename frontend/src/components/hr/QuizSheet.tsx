@@ -111,7 +111,7 @@ function Player({ q, practice = false, more, onClose }: { q: QuizOn; practice?: 
               </div>
               {done ? (
                 <div className="min-w-0 space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback">
-                  <RuleClip clip={cur.clip} url={cur.clip_url} scene={cur.clip_scene} seed={at} hideTitle={cur.clip?.title === cur.question} autoPlay />
+                  <RuleClip clip={cur.clip} url={cur.clip_url} scene={cur.clip_scene} hideTitle={cur.clip?.title === cur.question} autoPlay />
                   {cur.rule_body && <RuleText body={cur.rule_body} />}
                 </div>
               ) : <div className="hidden min-h-[320px] place-items-center rounded-xl border border-dashed border-slate-300 text-sm text-slate-400 lg:grid">Trả lời xong sẽ có giải thích và minh họa ở đây</div>}
@@ -259,7 +259,7 @@ function Result({ qs, at, month, practice }: { practice: boolean; qs: QuizQuesti
                 <div className="space-y-2 px-3 pb-3 pl-[42px] text-sm">
                   {!ok && x.choice !== undefined && <p className="text-red-700">Bạn chọn: {x.options[x.choice]}</p>}
                   {x.correct_index !== undefined && <p className="text-green-700">Đáp án: {x.options[x.correct_index]}</p>}
-                  <RuleClip clip={x.clip} url={x.clip_url} scene={x.clip_scene ?? rule?.clip_scene} seed={i} />
+                  <RuleClip clip={x.clip} url={x.clip_url} scene={x.clip_scene ?? rule?.clip_scene} />
                   {(x.rule_body || rule?.body) && <RuleText body={x.rule_body || rule?.body || ''} />}
                 </div>
               </details>

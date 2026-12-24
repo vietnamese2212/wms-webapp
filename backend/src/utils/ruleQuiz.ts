@@ -160,6 +160,31 @@ function stable(x: unknown): unknown {
   return x
 }
 
+/** Vì sao từng lựa chọn đúng / sai, suy từ chính ý đã khai (song song với `options`, '' = không có gì để nói thêm).
+ *  Chỉ nói điều suy ra chắc chắn: đáp án sai do người quản lý gõ thì không bịa lý do. */
+export function whyOf(f: Fact, v: { variant: string; options: string[]; correct_index: number }): string[] {
+  const say = (fn: (o: string, right: boolean) => string) => v.options.map((o, i) => fn(o, i === v.correct_index))
+  const eq = (a: string) => (b: string) => norm(a) === norm(b)
+  if (f.kind === 'steps' && v.variant !== 's-order') {
+    const d = zStepsData.safeParse(f.data); if (!d.success) return say(() => '')
+    return say(o => { const i = d.data.steps.findIndex(eq(o)); return i >= 0 ? `Đây là bước ${i + 1}/${d.data.steps.length}.` : 'Không nằm trong các bước đúng.' })
+  }
+  if (f.kind === 'cases') {
+    const d = zCasesData.safeParse(f.data); if (!d.success) return say(() => '')
+    if (v.variant.startsWith('r-')) return say(o => { const r = d.data.rows.find(x => eq(o)(x.when)); return r ? `Trường hợp này thì: ${r.then}.` : '' })
+    return say((o, right) => {
+      const whens = d.data.rows.filter(x => eq(o)(x.then)).map(x => x.when)
+      if (!whens.length) return 'Không đúng với trường hợp nào.'
+      return right ? '' : `Cách này dành cho: ${whens.join('; ')}.`
+    })
+  }
+  if (f.kind === 'dos' && /^[xd]-/.test(v.variant)) {
+    const d = zDosData.safeParse(f.data); if (!d.success) return say(() => '')
+    return say(o => (d.data.donts.some(eq(o)) ? 'Việc này không được làm.' : d.data.dos.some(eq(o)) ? 'Việc này đúng quy định.' : ''))
+  }
+  return say(() => '')
+}
+
 /** Nội dung clip chữ tự sinh: các dòng đúng ✓ / sai ✗ của ý (màn hình vẽ nhân vật + hiện từng dòng). */
 export type ClipCard = { title: string; numbered: boolean; lines: { text: string; ok: boolean }[] }
 export function clipOf(f: Fact, focus?: string): ClipCard {

@@ -49,7 +49,9 @@
 - Mỗi lần phát: chọn cách hỏi chưa gặp gần đây (`hr_quiz_state.recent`), rút đáp án sai từ kho của ý (A-B-C-D rồi A-D-E-F), đảo vị trí. Số đáp án: `quiz.options`.
 - `data.off` = cách hỏi bị tắt, `data.text` = lời câu người quản lý sửa; ý đang dùng phải còn ít nhất một cách hỏi.
 - Clip chữ tự sinh từ chính ý (`clipOf` → `components/hr/RuleClip.tsx`), chỉ hiện sau khi nộp; `clip_url` = link video tự quay.
-- Cảnh hoạt hình vẽ sẵn: `hr_rules.clip_scene` chọn một cảnh trong `SCENES` (`components/hr/RuleScene.tsx`): rút sạc, làm rơi hàng, quét tem khi dồn, hàng lạnh lên xe, cân lệch. Hiện trên clip chữ ở màn kết quả và trong thẻ Quy định. Lời của cảnh không ghi con số (số lấy từ ý đã khai), vì cảnh không tự đổi theo quy định. Thêm cảnh = thêm một mục vào `SCENES`; kiểm bằng `scripts/qa/ui-rule-scenes.mjs`.
+- Cảnh hoạt hình vẽ sẵn: `hr_rules.clip_scene` chọn một cảnh trong `SCENES` (`components/hr/RuleScene.tsx`): rút sạc và làm rơi hàng là phim 3D; quét tem khi dồn, hàng lạnh lên xe, cân lệch còn là hình vẽ. Hiện trên clip chữ ở màn kết quả và trong thẻ Quy định. Lời của cảnh không ghi con số (số lấy từ ý đã khai), vì cảnh không tự đổi theo quy định. Thêm cảnh = thêm một mục vào `SCENES`; kiểm bằng `scripts/qa/ui-rule-scenes.mjs`.
+- Phim 3D (`components/hr/RuleFilm.tsx`, tệp ở `frontend/public/rule-films/`): không tiếng, dưới 5 MB, chia bước theo giây, người xem dừng / lùi / tới từng bước và đổi tốc độ. Phim phải có đủ mọi bước của quy định, đúng thứ tự. Trình duyệt giữ tệp một năm ⇒ dựng lại phim thì đổi tên tệp (`-2.mp4`). Lưới: `backend/tests/unit/ruleFilms.test.ts`.
+- Lý do từng đáp án (`whyOf`): suy từ ý đã khai (bước mấy, dành cho trường hợp nào, được hay không được làm); đáp án sai người quản lý tự gõ thì chỉ nói không nằm trong quy định, không bịa lý do.
 
 ## Ôn đầu ca (chỉ nhắc, không chặn)
 

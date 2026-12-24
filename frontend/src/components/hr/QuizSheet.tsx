@@ -91,14 +91,15 @@ function Player({ q, practice = false, more, onClose }: { q: QuizOn; practice?: 
   return (
     <Dialog open onOpenChange={o => { if (!o) onClose() }}>
       <DialogContent data-testid="quiz" aria-describedby={undefined} onKeyDown={onKey} onOpenAutoFocus={e => { e.preventDefault(); heading.current?.focus() }}
-        className="flex h-[100dvh] max-h-none w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[min(720px,calc(100dvh-3rem))] sm:w-full sm:max-w-2xl sm:rounded-xl sm:border">
+        className="flex h-[100dvh] max-h-none w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[min(760px,calc(100dvh-3rem))] sm:w-full sm:max-w-2xl lg:max-w-5xl sm:rounded-xl sm:border">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 pl-4 pr-14 sm:pl-6">
           <DialogTitle className="shrink-0 text-sm font-semibold text-slate-800">{practice ? (cur ? 'Luyện thêm' : 'Kết quả luyện') : cur ? 'Ôn đầu ca' : 'Kết quả ôn'}</DialogTitle>
           {cur && <Progress qs={qs} at={at} />}
         </header>
-        <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-10 sm:py-8">
+        <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-10 sm:py-8 lg:px-8 lg:py-6">
           {cur ? (
-            <div key={cur.id} className="mx-auto max-w-xl space-y-5 animate-in fade-in duration-150">
+            <div key={cur.id} className="mx-auto grid max-w-xl gap-5 animate-in fade-in duration-150 lg:max-w-none lg:grid-cols-2 lg:items-start lg:gap-8">
+              <div className="min-w-0 space-y-5">
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
                   {cur.common !== undefined && <Audience common={cur.common} />}
@@ -107,17 +108,18 @@ function Player({ q, practice = false, more, onClose }: { q: QuizOn; practice?: 
                 <h3 ref={heading} tabIndex={-1} className="text-xl font-semibold leading-snug text-slate-900 outline-none [text-wrap:pretty]" data-testid="quiz-question">{cur.question}</h3>
               </div>
               <Options q={cur} pick={pick} onPick={i => void send(i)} disabled={answer.isPending || !armed} />
-              {done && (
-                <div className="space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback">
-                  <RuleClip clip={cur.clip} url={cur.clip_url} scene={cur.clip_scene} seed={at} hideTitle={cur.clip?.title === cur.question} />
+              </div>
+              {done ? (
+                <div className="min-w-0 space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback">
+                  <RuleClip clip={cur.clip} url={cur.clip_url} scene={cur.clip_scene} seed={at} hideTitle={cur.clip?.title === cur.question} autoPlay />
                   {cur.rule_body && <RuleText body={cur.rule_body} />}
                 </div>
-              )}
+              ) : <div className="hidden min-h-[320px] place-items-center rounded-xl border border-dashed border-slate-300 text-sm text-slate-400 lg:grid">Trả lời xong sẽ có giải thích và minh họa ở đây</div>}
             </div>
           ) : <div className="mx-auto max-w-xl"><Result qs={qs} at={q.completed_at} month={q.month ?? null} practice={practice} /></div>}
         </div>
-        <footer className={`shrink-0 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-colors duration-200 sm:px-10 sm:py-4 ${!cur || !done ? 'border-slate-200 bg-white' : isRight(cur) ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
-          <div className="mx-auto flex max-w-xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <footer className={`shrink-0 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-colors duration-200 sm:px-10 sm:py-4 lg:px-8 ${!cur || !done ? 'border-slate-200 bg-white' : isRight(cur) ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
+          <div className="mx-auto flex max-w-xl flex-col gap-3 lg:max-w-none sm:flex-row sm:items-center sm:justify-between">
             <div aria-live="polite" className="min-w-0 flex-1">
               {err || (!cur && more.err) ? <p role="alert" className="text-sm text-red-700">{err || more.err}</p>
                 : cur && done ? <Verdict q={cur} />
@@ -172,25 +174,36 @@ function Options({ q, pick, onPick, disabled }: { q: QuizQuestion; pick: number 
   const done = isAnswered(q)
   // Đúng / Sai, Đạt / Không đạt: hai nút cạnh nhau
   const pair = q.options.length === 2 && q.options.every(o => o.length <= 14)
+  // Chấm xong: đáp án đúng và đáp án đã chọn luôn hiện; các đáp án còn lại, điện thoại gom vào một dòng bấm mở để phim nằm ngay dưới
+  const main = (i: number) => !done || pair || i === q.correct_index || i === q.choice
+  const rest = q.options.map((_, i) => i).filter(i => !main(i))
+  const item = (i: number, cls = '') => {
+    const right = done && i === q.correct_index, wrong = done && i === q.choice && !right, on = !done && pick === i
+    const box = right ? 'border-green-600 bg-green-50 text-green-900' : wrong ? 'border-red-500 bg-red-50 text-red-900'
+      : on ? 'border-blue-600 bg-blue-50 text-blue-900' : done ? 'border-slate-200 text-slate-700' : 'border-slate-300 text-slate-800 hover:border-slate-400 hover:bg-slate-50'
+    const mark = right ? 'bg-green-600 text-white' : wrong ? 'bg-red-500 text-white' : on ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
+    const why = done ? q.why?.[i] : ''
+    return (
+      <button key={i} type="button" role="radio" aria-checked={done ? i === q.choice : on} disabled={done || disabled} onClick={() => onPick(i)}
+        className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 min-h-[56px] text-left text-[15px] transition-colors duration-150 ${box} ${cls}`}>
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold ${mark}`}>
+          {right ? <Check className="h-4 w-4" aria-label="Đáp án đúng" /> : wrong ? <X className="h-4 w-4" aria-label="Bạn chọn sai" /> : LETTERS[i]}
+        </span>
+        <span className="min-w-0 flex-1 break-words leading-snug">{q.options[i]}{why && <span className="mt-0.5 block text-sm text-slate-600" data-testid="quiz-why">{why}</span>}</span>
+      </button>
+    )
+  }
   return (
     <div role="radiogroup" aria-label={q.question} className={pair ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
-      {q.options.map((o, i) => {
-        const right = done && i === q.correct_index, wrong = done && i === q.choice && !right, on = !done && pick === i
-        // Chấm xong chỉ giữ đáp án đúng và đáp án đã chọn: câu hỏi, đáp án, minh họa cùng nằm trong một màn
-        if (done && !right && !wrong && !pair) return null
-        const box = right ? 'border-green-600 bg-green-50 text-green-900' : wrong ? 'border-red-500 bg-red-50 text-red-900'
-          : on ? 'border-blue-600 bg-blue-50 text-blue-900' : done ? 'border-slate-200 text-slate-500' : 'border-slate-300 text-slate-800 hover:border-slate-400 hover:bg-slate-50'
-        const mark = right ? 'bg-green-600 text-white' : wrong ? 'bg-red-500 text-white' : on ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
-        return (
-          <button key={i} type="button" role="radio" aria-checked={done ? i === q.choice : on} disabled={done || disabled} onClick={() => onPick(i)}
-            className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 min-h-[56px] text-left text-[15px] transition-colors duration-150 ${box}`}>
-            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold ${mark}`}>
-              {right ? <Check className="h-4 w-4" aria-label="Đáp án đúng" /> : wrong ? <X className="h-4 w-4" aria-label="Bạn chọn sai" /> : LETTERS[i]}
-            </span>
-            <span className="min-w-0 flex-1 break-words leading-snug">{o}</span>
-          </button>
-        )
-      })}
+      {q.options.map((_, i) => item(i, main(i) ? '' : 'max-lg:hidden'))}
+      {rest.some(i => q.why?.[i]) && (
+        <details className="group/rest lg:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-1 text-sm font-medium text-slate-600 [&::-webkit-details-marker]:hidden">
+            <span className="flex-1">Vì sao {rest.length} đáp án còn lại sai</span><ChevronDown className="h-4 w-4 text-slate-400 transition-transform duration-150 group-open/rest:rotate-180" />
+          </summary>
+          <ul className="space-y-2 px-1 pb-1">{rest.map(i => <li key={i} className="text-sm text-slate-800">{q.options[i]}{q.why?.[i] && <span className="block text-slate-500">{q.why[i]}</span>}</li>)}</ul>
+        </details>
+      )}
     </div>
   )
 }

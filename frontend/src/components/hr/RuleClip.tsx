@@ -1,5 +1,5 @@
 // CLIP CHỮ TỰ SINH (23/12/2026) — nhân vật hoạt hình cầm bảng, từng dòng đúng ✓ / sai ✗ của quy định hiện lần lượt.
-// Nội dung lấy từ chính ý đã khai (backend utils/ruleQuiz.clipOf) nên quy định nào cũng có, đổi số thì clip đổi theo. Không có tệp video.
+// Nội dung lấy từ chính ý đã khai (backend utils/ruleQuiz.clipOf) nên quy định nào cũng có, đổi số thì clip đổi theo.
 import { useState } from 'react'
 import { ExternalLink, RotateCcw } from 'lucide-react'
 import { RuleScene, sceneOf, useStepper } from './RuleScene'
@@ -60,8 +60,8 @@ function TextCard({ clip, seed, worker, hideTitle }: { clip: ClipCard; seed: num
   )
 }
 
-/** hideTitle: màn đang hiện nguyên câu hỏi ngay trên clip thì không nhắc lại tiêu đề. Quy định có cảnh vẽ sẵn ⇒ cảnh ở trên, các dòng của ý ở dưới; không có ⇒ nhân vật cầm bảng. */
-export function RuleClip({ clip, url, scene, seed = 0, hideTitle }: { clip: ClipCard | null | undefined; url?: string | null; scene?: string | null; seed?: number; hideTitle?: boolean }) {
+/** hideTitle: màn đang hiện nguyên câu hỏi ngay trên clip thì không nhắc lại tiêu đề. Quy định có cảnh vẽ sẵn ⇒ cảnh ở trên, các dòng của ý ở dưới; không có ⇒ nhân vật cầm bảng. autoPlay: phim tự chạy khi vào màn (chỉ màn đang có một phim). */
+export function RuleClip({ clip, url, scene, seed = 0, hideTitle, autoPlay }: { autoPlay?: boolean; clip: ClipCard | null | undefined; url?: string | null; scene?: string | null; seed?: number; hideTitle?: boolean }) {
   const [round, setRound] = useState(0)   // đổi khoá = dựng lại cả hai phần, chạy từ đầu
   const hasScene = !!sceneOf(scene), hasText = !!clip?.lines.length
   if (!hasScene && !hasText) return null
@@ -69,7 +69,7 @@ export function RuleClip({ clip, url, scene, seed = 0, hideTitle }: { clip: Clip
     <div className="rounded-lg border border-sky-200 bg-sky-50 p-2.5" data-testid="rule-clip">
       <style>{CSS}</style>
       <div key={round} className="space-y-2">
-        {hasScene && <RuleScene code={scene} />}
+        {hasScene && <RuleScene code={scene} autoPlay={autoPlay} />}
         {clip && hasText && <TextCard clip={clip} seed={seed} worker={!hasScene} hideTitle={hideTitle} />}
       </div>
       <div className="mt-1.5 flex items-center gap-3 text-xs">

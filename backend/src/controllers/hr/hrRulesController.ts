@@ -15,7 +15,7 @@ import { resolveActorName } from '../../utils/actor'
 import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 import { createHash } from 'crypto'
 import { nextQuizState, pickQuestions, quizScoreOf, rulesetFor, type KpiParams, type QuizState, type QuizStats } from '../../utils/staffKpi'
-import { chooseVariant, clipOf, factHash, parseFact, pushRecent, serve, shuffled, variantsOf, type Fact, type FactKind } from '../../utils/ruleQuiz'
+import { chooseVariant, clipOf, factHash, parseFact, pushRecent, serve, shuffled, variantsOf, whyOf, type Fact, type FactKind } from '../../utils/ruleQuiz'
 import { loadRulesets, quizStatsOf } from '../../services/staffKpi'
 
 type Rule = {
@@ -421,7 +421,7 @@ export async function quizToday(req: Request, res: Response) {
 
 /** C3: phần giải thích sau khi trả lời — toàn văn quy định + clip. */
 const revealOf = (i: Item, rule: Rule | undefined, q: QRow | undefined) => ({
-  rule_body: rule?.body ?? '', clip: q ? clipOf(q, i.variant) : null, clip_url: rule?.clip_url ?? null, clip_scene: rule?.clip_scene ?? null,
+  rule_body: rule?.body ?? '', clip: q ? clipOf(q, i.variant) : null, why: q ? whyOf(q, i) : [], clip_url: rule?.clip_url ?? null, clip_scene: rule?.clip_scene ?? null,
 })
 
 /** Trả lời MỘT câu: chấm ngay, khoá lựa chọn, trả đáp án + giải thích. Câu cuối ⇒ chốt bài trong cùng lời gọi. */

@@ -132,7 +132,26 @@ try {
   }
   await shot(p, 'practice-result360')
   check('[24] Luyện thêm hai lượt → có câu, tự chấm, không ghi gì', wrote === 0 && JSON.stringify(await dayNow()) === before && await overflow(p) === 0, `${wrote} lượt ghi`)
-  await p.setViewportSize({ width: 1280, height: 850 }); await p.waitForTimeout(400); await shot(p, 'result1280')
+  // Màn đáp án có phim 3D: phim tự chạy, đáp án nào cũng có lý do, không tràn. Bộ câu thật rút ngẫu nhiên nên dựng sẵn một câu
+  const FILM_Q = { id: 'x', rule_id: 'x', rule_title: 'Làm rơi, đổ hàng', question: 'Làm rơi hàng: việc đầu tiên phải làm là gì?', options: ['Thu dọn, vệ sinh chỗ rơi', 'Chụp ảnh, báo lên nhóm', 'Tự vào lấy hàng của bao gói bù vào', 'Báo bao gói bù hàng vào pallet thiếu'], correct_index: 1, common: true,
+    why: ['Đây là bước 2/4.', 'Đây là bước 1/4.', 'Không nằm trong các bước đúng.', 'Đây là bước 4/4.'], rule_body: 'Nguyên văn quy định.', clip_scene: 'drop', clip_url: null,
+    clip: { title: 'Làm rơi hàng', numbered: true, lines: ['Chụp ảnh, báo lên nhóm', 'Thu dọn, vệ sinh chỗ rơi', 'Để riêng hàng móp lên pallet, đưa sang khu móp méo', 'Báo bao gói bù hàng vào pallet thiếu'].map(text => ({ text, ok: true })) } }
+  await p.route('**/hr/quiz/practice', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: { questions: [FILM_Q] } }) }))
+  for (const [w, h] of [[360, 740], [1280, 850]]) {
+    await p.setViewportSize({ width: w, height: h })
+    await q.getByRole('button', { name: 'Luyện tiếp' }).click(); await q.locator('[data-testid=quiz-question]', { hasText: FILM_Q.question }).waitFor(); await p.waitForTimeout(500); await shot(p, `film-ask${w}`)
+    await q.getByRole('radio').first().click(); const film = q.locator('[data-testid=rule-film]'); await film.waitFor()
+    if (w < 800) await film.scrollIntoViewIfNeeded()
+    await p.waitForFunction(() => document.querySelector('video[data-rule-film]')?.currentTime > 0.5, null, { timeout: 8000 }).catch(() => {})
+    const ran = await film.locator('video').evaluate(v => v.currentTime)
+    await film.getByRole('button', { name: /Chụp ảnh/ }).click(); await p.waitForTimeout(1500)
+    const cap = await film.innerText(), why = await q.locator('[data-testid=quiz-why]').evaluateAll(xs => xs.filter(x => x.offsetParent).length)
+    await q.locator('[data-testid=quiz-question]').scrollIntoViewIfNeeded(); await shot(p, `film-done${w}`); await film.scrollIntoViewIfNeeded(); await shot(p, `film-play${w}`)
+    if (w < 800) await q.getByText('Vì sao 2 đáp án còn lại sai').click()
+    check(`[25] Màn đáp án ${w}: phim tự chạy, bước chụp ảnh xem được, đủ lý do, không tràn`, ran > 0.5 && /Chụp ảnh, báo lên nhóm/.test(cap) && why === (w < 800 ? 2 : 4) && await overflow(p) === 0, `${ran.toFixed(1)} giây · ${why} lý do · ${await overflow(p)} tràn`)
+    await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor()
+  }
+  await p.waitForTimeout(400); await shot(p, 'result1280')
   await p.context().close()
   // Máy tính: làm cả bài chỉ bằng bàn phím
   await restWrite('hr_quiz_days', 'DELETE', `employee_id=eq.${acc.id}`)

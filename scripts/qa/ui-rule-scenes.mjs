@@ -1,4 +1,4 @@
-// CẢNH HOẠT HÌNH + KẾT QUẢ ÔN THÁNG trên trình duyệt (23/12/2026): quản lý chọn từng cảnh trong form, mỗi cảnh chạy đủ nhịp, chữ không tràn khung;
+// CẢNH HOẠT HÌNH (hình vẽ + phim 3D) + KẾT QUẢ ÔN THÁNG trên trình duyệt (23/12/2026): quản lý chọn từng cảnh trong form, mỗi cảnh chạy đủ nhịp, chữ không tràn khung;
 // báo cáo ôn có chuyên cần / độ thuộc; phần cấu hình đánh giá. Chức danh thật, không superadmin. Chạy: node scripts/localdb/qa.mjs ui-rule-scenes.mjs
 import { createRequire } from 'module'
 import { join } from 'path'
@@ -9,6 +9,7 @@ if (process.env.QA_LOCALDB !== '1') { console.log('⏭  chỉ chạy tại máy 
 const { chromium } = createRequire(join(process.env.PLAYWRIGHT_DIR || 'E:/All App/CLAUDECODE/bravo-misa-sync', 'x.js'))('playwright')
 const BASE = process.env.QA_BASE_URL, email = process.env.QA_ADMIN_EMAIL, SHOTS = process.env.SHOTS
 const LABELS = ['Rút sạc xe nâng', 'Làm rơi hàng', 'Quét tem khi dồn hàng', 'Hàng lạnh lên xe tải', 'Cân xe bị lệch']
+const FILMS = ['Rút sạc xe nâng', 'Làm rơi hàng']
 const [wh] = await restAll('Warehouse', `select=id,kpi_enabled&name=eq.${encodeURIComponent('Kho Ba Vì')}`)
 const mgrJt = (await restAll('JobTitle', 'select=id,name,module_permissions')).find(j => j.module_permissions?.hr_rules?.includes('manage') && j.module_permissions?.staff_kpi?.includes('configure'))
 const [acc] = await restAll('Employee', `select=id&email=eq.${encodeURIComponent(email)}`)
@@ -33,6 +34,22 @@ try {
     const dlg = p.locator('[role=dialog]'); await dlg.waitFor()
     await dlg.getByText('Chỉ clip chữ').first().click()
     await p.getByText(label, { exact: true }).last().click()
+    if (FILMS.includes(label)) {
+      const film = dlg.locator('[data-testid=rule-film]'); await film.waitFor(); await film.scrollIntoViewIfNeeded()
+      const segs = film.getByRole('button', { name: /^Xem đoạn/ }), n = await segs.count(), bad = []
+      for (let s = 0; s < n; s++) {
+        await segs.nth(s).click(); await p.waitForTimeout(900)
+        const v = await film.locator('video').evaluate(x => ({ t: x.currentTime, run: !x.paused && x.readyState >= 2, d: x.duration }))
+        const step = Number(await film.getAttribute('data-step'))
+        if (step !== s || !v.run || !(v.t > 0) || !(v.d > 20)) bad.push(`${s}:${JSON.stringify(v)}/${step}`)
+        await shot(p, `film${k}-${s}`, film)
+      }
+      await film.getByRole('button', { name: 'Tạm dừng' }).click()
+      const still = await film.locator('video').evaluate(x => x.paused)
+      const over = await film.evaluate(d => { const f = d.getBoundingClientRect(); return [...d.querySelectorAll('button,p')].filter(e => { const r = e.getBoundingClientRect(); return r.right > f.right + 1 || r.left < f.left - 1 }).length })
+      check(`[C${k + 1}] ${label}: phim phát được, bấm đoạn nào ra đoạn đó, dừng được`, n >= 5 && !bad.length && still && !over && !p.errs.length, `${n} đoạn · ${bad.join(' ')} · ${over} tràn · ${p.errs.join(' | ')}`)
+      await p.context().close(); return
+    }
     const sc = dlg.locator('[data-testid=rule-scene]'); await sc.waitFor(); await sc.scrollIntoViewIfNeeded()
     const total = (await sc.getAttribute('aria-label')).split(';').length
     let clipped = 0

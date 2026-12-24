@@ -1,6 +1,6 @@
 // Bộ sinh câu hỏi từ quy định (23/12/2026) — bảng tình huống: docs/modules/hr_rules.md mục "Ý của quy định và bộ sinh câu".
 import { describe, it, expect } from 'vitest'
-import { chooseVariant, clipOf, factHash, nearNumbers, parseFact, pushRecent, serve, variantsOf, type Fact, type FactKind } from '../../src/utils/ruleQuiz'
+import { chooseVariant, clipOf, factHash, nearNumbers, parseFact, pushRecent, serve, variantsOf, whyOf, type Fact, type FactKind } from '../../src/utils/ruleQuiz'
 import { nextQuizState, pickQuestions, zKpiParams, type QuizState } from '../../src/utils/staffKpi'
 
 const seeded = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
@@ -16,6 +16,25 @@ const FACTS: Fact[] = [
   fact('who', 'Phát hiện pallet hỏng', { who: 'Người phụ trách pallet', others: ['Bảo vệ', 'Lái xe tải'] }),
   fact('manual', 'Câu tự viết', {}, { options: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], correct_index: 2 }),
 ]
+
+describe('vì sao đúng / sai', () => {
+  const why = (kind: string, key: RegExp) => { const f = FACTS.find(x => x.kind === kind)!, v = variantsOf(f).find(x => key.test(x.key))!; const o = [v.correct, ...v.wrongs]; return Object.fromEntries(whyOf(f, { variant: v.key, options: o, correct_index: 0 }).map((w, i) => [o[i], w])) }
+  it('các bước: nói rõ là bước mấy, đáp án bịa thì nói không nằm trong các bước', () => {
+    expect(why('steps', /^s-first/)).toEqual({ 'Bấm Stop': 'Đây là bước 1/3.', 'Tháo hết chốt': 'Đây là bước 2/3.', 'Rút thẳng': 'Đây là bước 3/3.', 'Lắc đầu sạc cho lỏng': 'Không nằm trong các bước đúng.' })
+    expect(Object.values(why('steps', /^s-order/)).every(x => x === '')).toBe(true)
+  })
+  it('theo trường hợp: đáp án sai chỉ ra nó dành cho trường hợp nào', () => {
+    expect(why('cases', /^c-/)).toEqual({ 'Được đi làm': '', 'Không được đi làm': 'Cách này dành cho: Ngày lẻ.' })
+    expect(why('cases', /^r-/)).toEqual({ 'Ngày chẵn': 'Trường hợp này thì: Được đi làm.', 'Ngày lẻ': 'Trường hợp này thì: Không được đi làm.' })
+  })
+  it('được / không được làm: câu Đúng / Sai không có gì để nói thêm', () => {
+    expect(why('dos', /^x-/)).toEqual({ 'Tự lấy hàng của bao gói': 'Việc này không được làm.', 'Chụp ảnh báo nhóm': 'Việc này đúng quy định.' })
+    expect(Object.values(why('dos', /^xb-/)).every(x => x === '')).toBe(true)
+  })
+  it('mọi kiểu ý, mọi cách hỏi: số lời giải thích bằng số đáp án', () => {
+    for (const f of FACTS) for (const v of variantsOf(f)) { const q = serve(v, 4, seeded(5)); expect(whyOf(f, { ...q, variant: v.key })).toHaveLength(q.options.length) }
+  })
+})
 
 describe('bộ sinh câu', () => {
   it('mọi cách hỏi của mọi kiểu: đúng một đáp án đúng, không trùng đáp án, đủ số lựa chọn khi kho đủ', () => {

@@ -176,7 +176,7 @@ export function useRuleMutations() {
 // ── Ôn đầu ca ──
 /** choice / correct_index / phần giải thích chỉ có ở câu ĐÃ trả lời. common: true = quy định chung cả kho. */
 export type QuizQuestion = { id: string; rule_id: string; question: string; options: string[]; rule_title: string; common?: boolean; choice?: number; correct_index?: number
-  rule_body?: string; clip?: ClipCard | null; clip_url?: string | null; clip_scene?: string | null }
+  rule_body?: string; why?: string[]; clip?: ClipCard | null; clip_url?: string | null; clip_scene?: string | null }
 export type QuizToday = { enabled: false } | { enabled: true; work_date: string; completed_at: string | null; asked?: number; correct?: number; questions: QuizQuestion[]; month?: (QuizScore & { min_facts: number }) | null }
 export type QuizAnswerResult = { question: QuizQuestion; result: { asked: number; correct: number } | null }
 /** App để mở qua đêm vẫn giữ bài hôm qua ("Đã ôn") ⇒ người đó tưởng đã ôn mà bảng công ghi "Chưa ôn". Bài khác ngày hôm nay thì

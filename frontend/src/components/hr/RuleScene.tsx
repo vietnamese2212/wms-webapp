@@ -1,7 +1,9 @@
 // CẢNH HOẠT HÌNH VẼ SẴN (23/12/2026) — minh hoạ thao tác của một quy định, 3–4 nhịp, khoảng 9 giây. Vẽ bằng SVG nên không có tệp video.
 // Quy định chọn cảnh qua `hr_rules.clip_scene`. Lời dưới cảnh chỉ tả hình đang vẽ, KHÔNG ghi con số của quy định (số nằm ở clip chữ,
 // lấy từ ý đã khai) ⇒ sửa số trong quy định thì cảnh không nói sai. Thêm cảnh: thêm một mục vào SCENES.
+// Cảnh có `film` thì phát phim 3D (RuleFilm.tsx) thay hình vẽ; lời của phim cũng theo luật trên.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { RuleFilm, type Film } from './RuleFilm'
 
 const STEP_MS = 2200
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -98,46 +100,8 @@ const Badge = ({ x, y, ok, show }: { x: number; y: number; ok: boolean; show: bo
 const Floor = () => <rect x="0" y="134" width="320" height="16" fill="#cbd5e1" />
 
 // ── Từng cảnh: lời của mỗi nhịp + hình theo nhịp `s` (0 = lúc mở) ──
-type Scene = { value: string; label: string; steps: { text: string; ok: boolean }[]; draw: (s: number) => ReactNode }
+type Scene = { value: string; label: string } & ({ film: Film } | { film?: undefined; steps: { text: string; ok: boolean }[]; draw: (s: number) => ReactNode })
 const ok = (text: string) => ({ text, ok: true }), no = (text: string) => ({ text, ok: false })
-
-function Charger(s: number) {
-  const pulled = s === 3
-  const latch = (y: number, dir: number) => <g className="rs-m" style={{ transformOrigin: `196px ${y}px`, transform: `rotate(${s >= 2 && s < 4 ? dir * 55 : 0}deg)` }}><rect x="164" y={y - 4} width="36" height="8" rx="3" fill="#f97316" /></g>
-  return (
-    <>
-      <Floor />
-      <rect x="18" y="30" width="58" height="104" rx="5" fill="#334155" /><rect x="27" y="40" width="40" height="20" rx="2" fill={s >= 1 ? '#fecaca' : '#bbf7d0'} />
-      <T x={47} y={54} c={s >= 1 ? '#b91c1c' : '#15803d'} s={11}>{s >= 1 ? 'DỪNG' : 'SẠC'}</T>
-      <circle cx="47" cy="84" r={s === 1 ? 10 : 12} fill="#dc2626" stroke="#fff" strokeWidth="2" /><T x={47} y={112} c="#fff" s={11}>STOP</T>
-      <Move x={s === 0 ? 96 : s === 1 ? 62 : 104} y={s === 1 ? 84 : 112} show={s < 2}><circle r="6" fill="#fcd9b6" stroke="#b45309" /></Move>
-      <rect x="196" y="58" width="112" height="76" rx="8" fill="#f59e0b" /><rect x="190" y="70" width="14" height="44" rx="2" fill="#1e293b" /><T x={254} y={100} c="#78350f">XE NÂNG</T>
-      <Move x={pulled ? -46 : 0} y={0}>
-        <path d={pulled ? 'M140 92 C128 92 128 122 122 126' : 'M140 92 C110 92 100 122 76 120'} stroke="#0f172a" strokeWidth="6" fill="none" />
-        <g className={s >= 4 ? 'rs-shake' : ''} style={{ transformOrigin: '190px 92px' }}><rect x="138" y="76" width="44" height="32" rx="5" fill="#475569" /><rect x="182" y="82" width="9" height="20" fill="#94a3b8" /></g>
-      </Move>
-      {pulled && <path d="M76 120 L76 126" stroke="#0f172a" strokeWidth="6" />}
-      {latch(70, 1)}{latch(114, -1)}
-      <Move x={0} y={0} show={pulled}><path d="M184 48 H112 m0 0 l10 -7 m-10 7 l10 7" stroke="#16a34a" strokeWidth="4" fill="none" strokeLinecap="round" /></Move>
-      <Badge x={160} y={44} ok={false} show={s >= 4} />
-    </>
-  )
-}
-
-function Drop(s: number) {
-  return (
-    <>
-      <Floor />
-      <g transform="translate(6,134)"><Forklift lift={34}><Pallet boxes={5} /></Forklift></g>
-      <Move x={s === 0 ? 92 : s < 3 ? 122 : 201} y={s === 0 ? 63 : s < 3 ? 119 : 114} extra={s === 1 || s === 2 ? 'rotate(8deg)' : ''}><Box x={0} y={0} bad={s >= 1} /></Move>
-      <Move x={s === 2 ? 158 : 150} y={72} show={s >= 2}><g transform={s === 2 ? 'translate(24,0) scale(-1,1)' : ''}><Man phone={s === 2} arm={s === 2 ? 0 : 20} /></g></Move>
-      {s === 2 && <circle className="rs-flash" cx="136" cy="96" r="16" fill="#fef08a" />}
-      <Move x={0} y={0} show={s >= 3}><rect x="194" y="128" width="42" height="6" fill="#a16207" /><rect x="178" y="78" width="72" height="17" rx="3" fill="#fee2e2" stroke="#dc2626" /><T x={214} y={91} c="#b91c1c" s={11}>HÀNG MÓP</T></Move>
-      <Move x={0} y={0} show={s >= 4}><g transform="translate(256,134)"><Pallet boxes={6} /></g><rect x="253" y="78" width="60" height="17" rx="3" fill="#e0f2fe" stroke="#0369a1" /><T x={283} y={91} c="#0369a1" s={11}>BAO GÓI</T></Move>
-      <Badge x={283} y={58} ok={false} show={s >= 4} />
-    </>
-  )
-}
 
 function Merge(s: number) {
   const tag = (x: number, hold: boolean, on: boolean) => <Move x={x} y={62} show={on}><rect x="-27" y="-13" width="54" height="20" rx="4" fill={hold ? '#dc2626' : '#16a34a'} /><T x={0} y={2} c="#fff">{hold ? 'HOLD' : 'OK'}</T></Move>
@@ -190,18 +154,32 @@ function Weigh(s: number) {
 }
 
 export const SCENES: Scene[] = [
-  { value: 'charger', label: 'Rút sạc xe nâng', draw: Charger, steps: [ok('Bấm Stop'), ok('Tháo hết chốt trên và chốt dưới'), ok('Rút thẳng, dứt khoát'), no('Không lắc đầu sạc')] },
-  { value: 'drop', label: 'Làm rơi hàng', draw: Drop, steps: [no('Hàng rơi khỏi càng, bị móp'), ok('Chụp ảnh, báo lên nhóm'), ok('Để riêng hàng móp lên pallet'), no('Không tự lấy hàng của bao gói')] },
+  { value: 'charger', label: 'Rút sạc xe nâng', film: { src: '/rule-films/rut-sac-1.mp4', poster: '/rule-films/rut-sac-1.jpg', seconds: 30.5, steps: [
+    { at: 0, text: 'Xe đang sạc', note: 'Tủ sạc còn cấp điện. Chưa chạm vào đầu sạc.' },
+    { at: 4, ok: true, text: 'Bước 1: Bấm Stop', note: 'Dừng sạc trên tủ trước khi làm việc khác.' },
+    { at: 10, ok: true, text: 'Bước 2: Tháo hết chốt trên và chốt dưới', note: 'Tháo nửa chừng rồi kéo sẽ làm hỏng đầu khóa.' },
+    { at: 17.5, ok: true, text: 'Bước 3: Rút thẳng, dứt khoát', note: 'Kéo theo một đường thẳng ra khỏi ổ.' },
+    { at: 23.5, ok: false, text: 'Không lắc đầu sạc', note: 'Lắc làm tụt chân sạc, xe báo lỗi sạc.' },
+  ] } },
+  { value: 'drop', label: 'Làm rơi hàng', film: { src: '/rule-films/roi-hang-1.mp4', poster: '/rule-films/roi-hang-1.jpg', seconds: 46, steps: [
+    { at: 0, text: 'Hàng rơi khỏi xe nâng', note: 'Hàng đã lên xe nâng là hàng của kho, rơi hay đổ đều phải xử lý đủ các bước.' },
+    { at: 6.5, ok: true, text: 'Bước 1: Chụp ảnh, báo lên nhóm', note: 'Chụp rõ thùng bị móp rồi gửi ngay vào nhóm, bất kể giờ nào.' },
+    { at: 17.5, ok: true, text: 'Bước 2: Thu dọn, vệ sinh chỗ rơi', note: 'Ai làm rơi thì người đó dọn.' },
+    { at: 24.5, ok: true, text: 'Bước 3: Để riêng hàng móp lên pallet', note: 'Đưa sang khu móp méo. Không để lẫn với hàng đã bàn giao, không để lại cho bao gói.' },
+    { at: 32, ok: true, text: 'Bước 4: Báo bao gói bù hàng', note: 'Bao gói bù vào pallet bị thiếu rồi mới lên tiếp.' },
+    { at: 39.5, ok: false, text: 'Không tự vào lấy hàng của bao gói', note: 'Phải báo để bao gói mang hàng bù.' },
+  ] } },
   { value: 'merge', label: 'Quét tem khi dồn hàng', draw: Merge, steps: [ok('Quét tem pallet đi'), ok('Quét tem pallet đến'), no('Hiện HOLD: dừng lại, không dồn')] },
   { value: 'cold_load', label: 'Hàng lạnh lên xe tải', draw: ColdLoad, steps: [ok('Lấy hàng từ trong kho'), ok('Đưa thẳng lên xe tải'), no('Không để ngoài đường, sau đuôi xe')] },
   { value: 'weigh', label: 'Cân xe bị lệch', draw: Weigh, steps: [no('Cân lệch: báo nhóm, lập biên bản'), ok('Kiểm tra hàng tại xe'), ok('Ký biên bản'), ok('Cho xe đi, lưu biên bản và phiếu cân')] },
 ]
 export const sceneOf = (code: string | null | undefined) => SCENES.find(x => x.value === code) ?? null
 
-export function RuleScene({ code }: { code: string | null | undefined }) {
+export function RuleScene({ code, autoPlay }: { code: string | null | undefined; autoPlay?: boolean }) {
   const sc = sceneOf(code)
-  const { box, step } = useStepper(sc?.steps.length ?? 0, STEP_MS)
+  const { box, step } = useStepper(sc && !sc.film ? sc.steps.length : 0, STEP_MS)
   if (!sc) return null
+  if (sc.film) return <RuleFilm film={sc.film} label={sc.label} autoPlay={autoPlay} />
   const cur = sc.steps[step - 1]
   return (
     <div ref={box} data-testid="rule-scene" data-step={step} role="img" aria-label={`${sc.label}: ${sc.steps.map(x => x.text).join('; ')}`}>

@@ -1,7 +1,7 @@
 // ÔN ĐẦU CA — mỗi lần một câu (23/12/2026): chạm đáp án là chấm ngay → thấy đúng / sai + minh họa → câu tiếp theo → kết quả.
 // Bố cục trình làm bài (tham khảo các trình học mã nguồn mở kiểu Duolingo): tiến độ trên cùng · câu hỏi ở giữa · dải đáy đổi màu theo đúng / sai.
 // Điện thoại phủ kín màn, máy tính là hộp giữa màn; bàn phím 1–9 / A–J trả lời, Enter đi tiếp.
-// Chấm xong tự sang câu mới sau vài giây (AUTO_NEXT_S), bấm nút để sang ngay.
+// Chấm xong đứng yên cho người học đọc và xem phim; chỉ sang câu mới khi bấm "Câu tiếp theo" (24/12, thay bản tự nhảy câu).
 // Không có nút "Trả lời" riêng: 23/12 người dùng chọn xong tưởng đã trả lời, thấy app đứng yên. Nút "Câu tiếp theo" luôn hiện, mờ tới khi chấm xong.
 // Lựa chọn đã trả lời thì khoá ở máy chủ; thoát giữa chừng, đổi máy ⇒ mở lại đúng câu đang dở. Luật: docs/modules/hr_rules.md.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
@@ -16,8 +16,6 @@ import { RuleClip } from './RuleClip'
 import { fmtPct } from './kpiFormat'
 
 const LETTERS = 'ABCDEFGHIJ'
-/** Chấm xong tự sang câu mới sau chừng này giây; sai thì lâu hơn để kịp đọc đáp án. Chạm vào phần giải thích ⇒ dừng đếm, tự bấm khi đọc xong. */
-const AUTO_NEXT_S = { right: 3, wrong: 8 }
 /** Màn vừa đổi câu thì chưa nhận chạm trong chừng này: cú chạm đó nhắm vào câu cũ, mà chạm là chấm luôn. */
 const TAP_GUARD_MS = 400
 const isAnswered = (x: QuizQuestion) => x.choice !== undefined
@@ -77,18 +75,6 @@ function Player({ q, practice = false, more, onClose }: { q: QuizOn; practice?: 
   function next() { setPick(null); setErr(null); setAt(i => { const k = qs.findIndex((x, n) => n > i && !isAnswered(x)); return k < 0 ? qs.length : k }) }
   const last = !qs.some((x, n) => n !== at && !isAnswered(x))
 
-  // Tự chuyển câu. Chỉ đếm cho câu VỪA trả lời ở màn này
-  const [left, setLeft] = useState<number | null>(null)
-  const justDone = !!cur && !!revealed[cur.id], right = !!cur && isRight(cur)
-  useEffect(() => { setLeft(justDone ? (right ? AUTO_NEXT_S.right : AUTO_NEXT_S.wrong) : null) }, [at, justDone, right])
-  const nextRef = useRef(next); nextRef.current = next
-  useEffect(() => {
-    if (left === null) return
-    const id = setTimeout(() => { if (left > 1) setLeft(left - 1); else { setLeft(null); nextRef.current() } }, 1000)
-    return () => clearTimeout(id)
-  }, [left])
-
-  const hold = () => setLeft(null)   // đang đọc (chạm, cuộn, đi bàn phím vào phần giải thích) ⇒ thôi tự chuyển
   function onKey(e: KeyboardEvent<HTMLElement>) {
     if (!cur || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === 'Enter') {
@@ -110,7 +96,7 @@ function Player({ q, practice = false, more, onClose }: { q: QuizOn; practice?: 
           <DialogTitle className="shrink-0 text-sm font-semibold text-slate-800">{practice ? (cur ? 'Luyện thêm' : 'Kết quả luyện') : cur ? 'Ôn đầu ca' : 'Kết quả ôn'}</DialogTitle>
           {cur && <Progress qs={qs} at={at} />}
         </header>
-        <div ref={body} onWheel={hold} onTouchMove={hold} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-10 sm:py-8">
+        <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-10 sm:py-8">
           {cur ? (
             <div key={cur.id} className="mx-auto max-w-xl space-y-5 animate-in fade-in duration-150">
               <div className="space-y-2.5">
@@ -122,7 +108,7 @@ function Player({ q, practice = false, more, onClose }: { q: QuizOn; practice?: 
               </div>
               <Options q={cur} pick={pick} onPick={i => void send(i)} disabled={answer.isPending || !armed} />
               {done && (
-                <div className="space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback" onPointerDown={hold} onFocus={hold}>
+                <div className="space-y-3 animate-in fade-in duration-200" data-testid="quiz-feedback">
                   <RuleClip clip={cur.clip} url={cur.clip_url} scene={cur.clip_scene} seed={at} hideTitle={cur.clip?.title === cur.question} />
                   {cur.rule_body && <RuleText body={cur.rule_body} />}
                 </div>
@@ -138,7 +124,7 @@ function Player({ q, practice = false, more, onClose }: { q: QuizOn; practice?: 
                   : cur ? <p className="text-sm text-slate-500">{answer.isPending ? 'Đang chấm…' : 'Chọn một đáp án'}{!answer.isPending && <span className="hidden [@media(hover:hover)]:sm:inline"> (phím 1–{cur.options.length})</span>}</p> : null}
             </div>
             {!cur ? <div className="flex gap-2">{(practice || q.completed_at) && qs.length > 0 && <Button variant="outline" className={btn} disabled={more.busy} onClick={more.run}>{more.busy ? 'Đang lấy câu…' : practice ? 'Luyện tiếp' : 'Luyện thêm'}</Button>}<Button className={btn} onClick={onClose}>Đóng</Button></div>
-              : <Button ref={main} data-quiz-main className={btn} disabled={!done} onClick={next}>{last ? 'Xem kết quả' : 'Câu tiếp theo'}{left !== null && <span className="ml-1 tabular-nums" aria-hidden>({left})</span>}{!last && <ArrowRight className="ml-1.5 h-4 w-4" />}</Button>}
+              : <Button ref={main} data-quiz-main className={btn} disabled={!done} onClick={next}>{last ? 'Xem kết quả' : 'Câu tiếp theo'}{!last && <ArrowRight className="ml-1.5 h-4 w-4" />}</Button>}
           </div>
         </footer>
       </DialogContent>

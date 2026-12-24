@@ -106,15 +106,18 @@ try {
   check('[10] Trả lời sai → báo ngay, chỉ ra đáp án đúng, có minh họa', /Chưa đúng/.test(await q.innerText()) && await q.getByLabel('Đáp án đúng').count() === 1 && await q.locator('[data-testid=rule-clip]').count() === 1 && await overflow(p) === 0, `${await overflow(p)} tràn`)
   await q.getByRole('button', { name: /Câu tiếp theo/ }).click()
   await solve(day.items[1], true); await p.waitForTimeout(600); await shot(p, 'quiz390-right')
-  await q.locator('[data-testid=quiz-question]', { hasText: day.items[2].question }).waitFor({ timeout: 5000 }).catch(() => {})
-  check('[19] Trả lời xong không bấm gì → tự sang câu mới', (await q.locator('[data-testid=quiz-question]').innerText()) === day.items[2].question && await nextBtn.isDisabled(), '')
+  await p.waitForTimeout(4500)   // bản tự nhảy câu sang câu sau 3 giây
+  const stay = (await q.locator('[data-testid=quiz-question]').innerText()) === day.items[1].question
+  if (stay) await nextBtn.click()
+  await q.locator('[data-testid=quiz-question]', { hasText: day.items[2].question }).waitFor()
+  check('[19] Trả lời xong thì đứng yên, bấm mới sang câu tiếp', stay && await nextBtn.isDisabled(), stay ? '' : 'tự nhảy câu')
   // Thoát giữa chừng, tải lại trang ⇒ làm tiếp câu 3
   await p.setViewportSize({ width: 360, height: 740 }); await p.reload({ waitUntil: 'networkidle' }); await hideDevtools?.(p)
   const c2 = p.getByRole('button', { name: /Ôn đầu ca/ }).first()
   check('[13] Thoát ra vào lại: thẻ hiện đang làm dở', N < 3 || new RegExp(`Đang làm 2/${N} câu`).test(await c2.innerText()), await c2.innerText())
   await c2.click(); await q.waitFor()
   for (const i of day.items.slice(2)) { if (i !== day.items[2]) await q.getByRole('button', { name: /Câu tiếp theo/ }).click(); await solve(i, true) }
-  await q.locator('[data-testid=rule-clip]').click({ position: { x: 5, y: 5 } }); await p.waitForTimeout(3600)   // dừng đếm thì không tự chuyển; lượt tải lại nền sau câu cuối không được làm mất phần giải thích
+  await q.locator('[data-testid=rule-clip]').click({ position: { x: 5, y: 5 } }); await p.waitForTimeout(3600)   // lượt tải lại nền sau câu cuối không được làm mất phần giải thích
   check('[14] Câu cuối vẫn còn phần giải thích sau khi chốt bài', await q.locator('[data-testid=rule-clip]').count() === 1 && await overflow(p) === 0, '')
   await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor(); await p.waitForTimeout(1500); await shot(p, 'result360')
   const fin = await dayNow(), txt = await q.innerText()
@@ -172,10 +175,6 @@ try {
     // Chạm đúng lúc màn vừa đổi câu: cú chạm đó nhắm vào câu cũ, không được tính là trả lời câu mới
     await p.evaluate(async () => { document.querySelector('[data-quiz-main]').click(); await new Promise(z => setTimeout(z, 120)); document.querySelector('[role=radio]').click() }); await p.waitForTimeout(900)
     check('[22] Chạm rơi vào câu vừa hiện → không bị tính là trả lời', sent === 1 && await m.locator('[data-testid=quiz-feedback]').count() === 0, `${sent} lượt gửi`)
-    if (sent === 1) {
-      await ask(td.items[1]); await m.locator('[data-testid=quiz-question]').hover(); await p.mouse.wheel(0, 200); await p.waitForTimeout(1200)
-      check('[23] Cuộn để đọc → dừng đếm, không tự nhảy câu', !/\(\d\)/.test(await m.locator('[data-quiz-main]').innerText()), await m.locator('[data-quiz-main]').innerText())
-    }
   }
   check('[12] Không lỗi trình duyệt (lái xe)', !p.errs.length, p.errs.join(' | '))
 } finally {

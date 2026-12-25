@@ -9,84 +9,13 @@
 // - Không ai xin hình quá 3 giây thì thôi chụp, để Setup Tool dùng được đầu đọc.
 // - 20/12: đầu đọc TỰ GIẢI MÃ mỗi lần chụp (~10–15 lần/s) và đẩy mã qua /codes; hình cho màn xem chỉ gửi ~5 tấm/s.
 //   Lý do: tem chạy qua (pallet 5–10 km/h) chỉ nằm trong khung 0,1–0,2 s — gửi cả hình về app giải thì chỉ ~6 hình/s, hụt mã.
-import http from 'node:http'
 import net from 'node:net'
+import { startBridge, sleep, log } from './bridge-server.mjs'
 
 const HOST = process.env.COGNEX_HOST || '192.100.100.20'
 const DMCC_PORT = Number(process.env.COGNEX_DMCC_PORT || 23)   // đổi được để thử với đầu đọc giả (scripts/cognex/fake-reader.mjs)
-const PORT = Number(process.env.COGNEX_BRIDGE_PORT || 8362)
-// Trang được đọc hình / mã: app chạy tại máy + các địa chỉ app trên mạng (20/12: dùng Cognex ngay trong app thật, khỏi chạy app tại máy).
-const ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173',
-  'https://wms-webapp-git-dev-mal-6b47.vercel.app', 'https://wms-webapp-opal.vercel.app', 'https://supplyc.mal.com.vn',
-  ...(process.env.COGNEX_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)])
-const IDLE_MS = 3000
-const sleep = ms => new Promise(r => setTimeout(r, ms))
-const log = (...a) => console.log(new Date().toLocaleTimeString('vi-VN'), ...a)
-
-let frame = null, frameId = 0, state = 'CONNECTING', lastAsk = 0
-let want = { exposure: 15000, gain: 4 }
-let waiters = []
-const wake = () => { const w = waiters; waiters = []; w.forEach(f => f()) }
 const NOREAD = 'NoReading', IMG_EVERY_MS = Number(process.env.COGNEX_IMG_MS || 300)
-let shots = 0                                     // số lần chụp + giải (đo tốc độ qua /state)
-let codes = [], codeSeq = 0                       // mã đầu đọc tự giải: { seq, text, t } — t = giờ giải xong (khung Đo tốc độ của app)
-let codeWaiters = []
-const pushCode = text => { codes.push({ seq: ++codeSeq, text, t: Date.now() }); if (codes.length > 300) codes = codes.slice(-200); const w = codeWaiters; codeWaiters = []; w.forEach(f => f()) }
-
-// ── HTTP ──────────────────────────────────────────────────────────────────────
-const num = (v, lo, hi) => { const n = Number(v); return v !== null && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null }
-http.createServer(async (req, res) => {
-  const origin = req.headers.origin
-  if (origin && !ORIGINS.has(origin)) { res.writeHead(403).end(); return }
-  if (origin) {
-    res.setHeader('Access-Control-Allow-Origin', origin)
-    res.setHeader('Vary', 'Origin')
-    res.setHeader('Access-Control-Allow-Private-Network', 'true')
-    res.setHeader('Access-Control-Expose-Headers', 'X-Frame-Id')
-  }
-  res.setHeader('Cache-Control', 'no-store')
-  res.setHeader('Cross-Origin-Resource-Policy', origin ? 'cross-origin' : 'same-origin')
-  if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST' }).end(); return }
-  const url = new URL(req.url, 'http://x')
-  if (req.method === 'GET' && url.pathname === '/state') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ state, frameId, shots, codeSeq, ...want }))
-    return
-  }
-  if (req.method === 'POST' && url.pathname === '/camera') {
-    const exposure = num(url.searchParams.get('exposure'), 100, 100000), gain = num(url.searchParams.get('gain'), 1, 31)
-    want = { exposure: Math.round(exposure ?? want.exposure), gain: gain ?? want.gain }
-    res.writeHead(204).end()
-    return
-  }
-  if (req.method === 'GET' && url.pathname === '/codes') {       // chờ tới khi có mã mới hơn `after` (tối đa 2,5 s)
-    const after = Number(url.searchParams.get('after')) || 0
-    const until = Date.now() + 2500
-    lastAsk = Date.now()
-    while (codeSeq <= after && Date.now() < until && !req.destroyed) {
-      lastAsk = Date.now()
-      await Promise.race([new Promise(r => codeWaiters.push(r)), sleep(250)])
-    }
-    const fresh = after > codeSeq ? [] : codes.filter(c => c.seq > after)   // cầu nối khởi động lại ⇒ seq về 0
-    // codes: bản cũ (app đã triển khai đọc); hits + shots + now: khung Đo tốc độ (giờ từng lần đọc, số lần chụp để tính lần chụp/giây)
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ seq: codeSeq, codes: fresh.map(c => c.text),
-      hits: fresh.map(c => ({ text: c.text, t: c.t })), shots, now: Date.now(), state }))
-    return
-  }
-  if (req.method === 'GET' && url.pathname === '/frame') {       // chờ tới khi có hình mới hơn `after`
-    const after = Number(url.searchParams.get('after')) || 0
-    const until = Date.now() + 2500
-    lastAsk = Date.now()
-    while (!(frame && frameId > after) && Date.now() < until && !req.destroyed) {
-      lastAsk = Date.now()
-      await Promise.race([new Promise(r => waiters.push(r)), sleep(250)])
-    }
-    if (!frame || frameId <= after) { res.writeHead(503, { 'Content-Type': 'application/json' }).end(JSON.stringify({ state })); return }
-    res.writeHead(200, { 'Content-Type': 'image/bmp', 'X-Frame-Id': String(frameId) }).end(frame)
-    return
-  }
-  res.writeHead(404).end()
-}).on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Cổng ${PORT} đang bận — cầu nối đã chạy sẵn rồi?` : e.message); process.exit(1) })
-  .listen(PORT, '127.0.0.1', () => log(`cầu nối Cognex chạy ở http://localhost:${PORT}, đầu đọc ${HOST}`))
+const bridge = startBridge({ name: `Cognex (đầu đọc ${HOST})`, port: Number(process.env.COGNEX_BRIDGE_PORT || 8362), want: { exposure: 15000, gain: 4 } })
 
 // ── Đầu đọc (DMCC) ────────────────────────────────────────────────────────────
 // Khung trả lời khi COM.DMCC-RESPONSE 1: `||[0]<nội dung>\r\n` = trả lời lệnh · `||[1]<mã>\r\n` = kết quả đọc.
@@ -161,30 +90,31 @@ const connect = () => new Promise(r => {
 })
 for (;;) {
   const sock = await connect()
-  if (!sock) { if (state !== 'NO_DEVICE') log('không thấy đầu đọc — kiểm tra điện, dây mạng'); state = 'NO_DEVICE'; wake(); await sleep(1500); continue }
+  if (!sock) { if (bridge.state !== 'NO_DEVICE') log('không thấy đầu đọc — kiểm tra điện, dây mạng'); bridge.state = 'NO_DEVICE'; bridge.wake(); await sleep(1500); continue }
   const rd = new Reader(sock)
   await sleep(300); rd.queue = []; rd.chunks = []; rd.len = 0
   await rd.cmd('SET COM.DMCC-RESPONSE 1')
   for (const c of SETUP) await rd.cmd('SET ' + c)
-  log('đã nối đầu đọc'); state = 'READY'
+  log('đã nối đầu đọc'); bridge.state = 'READY'
   let cur = {}, miss = 0, lastImg = 0, lastPing = Date.now()
   while (!rd.dead && miss < 4) {
     // Nghỉ (không màn nào mở Cognex): hỏi thăm đầu đọc mỗi 5 s. 21/12: nghỉ ~50 phút thì phiên DMCC chết ngầm (không báo đóng) ⇒
     // khi app mở lại, mấy giây đầu chụp không trả lời, tem đặt trước camera mà không quét. Không trả lời ⇒ nối lại ngay.
-    if (Date.now() - lastAsk > IDLE_MS) {
+    if (!bridge.wanted()) {
       if (Date.now() - lastPing > 5000) { lastPing = Date.now(); if (!(await rd.cmd('GET CAMERA.GAIN'))) { log('đầu đọc không trả lời khi nghỉ — nối lại'); break } }
       await sleep(80); continue
     }
+    const want = bridge.want
     if (cur.exposure !== want.exposure) { await rd.cmd('SET CAMERA.EXPOSURE ' + want.exposure); cur.exposure = want.exposure }
     if (cur.gain !== want.gain) { await rd.cmd('SET CAMERA.GAIN ' + want.gain.toFixed(2)); cur.gain = want.gain }
     const code = await rd.trigger()
     if (code === null) { miss++; continue }
-    miss = 0; shots++
-    if (code && code !== NOREAD) pushCode(code)
+    miss = 0; bridge.shots++
+    if (code && code !== NOREAD) bridge.pushCode(code)
     if (Date.now() - lastImg < IMG_EVERY_MS) continue
     const img = await rd.image()
     if (!img) { miss++; continue }
-    lastImg = Date.now(); frame = img; frameId++; wake()
+    lastImg = Date.now(); bridge.pushFrame(img)
   }
-  log('mất kết nối đầu đọc'); state = 'NO_DEVICE'; frame = null; sock.destroy(); wake(); await sleep(1000)
+  log('mất kết nối đầu đọc'); bridge.state = 'NO_DEVICE'; bridge.clearFrame(); sock.destroy(); await sleep(1000)
 }

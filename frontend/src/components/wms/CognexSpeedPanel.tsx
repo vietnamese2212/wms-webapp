@@ -1,8 +1,8 @@
-// Khung "Đo tốc độ" khi Quét loạt lấy mã từ đầu đọc Cognex: mỗi lượt tem đi qua một dòng — đọc được mấy lần, nằm trong khung bao lâu,
+// Khung "Đo tốc độ" khi Quét loạt lấy mã từ camera nối máy tính (Cognex / Sentech): mỗi lượt tem đi qua một dòng — đọc được mấy lần, nằm trong khung bao lâu,
 // tốc độ ước tính. Danh sách mã bên phải chỉ ghi mã MỚI nên tem chạy qua lần hai không hiện gì; khung này cho thấy từng lượt.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { type CognexCam } from '@/utils/cognexCam'
-import { addHits, estimateKmh, shotRate, FIELD_M, PASS_GAP_MS, type CognexPass } from '@/utils/cognexPasses'
+import { LINKED_CAMS, type CognexCam } from '@/utils/cognexCam'
+import { addHits, estimateKmh, shotRate, PASS_GAP_MS, type CognexPass } from '@/utils/cognexPasses'
 import { isValidTem } from '@/utils/qr'
 import { InfoTip } from '@/components/shared/InfoTip'
 
@@ -14,6 +14,7 @@ const hhmmss = (t: number) => {
 const readsTone = (n: number) => (n >= 3 ? 'text-green-700' : n === 2 ? 'text-amber-600' : 'text-red-600')
 
 export default function CognexSpeedPanel({ cam }: { cam: CognexCam }) {
+  const { fieldM, fieldNote } = LINKED_CAMS[cam.kind]
   const [passes, setPasses] = useState<CognexPass[]>([])
   const [rate, setRate] = useState(0)
   const samples = useRef<{ now: number; shots: number }[]>([])
@@ -36,7 +37,7 @@ export default function CognexSpeedPanel({ cam }: { cam: CognexCam }) {
     <div className="space-y-1 text-xs">
       <p>Mỗi lần tem đi qua khung là một lượt. Cùng một mã đọc lại trong vòng {PASS_GAP_MS} ms vẫn tính là lượt đó.</p>
       <p><b>Số lần đọc</b> trong một lượt: <span className="text-green-700">≥ 3 còn dư</span>, <span className="text-amber-600">2 sát</span>, <span className="text-red-600">1 vừa đủ</span>. Chạy nhanh hơn mức có số 1 thì sẽ trượt.</p>
-      <p><b>Tốc độ ước tính</b> lấy khung rộng {Math.round(FIELD_M * 100)} cm (ống 25 mm, cách 1,5 m, tem chạy ngang) chia cho thời gian tem nằm trong khung. Đặt camera xa hơn hoặc tem chạy dọc khung thì số này lệch.</p>
+      <p><b>Tốc độ ước tính</b> lấy khung rộng {Math.round(fieldM * 100)} cm ({fieldNote}, tem chạy ngang) chia cho thời gian tem nằm trong khung. Đặt camera xa hơn hoặc tem chạy dọc khung thì số này lệch.</p>
       <p>Lượt tem không đọc được lần nào thì không hiện: tự đếm số lần cho tem chạy qua rồi so với ô <b>Lượt tem qua</b>.</p>
     </div>
   )
@@ -72,7 +73,7 @@ export default function CognexSpeedPanel({ cam }: { cam: CognexCam }) {
             </thead>
             <tbody>
               {recent.map(p => {
-                const kmh = estimateKmh(p, rateRef.current || rate)
+                const kmh = estimateKmh(p, rateRef.current || rate, fieldM)
                 return (
                   <tr key={`${p.key}@${p.first}`} className="border-t border-slate-100">
                     <td className="whitespace-nowrap py-0.5 pr-2 tabular-nums text-slate-500">{hhmmss(p.first)}</td>

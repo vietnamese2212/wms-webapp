@@ -1,0 +1,84 @@
+// Phần HTTP DÙNG CHUNG của các cầu nối camera → app WMS (Cognex: bridge.mjs · Sentech: ../sentech/bridge.mjs).
+// App (frontend/src/utils/cognexCam.ts) chỉ biết một giao thức: /state · /frame · /codes · /camera. Thêm camera mới thì dùng lại file này.
+// Chỉ nghe trên 127.0.0.1; chỉ trang trong danh sách origin mới đọc được hình / mã.
+import http from 'node:http'
+
+// App chạy tại máy + các địa chỉ app trên mạng (dùng camera ngay trong app thật, khỏi chạy app tại máy).
+const ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173',
+  'https://wms-webapp-git-dev-mal-6b47.vercel.app', 'https://wms-webapp-opal.vercel.app', 'https://supplyc.mal.com.vn',
+  ...(process.env.COGNEX_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)])
+const IDLE_MS = 3000
+export const sleep = ms => new Promise(r => setTimeout(r, ms))
+export const log = (...a) => console.log(new Date().toLocaleTimeString('vi-VN'), ...a)
+const num = (v, lo, hi) => { const n = Number(v); return v !== null && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null }
+
+/** Mở cầu nối. `connectWaitMs`: khi camera đang mở (CONNECTING) thì /frame chờ tới chừng này mới báo lỗi. */
+export function startBridge({ name, port, want, connectWaitMs = 2500, onAsk = () => {} }) {
+  let frame = null, frameId = 0, lastAsk = 0
+  let waiters = [], codeWaiters = []
+  let codes = [], codeSeq = 0                     // mã giải ngoài app: { seq, text, t } — t = giờ (khung Đo tốc độ của app)
+  const release = list => list.forEach(f => f())
+  const ask = () => { lastAsk = Date.now(); onAsk() }
+  const b = {
+    state: 'CONNECTING', shots: 0, want,          // shots: số lần chụp + giải (đo tốc độ)
+    /** Còn màn nào đang xin hình / mã không (không ai xin quá 3 giây thì nhả camera cho phần mềm của hãng). */
+    wanted: () => Date.now() - lastAsk <= IDLE_MS,
+    pushFrame(buf) { frame = buf; frameId++; b.wake() },
+    clearFrame() { frame = null; b.wake() },
+    wake() { const w = waiters; waiters = []; release(w) },
+    pushCode(text, t = Date.now()) {
+      codes.push({ seq: ++codeSeq, text, t }); if (codes.length > 300) codes = codes.slice(-200)
+      const w = codeWaiters; codeWaiters = []; release(w)
+    },
+  }
+  http.createServer(async (req, res) => {
+    const origin = req.headers.origin
+    if (origin && !ORIGINS.has(origin)) { res.writeHead(403).end(); return }
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin)
+      res.setHeader('Vary', 'Origin')
+      res.setHeader('Access-Control-Allow-Private-Network', 'true')
+      res.setHeader('Access-Control-Expose-Headers', 'X-Frame-Id')
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Cross-Origin-Resource-Policy', origin ? 'cross-origin' : 'same-origin')
+    if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST' }).end(); return }
+    const url = new URL(req.url, 'http://x')
+    const json = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(body))
+    if (req.method === 'GET' && url.pathname === '/state') { json(200, { state: b.state, frameId, shots: b.shots, codeSeq, ...b.want }); return }
+    if (req.method === 'POST' && url.pathname === '/camera') {
+      const exposure = num(url.searchParams.get('exposure'), 100, 100000), gain = num(url.searchParams.get('gain'), 1, 31)
+      b.want = { exposure: Math.round(exposure ?? b.want.exposure), gain: gain ?? b.want.gain }
+      res.writeHead(204).end()
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/codes') {       // chờ tới khi có mã mới hơn `after` (tối đa 2,5 s)
+      const after = Number(url.searchParams.get('after')) || 0
+      const until = Date.now() + 2500
+      ask()
+      while (codeSeq <= after && Date.now() < until && !req.destroyed) {
+        ask()
+        await Promise.race([new Promise(r => codeWaiters.push(r)), sleep(250)])
+      }
+      const fresh = after > codeSeq ? [] : codes.filter(c => c.seq > after)   // cầu nối khởi động lại ⇒ seq về 0
+      // codes: bản cũ (app đã triển khai đọc); hits + shots + now: khung Đo tốc độ (giờ từng lần đọc, số lần chụp để tính lần chụp/giây)
+      json(200, { seq: codeSeq, codes: fresh.map(c => c.text), hits: fresh.map(c => ({ text: c.text, t: c.t })), shots: b.shots, now: Date.now(), state: b.state })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/frame') {       // chờ tới khi có hình mới hơn `after`
+      const after = Number(url.searchParams.get('after')) || 0
+      const t0 = Date.now()
+      ask()
+      while (!(frame && frameId > after) && Date.now() - t0 < (b.state === 'CONNECTING' ? connectWaitMs : 2500) && !req.destroyed) {
+        ask()
+        await Promise.race([new Promise(r => waiters.push(r)), sleep(250)])
+      }
+      if (!frame || frameId <= after) { json(503, { state: b.state }); return }
+      res.writeHead(200, { 'Content-Type': 'image/bmp', 'X-Frame-Id': String(frameId) }).end(frame)
+      return
+    }
+    res.writeHead(404).end()
+  }).on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Cổng ${port} đang bận — cầu nối đã chạy sẵn rồi?` : e.message); process.exit(1) })
+    .listen(port, '127.0.0.1', () => log(`cầu nối ${name} chạy ở http://localhost:${port}`))
+  return b
+}

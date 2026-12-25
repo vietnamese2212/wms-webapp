@@ -1,8 +1,33 @@
-// Đầu đọc Cognex DataMan làm nguồn camera: cầu nối `scripts/cognex/bridge.mjs` (chạy trên cùng máy tính) đưa hình qua localhost,
+// Camera công nghiệp nối vào máy tính (Cognex DataMan, OMRON SENTECH) làm nguồn camera: cầu nối `scripts/cognex/bridge.mjs` /
+// `scripts/sentech/bridge.mjs` (chạy trên cùng máy tính, chung một giao thức HTTP) đưa hình qua localhost,
 // ở đây vẽ lên canvas rồi phát thành MediaStream ⇒ các màn quét dùng y như webcam (cùng engine, cùng khung màu).
-export const COGNEX_URL = 'http://localhost:8362'
-// Phóng 2× trước khi tìm mã. Đo 16/12 trên khung rộng 1,2 m (tem pallet 33 ô ≈ 2,8 px/ô, ảnh hơi nhòe): để nguyên đọc 1/12, phóng 2× đọc 12/12, ~50 ms/khung.
-const UPSCALE = 2
+export type LinkedCam = 'cognex' | 'sentech'
+interface LinkedCamSpec {
+  label: string; title: string; url: string
+  /** Khuếch đại tối đa (lần) và mức phơi giữ nguyên khi tăng khuếch đại (ms). */
+  maxGain: number; baseMs: number
+  upscale: number
+  /** Bề ngang khung nhìn ở chỗ tem chạy qua (m) + cách lắp tương ứng — khung Đo tốc độ. */
+  fieldM: number; fieldNote: string
+  noBridge: string; noDevice: string
+}
+// Cognex phóng 2× trước khi tìm mã. Đo 16/12 trên khung rộng 1,2 m (tem pallet 33 ô ≈ 2,8 px/ô, ảnh hơi nhòe): để nguyên đọc 1/12, phóng 2× đọc 12/12, ~50 ms/khung.
+// Sentech 5 MP gửi hình cỡ đủ (≈ 3,5–4,7 px/ô ở 1,5–2 m với ống 8 mm) nên không phóng. Khuếch đại Sentech tối đa 20,8 dB ≈ 11×.
+export const LINKED_CAMS: Record<LinkedCam, LinkedCamSpec> = {
+  cognex: {
+    label: 'Cognex', title: 'Lấy hình từ đầu đọc Cognex nối vào máy tính này', url: 'http://localhost:8362',
+    maxGain: 31, baseMs: 1, upscale: 2, fieldM: 0.41, fieldNote: 'ống 25 mm, cách 1,5 m',
+    noBridge: 'Chưa chạy cầu nối Cognex trên máy tính này. Mở file scripts/cognex/noi-cognex.cmd rồi thử lại.',
+    noDevice: 'Không thấy đầu đọc Cognex — kiểm tra nguồn và dây mạng.',
+  },
+  sentech: {
+    label: 'Sentech', title: 'Lấy hình từ camera Sentech cắm USB vào máy tính này', url: 'http://localhost:8363',
+    maxGain: 10.9, baseMs: 0.5, upscale: 1, fieldM: 1.58, fieldNote: 'ống 8 mm, cách 1,5 m',
+    noBridge: 'Chưa chạy cầu nối Sentech trên máy tính này. Mở file scripts/sentech/noi-sentech.cmd rồi thử lại.',
+    noDevice: 'Không lấy được hình từ camera Sentech — kiểm tra dây USB và đóng StViewer nếu đang mở.',
+  },
+}
+export const LINKED_CAM_KEYS: LinkedCam[] = ['cognex', 'sentech']
 // Nâng vùng tối khi vẽ: chỗ khuất nhìn thấy được mà giấy trắng không cháy; đo cùng bộ trên, đọc bằng hoặc hơn để nguyên.
 const GAMMA = 0.6
 /** Số độ nét tối thiểu để đọc được tem pallet khi khung rộng ~1,2 m (tem ở giữa khung). Nhòe 0,6 px → 47 · 1,2 → 39 · 2 → 27 · 3 → 18 · 4,5 → 12. */
@@ -10,20 +35,20 @@ export const FOCUS_OK = 38
 const LIGHT_MIN = 0.2, LIGHT_MAX = 3100   // ms × khuếch đại
 
 /** Một con số "lượng sáng" → phơi sáng (µs) + khuếch đại. Ưu tiên phơi ngắn (tem di chuyển không nhòe), rồi tới ít nhiễu. */
-export function lightToCamera(light: number): { exposure: number; gain: number } {
-  let left = Math.min(LIGHT_MAX, Math.max(LIGHT_MIN, light)), ms = 1, gain = 1
+export function lightToCamera(light: number, { maxGain, baseMs }: { maxGain: number; baseMs: number } = LINKED_CAMS.cognex): { exposure: number; gain: number } {
+  let left = Math.min(LIGHT_MAX, Math.max(LIGHT_MIN, light)) / baseMs, ms = baseMs, gain = 1
   const take = (v: number, cap: number) => { const r = Math.min(cap, Math.max(1, v)); left /= r; return r }
-  if (left < 1) return { exposure: Math.round(left * 1000), gain: 1 }
-  // 20/12: tem CHẠY QUA (pallet 5–10 km/h, đưa tay qua) ⇒ giữ phơi 1 ms, tăng khuếch đại hết trước rồi mới phơi dài.
+  if (left < 1) return { exposure: Math.round(left * baseMs * 1000), gain: 1 }
+  // 20/12: tem CHẠY QUA (pallet 5–10 km/h, đưa tay qua) ⇒ giữ phơi ngắn (Cognex 1 ms, Sentech 0,5 ms), tăng khuếch đại hết trước rồi mới phơi dài.
   // Thứ tự cũ (phơi tới 15 ms trước) làm mã đưa qua nhòe thành vệt, không đọc được.
-  gain *= take(left, 31); ms *= take(left, 100)
+  gain *= take(left, maxGain); ms *= take(left, 100 / baseMs)
   return { exposure: Math.round(ms * 1000), gain: Math.round(gain * 100) / 100 }
 }
 /** Lượng sáng kế tiếp để vùng giữa khung về mức `target`. `bright` = mức xám của 3% điểm sáng nhất ở GIỮA khung — giữ cho tem giấy không cháy trắng. */
-export function nextLight(light: number, bright: number, target: number): number {
+export function nextLight(light: number, bright: number, target: number, max = LIGHT_MAX): number {
   if (Math.abs(bright - target) <= target * 0.12) return light
   const k = bright >= 250 ? 0.5 : Math.min(3, Math.max(0.4, target / Math.max(4, bright)))
-  return Math.min(LIGHT_MAX, Math.max(LIGHT_MIN, light * k))
+  return Math.min(max, Math.max(LIGHT_MIN, light * k))
 }
 /** Độ nét vùng giữa khung, 0–100: độ gắt của mép so với khoảng sáng tối trong vùng (không phụ thuộc phơi sáng). Dùng để vặn ống kính.
  * `noise` = phần chênh do hạt nhiễu, trừ đi — không trừ thì khung tối, khuếch đại cao vẫn ra số dù ảnh nhòe. */
@@ -41,6 +66,7 @@ export function focusScore(luma: ArrayLike<number>, w: number, h: number, noise 
 export interface CognexHits { hits: { text: string; t: number }[]; shots: number | null; now: number }
 export interface CognexInfo { fps: number; exposureMs: number; gain: number; focus: number; focusMax: number; problem: string | null }
 export interface CognexCam {
+  kind: LinkedCam
   stream: MediaStream
   info(): CognexInfo
   /** Gọi lại sau mỗi khung hình và khi mất / có lại kết nối; trả hàm huỷ. */
@@ -49,33 +75,32 @@ export interface CognexCam {
   hasNewFrame(video: HTMLVideoElement): boolean
   /** Sáng hơn / tối hơn mức máy tự chỉnh. */
   bias(step: 1 | -1): void
-  /** Mã CHÍNH ĐẦU ĐỌC giải (~10–15 lần chụp/s, nhanh hơn nhiều so với tìm mã trong hình gửi về) — tem chạy qua. Trả hàm huỷ. */
+  /** Mã giải NGOÀI app: Cognex tự giải (~10–15 lần chụp/s), Sentech do cầu nối giải (~25–30 lần/s) — nhanh hơn nhiều so với tìm mã trong hình gửi về, cho tem chạy qua. Trả hàm huỷ. */
   onCodes(cb: (texts: string[]) => void): () => void
   /** Như onCodes nhưng mỗi lần đọc có giờ, gọi cả khi không có mã (để tính lần chụp/giây) — khung Đo tốc độ. */
   onHits(cb: (batch: CognexHits) => void): () => void
   stop(): void
 }
 type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
-const PROBLEM: Record<string, string> = { NO_DEVICE: 'Không thấy đầu đọc Cognex — kiểm tra nguồn và dây mạng.', CONNECTING: 'Đang nối đầu đọc Cognex…' }
-const NO_BRIDGE = 'Chưa chạy cầu nối Cognex trên máy tính này. Mở file scripts/cognex/noi-cognex.cmd rồi thử lại.'
 
-async function fetchFrame(after: number, signal: AbortSignal): Promise<{ id: number; bmp: ImageBitmap } | { problem: string }> {
+async function fetchFrame(spec: LinkedCamSpec, after: number, signal: AbortSignal): Promise<{ id: number; bmp: ImageBitmap } | { problem: string }> {
   let r: Response
-  try { r = await fetch(`${COGNEX_URL}/frame?after=${after}`, { signal, cache: 'no-store' }) } catch { return { problem: NO_BRIDGE } }
+  try { r = await fetch(`${spec.url}/frame?after=${after}`, { signal, cache: 'no-store' }) } catch { return { problem: spec.noBridge } }
   if (!r.ok) {
     const body: { state?: string } = await r.json().catch(() => ({}))
-    return { problem: PROBLEM[body.state ?? ''] ?? 'Đầu đọc Cognex chưa trả hình.' }
+    return { problem: body.state === 'NO_DEVICE' ? spec.noDevice : body.state === 'CONNECTING' ? `Đang nối camera ${spec.label}…` : `Camera ${spec.label} chưa trả hình.` }
   }
   return { id: Number(r.headers.get('X-Frame-Id')) || after + 1, bmp: await createImageBitmap(await r.blob()) }
 }
 
-/** Mở Cognex làm camera. Ném lỗi (lời cho người dùng) khi chưa chạy cầu nối hoặc không thấy đầu đọc. */
-export async function openCognexCam(): Promise<CognexCam> {
+/** Mở camera nối máy tính (Cognex / Sentech). Ném lỗi (lời cho người dùng) khi chưa chạy cầu nối hoặc không thấy camera. */
+export async function openCognexCam(kind: LinkedCam = 'cognex'): Promise<CognexCam> {
+  const spec = LINKED_CAMS[kind], lightMax = Math.min(LIGHT_MAX, spec.maxGain * 100)
   const abort = new AbortController()
-  const first = await fetchFrame(0, abort.signal)
+  const first = await fetchFrame(spec, 0, abort.signal)
   if ('problem' in first) throw new Error(first.problem)
   const canvas = document.createElement('canvas')
-  canvas.width = first.bmp.width * UPSCALE; canvas.height = first.bmp.height * UPSCALE
+  canvas.width = first.bmp.width * spec.upscale; canvas.height = first.bmp.height * spec.upscale
   const ctx = canvas.getContext('2d'), small = document.createElement('canvas'), focusCv = document.createElement('canvas')
   const sctx = small.getContext('2d', { willReadFrequently: true }), fctx = focusCv.getContext('2d', { willReadFrequently: true })
   const native = document.createElement('canvas'), nctx = native.getContext('2d', { willReadFrequently: true })
@@ -88,9 +113,9 @@ export async function openCognexCam(): Promise<CognexCam> {
   const notify = () => listeners.forEach(f => f())
   const red = (c: CanvasRenderingContext2D, w: number, h: number) => { const d = c.getImageData(0, 0, w, h).data, o = new Float32Array(w * h); for (let i = 0; i < o.length; i++) o[i] = d[i * 4]; return o }
   const pushLight = () => {
-    const c = lightToCamera(light)
+    const c = lightToCamera(light, spec)
     settle = 2   // hai khung kế tiếp còn chụp bằng mức cũ
-    void fetch(`${COGNEX_URL}/camera?exposure=${c.exposure}&gain=${c.gain}`, { method: 'POST', signal: abort.signal }).catch(() => { /* vòng lấy hình sẽ báo */ })
+    void fetch(`${spec.url}/camera?exposure=${c.exposure}&gain=${c.gain}`, { method: 'POST', signal: abort.signal }).catch(() => { /* vòng lấy hình sẽ báo */ })
   }
   const show = (bmp: ImageBitmap) => {
     nctx.drawImage(bmp, 0, 0)
@@ -114,14 +139,14 @@ export async function openCognexCam(): Promise<CognexCam> {
     bmp.close()
     times.push(performance.now()); if (times.length > 12) times.shift()
     if (settle > 0) { settle--; return }
-    const next = nextLight(light, g[Math.floor(g.length * 0.97)], target)
+    const next = nextLight(light, g[Math.floor(g.length * 0.97)], target, lightMax)
     if (next !== light) { light = next; pushLight() }
   }
   show(first.bmp); pushLight()
   let last = first.id
   void (async () => {
     while (!stopped) {
-      const f = await fetchFrame(last, abort.signal)
+      const f = await fetchFrame(spec, last, abort.signal)
       if (stopped) return
       if ('problem' in f) { problem = f.problem; last = 0; notify(); await new Promise(r => setTimeout(r, 1000)); continue }
       problem = null; last = f.id; show(f.bmp); notify()
@@ -135,7 +160,7 @@ export async function openCognexCam(): Promise<CognexCam> {
     let after = -1
     while (!stopped) {
       let r: Response
-      try { r = await fetch(`${COGNEX_URL}/codes?after=${Math.max(0, after)}`, { signal: abort.signal, cache: 'no-store' }) } catch { if (stopped) return; await new Promise(res => setTimeout(res, 1000)); continue }
+      try { r = await fetch(`${spec.url}/codes?after=${Math.max(0, after)}`, { signal: abort.signal, cache: 'no-store' }) } catch { if (stopped) return; await new Promise(res => setTimeout(res, 1000)); continue }
       if (r.status === 404) return
       const body: { seq?: number; codes?: string[]; hits?: { text: string; t: number }[]; shots?: number; now?: number } = await r.json().catch(() => ({}))
       const seq = body.seq ?? 0
@@ -151,9 +176,10 @@ export async function openCognexCam(): Promise<CognexCam> {
 
   let watched: FrameVideo | null = null, fresh = true
   return {
+    kind,
     stream: canvas.captureStream(),
     info: () => {
-      const c = lightToCamera(light), span = times.length > 1 ? times[times.length - 1] - times[0] : 0
+      const c = lightToCamera(light, spec), span = times.length > 1 ? times[times.length - 1] - times[0] : 0
       return { fps: span ? Math.round((times.length - 1) * 10000 / span) / 10 : 0, exposureMs: c.exposure / 1000, gain: c.gain, focus, focusMax, problem }
     },
     onChange: cb => { listeners.add(cb); return () => { listeners.delete(cb) } },

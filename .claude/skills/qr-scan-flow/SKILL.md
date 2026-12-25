@@ -143,3 +143,12 @@ Nút **Cognex** ở cả hai tab của `/wms/multi-scan`. Trình duyệt không 
 - **Tem chạy qua (20/12, pallet 5–10 km/h):** đầu đọc TỰ GIẢI mỗi lần chụp, cầu nối đẩy mã qua `/codes` ⇒ `cam.onCodes()` đưa vào cùng sổ mã (Quét loạt). Hình cho màn xem chỉ ~3 tấm/s cỡ nửa; đo không có mã trong khung ≈ 13 lần giải/s. Phơi giữ 1 ms, tăng khuếch đại trước (`lightToCamera`) — phơi 15 ms làm mã đưa qua nhòe vệt. Tem giấy chạy nhanh cần đèn LED rọi.
 - **Bẫy DMCC:** đầu đọc bị kẹt (IMAGE.SEND trả mãi một ảnh cũ, đổi phơi sáng không đổi gì) ⇒ `||>REBOOT` (cấu hình chưa CONFIG.SAVE nên về gốc, cầu nối tự nạp lại). Kết quả giải có khung `||[1]<mã>` khi `COM.DMCC-RESPONSE 1`, không mã thì `NoReading`.
 - Test: `backend/tests/unit/cognexCam.test.ts`. Chưa ghi dữ liệu, chưa nối luồng thật.
+
+# Camera Sentech USB3 Vision (25/12/2026)
+
+Nút **Sentech** cạnh nút Cognex ở cả hai tab của `/wms/multi-scan`. Chạy `scripts/sentech/noi-sentech.cmd` trên máy cắm camera (cần Sentech SDK x64 v2 kèm driver USB3 Vision).
+- **Một giao thức cho mọi camera nối máy tính:** phần HTTP ở `scripts/cognex/bridge-server.mjs` (`/state` `/frame` `/codes` `/camera`); app khai thông số từng camera ở `LINKED_CAMS` (`cognexCam.ts`: cổng, khuếch đại tối đa, phơi gốc, bề ngang khung). Thêm camera mới = một cầu nối dùng `startBridge` + một dòng `LINKED_CAMS`, không viết đường thứ hai.
+- Camera không tự giải mã: cầu nối giải mọi hình cỡ đủ bằng zxing-wasm trên 4 luồng rồi đẩy qua `/codes`. Đo thật STC-MBS500U3V: camera 35,6 hình/s, giải 23–29 lần/s, app nhận ~5 hình/s để xem.
+- `SentechGrab.cs` biên dịch bằng `csc` có sẵn trong Windows, chỉ gửi hình khi được xin (hình mới nhất). Biến `GENICAM_GENTL64_PATH` phải có, thiếu thì báo "StGenTL_x64.cti not found" (cầu nối tự đặt).
+- Khuếch đại 0–208, mỗi nấc 0,1 dB (đo: +60 nấc sáng gấp đôi) ⇒ tối đa ~11 lần. Phơi giữ 0,5 ms trước (tem 10 km/h), hết khuếch đại mới phơi dài.
+- Không màn nào xin hình quá 3 giây thì nhả camera cho StViewer; StViewer đang mở thì app báo không lấy được hình.

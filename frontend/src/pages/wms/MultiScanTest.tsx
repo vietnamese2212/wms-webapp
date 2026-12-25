@@ -13,7 +13,7 @@ import { registerHit, MIN_HITS_1D, type ScanEntry } from '@/utils/scanDedupe'
 // độ phân giải/tryHarder, nhưng ĐỪNG khai lại danh sách format kẻo lệch với luồng thật.
 import { NATIVE_FORMATS, ZXING_FORMATS, ZXING_MIN_LINE_COUNT } from '@/utils/scanEngine'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
-import { openCognexCam, type CognexCam } from '@/utils/cognexCam'
+import { openCognexCam, LINKED_CAMS, LINKED_CAM_KEYS, type CognexCam, type LinkedCam } from '@/utils/cognexCam'
 import CognexInfoBar from '@/components/wms/CognexInfoBar'
 import CognexSpeedPanel from '@/components/wms/CognexSpeedPanel'
 
@@ -120,7 +120,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   const wrapRef    = useRef<HTMLDivElement>(null)
 
   const streamRef   = useRef<MediaStream | null>(null)
-  const cognexRef   = useRef<CognexCam | null>(null)   // đang lấy hình từ đầu đọc Cognex (null = camera của máy)
+  const cognexRef   = useRef<CognexCam | null>(null)   // đang lấy hình từ camera nối máy tính: Cognex / Sentech (null = camera của máy)
   const stoppedRef  = useRef(true)
   const pausedRef   = useRef(false)
   const detectorRef = useRef<BarcodeDetectorInstance | null>(null)
@@ -295,7 +295,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   }
 
   // ── Mở / đóng camera ─────────────────────────────────────────────────────────
-  async function start(source: 'cam' | 'cognex' = 'cam') {
+  async function start(source: 'cam' | LinkedCam = 'cam') {
     setError(null)
     unlockAudio()
     try {
@@ -330,10 +330,10 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       }
       setEngine(eff)
 
-      if (source === 'cognex') {
-        const cam = await openCognexCam()
+      if (source !== 'cam') {
+        const cam = await openCognexCam(source)
         cognexRef.current = cam
-        // Mã chính đầu đọc giải (tem chạy qua nhanh) vào CÙNG sổ mã với mã tìm trong hình — không có toạ độ nên không vẽ khung.
+        // Mã giải ngoài app (tem chạy qua nhanh) vào CÙNG sổ mã với mã tìm trong hình — không có toạ độ nên không vẽ khung.
         const NO_BOX = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
         cam.onCodes(texts => { if (!pausedRef.current && !stoppedRef.current) processResults(texts.map(text => ({ text, points: NO_BOX }))) })
       }
@@ -344,9 +344,9 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       if (!sessionStartRef.current) sessionStartRef.current = Date.now()
       setLens('wide')
 
-      // Dò ống kính góc siêu rộng (nhãn chỉ có sau khi đã cấp quyền camera) — Cognex chỉ có một ống kính
+      // Dò ống kính góc siêu rộng (nhãn chỉ có sau khi đã cấp quyền camera) — camera nối máy tính chỉ có một ống kính
       let ultraDevId: string | null = null
-      if (source === 'cognex') setUltraId(null)
+      if (source !== 'cam') setUltraId(null)
       else try {
         const devs = await navigator.mediaDevices.enumerateDevices()
         const ultra = devs.find(d => d.kind === 'videoinput' && /ultra|siêu r|góc r|0\.5|wide angle/i.test(d.label))
@@ -365,7 +365,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       setPaused(false)
       loop()
     } catch (e) {
-      setError(source === 'cognex' && e instanceof Error ? e.message : 'Không thể mở camera. Kiểm tra quyền truy cập camera.')
+      setError(source !== 'cam' && e instanceof Error ? e.message : 'Không thể mở camera. Kiểm tra quyền truy cập camera.')
       cognexRef.current?.stop(); cognexRef.current = null
     }
   }
@@ -564,10 +564,12 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
               </>
             ) : (
               <>
-                <Button size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0" data-testid="scan-cognex"
-                  title="Lấy hình từ đầu đọc Cognex nối vào máy tính này" onClick={() => void start('cognex')}>
-                  <Cctv className="h-3.5 w-3.5 mr-1" />Cognex
-                </Button>
+                {LINKED_CAM_KEYS.map(k => (
+                  <Button key={k} size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0" data-testid={`scan-${k}`}
+                    title={LINKED_CAMS[k].title} onClick={() => void start(k)}>
+                    <Cctv className="h-3.5 w-3.5 mr-1" />{LINKED_CAMS[k].label}
+                  </Button>
+                ))}
                 <Button size="sm" className="h-7 px-3 text-xs !min-h-0 bg-blue-600 hover:bg-blue-700" onClick={() => void start()}>
                   <Play className="h-3.5 w-3.5 mr-1" />Bắt đầu quét
                 </Button>

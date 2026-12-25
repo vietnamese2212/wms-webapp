@@ -29,10 +29,10 @@ describe('addHits', () => {
 describe('estimateKmh', () => {
   it('tem đọc 3 lần ở 13 lần chụp/s trong khung 41 cm', () => {
     // nằm trong khung ≈ 0,154 s + 1/13 s = 0,231 s ⇒ 0,41 m / 0,231 s = 1,78 m/s ≈ 6,4 km/h
-    expect(estimateKmh({ key: 'a', text: A, first: 0, last: 154, reads: 3 }, 13)).toBeCloseTo(6.4, 1)
+    expect(estimateKmh({ key: 'a', text: A, first: 0, last: 154, reads: 3 }, 13, 0.41)).toBeCloseTo(6.4, 1)
   })
   it('chưa biết nhịp chụp thì không ước tính', () => {
-    expect(estimateKmh({ key: 'a', text: A, first: 0, last: 0, reads: 1 }, 0)).toBeNull()
+    expect(estimateKmh({ key: 'a', text: A, first: 0, last: 0, reads: 1 }, 0, 0.41)).toBeNull()
   })
 })
 

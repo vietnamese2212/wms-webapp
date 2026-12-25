@@ -1,5 +1,5 @@
 // Tab THỬ "Camera xe nâng" của trang Quét loạt (2/12 — user: gắn camera lên xe nâng để tự bắt tem pallet + nhãn vị trí, người lái khỏi quét).
-// Độc lập: KHÔNG ghi DB. Ba nguồn hình: camera của máy (gắn lên giá càng), đầu đọc Cognex (utils/cognexCam.ts), hoặc MỘT CLIP quay sẵn (chạy lại để soi luật).
+// Độc lập: KHÔNG ghi DB. Ba nguồn hình: camera của máy (gắn lên giá càng), camera nối máy tính Cognex / Sentech (utils/cognexCam.ts), hoặc MỘT CLIP quay sẵn (chạy lại để soi luật).
 // Luật lấy / đặt tính theo lúc CÀNG ĐỔI TRẠNG THÁI (utils/forkliftCam.ts — hàm thuần, có test). Tín hiệu càng: user chốt 2/12 chỉ có camera ⇒
 // đoán từ độ nét ảnh, hoặc bấm tay để giả lập. Sau này lắp cảm biến ở giá càng thì tín hiệu cảm biến thay vào đúng chỗ `loaded` của camStep.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -9,7 +9,7 @@ import { unlockAudio, playBeep } from '@/utils/audio'
 import { createScanEngine, drawBoxes, type Box, type ScanEngine } from '@/utils/scanEngine'
 import ForkliftCamSim from '@/components/wms/ForkliftCamSim'
 import CognexInfoBar from '@/components/wms/CognexInfoBar'
-import { openCognexCam, type CognexCam } from '@/utils/cognexCam'
+import { openCognexCam, LINKED_CAMS, LINKED_CAM_KEYS, type CognexCam, type LinkedCam } from '@/utils/cognexCam'
 import {
   camStep, camFlush, camChooseLoc, camKindOf, newCamState, CAM_DEFAULTS, CAM_EVENT_LABEL, UNKNOWN_PALLET, type CamConfig, type CamEvent, type CamState,
   blurLoadStep, frameSharpness, boxLuma, newBlurState, BLUR_DEFAULTS, BLUR_FRAME_HEIGHT, BLUR_BOX, type BlurState,
@@ -104,14 +104,14 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
     if (!stoppedRef.current) setTimeout(loop, 30)
   }
 
-  async function begin(kind: 'cam' | 'clip', file?: File, cognex = false) {
+  async function begin(kind: 'cam' | 'clip', file?: File, linked?: LinkedCam) {
     setError(null); unlockAudio(); stop(true)
     const video = videoRef.current
     if (!video) return
     try {
       engineRef.current = engineRef.current ?? await createScanEngine('QR')
       if (kind === 'cam') {
-        if (cognex) cognexRef.current = await openCognexCam()
+        if (linked) cognexRef.current = await openCognexCam(linked)
         const stream = cognexRef.current?.stream ?? await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } } })
         streamRef.current = stream; video.srcObject = stream; video.loop = false
       } else if (file) {
@@ -125,7 +125,7 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
       loop()
     } catch (e) {
       cognexRef.current?.stop(); cognexRef.current = null
-      if (cognex && e instanceof Error) { setError(e.message); return }
+      if (linked && e instanceof Error) { setError(e.message); return }
       setError(kind === 'cam' ? 'Không mở được camera. Kiểm tra quyền truy cập camera.' : 'Không phát được clip này.')
     }
   }
@@ -183,7 +183,12 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
             <Button size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0" onClick={() => fileRef.current?.click()}><Film className="h-3.5 w-3.5 mr-1" />Chạy trên clip</Button>
             {source ? <Button size="sm" variant="destructive" className="h-7 px-2 text-xs !min-h-0" onClick={() => stop(true)}>Dừng</Button>
               : <>
-                <Button size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0" data-testid="fork-cognex" title="Lấy hình từ đầu đọc Cognex nối vào máy tính này" onClick={() => void begin('cam', undefined, true)}><Cctv className="h-3.5 w-3.5 mr-1" />Cognex</Button>
+                {LINKED_CAM_KEYS.map(k => (
+                  <Button key={k} size="sm" variant="outline" className="h-7 px-2 text-xs !min-h-0" data-testid={`fork-${k}`}
+                    title={LINKED_CAMS[k].title} onClick={() => void begin('cam', undefined, k)}>
+                    <Cctv className="h-3.5 w-3.5 mr-1" />{LINKED_CAMS[k].label}
+                  </Button>
+                ))}
                 <Button size="sm" className="h-7 px-3 text-xs !min-h-0 bg-blue-600 hover:bg-blue-700" onClick={() => void begin('cam')}><Play className="h-3.5 w-3.5 mr-1" />Mở camera</Button>
               </>}
           </div>

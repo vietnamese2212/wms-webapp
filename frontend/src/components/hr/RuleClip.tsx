@@ -1,8 +1,9 @@
-// MINH HỌA CỦA MỘT Ý — phim (nếu quy định có chọn), rồi từng dòng đúng ✓ / sai ✗ của ý kèm ảnh 3D đã chọn cho dòng đó.
-// Nội dung lấy từ chính ý đã khai (backend utils/ruleQuiz.clipOf) nên sửa quy định thì minh họa đổi theo. Dòng nào chưa chọn ảnh thì hiện chữ.
+// MINH HỌA CỦA MỘT Ý — phim (nếu quy định có chọn), rồi từng dòng đúng ✓ / sai ✗ của ý kèm clip 3D ngắn đã chọn cho dòng đó (PicMedia.tsx).
+// Nội dung lấy từ chính ý đã khai (backend utils/ruleQuiz.clipOf) nên sửa quy định thì minh họa đổi theo. Dòng nào chưa chọn thì hiện chữ.
 import { useState } from 'react'
 import { Check, ExternalLink, RotateCcw, X, ZoomIn } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { PicClip, PicStage, PlayDot } from './PicMedia'
 import { RuleScene, sceneOf } from './RuleScene'
 import { picOf } from './rulePics'
 
@@ -25,14 +26,14 @@ function LineText({ line, bare }: { line: ClipLine; bare?: boolean }) {
 }
 
 type Shown = { line: ClipLine; no: number | null }
-/** Một dòng có ảnh. `big`: ảnh chính, chiếm cả bề ngang. */
+/** Một dòng có clip. `big`: clip chính, chiếm cả bề ngang. */
 function PicCard({ x, big, bare, onZoom }: { x: Shown; big?: boolean; bare?: boolean; onZoom: () => void }) {
   const pic = picOf(x.line.pic)!
   return (
     <figure className={`min-w-0 overflow-hidden rounded-lg border bg-white ${big ? 'col-span-2' : ''} ${!x.line.ok ? 'border-red-300' : x.no !== null && x.line.hit ? 'border-green-600 ring-1 ring-green-600' : 'border-slate-200'}`} data-testid="rule-pic" data-pic={pic.key}>
-      <button type="button" onClick={onZoom} aria-label={`Phóng to: ${x.line.text}`} className="group relative block aspect-[4/3] w-full bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600">
-        <img src={pic.src} alt={pic.label} width={800} height={600} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-        <span className="absolute bottom-1.5 right-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-900/60 text-white"><ZoomIn className="h-3.5 w-3.5" aria-hidden /></span>
+      <button type="button" onClick={onZoom} aria-label={`Xem lớn: ${x.line.text}`} className="group relative block aspect-[4/3] w-full bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600">
+        <PicClip pic={pic} />
+        {pic.clip ? <PlayDot /> : <span className="absolute bottom-1.5 right-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-900/60 text-white"><ZoomIn className="h-3.5 w-3.5" aria-hidden /></span>}
       </button>
       <figcaption className={`flex items-start gap-1.5 px-2.5 py-2 ${big ? 'text-sm' : 'text-xs'}`}><Mark line={x.line} no={x.no} /><LineText line={x.line} bare={bare} /></figcaption>
     </figure>
@@ -43,9 +44,9 @@ function Lines({ clip, compact, hideTitle }: { clip: ClipCard; compact: boolean;
   const [zoom, setZoom] = useState<Shown | null>(null)
   const all: Shown[] = clip.lines.map((line, i) => ({ line, no: clip.numbered ? i + 1 : null }))
   const pics = all.filter(x => picOf(x.line.pic)), words = all.filter(x => !picOf(x.line.pic))
-  // Ảnh lớn = dòng câu vừa hỏi nói tới. Có phim ở trên rồi, hoặc là chuỗi bước, thì các ảnh bằng nhau.
+  // Clip lớn = dòng câu vừa hỏi nói tới. Có phim ở trên rồi, hoặc là chuỗi bước, thì các ô bằng nhau.
   const big = compact || clip.numbered ? null : pics[0] ?? null
-  // Mọi trường hợp chung một cách làm ⇒ nói một lần ở đầu, dưới ảnh chỉ còn tên trường hợp
+  // Mọi trường hợp chung một cách làm ⇒ nói một lần ở đầu, dưới clip chỉ còn tên trường hợp
   const then = all[0]?.line.then, same = !!then && all.length > 1 && all.every(x => x.line.then === then)
   const zoomPic = picOf(zoom?.line.pic)
   return (
@@ -67,7 +68,7 @@ function Lines({ clip, compact, hideTitle }: { clip: ClipCard; compact: boolean;
           {/* Chặn phím nổi lên màn ôn: Enter ở đây không được chuyển câu */}
           <DialogContent aria-describedby={undefined} onKeyDown={e => e.stopPropagation()} data-testid="rule-pic-zoom" className="w-[calc(100vw-1rem)] max-w-4xl gap-0 rounded-xl p-0">
             <DialogTitle className="flex min-h-12 items-center py-2 pl-3 pr-14 text-sm font-semibold leading-snug text-slate-800">{zoomPic.label}</DialogTitle>
-            <img src={zoomPic.src} alt={zoomPic.label} width={800} height={600} className="block max-h-[70dvh] w-full bg-slate-900 object-contain" />
+            <PicStage pic={zoomPic} />
             <p className="flex items-start gap-1.5 px-3 py-3 text-sm"><Mark line={zoom.line} no={zoom.no} /><LineText line={zoom.line} /></p>
           </DialogContent>
         </Dialog>

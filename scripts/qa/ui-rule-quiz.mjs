@@ -43,9 +43,9 @@ try {
   const cell = (ph, n) => fact.getByPlaceholder(ph).nth(n)
   await cell('Trường hợp', 0).fill('Ngày chẵn'); await cell('Cách làm đúng', 0).fill('Được đi làm'); await cell('Ví dụ; cách', 0).fill('hôm nay ngày 12')
   await cell('Trường hợp', 1).fill('Ngày lẻ'); await cell('Cách làm đúng', 1).fill('Không được đi làm'); await cell('Ví dụ; cách', 1).fill('hôm nay ngày 15')
-  // Chọn ảnh cho dòng thứ hai rồi sửa chữ của dòng đó: ảnh phải đi theo
+  // Chọn clip cho dòng thứ hai rồi sửa chữ của dòng đó: clip phải đi theo
   await fact.getByTestId('pic-pick').nth(1).click(); const pd = p.getByTestId('pic-dialog'); await pd.waitFor()
-  const nPics = await pd.locator('button[aria-pressed]').count(); await pd.getByPlaceholder(/Tìm ảnh/).fill('moi mot'); await p.waitForTimeout(200); await shot(p, 'pick1280')
+  const nPics = await pd.locator('button[aria-pressed]').count(); await pd.getByPlaceholder(/Tìm clip/).fill('moi mot'); await p.waitForTimeout(200); await shot(p, 'pick1280')
   const nFound = await pd.locator('button[aria-pressed]').count(); await pd.getByRole('button', { name: 'Mối mọt', exact: true }).click(); await pd.waitFor({ state: 'hidden' })
   await cell('Trường hợp', 1).fill('Ngày lẻ trong tháng'); await cell('Trường hợp', 1).fill('Ngày lẻ')
   await fact.getByRole('button', { name: 'Xem câu sẽ hỏi' }).click()
@@ -157,23 +157,44 @@ try {
     check(`[25] Màn đáp án ${w}: phim tự chạy, bước chụp ảnh xem được, đủ lý do, không tràn`, ran > 0.5 && /Chụp ảnh, báo lên nhóm/.test(cap) && why === (w < 800 ? 2 : 4) && await overflow(p) === 0, `${ran.toFixed(1)} giây · ${why} lý do · ${await overflow(p)} tràn`)
     await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor()
   }
-  // Màn đáp án có ảnh từng dòng: ảnh tải được, dòng vừa hỏi là ảnh lớn đứng đầu, dòng chưa chọn ảnh hiện chữ, phóng to được và Enter lúc đang phóng to không nhảy câu
+  // Màn đáp án có clip từng dòng: clip chạy lần lượt mỗi lúc một cái, ảnh bìa tải được, dòng vừa hỏi là ảnh lớn đứng đầu, dòng chưa chọn ảnh hiện chữ, phóng to được và Enter lúc đang phóng to không nhảy câu
   const PIC_Q = { id: 'y', rule_id: 'y', rule_title: 'Nhận pallet', question: 'Pallet mất 3 gù thì thế nào?', options: ['Dùng tiếp', 'Lập biên bản'], correct_index: 1, common: true, why: ['', ''], rule_body: 'Nguyên văn quy định.', clip_scene: null, clip_url: null,
     clip: { title: 'Nhận pallet', numbered: false, lines: [['Pallet mất 3 gù', 'ber_gu', true], ['Pallet bị mối mọt', 'ber_moi'], ['Pallet quá bẩn', 'ber_ban'], ['Pallet có mùi lạ', 'ma_khong_co']].map(([w, pic, hit]) => ({ text: `${w} → Lập biên bản`, then: 'Lập biên bản', ok: true, pic, ...(hit ? { hit } : {}) })) } }
   await p.unroute('**/hr/quiz/practice'); await p.route('**/hr/quiz/practice', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: { questions: [PIC_Q] } }) }))
   for (const [w, h] of [[360, 740], [1280, 850]]) {
     await p.setViewportSize({ width: w, height: h })
     await q.getByRole('button', { name: 'Luyện tiếp' }).click(); await q.locator('[data-testid=quiz-question]', { hasText: PIC_Q.question }).waitFor(); await p.waitForTimeout(500)
-    await q.getByRole('radio').first().click(); const pics = q.locator('[data-testid=rule-pic]'); await pics.first().waitFor(); await pics.last().scrollIntoViewIfNeeded(); await p.waitForTimeout(700)
+    await q.getByRole('radio').first().click(); const pics = q.locator('[data-testid=rule-pic]'); await pics.first().waitFor()
+    // Clip: ghi lại mỗi 100 ms clip nào đang chạy ⇒ không lúc nào hai clip cùng chạy, clip dòng vừa hỏi chạy trước, mỗi clip một lần
+    const log = await p.evaluate(async () => { const el = [...document.querySelectorAll('[data-testid=rule-pic]')]; el.at(-1).scrollIntoView({ block: 'end' }); const o = []; for (let i = 0; i < 230; i++) { o.push(el.filter(x => { const v = x.querySelector('video'); return v && !v.paused && !v.ended && v.currentTime > 0 }).map(x => x.dataset.pic).join('+')); if (i > 40 && o.slice(-15).every(x => !x) ) break; await new Promise(r => setTimeout(r, 100)) } return o })
+    const order = log.filter((x, i) => x && x !== log.slice(0, i).filter(Boolean).at(-1))
+    const held = await pics.evaluateAll(xs => xs.filter(x => { const v = x.querySelector('video'); return v?.ended && v.className.includes('opacity-0') === false }).length)
+    check(`[27] Clip từng dòng ở ${w}: chạy lần lượt mỗi lúc một clip, xong đứng ở hình cuối`, order.length === 3 && !order.some(x => x.includes('+')) && new Set(order).size === 3 && held === 3, `${order.join(' → ')} · ${held} clip đứng ở hình cuối`)
     const got = await pics.evaluateAll(xs => xs.map(x => ({ k: x.dataset.pic, w: Math.round(x.getBoundingClientRect().width), ok: x.querySelector('img').naturalWidth === 800 })))
     const plain = await q.locator('[data-testid=rule-clip] li').allInnerTexts(); await shot(p, `pics${w}`)
-    await pics.first().getByRole('button').click(); const zoom = p.locator('[data-testid=rule-pic-zoom]'); await zoom.waitFor(); await p.waitForTimeout(300); await shot(p, `zoom${w}`)
+    await pics.first().getByRole('button').click(); const zoom = p.locator('[data-testid=rule-pic-zoom]'); await zoom.waitFor(); await p.waitForTimeout(1500); await shot(p, `zoom${w}`)
+    const live = await zoom.locator('video').evaluate(v => v.currentTime); await zoom.getByRole('button', { name: 'Xem lại' }).waitFor({ timeout: 8000 }); await zoom.getByRole('button', { name: 'Xem lại' }).click(); await p.waitForTimeout(500)
+    const again = await zoom.locator('video').evaluate(v => !v.paused && v.currentTime < 3)
     const zOver = await zoom.evaluate(z => { const r = z.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight })
     await p.keyboard.press('Enter'); await p.waitForTimeout(300); if (await zoom.count()) await p.keyboard.press('Escape'); await zoom.waitFor({ state: 'detached' })
     const still = await q.locator('[data-testid=quiz-question]', { hasText: PIC_Q.question }).count() === 1 && await q.locator('[data-testid=quiz-feedback]').count() === 1
-    check(`[26] Ảnh từng dòng ở ${w}: tải được, ảnh dòng vừa hỏi lớn nhất, dòng thiếu ảnh hiện chữ, phóng to không nhảy câu`, got.length === 3 && got.every(x => x.ok) && got[0].k === 'ber_gu' && got[0].w > got[1].w * 1.8 && plain.length === 1 && (await q.locator('[data-testid=rule-clip]').innerText()).split('Lập biên bản').length === 2 && /mùi lạ/.test(plain[0]) && !zOver && still && await overflow(p) === 0, `${JSON.stringify(got)} · ${plain.length} dòng chữ · ${still ? '' : 'nhảy câu'}`)
+    check(`[26] Minh họa từng dòng ở ${w}: ảnh bìa tải được, dòng vừa hỏi lớn nhất, dòng thiếu clip hiện chữ, xem lớn chạy + xem lại được + không nhảy câu`, live > 0.5 && again && got.length === 3 && got.every(x => x.ok) && got[0].k === 'ber_gu' && got[0].w > got[1].w * 1.8 && plain.length === 1 && (await q.locator('[data-testid=rule-clip]').innerText()).split('Lập biên bản').length === 2 && /mùi lạ/.test(plain[0]) && !zOver && still && await overflow(p) === 0, `${JSON.stringify(got)} · ${plain.length} dòng chữ · xem lớn ${live.toFixed(1)} giây${still ? '' : ' · nhảy câu'}`)
     await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor()
   }
+  // Clip hỏng thì còn ảnh bìa và nhường lượt cho clip sau; người đặt "giảm chuyển động" thì không clip nào tự chạy
+  const open = async () => { await q.getByRole('button', { name: 'Luyện tiếp' }).click(); await q.locator('[data-testid=quiz-question]', { hasText: PIC_Q.question }).waitFor(); await p.waitForTimeout(500); await q.getByRole('radio').first().click(); await q.locator('[data-testid=rule-pic]').last().scrollIntoViewIfNeeded() }
+  const done = async () => { await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor() }
+  await p.route('**/rule-clips/ber_gu-*', r => r.abort()); await open()
+  const passed = await q.locator('[data-pic=ber_moi] video').waitFor({ timeout: 6000 }).then(() => true, () => false); await p.waitForTimeout(800)
+  const alone = await q.locator('[data-pic=ber_gu]').evaluate(x => !x.querySelector('video') && x.querySelector('img').naturalWidth === 800)
+  await done(); await p.unroute('**/rule-clips/ber_gu-*'); await p.emulateMedia({ reducedMotion: 'reduce' }); await open(); await p.waitForTimeout(1500)
+  const quiet = await q.locator('[data-testid=rule-pic] video').count() === 0; await done(); await p.emulateMedia({ reducedMotion: null })
+  check('[28] Clip hỏng → còn ảnh bìa, clip sau vẫn chạy; giảm chuyển động → không tự chạy', passed && alone && quiet, `${passed} · ${alone} · ${quiet}`)
+  // Câu có cả phim nhiều bước lẫn clip từng dòng: phim chạy trước, clip chờ, không lúc nào hai hình cùng chạy; dừng phim thì tới lượt clip
+  PIC_Q.clip_scene = 'drop'; await open(); await q.locator('video[data-rule-film]').scrollIntoViewIfNeeded()
+  const both = await p.evaluate(async () => { const o = []; for (let i = 0; i < 60; i++) { if (i === 30) document.querySelector('video[data-rule-film]').pause(); if (i === 32) document.querySelector('[data-testid=rule-pic]').scrollIntoView({ block: 'center' }); o.push([...document.querySelectorAll('[data-testid=quiz-feedback] video')].filter(v => !v.paused && !v.ended && v.currentTime > 0).map(v => v.hasAttribute('data-rule-film') ? 'phim' : 'clip').join('+')); await new Promise(r => setTimeout(r, 100)) } return o })
+  await done(); PIC_Q.clip_scene = null
+  check('[29] Phim và clip không chạy chồng nhau; dừng phim thì clip chạy', !both.some(x => x.includes('+')) && both.slice(0, 30).includes('phim') && !both.slice(0, 30).includes('clip') && both.slice(32).includes('clip'), [...new Set(both)].join(' | '))
   await p.waitForTimeout(400); await shot(p, 'result1280')
   await p.context().close()
   // Máy tính: làm cả bài chỉ bằng bàn phím

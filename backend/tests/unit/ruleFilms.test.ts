@@ -20,13 +20,22 @@ describe('phim minh hoạ quy định', () => {
   })
 })
 
-// Kho ảnh minh hoạ: danh sách trong rulePics.ts và tệp trong public/rule-pics phải khớp hai chiều, ảnh nhẹ, là .jpg (.png bị PWA tải sẵn cả kho về máy).
-describe('kho ảnh minh hoạ quy định', () => {
+// Kho clip minh hoạ: danh sách trong rulePics.ts phải khớp hai chiều với clip (public/rule-clips) và ảnh bìa (public/rule-pics); tệp nhẹ; ảnh là .jpg (.png bị PWA tải sẵn cả kho về máy).
+describe('kho clip minh hoạ quy định', () => {
   const ts = readFileSync(resolve(FE, 'src/components/hr/rulePics.ts'), 'utf8')
   const keys = [...ts.slice(ts.indexOf('GROUPS_RAW'), ts.indexOf('const VERSIONS')).matchAll(/\b([a-z0-9_]{2,40}): '/g)].map(m => m[1])
-  const ver = Object.fromEntries([...(ts.match(/const VERSIONS[^=]*= \{([^}]*)\}/)![1]).matchAll(/([a-z0-9_]+): (\d+)/g)].map(m => [m[1], m[2]]))
+  const versions = (name: string) => Object.fromEntries([...(ts.match(new RegExp(`const ${name}[^=]*= \\{([^}]*)\\}`))![1]).matchAll(/([a-z0-9_]+): (\d+)/g)].map(m => [m[1], m[2]]))
+  const ver = versions('VERSIONS'), clipVer = versions('CLIP_VERSIONS'), still = [...ts.match(/const STILL[^=]*= \[([^\]]*)\]/)![1].matchAll(/'([a-z0-9_]+)'/g)].map(m => m[1])
   const want = keys.map(k => `${k}-${ver[k] ?? 1}.jpg`), dir = resolve(FE, 'public/rule-pics'), have = readdirSync(dir)
+  const clipDir = resolve(FE, 'public/rule-clips'), clips = readdirSync(clipDir)
   it('không mã nào khai hai lần', () => expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]))
-  it('mỗi mã có tệp, không tệp nào thừa', () => { expect(keys.length).toBeGreaterThan(100); expect([...have].sort()).toEqual([...want].sort()) })
+  it('mỗi mã có ảnh bìa, không ảnh nào thừa', () => { expect(keys.length).toBeGreaterThan(100); expect([...have].sort()).toEqual([...want].sort()) })
+  it('mỗi mã có clip (trừ mã khai trong STILL), không clip nào thừa', () => expect([...clips].sort()).toEqual(keys.filter(k => !still.includes(k)).map(k => `${k}-${clipVer[k] ?? 1}.mp4`).sort()))
+  it('mỗi clip dưới 1,2 MB, phát được ngay khi đang tải (mục lục nằm trước hình), không có tiếng', () => {
+    for (const f of clips) {
+      const b = readFileSync(resolve(clipDir, f)), moov = b.indexOf('moov')
+      expect(b.length, f).toBeLessThan(1.2 * 1024 * 1024); expect(moov > 0 && moov < b.indexOf('mdat'), `${f}: thiếu faststart`).toBe(true); expect(b.subarray(0, 8192).includes('soun'), `${f}: có tiếng`).toBe(false)
+    }
+  })
   it('mỗi ảnh dưới 200 KB', () => expect(have.filter(f => statSync(resolve(dir, f)).size > 200 * 1024)).toEqual([]))
 })

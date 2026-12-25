@@ -17,7 +17,7 @@ export type FactDraft = {
   options: string[]; correct_index: number
   value: string; unit: string; op: 'eq' | 'max' | 'min'; wrongNums: string
   rows: { when: string; then: string; examples: string; pic: string }[]
-  /** Mã ảnh song song với steps / dos / donts; onePic = ý chỉ có một dòng (con số, người phụ trách, câu tự viết) */
+  /** Mã clip song song với steps / dos / donts; onePic = ý chỉ có một dòng (con số, người phụ trách, câu tự viết) */
   stepPics: string[]; doPics: string[]; dontPics: string[]; onePic: string
   steps: string[]; dos: string[]; donts: string[]; who: string; others: string[]; wrong: string[]
   off: string[]; text: Record<string, string>
@@ -52,7 +52,7 @@ export function toDraft(q: HrQuestion): FactDraft {
 }
 const clean = (xs: string[]) => xs.map(x => x.trim()).filter(Boolean)
 const num = (s: string) => { const t = s.trim().replace(/\s/g, '').replace(',', '.'); return t && Number.isFinite(Number(t)) ? Number(t) : undefined }
-/** Chữ của dòng → mã ảnh (máy chủ tra theo chữ, nên sửa chữ thì khoá đi theo). */
+/** Chữ của dòng → mã clip (máy chủ tra theo chữ, nên sửa chữ thì khoá đi theo). */
 function picsBody(f: FactDraft) {
   const pairs: [string, string][] = f.kind === 'cases' ? f.rows.map(r => [r.when, r.pic])
     : f.kind === 'steps' ? f.steps.map((x, i) => [x, f.stepPics[i] ?? ''])
@@ -153,7 +153,7 @@ function Preview({ f, up, readOnly }: { f: FactDraft; up: (p: Partial<FactDraft>
 export function RuleFactsEditor({ facts, onChange, readOnly }: { facts: FactDraft[]; onChange: (f: (s: FactDraft[]) => FactDraft[]) => void; readOnly: boolean }) {
   return (
     <div className="space-y-2">
-      <p className="text-xs font-semibold text-slate-600 flex items-center gap-1">Ý cần nhớ — app tự sinh câu hỏi ôn <InfoTip tip="Chọn kiểu, điền ô, app sinh ra nhiều cách hỏi, tự lấy đáp án sai. Bấm ô ảnh cạnh mỗi dòng để chọn ảnh minh họa; ảnh hiện sau khi nhân viên trả lời." /></p>
+      <p className="text-xs font-semibold text-slate-600 flex items-center gap-1">Ý cần nhớ — app tự sinh câu hỏi ôn <InfoTip tip="Chọn kiểu, điền ô, app sinh ra nhiều cách hỏi, tự lấy đáp án sai. Bấm ô hình cạnh mỗi dòng để chọn clip minh họa; clip hiện sau khi nhân viên trả lời." /></p>
       {facts.map((f, i) => {
         const up = (p: Partial<FactDraft>) => onChange(s => s.map(x => x.key === f.key ? { ...x, ...p } : x))
         const k = KINDS.find(x => x.value === f.kind) ?? KINDS[0]

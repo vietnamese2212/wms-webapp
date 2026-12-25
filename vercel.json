@@ -23,7 +23,7 @@
   ],
   "headers": [
     {
-      "source": "/(rule-films|rule-pics)/(.*)",
+      "source": "/(rule-films|rule-pics|rule-clips)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

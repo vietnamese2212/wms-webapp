@@ -1,6 +1,7 @@
-// KHO ẢNH MINH HỌA QUY ĐỊNH — ảnh 3D dựng sẵn ở frontend/public/rule-pics/<mã>-<bản>.jpg (800×600, dưới 200 KB). Mỗi dòng của ý chọn một ảnh
-// (hr_rule_questions.data.pics). Ảnh KHÔNG ghi con số của quy định, trừ số đếm được trong hình (3 gù, 6 nan, 10 lớp).
-// Thêm ảnh: thêm tệp + một dòng ở đây. Dựng lại ảnh: tăng số bản trong VERSIONS và đặt tên tệp mới (trình duyệt giữ tệp một năm).
+// KHO CLIP MINH HỌA QUY ĐỊNH — mỗi mã có một clip 3D ngắn ở frontend/public/rule-clips/<mã>-<bản>.mp4 (800×600, 4–5 giây, không tiếng, dưới 1,2 MB) và ảnh bìa
+// ở frontend/public/rule-pics/<mã>-<bản>.jpg (dưới 200 KB) = khung cuối của clip. Mỗi dòng của ý chọn một mã
+// (hr_rule_questions.data.pics). Hình KHÔNG ghi con số của quy định, trừ số đếm được trong hình (3 gù, 6 nan, 10 lớp).
+// Thêm mã: thêm hai tệp + một dòng ở đây (chỉ có ảnh thì khai thêm vào STILL). Dựng lại: tăng số bản trong VERSIONS (ảnh) / CLIP_VERSIONS (clip), đặt tên tệp mới (trình duyệt giữ tệp một năm).
 const GROUPS_RAW: [string, Record<string, string>][] = [
   ['Pallet', {
     pallet_tot: 'Pallet tốt', rfi: 'Pallet dùng ngay (RFI): chỉ sứt nhẹ', tbr: 'Pallet cần sửa (TBR): nứt, vỡ một phần', tbr_gu: 'Pallet cần sửa (TBR): một gù vỡ', ber: 'Pallet BER: hỏng nặng, không sửa',
@@ -41,8 +42,11 @@ const GROUPS_RAW: [string, Record<string, string>][] = [
     lo_benkia: 'Lối đi bên kia đường', lo_hanhchinh: 'Tòa nhà Hành chính', cong_ra: 'Ra cổng', gio_vao: 'Giờ vào cổng', gio_ra: 'Giờ ra cổng',
   }],
 ]
-const VERSIONS: Record<string, number> = {}
-export type RulePic = { key: string; label: string; src: string }
-export const PIC_GROUPS: { name: string; pics: RulePic[] }[] = GROUPS_RAW.map(([name, m]) => ({ name, pics: Object.entries(m).map(([key, label]) => ({ key, label, src: `/rule-pics/${key}-${VERSIONS[key] ?? 1}.jpg` })) }))
+const VERSIONS: Record<string, number> = { loidi_tam: 2, xn_checktruoc: 2 }
+const CLIP_VERSIONS: Record<string, number> = {}
+/** Mã mới chỉ có ảnh, chưa dựng clip */
+const STILL: string[] = []
+export type RulePic = { key: string; label: string; src: string; clip: string | null }
+export const PIC_GROUPS: { name: string; pics: RulePic[] }[] = GROUPS_RAW.map(([name, m]) => ({ name, pics: Object.entries(m).map(([key, label]) => ({ key, label, src: `/rule-pics/${key}-${VERSIONS[key] ?? 1}.jpg`, clip: STILL.includes(key) ? null : `/rule-clips/${key}-${CLIP_VERSIONS[key] ?? 1}.mp4` })) }))
 const BY_KEY = new Map(PIC_GROUPS.flatMap(g => g.pics).map(p => [p.key, p]))
 export const picOf = (key: string | null | undefined): RulePic | null => (key ? BY_KEY.get(key) ?? null : null)

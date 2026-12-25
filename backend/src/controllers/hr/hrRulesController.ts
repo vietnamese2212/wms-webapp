@@ -15,7 +15,7 @@ import { resolveActorName } from '../../utils/actor'
 import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 import { createHash } from 'crypto'
 import { nextQuizState, pickQuestions, quizScoreOf, rulesetFor, type KpiParams, type QuizState, type QuizStats } from '../../utils/staffKpi'
-import { chooseVariant, clipOf, factHash, parseFact, pushRecent, serve, shuffled, variantsOf, whyOf, type Fact, type FactKind } from '../../utils/ruleQuiz'
+import { boardOf, chooseVariant, clipOf, factHash, parseFact, pushRecent, serve, shuffled, variantsOf, whyOf, type Fact, type FactKind } from '../../utils/ruleQuiz'
 import { loadRulesets, quizStatsOf } from '../../services/staffKpi'
 
 type Rule = {
@@ -121,6 +121,17 @@ export async function myRules(req: Request, res: Response) {
       acked_version: acks.get(r.id) ?? null, need_ack: (acks.get(r.id) ?? 0) < r.version }))
       .sort((a, b) => Number(b.need_ack) - Number(a.need_ack) || b.updated_at.localeCompare(a.updated_at)),
   })
+}
+
+/** Khung quy trình của một quy định áp cho tôi — đọc khi mở quy định, không gửi kèm cả danh sách. */
+export async function myRuleBoard(req: Request, res: Response) {
+  const c = await contextOf(req)
+  if (!c || !c.enabled) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy quy định')
+  const rule = (await activeRules()).find(r => r.id === String(req.params.id))
+  if (!rule || !appliesTo(rule, c)) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy quy định')
+  const { data, error } = await db.from('hr_rule_questions').select('id, rule_id, kind, data, question, options, correct_index, sort_order').eq('rule_id', rule.id).eq('is_active', true).order('sort_order').limit(100)
+  if (error) return fail(res, error)
+  return ok(res, boardOfRule(rule, (data ?? []) as QRow[]))
 }
 
 export async function ackRule(req: Request, res: Response) {
@@ -293,7 +304,10 @@ export async function ruleAcks(req: Request, res: Response) {
 }
 
 // ════ ÔN ĐẦU CA ══════════════════════════════════════════════════════════════════════════════════════════════════════
-type QRow = Fact & { rule_id: string }
+type QRow = Fact & { rule_id: string; sort_order: number }
+/** Khung quy trình của một quy định, ý xếp đúng thứ tự người quản lý khai. */
+const boardOfRule = (r: { id: string; body: string } | undefined, qs: QRow[], focus?: { id: string; variant: string }) =>
+  (r ? boardOf(qs.filter(q => q.rule_id === r.id).sort((a, b) => a.sort_order - b.sort_order), r.body, focus) : [])
 /** Một câu đã phát, nguyên văn: đây là thứ nhân viên nhìn thấy và là căn cứ khi đối chiếu đánh giá. `hash` = nội dung ý lúc phát. */
 type Item = { question_id: string; rule_id: string; variant: string; hash: string; question: string; options: string[]; correct_index: number; rule_title: string; rule_version: number
   /** true = quy định chung cả kho, false = riêng theo chức danh / vị trí. */ common?: boolean
@@ -305,7 +319,7 @@ async function quizSetup(c: Ctx) {
   const rules = (await activeRules()).filter(r => appliesForQuiz(r, c))
   const ruleById = new Map(rules.map(r => [r.id, r]))
   const qs = await rowsIn<QRow>([...ruleById.keys()], chunk =>
-    db.from('hr_rule_questions').select('id, rule_id, kind, data, question, options, correct_index').eq('is_active', true).in('rule_id', chunk).order('id'))
+    db.from('hr_rule_questions').select('id, rule_id, kind, data, question, options, correct_index, sort_order').eq('is_active', true).in('rule_id', chunk).order('id'))
   return { rs, ruleById, qs }
 }
 
@@ -418,12 +432,13 @@ export async function quizToday(req: Request, res: Response) {
   }
   return ok(res, {
     enabled: true, work_date: c.workDate, completed_at: null,
-    questions: items.map(i => (answered(i) ? { ...viewOf(i), ...revealOf(i, ruleById.get(i.rule_id), qById.get(i.question_id)) } : viewOf(i))),
+    questions: items.map(i => (answered(i) ? { ...viewOf(i), ...revealOf(i, ruleById.get(i.rule_id), qById.get(i.question_id), qs) } : viewOf(i))),
   })
 }
 
 /** C3: phần giải thích sau khi trả lời — toàn văn quy định + clip. */
-const revealOf = (i: Item, rule: Rule | undefined, q: QRow | undefined) => ({
+const revealOf = (i: Item, rule: Rule | undefined, q: QRow | undefined, qs: QRow[]) => ({
+  board: boardOfRule(rule, qs, { id: i.question_id, variant: i.variant }),
   rule_body: rule?.body ?? '', clip: q ? clipOf(q, i.variant) : null, why: q ? whyOf(q, i) : [], clip_url: rule?.clip_url ?? null, clip_scene: rule?.clip_scene ?? null,
 })
 
@@ -449,7 +464,7 @@ export async function quizAnswer(req: Request, res: Response) {
   const mine = items.find(i => i.question_id === question_id)
   if (!mine || !answered(mine)) return fail(res, 409, 'QUIZ_STALE', 'Quy định vừa được sửa, đã tải lại câu mới')
   const result = items.every(answered) ? await finishDay(c, rs.params, items) : null
-  return ok(res, { question: { ...viewOf(mine), ...revealOf(mine, ruleById.get(mine.rule_id), q) }, result })
+  return ok(res, { question: { ...viewOf(mine), ...revealOf(mine, ruleById.get(mine.rule_id), q, qs) }, result })
 }
 
 /** Luyện thêm sau khi đã ôn xong bài trong ngày: bộ câu ngẫu nhiên mới mỗi lần, máy tự chấm. KHÔNG ghi gì (điểm, độ thuộc, lịch ôn giữ nguyên)
@@ -471,7 +486,7 @@ export async function quizPractice(req: Request, res: Response) {
     const v = chooseVariant(variantsOf(q), [], Math.random), rule = ruleById.get(q.rule_id)
     if (!v || !rule) return []
     const i: Item = { question_id: q.id, rule_id: q.rule_id, variant: v.key, hash: '', rule_title: rule.title, rule_version: rule.version, common: !rule.job_title_ids.length && !rule.skill_ids.length, ...serve(v, rs?.params.quiz.options ?? 4, Math.random) }
-    return [{ ...viewOf(i), correct_index: i.correct_index, ...revealOf(i, rule, q) }]
+    return [{ ...viewOf(i), correct_index: i.correct_index, ...revealOf(i, rule, q, qs) }]
   }) })
 }
 

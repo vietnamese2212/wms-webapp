@@ -10,7 +10,7 @@ import { formatDate, utcMs } from '@/utils/formatters'
 import { TODAY } from '@/utils/kpiPeriods'
 import { apiErrorMessage } from '@/utils/apiError'
 import {
-  useSelfFlags, useQuizToday, useMyRules, useRuleMutations, useMyKpi, useKpiMutations,
+  useSelfFlags, useQuizToday, useMyRules, useRuleBoard, useRuleMutations, useMyKpi, useKpiMutations,
   quizOn, myKpiOn, type KpiEvent, type MyRule,
 } from '@/api/staffKpi'
 import { RuleClip } from './RuleClip'
@@ -70,6 +70,17 @@ function Card({ icon: Icon, title, line, tone, onClick }: { icon: typeof Trophy;
   )
 }
 
+/** Nguyên văn + phim + khung quy trình. Quy định chưa khai ý nào thì khung chính là nguyên văn, không in hai lần. */
+function RuleContent({ rule: r }: { rule: MyRule }) {
+  const { data: board } = useRuleBoard(r)
+  return (
+    <>
+      {(r.clip_scene || board?.[0]?.kind !== 'text') && <p className="text-sm text-slate-700 whitespace-pre-wrap">{r.body}</p>}
+      <RuleClip clip={null} board={board} name={r.title} scene={r.clip_scene} />
+    </>
+  )
+}
+
 // ── Quy định áp cho tôi: đọc + bấm "Tôi đã đọc và hiểu" (mỗi phiên bản một lần) ──
 function RulesSheet({ rules, onClose }: { rules: MyRule[]; onClose: () => void }) {
   const { ack } = useRuleMutations()
@@ -88,8 +99,7 @@ function RulesSheet({ rules, onClose }: { rules: MyRule[]; onClose: () => void }
             </button>
             {openId === r.id && (
               <div className="px-3 pb-3 space-y-2">
-                <p className="text-sm text-slate-700 whitespace-pre-wrap">{r.body}</p>
-                <RuleClip clip={null} scene={r.clip_scene} />
+                <RuleContent rule={r} />
                 <p className="text-[11px] text-slate-400">Phiên bản {r.version} · cập nhật {formatDate(r.updated_at.slice(0, 10))}</p>
                 {r.need_ack && (
                   <Button className="h-11 sm:h-9 w-full" disabled={ack.isPending}

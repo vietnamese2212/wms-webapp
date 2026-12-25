@@ -1,6 +1,6 @@
 // Bộ sinh câu hỏi từ quy định (23/12/2026) — bảng tình huống: docs/modules/hr_rules.md mục "Ý của quy định và bộ sinh câu".
 import { describe, it, expect } from 'vitest'
-import { chooseVariant, clipOf, factHash, nearNumbers, parseFact, pushRecent, serve, variantsOf, whyOf, type Fact, type FactKind } from '../../src/utils/ruleQuiz'
+import { boardOf, chooseVariant, clipOf, factHash, nearNumbers, parseFact, pushRecent, serve, variantsOf, whyOf, type Fact, type FactKind } from '../../src/utils/ruleQuiz'
 import { nextQuizState, pickQuestions, zKpiParams, type QuizState } from '../../src/utils/staffKpi'
 
 const seeded = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
@@ -33,6 +33,37 @@ describe('vì sao đúng / sai', () => {
   })
   it('mọi kiểu ý, mọi cách hỏi: số lời giải thích bằng số đáp án', () => {
     for (const f of FACTS) for (const v of variantsOf(f)) { const q = serve(v, 4, seeded(5)); expect(whyOf(f, { ...q, variant: v.key })).toHaveLength(q.options.length) }
+  })
+})
+
+describe('khung quy trình của cả quy định', () => {
+  const all = [FACTS[0], FACTS[7], FACTS[6], FACTS[3], { ...FACTS[5], id: 'st' }]
+  it('các bước trước, rồi được / không được, trường hợp, cuối là các điều cần nhớ; không mang mã clip', () => {
+    const b = boardOf(all, 'nguyên văn')
+    expect(b.map(x => x.kind)).toEqual(['steps', 'dos', 'cases', 'facts'])
+    expect(b[3].lines).toEqual([{ text: 'PO-STO đi riêng: date → Tối thiểu 75%', then: 'Tối thiểu 75%', ok: true }, { text: 'Phát hiện pallet hỏng → Người phụ trách pallet', then: 'Người phụ trách pallet', ok: true }])
+    expect(boardOf([fact('steps', 'q', { steps: ['a', 'b', 'c'], pics: { a: 'sac_stop' } })], '')[0].lines[0]).toEqual({ text: 'a', ok: true })
+  })
+  it('đủ mọi dòng kể cả khi màn đáp án phải cắt bớt', () => {
+    const xs = Array.from({ length: 11 }, (_, i) => `việc ${i}`)
+    expect(boardOf([fact('dos', 'q', { dos: xs, donts: ['cấm'] })], '')[0].lines).toHaveLength(12)
+  })
+  it('việc trùng nguyên chữ với một bước chỉ hiện một lần, vẫn đánh dấu câu vừa hỏi', () => {
+    const steps = fact('steps', 'Làm rơi', { steps: ['Chụp ảnh', 'Thu dọn'], wrong: ['Bỏ đi'] }, { id: 's' }), dos = fact('dos', 'Khi rơi', { dos: ['Chụp ảnh', 'Báo nhóm'], donts: ['Tự lấy'] }, { id: 'd' })
+    const v = variantsOf(dos).find(x => x.key.startsWith('d-') && x.correct === 'Chụp ảnh')!
+    const b = boardOf([dos, steps], '', { id: 'd', variant: v.key })
+    expect(b.map(s => s.lines.map(l => l.text))).toEqual([['Chụp ảnh', 'Thu dọn'], ['Báo nhóm', 'Tự lấy']])
+    expect(b.flatMap(s => s.lines).filter(l => l.hit).map(l => l.text)).toEqual(['Chụp ảnh'])
+  })
+  it('đánh dấu đúng dòng vừa hỏi, chỉ của ý đó', () => {
+    const v = variantsOf(FACTS[5]).find(x => x.key.startsWith('s-first'))!
+    expect(boardOf(all, '', { id: 'st', variant: v.key }).flatMap(s => s.lines).filter(l => l.hit).map(l => l.text)).toEqual(['Bấm Stop'])
+    expect(boardOf([{ ...FACTS[0], id: 'n' }], '', { id: 'n', variant: 'x' })[0].lines[0].hit).toBe(true)
+  })
+  it('quy định mới chưa khai ý: lấy nguyên văn từng dòng; ý hỏng không làm hỏng khung', () => {
+    expect(boardOf([], ' 1. Bấm Stop\n\n2. Rút sạc ')).toEqual([{ kind: 'text', title: '', lines: [{ text: '1. Bấm Stop', ok: true }, { text: '2. Rút sạc', ok: true }] }])
+    expect(boardOf([fact('steps', 'q', null)], 'chữ')[0].kind).toBe('text')
+    expect(boardOf([], ' ')).toEqual([])
   })
 })
 

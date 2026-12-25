@@ -11,9 +11,12 @@ export type Film = { src: string; poster: string; seconds: number; steps: FilmSt
 const SPEEDS = [{ rate: 1, label: 'vừa' }, { rate: 0.6, label: 'chậm' }, { rate: 1.5, label: 'nhanh' }]
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** autoPlay: chỉ phát khi hình đã nằm trong màn; trang có nhiều phim thì để người xem tự bấm. */
-export function RuleFilm({ film, label, autoPlay = false }: { film: Film; label: string; autoPlay?: boolean }) {
-  const video = useRef<HTMLVideoElement>(null)
+/** Hình cuối đứng lại chừng này rồi mới sang khung tổng kết */
+const HOLD_MS = 900
+
+/** onEnd: phim chạy hết ⇒ RuleClip thay phim bằng khung quy trình. autoPlay: chỉ phát khi hình đã nằm trong màn; trang có nhiều phim thì để người xem tự bấm. */
+export function RuleFilm({ film, label, autoPlay = false, onEnd }: { film: Film; label: string; autoPlay?: boolean; onEnd?: () => void }) {
+  const video = useRef<HTMLVideoElement>(null), hold = useRef(0)
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(0)
@@ -29,6 +32,7 @@ export function RuleFilm({ film, label, autoPlay = false }: { film: Film; label:
     io.observe(v)
     return () => io.disconnect()
   }, [autoPlay])
+  useEffect(() => () => clearTimeout(hold.current), [])
   // Thanh tiến độ chạy theo khung hình; sự kiện timeupdate chỉ có khoảng 4 lần mỗi giây
   useEffect(() => {
     if (!playing) return
@@ -52,7 +56,7 @@ export function RuleFilm({ film, label, autoPlay = false }: { film: Film; label:
     <div className="overflow-hidden rounded-xl bg-slate-900 text-white" data-testid="rule-film" data-step={at} role="group" aria-label={`Phim ${label}`}>
       <div className="relative">
         <video ref={video} data-rule-film src={film.src} poster={film.poster} muted playsInline preload={autoPlay ? 'auto' : 'none'} className="block aspect-video w-full cursor-pointer bg-slate-800 object-cover"
-          onClick={toggle} onPlay={onPlay} onPause={() => setPlaying(false)} onTimeUpdate={e => setT(e.currentTarget.currentTime)} onError={() => setFailed(true)} />
+          onClick={toggle} onPlay={onPlay} onPause={() => setPlaying(false)} onEnded={() => { hold.current = window.setTimeout(() => { if (video.current?.ended) onEnd?.() }, HOLD_MS) }} onTimeUpdate={e => setT(e.currentTarget.currentTime)} onError={() => setFailed(true)} />
         {cur.ok !== undefined && <span className={`absolute left-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${cur.ok ? 'bg-green-700' : 'bg-red-600'}`}>{cur.ok ? 'Làm đúng' : 'Làm sai'}</span>}
         {!playing && !failed && <button type="button" onClick={play} aria-label="Phát phim" className="absolute inset-0 m-auto grid h-16 w-16 place-items-center rounded-full bg-slate-900/80"><Play className="ml-1 h-7 w-7 fill-current" /></button>}
       </div>

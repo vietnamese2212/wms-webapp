@@ -153,7 +153,7 @@ function Preview({ f, up, readOnly }: { f: FactDraft; up: (p: Partial<FactDraft>
 export function RuleFactsEditor({ facts, onChange, readOnly }: { facts: FactDraft[]; onChange: (f: (s: FactDraft[]) => FactDraft[]) => void; readOnly: boolean }) {
   return (
     <div className="space-y-2">
-      <p className="text-xs font-semibold text-slate-600 flex items-center gap-1">Ý cần nhớ — app tự sinh câu hỏi ôn <InfoTip tip="Chọn kiểu, điền ô, app sinh ra nhiều cách hỏi, tự lấy đáp án sai. Bấm ô hình cạnh mỗi dòng để chọn clip minh họa; clip hiện sau khi nhân viên trả lời." /></p>
+      <p className="text-xs font-semibold text-slate-600 flex items-center gap-1">Ý cần nhớ — app tự sinh câu hỏi ôn <InfoTip tip="Chọn kiểu, điền ô, app sinh ra nhiều cách hỏi, tự lấy đáp án sai. Nhân viên trả lời xong sẽ thấy khung quy trình bằng chữ, app tự dựng từ các ô này. Muốn dòng nào có clip 3D thì bấm ô chữ T cạnh dòng đó để chọn." /></p>
       {facts.map((f, i) => {
         const up = (p: Partial<FactDraft>) => onChange(s => s.map(x => x.key === f.key ? { ...x, ...p } : x))
         const k = KINDS.find(x => x.value === f.kind) ?? KINDS[0]

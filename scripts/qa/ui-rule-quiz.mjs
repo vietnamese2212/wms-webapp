@@ -53,7 +53,7 @@ try {
   const nV = await pv.locator('textarea').count()
   await pv.locator('[data-testid=rule-clip]').scrollIntoViewIfNeeded(); await p.waitForTimeout(3500); await shot(p, 'form1280')
   const clipText = await pv.locator('[data-testid=rule-clip]').innerText()
-  check('[1] Khai hai trường hợp ⇒ sinh nhiều cách hỏi + clip', nV === 6 && /Ngày lẻ → Không được đi làm/.test(clipText), `${nV} cách · ${clipText.replace(/\n/g, ' ').slice(0, 90)}`)
+  check('[1] Khai hai trường hợp ⇒ sinh nhiều cách hỏi + clip', nV === 6 && /Ngày lẻ\s*→?\s*Không được đi làm/.test(clipText), `${nV} cách · ${clipText.replace(/\n/g, ' ').slice(0, 90)}`)
   await pv.locator('textarea').first().fill('Ngày chẵn có được đi làm không?')
   await pv.getByRole('checkbox').nth(5).uncheck()
   check('[2] Form máy tính không tràn ngang', await overflow(p) === 0, `${await overflow(p)} phần tử`)
@@ -171,14 +171,14 @@ try {
     const held = await pics.evaluateAll(xs => xs.filter(x => { const v = x.querySelector('video'); return v?.ended && v.className.includes('opacity-0') === false }).length)
     check(`[27] Clip từng dòng ở ${w}: chạy lần lượt mỗi lúc một clip, xong đứng ở hình cuối`, order.length === 3 && !order.some(x => x.includes('+')) && new Set(order).size === 3 && held === 3, `${order.join(' → ')} · ${held} clip đứng ở hình cuối`)
     const got = await pics.evaluateAll(xs => xs.map(x => ({ k: x.dataset.pic, w: Math.round(x.getBoundingClientRect().width), ok: x.querySelector('img').naturalWidth === 800 })))
-    const plain = await q.locator('[data-testid=rule-clip] li').allInnerTexts(); await shot(p, `pics${w}`)
+    const plain = await q.locator('[data-testid=rule-text]').allInnerTexts(); await shot(p, `pics${w}`)
     await pics.first().getByRole('button').click(); const zoom = p.locator('[data-testid=rule-pic-zoom]'); await zoom.waitFor(); await p.waitForTimeout(1500); await shot(p, `zoom${w}`)
     const live = await zoom.locator('video').evaluate(v => v.currentTime); await zoom.getByRole('button', { name: 'Xem lại' }).waitFor({ timeout: 8000 }); await zoom.getByRole('button', { name: 'Xem lại' }).click(); await p.waitForTimeout(500)
     const again = await zoom.locator('video').evaluate(v => !v.paused && v.currentTime < 3)
     const zOver = await zoom.evaluate(z => { const r = z.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight })
     await p.keyboard.press('Enter'); await p.waitForTimeout(300); if (await zoom.count()) await p.keyboard.press('Escape'); await zoom.waitFor({ state: 'detached' })
     const still = await q.locator('[data-testid=quiz-question]', { hasText: PIC_Q.question }).count() === 1 && await q.locator('[data-testid=quiz-feedback]').count() === 1
-    check(`[26] Minh họa từng dòng ở ${w}: ảnh bìa tải được, dòng vừa hỏi lớn nhất, dòng thiếu clip hiện chữ, xem lớn chạy + xem lại được + không nhảy câu`, live > 0.5 && again && got.length === 3 && got.every(x => x.ok) && got[0].k === 'ber_gu' && got[0].w > got[1].w * 1.8 && plain.length === 1 && (await q.locator('[data-testid=rule-clip]').innerText()).split('Lập biên bản').length === 2 && /mùi lạ/.test(plain[0]) && !zOver && still && await overflow(p) === 0, `${JSON.stringify(got)} · ${plain.length} dòng chữ · xem lớn ${live.toFixed(1)} giây${still ? '' : ' · nhảy câu'}`)
+    check(`[26] Minh họa từng dòng ở ${w}: ảnh bìa tải được, dòng vừa hỏi lớn nhất, dòng thiếu clip là khung chữ, xem lớn chạy + xem lại được + không nhảy câu`, live > 0.5 && again && got.length === 3 && got.every(x => x.ok) && got[0].k === 'ber_gu' && got[0].w > got[1].w * 1.8 && plain.length === 1 && (await q.locator('[data-testid=rule-clip]').innerText()).split('Lập biên bản').length === 3 /* một lần trên các clip, một lần trong khung quy trình */ && /mùi lạ/.test(plain[0]) && !zOver && still && await overflow(p) === 0, `${JSON.stringify(got)} · ${plain.length} dòng chữ · xem lớn ${live.toFixed(1)} giây${still ? '' : ' · nhảy câu'}`)
     await q.getByRole('button', { name: 'Xem kết quả' }).click(); await q.locator('[data-testid=quiz-result]').waitFor()
   }
   // Clip hỏng thì còn ảnh bìa và nhường lượt cho clip sau; người đặt "giảm chuyển động" thì không clip nào tự chạy

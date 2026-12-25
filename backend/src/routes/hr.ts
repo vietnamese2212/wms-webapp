@@ -115,6 +115,7 @@ router.get('/kpi/me',                       validate({ query: z.object({ year: z
 // ─── Quy định & ôn đầu ca (19/12/2026) — docs/modules/hr_rules.md ───────────
 router.get('/self/flags',                   rules.selfFlags)   // chỉ cần đăng nhập
 router.get('/rules/mine',                   rules.myRules)
+router.get('/rules/mine/:id/board',         rules.myRuleBoard)
 router.get('/rules/reminders',              validate({ query: z.object({ screen: zText(1, 60) }) }), rules.reminders)
 router.post('/rules/:id/ack',               validate({ params: zIdParam }), rules.ackRule)
 router.get('/rules',                        requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report'], ['staff_kpi', 'configure']), rules.listRules)

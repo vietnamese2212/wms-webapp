@@ -44,7 +44,7 @@ export const SCENES: { value: string; label: string; film: Film }[] = [
 ]
 export const sceneOf = (code: string | null | undefined) => SCENES.find(x => x.value === code) ?? null
 
-export function RuleScene({ code, autoPlay }: { code: string | null | undefined; autoPlay?: boolean }) {
+export function RuleScene({ code, autoPlay, onEnd }: { code: string | null | undefined; autoPlay?: boolean; onEnd?: () => void }) {
   const sc = sceneOf(code)
-  return sc && <RuleFilm film={sc.film} label={sc.label} autoPlay={autoPlay} />
+  return sc && <RuleFilm film={sc.film} label={sc.label} autoPlay={autoPlay} onEnd={onEnd} />
 }

@@ -194,7 +194,8 @@ export function whyOf(f: Fact, v: { variant: string; options: string[]; correct_
 export type ClipLine = { text: string; ok: boolean; pic?: string; hit?: boolean; then?: string }
 export type ClipCard = { title: string; numbered: boolean; lines: ClipLine[] }
 const CLIP_MAX = 8, CASES_MAX = 12
-export function clipOf(f: Fact, focus?: string): ClipCard {
+/** `all`: đủ mọi dòng (khung quy trình); mặc định cắt bớt cho vừa màn đáp án. */
+export function clipOf(f: Fact, focus?: string, all = false): ClipCard {
   const pics = zPics.safeParse((f.data as { pics?: unknown } | null | undefined)?.pics).data ?? {}
   const at = (text: string, ok: boolean, hit = false, key = text, more: Partial<ClipLine> = {}): ClipLine => {
     const pic = Object.prototype.hasOwnProperty.call(pics, key) ? pics[key] : undefined
@@ -218,9 +219,38 @@ export function clipOf(f: Fact, focus?: string): ClipCard {
       const hit = (x: string) => !!focus && ['x-', 'xb-', 'd-', 'db-'].some(p => focus === p + h(x))
       const dos = hitFirst(d.data.dos.map(x => at(x, true, hit(x)))), donts = hitFirst(d.data.donts.map(x => at(x, false, hit(x))))
       const nDo = Math.min(dos.length, Math.max(CLIP_MAX / 2, CLIP_MAX - donts.length))
-      lines = hitFirst([...dos.slice(0, nDo), ...donts.slice(0, CLIP_MAX - nDo)])
+      lines = all ? [...dos, ...donts] : hitFirst([...dos.slice(0, nDo), ...donts.slice(0, CLIP_MAX - nDo)])
     }
   } else if (f.kind === 'who') { const d = zWhoData.safeParse(f.data); if (d.success) lines = [at(d.data.who, true, false, '*')] }
   else { const o = (Array.isArray(f.options) ? f.options : []) as string[]; if (o[f.correct_index]) lines = [at(o[f.correct_index], true, false, '*')] }
-  return { title: f.question.trim(), numbered, lines: numbered ? lines : lines.slice(0, f.kind === 'cases' ? CASES_MAX : CLIP_MAX) }
+  return { title: f.question.trim(), numbered, lines: numbered || all ? lines : lines.slice(0, f.kind === 'cases' ? CASES_MAX : CLIP_MAX) }
+}
+
+// ── KHUNG QUY TRÌNH: cả quy định trên một khung chữ — hình tổng kết sau clip, nút "Xem luôn quy trình", và là minh họa mặc định của quy định chưa có clip ──
+export type BoardSection = { kind: 'steps' | 'dos' | 'cases' | 'facts' | 'text'; title: string; lines: ClipLine[] }
+const BOARD_ORDER = ['steps', 'dos', 'cases'] as const   // con số, người phụ trách, câu tự viết gom vào "Cần nhớ" ở cuối
+/** Gom mọi ý đang dùng: các bước → được / không được → trường hợp → các điều cần nhớ. Dòng trùng nguyên chữ chỉ hiện một lần.
+ *  Quy định chưa khai ý thì lấy nguyên văn theo từng dòng. `focus` = câu vừa hỏi ⇒ dòng của nó mang `hit`. */
+export function boardOf(facts: Fact[], body: string, focus?: { id: string; variant: string }): BoardSection[] {
+  const out: BoardSection[] = [], single: BoardSection = { kind: 'facts', title: 'Cần nhớ', lines: [] }, seen = new Map<string, ClipLine>()
+  const groups = [...BOARD_ORDER.map(kind => ({ kind, of: facts.filter(f => f.kind === kind) })), { kind: null, of: facts.filter(f => !BOARD_ORDER.some(k => k === f.kind)) }]
+  for (const { kind, of } of groups) for (const f of of) {
+    const asked = !!focus && f.id === focus.id, card = clipOf(f, asked ? focus.variant : undefined, true)
+    const lines = card.lines.map(({ pic: _pic, ...x }) => x)
+    if (!kind) {
+      single.lines.push(...lines.map(x => ({ text: `${card.title} → ${x.text}`, then: x.text, ok: true, ...(asked ? { hit: true } : {}) })))
+      continue
+    }
+    const fresh = lines.filter(x => {
+      const key = `${x.ok}|${x.text}`, old = seen.get(key)
+      if (old) { if (x.hit) old.hit = true; return kind === 'steps' }
+      seen.set(key, x)
+      return true
+    })
+    if (fresh.length) out.push({ kind, title: card.title, lines: fresh })
+  }
+  if (single.lines.length) out.push(single)
+  if (out.length) return out
+  const text = body.split('\n').map(x => x.trim()).filter(Boolean)
+  return text.length ? [{ kind: 'text', title: '', lines: text.map(t => ({ text: t, ok: true })) }] : []
 }

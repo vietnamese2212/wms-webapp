@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData, type QueryClient } from '@tanstack/react-query'
 import { apiClient } from './client'
 import type { ClipCard } from '@/components/hr/RuleClip'
+import type { BoardSection } from '@/components/hr/RuleBoard'
 import { TODAY } from '@/utils/kpiPeriods'
 
 // ── Kiểu dữ liệu (khớp backend/src/services/staffKpi.ts + controllers/hr/*) ──
@@ -159,6 +160,8 @@ export const useRuleAcks = (id: string | null) => useQuery({
   queryFn: () => get<{ version: number; total: number; acked: number; people: { id: string; name: string; employee_code: string | null; warehouse_id: string | null; acked_at: string | null }[] }>(`/hr/rules/${id}/acks`),
 })
 export const useMyRules = (enabled = true) => useQuery({ queryKey: [...KPI_KEYS.rulesMine], enabled, queryFn: () => get<{ enabled: boolean; rules: MyRule[] }>('/hr/rules/mine') })
+/** Khung quy trình của một quy định, đọc khi mở quy định đó. updated_at trong khoá: quy định vừa sửa thì đọc lại. */
+export const useRuleBoard = (r: Pick<MyRule, 'id' | 'updated_at'>) => useQuery({ queryKey: [...KPI_KEYS.rulesMine, 'board', r.id, r.updated_at], staleTime: 5 * 60_000, queryFn: () => get<BoardSection[]>(`/hr/rules/mine/${r.id}/board`) })
 export const useRuleReminders = (screen: string, enabled = true) => useQuery({
   queryKey: [...KPI_KEYS.rulesMine, 'reminders', screen], enabled: enabled && !!screen, staleTime: 5 * 60_000,
   queryFn: () => get<{ id: string; title: string; reminder: string; body: string }[]>('/hr/rules/reminders', { screen }),
@@ -176,7 +179,7 @@ export function useRuleMutations() {
 // ── Ôn đầu ca ──
 /** choice / correct_index / phần giải thích chỉ có ở câu ĐÃ trả lời. common: true = quy định chung cả kho. */
 export type QuizQuestion = { id: string; rule_id: string; question: string; options: string[]; rule_title: string; common?: boolean; choice?: number; correct_index?: number
-  rule_body?: string; why?: string[]; clip?: ClipCard | null; clip_url?: string | null; clip_scene?: string | null }
+  rule_body?: string; why?: string[]; clip?: ClipCard | null; board?: BoardSection[]; clip_url?: string | null; clip_scene?: string | null }
 export type QuizToday = { enabled: false } | { enabled: true; work_date: string; completed_at: string | null; asked?: number; correct?: number; questions: QuizQuestion[]; month?: (QuizScore & { min_facts: number }) | null }
 export type QuizAnswerResult = { question: QuizQuestion; result: { asked: number; correct: number } | null }
 /** App để mở qua đêm vẫn giữ bài hôm qua ("Đã ôn") ⇒ người đó tưởng đã ôn mà bảng công ghi "Chưa ôn". Bài khác ngày hôm nay thì

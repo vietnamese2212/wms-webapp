@@ -1,6 +1,6 @@
 // CLIP CỦA MỘT DÒNG — clip 3D ngắn (4–5 giây, không tiếng) phủ trên ảnh bìa. Ảnh bìa luôn nằm dưới: clip chưa tải xong, hỏng, hoặc mã chưa có clip thì vẫn thấy ảnh.
 // Clip kết ở đúng bố cục của ảnh bìa rồi đứng yên cho người học đọc.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Play, RotateCcw } from 'lucide-react'
 import { calm, redeal, useClipTurn } from './clipTurn'
 import type { RulePic } from './rulePics'
@@ -31,10 +31,10 @@ export function PicClip({ pic }: { pic: RulePic }) {
   )
 }
 
-/** Xem lớn: chạy ngay khi mở, có nút xem lại. */
-export function PicStage({ pic }: { pic: RulePic }) {
+/** Xem lớn: chạy ngay khi mở. Hết clip thì phủ hình tổng kết (`end`) lên khung cuối, có nút xem lại. */
+export function PicStage({ pic, end }: { pic: RulePic; end: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null)
-  const [idle, setIdle] = useState(calm()), [failed, setFailed] = useState(false)
+  const [idle, setIdle] = useState(calm()), [ended, setEnded] = useState(false), [failed, setFailed] = useState(false)
   useEffect(() => { redeal(); return redeal }, [])
   const play = () => { const v = video.current; if (v) { v.currentTime = 0; void v.play().catch(() => setIdle(true)) } }
   return (
@@ -42,9 +42,10 @@ export function PicStage({ pic }: { pic: RulePic }) {
       {pic.clip && !failed ? (
         <>
           <video ref={video} data-clip-large src={pic.clip} poster={pic.src} autoPlay={!calm()} muted playsInline aria-label={pic.label} width={800} height={600} className="block max-h-[70dvh] w-full object-contain"
-            onPlay={() => setIdle(false)} onEnded={() => setIdle(true)} onError={() => setFailed(true)} />
+            onPlay={() => { setIdle(false); setEnded(false) }} onEnded={() => { setIdle(true); setEnded(true) }} onError={() => setFailed(true)} />
+          {ended && <div className="absolute inset-0 overflow-y-auto bg-slate-900/80 p-4 pb-16 text-white animate-in fade-in duration-200 sm:p-8 sm:pb-16" data-testid="clip-end"><div className="flex min-h-full items-center">{end}</div></div>}
           {idle && (
-            <button type="button" onClick={play} className="absolute bottom-3 right-3 inline-flex h-11 items-center gap-1.5 rounded-full bg-slate-900/80 px-4 text-sm font-medium text-white hover:bg-slate-900">
+            <button type="button" onClick={play} className="absolute bottom-3 right-3 inline-flex h-11 items-center gap-1.5 rounded-full bg-slate-900 px-4 text-sm font-medium text-white ring-1 ring-white/40 hover:bg-slate-700">
               <RotateCcw className="h-4 w-4" />Xem lại
             </button>
           )}

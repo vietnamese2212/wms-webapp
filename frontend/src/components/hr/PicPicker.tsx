@@ -1,6 +1,6 @@
-// Ô chọn clip minh họa cho một dòng của ý: bấm hình nhỏ → bảng clip có ô tìm (không phân biệt dấu), rê chuột vào ô nào thì ô đó chạy thử.
+// Ô chọn clip minh họa cho một dòng của ý. Chưa chọn = khung chữ (mặc định). Bấm hình nhỏ → bảng clip có ô tìm (không phân biệt dấu), rê chuột vào ô nào thì ô đó chạy thử.
 import { useMemo, useState } from 'react'
-import { ImagePlus } from 'lucide-react'
+import { Type } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { SearchInput } from '@/components/shared/SearchInput'
@@ -21,9 +21,9 @@ export function PicPicker({ value, onChange, name }: { value?: string; onChange:
   const pick = (k: string) => { onChange(k); setOpen(false) }
   return (
     <>
-      <button type="button" onClick={() => { setQ(''); setOpen(true) }} aria-label={cur ? `Đổi clip: ${cur.label}` : `Chọn clip cho ${name || 'dòng này'}`} title={cur?.label ?? 'Chọn clip minh họa'} data-testid="pic-pick"
+      <button type="button" onClick={() => { setQ(''); setOpen(true) }} aria-label={cur ? `Đổi clip: ${cur.label}` : `Chọn clip cho ${name || 'dòng này'}`} title={cur?.label ?? 'Đang dùng khung chữ. Bấm để chọn clip'} data-testid="pic-pick"
         className="inline-flex h-11 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-300 bg-slate-50 text-slate-400 hover:border-sky-500 hover:text-sky-600 sm:h-9 sm:w-12">
-        {cur ? <img src={cur.src} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImagePlus className="h-4 w-4" />}
+        {cur ? <img src={cur.src} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Type className="h-4 w-4" />}
       </button>
       {open && (
         <Dialog open onOpenChange={setOpen}>
@@ -31,7 +31,7 @@ export function PicPicker({ value, onChange, name }: { value?: string; onChange:
             <DialogTitle className="pr-10 text-base font-semibold text-slate-800">Chọn clip minh họa</DialogTitle>
             <div className="flex items-center gap-2">
               <SearchInput noScan className="flex-1 min-w-0" value={q} onChange={setQ} placeholder="Tìm clip, ví dụ: pallet, checklist" />
-              {cur && <Button type="button" variant="outline" className="h-9 sm:h-7 shrink-0" onClick={() => pick('')}>Bỏ clip</Button>}
+              {cur && <Button type="button" variant="outline" className="h-9 sm:h-7 shrink-0" onClick={() => pick('')}>Dùng khung chữ</Button>}
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
               {groups.map(g => (

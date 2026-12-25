@@ -1,6 +1,6 @@
 // Cognex làm camera (frontend/src/utils/cognexCam.ts): phần tính thuần — tự chỉnh sáng và số độ nét để vặn ống kính.
 import { describe, it, expect } from 'vitest'
-import { lightToCamera, nextLight, focusScore, LINKED_CAMS, LINKED_CAM_KEYS } from '../../../frontend/src/utils/cognexCam'
+import { lightToCamera, lightCap, nextLight, focusScore, LINKED_CAMS, LINKED_CAM_KEYS } from '../../../frontend/src/utils/cognexCam'
 
 describe('lightToCamera', () => {
   it('luôn nằm trong giới hạn của DataMan 362 và giữ đúng tích sáng', () => {
@@ -23,6 +23,12 @@ describe('lightToCamera', () => {
     expect(lightToCamera(10.9, s)).toEqual({ exposure: 1000, gain: 10.9 })
     expect(lightToCamera(99999, s)).toEqual({ exposure: 100000, gain: 10.9 })
     for (const l of [0.2, 0.5, 3, 40, 500, 1000]) { const c = lightToCamera(l, s); expect(Math.abs((c.exposure / 1000) * c.gain - l) / l).toBeLessThan(0.02) }
+  })
+  it('Sentech: khung tối đen cũng không tự phơi quá 1 ms; bấm Sáng hơn mới nới', () => {
+    const s = LINKED_CAMS.sentech
+    const settle = (steps: number) => { let l = 40; for (let i = 0; i < 20; i++) l = nextLight(l, 5, 200, lightCap(s, steps)); return lightToCamera(l, s).exposure }
+    expect(settle(0)).toBe(1000); expect(settle(1)).toBe(2000); expect(settle(9)).toBe(100000)
+    expect(lightCap(LINKED_CAMS.cognex)).toBe(3100)
   })
   it('mỗi camera một cổng cầu nối riêng', () => {
     expect(new Set(LINKED_CAM_KEYS.map(k => LINKED_CAMS[k].url)).size).toBe(LINKED_CAM_KEYS.length)

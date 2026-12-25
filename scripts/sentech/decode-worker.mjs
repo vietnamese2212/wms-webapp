@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { parentPort, workerData } from 'node:worker_threads'
+import { enhance } from './enhance.mjs'
 
 const dist = workerData.zxing
 const { prepareZXingModule, readBarcodes } = await import(pathToFileURL(dist + '/es/reader/index.js').href)
@@ -9,7 +10,7 @@ const wasm = fs.readFileSync(dist + '/reader/zxing_reader.wasm')
 await prepareZXingModule({ overrides: { wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) }, fireImmediately: true })
 let rgba = null, px = null
 parentPort.on('message', async ({ gray, width, height, t }) => {
-  const src = new Uint8Array(gray)
+  const src = enhance(new Uint8Array(gray), width, height)
   if (!rgba || rgba.length !== src.length * 4) { rgba = new Uint8ClampedArray(src.length * 4); px = new Uint32Array(rgba.buffer) }
   for (let i = 0; i < src.length; i++) px[i] = src[i] * 0x010101 | 0xff000000
   let codes = []

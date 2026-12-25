@@ -153,3 +153,5 @@ Nút **Sentech** cạnh nút Cognex ở cả hai tab của `/wms/multi-scan`. Ch
 - `SentechGrab.cs` biên dịch bằng `csc` có sẵn trong Windows, chỉ gửi hình khi được xin (hình mới nhất). Biến `GENICAM_GENTL64_PATH` phải có, thiếu thì báo "StGenTL_x64.cti not found" (cầu nối tự đặt).
 - Khuếch đại 0–208, mỗi nấc 0,1 dB (đo: +60 nấc sáng gấp đôi) ⇒ tối đa ~11 lần. Phơi giữ 0,5 ms trước (tem 10 km/h), hết khuếch đại mới phơi dài.
 - Không màn nào xin hình quá 3 giây thì nhả camera cho StViewer; StViewer đang mở thì app báo không lấy được hình.
+- **Tem chạy nhanh = phơi ngắn, không phải nhiều hình hơn:** app giữ phơi ≤ 1 ms (`maxMs`), cầu nối khử hạt + kéo sáng theo vùng (`scripts/sentech/enhance.mjs`) rồi mới giải; hình trên màn kéo sáng bằng số (`maxDigital`). Đừng để tự phơi theo vùng tối: áo đen giữa khung từng kéo phơi lên 57 ms, tem nhòe. Mô phỏng nhiễu thật ở 1 ms, phòng tối: đọc 0% → 97% (5 km/h), 90% (10 km/h) mỗi hình; 2 ms thì hỏng ở 10 km/h.
+- **Khẩu độ ống kính quyết định nhiều nhất:** để f/2–2.8. Đo tem giấy thật ở f/2.8, phơi 1 ms: giấy trắng ~90–130 mức xám, 963 lần đọc trong 40 giây (tem cầm tay, chậm).

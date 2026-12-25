@@ -148,6 +148,7 @@ Nút **Cognex** ở cả hai tab của `/wms/multi-scan`. Trình duyệt không 
 # Camera Sentech USB3 Vision (25/12/2026)
 
 Nút **Sentech** cạnh nút Cognex ở cả hai tab của `/wms/multi-scan`. Chạy `scripts/sentech/noi-sentech.cmd` trên máy cắm camera (cần Sentech SDK x64 v2 kèm driver USB3 Vision).
+- **Chạy trên máy khác (laptop, máy ở cửa):** `node scripts/sentech/pack.mjs <thư mục>` ra thư mục `Noi-camera-Sentech` kèm `node.exe`, chép sang là chạy; máy đích chỉ cần cài Sentech SDK. Mở app bản trên mạng thì Chrome hỏi quyền mạng cục bộ — phải bấm Cho phép, từ chối thì app báo nhầm là "chưa chạy cầu nối".
 - **Một giao thức cho mọi camera nối máy tính:** phần HTTP ở `scripts/cognex/bridge-server.mjs` (`/state` `/frame` `/codes` `/camera`); app khai thông số từng camera ở `LINKED_CAMS` (`cognexCam.ts`: cổng, khuếch đại tối đa, phơi gốc, bề ngang khung). Thêm camera mới = một cầu nối dùng `startBridge` + một dòng `LINKED_CAMS`, không viết đường thứ hai.
 - Camera không tự giải mã: cầu nối giải mọi hình cỡ đủ bằng zxing-wasm trên 4 luồng rồi đẩy qua `/codes`. Đo thật STC-MBS500U3V: camera 35,6 hình/s, giải 23–29 lần/s, app nhận ~5 hình/s để xem.
 - `SentechGrab.cs` biên dịch bằng `csc` có sẵn trong Windows, chỉ gửi hình khi được xin (hình mới nhất). Biến `GENICAM_GENTL64_PATH` phải có, thiếu thì báo "StGenTL_x64.cti not found" (cầu nối tự đặt).

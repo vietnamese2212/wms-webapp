@@ -98,6 +98,9 @@ try {
   check('[B1c] Quản lý xem quy định kèm đáp án', r.j?.data?.questions?.length === 2 && r.j.data.questions.every(q => typeof q.correct_index === 'number'), JSON.stringify(r.j).slice(0, 160))
   r = await mgr('/hr/rules')
   check('[B1d] Danh sách quy định có số câu ôn', r.j?.data?.find(x => x.id === ruleId)?.question_count === 2, '')
+  r = await d1(`/hr/rules/mine/${ruleId}/board`)
+  const otherBoard = await lead(`/hr/rules/mine/${ruleId}/board`)
+  check('[B12] Khung quy trình: người thuộc phạm vi đọc được đủ ý, người ngoài phạm vi 404', r.j?.data?.[0]?.lines?.length === 2 && r.j.data[0].lines[0].then === 'Kiểm date trên tem' && otherBoard.s === 404, `${JSON.stringify(r.j).slice(0, 140)} · ngoài phạm vi ${otherBoard.s}`)
   {
     // [B1e] 22/12 (đóng vai vận hành): quy định áp cả kho ngoài phạm vi ⇒ quản lý một kho không sửa được (trước đây sửa được, đè luôn phần của kho kia)
     const other = (await restAll('Warehouse', `select=id&id=neq.${WA}&limit=1`))[0]?.id
@@ -292,6 +295,7 @@ try {
   const ruleH = r.j?.data?.id
   let lm = await lead('/hr/rules/mine')
   check('[H3] Bản nháp: nhân viên chưa thấy', r.s === 200 && !lm.j?.data?.rules?.some(x => x.id === ruleH), JSON.stringify(r.j).slice(0, 120))
+  check('[H3b] Bản nháp: khung quy trình cũng không đọc được', (await lead(`/hr/rules/mine/${ruleH}/board`)).s === 404, '')
   const got = (await mgr(`/hr/rules/${ruleH}`)).j?.data
   const qH = got?.questions?.[0]
   r = await mgr(`/hr/rules/${ruleH}`, 'PUT', { ...base, is_draft: false, review_note: 'Hỏi lại mức date', questions: [{ ...N(75), id: qH?.id }] })

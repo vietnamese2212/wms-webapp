@@ -5,6 +5,7 @@ import { ok, fail } from '../../utils/response'
 import { fetchAllByIdChunks, fetchAllRowsParallel, fetchUpTo, LIST_TOO_LARGE_MSG, rowCapForBytes, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { isLeaveType, DEFAULT_LEAVE_TYPE, LEAVE_TYPE_VALUES } from '../../config/leaveTypes'
 import { isDay } from '../../utils/dates'
+import type { JwtPayload } from '../../middlewares/auth'
 
 type ReqUser = { sub?: string; name?: string; warehouse_scope?: string; warehouse_ids?: string[]; is_superadmin?: boolean }
 const userOf = (req: Request): ReqUser => (req as { user?: ReqUser }).user ?? {}
@@ -30,8 +31,10 @@ async function attachEmployees<T extends { employee_id: string }>(rows: T[]) {
 
 // ── Quyền duyệt: chức danh cấp trên (TRỰC TIẾP hoặc CAO HƠN) của người xin + CHUNG KHO ──
 type ApproverCtx = { sub: string | null; job_title_id: string | null; scope: string | null; whs: Set<string> }
-async function approverContext(sub?: string): Promise<ApproverCtx> {
+async function approverContext(u?: Pick<JwtPayload, 'sub' | 'sim'>): Promise<ApproverCtx> {
+  const sub = u?.sub
   if (!sub) return { sub: null, job_title_id: null, scope: null, whs: new Set() }
+  if (u?.sim) return { sub, job_title_id: u.sim.job_title_id, scope: u.sim.warehouse_scope, whs: new Set(u.sim.warehouse_ids) }   // đang giả lập vai trò
   const { data: a } = await supabase.from('Employee').select('job_title_id, warehouse_scope').eq('id', sub).maybeSingle()
   const { data: wa } = await supabase.from('UserWarehouseAccess').select('warehouse_id').eq('employee_id', sub)
   const e = a as { job_title_id: string | null; warehouse_scope: string | null } | null
@@ -65,8 +68,8 @@ const tooLong = (from: string, to: string): string | null =>
 
 /** Nhân viên mà người này DUYỆT được: chức danh cấp dưới (directOnly = chỉ trực tiếp) ∩ chung kho — cùng luật canApprove, tính MỘT lượt cho cả
  *  danh sách. Trước 16/12 danh sách "Chờ tôi duyệt" hỏi từng đơn (2 lượt gọi DB mỗi đơn, trên toàn bộ đơn từ trước tới nay). */
-async function approvableEmployeeIds(sub: string | undefined, directOnly: boolean): Promise<string[]> {
-  const ctx = await approverContext(sub)
+async function approvableEmployeeIds(u: Pick<JwtPayload, 'sub' | 'sim'> | undefined, directOnly: boolean): Promise<string[]> {
+  const ctx = await approverContext(u)
   if (!ctx.job_title_id) return []
   const pm = await loadParentMap()
   const jts = [...pm.keys()].filter(jt => jtUnder(pm, ctx.job_title_id as string, jt, directOnly))
@@ -97,7 +100,7 @@ async function guardLeaveTarget(req: Request, res: Response, empId?: string | nu
   if (u.is_superadmin === true) return true
   if (!empId) { fail(res, 'Thiếu nhân viên', 400); return false }
   if (empId === u.sub) return true
-  const ctx = await approverContext(u.sub)
+  const ctx = await approverContext(req.user)
   const pm  = await loadParentMap()
   if (await canApprove(ctx, empId, pm, false)) return true
   fail(res, 'Bạn chỉ được tạo/sửa đơn nghỉ cho chính mình hoặc cấp dưới', 403)
@@ -134,7 +137,7 @@ async function hidePrivateLeave<T>(req: Request, rows: T[]): Promise<T[]> {
   if (u.is_superadmin === true || (req.user?.module_permissions ?? {})['leave']?.includes('approve')) return rows
   const foreign = (r: T) => (r as { employee_id?: string }).employee_id !== u.sub
   if (!rows.some(foreign)) return rows
-  const subs = new Set(await approvableEmployeeIds(u.sub, false))
+  const subs = new Set(await approvableEmployeeIds(req.user, false))
   return rows.map(r => (foreign(r) && !subs.has(String((r as { employee_id?: string }).employee_id)) ? { ...r, reason: null, leave_type: null, private: true } : r))
 }
 
@@ -150,7 +153,7 @@ async function listLeavesPaged(req: Request, res: Response) {
   if (scope === 'FORBIDDEN') return fail(res, 403, 'FORBIDDEN', 'Ngoài phạm vi kho được giao')
   // "Chờ tôi duyệt": chỉ đơn của người mình duyệt được (superadmin duyệt được mọi đơn)
   if (q.to_approve === 'true' && userOf(req).is_superadmin !== true) {
-    const mine = await approvableEmployeeIds(userOf(req).sub, q.direct === 'true')
+    const mine = await approvableEmployeeIds(req.user, q.direct === 'true')
     const inScope = scope === null ? null : new Set(scope)
     scope = inScope ? mine.filter(id => inScope.has(id)) : mine
   }
@@ -296,7 +299,7 @@ export async function updateLeave(req: Request, res: Response) {
     if (long) return fail(res, long, 400)
     const u = userOf(req)
     const mayApprove = u.is_superadmin === true
-      || (await canApprove(await approverContext(u.sub), c.employee_id, await loadParentMap(), false))
+      || (await canApprove(await approverContext(req.user), c.employee_id, await loadParentMap(), false))
     // Đơn ĐÃ DUYỆT mà đổi khoảng ngày HOẶC LOẠI NGHỈ (không lương → phép năm) là đổi thứ đã được duyệt: chỉ người duyệt được, và đơn về
     // CHỜ DUYỆT + gỡ công nghỉ đã sinh — tất cả trong một giao dịch (gói QA 51 [16][16b], gói 83 [3]).
     const patch: Record<string, string> = {}
@@ -333,7 +336,7 @@ export async function decideLeave(req: Request, res: Response) {
       const { data: lv } = await supabase.from('LeaveRequest').select('employee_id').eq('id', id).maybeSingle()
       const empId = (lv as { employee_id: string } | null)?.employee_id
       if (!empId) return fail(res, 'Không tìm thấy đơn', 404)
-      const ctx = await approverContext(u.sub)
+      const ctx = await approverContext(req.user)
       const pm = await loadParentMap()
       if (!(await canApprove(ctx, empId, pm, false))) return fail(res, 'Chỉ cấp trên (cùng kho) của nhân viên này mới được duyệt', 403)
     }

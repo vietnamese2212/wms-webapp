@@ -2,7 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { Shell } from '@/components/layout/Shell'
 import { useAuthStore } from '@/stores/authStore'
 import { can, canAccess, canAccessAny, isAdmin, type ModuleKey, type ModulePermissions } from '@/config/permissions'
-import { LANDING_PAGES } from '@/config/landing'
+import { landingOf } from '@/config/landing'
 import { Pages } from '@/routes/lazyPages'
 
 // Login giữ eager (màn đầu khi chưa đăng nhập). Mọi trang còn lại tách chunk
@@ -74,8 +74,8 @@ function DashboardRoute({ children }: { children: React.ReactNode }) {
   // quyền vào trang đích — không thì PermissionRoute đá về "/" và hai route ném nhau vô hạn.
   // CHỈ MỘT LẦN mỗi phiên (08/10): trước đó MỌI lần vào "/" đều bị chuyển đi ⇒ mục "Dashboard" trên menu của lái xe nâng là nút
   // chết (bấm là quay lại Việc cần làm). Mở app / đăng nhập ⇒ vào trang mở đầu; bấm Dashboard sau đó ⇒ thấy Dashboard.
-  const landing = LANDING_PAGES.find(l => l.to === user?.landing_page)
-  if (landing && (isAdmin(user) || canAccess(perms, landing.module)) && !landingDoneThisSession()) return <Navigate to={landing.to} replace />
+  const landing = landingOf(user)
+  if (landing && !landingDoneThisSession()) return <Navigate to={landing} replace />
   const allowed = isAdmin(user) || canAccess(perms, 'dashboard')
   if (!allowed) return <Navigate to="/wms/alerts" replace />
   return <>{children}</>

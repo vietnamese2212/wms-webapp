@@ -3,7 +3,7 @@
 // rồi nạp dữ liệu riêng của user (nếu có).
 //
 // Import side-effect 1 lần ở entry (main.tsx) — KHÔNG export gì cần gọi.
-import { useAuthStore } from './authStore'
+import { SIM_SCOPE, useAuthStore } from './authStore'
 import { useWmsFilterStore } from './wmsFilterStore'
 import { useSavedViewsStore } from './savedViewsStore'
 import { useGlobalScopeStore, GLOBAL_SCOPE_BASE, sweepGlobalScope } from './globalScopeStore'
@@ -12,6 +12,9 @@ import { useLoadPlanPrefsStore, LOADPLAN_PREFS_BASE } from './loadPlanPrefsStore
 const FILTER_BASE = 'wms-filters-v10'
 const VIEWS_BASE  = 'wms-saved-views'
 const keyFor = (base: string, uid: string | null) => (uid ? `${base}:${uid}` : base)
+
+// Giả lập vai trò: kho và bộ lọc của vai thử lưu riêng, thoát ra thì bộ lọc của chính mình còn nguyên
+const scopeOf = (u: { id: string; role_sim?: unknown } | null | undefined): string | null => (u ? (u.role_sim ? `${u.id}${SIM_SCOPE}` : u.id) : null)
 
 let currentUid: string | null | undefined = undefined
 
@@ -59,7 +62,7 @@ function applyScope(uid: string | null) {
 }
 
 // Khởi tạo theo user hiện tại (authStore đã rehydrate đồng bộ từ localStorage 'wms-auth').
-applyScope(useAuthStore.getState().user?.id ?? null)
+applyScope(scopeOf(useAuthStore.getState().user))
 
 // Đổi user (login / logout) → re-scope.
-useAuthStore.subscribe((s) => applyScope(s.user?.id ?? null))
+useAuthStore.subscribe((s) => applyScope(scopeOf(s.user)))

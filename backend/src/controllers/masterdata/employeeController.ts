@@ -7,6 +7,7 @@ import { fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination
 import { safeSearch } from '../../utils/search'
 import { utcMs } from '../../utils/dates'
 import { passwordError } from '../../utils/passwordPolicy'
+import { callerJobTitleId } from '../../services/roleSim'
 import { logAdmin, diffFields, ADMIN_AUDIT_ACTIONS } from '../../services/adminAudit'
 
 // ─── Phân quyền: bảo vệ tài khoản Admin + giới hạn phạm vi thấy nhân sự ─────────
@@ -67,10 +68,7 @@ export async function visibleEmployeeIds(req: Request): Promise<Set<string> | nu
   const allowed = new Set<string>([self]) // luôn thấy chính mình
 
   // 1. Chức danh của người dùng (JWT không có job_title_id → đọc từ DB)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: me } = await supabase.from('Employee')
-    .select('job_title_id').eq('id', self).maybeSingle()
-  const myJt: string | null = me?.job_title_id ?? null
+  const myJt = await callerJobTitleId(req)
 
   if (myJt) {
     // Tập chức danh cấp dưới (đệ quy) của chức danh mình — không gồm chính chức danh mình (chỉ cấp dưới)

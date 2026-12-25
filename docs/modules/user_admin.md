@@ -43,3 +43,14 @@ view, create, edit, set_password, **unlock**=Mở khoá đăng nhập (tài kho�
 - `/auth/me` lỗi đọc DB ⇒ 503 `SESSION_UNAVAILABLE`, máy khách giữ phiên đang dùng. 401 chỉ khi tài khoản bị khoá / xoá / đổi mật khẩu.
 - Tên đăng nhập bỏ khoảng trắng hai đầu, duy nhất không phân biệt hoa thường. `Employee.warehouse_id` (kho chính cũ) không còn được giao thì không vào phiên.
 - Kho của tài khoản ghi qua `employee_set_warehouses` (một giao dịch).
+
+## Giả lập vai trò (25/12)
+
+- User: "cho admin quyền được giả lập vai trò để test đi". Menu tài khoản (góc phải trên) → **Giả lập vai trò**: chọn chức danh, kho (hoặc toàn quốc), loại kho; chức danh nhà xe chọn thêm công ty, tài xế thêm biển số. Có thanh vàng suốt lúc giả lập với **Đổi vai** và **Thoát**.
+- Chỉ superadmin, đọc cột `Employee.is_superadmin` trong DB. Cố ý không làm thành quyền cấp được: ai có quyền này là mượn được mọi quyền khác (trái luật chống leo thang).
+- Phiên giả lập là token thường của vai (`is_superadmin = false`, quyền + phạm vi của vai) kèm dấu `sim`; `sub` vẫn là superadmin. Dữ liệu ghi lúc giả lập là dữ liệu thật, đứng tên superadmin; nhật ký quản trị ghi `ROLE_SIM_START` / `ROLE_SIM_STOP`.
+- Tải lại trang, đổi mật khẩu vẫn giữ vai. Mất cờ superadmin, chức danh bị xoá hoặc đăng nhập lại thì hết giả lập. Tab khác cùng trình duyệt chuyển theo.
+- Bộ lọc và kho đang chọn của vai thử lưu riêng (khoá có đuôi `~sim`), thoát ra thì của chính mình còn nguyên.
+- Vẫn là của tài khoản mình, không giả lập được: chấm công, điểm KPI, vị trí được phân công, việc giao đích danh.
+- **Cửa mới cần chức danh của người gọi thì hỏi `callerJobTitleId(req)` (`services/roleSim.ts`)**, không tự đọc `Employee` theo `sub`: tự đọc là ra chức danh của superadmin.
+- Lưới: `backend/tests/unit/roleSim.test.ts` · gói 92 (mọi chức danh: token và phản hồi API giống hệt tài khoản thật cùng vai) · `ui-role-sim.mjs`.

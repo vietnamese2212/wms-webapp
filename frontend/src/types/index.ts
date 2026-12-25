@@ -3,6 +3,17 @@ export type AppModule   = 'inbound' | 'outbound' | 'inventory' | 'reports' | 'ad
 export type Category    = 'TP' | 'NVL' | 'POSM' | 'BAO_BI'
 export type ModulePermissions = Partial<Record<string, string[]>>
 
+/** Superadmin đang giả lập vai trò (backend/src/services/roleSim.ts) */
+export interface RoleSim {
+  job_title_id:    string
+  warehouse_scope: 'NATIONAL' | 'ASSIGNED'
+  warehouse_ids:   string[]
+  categories:      string[]
+  ncc_id:          string | null
+  plate:           string | null
+  scope_label:     string
+}
+
 export interface User {
   id: string
   name: string
@@ -24,6 +35,7 @@ export interface User {
   warehouse_ids?:      string[]
   allowed_modules?:    AppModule[]
   module_permissions?: ModulePermissions
+  role_sim?:           RoleSim | null   // khác null = superadmin đang giả lập vai trò; mọi trường quyền / phạm vi ở trên là của vai đó
   is_superadmin?:      boolean   // từ cột Employee.is_superadmin qua /auth/login + /auth/me — isAdmin() đọc cờ này
 }
 

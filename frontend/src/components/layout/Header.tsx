@@ -18,6 +18,8 @@ import { GlobalScopePicker } from './GlobalScopePicker'
 import { OfflineQueueHeaderButton } from '@/offline/OfflineQueuePanel'
 import { AppUpdateButton } from '@/components/shared/AppUpdateButton'
 import { navTrail } from '@/config/navigation'
+import { isAdmin } from '@/config/permissions'
+import { useRoleSimDialog } from './RoleSim'
 
 // Trang KHÔNG nằm trên menu nhưng vẫn là trang đích (cài đặt cá nhân, nghỉ phép mở từ Chấm công)
 const OFF_MENU: Record<string, { group: string; page: string }> = {
@@ -47,6 +49,7 @@ export function Header() {
   const { pathname } = useLocation()
   const [navOpen, setNavOpen] = useState(false)
   const { user, logout } = useAuthStore()
+  const openRoleSim = useRoleSimDialog(s => s.setOpen)
 
   // Tự đóng drawer điều hướng mobile mỗi khi chuyển trang (09/12: bản cũ uncontrolled bị kẹt mở đè lên trang mới)
   useEffect(() => { setNavOpen(false) }, [pathname])
@@ -131,6 +134,7 @@ export function Header() {
             <DropdownMenuItem asChild>
               <Link to="/settings">Cài đặt tài khoản</Link>
             </DropdownMenuItem>
+            {(isAdmin(user) || user?.role_sim) && <DropdownMenuItem onSelect={() => openRoleSim(true)}>Giả lập vai trò</DropdownMenuItem>}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"

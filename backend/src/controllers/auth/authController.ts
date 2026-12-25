@@ -1,12 +1,17 @@
 import { Request, Response } from 'express'
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
-import { supabase } from '../../lib/supabase'
+import { supabase, db } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { JWT_SECRET, type JwtPayload } from '../../middlewares/auth'
 import { ALL_PERMISSIONS } from '../../config/permissions'
 import { passwordError } from '../../utils/passwordPolicy'
 import { tokenBeforePasswordChange, PASSWORD_CHANGED_MSG } from '../../utils/sessionAge'
+import { applyRoleSim, type RoleSim, type zRoleSim } from '../../services/roleSim'
+import { logAdmin } from '../../services/adminAudit'
+import { fetchAllRowsParallel } from '../../utils/pagination'
+import { normalizePlate } from '../../utils/plate'
+import type { z } from 'zod'
 
 // 24h thay vì 7d: giảm cửa sổ token-bị-trộm-của-tài-khoản-đã-vô-hiệu-hóa gọi API trực tiếp
 // (từ ≤7 ngày xuống ≤1 ngày). FE refreshUser (5' + on-load) tái cấp token mới → phiên đang
@@ -44,7 +49,7 @@ async function getWarehouseIds(employeeId: string): Promise<string[]> {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function buildToken(emp: any, warehouseIds: string[], modulePerms: Record<string, string[]>): string {
+function buildToken(emp: any, warehouseIds: string[], modulePerms: Record<string, string[]>, sim?: RoleSim): string {
   const payload: JwtPayload = {
     sub:                emp.id,
     name:               emp.name,
@@ -56,6 +61,7 @@ function buildToken(emp: any, warehouseIds: string[], modulePerms: Record<string
     module_permissions: modulePerms,
     ncc_id:             emp.ncc_id ?? null,
     is_superadmin:      emp.is_superadmin === true,   // NGUỒN = cột Employee.is_superadmin (migration 20260813f) — hết so tên 'Admin'
+    ...(sim ? { sim } : {}),
   }
   return jwt.sign(payload, JWT_SECRET(), { expiresIn: JWT_EXPIRY })
 }
@@ -168,10 +174,14 @@ const SESSION_EMP_COLS = 'id, name, employee_code, email, warehouse_scope, wareh
 /** Phát phiên: kho được giao + chức danh + kho chính chạy song song ⇒ quyền (superadmin = mọi quyền, còn lại theo chức danh)
  *  ⇒ { token, realtime_token, user }. MỘT chỗ cho đăng nhập, làm mới (/me) và tự đổi mật khẩu — trước 19/11 chép hai bản. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function issueSession(emp: any) {
+async function issueSession(emp: any, sim?: RoleSim) {
+  // Vai giả lập chỉ sống khi tài khoản CÒN là superadmin; mất cờ ⇒ phiên trở về quyền thật của người đó
+  const real = emp
+  const simulating = !!sim && emp.is_superadmin === true
+  if (simulating) emp = applyRoleSim(emp, sim)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [warehouseIds, jtData, whData] = await Promise.all([
-    getWarehouseIds(emp.id),
+    simulating ? Promise.resolve(sim.warehouse_ids) : getWarehouseIds(emp.id),
     emp.job_title_id
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ? supabase.from('JobTitle').select('module_permissions, name, is_driver, landing_page, department_id, Department:department_id(name, is_carrier)').eq('id', emp.job_title_id).maybeSingle().then((r: any) => { if (r.error) throw new SessionUnavailable(r.error.message); return r.data })
@@ -182,15 +192,16 @@ async function issueSession(emp: any) {
       ? supabase.from('Warehouse').select('name').eq('id', emp.warehouse_id).single().then((r: any) => r.data)
       : Promise.resolve(null),
   ])
+  if (simulating && !jtData) return issueSession(real)   // chức danh đang giả lập vừa bị xoá
   let modulePerms: Record<string, string[]> = {}
   if (emp.is_superadmin === true) modulePerms = ALL_PERMISSIONS as Record<string, string[]>
   else if (jtData?.module_permissions && Object.keys(jtData.module_permissions).length > 0) modulePerms = jtData.module_permissions
   if (emp.warehouse_id && emp.is_superadmin !== true && emp.warehouse_scope !== 'NATIONAL' && warehouseIds.length && !warehouseIds.includes(emp.warehouse_id))
     emp = { ...emp, warehouse_id: null }
   return {
-    token: buildToken(emp, warehouseIds, modulePerms),
+    token: buildToken(emp, warehouseIds, modulePerms, simulating ? sim : undefined),
     realtime_token: buildRealtimeToken(emp.id),
-    user: buildUserObj(emp, warehouseIds, modulePerms, emp.warehouse_id ? whData?.name : undefined, jtData),
+    user: { ...buildUserObj(emp, warehouseIds, modulePerms, emp.warehouse_id ? whData?.name : undefined, jtData), role_sim: simulating ? sim : null },
   }
 }
 
@@ -215,7 +226,7 @@ export async function me(req: Request, res: Response) {
     if (tokenBeforePasswordChange(req.user?.iat, emp.password_changed_at)) return fail(res, 401, 'PASSWORD_CHANGED', PASSWORD_CHANGED_MSG)
 
     // Re-resolve permissions fresh from DB (same as login) so permission changes take effect on next refresh
-    return ok(res, await issueSession(emp))
+    return ok(res, await issueSession(emp, req.user?.sim))
   } catch (e) { return sessionFail(res, e) }
 }
 
@@ -252,6 +263,85 @@ export async function changePassword(req: Request, res: Response) {
     if (updErr) return fail(res, updErr)   // trước 19/11 lỗi ghi bị bỏ qua ⇒ báo "thành công" mà mật khẩu không đổi
     if (!upd?.length) return fail(res, 'Không tìm thấy tài khoản', 404)
     // phiên ĐANG dùng nhận token mới (phát sau lần đổi) ⇒ người vừa đổi không bị đăng xuất
-    return ok(res, { message: 'Đổi mật khẩu thành công', ...(await issueSession(upd[0])) })
+    return ok(res, { message: 'Đổi mật khẩu thành công', ...(await issueSession(upd[0], req.user?.sim)) })
+  } catch (e) { return sessionFail(res, e) }
+}
+
+// ─── GIẢ LẬP VAI TRÒ (25/12) — luật ở services/roleSim.ts ───────────────────
+
+/** Hồ sơ của người gọi NẾU đang là superadmin trong DB (token giả lập mang is_superadmin = false nên không đọc cờ trong token). null = đã trả lỗi. */
+async function realSuperadmin(req: Request, res: Response) {
+  const { data: emp, error } = await db.from('Employee').select(`${SESSION_EMP_COLS}, password_changed_at` as typeof SESSION_EMP_COLS).eq('id', req.user?.sub ?? '').maybeSingle()
+  if (error) throw new SessionUnavailable(error.message)
+  if (!emp || !emp.is_active || emp.deleted_at) { fail(res, 'Tài khoản không tồn tại hoặc đã bị vô hiệu hóa', 401); return null }
+  if (tokenBeforePasswordChange(req.user?.iat, (emp as { password_changed_at?: string | null }).password_changed_at)) { fail(res, 401, 'PASSWORD_CHANGED', PASSWORD_CHANGED_MSG); return null }
+  if (emp.is_superadmin !== true) { fail(res, 403, 'FORBIDDEN', 'Chỉ Admin được giả lập vai trò'); return null }
+  return emp
+}
+
+// GET /api/auth/role-sim/options — danh mục cho form (đang giả lập vẫn mở được để đổi sang vai khác, nên không đi qua các cửa danh mục có quyền riêng)
+type JtRow = { id: string; name: string; is_driver: boolean; Department: { name: string; is_carrier: boolean } | null }
+export async function roleSimOptions(req: Request, res: Response) {
+  try {
+    if (!await realSuperadmin(req, res)) return
+    const [jts, whs, cats, nccs] = await Promise.all([
+      fetchAllRowsParallel(() => db.from('JobTitle').select('id, name, is_driver, Department:department_id(name, is_carrier)').eq('is_active', true).order('name').order('id')) as Promise<JtRow[]>,
+      fetchAllRowsParallel(() => db.from('Warehouse').select('id, code, name').eq('is_active', true).order('name').order('id')),
+      db.from('LookupValue').select('value, meta').eq('type', 'warehouse_type').order('sort_order').limit(200),
+      fetchAllRowsParallel(() => db.from('TransportCompany').select('id, name').eq('is_active', true).order('name').order('id')),
+    ])
+    if (cats.error) return fail(res, cats.error)
+    return ok(res, {
+      job_titles: jts.map(j => ({ id: j.id, name: j.name, is_driver: j.is_driver, department: j.Department?.name ?? null, is_carrier: j.Department?.is_carrier === true })),
+      warehouses: whs,
+      categories: (cats.data ?? []).map(c => ({ value: c.value, label: (c.meta as { label?: string } | null)?.label ?? c.value })),
+      carriers: nccs,
+    })
+  } catch (e) { return sessionFail(res, e) }
+}
+
+// POST /api/auth/role-sim — bắt đầu, hoặc đổi sang vai khác khi đang giả lập
+export async function startRoleSim(req: Request, res: Response) {
+  try {
+    const emp = await realSuperadmin(req, res)
+    if (!emp) return
+    const b = req.body as z.infer<typeof zRoleSim>
+    const { data: jt, error } = await db.from('JobTitle').select('id, name, is_driver, Department:department_id(is_carrier)').eq('id', b.job_title_id).maybeSingle()
+    if (error) return fail(res, error)
+    if (!jt) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy chức danh')
+    const carrier = (jt.Department as unknown as { is_carrier: boolean } | null)?.is_carrier === true
+    // Nhà xe cắt dữ liệu theo CÔNG TY: không có công ty, hoặc để toàn quốc, thì vai thử thấy nhiều hơn nhà xe thật
+    if (carrier && !b.ncc_id) return fail(res, 422, 'CARRIER_REQUIRED', 'Chọn công ty vận tải cho chức danh nhà xe')
+    const national = !carrier && b.warehouse_scope === 'NATIONAL'
+    const ids = national ? [] : [...new Set(b.warehouse_ids)]
+    if (!national && !carrier && !ids.length) return fail(res, 422, 'WAREHOUSE_REQUIRED', 'Chọn ít nhất 1 kho')
+    const [wh, ncc] = await Promise.all([
+      ids.length ? db.from('Warehouse').select('id, name').in('id', ids).limit(200) : null,
+      carrier ? db.from('TransportCompany').select('name').eq('id', String(b.ncc_id)).maybeSingle() : null,
+    ])
+    if (wh?.error) return fail(res, wh.error)
+    if (ncc?.error) return fail(res, ncc.error)
+    if (ids.length && wh?.data?.length !== ids.length) return fail(res, 400, 'BAD_ID', 'Có kho không tồn tại')
+    if (carrier && !ncc?.data) return fail(res, 400, 'BAD_ID', 'Công ty vận tải không tồn tại')
+    const cats = national ? [] : [...new Set(b.categories)]
+    const names = (wh?.data ?? []).map(w => w.name)
+    const sim: RoleSim = {
+      job_title_id: jt.id, warehouse_scope: national ? 'NATIONAL' : 'ASSIGNED', warehouse_ids: ids, categories: cats,
+      ncc_id: carrier ? String(b.ncc_id) : null,
+      plate: jt.is_driver && b.plate ? normalizePlate(b.plate) || null : null,
+      scope_label: [ncc?.data?.name, national ? 'Toàn quốc' : names.length > 2 ? `${names.length} kho` : names.join(', '), cats.length > 3 ? `${cats.length} loại kho` : cats.join(', ')].filter(Boolean).join(' · '),
+    }
+    await logAdmin(req, { action: 'ROLE_SIM_START', target_type: 'JobTitle', target_id: jt.id, target_label: `${jt.name} · ${sim.scope_label}` })
+    return ok(res, await issueSession(emp, sim))
+  } catch (e) { return sessionFail(res, e) }
+}
+
+// POST /api/auth/role-sim/stop — trở về quyền superadmin
+export async function stopRoleSim(req: Request, res: Response) {
+  try {
+    const emp = await realSuperadmin(req, res)
+    if (!emp) return
+    if (req.user?.sim) await logAdmin(req, { action: 'ROLE_SIM_STOP', target_type: 'JobTitle', target_id: req.user.sim.job_title_id, target_label: req.user.sim.scope_label })
+    return ok(res, await issueSession(emp))
   } catch (e) { return sessionFail(res, e) }
 }

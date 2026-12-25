@@ -2,6 +2,9 @@ import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
 import * as auth from '../controllers/auth/authController'
 import { verifyToken } from '../middlewares/auth'
+import { validate } from '../middlewares/validate'
+import { zRoleSim } from '../services/roleSim'
+import { z } from 'zod'
 
 const router = Router()
 
@@ -25,5 +28,9 @@ const loginLimiter = rateLimit({
 router.post('/login',           loginLimiter, auth.login)
 router.get('/me',  verifyToken, auth.me)
 router.post('/change-password', verifyToken, loginLimiter, auth.changePassword)
+// Giả lập vai trò: chỉ superadmin, kiểm bằng cột DB trong controller (token giả lập không còn cờ superadmin)
+router.get('/role-sim/options', verifyToken, auth.roleSimOptions)
+router.post('/role-sim',        verifyToken, validate({ body: zRoleSim }), auth.startRoleSim)
+router.post('/role-sim/stop',   verifyToken, validate({ body: z.object({}).optional() }), auth.stopRoleSim)
 
 export default router

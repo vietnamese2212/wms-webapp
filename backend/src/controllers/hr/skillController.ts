@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
 import { parseListParam } from '../../utils/httpQuery'
+import { callerJobTitleId } from '../../services/roleSim'
 import { scopeWarehouseIdsOf } from '../../utils/categoryScope'
 import { fetchAllByIdChunks, fetchAllRowsParallel } from '../../utils/pagination'
 
@@ -40,10 +41,8 @@ async function scopeJobTitleIds(rootJtId: string): Promise<string[]> {
 // Non-superadmin chỉ được sửa Danh mục Vị trí/Skill của chức danh CẤP DƯỚI mình.
 // Trả Set chức danh được phép (cấp dưới, KHÔNG gồm chức danh của chính mình); null = superadmin (không giới hạn).
 async function writableJobTitleIds(req: Request): Promise<Set<string> | null> {
-  const u = (req as { user?: { is_superadmin?: boolean; sub?: string } }).user
-  if (u?.is_superadmin === true) return null
-  const { data: emp } = await supabase.from('Employee').select('job_title_id').eq('id', u?.sub ?? '').maybeSingle()
-  const jtId = (emp as { job_title_id: string | null } | null)?.job_title_id
+  if (req.user?.is_superadmin === true) return null
+  const jtId = await callerJobTitleId(req)
   if (!jtId) return new Set<string>()
   const scope = await scopeJobTitleIds(jtId)        // gồm cả chức danh của mình
   return new Set(scope.filter(id => id !== jtId))    // chỉ giữ cấp dưới
@@ -52,10 +51,8 @@ async function writableJobTitleIds(req: Request): Promise<Set<string> | null> {
 // Nhân viên caller quản được (CHÍNH MÌNH + cấp dưới theo sơ đồ) — giới hạn xem/gán skill của
 // NHÂN VIÊN đích (khác writableJobTitleIds chỉ cấp-dưới cho sửa DANH MỤC skill). null = superadmin.
 async function manageableJobTitleIds(req: Request): Promise<Set<string> | null> {
-  const u = (req as { user?: { is_superadmin?: boolean; sub?: string } }).user
-  if (u?.is_superadmin === true) return null
-  const { data: emp } = await supabase.from('Employee').select('job_title_id').eq('id', u?.sub ?? '').maybeSingle()
-  const jtId = (emp as { job_title_id: string | null } | null)?.job_title_id
+  if (req.user?.is_superadmin === true) return null
+  const jtId = await callerJobTitleId(req)
   if (!jtId) return new Set<string>()
   return new Set(await scopeJobTitleIds(jtId))   // self + cấp dưới
 }

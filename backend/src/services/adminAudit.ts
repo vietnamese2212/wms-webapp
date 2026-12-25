@@ -20,6 +20,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'GEO_CONFIG',
   // Bảo mật công thức MES (27/11 — user chốt "ghi nhật ký ai mở / xuất công thức"): mở một công thức CÓ số lượng · xuất file có số định mức
   'RECIPE_VIEW', 'RECIPE_EXPORT',
+  // Giả lập vai trò (25/12): dữ liệu ghi trong khoảng này đứng tên superadmin nhưng làm bằng quyền của vai
+  'ROLE_SIM_START', 'ROLE_SIM_STOP',
 ] as const
 export type AdminAuditAction = typeof ADMIN_AUDIT_ACTIONS[number]
 export type AdminAuditTarget = 'Employee' | 'JobTitle' | 'Department' | 'SystemSetting' | 'ApiKey' | 'Customer' | 'CustomerChannel' | 'DateRuleMaster' | 'Recipe' | 'ProductionReport'

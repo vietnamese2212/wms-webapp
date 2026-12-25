@@ -34,9 +34,11 @@ const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T
 async function contextOf(req: Request): Promise<Ctx | null> {
   const id = req.user?.sub
   if (!id) return null
-  const { data: me, error } = await db.from('Employee').select('id, name, warehouse_id, job_title_id').eq('id', id).maybeSingle()
+  const { data: self, error } = await db.from('Employee').select('id, name, warehouse_id, job_title_id').eq('id', id).maybeSingle()
   if (error) throw error
-  if (!me) return null
+  if (!self) return null
+  const sim = req.user?.sim   // đang giả lập vai trò: quy định và câu ôn theo chức danh + kho của vai
+  const me = sim ? { ...self, warehouse_id: sim.warehouse_ids[0] ?? null, job_title_id: sim.job_title_id } : self
   const today = todayVN()
   if (!me.warehouse_id) return { me, enabled: false, skills: new Set(), todaySkill: null, workDate: today }
   const yesterday = addDays(today, -1)
@@ -97,8 +99,9 @@ export async function selfFlags(req: Request, res: Response) {
   if (!id) return ok(res, { kpi_enabled: false })
   const { data: me, error } = await db.from('Employee').select('warehouse_id').eq('id', id).maybeSingle()
   if (error) return fail(res, error)
-  if (!me?.warehouse_id) return ok(res, { kpi_enabled: false })
-  const { data: wh, error: wErr } = await db.from('Warehouse').select('kpi_enabled').eq('id', me.warehouse_id).maybeSingle()
+  const whId = req.user?.sim ? req.user.sim.warehouse_ids[0] ?? null : me?.warehouse_id
+  if (!whId) return ok(res, { kpi_enabled: false })
+  const { data: wh, error: wErr } = await db.from('Warehouse').select('kpi_enabled').eq('id', whId).maybeSingle()
   if (wErr) return fail(res, wErr)
   return ok(res, { kpi_enabled: wh?.kpi_enabled === true })
 }

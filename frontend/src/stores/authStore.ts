@@ -7,7 +7,11 @@ import { clearOfflineData } from '@/offline/persist'
 import { keepForRelogin } from '@/lib/relogin'
 import { setRealtimeAuth } from '@/lib/supabase'
 import { disconnectRealtimeEvents } from '@/api/realtimeEvents'
+import { landingOf } from '@/config/landing'
 import type { User } from '@/types'
+
+/** Đuôi khoá lưu bộ lọc / bối cảnh kho khi giả lập vai trò: không đụng bộ lọc của chính superadmin (stores/scopedPersist.ts) */
+export const SIM_SCOPE = '~sim'
 
 interface AuthState {
   user: User | null
@@ -17,6 +21,8 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>
   /** Nhận phiên server vừa phát (đăng nhập · tự đổi mật khẩu — 19/11: đổi mật khẩu làm phiên cũ hết hiệu lực, phiên đang dùng nhận token mới) */
   applySession: (s: { token: string; user: User; realtime_token: string | null }) => void
+  /** Vào / đổi / thoát vai giả lập: nhận phiên mới, bỏ dữ liệu đã tải bằng quyền cũ rồi mở lại app từ trang đầu */
+  switchRole: (s: { token: string; user: User; realtime_token: string | null }) => Promise<void>
   logout: () => void
   updateUser: (partial: Partial<User>) => void
   refreshUser: () => Promise<void>
@@ -38,6 +44,16 @@ export const useAuthStore = create<AuthState>()(
       applySession: ({ token, user, realtime_token }) => {
         set({ user, isAuthenticated: true, token, realtimeToken: realtime_token ?? null })
         setRealtimeAuth(realtime_token ?? null)
+      },
+
+      switchRole: async (s) => {
+        useAuthStore.getState().applySession(s)
+        await clearOfflineData()
+        try {
+          sessionStorage.setItem('wms-landing-done', '1')   // đi thẳng tới trang mở đầu của vai ở dòng cuối
+          for (const k of Object.keys(localStorage)) if (k.endsWith(SIM_SCOPE)) localStorage.removeItem(k)   // bộ lọc của vai thử trước
+        } catch { /* bộ nhớ trình duyệt bị chặn — vẫn chuyển vai */ }
+        window.location.assign(landingOf(s.user) ?? '/')
       },
 
       logout: () => {

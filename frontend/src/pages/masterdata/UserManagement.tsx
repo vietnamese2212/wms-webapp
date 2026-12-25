@@ -54,6 +54,7 @@ const AUDIT_ACTION_LABEL: Record<string, string> = {
   APIKEY_CREATE: 'Tạo API key', APIKEY_REVOKE: 'Thu hồi API key', APIKEY_DELETE: 'Xóa API key',
   // 27/11 bảo mật công thức MES: mở công thức có số lượng · xuất file có số định mức
   RECIPE_VIEW: 'Xem công thức (MES)', RECIPE_EXPORT: 'Xuất dữ liệu định mức (MES)',
+  ROLE_SIM_START: 'Bắt đầu giả lập vai trò', ROLE_SIM_STOP: 'Thoát giả lập vai trò',
 }
 const AUDIT_ACTION_TONE = (a: string): BadgeTone =>
   /PASSWORD|UNLOCK|APIKEY|JOBTITLE_UPDATE|WAREHOUSE_ACCESS/.test(a) ? 'red' : /RECIPE/.test(a) ? 'amber' : /CREATE|RESTORE/.test(a) ? 'green' : /DELETE/.test(a) ? 'slate' : 'sky'

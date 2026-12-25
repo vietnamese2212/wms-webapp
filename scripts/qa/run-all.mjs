@@ -157,6 +157,7 @@ const FULL = [
   qa('89-random-tanks.mjs'),          // Một ca chế biến ngẫu nhiên: sổ bồn (22/12; chỉ chạy DB tại máy)
   qa('90-random-dispatch.mjs'),       // Một ngày điều vận ngẫu nhiên: bàn → Kế hoạch xuất → chuyến → lệnh (22/12; chỉ chạy DB tại máy)
   qa('91-resend.mjs'),                // Mất mạng rồi bấm lại: mỗi cửa cộng dồn chỉ ghi một lần (23/12; chỉ chạy DB tại máy)
+  qa('92-role-sim.mjs'),              // Giả lập vai trò: giống hệt tài khoản thật cùng chức danh, chỉ superadmin bật được (25/12; chỉ chạy DB tại máy)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),
 ]

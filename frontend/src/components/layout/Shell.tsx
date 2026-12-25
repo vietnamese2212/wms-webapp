@@ -20,6 +20,7 @@ import { setRealtimeAuth } from '@/lib/supabase'
 import { setUnitLabels, setPackHints } from '@/utils/qtyUnits'
 import { OfflineBanner } from '@/offline/OfflineBanner'
 import { ReturnBar } from './ReturnBar'
+import { RoleSimBar } from './RoleSim'
 import { RuleReminderBar } from '@/components/hr/RuleReminder'
 import { AppUpdateBanner } from '@/components/shared/AppUpdateButton'
 import { OfflineQueuePanel } from '@/offline/OfflineQueuePanel'
@@ -112,6 +113,7 @@ export function Shell() {
       <Sidebar />
       <div className="flex flex-1 flex-col min-w-0">
         <Header />
+        <RoleSimBar />
         <OfflineBanner />
         {/* "‹ Về Việc cần làm" — điểm neo cho trang giao việc, hiện ở mọi trang đích (14/09) */}
         <ReturnBar />

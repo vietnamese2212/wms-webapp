@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express'
 import jwt from 'jsonwebtoken'
+import type { RoleSim } from '../services/roleSim'
 
 export interface JwtPayload {
   sub:                string
@@ -12,6 +13,7 @@ export interface JwtPayload {
   module_permissions: Record<string, string[]>
   ncc_id:             string | null
   is_superadmin?:     boolean   // NGUỒN = cột Employee.is_superadmin (migration 20260813f), authController nhét lúc phát token
+  sim?:               RoleSim   // superadmin đang GIẢ LẬP vai trò (services/roleSim.ts) — các trường trên là của vai đó, `sub` vẫn là superadmin
   iat?:               number    // giây — thư viện jwt tự gắn lúc ký; /auth/me so với Employee.password_changed_at (19/11)
 }
 

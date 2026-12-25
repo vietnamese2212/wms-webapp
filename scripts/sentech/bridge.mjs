@@ -58,7 +58,7 @@ const idle = []
 for (let i = 0; i < WORKERS; i++) {
   const w = new Worker(new URL('./decode-worker.mjs', import.meta.url), { workerData: { zxing: ZXING } })
   w.on('message', m => {
-    if (!m.ready) { bridge.shots++; m.texts.forEach(text => bridge.pushCode(text, m.t)) }
+    if (!m.ready) { bridge.shots++; m.codes.forEach(c => bridge.pushCode(c.text, m.t, c.p)) }
     idle.push(w); askImage()                                      // luồng rảnh mới xin hình kế ⇒ luôn giải hình mới nhất
   })
   w.on('error', e => stop('Luồng giải mã hỏng: ' + e.message))

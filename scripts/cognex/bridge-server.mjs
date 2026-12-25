@@ -16,7 +16,7 @@ const num = (v, lo, hi) => { const n = Number(v); return v !== null && Number.is
 export function startBridge({ name, port, want, connectWaitMs = 2500, onAsk = () => {} }) {
   let frame = null, frameId = 0, lastAsk = 0
   let waiters = [], codeWaiters = []
-  let codes = [], codeSeq = 0                     // mã giải ngoài app: { seq, text, t } — t = giờ (khung Đo tốc độ của app)
+  let codes = [], codeSeq = 0                     // mã giải ngoài app: { seq, text, t, p } — t = giờ, p = 4 góc theo tỉ lệ khung (Sentech có, Cognex không)
   const release = list => list.forEach(f => f())
   const ask = () => { lastAsk = Date.now(); onAsk() }
   const b = {
@@ -26,8 +26,8 @@ export function startBridge({ name, port, want, connectWaitMs = 2500, onAsk = ()
     pushFrame(buf) { frame = buf; frameId++; b.wake() },
     clearFrame() { frame = null; b.wake() },
     wake() { const w = waiters; waiters = []; release(w) },
-    pushCode(text, t = Date.now()) {
-      codes.push({ seq: ++codeSeq, text, t }); if (codes.length > 300) codes = codes.slice(-200)
+    pushCode(text, t = Date.now(), p) {
+      codes.push({ seq: ++codeSeq, text, t, p }); if (codes.length > 300) codes = codes.slice(-200)
       const w = codeWaiters; codeWaiters = []; release(w)
     },
   }
@@ -62,7 +62,7 @@ export function startBridge({ name, port, want, connectWaitMs = 2500, onAsk = ()
       }
       const fresh = after > codeSeq ? [] : codes.filter(c => c.seq > after)   // cầu nối khởi động lại ⇒ seq về 0
       // codes: bản cũ (app đã triển khai đọc); hits + shots + now: khung Đo tốc độ (giờ từng lần đọc, số lần chụp để tính lần chụp/giây)
-      json(200, { seq: codeSeq, codes: fresh.map(c => c.text), hits: fresh.map(c => ({ text: c.text, t: c.t })), shots: b.shots, now: Date.now(), state: b.state })
+      json(200, { seq: codeSeq, codes: fresh.map(c => c.text), hits: fresh.map(c => ({ text: c.text, t: c.t, p: c.p })), shots: b.shots, now: Date.now(), state: b.state })
       return
     }
     if (req.method === 'GET' && url.pathname === '/frame') {       // chờ tới khi có hình mới hơn `after`

@@ -54,7 +54,7 @@ type ScannedCode = ScanEntry
 
 interface FrameBox {
   points: { x: number; y: number }[]
-  kind: 'new' | 'dup' | 'invalid' | 'pending'
+  kind: 'caught' | 'pending'
 }
 
 type EngineKind = 'native' | 'wasm'
@@ -68,6 +68,11 @@ const INVALID_MIN_HITS = MIN_HITS_1D
 // lần, rác chỉ 2–5) → gắn nhãn "chưa chắc" NGAY LÚC QUÉT để người quét tự soi. Cố ý BÁO cho người
 // thay vì tự đoán rồi xóa: đoán theo vị trí đã làm mất mã thật 2 lần (xem đầu utils/scanDedupe).
 const WEAK_HITS = 6
+// 25/12 (user): quét LIÊN TỤC, mã trùng vẫn khoanh đỏ + kêu tít mỗi lần bắt được. Còn mã trong khung thì kêu lại sau mỗi BEEP_GAP_MS
+// (giải tới 25 lần/s, kêu theo từng lần giải thì thành một tiếng rè). Khung màu giữ BOX_HOLD_MS để không nhấp nháy giữa hai lần giải.
+const BEEP_GAP_MS = 350
+const BOX_HOLD_MS = 350
+const LIST_REFRESH_MS = 250
 
 // ── Setup người dùng (nhớ giữa các lần quét) ──────────────────────────────────
 interface ScanSettings { wasmWidth?: number; lens?: 'wide' | 'ultra'; zoom?: number; tryHarder?: boolean; engine?: EngineKind; sound?: boolean }
@@ -130,6 +135,9 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   const engineRef   = useRef<EngineKind>('wasm')
   const wasmWidthRef = useRef<number>(3840)
   const tryHarderRef = useRef<boolean>(false)
+  const boxesRef    = useRef<Map<string, FrameBox & { at: number }>>(new Map())   // khung màu đang hiện, theo mã
+  const beepAtRef   = useRef(0)
+  const listAtRef   = useRef(0)
   const decodeEmaRef = useRef(0)
   const decodeMsAtRef = useRef(0)   // lần cập nhật state decodeMs gần nhất (throttle re-render)
 
@@ -201,42 +209,34 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
     }))
   }
 
-  function processResults(found: { text: string; points: { x: number; y: number }[] }[]): FrameBox[] {
-    const boxes: FrameBox[] = []
-    let anyNew = false, anyInvalid = false
+  function processResults(found: { text: string; points: { x: number; y: number }[] }[]) {
+    let caught = false, fresh = false
     const now = Date.now()
     // Gom mã: khóa chuẩn hóa (1 tem không thành 2 dòng) — CHỈ gom + đếm, KHÔNG tự xóa dòng nào
     // (đã thử đoán bản-đọc-sai theo vị trí và làm MẤT MÃ THẬT 2 lần — xem đầu utils/scanDedupe).
     // Logic thuần nằm ở utils/scanDedupe (gói QA 30 kiểm bằng chuỗi khung mô phỏng).
-    const entries = found.map(f => registerHit(codesRef.current, { text: f.text, points: f.points, now }).entry)
+    const entries = found.map(f => registerHit(codesRef.current, { text: f.text, points: f.points, now }))
 
     for (const [i, f] of found.entries()) {
-      const entry = entries[i]
+      const { key, entry } = entries[i]
       const need = entry.valid ? 1 : INVALID_MIN_HITS    // hợp lệ: nhận ngay · 1D: cần MIN_HITS_1D lần
       const confirmed = entry.hits >= need
-      const justConfirmed = entry.hits === need           // frame vừa chốt
-      if (justConfirmed) {
-        if (entry.valid) anyNew = true; else anyInvalid = true
-      }
-      // Sai định dạng chưa đủ hits → khung 'pending' (vàng), chưa kêu bíp, chưa tính
-      const kind: FrameBox['kind'] = !confirmed
-        ? 'pending'
-        : entry.valid ? (justConfirmed ? 'new' : 'dup') : 'invalid'
-      boxes.push({ points: f.points, kind })
+      if (confirmed) caught = true
+      if (entry.hits === need) fresh = true               // vừa chốt mã mới
+      // Mã lạ chưa đủ hits → khung 'pending' (vàng), chưa kêu, chưa tính
+      if (f.points.length >= 4) boxesRef.current.set(key, { points: f.points, kind: confirmed ? 'caught' : 'pending', at: now })
     }
-    if (anyNew) {
+    if (!caught) return
+    if (fresh || now - beepAtRef.current >= BEEP_GAP_MS) {
+      beepAtRef.current = now
       if (soundRef.current) playBeep()
-      try { navigator.vibrate?.(40) } catch {}
-      setVersion(v => v + 1)
-    } else if (anyInvalid) {
-      if (soundRef.current) playBeep(280, 0.18)
-      setVersion(v => v + 1)
+      if (fresh) try { navigator.vibrate?.(40) } catch {}
     }
-    return boxes
+    if (fresh || now - listAtRef.current >= LIST_REFRESH_MS) { listAtRef.current = now; setVersion(v => v + 1) }   // số lần đọc trên danh sách chạy theo
   }
 
   // Vẽ khung lên overlay — map tọa độ video → element (video dùng object-contain: hiện TRỌN khung)
-  function drawOverlay(boxes: FrameBox[]) {
+  function drawOverlay() {
     const canvas = overlayRef.current, video = videoRef.current, wrap = wrapRef.current
     if (!canvas || !video || !wrap) return
     const rect = wrap.getBoundingClientRect()
@@ -251,13 +251,12 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
     const scale = Math.min(W / vw, H / vh)     // object-contain (khớp preview hiện trọn khung)
     const offX = (W - vw * scale) / 2
     const offY = (H - vh * scale) / 2
-    const COLORS: Record<FrameBox['kind'], string> = {
-      new: '#22c55e', dup: '#94a3b8', invalid: '#ef4444', pending: '#f59e0b',
-    }
-    for (const b of boxes) {
-      if (b.points.length < 4) continue
+    const COLORS: Record<FrameBox['kind'], string> = { caught: '#ef4444', pending: '#f59e0b' }
+    const now = Date.now()
+    for (const [key, b] of boxesRef.current) {
+      if (now - b.at > BOX_HOLD_MS) { boxesRef.current.delete(key); continue }
       ctx.strokeStyle = COLORS[b.kind]
-      ctx.lineWidth = 3 * dpr
+      ctx.lineWidth = 4 * dpr
       ctx.beginPath()
       b.points.forEach((p, i) => {
         const x = p.x * scale + offX, y = p.y * scale + offY
@@ -287,7 +286,8 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
         decodeMsAtRef.current = t0
         setDecodeMs(Math.round(decodeEmaRef.current))
       }
-      drawOverlay(processResults(found))
+      processResults(found)
+      drawOverlay()
     } catch {
       // frame lỗi lẻ (vd video chưa sẵn sàng) — bỏ qua, quét tiếp
     }
@@ -333,9 +333,13 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       if (source !== 'cam') {
         const cam = await openCognexCam(source)
         cognexRef.current = cam
-        // Mã giải ngoài app (tem chạy qua nhanh) vào CÙNG sổ mã với mã tìm trong hình — không có toạ độ nên không vẽ khung.
-        const NO_BOX = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
-        cam.onCodes(texts => { if (!pausedRef.current && !stoppedRef.current) processResults(texts.map(text => ({ text, points: NO_BOX }))) })
+        // Mã giải ngoài app (tem chạy qua nhanh) vào CÙNG sổ mã với mã tìm trong hình . Cognex không gửi toạ độ nên không vẽ khung.
+        cam.onHits(({ hits }) => {
+          const video = videoRef.current
+          if (!video || !hits.length || pausedRef.current || stoppedRef.current) return
+          processResults(hits.map(h => ({ text: h.text, points: (h.p ?? []).map(([x, y]) => ({ x: x * video.videoWidth, y: y * video.videoHeight })) })))
+          drawOverlay()
+        })
       }
       const stream = cognexRef.current?.stream ?? await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } },
@@ -448,6 +452,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
 
   function stop() {
     endSession()                        // Dừng = LƯU phiên vào lịch sử…
+    boxesRef.current.clear()
     codesRef.current.clear()            // …rồi XÓA dữ liệu lần quét này (sẵn sàng pallet kế tiếp)
     decodeEmaRef.current = 0
     setVersion(v => v + 1)
@@ -697,13 +702,11 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
               </div>
               {/* mobile: chú thích ngắn gọn 1 dòng, đỡ chiếm chỗ */}
               <p className="mt-1 sm:hidden text-[10px] text-slate-400 leading-snug">
-                <span className="text-green-600 font-semibold">Xanh</span>=nhận · <span className="text-red-600 font-semibold">đỏ</span>=sai định dạng · <span className="text-amber-600 font-semibold">vàng</span>=đang xác nhận. Để độ phân giải <strong>Gốc</strong> + <strong>Quét kỹ</strong> nếu tem xa/mờ.
+                <span className="text-red-600 font-semibold">Đỏ</span>=bắt được (kể cả mã trùng) · <span className="text-amber-600 font-semibold">vàng</span>=đang xác nhận. Để độ phân giải <strong>Gốc</strong> + <strong>Quét kỹ</strong> nếu tem xa/mờ.
               </p>
               <p className="mt-1 hidden sm:block text-[10px] text-slate-400 leading-snug">
-                Khung <span className="text-green-600 font-semibold">xanh</span> = mã hợp lệ (nhận NGAY lần đầu) ·
-                <span className="text-slate-500 font-semibold"> xám</span> = đã quét (bỏ qua) ·
-                <span className="text-amber-600 font-semibold"> vàng</span> = mã lạ đang xác nhận ·
-                <span className="text-red-600 font-semibold"> đỏ</span> = sai định dạng (phải thấy ≥{INVALID_MIN_HITS} lần → loại "bóng ma" giải rác 1 frame).
+                Khung <span className="text-red-600 font-semibold">đỏ</span> + tiếng tít = bắt được, mã trùng vẫn báo lại ·
+                <span className="text-amber-600 font-semibold"> vàng</span> = mã lạ đang xác nhận (phải thấy ≥{INVALID_MIN_HITS} lần → loại "bóng ma" giải rác 1 frame). Mã không đúng định dạng tem có dấu ✗ ở danh sách.
                 <br />Mã 2cm: đưa cách ~20–60cm; để độ phân giải xử lý ở <strong>Gốc</strong> để quét xa nhất; bật <strong>Quét kỹ</strong> nếu tem xa/mờ (chậm hơn). Nút <strong>0.5×</strong> mở ống góc siêu rộng (bao trùm hơn nhưng QR nhỏ đi). Preview hiện TRỌN khung camera = đúng vùng đang quét.
               </p>
             </div>

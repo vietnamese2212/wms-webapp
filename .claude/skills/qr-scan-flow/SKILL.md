@@ -94,6 +94,7 @@ async function detectFrame(video) {
 - Feedback: `playBeep()` + `navigator.vibrate?.(40)` khi có mã hợp lệ MỚI; beep khác tần số khi mã sai mới.
 
 ## Overlay khung màu (phản hồi tức thì)
+(Riêng trang Quét loạt từ 25/12, user chốt: quét liên tục, **đỏ** = bắt được kể cả mã trùng, kêu tít lại mỗi 350 ms khi mã còn trong khung; vàng = đang xác nhận. Bộ màu dưới đây dùng cho luồng thật.)
 Vẽ đa giác 4 góc lên `<canvas>` phủ trên video: **xanh**=mã mới nhận · **xám**=đã quét (dup) · **vàng**=đang xác nhận (pending, chưa đủ hits) · **đỏ**=sai định dạng. Map tọa độ video→element theo **object-contain** (`scale = Math.min(W/vw, H/vh)` + offset canh giữa) — phải khớp CSS video (`object-contain` hiện TRỌN khung = đúng vùng đang quét; đừng `object-cover` sẽ crop cạnh gây hiểu nhầm "chưa bao trùm").
 
 ## Quang học tem nhỏ — GIỚI HẠN VẬT LÝ phải biết trước khi hứa
@@ -140,7 +141,7 @@ Nút **Cognex** ở cả hai tab của `/wms/multi-scan`. Trình duyệt không 
 - **Phóng 2× trước khi tìm mã** (đo bằng khung mô phỏng rộng 1,2 m, tem 88 mm 33 ô ≈ 2,8 px/ô, hơi nhòe: nguyên cỡ 1/12, phóng 2× 12/12). Hình xin bằng BMP vì đầu đọc nén JPEG mất ~150 ms (3 → 6 khung/s).
 - Sáng tự chỉnh ở app (`nextLight` + `lightToCamera`), không dùng auto của đầu đọc. Đo sáng ở giữa khung, giữ giấy trắng không cháy rồi nâng vùng tối khi vẽ (`GAMMA`) — đừng phơi theo vùng tối, tem sẽ cháy trắng. Số "Độ nét" (cần ≥ `FOCUS_OK` khi có tem giữa khung) để vặn ống kính, đã trừ hạt nhiễu. Cấu hình chỉ nằm ở bộ nhớ tạm, không `CONFIG.SAVE`.
 - **Quang học:** cảm biến 1280×1024, tem 88 mm cần khung ngang ≤ ~1,2 m. Khung 1,2 × 0,96 m ở khoảng cách: ống 6 mm ≈ 1,06 m · 8 mm ≈ 1,4 m · 12 mm ≈ 2,1 m.
-- **Tem chạy qua (20/12, pallet 5–10 km/h):** đầu đọc TỰ GIẢI mỗi lần chụp, cầu nối đẩy mã qua `/codes` ⇒ `cam.onCodes()` đưa vào cùng sổ mã (Quét loạt). Hình cho màn xem chỉ ~3 tấm/s cỡ nửa; đo không có mã trong khung ≈ 13 lần giải/s. Phơi giữ 1 ms, tăng khuếch đại trước (`lightToCamera`) — phơi 15 ms làm mã đưa qua nhòe vệt. Tem giấy chạy nhanh cần đèn LED rọi.
+- **Tem chạy qua (20/12, pallet 5–10 km/h):** đầu đọc TỰ GIẢI mỗi lần chụp, cầu nối đẩy mã qua `/codes` ⇒ `cam.onHits()` đưa vào cùng sổ mã (Quét loạt). Hình cho màn xem chỉ ~3 tấm/s cỡ nửa; đo không có mã trong khung ≈ 13 lần giải/s. Phơi giữ 1 ms, tăng khuếch đại trước (`lightToCamera`) — phơi 15 ms làm mã đưa qua nhòe vệt. Tem giấy chạy nhanh cần đèn LED rọi.
 - **Bẫy DMCC:** đầu đọc bị kẹt (IMAGE.SEND trả mãi một ảnh cũ, đổi phơi sáng không đổi gì) ⇒ `||>REBOOT` (cấu hình chưa CONFIG.SAVE nên về gốc, cầu nối tự nạp lại). Kết quả giải có khung `||[1]<mã>` khi `COM.DMCC-RESPONSE 1`, không mã thì `NoReading`.
 - Test: `backend/tests/unit/cognexCam.test.ts`. Chưa ghi dữ liệu, chưa nối luồng thật.
 

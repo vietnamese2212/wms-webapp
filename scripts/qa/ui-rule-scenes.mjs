@@ -8,7 +8,7 @@ import { hideDevtools } from './ui-hide-devtools.mjs'
 if (process.env.QA_LOCALDB !== '1') { console.log('⏭  chỉ chạy tại máy (scripts/localdb/qa.mjs)'); process.exit(0) }
 const { chromium } = createRequire(join(process.env.PLAYWRIGHT_DIR || 'E:/All App/CLAUDECODE/bravo-misa-sync', 'x.js'))('playwright')
 const BASE = process.env.QA_BASE_URL, email = process.env.QA_ADMIN_EMAIL, SHOTS = process.env.SHOTS
-const LABELS = ['Rút sạc xe nâng', 'Làm rơi hàng', 'Quét tem khi dồn hàng', 'Hàng SCA lên xe tải', 'Cân xe bị lệch']
+const LABELS = ['Rút sạc xe nâng', 'Làm rơi hàng', 'Quét tem khi dồn hàng', 'Hàng SCA lên xe tải', 'Cân xe bị lệch', 'Đỗ xe nâng']
 const [wh] = await restAll('Warehouse', `select=id,kpi_enabled&name=eq.${encodeURIComponent('Kho Ba Vì')}`)
 const mgrJt = (await restAll('JobTitle', 'select=id,name,module_permissions')).find(j => j.module_permissions?.hr_rules?.includes('manage') && j.module_permissions?.staff_kpi?.includes('configure'))
 const [acc] = await restAll('Employee', `select=id&email=eq.${encodeURIComponent(email)}`)

@@ -41,6 +41,13 @@ export const SCENES: { value: string; label: string; film: Film }[] = [
     { at: 34, ok: true, text: 'Bước 4: Cho xe đi, lưu giấy tờ', note: 'Lưu biên bản cùng với phiếu cân.' },
     { at: 40, ok: false, text: 'Không cho xe đi khi chưa xử lý xong', note: 'Xe đi rồi mới kiểm thì không còn hàng trên xe để đối chiếu.' },
   ] } },
+  { value: 'park', label: 'Đỗ xe nâng', film: { src: '/rule-films/do-xe-1.mp4', poster: '/rule-films/do-xe-1.jpg', seconds: 25, steps: [
+    { at: 0, ok: true, text: 'Bước 1: Dừng hẳn xe ở chỗ không chắn lối đi', note: 'Xe nằm gọn trong chỗ đỗ, lối đi còn trống.' },
+    { at: 5, ok: true, text: 'Bước 2: Hạ càng sát đất', note: 'Không để càng lơ lửng.' },
+    { at: 10, ok: true, text: 'Bước 3: Kéo phanh tay', note: 'Chỉ rời xe một lát cũng phải kéo phanh.' },
+    { at: 15, ok: true, text: 'Bước 4: Tắt máy, rút chìa khóa', note: 'Không cắm sẵn chìa khóa trên xe.' },
+    { at: 20, ok: false, text: 'Không rời xe khi càng còn nâng hàng', note: 'Hạ hàng xuống trước rồi mới rời xe.' },
+  ] } },
 ]
 export const sceneOf = (code: string | null | undefined) => SCENES.find(x => x.value === code) ?? null
 

@@ -1,6 +1,6 @@
 // Gói đồ KHÔNG có trên GitHub để mang sang máy dev phụ: file .env (đã BỎ khoá production) + trí nhớ của Claude.
-// Chạy trên máy chính, chỉ tới USB: node scripts/dev/laptop-bundle.mjs F:\     Máy phụ nhận bằng: node scripts/dev/setup-machine.mjs --from F:\WMS-laptop
-// Gói chứa khoá staging: không gửi qua chat / email, chép xong thì xoá khỏi USB. Script chỉ in TÊN khoá, không in giá trị.
+// Chạy trên máy chính, tới USB hoặc thư mục OneDrive KHÔNG chia sẻ với ai. Máy phụ nhận bằng: node scripts/dev/setup-machine.mjs --from <…\WMS-laptop>
+// Gói chứa khoá staging: không gửi qua chat / email, chép xong thì xoá. Script chỉ in TÊN khoá, không in giá trị.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

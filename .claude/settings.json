@@ -24,5 +24,21 @@
       "Bash(grep -E \"^pg$|^@prisma$|^pg-\")",
       "Bash(npm i *)"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/dev/sync-dev.mjs\"",
+            "shell": "bash",
+            "timeout": 90,
+            "statusMessage": "Lấy bản mới từ GitHub…"
+          }
+        ]
+      }
+    ]
   }
 }

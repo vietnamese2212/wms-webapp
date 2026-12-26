@@ -18,7 +18,7 @@ Dành cho phiên Claude mở trên máy đang cắm camera (máy đó không có
 
 ## Chạy trên laptop
 1. Cài Sentech SDK (x64) v2 kèm driver USB3 Vision, khởi động lại, cắm camera vào cổng USB 3.0.
-2. `cd frontend && npm install` (cầu nối cần `zxing-wasm`).
+2. Dựng máy theo `docs/rules/two-machines.md` (cầu nối cần thư viện của `frontend`).
 3. `node scripts/sentech/bridge.mjs` ở thư mục gốc. Nếu gói `noi-sentech.cmd` đang mở thì đóng trước (cùng cổng 8363).
 4. Người dùng mở app bản trên mạng → Quét loạt (test) → Sentech → Cho phép.
 

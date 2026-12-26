@@ -32,6 +32,7 @@
   - tự hỏi "người mới mở màn này có tìm thấy lối vào không";
   - chụp màn ở 1280 và 390 và tự xem ảnh.
 - **Báo cáo:** giữa lượt chỉ viết một dòng trạng thái. Mọi tổng kết gom vào một tin cuối. Viết cho người không xem các bước làm: câu ngắn, từ thường, kết luận trước, nói rõ phần chưa làm và phần cần người dùng quyết.
+- Dev trên hai máy (máy bàn chính, laptop phụ), gặp nhau ở `dev`; đẩy bị từ chối thì `git pull --rebase`, không `--force`. Luật: `docs/rules/two-machines.md`.
 - Nhiều phiên Claude có thể cùng làm trên thư mục này. Trước khi sửa file đang nóng, xem `git status` và `git log -2`. Nếu cổng pre-push đỏ vì code dở của phiên khác thì chờ, không dùng `--no-verify`.
 
 ## Môi trường

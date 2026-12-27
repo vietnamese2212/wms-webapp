@@ -195,8 +195,8 @@ function RecipeSheet({ open, onClose, recipeId, presetMat, canManage, all }: { o
   // 27/11: công thức CÓ số lượng (như cũ) hay CHỈ DANH SÁCH MÃ (kho chạy không định mức)
   const [withQty, setWithQty] = useState(true)
   const { data: { kitchens } } = useProductionWarehouses()
-  // công thức mới: mọi kho chế biến của người dùng đều chạy không định mức ⇒ mặc định "chỉ mã"
-  const allNoNorm = kitchens.length > 0 && kitchens.every(k => k.mes_no_norm)
+  // công thức mới: mọi kho chế biến của người dùng đều để QA lập mẻ (chỉ danh sách mã / QA nhập số) ⇒ mặc định "chỉ mã"
+  const allNoNorm = kitchens.length > 0 && kitchens.every(k => k.mes_norm_mode !== 'FULL')
   const [lines, setLines] = useState<MatLine[]>([])
   const [loadedFor, setLoadedFor] = useState('')
   const [err, setErr] = useState('')
@@ -249,7 +249,7 @@ function RecipeSheet({ open, onClose, recipeId, presetMat, canManage, all }: { o
     <FormSheet open={open} onClose={onClose} size="lg"
       title={creating ? (loadedFor ? 'Công thức mới (chép)' : 'Thêm công thức') : `Công thức ${loaded?.material?.material_code ?? ''} — ${loaded?.name ?? ''}`}
       description={withQty ? 'Số lượng từng nguyên liệu cho MỘT mẻ cỡ chuẩn. Mẻ có lượng kế hoạch khác cỡ chuẩn thì app nhân theo tỷ lệ. Một mã có thể có nhiều công thức.'
-        : 'Chỉ danh sách mã nguyên liệu, không số lượng — dùng cho kho chạy không định mức (QA lập mẻ theo phiếu chế biến giấy).'}
+        : 'Chỉ danh sách mã nguyên liệu, không số lượng — dùng cho kho mà QA lập mẻ theo phiếu chế biến (không số lượng, hoặc QA nhập số từng mẻ).'}
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>{canManage ? 'Hủy' : 'Đóng'}</Button>
         {canManage && !creating && <Button variant="outline" size="sm" className="h-8" onClick={copyAsNew} disabled={!loaded}><Copy className="h-3.5 w-3.5 mr-1" />Chép thành công thức mới</Button>}

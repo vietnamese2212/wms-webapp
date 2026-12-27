@@ -3,6 +3,7 @@
 // định mức GỐC của từng dòng luôn được giữ (dòng của công thức bị bỏ vẫn hiện "đã bỏ" trên bàn). Phần đã cấp không bị đụng.
 // 27/11 — MẺ KHÔNG ĐỊNH MỨC: "Sửa danh sách NVL" — chỉ mã, không số lượng (QA đối chiếu với phiếu chế biến giấy); mã đã cấp không bỏ được
 // (server chặn); sửa được tới khi mẻ nạp bồn.
+// 27/12 — MẺ QA NHẬP SỐ: sửa số / thêm / bỏ mã tới khi nạp bồn; số không thấp hơn phần đã cấp (server chặn). Không có công thức để chép lại.
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
 import { RotateCcw, Undo2 } from 'lucide-react'
@@ -27,8 +28,9 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
   const save = useSetRequirements()
   const apply = useApplyRecipe()
   const [ask, confirmNode] = useConfirmDialog()
-  const { data: recipes = [] } = useRecipes(batch.material_id, true, open)
+  const { data: recipes = [] } = useRecipes(batch.material_id, true, open && !batch.qa_qty)
   const nn = !!batch.no_norm
+  const qaQty = !!batch.qa_qty
   // mẻ không định mức: dòng của danh sách = cờ listed (required luôn null)
   const current = batch.board.filter(r => !r.removed && (nn ? r.listed === true : r.required != null))
   const removed = batch.board.filter(r => r.removed)
@@ -70,18 +72,19 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
     setLines(ls => ls.some(l => l.material_id === r.material_id) ? ls : [...ls, toMatLine(r, r.standard, { standard: r.standard })])
 
   return (
-    <FormSheet open={open} onClose={onClose} size="lg" title={`${nn ? 'Sửa danh sách NVL' : 'Sửa định mức'} — mẻ ${batch.batch_code}`}
+    <FormSheet open={open} onClose={onClose} size="lg" title={`${nn ? 'Sửa danh sách NVL' : qaQty ? 'Sửa số lượng NVL' : 'Sửa định mức'} — mẻ ${batch.batch_code}`}
       description={nn ? 'Mẻ không định mức: chỉ mã, không số lượng — đối chiếu với phiếu chế biến giấy. Cấp mã ngoài danh sách bị chặn; mã đã cấp không bỏ được.'
+        : qaQty ? 'Số QA nhập là số phải cấp: cấp vượt bị chặn, cấp thiếu thì chưa nạp bồn được. Số mới không thấp hơn phần đã cấp.'
         : `Chỉ áp cho mẻ này, không đổi công thức. Định mức gốc theo công thức${batch.recipe ? ` "${batch.recipe.name}"` : ''} luôn được giữ để đối chiếu.`}
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Hủy</Button>
-        <Button size="sm" className="h-8" disabled={bad || busy || !dirty || needReason} onClick={() => void doSave()}>{save.isPending ? 'Đang lưu…' : nn ? 'Lưu danh sách' : 'Lưu định mức'}</Button>
+        <Button size="sm" className="h-8" disabled={bad || busy || !dirty || needReason} onClick={() => void doSave()}>{save.isPending ? 'Đang lưu…' : nn ? 'Lưu danh sách' : qaQty ? 'Lưu số lượng' : 'Lưu định mức'}</Button>
       </>}>
       <div className="space-y-3">
         {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
-        <MatLinesEditor lines={lines} onChange={setLines} excludeId={batch.material_id} allowSwap={!nn} codesOnly={nn}
-          emptyText={nn ? 'Danh sách trống — thêm các mã có trên phiếu chế biến.' : 'Phiếu chưa có nguyên liệu nào — thêm bên dưới, hoặc chép công thức.'} />
-        {!nn && removed.length > 0 && (
+        <MatLinesEditor lines={lines} onChange={setLines} excludeId={batch.material_id} allowSwap={!nn && !qaQty} codesOnly={nn}
+          emptyText={nn || qaQty ? 'Danh sách trống — thêm các mã có trên phiếu chế biến.' : 'Phiếu chưa có nguyên liệu nào — thêm bên dưới, hoặc chép công thức.'} />
+        {!nn && !qaQty && removed.length > 0 && (
           <div className="rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5">
             <p className="text-[11px] text-slate-500 mb-1">Đã bỏ khỏi phiếu (gốc theo công thức):</p>
             <div className="flex flex-wrap gap-1.5">
@@ -97,11 +100,11 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
         )}
         <div>
           <Label className="text-xs">Lý do sửa {dirty && <span className="text-red-500">*</span>}</Label>
-          <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={200} placeholder={nn ? 'VD: Phiếu chế biến có thêm mã PSB 1250' : 'VD: Đường ẩm, bù thêm · hết SMP-MH, đổi sang SMP-LH'}
+          <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={200} placeholder={nn || qaQty ? 'VD: Phiếu chế biến có thêm mã PSB 1250' : 'VD: Đường ẩm, bù thêm · hết SMP-MH, đổi sang SMP-LH'}
             className={`h-9 sm:h-8 text-xs mt-0.5 ${needReason ? 'border-red-300' : ''}`} />
           {needReason && <p className="text-[11px] text-red-600 mt-0.5">Có thay đổi so với phiếu hiện tại — nhập lý do để lưu.</p>}
         </div>
-        <div className="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2 space-y-1.5">
+        {!qaQty && <div className="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2 space-y-1.5">
           <Label className="text-xs">Công thức của mẻ</Label>
           {recipes.length ? (
             <div className="flex items-center gap-2">
@@ -115,7 +118,7 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
               </button>
             </div>
           ) : <p className="text-[11px] text-slate-500">Mã {batch.material?.material_code} chưa có công thức đang dùng — khai ở Sản xuất (MES) → Định mức.</p>}
-        </div>
+        </div>}
       </div>
       {confirmNode}
     </FormSheet>

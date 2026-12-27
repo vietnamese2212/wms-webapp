@@ -53,7 +53,7 @@ const AUDIT_ACTION_LABEL: Record<string, string> = {
   DEPARTMENT_CREATE: 'Tạo phòng ban', DEPARTMENT_UPDATE: 'Sửa phòng ban', SETTING_UPDATE: 'Đổi cờ hệ thống', VISION_CONFIG: 'Cấu hình AI Vision',
   APIKEY_CREATE: 'Tạo API key', APIKEY_REVOKE: 'Thu hồi API key', APIKEY_DELETE: 'Xóa API key',
   // 27/11 bảo mật công thức MES: mở công thức có số lượng · xuất file có số định mức
-  RECIPE_VIEW: 'Xem công thức (MES)', RECIPE_EXPORT: 'Xuất dữ liệu định mức (MES)',
+  RECIPE_VIEW: 'Xem công thức (MES)', RECIPE_EXPORT: 'Xuất dữ liệu định mức (MES)', BATCH_CLOSED_VIEW: 'Mở phiếu mẻ đã đóng (MES)',
   ROLE_SIM_START: 'Bắt đầu giả lập vai trò', ROLE_SIM_STOP: 'Thoát giả lập vai trò',
 }
 const AUDIT_ACTION_TONE = (a: string): BadgeTone =>

@@ -34,7 +34,8 @@ import { vnDayOf, utcMs } from '../../utils/dates'
 import { parseSheetByHeader, expandMergedCells, readWorkbookSafe, BAD_EXCEL_MSG } from '../../utils/excelHeader'
 import { isPreflight, buildPreflight } from '../../utils/uploadPreflight'
 import { MES_BATCH_STAGES } from '../../utils/mesStage'
-import { recipeView, recipeLinesView, hideNormFigures } from '../../utils/recipeView'
+import { recipeView, recipeLinesView } from '../../utils/recipeView'
+import { batchView, gateView, genealogyMaterials, type BatchView } from '../../utils/batchSecrecy'
 import { logAdmin, logAdminOnce } from '../../services/adminAudit'
 import {
   RECIPE_IMPORT_FIELDS, RECIPE_IMPORT_MAX_ROWS, RECIPE_IMPORT_MAX_RECIPES, codeKey, planRecipeImport, btpImportError, type ImpMaterial, type ImpExisting,
@@ -88,11 +89,27 @@ export function mesFail(res: Response, e: unknown): Response {
 }
 
 type BatchRow = { id: string; warehouse_id: string; status: string; material_id: string; batch_code: string; planned_qty: number | null
-  cycle: string | null; batch_no: number | null; tank_id: string | null; lead_ok_at: string | null; qa_ok_at: string | null; no_norm: boolean }
-async function loadBatch(id: string): Promise<BatchRow | null> {
-  const { data, error } = await db.from('production_batch').select('id, warehouse_id, status, material_id, batch_code, planned_qty, cycle, batch_no, tank_id, lead_ok_at, qa_ok_at, no_norm').eq('id', id).maybeSingle()
+  cycle: string | null; batch_no: number | null; tank_id: string | null; lead_ok_at: string | null; qa_ok_at: string | null; no_norm: boolean; qa_qty: boolean; closed_at: string | null; hide_hours: number; view: BatchView }
+async function loadBatch(req: Request, id: string): Promise<BatchRow | null> {
+  const { data, error } = await db.from('production_batch')
+    .select('id, warehouse_id, status, material_id, batch_code, planned_qty, cycle, batch_no, tank_id, lead_ok_at, qa_ok_at, no_norm, qa_qty, closed_at, warehouse:Warehouse!production_batch_warehouse_id_fkey(mes_closed_hide_hours)').eq('id', id).maybeSingle()
   if (error) throw error   // 25/11 B9: lỗi đọc ⇒ 503 qua failAny, không thành 404 "không tìm thấy mẻ"
-  return (data as BatchRow | null) ?? null
+  if (!data) return null
+  const { warehouse, ...b } = data
+  const hide_hours = hideHoursOf(warehouse)
+  return { ...b, hide_hours, view: batchView(can(req), { closed_at: b.closed_at, hide_hours }) }
+}
+const can = (req: Request) => (action: string) => hasPerm(req, 'production', action)
+const hideHoursOf = (w: unknown) => Number((w as { mes_closed_hide_hours?: number } | null)?.mes_closed_hide_hours ?? 12)
+const hiddenMsg = (code: string, hours: number) =>
+  `Phiếu mẻ ${code} đã đóng${hours > 0 ? ` quá ${hours} giờ` : ''} — chỉ người có quyền "Xem phiếu mẻ đã đóng" mới mở được`
+/** CỬA CHUNG của mọi API theo một mẻ: có mẻ · trong phạm vi kho · phiếu chưa bị ẩn với người gọi (27/12, batchSecrecy). null = đã trả lỗi. */
+async function batchFor(req: Request, res: Response, id: string): Promise<BatchRow | null> {
+  const b = await loadBatch(req, id)
+  if (!b) { fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ'); return null }
+  if (!(await inScope(req, b.warehouse_id))) { fail(res, 403, 'FORBIDDEN', SCOPE_MSG); return null }
+  if (b.view === 'hidden') { fail(res, 403, 'MES_BATCH_HIDDEN', hiddenMsg(b.batch_code, b.hide_hours)); return null }
+  return b
 }
 /** Phần cổng của mẻ (mes_batch_gate) mà việc ĐÓNG phiếu đọc. Tình trạng đã qua QA bồn: chờ đóng phiếu · QA đạt · QA loại. */
 type CloseGate = { flow_gate: boolean; stage: string | null; missing: { form: string; label: string }[] }
@@ -114,20 +131,39 @@ const APPROVED_MSG = 'QA đã duyệt phiếu của mẻ — bỏ duyệt rồi 
 /** 27/11 KHÔNG ĐỊNH MỨC (Warehouse.mes_no_norm — user chốt): kho chạy "chỉ danh sách mã" ⇒ QA LẬP mẻ theo phiếu chế biến giấy, không
  *  có hai bước duyệt. Quyền theo chế độ của kho / mẻ — route khai requireAnyPerm, hàm dưới chốt:
  *    • lập mẻ: kho không định mức = `approve_qa` (lập mẻ là lần duyệt của QA, trưởng ca không lập) · kho có định mức = `open_batch` như cũ;
- *    • sửa / huỷ mẻ không định mức: `open_batch` HOẶC `approve_qa` · danh sách NVL của mẻ: `edit_requirement` HOẶC `approve_qa`. */
-async function warehouseNoNorm(whId: string): Promise<boolean> {
-  const { data, error } = await db.from('Warehouse').select('mes_no_norm').eq('id', whId).maybeSingle()
+ *    • sửa / huỷ mẻ không định mức: `open_batch` HOẶC `approve_qa` · danh sách NVL của mẻ: `edit_requirement` HOẶC `approve_qa`.
+ *  27/12 thêm chế độ ở giữa QA_QTY (production_batch.qa_qty): công thức cho danh sách mã, QA lập mẻ và NHẬP SỐ từng mã — cùng luật quyền
+ *  với không định mức (`byQa`); số QA nhập là số phải cấp (hàm DB chặn cấp vượt · chặn nạp bồn khi thiếu). */
+const NORM_MODES = ['FULL', 'QA_QTY', 'LIST'] as const
+type NormMode = typeof NORM_MODES[number]
+const normModeOf = (v: unknown): NormMode => NORM_MODES.find(m => m === v) ?? 'FULL'
+async function warehouseNormMode(whId: string): Promise<NormMode> {
+  const { data, error } = await db.from('Warehouse').select('mes_norm_mode').eq('id', whId).maybeSingle()
   if (error) throw error
-  return data?.mes_no_norm === true
+  return normModeOf(data?.mes_norm_mode)
 }
-const NO_NORM_OPEN_MSG = 'Kho này chạy không định mức — QA lập mẻ theo phiếu chế biến (cần quyền QA duyệt phiếu)'
-function batchEditPermError(req: Request, noNorm: boolean): string | null {
+const byQa = (b: { no_norm: boolean; qa_qty: boolean }) => b.no_norm || b.qa_qty
+const QA_OPEN_MSG = 'Ở kho này QA lập mẻ theo phiếu chế biến (cần quyền QA duyệt phiếu)'
+/** Số QA nhập phải CẤP ĐÚNG ĐƯỢC: mã đếm theo thùng / hộp thì số nguyên như lúc cấp (qtyIntegerError) — nếu không, mẻ không bao giờ đủ. */
+async function qaQtyError(items: { material_id: string; qty?: number | null }[]): Promise<string | null> {
+  const withQty = items.filter(i => i.qty != null)
+  const mats: { id: string; material_code: string; base_unit: string | null; entry_unit: string | null; units_per_carton: number | null }[] = await fetchAllByIdChunks(
+    [...new Set(withQty.map(i => i.material_id))], ids => db.from('Material').select('id, material_code, base_unit, entry_unit, units_per_carton').in('id', ids))
+  const byId = new Map(mats.map(m => [m.id, m]))
+  for (const i of withQty) {
+    const m = byId.get(i.material_id)
+    const e = m ? qtyIntegerError(round3(i.qty as number), m) : null
+    if (e) return `Mã ${m?.material_code}: ${e}`
+  }
+  return null
+}
+function batchEditPermError(req: Request, qaMade: boolean): string | null {
   if (hasPerm(req, 'production', 'open_batch')) return null
-  return noNorm && hasPerm(req, 'production', 'approve_qa') ? null : 'Cần quyền Mở mẻ (mẻ không định mức: quyền QA duyệt phiếu)'
+  return qaMade && hasPerm(req, 'production', 'approve_qa') ? null : 'Cần quyền Mở mẻ (mẻ do QA lập: quyền QA duyệt phiếu)'
 }
-function batchListPermError(req: Request, noNorm: boolean): string | null {
+function batchListPermError(req: Request, qaMade: boolean): string | null {
   if (hasPerm(req, 'production', 'edit_requirement')) return null
-  return noNorm && hasPerm(req, 'production', 'approve_qa') ? null : 'Cần quyền Sửa định mức của mẻ (mẻ không định mức: quyền QA duyệt phiếu)'
+  return qaMade && hasPerm(req, 'production', 'approve_qa') ? null : 'Cần quyền Sửa định mức của mẻ (mẻ do QA lập: quyền QA duyệt phiếu)'
 }
 /** Kho bật "luồng chặt" (Warehouse.mes_flow_gate): chưa đủ hai bước duyệt thì CHƯA cấp nguyên liệu. Luật nằm ở MỘT hàm DB
  *  mes_consume_flow_gate — hai hàm cấp gọi lại trong giao dịch trừ tồn (25/11 N1: trước chỉ kiểm ở đây, đọc lỗi ⇒ cho cấp). Gọi sớm ở
@@ -182,6 +218,7 @@ export async function listBatches(req: Request, res: Response) {
     const { data, error } = await db.rpc('mes_batch_page', { p: {
       wh_ids: whIds, stage: q.stage ?? null, date_from: q.date_from ?? null, date_to: q.date_to ?? null,
       search: q.search ?? null, page: q.page ?? 1, page_size: q.pageSize ?? 100,
+      see_closed: hasPerm(req, 'production', 'view_closed'),   // 27/12: không có quyền ⇒ bỏ mẻ đóng quá số giờ của kho (cả dòng lẫn ô tổng)
     } })
     if (error) return fail(res, error)
     return ok(res, data)
@@ -232,11 +269,17 @@ type ConsJoin = Tables<'batch_consumption'> & {
 export async function getBatch(req: Request, res: Response) {
   try {
     const { data: b, error } = await db.from('production_batch')
-      .select('*, material:Material!production_batch_material_id_fkey(id, material_code, short_name, base_unit, entry_unit, units_per_carton, category, tank_hold_hours, liters_per_kg, dich_parent_id, dich_required), warehouse:Warehouse!production_batch_warehouse_id_fkey(id, code, name, parent_warehouse_id), recipe:production_recipe!production_batch_recipe_id_fkey(id, name, base_qty, is_active), tank:production_tank!production_batch_tank_id_fkey(id, code, name, capacity, unit)')
+      .select('*, material:Material!production_batch_material_id_fkey(id, material_code, short_name, base_unit, entry_unit, units_per_carton, category, tank_hold_hours, liters_per_kg, dich_parent_id, dich_required), warehouse:Warehouse!production_batch_warehouse_id_fkey(id, code, name, parent_warehouse_id, mes_closed_hide_hours), recipe:production_recipe!production_batch_recipe_id_fkey(id, name, base_qty, is_active), tank:production_tank!production_batch_tank_id_fkey(id, code, name, capacity, unit)')
       .eq('id', req.params.id).maybeSingle()
     if (error) return fail(res, error)
     if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
     if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    // 27/12 BẢO MẬT PHIẾU: người không có quyền thấy mẻ / bồn / bước, không thấy nguyên liệu; phiếu đóng quá hạn thì không mở được
+    const hide_hours = hideHoursOf(b.warehouse)
+    const view = batchView(can(req), { closed_at: b.closed_at, hide_hours })
+    if (view === 'hidden') return fail(res, 403, 'MES_BATCH_HIDDEN', hiddenMsg(b.batch_code, hide_hours))
+    if (b.closed_at && view === 'full') await logAdminOnce(req, { action: 'BATCH_CLOSED_VIEW', target_type: 'ProductionBatch', target_id: b.id, target_label: `Mẻ ${b.batch_code}` })
+    const full = view === 'full'
     const SIB = 'id, batch_code, part, status, planned_qty, cycle, batch_no, prod_period, material:Material!production_batch_material_id_fkey(material_code, short_name)'
     const dichParentId = (b.material as unknown as { dich_parent_id: string | null } | null)?.dich_parent_id ?? null
     const parts = await Promise.all([
@@ -290,7 +333,7 @@ export async function getBatch(req: Request, res: Response) {
         entry: entry ? { cartons_remaining: entry.cartons_remaining, expiry_date: entry.expiry_date, location: entry.location } : null,
         pct_date: pct, expiry_date: dayOf(entry?.expiry_calc), block: blockOf.get(c.id) ?? null }
     })
-    const recipe = b.recipe ? recipeView(b.recipe as unknown as { id: string; name: string; base_qty: number | null; is_active: boolean }, canSeeRecipeQty(req)) : null
+    const recipe = full && b.recipe ? recipeView(b.recipe as unknown as { id: string; name: string; base_qty: number | null; is_active: boolean }, canSeeRecipeQty(req)) : null
     // 29/11 QUY TRÌNH BỒN: lô kèm tên CHẶNG đang đứng; sơ đồ đầy đủ không trả về (chỉ dãy tên chặng của nhánh phiếu này)
     const graph = parseRouteGraph(b.route_graph)
     const lotsOut = ((lots ?? []) as unknown as { node_id: string | null }[]).map(l => ({ ...l, step: routeNodeName(graph, l.node_id), final: graph ? routeIsFinal(graph, l.node_id) : null }))
@@ -310,8 +353,8 @@ export async function getBatch(req: Request, res: Response) {
     if (vErr) throw vErr
     const routeView = graph ? { nodes: graph.nodes.map(n => ({ id: n.id, kind: n.kind, name: n.name, type: n.type ?? null, branch: n.branch ?? null, pinned: n.tank_ids ?? [] })), edges: graph.edges.map(e => ({ from: e.from, to: e.to, machine: e.machine ?? null })) } : null
     return ok(res, { ...head, route_steps: graph ? graph.nodes.filter(n => n.kind === 'tank' && (n.branch === b.part || n.branch === 'MIX')).map(n => n.name) : [],
-      recipe, consumption, movements: moves ?? [], lots: lotsOut, board: board ?? [], process_logs: plogs ?? [],
-      gate: gate ?? null, pour_scans: scans ?? [], labels, expiry_approvals: expiry ?? [],
+      recipe, consumption: full ? consumption : [], movements: moves ?? [], lots: lotsOut, board: full ? board ?? [] : [], process_logs: plogs ?? [],
+      gate: gateView(gate, view), pour_scans: scans ?? [], labels, expiry_approvals: full ? expiry ?? [] : [], nvl_hidden: !full, hide_hours,
       tanks: ((btanks ?? []) as unknown as { tank: unknown }[]).map(x => x.tank).filter(Boolean), siblings: sibs ?? [],
       dich_codes: dichParentId ? [] : dmats ?? [], btp: dichParentId ? (dmats ?? [])[0] ?? null : null,
       stage_plan: stagePlan, stage_locked: (moves ?? []).length > 0, route_view: routeView, fill_voids: voids ?? [] })
@@ -324,9 +367,8 @@ const zStages = z.array(z.object({ node_id: zText(1, 40), tank_ids: z.array(zTex
 export const zBatchStageTanks = z.object({ stages: zStages })
 export async function setBatchStageTanks(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     const body = req.body as z.infer<typeof zBatchStageTanks>
     const { data, error } = await db.rpc('mes_batch_set_stage_tanks', { p: { batch_id: b.id, stages: body.stages, actor_name: actor(req).actor_name } })
     if (error) return mesFail(res, error)
@@ -336,6 +378,7 @@ export async function setBatchStageTanks(req: Request, res: Response) {
 
 // POST /wms/production/batches — MỞ MẺ. 17/11: chu kỳ · số mẻ · bồn BẮT BUỘC; mã lô do DB ghép (hàm mes_batch_create khoá bồn,
 // kiểm chỗ, sinh mã, ghi mẻ trong một giao dịch). Số mẻ để trống ⇒ số kế tiếp của chu kỳ.
+const zOpenItems = z.array(z.object({ material_id: zText(1, 64), qty: z.number().positive().max(10_000_000).nullable().optional() })).max(300)
 export const zBatchCreate = z.object({
   warehouse_id: zText(1, 64), material_id: zText(1, 64), prod_date: zDay,
   prod_period: zPeriod.optional(),   // tháng SX — vắng = tháng của ngày sản xuất
@@ -353,7 +396,7 @@ export const zBatchCreate = z.object({
     material_id: zText(1, 64).optional(), batch_no: z.number().int().min(1).max(9999).optional(),
     liters_per_kg: z.number().positive().max(100).optional(), hold_hours: z.number().int().min(1).max(8760).optional(),
     tank_ids: z.array(zText(1, 64)).min(1).max(12), planned_qty: z.number().positive().max(10_000_000).nullable().optional(),
-    recipe_id: zText(1, 64).optional(), items: z.array(z.object({ material_id: zText(1, 64) })).max(300).optional(),
+    recipe_id: zText(1, 64).optional(), items: zOpenItems.optional(),
     extra_forms: z.array(zText(1, 20)).max(20).optional(),
   }).optional(),
   // CA BẮT BUỘC (21/11 — user chốt): báo cáo NVL chia lệch định mức theo ca của từng ngày; mẻ không ca rơi vào "Chưa ghi ca"
@@ -362,7 +405,8 @@ export const zBatchCreate = z.object({
   recipe_id: zText(1, 64).optional(),   // công thức chọn lúc mở (trống = công thức mặc định của mã)
   extra_forms: z.array(zText(1, 20)).max(20).optional(),   // phiếu bổ sung của mẻ (vắng = mặc định theo mã BTP)
   // 27/11 kho không định mức: danh sách mã QA đối chiếu với phiếu chế biến giấy (thay danh sách của công thức; không số lượng)
-  items: z.array(z.object({ material_id: zText(1, 64) })).max(300).optional(),
+  // 27/12 kho QA nhập số lượng: mã + `qty` (đơn vị gốc) — số phải cấp, bắt buộc từng mã
+  items: zOpenItems.optional(),
 })
 export async function createBatch(req: Request, res: Response) {
   try {
@@ -372,10 +416,11 @@ export async function createBatch(req: Request, res: Response) {
     if (!tankIds.length) return fail(res, 422, 'MES_TANK', 'Chọn bồn cho mẻ')
     const whErr = await productionWhError(body.warehouse_id)
     if (whErr) return fail(res, 422, 'NOT_PRODUCTION_WAREHOUSE', whErr)
-    const noNorm = await warehouseNoNorm(body.warehouse_id)
-    if (noNorm ? !hasPerm(req, 'production', 'approve_qa') : !hasPerm(req, 'production', 'open_batch'))
-      return fail(res, 403, 'FORBIDDEN', noNorm ? NO_NORM_OPEN_MSG : 'Cần quyền Mở mẻ')
-    if (noNorm && body.planned_qty == null) return fail(res, 422, 'MES_QTY', 'Nhập lượng mẻ (theo phiếu chế biến)')
+    const mode = await warehouseNormMode(body.warehouse_id)
+    const qaMade = mode !== 'FULL', qaQty = mode === 'QA_QTY'
+    if (qaMade ? !hasPerm(req, 'production', 'approve_qa') : !hasPerm(req, 'production', 'open_batch'))
+      return fail(res, 403, 'FORBIDDEN', qaMade ? QA_OPEN_MSG : 'Cần quyền Mở mẻ')
+    if (qaMade && body.planned_qty == null) return fail(res, 422, 'MES_QTY', 'Nhập lượng mẻ (theo phiếu chế biến)')
     const { data: m } = await db.from('Material').select('id, material_code, batch_prefix, base_unit, is_active, is_semi_finished, dich_parent_id').eq('id', body.material_id).maybeSingle()
     if (!m) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mã bán thành phẩm')
     const btpErr = btpUseError(m)
@@ -392,6 +437,12 @@ export async function createBatch(req: Request, res: Response) {
     }
     const cycle = normalizeCycle(body.cycle)
     if (!CYCLE_RE.test(cycle)) return fail(res, 422, 'MES_CYCLE', 'Chu kỳ gồm 1–6 chữ / số, viết liền')
+    // kho không định mức: chỉ mã, bỏ số nếu có gửi · kho QA nhập số: mã + số (thiếu số ⇒ hàm DB báo còn mấy mã)
+    const itemsOf = (l: z.infer<typeof zOpenItems>) => l.map(i => ({ material_id: i.material_id, ...(qaQty && i.qty != null ? { qty: round3(i.qty) } : {}) }))
+    if (qaQty) {
+      const qe = await qaQtyError([...(body.items ?? []), ...(body.dich?.items ?? [])])
+      if (qe) return fail(res, 422, 'QTY_NOT_INTEGER', qe)
+    }
     const a = actor(req)
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data, error } = await db.rpc('mes_batch_create', { p: {
@@ -402,14 +453,14 @@ export async function createBatch(req: Request, res: Response) {
         ...(body.dich && part === 'BASE' ? { dich: { tank_ids: body.dich.tank_ids, planned_qty: body.dich.planned_qty == null ? null : round3(body.dich.planned_qty), recipe_id: body.dich.recipe_id ?? null,
           ...(body.dich.material_id ? { material_id: body.dich.material_id } : {}), ...(body.dich.batch_no ? { batch_no: body.dich.batch_no } : {}),
           ...(body.dich.liters_per_kg != null ? { liters_per_kg: body.dich.liters_per_kg } : {}), ...(body.dich.hold_hours != null ? { hold_hours: body.dich.hold_hours } : {}),
-          ...(noNorm && body.dich.items ? { items: body.dich.items.map(i => ({ material_id: i.material_id })) } : {}),
+          ...(qaMade && body.dich.items ? { items: itemsOf(body.dich.items) } : {}),
           ...(body.dich.extra_forms ? { extra_forms: body.dich.extra_forms } : {}) } } : {}),
         machine_code: body.machine_code ? body.machine_code.toUpperCase() : null, shift: body.shift || null,
         planned_qty: body.planned_qty == null ? null : round3(body.planned_qty), note: body.note || null, ...a,
         // bàn làm việc (chép ĐỊNH MỨC — công thức chọn hoặc mặc định) + phiếu bổ sung làm TRONG hàm tạo mẻ, cùng giao dịch:
         // lỗi ⇒ không có mẻ nào (25/11 B3 — trước đây nuốt lỗi, trả 201 với bàn trống / mất phiếu bổ sung)
         recipe_id: body.recipe_id ?? null, ...(body.extra_forms ? { extra_forms: body.extra_forms } : {}),
-        ...(noNorm && body.items ? { items: body.items.map(i => ({ material_id: i.material_id })) } : {}),
+        ...(qaMade && body.items ? { items: itemsOf(body.items) } : {}),
       } })
       if (!error) return ok(res, data as { id: string; requirement_count: number; dich_id: string | null; dich_code: string | null }, 201)
       if (error.code !== '23505') return mesFail(res, error)
@@ -438,10 +489,9 @@ export const zBatchUpdate = z.object({
 export async function updateBatch(req: Request, res: Response) {
   try {
     const body = req.body as z.infer<typeof zBatchUpdate>
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const pe = batchEditPermError(req, b.no_norm)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
+    const pe = batchEditPermError(req, byQa(b))
     if (pe) return fail(res, 403, 'FORBIDDEN', pe)
     if (b.status === 'CANCELLED') return fail(res, 409, 'BATCH_CANCELLED', 'Mẻ đã huỷ — không sửa được')
     // kiểm tĩnh (danh mục) ở đây; mọi kiểm theo TRẠNG THÁI mẻ / bồn nằm trong mes_batch_update sau khoá
@@ -489,9 +539,8 @@ export async function updateBatch(req: Request, res: Response) {
 export const zDichRequired = z.object({ required: z.boolean() })
 export async function setDichRequired(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     if (b.status === 'CANCELLED') return fail(res, 409, 'BATCH_CANCELLED', 'Mẻ đã huỷ — không sửa được')
     const { data, error } = await db.rpc('mes_batch_update', { p: { batch_id: b.id, dich_required: (req.body as z.infer<typeof zDichRequired>).required, actor_name: actor(req).actor_name } })
     if (error) return mesFail(res, error)
@@ -504,9 +553,8 @@ export async function setDichRequired(req: Request, res: Response) {
 export const zDichParentLink = z.object({ parent_batch_id: zText(1, 64).nullable() })
 export async function linkDichParent(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     const { data, error } = await db.rpc('mes_batch_link_parent', { p: { batch_id: b.id, parent_batch_id: (req.body as z.infer<typeof zDichParentLink>).parent_batch_id, actor_name: actor(req).actor_name } })
     if (error) return mesFail(res, error)
     return ok(res, data)
@@ -532,9 +580,8 @@ export async function dichParents(req: Request, res: Response) {
 export const zBatchForms = z.object({ forms: z.array(zText(1, 20)).max(20) })
 export async function setBatchForms(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     const { data, error } = await db.rpc('mes_batch_set_forms', { p: { batch_id: b.id, forms: (req.body as z.infer<typeof zBatchForms>).forms } })
     if (error) return mesFail(res, error)
     return ok(res, data)
@@ -546,9 +593,8 @@ export async function setBatchForms(req: Request, res: Response) {
 export const zApprove = z.object({ approve: z.boolean() })
 async function approveStep(req: Request, res: Response, step: 'lead' | 'qa') {
   const { approve } = req.body as z.infer<typeof zApprove>
-  const b = await loadBatch(req.params.id)
-  if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-  if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+  const b = await batchFor(req, res, req.params.id)
+  if (!b) return res
   if (b.status !== 'OPEN') return fail(res, 409, 'BATCH_STATUS', 'Mẻ không còn mở')
   // 25/11 (G3 rà soát): mes_batch_approve khoá mẻ rồi mới kiểm — QA bỏ duyệt chờ lượt nạp bồn đang chạy; trước đây phép đếm
   // "đã nạp" chạy rời, lỗi đọc ⇒ count rỗng ⇒ cho bỏ duyệt cả mẻ đã nạp
@@ -576,13 +622,16 @@ export const zRequirements = z.object({
 })
 export async function setRequirements(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const pe = batchListPermError(req, b.no_norm)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
+    const pe = batchListPermError(req, byQa(b))
     if (pe) return fail(res, 403, 'FORBIDDEN', pe)
-    if (b.qa_ok_at) return fail(res, 409, 'MES_APPROVED', APPROVED_MSG)
+    if (b.qa_ok_at && !b.qa_qty) return fail(res, 409, 'MES_APPROVED', APPROVED_MSG)
     const { items, reason } = req.body as z.infer<typeof zRequirements>
+    if (b.qa_qty) {
+      const qe = await qaQtyError(items)
+      if (qe) return fail(res, 422, 'QTY_NOT_INTEGER', qe)
+    }
     const { data, error } = await db.rpc('mes_batch_set_requirements', { p: { batch_id: b.id, items: items.map(i => ({ ...i, qty: i.qty == null ? null : round3(i.qty) })),
       reason: reason?.trim() || null, actor_name: actor(req).actor_name } })
     if (error) return mesFail(res, error)
@@ -594,12 +643,11 @@ export async function setRequirements(req: Request, res: Response) {
 export const zApplyRecipe = z.object({ replace: z.boolean().optional(), recipe_id: zText(1, 64).optional() })
 export async function applyRecipe(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const pe = batchListPermError(req, b.no_norm)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
+    const pe = batchListPermError(req, byQa(b))
     if (pe) return fail(res, 403, 'FORBIDDEN', pe)
-    if (b.qa_ok_at) return fail(res, 409, 'MES_APPROVED', APPROVED_MSG)
+    if (b.qa_ok_at && !b.qa_qty) return fail(res, 409, 'MES_APPROVED', APPROVED_MSG)
     const body = req.body as z.infer<typeof zApplyRecipe>
     const { data, error } = await db.rpc('mes_batch_apply_recipe', { p: { batch_id: b.id, replace: body.replace === true, recipe_id: body.recipe_id ?? null, actor_name: actor(req).actor_name } })
     if (error) return mesFail(res, error)
@@ -685,9 +733,8 @@ export const zProcessLogPut = z.object({
 export async function putProcessLog(req: Request, res: Response) {
   try {
     const { form } = req.params as unknown as z.infer<typeof zProcessLogParams>
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     if (b.status === 'CANCELLED') return fail(res, 409, 'BATCH_CANCELLED', 'Mẻ đã huỷ — không ghi phiếu được')
     const { data: raw, blocks } = req.body as z.infer<typeof zProcessLogPut>
     if (blocks) { const bad = processBlocksError(blocks); if (bad) return fail(res, 422, 'PROCESS_FORM_INVALID', bad) }
@@ -733,9 +780,8 @@ export async function putProcessLog(req: Request, res: Response) {
 // nhiều người ghi các ô khác nhau không đè nhau (PUT trọn phiếu thì có thể đè).
 async function logCell(req: Request, res: Response, p: Record<string, unknown>) {
   const { form } = req.params as unknown as z.infer<typeof zProcessLogParams>
-  const b = await loadBatch(req.params.id)
-  if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-  if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+  const b = await batchFor(req, res, req.params.id)
+  if (!b) return res
   const { data, error } = await db.rpc('mes_log_cell', { p: { ...p, batch_id: b.id, form, actor_name: actor(req).actor_name } })
   if (error) return mesFail(res, error)
   return ok(res, data)
@@ -759,9 +805,8 @@ export const zProcessLogConfirm = z.object({ confirm: z.boolean() })
 export async function confirmProcessLog(req: Request, res: Response) {
   try {
     const { form } = req.params as unknown as z.infer<typeof zProcessLogParams>
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     // 25/11 (B12 rà soát): cùng luật với ghi phiếu (putProcessLog · mes_log_cell) — mẻ đã huỷ thì phiếu khoá
     if (b.status === 'CANCELLED') return fail(res, 409, 'BATCH_CANCELLED', 'Mẻ đã huỷ — không xác nhận phiếu được')
     const { confirm } = req.body as z.infer<typeof zProcessLogConfirm>
@@ -971,10 +1016,9 @@ export const zBatchCancel = z.object({
 })
 export async function cancelBatch(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const pe = batchEditPermError(req, b.no_norm)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
+    const pe = batchEditPermError(req, byQa(b))
     if (pe) return fail(res, 403, 'FORBIDDEN', pe)
     const body = req.body as z.infer<typeof zBatchCancel>
     const lines = body.lines ?? []
@@ -1003,9 +1047,8 @@ export async function cancelBatch(req: Request, res: Response) {
 export const zScanCheckQuery = z.object({ code: zText(1, 200) })
 export async function scanCheck(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     const code = normalizeQR(String((req.query as { code: string }).code))
     const { data: rows, error } = await db.from('InventoryEntry')
       // import_date: khoá FIFO / LIFO (18/11) + hiện "nhập dd-mm-yyyy" trên thẻ tem vừa quét
@@ -1024,7 +1067,7 @@ export async function scanCheck(req: Request, res: Response) {
     }
     if (rows.length > 1)
       return fail(res, 409, 'POOLED_CODE', `Mã ${code} là tồn gộp nhiều lô — dùng "Không có tem" để chọn đúng lô`)
-    if (b.no_norm) {   // 27/11: mẻ không định mức — mã không có trong danh sách ⇒ chặn (một hàm DB với hai cửa cấp)
+    if (byQa(b)) {   // 27/11: mẻ QA lập (không định mức · QA nhập số) — mã không có trong danh sách ⇒ chặn (một hàm DB với hai cửa cấp)
       const { error: ce } = await db.rpc('mes_no_norm_code_check', { p_batch_id: b.id, p_material_id: rows[0].material_id })
       if (ce) return mesFail(res, ce)
     }
@@ -1048,9 +1091,8 @@ export async function consumeScan(req: Request, res: Response) {
     // 22/12: lượng cấp giữ tối đa 3 số lẻ như bồn / số đếm (round3) — 4 số lẻ từng tạo lệch giả 0,0001 với số đếm ca
     const qty = round3(body.qty)
     if (qty <= 0) return fail(res, 422, 'MES_QTY', QTY3_MSG)
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     const gateRes = await consumeGateFail(res, b)
     if (gateRes) return gateRes
     const { data: e, error: eErr } = await db.from('InventoryEntry')
@@ -1192,9 +1234,9 @@ type PickGroup = { key: string; kind: 'TEM' | 'LOT'; state: 'OK' | 'EXPIRED' | '
 const PICK_ITEM_CAP = 3000   // kho chế biến chỉ giữ hàng vài ngày — chặn trần phòng dữ liệu lạ, nhóm vẫn cộng đủ
 export async function pickList(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
+    if (b.view !== 'full') return fail(res, 403, 'MES_NVL_HIDDEN', 'Nguyên liệu của mẻ này chỉ hiện với người có quyền')
     const ctx = await mesPickContext(b.warehouse_id, (req.query as unknown as z.infer<typeof zPickListQuery>).material_id, b.id)
     const best = bestOf(ctx)
     const groups = new Map<string, PickGroup & { minKey: number | null }>()
@@ -1258,9 +1300,8 @@ export async function consumeLot(req: Request, res: Response) {
     const body = req.body as z.infer<typeof zConsumeLot>
     const qty = round3(body.qty)   // 22/12: tối đa 3 số lẻ — cùng luật cửa quét tem
     if (qty <= 0) return fail(res, 422, 'MES_QTY', QTY3_MSG)
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     const gateRes = await consumeGateFail(res, b)
     if (gateRes) return gateRes
     const { data: m } = await db.from('Material').select('base_unit, entry_unit, units_per_carton').eq('id', body.material_id).maybeSingle()
@@ -1304,9 +1345,8 @@ async function expiryCall(req: Request, res: Response, fn: 'mes_expiry_request' 
   try {
     const body = req.body as z.infer<typeof zExpiryRequest>
     if (!body.entry_id && !body.material_id) return fail(res, 422, 'MES_SUBJECT', 'Chọn tem hoặc lô cần duyệt')
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     const { data, error } = await db.rpc(fn, { p: {
       batch_id: b.id, entry_id: body.entry_id ?? null, material_id: body.entry_id ? null : (body.material_id ?? null),
       production_date: body.production_date ?? null, batch_lot: body.batch_lot ?? null, note: body.note ?? null, ...extra, ...actor(req),
@@ -1666,9 +1706,8 @@ export async function tankTargets(req: Request, res: Response) {
 export const zBatchUnfill = z.object({ reason: zText(3, 500) })
 export async function unfillBatch(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     const { data, error } = await db.rpc('mes_batch_unfill', { p: { batch_id: b.id, reason: (req.body as z.infer<typeof zBatchUnfill>).reason, ...actor(req) } })
     if (error) return mesFail(res, error)
     return ok(res, data)
@@ -1742,9 +1781,8 @@ export async function tankQa(req: Request, res: Response) {
 export const zBatchLabels = z.object({ count: z.number().int().min(1).max(99) })
 export async function batchLabels(req: Request, res: Response) {
   try {
-    const b = await loadBatch(req.params.id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, req.params.id)
+    if (!b) return res
     const { data, error } = await db.rpc('mes_batch_labels', { p: { batch_id: b.id, count: (req.body as z.infer<typeof zBatchLabels>).count, actor_name: actor(req).actor_name } })
     if (error) return mesFail(res, error)
     const r = data as { batch_code: string; count: number; ver: number; reprint: boolean }
@@ -1757,7 +1795,7 @@ export async function batchLabels(req: Request, res: Response) {
 // bồn đang đứng = thẻ bồn đã bấm ⇒ tem của mẻ thuộc bồn khác vẫn bị báo SAI BỒN ngay (mes_pour_scan).
 // GET /wms/production/pour-status?batch_id= — tình trạng quét tem của một mẻ (form mở từ trang mẻ)
 export const zPourStatusQuery = z.object({ batch_id: zText(1, 64) })
-async function pourView(batchId: string) {
+async function pourView(batchId: string, view: BatchView) {
   const [{ data: b }, { data: gate }] = await Promise.all([
     db.from('production_batch').select('id, batch_code, cycle, batch_no, planned_qty, liters_per_kg, label_count, label_ver, label_at, tank_id, status, part, material:Material!production_batch_material_id_fkey(material_code, short_name, base_unit), tank:production_tank!production_batch_tank_id_fkey(id, code, capacity, unit)')
       .eq('id', batchId).maybeSingle(),
@@ -1770,15 +1808,14 @@ async function pourView(batchId: string) {
     db.from('batch_pour_scan').select('pallet_no, tank_id, scanned_by_name, created_at').eq('batch_id', b.id).eq('label_ver', b.label_ver).order('pallet_no').limit(100),
     db.from('tank_movement').select('qty').eq('batch_id', b.id).eq('kind', 'FILL').limit(500),
   ])
-  return { batch: { ...b, tanks }, scans: scans ?? [], gate: gate ?? null, filled: round3((mv ?? []).reduce((s, x) => s + Number(x.qty), 0)) }
+  return { batch: { ...b, tanks }, scans: scans ?? [], gate: gateView(gate, view), filled: round3((mv ?? []).reduce((s, x) => s + Number(x.qty), 0)) }
 }
 export async function pourStatus(req: Request, res: Response) {
   try {
     const q = req.query as unknown as z.infer<typeof zPourStatusQuery>
-    const b = await loadBatch(q.batch_id)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    return ok(res, await pourView(b.id))
+    const b = await batchFor(req, res, q.batch_id)
+    if (!b) return res
+    return ok(res, await pourView(b.id, b.view))
   } catch (e) { return failAny(res, e) }
 }
 // POST /wms/production/pour-scan { tank_id, code, batch_id? } — quét MỘT tem pallet của mẻ tại bồn; khớp mẻ + bồn + bản tem mới nhận.
@@ -1802,9 +1839,8 @@ export async function pourScan(req: Request, res: Response) {
       if (!hit) return fail(res, 404, 'MES_LABEL_NO_BATCH', `Không có mẻ đang mở mã lô ${label.batch_code} ở kho của bồn ${t.code} — tem cũ (mẻ đã đổi bồn / số mẻ) thì nhờ QA in lại tem`)
       batchId = hit.id
     }
-    const b = await loadBatch(batchId)
-    if (!b) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy mẻ')
-    if (!(await inScope(req, b.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+    const b = await batchFor(req, res, batchId)
+    if (!b) return res
     if (body.batch_id) {   // route hai id (B11 rà soát 25/11): bồn phải cùng kho với mẻ — không để thông báo lộ mã bồn kho khác
       const t = await loadTank(body.tank_id)
       if (!t || t.warehouse_id !== b.warehouse_id) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn ở kho của mẻ')
@@ -1812,7 +1848,7 @@ export async function pourScan(req: Request, res: Response) {
     const { error } = await db.rpc('mes_pour_scan', { p: { batch_id: b.id, tank_id: body.tank_id, label_code: label.batch_code, pallet_no: label.pallet_no,
       pallet_total: label.pallet_total, label_ver: label.label_ver, ...actor(req) } })
     if (error) return mesFail(res, error)
-    return ok(res, { pallet_no: label.pallet_no, ...(await pourView(b.id)) })
+    return ok(res, { pallet_no: label.pallet_no, ...(await pourView(b.id, b.view)) })
   } catch (e) { return failAny(res, e) }
 }
 
@@ -1827,7 +1863,9 @@ export const zSettingsPut = z.object({
   warehouse_id: zText(1, 64),
   production_qa_gate: zGate.optional(),
   mes_flow_gate: z.boolean().optional(),   // 17/11: chưa duyệt đủ thì chưa cấp NVL · chưa đủ điều kiện thì chưa nạp bồn (mặc định tắt = như cũ)
-  mes_no_norm: z.boolean().optional(),     // 27/11: kho chạy KHÔNG định mức (công thức chỉ danh sách mã, QA lập mẻ) — mặc định false = có định mức
+  // 27/12: FULL công thức có số lượng (mặc định, như cũ) · QA_QTY công thức cho mã, QA nhập số khi lập mẻ · LIST chỉ danh sách mã (27/11)
+  mes_norm_mode: z.enum(NORM_MODES).optional(),
+  mes_closed_hide_hours: z.number().int().min(0).max(8760).optional(),   // phiếu mẻ đóng quá số giờ này ⇒ ẩn với người không có quyền view_closed
   mes_block_reverse_closed: z.boolean().optional(),   // 25/11: chặn huỷ cấp NVL của ca đã chốt (NVL thường đã mất) — mặc định tắt = như cũ
   // 22/11 — mục tiêu của dashboard Báo cáo NVL (user: "mục tiêu để dạng config tự đặt"); null = về mặc định 0,5 % / 95 %
   mes_dev_target_pct: z.number().positive().max(50).nullable().optional(),
@@ -1842,7 +1880,7 @@ async function settingsOf(req: Request, whId: string) {
     .not('tank_hold_hours', 'is', null).order('material_code').limit(500)
   if (scope) mq = mq.or(`category.is.null,category.in.(${scope.map(c => `"${c.replace(/"/g, '')}"`).join(',')})`)
   const [{ data: wh }, { data: types }, { data: mats }] = await Promise.all([
-    db.from('Warehouse').select('id, code, name, production_qa_gate, mes_flow_gate, mes_no_norm, mes_block_reverse_closed, mes_dev_target_pct, mes_pass_target_pct').eq('id', whId).maybeSingle(),
+    db.from('Warehouse').select('id, code, name, production_qa_gate, mes_flow_gate, mes_norm_mode, mes_closed_hide_hours, mes_block_reverse_closed, mes_dev_target_pct, mes_pass_target_pct').eq('id', whId).maybeSingle(),
     db.from('warehouse_type_configs').select('type_code, production_qa_gate, sort_order').eq('warehouse_id', whId)
       .order('sort_order', { ascending: true, nullsFirst: false }).order('type_code').limit(200),
     mq,
@@ -1851,7 +1889,8 @@ async function settingsOf(req: Request, whId: string) {
     warehouse_id: whId,
     production_qa_gate: wh?.production_qa_gate ?? 'WARN',
     mes_flow_gate: wh?.mes_flow_gate === true,
-    mes_no_norm: wh?.mes_no_norm === true,
+    mes_norm_mode: normModeOf(wh?.mes_norm_mode),
+    mes_closed_hide_hours: hideHoursOf(wh),
     mes_block_reverse_closed: wh?.mes_block_reverse_closed === true,
     mes_dev_target_pct: wh?.mes_dev_target_pct == null ? null : Number(wh.mes_dev_target_pct),
     mes_pass_target_pct: wh?.mes_pass_target_pct == null ? null : Number(wh.mes_pass_target_pct),
@@ -1902,11 +1941,12 @@ export async function putSettings(req: Request, res: Response) {
       if (miss) return fail(res, 422, 'UNKNOWN_TYPE', `Kho này chưa có Loại kho "${miss.type_code.slice(0, 30)}"`)
     }
 
-    if (body.production_qa_gate !== undefined || body.mes_flow_gate !== undefined || body.mes_no_norm !== undefined || body.mes_block_reverse_closed !== undefined || body.mes_dev_target_pct !== undefined || body.mes_pass_target_pct !== undefined) {
+    if (body.production_qa_gate !== undefined || body.mes_flow_gate !== undefined || body.mes_norm_mode !== undefined || body.mes_closed_hide_hours !== undefined || body.mes_block_reverse_closed !== undefined || body.mes_dev_target_pct !== undefined || body.mes_pass_target_pct !== undefined) {
       const { data, error } = await db.from('Warehouse').update({
         ...(body.production_qa_gate !== undefined ? { production_qa_gate: body.production_qa_gate } : {}),
         ...(body.mes_flow_gate !== undefined ? { mes_flow_gate: body.mes_flow_gate } : {}),
-        ...(body.mes_no_norm !== undefined ? { mes_no_norm: body.mes_no_norm } : {}),
+        ...(body.mes_norm_mode !== undefined ? { mes_norm_mode: body.mes_norm_mode } : {}),
+        ...(body.mes_closed_hide_hours !== undefined ? { mes_closed_hide_hours: body.mes_closed_hide_hours } : {}),
         ...(body.mes_block_reverse_closed !== undefined ? { mes_block_reverse_closed: body.mes_block_reverse_closed } : {}),
         ...(body.mes_dev_target_pct !== undefined ? { mes_dev_target_pct: body.mes_dev_target_pct } : {}),
         ...(body.mes_pass_target_pct !== undefined ? { mes_pass_target_pct: body.mes_pass_target_pct } : {}), updated_at: now, updated_by: who })
@@ -1925,7 +1965,7 @@ export async function putSettings(req: Request, res: Response) {
     }
     // 25/11 (F11 rà soát MES): bảng warehouse_type_configs không phát tín hiệu realtime ⇒ đổi công tắc theo LOẠI KHO mà không đổi
     // gì trên Kho thì máy khác không biết. Chạm Warehouse.updated_at để tín hiệu của Kho kéo trang Cài đặt MES / mẻ / bồn làm mới.
-    if (types.length && body.production_qa_gate === undefined && body.mes_flow_gate === undefined && body.mes_no_norm === undefined && body.mes_block_reverse_closed === undefined
+    if (types.length && body.production_qa_gate === undefined && body.mes_flow_gate === undefined && body.mes_norm_mode === undefined && body.mes_closed_hide_hours === undefined && body.mes_block_reverse_closed === undefined
         && body.mes_dev_target_pct === undefined && body.mes_pass_target_pct === undefined) {
       const { error } = await db.from('Warehouse').update({ updated_at: now }).eq('id', body.warehouse_id)
       if (error) return fail(res, error)
@@ -1973,6 +2013,12 @@ async function shiftWh(id: string): Promise<string | null> {
   const { data } = await db.from('production_shift_report').select('warehouse_id').eq('id', id).maybeSingle()
   return data?.warehouse_id ?? null
 }
+/** 27/12: phần CHIA THEO MẺ của báo cáo ca (NVL × mẻ) là công thức đã nhân ra ⇒ chỉ người có quyền Xem công thức; người đếm tồn thấy tổng của ca. */
+function shiftView(req: Request, data: unknown): unknown {
+  if (canSeeRecipeQty(req) || !data || typeof data !== 'object') return data
+  const d = data as { rows?: Record<string, unknown>[] }
+  return { ...d, batches: [], rows: (d.rows ?? []).map(r => ({ ...r, by_batch: {} })), by_batch_hidden: true }
+}
 export async function getShiftReport(req: Request, res: Response) {
   try {
     const wh = await shiftWh(req.params.id)
@@ -1980,7 +2026,7 @@ export async function getShiftReport(req: Request, res: Response) {
     if (!(await inScope(req, wh))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
     const { data, error } = await db.rpc('mes_shift_report', { p_report_id: req.params.id })
     if (error) return mesFail(res, error)
-    return ok(res, data)
+    return ok(res, shiftView(req, data))
   } catch (e) { return failAny(res, e) }
 }
 // PUT /wms/production/shift-reports/:id — lưu số đếm tồn cuối thực tế (nháp) hoặc CHỐT ca (close = true ⇒ chụp mọi con số, không sửa lại được)
@@ -2002,7 +2048,7 @@ export async function saveShiftReport(req: Request, res: Response) {
     } })
     if (error) return mesFail(res, error)
     const { data } = await db.rpc('mes_shift_report', { p_report_id: req.params.id })
-    return ok(res, data)
+    return ok(res, shiftView(req, data))
   } catch (e) { return failAny(res, e) }
 }
 
@@ -2113,9 +2159,8 @@ export async function cycleReport(req: Request, res: Response) {
     if (forExport && !hasPerm(req, 'production', 'export')) return fail(res, 403, 'FORBIDDEN', 'Xuất file cần quyền Xuất dữ liệu sản xuất')
     const { data, error } = await db.rpc('mes_cycle_report', { p_wh: a.wh, p_cycle: a.cycle, ...(a.period ? { p_period: a.period } : {}) })
     if (error) return fail(res, error)
-    const see = canSeeRecipeQty(req)
-    if (forExport && see) await logAdmin(req, { action: 'RECIPE_EXPORT', target_type: 'ProductionReport', target_id: a.wh, target_label: `Báo cáo NVL chu kỳ ${a.cycle}${a.period ? ` tháng ${periodLabel(a.period)}` : ''}` })
-    return ok(res, see ? data : hideNormFigures(data))
+    if (forExport) await logAdmin(req, { action: 'RECIPE_EXPORT', target_type: 'ProductionReport', target_id: a.wh, target_label: `Báo cáo NVL chu kỳ ${a.cycle}${a.period ? ` tháng ${periodLabel(a.period)}` : ''}` })
+    return ok(res, data)
   } catch (e) { return failAny(res, e) }
 }
 // ── DASHBOARD BÁO CÁO NVL THEO THỜI GIAN (22/11 — user: "báo cáo chưa chuyên nghiệp, học hỏi MES hiện đại" · "1 ngày 36 mẻ, nhiều tháng, nhiều
@@ -2153,7 +2198,7 @@ export async function dashboard(req: Request, res: Response) {
     const { data, error } = await db.rpc('mes_dashboard', { p: { warehouse_id: q.warehouse_id, date_from: q.date_from, date_to: q.date_to, grain,
       ...(dq.prev_from && dq.prev_to ? { prev_from: dq.prev_from, prev_to: dq.prev_to } : {}) } })
     if (error) return mesFail(res, error)
-    return ok(res, canSeeRecipeQty(req) ? data : hideNormFigures(data))
+    return ok(res, data)
   } catch (e) { return failAny(res, e) }
 }
 // GET /wms/production/dashboard/detail?…&kind=batches|lines&shift=&btp_id=&material_id=&only= — dữ liệu đứng sau một con số của dashboard
@@ -2166,7 +2211,7 @@ export async function dashboardDetail(req: Request, res: Response) {
       shift: q.shift || null, btp_id: q.btp_id || null, material_id: q.material_id || null, only: q.only ?? null,
     } })
     if (error) return mesFail(res, error)
-    return ok(res, canSeeRecipeQty(req) ? data : hideNormFigures(data))
+    return ok(res, data)
   } catch (e) { return failAny(res, e) }
 }
 // ── DỮ LIỆU THÔ TIÊU HAO NVL (18/11 g — user: "tiêu hao NVL phải làm dạng raw data, có đầy đủ thông tin hết — để còn làm việc với ERP SAP").
@@ -2223,13 +2268,10 @@ export async function consumptionRawExport(req: Request, res: Response) {
     // file thô đi theo thứ tự thời gian (cũ → mới) như sổ chứng từ, trừ khi gọi chỉ rõ
     const { data, error } = await db.rpc('mes_consumption_raw', { p: { ...a, sort: q.sort ?? 'asc', part: q.part ?? 'events', mode: 'rows', page_size: q.page_size ?? 2000 } })
     if (error) return mesFail(res, error)
-    if (q.part !== 'req') return ok(res, data)
-    // phần "định mức – thực cấp" (27/11): người không có quyền Xem công thức nhận thực cấp, không số định mức; người có quyền ⇒ ghi nhật ký
-    // xuất (một dòng / lần xuất — trang 1)
-    const see = canSeeRecipeQty(req)
-    if (see && (q.page ?? 1) === 1) await logAdmin(req, { action: 'RECIPE_EXPORT', target_type: 'ProductionReport', target_id: q.warehouse_id,
+    // phần "định mức – thực cấp" (27/11): ghi nhật ký xuất (một dòng / lần xuất — trang 1)
+    if (q.part === 'req' && (q.page ?? 1) === 1) await logAdmin(req, { action: 'RECIPE_EXPORT', target_type: 'ProductionReport', target_id: q.warehouse_id,
       target_label: `Dữ liệu thô — định mức · thực cấp ${a.cycle ? `chu kỳ ${a.cycle}` : `${a.date_from} → ${a.date_to}`}` })
-    return ok(res, see ? data : hideNormFigures(data))
+    return ok(res, data)
   } catch (e) { return failAny(res, e) }
 }
 
@@ -2317,7 +2359,13 @@ export async function genealogy(req: Request, res: Response) {
     const whIds = await scopeWithChildren(req)
     const { data, error } = await db.rpc('mes_genealogy', { p_kind: q.kind, p_value: normalizeQR(q.value), p_wh_ids: whIds ?? undefined, p_limit: 50 })
     if (error) return mesFail(res, error)
-    return ok(res, data)
+    // 27/12: số lượng nguyên liệu của mẻ theo CÙNG luật với phiếu mẻ (batchSecrecy). Quyền Truy xuất lô luôn thấy mã + lô để thu hồi.
+    const recall = hasPerm(req, 'traceability', 'view')
+    const batches = ((data as { batches?: { closed_at: string | null; materials?: { qty?: number | null }[] }[] } | null)?.batches ?? []).map(b => {
+      const show = batchView(can(req), { closed_at: b.closed_at, hide_hours: 0 }) === 'full' ? 'full' : recall ? 'lots' : 'none'
+      return { ...b, materials: genealogyMaterials(b.materials ?? [], show), nvl_view: show }
+    })
+    return ok(res, { batches })
   } catch (e) { return failAny(res, e) }
 }
 

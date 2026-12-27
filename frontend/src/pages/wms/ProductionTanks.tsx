@@ -36,6 +36,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { useProductionTanks, useProductionWarehouses, BATCH_QA_VI, type TankRow } from '@/api/productionHooks'
 import { formatDateTime } from '@/utils/formatters'
+import { canSeeFormula } from '@/utils/mesAccess'
 
 const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
 const NUM = `${TD} text-right font-semibold tabular-nums`
@@ -258,7 +259,7 @@ export default function ProductionTanks() {
                       </div>
                     </div>
                   )}
-                  {canSeePath(reportPath) && (cycles.length ? cycles : [null]).map(c => (
+                  {canSeePath(reportPath) && canSeeFormula(perms) && (cycles.length ? cycles : [null]).map(c => (
                     <button key={c ?? 'all'} type="button" onClick={() => openReport(sel.warehouse_id, c)} data-testid="tank-report-link"
                       className="touch-target w-full inline-flex items-center justify-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-100">
                       <FileBarChart className="h-3.5 w-3.5" />Báo cáo NVL{c ? ` · chu kỳ ${c}` : ''}<ExternalLink className="h-3 w-3 opacity-60" />

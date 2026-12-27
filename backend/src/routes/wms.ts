@@ -472,6 +472,10 @@ router.post('/packing-runs/:id/tank-draw', requirePerm('packing', 'edit'),
 
 // MES giai đoạn 1 (14/11) — mẻ chế biến · rút NVL · bồn · truy xuất sản xuất (docs/plans/MES_PHASE1_PLAN.md)
 const P = (a: string) => requirePerm('production', a)
+// 27/12 bảo mật công thức: Báo cáo NVL (tổng quan · chu kỳ · dữ liệu thô) cho biết nguyên liệu từng mẻ = công thức ⇒ cần quyền Xem công thức.
+// Danh sách mã của một công thức chỉ cho người lập / duyệt / sửa phiếu mẻ (người đổ bồn, người chỉ xem không cần).
+const SEE_FORMULA = requireAnyPerm(['production', 'view_recipe'], ['production', 'manage_recipe'])
+const RECIPE_USERS: [string, string][] = [['production', 'view_recipe'], ['production', 'manage_recipe'], ['production', 'open_batch'], ['production', 'approve_qa'], ['production', 'edit_requirement']]
 router.get('/production/batches',                  P('view'),       validate({ query: production.zBatchListQuery }), production.listBatches)
 // 27/11: kho KHÔNG định mức do QA lập mẻ (approve_qa) — controller chốt quyền theo chế độ của kho / mẻ
 const OPEN_OR_QA = requireAnyPerm(['production', 'open_batch'], ['production', 'approve_qa'])
@@ -503,15 +507,15 @@ router.post('/production/blocks/:id/release',       requirePerm('inventory', 'ad
 // sổ chênh lệch tồn (đối chiếu SAP khi kiểm kê) — xem trong Báo cáo NVL; file Excel cần quyền export
 router.get('/production/stock-variance',           P('view'),         validate({ query: production.zVarianceQuery }), production.stockVariance)
 router.get('/production/stock-variance/export',    P('export'),       validate({ query: production.zVarianceExportQuery }), production.stockVarianceExport)
-router.get('/production/cycles',                   P('view'),         validate({ query: production.zCycleListQuery }), production.listCycles)
-router.get('/production/cycles/report',            P('view'),         validate({ query: production.zCycleQuery }), production.cycleReport)
-router.get('/production/dashboard',                P('view'),         validate({ query: production.zDashQuery }), production.dashboard)
-router.get('/production/dashboard/detail',         P('view'),         validate({ query: production.zDashDetailQuery }), production.dashboardDetail)
-router.get('/production/consumption-raw',          P('view'),         validate({ query: production.zRawQuery }), production.consumptionRaw)
-router.get('/production/consumption-raw/export',   P('export'),       validate({ query: production.zRawExportQuery }), production.consumptionRawExport)
-router.get('/production/recipes',                  P('view'),       validate({ query: production.zRecipeListQuery }), production.listRecipes)
+router.get('/production/cycles',                   SEE_FORMULA,       validate({ query: production.zCycleListQuery }), production.listCycles)
+router.get('/production/cycles/report',            SEE_FORMULA,       validate({ query: production.zCycleQuery }), production.cycleReport)
+router.get('/production/dashboard',                SEE_FORMULA,       validate({ query: production.zDashQuery }), production.dashboard)
+router.get('/production/dashboard/detail',         SEE_FORMULA,       validate({ query: production.zDashDetailQuery }), production.dashboardDetail)
+router.get('/production/consumption-raw',          SEE_FORMULA,       validate({ query: production.zRawQuery }), production.consumptionRaw)
+router.get('/production/consumption-raw/export',   P('export'), SEE_FORMULA,       validate({ query: production.zRawExportQuery }), production.consumptionRawExport)
+router.get('/production/recipes',                  requireAnyPerm(...RECIPE_USERS, ['production', 'configure']),     validate({ query: production.zRecipeListQuery }), production.listRecipes)
 router.get('/production/recipes/import-catalog',  P('manage_recipe'), production.recipeImportCatalog)   // trước /:id
-router.get('/production/recipes/:id',              P('view'),       production.getRecipe)
+router.get('/production/recipes/:id',              requireAnyPerm(...RECIPE_USERS),     production.getRecipe)
 // nạp định mức từ Excel (19/11) — kiểm trước ?preflight=1 rồi ghi; file lớn đi qua vé Storage như mọi cửa Excel
 router.post('/production/recipes/import',          P('manage_recipe'), validate({ query: production.zRecipeImportQuery }), upload.single('file'), excelFromStorage, production.importRecipes)
 router.post('/production/recipes',                 P('manage_recipe'), validate({ body: production.zRecipeCreate }), production.createRecipe)

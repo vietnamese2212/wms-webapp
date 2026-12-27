@@ -39,6 +39,7 @@ import { Check } from 'lucide-react'
 import { MobileNumHead, MobileNumRow, type NumCol } from '@/components/wms/production/MobileNumGrid'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 import { formatDate, formatDateTime } from '@/utils/formatters'
+import { canSeeFormula } from '@/utils/mesAccess'
 import { saveWorkbook } from '@/utils/saveExcel'
 import { sanitizeAoa } from '@/utils/excelSafe'
 
@@ -56,10 +57,13 @@ const MOBILE_COLS: NumCol[] = [
 
 // tab cấp trang — key khớp PAGE_TABS['/wms/production/usage-report'] (config/mobileSurface.ts)
 const TABS = [{ key: 'dash', label: 'Tổng quan' }, { key: 'cycle', label: 'Theo chu kỳ' }, { key: 'raw', label: 'Dữ liệu thô' }, { key: 'shift', label: 'Đếm tồn theo ca' }, { key: 'variance', label: 'Chênh lệch tồn' }] as const
+// 27/12 (user chốt "khóa, giữ phần cần để làm"): ba tab đầu nói thực cấp theo từng mẻ = công thức ⇒ cần quyền Xem công thức; máy chủ cũng chặn
+const OPEN_TABS = TABS.filter(t => t.key === 'shift' || t.key === 'variance')
 
 export default function ProductionUsageReport() {
   const f = useWmsFilterStore(s => s.productionReport)
   const setF = useWmsFilterStore(s => s.setProductionReport)
+  const formula = canSeeFormula(useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null)
   const [sp, setSp] = useSearchParams()
   // lối từ sơ đồ bồn: ?wh=&cycle= ⇒ mở đúng kho + chu kỳ (rồi gỡ khỏi địa chỉ để tải lại trang không ghim lại)
   useEffect(() => {
@@ -68,17 +72,19 @@ export default function ProductionUsageReport() {
     setF({ rtab: 'cycle', ...(wh ? { warehouseId: wh } : {}), cycle: cycle ?? '', cyclePeriod: sp.get('period') ?? '' })
     setSp({}, { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const tabs = useMobileTabs('/wms/production/usage-report', TABS, f.rtab, k => setF({ rtab: k }))
+  const tabs = useMobileTabs('/wms/production/usage-report', formula ? TABS : OPEN_TABS, f.rtab, k => setF({ rtab: k }))
+  // tab nhớ từ trước mà nay không được xem ⇒ vẽ ngay tab đầu còn được (không gọi API sẽ bị từ chối)
+  const rtab = tabs.some(t => t.key === f.rtab) ? f.rtab : tabs[0].key
   const tabBar = (
     // điện thoại: chip rời tự xuống hàng (22/11 — thêm tab Tổng quan thì 4 tab không vừa 390 px); máy tính: dải liền như cũ
     <div className="flex flex-wrap gap-1 w-full text-xs font-medium sm:w-auto sm:flex-nowrap sm:gap-0 sm:rounded-lg sm:border sm:border-slate-200 sm:overflow-hidden sm:shrink-0" role="tablist" aria-label="Báo cáo NVL">
       {tabs.map((t, i) => (
-        <button key={t.key} type="button" role="tab" aria-selected={f.rtab === t.key} onClick={() => setF({ rtab: t.key })} data-tab={t.key}
-          className={`h-9 sm:h-7 px-3 whitespace-nowrap rounded-md border border-slate-200 sm:rounded-none sm:border-0 transition-colors ${i > 0 ? 'sm:border-l sm:border-slate-200 ' : ''}${f.rtab === t.key ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
+        <button key={t.key} type="button" role="tab" aria-selected={rtab === t.key} onClick={() => setF({ rtab: t.key })} data-tab={t.key}
+          className={`h-9 sm:h-7 px-3 whitespace-nowrap rounded-md border border-slate-200 sm:rounded-none sm:border-0 transition-colors ${i > 0 ? 'sm:border-l sm:border-slate-200 ' : ''}${rtab === t.key ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
       ))}
     </div>
   )
-  return f.rtab === 'variance' ? <StockVariance tabBar={tabBar} /> : f.rtab === 'shift' ? <ShiftReportView tabBar={tabBar} /> : f.rtab === 'raw' ? <ConsumptionRaw tabBar={tabBar} /> : f.rtab === 'cycle' ? <CycleReport tabBar={tabBar} /> : <MesDashboard tabBar={tabBar} />
+  return rtab === 'variance' ? <StockVariance tabBar={tabBar} /> : rtab === 'shift' ? <ShiftReportView tabBar={tabBar} /> : rtab === 'raw' ? <ConsumptionRaw tabBar={tabBar} /> : rtab === 'cycle' ? <CycleReport tabBar={tabBar} /> : <MesDashboard tabBar={tabBar} />
 }
 
 function ShiftReportView({ tabBar }: { tabBar: ReactNode }) {
@@ -263,7 +269,7 @@ function ShiftReportView({ tabBar }: { tabBar: ReactNode }) {
         </div>
         <SummaryBand tiles={[
           { label: 'Nguyên liệu', value: rows.length.toLocaleString('vi-VN') },
-          { label: 'Mẻ trong ca', value: batches.length.toLocaleString('vi-VN'), tip: 'Số mẻ có nhận nguyên liệu trong khoảng thời gian của ca' },
+          ...(data?.by_batch_hidden ? [] : [{ label: 'Mẻ trong ca', value: batches.length.toLocaleString('vi-VN'), tip: 'Số mẻ có nhận nguyên liệu trong khoảng thời gian của ca' }]),
           { label: 'Đã đếm', value: `${counted}/${rows.length}`, accent: isOpen && counted < rows.length, tip: 'Số nguyên liệu đã nhập tồn cuối thực tế' },
           { label: 'Lệch sổ', value: off.toLocaleString('vi-VN'), danger: off > 0, tip: 'Số nguyên liệu có tồn cuối thực tế khác tồn cuối sổ sách. Báo cáo không tự sửa tồn. Phần NVL đã chặn khi hủy cấp: người có quyền Điều chỉnh tồn bấm "Điều chỉnh tồn theo số đếm" ở ca đã chốt mới nhất; phần lệch khác điều chỉnh từng lô ở Tồn kho.' },
         ]} />

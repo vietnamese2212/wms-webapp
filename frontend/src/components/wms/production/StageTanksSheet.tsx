@@ -9,7 +9,7 @@ import { ArrowDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { SingleSelect } from '@/components/shared/SingleSelect'
-import { useProductionBatch, useProductionTanks, useSetStageTanks, useTankTypes, useUpdateBatch, type BatchDetail, type StageWarning } from '@/api/productionHooks'
+import { useProductionBatch, useProductionTanks, useSetStageTanks, useTankTypes, useUpdateBatch, qaMade, type BatchDetail, type StageWarning } from '@/api/productionHooks'
 import { mixOwner, planBands, planMachinesInto, planStart, singleStepView, stagePicks, type PlanNode, type PlanView } from '@/utils/batchTankPlan'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
@@ -40,7 +40,7 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
   const mates = useMemo(() => [batch, ...(other ? [other] : [])], [batch, other])
   const caps = (d: BatchDetail) => {
     const locked = !!d.stage_locked || d.status !== 'OPEN'
-    return { locked, first: !locked && (P('open_batch') || (!!d.no_norm && P('approve_qa'))) && !d.movements.length, stage: !locked && (P('open_batch') || P('approve_qa')) }
+    return { locked, first: !locked && (P('open_batch') || (qaMade(d) && P('approve_qa'))) && !d.movements.length, stage: !locked && (P('open_batch') || P('approve_qa')) }
   }
   const startOf = (d: BatchDetail) => planStart(view, d.part === 'DICH' ? 'DICH' : 'BASE')
   const ownerOf = (n: PlanNode): BatchDetail | null => n.branch === 'MIX' || (n.branch ?? 'BASE') === selfPart ? batch : other

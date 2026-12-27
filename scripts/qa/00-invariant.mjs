@@ -4,6 +4,7 @@ import { readFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
 import { HAS_DB, BASE, restAll, restRpc, restWrite, chunk, check, finish, looksFixture } from './lib.mjs'
+import { KNOWN_ROW_TRIGGERS } from './known-row-triggers.mjs'
 import { utcMs, CI_ACCOUNT_STALE_MS } from './utcms.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -399,22 +400,7 @@ if (process.env.QA_TIER === 'full') {
 //      dòng Kế hoạch xuất (Mở lại 150 xe) = 2,1 s chỉ vì trigger cờ in_khvc chạy từng dòng — lô đầu 503 quá hạn. Bản theo lô (bảng
 //      chuyển tiếp) 0,8 s. Trigger mới thuộc dạng này ⇒ cân nhắc bản theo lô, hoặc khai vào danh sách dưới KÈM lý do.
 {
-  const KNOWN = [
-    'DeliverySlot :: trg_wms_notify',             // realtime từng dòng CÓ CHỦ Ý: payload mang booked_count của đúng khung giờ
-    'InventoryEntry :: trg_wms_replan_enqueue',   // hàng đợi sắp lại (upsert một dòng/kho-ngày, rẻ) — chưa đo thành vấn đề
-    'OutboundItem :: trg_outbound_qty_reduced',   // sổ "cắt kế hoạch" — chỉ nổ khi cartons_ordered GIẢM, không phải ghi lô
-    'ProductionImport :: trg_wms_notify',         // realtime từng dòng có chủ ý (row_id)
-    'dispatch_od_hold :: trg_dispatch_od_hold_leave_pools',
-    'dispatch_od_outside :: trg_dispatch_od_outside_leave_pools',   // dấu tay: vài dòng một lần
-    'user_notifications :: trg_wms_notify',       // realtime theo người nhận (topic riêng) — bắt buộc từng dòng
-    // 28/11 (đợt test app — hai trigger mọc từ 19/11 và 25/11 mà không ai thấy vì qa-smoke chỉ chạy tay từ 27/10):
-    'Employee :: trg_employee_password_changed',  // BEFORE … OF password: phải từng dòng mới đặt được NEW.password_changed_at; chỉ nổ khi ĐỔI mật khẩu
-                                                  // (một tài khoản một lần, không có cửa đổi mật khẩu theo lô) + tín hiệu đá phiên đi kênh riêng của người đó
-    'tank_movement :: trg_mes_batch_first_fill',  // có WHEN (kind = FILL và có mẻ): mỗi lần nạp bồn là MỘT dòng do RPC ghi, chỉ đóng dấu first_filled_at lần đầu
-    // 14/12 (test app tại máy — mọc từ 30/11, migration 20261130_mes_dich_child_liters):
-    'Material :: trg_material_dich',              // BEFORE … OF dich_*: phải từng dòng mới đặt được NEW.dich_default; chỉ UPDATE các mã dịch ANH EM
-                                                  // khi đổi mặc định (vài dòng, có index dich_parent_id); ghi lô Mã hàng không đổi cột dich_* thì nhánh ghi không chạy
-  ]
+  const KNOWN = KNOWN_ROW_TRIGGERS   // danh sách + lý do: known-row-triggers.mjs (dùng chung với test đọc migration)
   let rows = null
   try { rows = await restRpc('qa_row_triggers_with_writes') } catch { /* chưa apply migration → báo dưới */ }
   const extra = Array.isArray(rows) ? rows.filter(r => !KNOWN.includes(r)) : []

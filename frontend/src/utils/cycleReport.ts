@@ -27,10 +27,8 @@ export interface CycleBatchLike {
  *  vắng = API cũ trước 21/11 ⇒ coi như phiếu) · rm = dòng đã bỏ khỏi phiếu · why = lý do sửa · tol = mức lệch % · iss = thực cấp */
 export interface CycleCellLike { req: number | null; std?: number | null; rm?: boolean; why?: string | null; tol: number | null; iss: number; n: number
   /** ô của mẻ KHÔNG định mức (27/11) — chỉ có thực cấp */
-  nn?: boolean
-  /** 27/11: người xem không có quyền Xem công thức ⇒ server bỏ số định mức (ô chỉ còn thực cấp) — tính như ô không định mức */
-  hid?: boolean }
-const noNorm = (c: CycleCellLike) => !!(c.nn || c.hid)
+  nn?: boolean }
+const noNorm = (c: CycleCellLike) => !!c.nn
 /** trạng thái một ô so định mức gốc — thêm 'nonorm' (mẻ không định mức) */
 export type CellState = ReqLineState | 'nonorm'
 export interface CycleRowLike { cells: Record<string, CycleCellLike>; base_unit?: string | null }

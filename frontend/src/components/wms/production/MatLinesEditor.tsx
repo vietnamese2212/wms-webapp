@@ -39,6 +39,9 @@ export const matLineError = (l: MatLine): string => {
 /** Phiếu của mẻ: số lượng + đổi mã */
 export const matLinesPayload = (lines: MatLine[]) =>
   lines.map(l => ({ material_id: l.material_id, qty: parseVnNumber(l.qty) as number, ...(l.replaces ? { replaces: l.replaces } : {}) }))
+/** Kho mà QA lập mẻ (27/12): danh sách mã gửi lúc lập; kho "QA nhập số" thì kèm lượng từng mã */
+export const qaItemsPayload = (lines: MatLine[], withQty: boolean) =>
+  lines.map(l => ({ material_id: l.material_id, ...(withQty ? { qty: parseVnNumber(l.qty) as number } : {}) }))
 /** Danh sách chỉ mã (công thức / mẻ không định mức) — không số lượng */
 export const codeLinesPayload = (lines: MatLine[]) => lines.map(l => ({ material_id: l.material_id, qty: null, tol_pct: null }))
 /** Công thức: số lượng + mức lệch */

@@ -27,6 +27,7 @@ import { resolveActorId } from '../../utils/actor'
 import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
 import { logEntryChanges, type EntryChange } from '../../services/entryChangeLog'
 import { LOCATION_CATEGORY_CODE, locationCategoryError } from '../../utils/locationCategory'
+import { batchView } from '../../utils/batchSecrecy'
 
 // Quyền duyệt cất khác quy tắc — MỘT quyền cho cả app (`inbound.putaway_override`), không đẻ thêm
 // bản riêng cho từng trang: nó là một NĂNG LỰC ("được cất lệch luật"), không phải một cái nút.
@@ -1582,7 +1583,26 @@ export async function palletLedger(req: Request, res: Response) {
   if ((out.entries ?? []).length
       && !(out.entries ?? []).some(e => categoryAllowed(req, e?.category ?? null)))
     return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
-  return ok(res, out)
+  return ok(res, { ...out, events: await hideBatchQty(req, out.events ?? []) })
+}
+
+/** 27/12 bảo mật phiếu mẻ (MES): lần rút vào mẻ mang SỐ LƯỢNG của một nguyên liệu trong mẻ đó ⇒ người không được xem phiếu của mẻ thấy sự
+ *  kiện (lúc nào, ai, mẻ nào) mà không thấy số — cùng luật với trang mẻ (batchSecrecy). Đọc mẻ lỗi ⇒ ẩn (không lộ khi không chắc). */
+async function hideBatchQty(req: Request, events: unknown[]): Promise<unknown[]> {
+  type Ev = { kind?: string; ref?: string | null; warehouse_id?: string | null; qty_base?: number | null }
+  const isDraw = (e: Ev) => e.kind === 'CONSUMED' || e.kind === 'CONSUME_REVERSED'
+  const draws = (events as Ev[]).filter(isDraw)
+  const can = (a: string) => hasPerm(req, 'production', a)
+  if (!draws.length || can('view_closed')) return events
+  const codes = [...new Set(draws.flatMap(e => (e.ref ? [e.ref] : [])))]
+  const batches: { batch_code: string; warehouse_id: string; closed_at: string | null }[] = await fetchAllByIdChunks(codes, c =>
+    supabase.from('production_batch').select('id, batch_code, warehouse_id, closed_at').in('batch_code', c).order('id')).catch(() => [])
+  // mã lô lặp lại giữa các tháng SX ⇒ một mẻ cùng mã đã đóng là đủ để ẩn
+  const seen = (e: Ev) => {
+    const hits = batches.filter(b => b.batch_code === e.ref && b.warehouse_id === e.warehouse_id)
+    return hits.length > 0 && hits.every(b => batchView(can, { closed_at: b.closed_at, hide_hours: 0 }) === 'full')
+  }
+  return (events as Ev[]).map(e => (isDraw(e) && !seen(e) ? { ...e, qty_base: null, qty_hidden: true } : e))
 }
 
 export async function unflagEntry(req: Request, res: Response) {

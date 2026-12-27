@@ -56,6 +56,7 @@ const kindOf = (k: string) => KIND[k] ?? { label: k, cls: 'bg-slate-100 text-sla
  */
 function qtyOf(e: PalletLedgerEvent, units: MatUnits | null): string | null {
   if (e.qty_cartons != null) return `${nf(Number(e.qty_cartons))} thùng`   // dự phòng: hiện chưa nguồn nào dùng
+  if (e.qty_hidden) return 'ẩn số'   // 27/12: rút vào mẻ MES mà người xem không được thấy phiếu mẻ
   if (e.qty_base == null) return null
   const n = Number(e.qty_base)
   if (e.kind === 'ADJUSTED' && n === 0) return null   // đổi thông tin (mã, QA, NCC, NSX…) — tồn không đổi, nội dung nằm ở ghi chú

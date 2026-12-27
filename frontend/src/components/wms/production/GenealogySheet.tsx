@@ -69,6 +69,8 @@ function BatchCard({ b, highlight, onTraceFg }: { b: GenealogyBatch; highlight?:
   const navigate = useNavigate()
   const canSeePath = useCanSeePath()
   const u = unitCode(b.base_unit)
+  // 27/12: người không được xem phiếu của mẻ vẫn thấy mã + lô để thu hồi, không thấy số lượng
+  const showQty = (b.nvl_view ?? 'full') === 'full'
   const fgCount = b.runs.reduce((s, r) => s + r.pallets.length, 0)
   return (
     <div className="rounded-lg border border-slate-200">
@@ -83,14 +85,14 @@ function BatchCard({ b, highlight, onTraceFg }: { b: GenealogyBatch; highlight?:
       </div>
       <div className="p-2 space-y-2">
         <div>
-          <p className="font-semibold text-slate-600 mb-0.5">Nguyên liệu vào mẻ ({b.materials.length} dòng)</p>
+          <p className="font-semibold text-slate-600 mb-0.5">Nguyên liệu vào mẻ{b.nvl_view === 'none' ? '' : ` (${b.materials.length} dòng)`}</p>
           <div className="overflow-auto border rounded">
             <table className="w-full">
               <thead><tr className="bg-slate-50 text-[10px] text-slate-500">
-                <th className={TH}>Tem</th><th className={TH}>Mã</th><th className={TH}>NSX</th><th className={TH}>Mã lô</th><th className={TH}>NCC</th><th className={`${TH} text-right`}>Lượng</th><th className={TH}>Cách ghi</th>
+                <th className={TH}>Tem</th><th className={TH}>Mã</th><th className={TH}>NSX</th><th className={TH}>Mã lô</th><th className={TH}>NCC</th>{showQty && <th className={`${TH} text-right`}>Lượng</th>}<th className={TH}>Cách ghi</th>
               </tr></thead>
               <tbody>
-                {!b.materials.length && <tr><td colSpan={7} className={`${TD} text-slate-400`}>Mẻ chưa ghi nguyên liệu nào</td></tr>}
+                {!b.materials.length && <tr><td colSpan={7} className={`${TD} text-slate-400`}>{b.nvl_view === 'none' ? 'Bạn không có quyền xem nguyên liệu của mẻ này' : 'Mẻ chưa ghi nguyên liệu nào'}</td></tr>}
                 {b.materials.map((m, i) => (
                   <tr key={i} className={`border-t border-slate-100 ${highlight && m.pallet_code === highlight ? 'bg-amber-50' : ''}`}>
                     <td className={`${TD} font-mono`}>{m.pallet_code}</td>
@@ -98,7 +100,7 @@ function BatchCard({ b, highlight, onTraceFg }: { b: GenealogyBatch; highlight?:
                     <td className={`${TD} tabular-nums`}>{m.production_date ? formatDate(m.production_date) : '—'}</td>
                     <td className={`${TD} font-mono`}>{m.batch_lot ?? '—'}</td>
                     <td className={TD}>{m.ncc_name ?? '—'}</td>
-                    <td className={`${TD} text-right font-semibold tabular-nums`}>{nf(m.qty)} <span className="text-slate-400 font-normal">{unitCode(m.base_unit)}</span></td>
+                    {showQty && <td className={`${TD} text-right font-semibold tabular-nums`}>{m.qty != null ? <>{nf(m.qty)} <span className="text-slate-400 font-normal">{unitCode(m.base_unit)}</span></> : '—'}</td>}
                     <td className={TD}>{m.source === 'SCAN' ? 'Quét tem' : 'Theo lô (gộp)'}</td>
                   </tr>
                 ))}

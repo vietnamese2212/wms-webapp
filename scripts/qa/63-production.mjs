@@ -43,6 +43,9 @@
 //   [21] HÀNG KHÔNG TEM THEO NSX ở kho QR (26/11 — user "bắt nhập nếu có config như vậy ở kho cb"): cờ tắt = hành vi cũ (không NSX);
 //        bật ở tầng Kho ⇒ Lưu thủ công thiếu NSX 422 · NSX tương lai 422 · mỗi NSX một dòng tồn, cùng NSX cộng dồn; loại kho khai TẮT ⇒
 //        mã loại đó không bị bắt; hộp Lưu số lượng của chuyến xuất liệt kê theo NSX, ghi nhận trừ NSX cũ trước / đúng NSX đã chọn
+//   [25] QA NHẬP SỐ LÚC LẬP MẺ + BẢO MẬT PHIẾU (27/12): số QA nhập là số phải cấp — cấp dư chặn lúc cấp (kể cả 12 người cùng lúc), cấp thiếu chặn nạp
+//        bồn ở mọi kho; đóng phiếu / hủy mẻ ⇒ người không có quyền mất mã + số ngay, quá số giờ khai ⇒ 403 mọi cửa + mất khỏi danh sách; báo cáo NVL,
+//        truy xuất lô, sổ pallet, báo cáo ca theo cùng luật
 //   [22] CHUYẾN TRONG KHUÔN VIÊN (26/11 — "bản chất kho chế biến đâu có yêu cầu biển số xe"): kho phụ xuất tiêu hao (không ship-to)
 //        Bắt đầu KHÔNG biển số ⇒ 200; kho thường không ship-to vẫn bắt biển số ⇒ 400
 // Fixture QA63: kho cha QA63_PARENT + kho phụ QA63_CB (+ QA63_CB2 để thử chéo kho) · mã NVL/BTP QA63* · tem QA63_* — dọn bằng PostgREST.
@@ -54,7 +57,7 @@ const XLSX = createRequire(new URL('../../backend/package.json', import.meta.url
 const PACK = '63-production'
 await login()
 const todayVN = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
-const WP = 'QA63_PARENT', WC = 'QA63_CB', WC2 = 'QA63_CB2', WC3 = 'QA63_CB3'   // WC3: kho chạy KHÔNG định mức ([16r]–[16w], 27/11)
+const WP = 'QA63_PARENT', WC = 'QA63_CB', WC2 = 'QA63_CB2', WC3 = 'QA63_CB3', WC4 = 'QA63_CB4'   // WC3: kho chạy KHÔNG định mức ([16r]–[16w], 27/11) · WC4: QA nhập số ([25], 27/12)
 const M_RM = 'QA63_RM1', M_BTP = 'QA63_BTP1', M_BTP2 = 'QA63_BTP2', M_EA = 'QA63_EA1', M_RM2 = 'QA63_RM2'
 const M_G1 = 'QA63_G1', M_G2 = 'QA63_G2', M_G3 = 'QA63_G3'   // [23] Nhập nhiều mã: 3 mã RM01 có tem
 const M_NT = 'QA63_NT1', M_NT2 = 'QA63_NT2'   // [21] hàng KHÔNG TEM: RM01 (theo NSX) · PK01 (loại kho tắt riêng)
@@ -62,6 +65,7 @@ const qaX = (await restAll('QAStatus', 'select=id&code=eq.X'))[0]?.id
 const ts = () => new Date().toISOString()
 const JT_OPEN = 'QA63_JT_OPEN', JT_VIEW = 'QA63_JT_VIEW', JT_OUT = 'QA63_JT_OUT'   // JT_OUT: [22c] chỉ xem Xuất kho, không quyền Khách hàng
 const JT_QA3 = 'QA63_JT_QA3', JT_TC3 = 'QA63_JT_TC3'   // [16w] kho không định mức: QA lập mẻ · trưởng ca không lập
+const JT_RPT = 'QA63_JT_RPT', JT4 = ['QA63_JT4_QA', 'QA63_JT4_MIX', 'QA63_JT4_POUR', 'QA63_JT4_TRACE', 'QA63_JT4_LEAD']   // [14] xem báo cáo NVL · [25]
 let bcrypt = null
 try { bcrypt = await import('../../backend/node_modules/bcrypt/bcrypt.js').then(m => m.default ?? m) } catch { /* chưa npm i backend */ }
 const num = (v) => Number(v ?? 0)
@@ -77,10 +81,10 @@ async function uploadXlsx(route, aoa, { preflight = false, token = null } = {}) 
 const RIMP_HEAD = ['Mã BTP *', 'Tên BTP', 'Tên công thức *', 'Cỡ mẻ chuẩn *', 'Mã NVL *', 'Số lượng *', 'ĐVT', 'Mức lệch ± %', 'Mặc định']
 
 async function cleanup() {
-  const whs = [WP, WC, WC2, WC3]
+  const whs = [WP, WC, WC2, WC3, WC4]
   const roleEmps = await restAll('Employee', 'select=id&email=like.qa63role*')
   for (const e of roleEmps) { await restWrite('UserWarehouseAccess', 'DELETE', `employee_id=eq.${e.id}`); await restWrite('Employee', 'DELETE', `id=eq.${e.id}`) }
-  await restWrite('JobTitle', 'DELETE', `id=in.(${JT_OPEN},${JT_VIEW},${JT_OUT},${JT_QA3},${JT_TC3})`)
+  await restWrite('JobTitle', 'DELETE', `id=in.(${JT_OPEN},${JT_VIEW},${JT_OUT},${JT_QA3},${JT_TC3},${JT_RPT},${JT4.join(',')})`)
   await restWrite('admin_audit_events', 'DELETE', 'action=in.(RECIPE_VIEW,RECIPE_EXPORT)&or=(target_id.like.QA63*,target_label.like.*QA63*)')   // [16y] nhật ký công thức
   // [21] / [22] chuyến xuất ở kho thử: vết quét → dòng hàng → DO → chuyến (theo khoá ngoại), TRƯỚC tồn và mã hàng
   const gdos = await restAll('GroupDeliveryOrder', `select=id&warehouse_id=in.(${whs.join(',')})`)
@@ -105,6 +109,7 @@ async function cleanup() {
   await restWrite('inventory_block', 'DELETE', `warehouse_id=in.(${whs.join(',')})`)
   if (batches.length) await restWrite('batch_consumption', 'DELETE', `batch_id=in.(${batches.map(b => b.id).join(',')})`)
   if (batches.length) await restWrite('mes_expiry_approval', 'DELETE', `batch_id=in.(${batches.map(b => b.id).join(',')})`)
+  if (batches.length) await restWrite('admin_audit_events', 'DELETE', `action=eq.BATCH_CLOSED_VIEW&target_id=in.(${batches.map(b => b.id).join(',')})`)   // [25l]
   if (batches.length) await restWrite('batch_pour_scan', 'DELETE', `batch_id=in.(${batches.map(b => b.id).join(',')})`)
   if (batches.length) await restWrite('batch_process_log', 'DELETE', `batch_id=in.(${batches.map(b => b.id).join(',')})`)
   await restWrite('production_process_form', 'DELETE', 'code=like.QA63*')
@@ -126,7 +131,7 @@ async function cleanup() {
   await restWrite('Material', 'DELETE', `id=in.(${[M_RM, M_BTP, M_BTP2, M_EA, M_RM2, M_NT, M_NT2, M_G1, M_G2, M_G3].join(',')})`)
   await restWrite('Location', 'DELETE', `warehouse_id=in.(${whs.join(',')})`)   // [23] vị trí thử của kho phụ
   await restWrite('Customer', 'DELETE', 'id=eq.QA63_CUST')   // [22c] ship-to trỏ kho cha — trước khi xoá kho
-  await restWrite('Warehouse', 'DELETE', `id=in.(${WC},${WC2},${WC3})`)
+  await restWrite('Warehouse', 'DELETE', `id=in.(${WC},${WC2},${WC3},${WC4})`)
   await restWrite('Warehouse', 'DELETE', `id=eq.${WP}`)
 }
 
@@ -1084,6 +1089,7 @@ try {
       { key: 'qa63_end', label: 'Kết thúc QA63', kind: 'time', required: true }] }]
     const plReq = await api(`/wms/production/batches/${FB.id}/process-log/${F_MAIN}`, 'PUT', { data: { qa63_temp: '45' }, blocks })
     const gate1 = (await api(`/wms/production/batches/${FB.id}`)).j?.data?.gate
+    if (gate1) gate1.missing = (gate1.missing ?? []).filter(m => m.form === F_MAIN)   // DB có mẫu phiếu khác đang bật ⇒ ô thiếu của mẫu đó không thuộc phép này
     check('16j. Đã quét đủ 3/3, phiếu còn 2 ô bắt buộc ⇒ cổng liệt kê đúng ô thiếu nhưng KHÔNG chặn nạp bồn (fill_blockers rỗng); bước đang tới = "fill"',
       plReq.s < 300 && num(gate1?.scanned) === 3 && (gate1?.missing ?? []).length === 2 && gate1.missing.some(m => m.key === 'qa63_start')
         && (gate1?.fill_blockers ?? ['?']).length === 0 && gate1?.step === 'fill',
@@ -1136,7 +1142,7 @@ try {
     const lrow = ((await api(`/wms/production/batches?warehouse_id=${WC2}&search=QQ20001`)).j?.data?.rows ?? []).find(r => r.id === FB.id)
     const fOk = await api(`/wms/production/tanks/${T5.id}/fill`, 'POST', { batch_id: FB.id, qty: 100 })
     const stAfter = await stepOf()
-    check('16m. Nguyên liệu cấp chưa đủ ⇒ 409 MES_NOT_READY (nêu mã thiếu); đủ cả ba điều kiện ⇒ nạp 200', fShort.s === 409 && fShort.j?.error?.code === 'MES_NOT_READY' && /QA63RM1/.test(fShort.j?.error?.message ?? '') && fOk.s === 200,
+    check('16m. Nguyên liệu cấp chưa đủ ⇒ 409 MES_NOT_READY (nói MẤY nguyên liệu còn thiếu, KHÔNG nêu mã — người đổ bồn đọc câu này, 27/12); đủ cả ba điều kiện ⇒ nạp 200', fShort.s === 409 && fShort.j?.error?.code === 'MES_NOT_READY' && /1 nguyên liệu/.test(fShort.j?.error?.message ?? '') && !/QA63/.test(fShort.j?.error?.message ?? '') && fOk.s === 200,
       `http=${fShort.s}/${fOk.s} ${fShort.j?.error?.message} ${JSON.stringify(fOk.j?.error ?? null)}`)
     check('16m2. Bước đang tới: thiếu NVL ⇒ "rm" (Cấp nguyên liệu); đủ mọi điều kiện ⇒ "fill" (Nạp BTP vào bồn) — danh sách mẻ cùng "fill" ở dòng đang làm; đã nạp ⇒ "tankqa" (QA bồn)',
       stRm === 'rm' && stFill === 'fill' && lrow?.stage === 'working' && lrow?.step === 'fill' && stAfter === 'tankqa',
@@ -1442,6 +1448,7 @@ try {
     await restWrite('JobTitle', 'POST', '', [
       { id: JT_OPEN, name: 'QA63 tổ trưởng chế biến', updated_at: ts(), module_permissions: { production: ['view', 'open_batch', 'consume', 'manage_tank'] } },
       { id: JT_VIEW, name: 'QA63 chỉ xem sản xuất', updated_at: ts(), module_permissions: { production: ['view'] } },
+      { id: JT_RPT, name: 'QA63 xem báo cáo NVL', updated_at: ts(), module_permissions: { production: ['view', 'view_recipe'] } },
     ])
     const mk = async (jid, n) => {
       const id = randomUUID()
@@ -1451,7 +1458,7 @@ try {
       const r = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: `qa63role${n}@test.local`, password: pw }) })
       return (await r.json().catch(() => null))?.data?.token ?? null
     }
-    const tkOpen = await mk(JT_OPEN, 1), tkView = await mk(JT_VIEW, 2)
+    const tkOpen = await mk(JT_OPEN, 1), tkView = await mk(JT_VIEW, 2), tkRpt = await mk(JT_RPT, 16)
     const st = async (tk, p) => (await fetch(`${BASE}/api${p}`, { headers: { Authorization: `Bearer ${tk}` } })).status
     const q = '/masterdata/materials?search=QA63BTP&limit=5&view=lite'
     const sOpen = tkOpen ? await st(tkOpen, q) : 0, sView = tkView ? await st(tkView, q) : 0
@@ -1466,9 +1473,10 @@ try {
     // 18/11 g: hai cửa mới — dữ liệu thô (view đọc · export xuất file) và lưu chỗ đặt bồn (manage_tank), cắt theo kho được giao
     const putLay = async (tk, items) => (await fetch(`${BASE}/api/wms/production/tank-layout`, { method: 'PUT', headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) })).status
     const rawP = (w, exp = false) => `/wms/production/consumption-raw${exp ? '/export' : ''}?warehouse_id=${w}&date_from=${todayVN}&date_to=${todayVN}`
-    const sRawView = tkView ? await st(tkView, rawP(WC)) : 0
-    const sRawExp = tkView ? await st(tkView, rawP(WC, true)) : 0
-    const sRawScope = tkView ? await st(tkView, rawP(WC2)) : 0
+    const sRawNo = tkView ? await st(tkView, rawP(WC)) : 0
+    const sRawView = tkRpt ? await st(tkRpt, rawP(WC)) : 0
+    const sRawExp = tkRpt ? await st(tkRpt, rawP(WC, true)) : 0
+    const sRawScope = tkRpt ? await st(tkRpt, rawP(WC2)) : 0
     const sLayView = tkView ? await putLay(tkView, [{ id: T1.id, x: 0, y: 0 }]) : 0
     const sLayScope = tkOpen ? await putLay(tkOpen, [{ id: T3.id, x: 0, y: 0 }]) : 0
     const sLayOk = tkOpen ? await putLay(tkOpen, [{ id: T1.id, x: 20, y: 40 }]) : 0
@@ -1478,9 +1486,10 @@ try {
     check('14e. Nạp định mức từ Excel cần quyền "Khai định mức" (manage_recipe): chức danh chỉ xem 403 · chức danh mở mẻ 403 · danh sách mã của file mẫu 403', sImpView === 403 && sImpOpen === 403 && sCatView === 403, `view=${sImpView} open=${sImpOpen} catalog=${sCatView}`)
     // 22/11: dashboard Báo cáo NVL — quyền xem, cắt theo kho được giao (kho ngoài phạm vi 403)
     const dashP = (w) => `/wms/production/dashboard?warehouse_id=${w}&date_from=${todayVN}&date_to=${todayVN}`
-    const sDashOk = tkView ? await st(tkView, dashP(WC)) : 0
-    const sDashScope = tkView ? await st(tkView, dashP(WC2)) : 0
-    const sDetScope = tkView ? await st(tkView, `/wms/production/dashboard/detail?warehouse_id=${WC2}&date_from=${todayVN}&date_to=${todayVN}&kind=batches`) : 0
+    const sDashNo = tkView ? await st(tkView, dashP(WC)) : 0
+    const sDashOk = tkRpt ? await st(tkRpt, dashP(WC)) : 0
+    const sDashScope = tkRpt ? await st(tkRpt, dashP(WC2)) : 0
+    const sDetScope = tkRpt ? await st(tkRpt, `/wms/production/dashboard/detail?warehouse_id=${WC2}&date_from=${todayVN}&date_to=${todayVN}&kind=batches`) : 0
     // 25/11 hàng chặn: xoá / bỏ chặn / điều chỉnh theo số đếm = quyền Điều chỉnh tồn (inventory.adjust) · huỷ mẻ đã cấp cần thêm "Huỷ dòng cấp" · sổ chênh lệch = quyền xem
     const sBlkOpen = tkOpen ? await postAs(tkOpen, '/wms/production/blocks/x/write-off', {}) : 0
     const sAdjView = tkView ? await st(tkView, '/wms/production/shift-reports/x/adjust-plan') : 0
@@ -1489,11 +1498,11 @@ try {
     const sVarScope = tkView ? await st(tkView, `/wms/production/stock-variance?warehouse_id=${WC2}&date_from=${todayVN}&date_to=${todayVN}`) : 0
     check('14g. Hàng chặn: không có quyền Điều chỉnh tồn ⇒ xoá hàng chặn 403 · xem kế hoạch điều chỉnh 403; huỷ mẻ đã cấp khi thiếu quyền "Huỷ dòng cấp" ⇒ 403; sổ chênh lệch: kho mình 200 · kho ngoài phạm vi 403',
       sBlkOpen === 403 && sAdjView === 403 && sCxOpen === 403 && sVarView === 200 && sVarScope === 403, `blk=${sBlkOpen} plan=${sAdjView} cancel=${sCxOpen} var=${sVarView}/${sVarScope}`)
-    check('14f. Dashboard Báo cáo NVL: chức danh chỉ xem đọc kho mình 200 · kho ngoài phạm vi 403 (cả bảng chi tiết khi bấm vào)', sDashOk === 200 && sDashScope === 403 && sDetScope === 403,
-      `dash=${sDashOk}/${sDashScope} detail=${sDetScope}`)
-    check('14d. Dữ liệu thô: chức danh chỉ xem đọc kho mình 200 · xuất file 403 (cần quyền export) · kho ngoài phạm vi 403; sơ đồ 2D: không có "Quản lý bồn" 403 · bồn kho ngoài phạm vi 403 · bồn kho mình 200',
-      sRawView === 200 && sRawExp === 403 && sRawScope === 403 && sLayView === 403 && sLayScope === 403 && sLayOk === 200,
-      `raw=${sRawView}/${sRawExp}/${sRawScope} layout=${sLayView}/${sLayScope}/${sLayOk}`)
+    check('14f. Dashboard Báo cáo NVL: có "Xem công thức" đọc kho mình 200 · kho ngoài phạm vi 403 (cả bảng chi tiết khi bấm vào); chức danh chỉ xem ⇒ 403 kể cả kho mình (27/12)', sDashNo === 403 && sDashOk === 200 && sDashScope === 403 && sDetScope === 403,
+      `chỉ xem=${sDashNo} dash=${sDashOk}/${sDashScope} detail=${sDetScope}`)
+    check('14d. Dữ liệu thô: có "Xem công thức" đọc kho mình 200 · chức danh chỉ xem 403 (27/12) · xuất file 403 (cần quyền export) · kho ngoài phạm vi 403; sơ đồ 2D: không có "Quản lý bồn" 403 · bồn kho ngoài phạm vi 403 · bồn kho mình 200',
+      sRawNo === 403 && sRawView === 200 && sRawExp === 403 && sRawScope === 403 && sLayView === 403 && sLayScope === 403 && sLayOk === 200,
+      `raw=${sRawNo}/${sRawView}/${sRawExp}/${sRawScope} layout=${sLayView}/${sLayScope}/${sLayOk}`)
   }
 
   // ── [15] CỜ "BÁN THÀNH PHẨM" Ở MÃ HÀNG (16/11, C117 — ô "Mã bán thành phẩm" từng chỉ liệt kê nguyên liệu) ──
@@ -1852,16 +1861,17 @@ try {
       { ...E('QA63_E3B', 'QA63_P3B', 50, WC3, '2026-11-01', '2027-01-01'), material_id: M_RM2 },
       { ...E('QA63_E3C', 'QA63_P3C', 9, WC3, '2026-11-01', '2027-01-01'), material_id: M_EA },   // mã NGOÀI danh sách
     ])
-    const s1 = await api('/wms/production/settings', 'PUT', { warehouse_id: WC3, mes_flow_gate: true, mes_no_norm: true })
+    const s1 = await api('/wms/production/settings', 'PUT', { warehouse_id: WC3, mes_flow_gate: true, mes_norm_mode: 'LIST' })
+    const wh3 = (await restAll('Warehouse', `select=mes_no_norm,mes_norm_mode&id=eq.${WC3}`))[0]
     const T8 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC3, code: 'QA63-T8', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
     const rcList = await api('/wms/production/recipes', 'POST', { material_id: M_BTP2, name: 'QA63 chỉ mã', lines: [{ material_id: M_RM }, { material_id: M_RM2 }] })
     const rcHalf = await api('/wms/production/recipes', 'POST', { material_id: M_BTP2, name: 'QA63 nửa vời', base_qty: 100, lines: [{ material_id: M_RM, qty: 1 }, { material_id: M_RM2 }] })
     const RL = rcList.j?.data
     const rcGet = RL ? (await api(`/wms/production/recipes/${RL.id}`)).j?.data : null
-    check('16r. Cài đặt MES lưu "Định mức: Chỉ danh sách mã" (mes_no_norm); công thức chỉ mã (không cỡ mẻ, không số) ⇒ 201, cỡ mẻ + số null; nửa có số nửa không ⇒ 422 MES_QTY',
-      s1.s === 200 && s1.j?.data?.mes_no_norm === true && rcList.s === 201 && rcGet?.base_qty == null && (rcGet?.lines ?? []).length === 2
+    check('16r. Cài đặt MES lưu "Định mức: Chỉ danh sách mã" (mes_norm_mode LIST, cột cũ mes_no_norm tự suy = true); công thức chỉ mã (không cỡ mẻ, không số) ⇒ 201, cỡ mẻ + số null; nửa có số nửa không ⇒ 422 MES_QTY',
+      s1.s === 200 && s1.j?.data?.mes_norm_mode === 'LIST' && wh3?.mes_no_norm === true && rcList.s === 201 && rcGet?.base_qty == null && (rcGet?.lines ?? []).length === 2
         && (rcGet?.lines ?? []).every(l => l.qty == null) && rcHalf.s === 422 && rcHalf.j?.error?.code === 'MES_QTY',
-      `cài=${s1.s}/${s1.j?.data?.mes_no_norm} ct=${rcList.s} ${rcList.j?.error?.message ?? ''} base=${rcGet?.base_qty} nửa=${rcHalf.s}/${rcHalf.j?.error?.code}`)
+      `cài=${s1.s}/${s1.j?.data?.mes_norm_mode}/${wh3?.mes_no_norm} ct=${rcList.s} ${rcList.j?.error?.message ?? ''} base=${rcGet?.base_qty} nửa=${rcHalf.s}/${rcHalf.j?.error?.code}`)
 
     const NN = (o) => ({ warehouse_id: WC3, material_id: M_BTP2, prod_date: todayVN, shift: 'Ca 1', cycle: 'N1', tank_id: T8?.id, recipe_id: RL?.id, ...o })
     const items = [{ material_id: M_RM }, { material_id: M_RM2 }]
@@ -1914,7 +1924,7 @@ try {
       `cấp=${ok2.s} chặn=${JSON.stringify(g2?.fill_blockers ?? null)} tem=${lb.s} quét=${ps.s} nạp=${fl.s} ${fl.j?.error?.message ?? ''} cyc=${cb?.no_norm}/${cells.length}/${cells.map(c => c.nn).join(',')} dash=${JSON.stringify({ n: dash?.no_norm, f: dash?.filled, fn: dash?.filled_norm, p: dash?.pass })}`)
 
     // đổi công tắc về CÓ định mức: mẻ đã lập giữ chế độ; lập mẻ mới bằng công thức chỉ mã ⇒ 409 RECIPE_NO_QTY (user chốt: chặn)
-    const s2 = await api('/wms/production/settings', 'PUT', { warehouse_id: WC3, mes_no_norm: false })
+    const s2 = await api('/wms/production/settings', 'PUT', { warehouse_id: WC3, mes_norm_mode: 'FULL' })
     const nbAfter = (await api(`/wms/production/batches/${NB?.id}`)).j?.data
     const T9 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC3, code: 'QA63-T9', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
     const q3 = await api('/wms/production/batches', 'POST', NN({ planned_qty: 10, cycle: 'N2', tank_id: T9?.id }))
@@ -1937,7 +1947,7 @@ try {
       const postAs3 = async (tk, p, body) => { const r = await fetch(`${BASE}/api${p}`, { method: 'POST', headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { s: r.status, j: await r.json().catch(() => null) } }
       const T10 = (await api('/wms/production/tanks', 'POST', { warehouse_id: WC3, code: 'QA63-T10', capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
       const qaNorm = tkQA ? await postAs3(tkQA, '/wms/production/batches', NN({ planned_qty: 10, cycle: 'N3', tank_id: T10?.id, items })) : { s: 0 }   // kho đang CÓ định mức
-      await api('/wms/production/settings', 'PUT', { warehouse_id: WC3, mes_no_norm: true })
+      await api('/wms/production/settings', 'PUT', { warehouse_id: WC3, mes_norm_mode: 'LIST' })
       const tcNN = tkTC ? await postAs3(tkTC, '/wms/production/batches', NN({ planned_qty: 10, cycle: 'N3', tank_id: T10?.id, items })) : { s: 0 }
       const qaNN = tkQA ? await postAs3(tkQA, '/wms/production/batches', NN({ planned_qty: 10, cycle: 'N3', tank_id: T10?.id, items })) : { s: 0 }
       // C115 tái phát 27/11: QA (chỉ approve_qa) phải TÌM được mã BTP ở ô của form Lập mẻ — route tra cứu Mã hàng của module khác
@@ -1960,20 +1970,17 @@ try {
           && qaOne.s === 200 && num(qaOne.j?.data?.base_qty) === num(withQ.base_qty) && (qaOne.j?.data?.lines ?? []).some(l => l.qty != null) && qaOne.j?.data?.qty_hidden === false
           && tcB.s === 200 && (tcB.j?.data?.recipe == null || tcB.j?.data?.recipe?.base_qty == null),
         `công thức=${withQ?.name ?? 'không có'} tc=${tcList.s}/${tcRow?.base_qty}/${tcRow?.qty_hidden}/${tcRow?.list_only} một=${tcOne.s}/${JSON.stringify((tcOne.j?.data?.lines ?? []).map(l => l.qty))} qa=${qaOne.s}/${qaOne.j?.data?.base_qty} mẻ=${tcB.s}/${tcB.j?.data?.recipe?.base_qty}`)
-      // ── [16y] BÁO CÁO NVL ẨN SỐ ĐỊNH MỨC với người không có quyền Xem công thức + NHẬT KÝ ai mở / xuất công thức (27/11 — user chốt) ──
+      // ── [16y] BÁO CÁO NVL KHOÁ HẲN với người không có quyền Xem công thức (27/12 — ẩn số như 27/11 vẫn còn thực cấp từng mẻ = công thức) + NHẬT KÝ ai mở / xuất công thức (27/11 — user chốt) ──
       const tcCyc = tkTC ? await getAs(tkTC, `/wms/production/cycles/report?warehouse_id=${WC3}&cycle=N1`) : { s: 0 }
-      const tcCells = (tcCyc.j?.data?.rows ?? []).flatMap(r => Object.values(r.cells ?? {}))
       const qaCyc = tkQA ? await getAs(tkQA, `/wms/production/cycles/report?warehouse_id=${WC3}&cycle=N1`) : { s: 0 }
       const tcDash = tkTC ? await getAs(tkTC, `/wms/production/dashboard?warehouse_id=${WC3}&date_from=${todayVN}&date_to=${todayVN}`) : { s: 0 }
       const tcDet = tkTC ? await getAs(tkTC, `/wms/production/dashboard/detail?warehouse_id=${WC3}&date_from=${todayVN}&date_to=${todayVN}&kind=batches`) : { s: 0 }
+      const tcCons = tkTC ? await getAs(tkTC, `/wms/production/consumption-raw?warehouse_id=${WC3}&date_from=${todayVN}&date_to=${todayVN}`) : { s: 0 }
+      const tcCyL = tkTC ? await getAs(tkTC, `/wms/production/cycles?warehouse_id=${WC3}`) : { s: 0 }
       const tcExp = tkTC ? await getAs(tkTC, `/wms/production/cycles/report?warehouse_id=${WC3}&cycle=N1&for=export`) : { s: 0 }
-      check('16y. Báo cáo NVL với trưởng ca (không có Xem công thức): báo cáo chu kỳ · dashboard · bảng chi tiết KHÔNG có định mức / lệch (norm_hidden, ô NVL chỉ còn thực cấp, hid); QA (có quyền) không bị ẩn; xuất báo cáo không có quyền export ⇒ 403',
-        tcCyc.s === 200 && tcCyc.j?.data?.norm_hidden === true && tcCells.length > 0 && tcCells.every(c => c.std == null && c.req == null && c.hid === true && Number(c.iss) > 0)
-          && qaCyc.s === 200 && !qaCyc.j?.data?.norm_hidden
-          && tcDash.s === 200 && tcDash.j?.data?.norm_hidden === true && tcDash.j?.data?.totals?.std_kg == null && tcDash.j?.data?.totals?.total_kg == null && num(tcDash.j?.data?.totals?.batches) >= 1
-          && tcDet.s === 200 && (tcDet.j?.data?.rows ?? []).every(r => r.std_kg == null && r.total_kg == null && r.pct == null)
-          && tcExp.s === 403,
-        `chu kỳ=${tcCyc.s}/${tcCyc.j?.data?.norm_hidden}/${tcCells.length} qa=${qaCyc.s}/${qaCyc.j?.data?.norm_hidden ?? false} dash=${tcDash.s}/${tcDash.j?.data?.norm_hidden}/${tcDash.j?.data?.totals?.std_kg} chi tiết=${tcDet.s} xuất=${tcExp.s}`)
+      check('16y. Báo cáo NVL với trưởng ca (không có Xem công thức): danh sách chu kỳ · báo cáo chu kỳ · dashboard · bảng chi tiết · dữ liệu thô · xuất ⇒ 403, không trả một con số nào; QA (có quyền) ⇒ 200 có số',
+        [tcCyL, tcCyc, tcDash, tcDet, tcCons, tcExp].every(r => r.s === 403 && !r.j?.data) && qaCyc.s === 200 && (qaCyc.j?.data?.rows ?? []).length > 0,
+        `chu kỳ=${tcCyL.s}/${tcCyc.s} dash=${tcDash.s}/${tcDet.s} thô=${tcCons.s} xuất=${tcExp.s} qa=${qaCyc.s}/${(qaCyc.j?.data?.rows ?? []).length}`)
       // nhật ký: QA mở công thức 2 lần liền ⇒ MỘT dòng RECIPE_VIEW; trưởng ca mở (không thấy số) ⇒ không ghi; xuất báo cáo (superadmin) ⇒ RECIPE_EXPORT
       const qaId = tkQA ? (await restAll('Employee', 'select=id&email=eq.qa63role7@test.local'))[0]?.id : null
       const tcId = tkTC ? (await restAll('Employee', 'select=id&email=eq.qa63role8@test.local'))[0]?.id : null
@@ -1990,9 +1997,253 @@ try {
       s2.s === 200 && nbAfter?.no_norm === true && nbAfter?.gate?.no_norm === true && q3.s === 409 && q3.j?.error?.code === 'MES_RECIPE_NO_QTY' && roleOk,
       `cài=${s2.s} mẻ cũ=${nbAfter?.no_norm}/${nbAfter?.gate?.no_norm} công thức chỉ mã=${q3.s}/${q3.j?.error?.code} · ${roleNote}`)
   }
+
+  // ── [25] QA NHẬP SỐ LÚC LẬP MẺ + BẢO MẬT PHIẾU MẺ (27/12 — user chốt: "QA lập mẻ, nhập số luôn" · "là số phải cấp, không được cấp thiếu, cấp dư" ·
+  //    "sau 12h, config được, cho vào phân quyền" · báo cáo "Khóa, giữ phần cần để làm"). Kho chế biến 4 RIÊNG. Công thức "QA63 chỉ mã" của [16r].
+  if (!bcrypt) console.log('  ⏭  [25] không load được bcrypt của backend — bỏ qua')
+  else {
+    await restWrite('Warehouse', 'POST', null, [{ id: WC4, code: 'QA63CB4', name: 'QA63 — kho chế biến 4 (QA nhập số)', warehouse_type: 'CENTRAL', inventory_mode: 'QR', parent_warehouse_id: WP, updated_at: ts() }])
+    await restWrite('InventoryEntry', 'POST', null, [
+      E('QA63_E4A', 'QA63_P4A', 100, WC4, '2026-11-01', '2027-01-01'),
+      E('QA63_E4L', 'QA63RM1', 40, WC4, '2026-11-02', '2027-01-02'),                            // hàng không tem của cùng mã (cửa "Không có tem")
+      ...Array.from({ length: 12 }, (_, i) => E(`QA63_R${i}`, `QA63_PR${i}`, 30, WC4, '2026-11-01', '2027-01-01')),   // [25e] 12 tem khác nhau cùng mã
+      { ...E('QA63_E4B', 'QA63_P4B', 50, WC4, '2026-11-01', '2027-01-01'), material_id: M_RM2 },
+      { ...E('QA63_E4C', 'QA63_P4C', 9, WC4, '2026-11-01', '2027-01-01'), material_id: M_EA },   // mã NGOÀI danh sách
+    ])
+    const pw = 'Qa' + randomUUID().slice(0, 10) + '!'   // dùng một lần, không in
+    const role = async (jid, name, n, perms) => {
+      await restWrite('JobTitle', 'POST', '', [{ id: jid, name, updated_at: ts(), module_permissions: perms }])
+      const id = randomUUID()
+      await restWrite('Employee', 'POST', '', [{ id, employee_code: `QA63R${n}`, name: `QA63 vai ${n}`, email: `qa63role${n}@test.local`,
+        password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jid, warehouse_id: WC4, warehouse_scope: 'ASSIGNED', updated_at: ts() }])
+      await restWrite('UserWarehouseAccess', 'POST', '', [{ id: randomUUID(), employee_id: id, warehouse_id: WC4 }])
+      const r = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: `qa63role${n}@test.local`, password: pw }) })
+      const token = (await r.json().catch(() => null))?.data?.token ?? null
+      const call = async (p, method = 'GET', body) => {
+        const x = await fetch(`${BASE}/api${p}`, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+        return { s: x.status, j: await x.json().catch(() => null) }
+      }
+      call.id = id; call.ok = !!token
+      return call
+    }
+    // bốn vai: QA (nhập số, thấy phiếu cũ) · công nhân trộn (cấp NVL, xem tồn) · công nhân đổ bồn (chỉ bước) · người truy xuất lô · trưởng ca
+    const qa = await role(JT4[0], 'QA63 QA (nhập số)', 11, { production: ['view', 'approve_qa', 'consume', 'reverse', 'view_recipe', 'view_closed', 'qa_release', 'process_log'], inventory: ['view'] })
+    const mix = await role(JT4[1], 'QA63 công nhân trộn', 12, { production: ['view', 'consume', 'process_log'], inventory: ['view'] })
+    const pour = await role(JT4[2], 'QA63 công nhân đổ bồn', 13, { production: ['view', 'pour', 'tank_ops', 'fill'] })
+    const trace = await role(JT4[3], 'QA63 truy xuất lô', 14, { production: ['view'], traceability: ['view'] })
+    const lead = await role(JT4[4], 'QA63 trưởng ca (QA nhập số)', 15, { production: ['view', 'open_batch', 'approve_lead', 'edit_requirement', 'shift_report'] })
+    const SETT = (o) => api('/wms/production/settings', 'PUT', { warehouse_id: WC4, ...o })
+    const s0 = (await api(`/wms/production/settings?warehouse_id=${WC4}`)).j?.data
+    const s1 = await SETT({ mes_flow_gate: true, mes_norm_mode: 'QA_QTY' })
+    const sBad = await SETT({ mes_norm_mode: 'ABC' }), sNeg = await SETT({ mes_closed_hide_hours: -1 }), sBig = await SETT({ mes_closed_hide_hours: 9999 })
+    const sRole = await mix('/wms/production/settings', 'PUT', { warehouse_id: WC4, mes_closed_hide_hours: 999 })
+    check('25a. Cài đặt MES: kho mới = "Có số lượng" + ẩn phiếu sau 12 giờ; đặt QA_QTY ⇒ 200; chế độ lạ / số giờ âm / quá 8.760 ⇒ 400; người cấp NVL không đổi được số giờ (403)',
+      s0?.mes_norm_mode === 'FULL' && num(s0?.mes_closed_hide_hours) === 12 && s1.s === 200 && s1.j?.data?.mes_norm_mode === 'QA_QTY' && sBad.s === 400 && sNeg.s === 400 && sBig.s === 400 && sRole.s === 403,
+      `mặc định=${s0?.mes_norm_mode}/${s0?.mes_closed_hide_hours} đặt=${s1.s}/${s1.j?.data?.mes_norm_mode} sai=${sBad.s}/${sNeg.s}/${sBig.s} vai=${sRole.s}`)
+
+    const TK = async (n) => (await api('/wms/production/tanks', 'POST', { warehouse_id: WC4, code: `QA63-Q${n}`, capacity: 500, unit: 'L', tank_type: 'ASEP' })).j?.data
+    const TA = await TK(1), TB = await TK(2), TC = await TK(3), TD4 = await TK(4)
+    const rl = ((await api(`/wms/production/recipes?material_id=${M_BTP2}`)).j?.data ?? []).find(r => r.name === 'QA63 chỉ mã')
+    const NQ = (o) => ({ warehouse_id: WC4, material_id: M_BTP2, prod_date: todayVN, shift: 'Ca 1', cycle: 'K1', tank_id: TA?.id, recipe_id: rl?.id, planned_qty: 100, ...o })
+    const IT = (a, b) => [{ material_id: M_RM, ...(a != null ? { qty: a } : {}) }, { material_id: M_RM2, ...(b != null ? { qty: b } : {}) }]
+    const noItems = await qa('/wms/production/batches', 'POST', NQ({}))
+    const halfQ = await qa('/wms/production/batches', 'POST', NQ({ items: IT(10, null) }))
+    const zeroQ = await qa('/wms/production/batches', 'POST', NQ({ items: IT(10, 0) }))
+    const byLead = await lead('/wms/production/batches', 'POST', NQ({ items: IT(10, 2.5) }))
+    const byMix = await mix('/wms/production/batches', 'POST', NQ({ items: IT(10, 2.5) }))
+    const left0 = await restAll('production_batch', `select=id&warehouse_id=eq.${WC4}`)
+    check('25b. Lập mẻ ở kho QA nhập số: không gửi danh sách ⇒ 409 MES_EMPTY_SHEET · một mã chưa có số ⇒ 422 MES_QTY (nói còn 1) · số 0 ⇒ 400 · trưởng ca / công nhân lập ⇒ 403; không để lại mẻ nào',
+      noItems.s === 409 && noItems.j?.error?.code === 'MES_EMPTY_SHEET' && halfQ.s === 422 && halfQ.j?.error?.code === 'MES_QTY' && /1 nguyên liệu/.test(halfQ.j?.error?.message ?? '') && zeroQ.s === 400 && byLead.s === 403 && byMix.s === 403 && left0.length === 0,
+      `trống=${noItems.s}/${noItems.j?.error?.code} nửa=${halfQ.s} ${halfQ.j?.error?.message ?? ''} số 0=${zeroQ.s} trưởng ca=${byLead.s} công nhân=${byMix.s} còn=${left0.length}`)
+    const cr = await qa('/wms/production/batches', 'POST', NQ({ items: IT(10, 2.5) }))
+    const BQ = cr.j?.data
+    await closeRealForms(BQ?.id)
+    const P = `/wms/production/batches/${BQ?.id}`
+    const d0 = (await qa(P)).j?.data
+    const req = (d, m) => num((d?.board ?? []).find(r => r.material_id === m)?.required)
+    const ap = await qa(`${P}/approve-qa`, 'POST', { approve: false })
+    const re = await qa(`${P}/apply-recipe`, 'POST', { replace: true })
+    check('25c. QA lập + nhập số ⇒ 201, phiếu mang đúng số QA nhập (10 · 2,5), coi như đã duyệt (bước "log", không chờ duyệt); bỏ duyệt ⇒ 409 MES_NO_NORM; chép lại công thức ⇒ 409, số giữ nguyên',
+      cr.s === 201 && BQ?.qa_qty === true && BQ?.no_norm === false && req(d0, M_RM) === 10 && req(d0, M_RM2) === 2.5 && d0?.gate?.stage === 'working' && d0?.gate?.step === 'log'
+        && ap.s === 409 && ap.j?.error?.code === 'MES_NO_NORM' && re.s === 409 && req((await qa(P)).j?.data, M_RM) === 10,
+      `lập=${cr.s} ${cr.j?.error?.message ?? ''} qa_qty=${BQ?.qa_qty} số=${req(d0, M_RM)}/${req(d0, M_RM2)} gate=${d0?.gate?.stage}/${d0?.gate?.step} duyệt=${ap.s}/${ap.j?.error?.code} chép=${re.s}/${re.j?.error?.code}`)
+
+    await qa(`${P}/process-log/${F_MAIN}/start`, 'POST', {})
+    await api(`${P}/process-log/${F_MAIN}`, 'PUT', { data: { qa63_note: 'ok' }, blocks: [{ type: 'fields', title: 'QA63', fields: [{ key: 'qa63_note', label: 'Ghi chú', kind: 'text' }] }] })
+    const scan = (who, entry, qty) => who(`${P}/consume-scan`, 'POST', { entry_id: entry, qty, qty_semantics: 'base' })
+    const stock = async (id) => num((await restAll('InventoryEntry', `select=cartons_remaining&id=eq.${id}`))[0]?.cartons_remaining)
+    const over1 = await scan(mix, 'QA63_E4A', 10.5), stA = await stock('QA63_E4A')
+    const c6 = await scan(mix, 'QA63_E4A', 6)
+    const over2 = await scan(mix, 'QA63_E4A', 4.001)
+    const lotOver = await mix(`${P}/consume-lot`, 'POST', { material_id: M_RM, production_date: '2026-11-02', qty: 5, qty_semantics: 'base' })
+    const odd = await scan(mix, 'QA63_E4C', 1)
+    check('25d. CẤP DƯ bị chặn ngay lúc cấp, tồn không đổi: 10,5 / cần 10 ⇒ 409 MES_OVER · đã cấp 6 quét thêm 4,001 ⇒ 409 (câu nói còn cấp được 4) · cửa "Không có tem" 5 ⇒ 409; mã ngoài danh sách ⇒ 409 MES_NOT_ON_LIST',
+      over1.s === 409 && over1.j?.error?.code === 'MES_OVER' && stA === 100 && c6.s === 200 && over2.s === 409 && /được 4\b/.test(over2.j?.error?.message ?? '') && lotOver.s === 409 && lotOver.j?.error?.code === 'MES_OVER'
+        && (await stock('QA63_E4A')) === 94 && (await stock('QA63_E4L')) === 40 && odd.s === 409 && odd.j?.error?.code === 'MES_NOT_ON_LIST',
+      `dư=${over1.s}/${over1.j?.error?.code} tồn=${stA} cấp 6=${c6.s} ${c6.j?.error?.message ?? ''} dư 2=${over2.s} ${over2.j?.error?.message ?? ''} lô=${lotOver.s}/${lotOver.j?.error?.code} ${lotOver.j?.error?.message ?? ''} mã lạ=${odd.s}/${odd.j?.error?.code}`)
+    // 12 người cùng cấp 1 KG lúc chỉ còn cần 4 (nửa quét tem, nửa đường không tem) ⇒ đúng 4 lần được, tổng = 10
+    const rush = await Promise.all(Array.from({ length: 12 }, (_, i) => i % 2 ? mix(`${P}/consume-lot`, 'POST', { material_id: M_RM, production_date: '2026-11-02', qty: 1, qty_semantics: 'base' }) : scan(mix, 'QA63_E4A', 1)))
+    // 12 TEM KHÁC NHAU, mỗi lượt đúng bằng phần còn thiếu (không lượt nào chờ khoá tồn của lượt khác ⇒ chỉ khoá dòng phiếu giữ được), 6 vòng
+    const BR4 = (await qa('/wms/production/batches', 'POST', NQ({ cycle: 'K9', tank_id: TB?.id, planned_qty: 10, items: IT(4, 1) }))).j?.data
+    await closeRealForms(BR4?.id)
+    await qa(`/wms/production/batches/${BR4?.id}/process-log/${F_MAIN}/start`, 'POST', {})
+    const rounds = []
+    for (let k = 0; k < 6; k++) {
+      const rs = await Promise.all(Array.from({ length: 12 }, (_, i) => mix(`/wms/production/batches/${BR4?.id}/consume-scan`, 'POST', { entry_id: `QA63_R${i}`, qty: 4, qty_semantics: 'base' })))
+      rounds.push(rs.filter(r => r.s === 200).length)
+      for (const c of await restAll('batch_consumption', `select=id&batch_id=eq.${BR4?.id}&reversed_at=is.null`)) await qa(`/wms/production/consumption/${c.id}/reverse`, 'POST', { reason: 'QA63 vòng sau' })
+    }
+    await qa(`/wms/production/batches/${BR4?.id}/cancel`, 'POST', { reason: 'QA63' })
+    const okN = rush.filter(r => r.s === 200).length, overN = rush.filter(r => r.s === 409 && r.j?.error?.code === 'MES_OVER').length
+    const sumRm = (await restAll('batch_consumption', `select=qty&batch_id=eq.${BQ?.id}&material_id=eq.${M_RM}&reversed_at=is.null`)).reduce((s, c) => s + num(c.qty), 0)
+    const drawn = 100 - (await stock('QA63_E4A')) + 40 - (await stock('QA63_E4L'))
+    check('25e. 12 lần cấp cùng lúc (quét tem + không tem) khi chỉ còn cần 4 ⇒ đúng 4 lần được, còn lại 409 MES_OVER; đã cấp = 10 = tồn đã trừ; 12 tem khác nhau cùng cấp đủ phần còn thiếu, 6 vòng ⇒ mỗi vòng đúng MỘT lần được',
+      rounds.every(n => n === 1) && okN === 4 && overN === 8 && sumRm === 10 && drawn === 10, `vòng=${rounds.join("/")} được=${okN} chặn=${overN} khác=${JSON.stringify(rush.filter(r => r.s !== 200 && r.j?.error?.code !== 'MES_OVER').map(r => `${r.s}/${r.j?.error?.code}`))} đã cấp=${sumRm} trừ tồn=${drawn}`)
+
+    // CẤP THIẾU: còn mã RM2 ⇒ không nạp được, KỂ CẢ kho tắt "Chặn theo từng bước"; câu chặn không nêu mã
+    await SETT({ mes_flow_gate: false })
+    const fShort = await api(`/wms/production/tanks/${TA?.id}/fill`, 'POST', { batch_id: BQ?.id, qty: 100 })
+    await scan(mix, 'QA63_E4B', 2)
+    const fShort2 = await api(`/wms/production/tanks/${TA?.id}/fill`, 'POST', { batch_id: BQ?.id, qty: 100 })
+    await SETT({ mes_flow_gate: true })
+    check('25f. CẤP THIẾU ⇒ chưa nạp bồn được (kho tắt "Chặn theo từng bước" cũng chặn): mã chưa cấp ⇒ 409, cấp 2 / 2,5 ⇒ 409; câu báo nói mấy nguyên liệu, không nêu mã',
+      fShort.s === 409 && fShort2.s === 409 && /1 nguyên liệu cấp chưa đủ/.test(fShort2.j?.error?.message ?? '') && !/QA63RM/.test(fShort2.j?.error?.message ?? ''),
+      `chưa cấp=${fShort.s} cấp dở=${fShort2.s} ${fShort2.j?.error?.message ?? ''}`)
+
+    const put = (who, items, reason) => who(`${P}/requirements`, 'PUT', { items, ...(reason ? { reason } : {}) })
+    const low = await put(qa, IT(9, 2.5), 'QA63 giảm'), noR = await put(qa, IT(12, 2.5)), byMixR = await put(mix, IT(12, 2.5), 'QA63')
+    const up = await put(qa, IT(12, 2.5), 'QA63 bù ẩm')
+    const more = await scan(mix, 'QA63_E4A', 2), over3 = await scan(mix, 'QA63_E4A', 1)
+    const logRow = (await restAll('batch_requirement', `select=change_reason,changed_by_name&batch_id=eq.${BQ?.id}&material_id=eq.${M_RM}`))[0]
+    const pl = await qa(P, 'PATCH', { planned_qty: 120 })
+    const dPl = (await qa(P)).j?.data
+    check('25g. QA sửa số: thấp hơn phần đã cấp ⇒ 409 MES_CONSUMED · không lý do ⇒ 422 · công nhân sửa ⇒ 403 · tăng 10 → 12 (có lý do, giữ vết số cũ) ⇒ cấp thêm đúng 2 rồi lại chặn; đổi lượng mẻ KHÔNG nhân lại số QA',
+      low.s === 409 && low.j?.error?.code === 'MES_CONSUMED' && noR.s === 422 && byMixR.s === 403 && up.s === 200 && more.s === 200 && over3.s === 409 && /^10 → 12/.test(logRow?.change_reason ?? '')
+        && pl.s === 200 && num(dPl?.planned_qty) === 120 && req(dPl, M_RM) === 12 && req(dPl, M_RM2) === 2.5,
+      `thấp=${low.s}/${low.j?.error?.code} không lý do=${noR.s} công nhân=${byMixR.s} tăng=${up.s} ${up.j?.error?.message ?? ''} thêm=${more.s} dư=${over3.s} vết=${logRow?.change_reason} lượng mẻ=${pl.s} ${pl.j?.error?.message ?? ''} ${num(dPl?.planned_qty)} → ${req(dPl, M_RM)}/${req(dPl, M_RM2)}`)
+
+    // AI THẤY GÌ KHI MẺ ĐANG CHẠY
+    const nvlLeak = (d) => JSON.stringify(d ?? {}).match(/QA63RM\d|QA63 NVL|QA63_P4/g) ?? []
+    const rMix = await mix(P), rPour = await pour(P), pickMix = await mix(`${P}/pick-list?material_id=${M_RM}`), pickPour = await pour(`${P}/pick-list?material_id=${M_RM}`)
+    check('25h. Mẻ ĐANG CHẠY: công nhân trộn thấy mã + số cần / đã cấp; công nhân đổ bồn mở được mẻ (bước, bồn) nhưng gói trả về KHÔNG có mã, tem, số nào của nguyên liệu; tra chỗ lấy hàng ⇒ 403',
+      rMix.s === 200 && !rMix.j?.data?.nvl_hidden && req(rMix.j?.data, M_RM) === 12 && pickMix.s === 200
+        && rPour.s === 200 && rPour.j?.data?.nvl_hidden === true && nvlLeak(rPour.j?.data).length === 0 && (rPour.j?.data?.board ?? [1]).length === 0 && (rPour.j?.data?.consumption ?? [1]).length === 0 && rPour.j?.data?.recipe == null
+        && num(rPour.j?.data?.gate?.short_count) === 1 && pickPour.s === 403 && pickPour.j?.error?.code === 'MES_NVL_HIDDEN',
+      `trộn=${rMix.s}/${req(rMix.j?.data, M_RM)} chỗ lấy=${pickMix.s} đổ bồn=${rPour.s}/${rPour.j?.data?.nvl_hidden} lộ=${JSON.stringify(nvlLeak(rPour.j?.data))} còn thiếu=${rPour.j?.data?.gate?.short_count} chỗ lấy=${pickPour.s}/${pickPour.j?.error?.code}`)
+
+    // chạy hết mẻ: cấp đủ → tem → đổ → nạp → QA bồn đạt (chưa đóng phiếu ⇒ CHƯA khoá) → đóng phiếu (khoá NGAY)
+    const c05 = await scan(mix, 'QA63_E4B', 0.5)
+    const lb = await api(`${P}/labels`, 'POST', { count: 1 })
+    const ps = await pour('/wms/production/pour-scan', 'POST', { batch_id: BQ?.id, tank_id: TA?.id, code: lb.j?.data?.labels?.[0]?.qr })
+    const fl = await api(`/wms/production/tanks/${TA?.id}/fill`, 'POST', { batch_id: BQ?.id, qty: 100 })
+    const tq = await qa(`/wms/production/tanks/${TA?.id}/qa`, 'POST', { qa_status: 'RELEASED' })
+    const mid = await mix(P)
+    const cl = await qa(`${P}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: true })
+    const dMix = await mix(P), dLead = await lead(P), dQa = await qa(P), dSup = await api(P)
+    const pickC = await mix(`${P}/pick-list?material_id=${M_RM}`)
+    check('25i. Cấp ĐÚNG số ⇒ nạp bồn 200; QA bồn đạt mà chưa đóng phiếu ⇒ công nhân trộn còn thấy; ĐÓNG PHIẾU ⇒ công nhân trộn + trưởng ca mất mã, tem, số NGAY (vẫn thấy mẻ, bồn); QA có quyền "Xem phiếu mẻ đã đóng" thấy đủ',
+      c05.s === 200 && ps.s === 200 && fl.s === 200 && tq.s === 200 && mid.s === 200 && !mid.j?.data?.nvl_hidden && mid.j?.data?.closed_at == null && cl.s === 200
+        && dMix.s === 200 && dMix.j?.data?.nvl_hidden === true && !!dMix.j?.data?.closed_at && nvlLeak(dMix.j?.data).length === 0 && num(dMix.j?.data?.hide_hours) === 12
+        && dLead.s === 200 && dLead.j?.data?.nvl_hidden === true && nvlLeak(dLead.j?.data).length === 0
+        && dQa.s === 200 && !dQa.j?.data?.nvl_hidden && req(dQa.j?.data, M_RM) === 12 && (dQa.j?.data?.consumption ?? []).length > 0 && !dSup.j?.data?.nvl_hidden && pickC.s === 403,
+      `cấp=${c05.s} tem=${lb.s} đổ=${ps.s} ${ps.j?.error?.message ?? ''} nạp=${fl.s} ${fl.j?.error?.message ?? ''} QA=${tq.s} trước đóng=${mid.j?.data?.nvl_hidden}/${mid.j?.data?.closed_at} đóng=${cl.s} ${cl.j?.error?.message ?? ''} trộn=${dMix.s}/${dMix.j?.data?.nvl_hidden}/${JSON.stringify(nvlLeak(dMix.j?.data))} trưởng ca=${dLead.j?.data?.nvl_hidden} QA=${dQa.s}/${dQa.j?.data?.nvl_hidden}`)
+
+    // MỞ LẠI PHIẾU (QA) ⇒ người cấp thấy lại; đóng lại ⇒ khoá lại
+    const ro = await qa(`${P}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: false })
+    const roMix = await mix(P)
+    await qa(`${P}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: true })
+    const rcMix = await mix(P)
+    check('25j. QA mở lại phiếu ⇒ mốc đóng gỡ, công nhân trộn thấy lại để sửa; đóng lại ⇒ khoá lại', ro.s === 200 && roMix.j?.data?.closed_at == null && !roMix.j?.data?.nvl_hidden && rcMix.j?.data?.nvl_hidden === true && !!rcMix.j?.data?.closed_at,
+      `mở=${ro.s} ${ro.j?.error?.message ?? ''} thấy=${!roMix.j?.data?.nvl_hidden} đóng lại=${rcMix.j?.data?.nvl_hidden}`)
+
+    // QUÁ THỜI HẠN: lùi mốc đóng 13 giờ
+    const inList = async (who) => { const r = (await who(`/wms/production/batches?warehouse_id=${WC4}&search=${encodeURIComponent(BQ?.batch_code ?? '')}`)).j?.data; return { has: (r?.rows ?? []).some(x => x.id === BQ?.id), total: num(r?.total ?? r?.summary?.total) } }
+    const l0 = await inList(mix)
+    await restWrite('production_batch', 'PATCH', `id=eq.${BQ?.id}`, { closed_at: new Date(Date.now() - 13 * 3600e3).toISOString() })
+    const hMix = await mix(P), hPour = await pour(P), hQa = await qa(P)
+    const doors = await Promise.all([
+      mix(`${P}/scan-check?code=QA63_P4A`), mix(`${P}/pick-list?material_id=${M_RM}`), scan(mix, 'QA63_E4A', 1), mix(`${P}/process-log/${F_MAIN}/cell`, 'POST', { key: 'qa63_note', value: 'x' }),
+      pour(`/wms/production/pour-status?batch_id=${BQ?.id}`), pour('/wms/production/pour-scan', 'POST', { batch_id: BQ?.id, tank_id: TA?.id, code: lb.j?.data?.labels?.[0]?.qr }), lead(P, 'PATCH', { note: 'QA63' }),
+      lead(`${P}/requirements`, 'PUT', { reason: 'QA63', items: IT(1, 1) })])
+    const l1 = await inList(mix), l2 = await inList(qa)
+    await SETT({ mes_closed_hide_hours: 24 })
+    const h24 = await mix(P), l3 = await inList(mix)
+    await SETT({ mes_closed_hide_hours: 0 })
+    const h0 = await mix(P)
+    await SETT({ mes_closed_hide_hours: 12 })
+    check('25k. Đóng quá 12 giờ ⇒ công nhân trộn / đổ bồn mở bằng link bị 403 MES_BATCH_HIDDEN, MỌI cửa khác của mẻ cũng 403, mẻ không còn trong danh sách (cả số tổng); QA vẫn mở và thấy trong danh sách; đổi 24 giờ ⇒ mở lại được (vẫn không thấy NVL); 0 giờ ⇒ ẩn',
+      l0.has && hMix.s === 403 && hMix.j?.error?.code === 'MES_BATCH_HIDDEN' && hPour.s === 403 && doors.every(d => d.s === 403) && !l1.has && l1.total === 0 && hQa.s === 200 && l2.has
+        && h24.s === 200 && h24.j?.data?.nvl_hidden === true && l3.has && h0.s === 403,
+      `trộn=${hMix.s}/${hMix.j?.error?.code} đổ bồn=${hPour.s} các cửa=${doors.map(d => `${d.s}/${d.j?.error?.code}`).join(' ')} danh sách trước=${l0.has} sau=${l1.has}/${l1.total} QA=${hQa.s}/${l2.has} 24 giờ=${h24.s}/${l3.has} 0 giờ=${h0.s}`)
+    const views = await restAll('admin_audit_events', `select=actor_id,target_label&action=eq.BATCH_CLOSED_VIEW&target_id=eq.${BQ?.id}`)
+    check('25l. Nhật ký "Mở phiếu mẻ đã đóng": có dòng của QA (gộp nhiều lần mở liền nhau), không có dòng của người bị chặn', views.filter(v => v.actor_id === qa.id).length === 1 && !views.some(v => [mix.id, pour.id, lead.id].includes(v.actor_id)),
+      JSON.stringify(views.map(v => v.target_label)))
+
+    // TRUY XUẤT LÔ + SỔ PALLET + BÁO CÁO
+    const gen = async (who) => { const r = await who(`/wms/production/genealogy?kind=BATCH&value=${encodeURIComponent(BQ?.batch_code ?? '')}`); return { s: r.s, m: (r.j?.data?.batches ?? []).flatMap(b => b.materials ?? []), v: r.j?.data?.batches?.[0]?.nvl_view } }
+    const gT = await gen(trace), gP = await gen(pour), gQ = await gen(qa)
+    check('25m. Truy xuất lô của mẻ đã đóng: người truy xuất thấy mã + tem + lô (để thu hồi), số lượng = null; công nhân đổ bồn (không quyền truy xuất) không thấy nguyên liệu; QA thấy cả số',
+      gT.s === 200 && gT.m.length > 0 && gT.m.every(x => x.material_code && x.qty == null) && gT.m.some(x => x.pallet_code === 'QA63_P4A') && gT.v === 'lots' && gP.m.length === 0 && gP.v === 'none' && gQ.m.length > 0 && gQ.m.every(x => num(x.qty) > 0),
+      `truy xuất=${gT.s}/${gT.v}/${gT.m.length}/${JSON.stringify(gT.m.map(x => x.qty))} đổ bồn=${gP.s}/${gP.v}/${gP.m.length} QA=${gQ.v}/${JSON.stringify(gQ.m.map(x => x.qty))}`)
+    const led = async (who) => { const r = await who(`/wms/inventory/pallet-ledger?pallet_code=QA63_P4A`); return { s: r.s, ev: (r.j?.data?.events ?? []).filter(e => e.kind === 'CONSUMED') } }
+    const eM = await led(mix), eQ = await led(qa)
+    check('25n. Sổ pallet: lần rút vào mẻ đã đóng — công nhân thấy sự kiện + mẻ nhưng số ẩn (qty_hidden), QA thấy số',
+      eM.s === 200 && eM.ev.length > 0 && eM.ev.every(e => e.qty_base == null && e.qty_hidden === true && e.ref) && eQ.ev.length === eM.ev.length && eQ.ev.every(e => num(e.qty_base) !== 0 && !e.qty_hidden),
+      `công nhân=${eM.s}/${eM.ev.length}/${JSON.stringify(eM.ev.map(e => e.qty_base))} QA=${JSON.stringify(eQ.ev.map(e => e.qty_base))}`)
+    const rng = `warehouse_id=${WC4}&date_from=${todayVN}&date_to=${todayVN}`
+    const rpt = [`/wms/production/cycles?warehouse_id=${WC4}`, `/wms/production/cycles/report?warehouse_id=${WC4}&cycle=K1`, `/wms/production/dashboard?${rng}`, `/wms/production/dashboard/detail?${rng}&kind=batches`, `/wms/production/consumption-raw?${rng}`]
+    const rMixAll = await Promise.all(rpt.map(p => mix(p))), rQaAll = await Promise.all(rpt.map(p => qa(p)))
+    const cyc = rQaAll[1].j?.data, cb = (cyc?.batches ?? []).find(b => b.id === BQ?.id)
+    const cell = (code) => (cyc?.rows ?? []).find(r => r.material_code === code)?.cells?.[BQ?.id]
+    const dt = rQaAll[2].j?.data?.totals
+    check('25o. Báo cáo NVL: người không có "Xem công thức" ⇒ 403 cả 5 cửa; QA ⇒ 200, mẻ QA nhập số tính như mẻ có định mức — chuẩn = số QA nhập (12 · 2,5), thực cấp khớp, mẻ đạt',
+      rMixAll.every(r => r.s === 403) && rQaAll.every(r => r.s === 200) && cb && !cb.no_norm && num(cell('QA63RM1')?.std) === 12 && num(cell('QA63RM1')?.iss) === 12 && num(cell('QA63RM2')?.std) === 2.5
+        && num(dt?.filled_norm) === 1 && num(dt?.pass) === 1 && num(dt?.no_norm) === 0,
+      `công nhân=${rMixAll.map(r => r.s).join('/')} QA=${rQaAll.map(r => r.s).join('/')} ô=${JSON.stringify([cell('QA63RM1'), cell('QA63RM2')])} dash=${JSON.stringify(dt && { fn: dt.filled_norm, p: dt.pass, nn: dt.no_norm })}`)
+    const so = await lead('/wms/production/shift-reports', 'POST', { warehouse_id: WC4, report_date: todayVN, shift: 'Ca 1' })
+    const sId = so.j?.data?.id ?? so.j?.data?.report?.id
+    const sLead = sId ? await lead(`/wms/production/shift-reports/${sId}`) : { s: 0 }, sQa = sId ? await qa(`/wms/production/shift-reports/${sId}`) : { s: 0 }
+    check('25p. Báo cáo ca (đếm tồn): trưởng ca thấy từng mã của ca, KHÔNG có phần chia theo mẻ; QA có quyền công thức thì có',
+      so.s === 201 && sLead.s === 200 && sLead.j?.data?.by_batch_hidden === true && (sLead.j?.data?.batches ?? [1]).length === 0 && (sLead.j?.data?.rows ?? []).length > 0 && (sLead.j?.data?.rows ?? []).every(r => Object.keys(r.by_batch ?? {}).length === 0)
+        && sQa.s === 200 && !sQa.j?.data?.by_batch_hidden,
+      `mở=${so.s} ${so.j?.error?.message ?? ''} trưởng ca=${sLead.s}/${sLead.j?.data?.by_batch_hidden}/${(sLead.j?.data?.rows ?? []).length} QA=${sQa.s}/${sQa.j?.data?.by_batch_hidden ?? false}`)
+
+    // MẺ HỦY = ĐÃ ĐÓNG · đổi công tắc không đổi mẻ đã lập · huỷ dòng cấp thì cấp lại được
+    const cr2 = await qa('/wms/production/batches', 'POST', NQ({ cycle: 'K2', tank_id: TB?.id, items: IT(5, 1) })), B2q = cr2.j?.data
+    await closeRealForms(B2q?.id)
+    await qa(`/wms/production/batches/${B2q?.id}/process-log/${F_MAIN}/start`, 'POST', {})
+    const c5 = await mix(`/wms/production/batches/${B2q?.id}/consume-scan`, 'POST', { entry_id: 'QA63_E4A', qty: 5, qty_semantics: 'base' })
+    await SETT({ mes_norm_mode: 'FULL' })
+    const c51 = await mix(`/wms/production/batches/${B2q?.id}/consume-scan`, 'POST', { entry_id: 'QA63_E4A', qty: 1, qty_semantics: 'base' })
+    const lineId = (await restAll('batch_consumption', `select=id&batch_id=eq.${B2q?.id}&reversed_at=is.null`))[0]?.id
+    const rev = await qa(`/wms/production/consumption/${lineId}/reverse`, 'POST', { reason: 'QA63 cấp nhầm' })
+    const c5b = await mix(`/wms/production/batches/${B2q?.id}/consume-scan`, 'POST', { entry_id: 'QA63_E4A', qty: 5, qty_semantics: 'base' })
+    await SETT({ mes_norm_mode: 'QA_QTY' })
+    const lineId2 = (await restAll('batch_consumption', `select=id&batch_id=eq.${B2q?.id}&reversed_at=is.null`))[0]?.id
+    await qa(`/wms/production/consumption/${lineId2}/reverse`, 'POST', { reason: 'QA63 hủy mẻ' })
+    const cx = await qa(`/wms/production/batches/${B2q?.id}/cancel`, 'POST', { reason: 'QA63 hủy' })
+    const cxMix = await mix(`/wms/production/batches/${B2q?.id}`), cxQa = await qa(`/wms/production/batches/${B2q?.id}`)
+    check('25q. Đổi kho sang "Có số lượng" giữa chừng ⇒ mẻ đã lập vẫn chặn cấp dư; hủy dòng cấp ⇒ cấp lại được đúng số; HỦY MẺ ⇒ coi như đã đóng: công nhân mất nguyên liệu ngay, QA còn thấy',
+      cr2.s === 201 && c5.s === 200 && c51.s === 409 && c51.j?.error?.code === 'MES_OVER' && rev.s === 200 && c5b.s === 200 && cx.s === 200 && cxMix.s === 200 && cxMix.j?.data?.nvl_hidden === true && !!cxMix.j?.data?.closed_at && nvlLeak(cxMix.j?.data).length === 0 && !cxQa.j?.data?.nvl_hidden,
+      `lập=${cr2.s} ${cr2.j?.error?.message ?? ''} cấp=${c5.s} dư=${c51.s}/${c51.j?.error?.code} hủy dòng=${rev.s} cấp lại=${c5b.s} hủy mẻ=${cx.s} ${cx.j?.error?.message ?? ''} công nhân=${cxMix.s}/${cxMix.j?.data?.nvl_hidden}`)
+
+    // MẺ KÈM MẺ DỊCH: số của hai phiếu nhập cùng lúc; phiếu dịch thiếu số ⇒ không tạo mẻ nào (một giao dịch)
+    await restWrite('Material', 'PATCH', `id=eq.${M_BTP}`, { dich_parent_id: M_BTP2 })
+    const rcD = await api('/wms/production/recipes', 'POST', { material_id: M_BTP, name: 'QA63 dịch chỉ mã', lines: [{ material_id: M_RM2 }] })
+    const DN = (items) => NQ({ cycle: 'K3', tank_id: TC?.id, items: IT(3, 1), dich: { material_id: M_BTP, tank_ids: [TD4?.id], planned_qty: 50, recipe_id: rcD.j?.data?.id, items } })
+    const nBefore = (await restAll('production_batch', `select=id&warehouse_id=eq.${WC4}`)).length
+    const dBad = await qa('/wms/production/batches', 'POST', DN([{ material_id: M_RM2 }]))
+    const nMid = (await restAll('production_batch', `select=id&warehouse_id=eq.${WC4}`)).length
+    const dOk = await qa('/wms/production/batches', 'POST', DN([{ material_id: M_RM2, qty: 0.75 }]))
+    const dRow = dOk.j?.data?.dich_id ? (await qa(`/wms/production/batches/${dOk.j.data.dich_id}`)).j?.data : null
+    check('25r. Lập kèm mẻ dịch: phiếu dịch thiếu số ⇒ 422 và không tạo mẻ nào; đủ số ⇒ 201, mẻ dịch mang đúng số QA nhập (0,75), cũng là mẻ QA nhập số',
+      dBad.s === 422 && nMid === nBefore && dOk.s === 201 && dRow?.qa_qty === true && req(dRow, M_RM2) === 0.75,
+      `thiếu=${dBad.s} ${dBad.j?.error?.message ?? ''} mẻ=${nBefore}/${nMid} đủ=${dOk.s} ${dOk.j?.error?.message ?? ''} dịch=${dRow?.qa_qty}/${req(dRow, M_RM2)}`)
+    await restWrite('Material', 'PATCH', `id=eq.${M_BTP}`, { dich_parent_id: null })
+  }
 } finally {
   await cleanup()
-  const left = await restAll('Warehouse', `select=id&id=in.(${WP},${WC},${WC2},${WC3})`)
+  const left = await restAll('Warehouse', `select=id&id=in.(${WP},${WC},${WC2},${WC3},${WC4})`)
   check('Z. Dọn sạch fixture QA63', left.length === 0, `còn ${left.length}`)
 }
 finish(PACK)

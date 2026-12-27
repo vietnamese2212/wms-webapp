@@ -1103,6 +1103,19 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 27/12/2026 — Nhập upload: nối tem theo cả câu ghi (`20261227d_inbound_upload_link_batch.sql`)
+
+- `trg_inbound_upload_link` đổi từ từng dòng sang theo câu (bảng chuyển tiếp). Không đổi bảng, không đổi luật nối.
+- **Áp sau `20261227a`**, trước hay sau bản code đều được.
+
+## 27/12/2026 — MES: QA nhập số + bảo mật phiếu mẻ (`20261227c_mes_qa_qty_secrecy.sql`)
+
+- `Warehouse.mes_norm_mode` (FULL · QA_QTY · LIST; dữ liệu cũ chép từ `mes_no_norm`), `Warehouse.mes_closed_hide_hours` (12). **`mes_no_norm` thành cột GENERATED: ghi vào là lỗi.**
+- `production_batch.qa_qty`, `closed_at` + 5 CONSTRAINT TRIGGER hoãn tới COMMIT (`trg_mes_close_*`); mẻ cũ được đặt mốc ngay trong migration.
+- Quyền mới `production.view_closed` cấp cho chức danh đang có view_recipe / manage_recipe.
+- 13 hàm bồn chỉ đổi `FOR UPDATE` → `FOR NO KEY UPDATE` trên `production_tank`.
+- **Áp rồi deploy code NGAY:** bản code cũ ghi `mes_no_norm` ở Cài đặt MES sẽ lỗi trong khoảng giữa; các màn khác vẫn chạy.
+
 ## 27/12/2026 — Nhập upload: trạng thái in tem (`20261227b_inbound_upload_print_status.sql`)
 
 - View `inbound_upload_batch_v` thêm hai cột cuối `printed`, `print_status` (NONE · PARTIAL · DONE · trống khi chưa có tem). `inbound_upload_page` thêm tham số `p_prints` (có mặc định nên bản code cũ vẫn gọi được) và ba số đếm; hàm mới `inbound_upload_prints(p_batch_id)`.

@@ -6,7 +6,7 @@ import path from 'path'
 import { batchOpenBlockers, type BatchOpenFacts } from '../../../frontend/src/utils/batchOpenBlockers'
 
 const ok: BatchOpenFacts = {
-  editing: false, noNorm: false, hasWarehouse: true, hasMaterial: true, hasDate: true, hasShift: true, cycleOk: true, batchNoOk: true,
+  editing: false, qaMade: false, hasWarehouse: true, hasMaterial: true, hasDate: true, hasShift: true, cycleOk: true, batchNoOk: true,
   plannedBad: false, ratioBad: false, holdBad: false, tankCount: 1, noTankOption: false, tightTank: null,
   recipesLoading: false, recipeCount: 1, recipeNoQty: false, codesCount: 0, firstStep: 'Trộn Base', noDichBranch: false, dich: null,
 }
@@ -20,8 +20,18 @@ describe('batchOpenBlockers — còn thiếu gì thì chưa mở được mẻ',
     expect(b).toHaveLength(1); expect(b[0]).toMatch(/chưa có công thức/); expect(b[0]).toMatch(/Định mức/)
   })
   it('kho không định mức cũng cần công thức (chỉ danh sách mã)', () => {
-    const b = batchOpenBlockers({ ...ok, noNorm: true, recipeCount: 0, codesCount: 3 })
+    const b = batchOpenBlockers({ ...ok, qaMade: true, recipeCount: 0, codesCount: 3 })
     expect(b.some(x => /chưa có công thức/.test(x) && /danh sách mã/.test(x))).toBe(true)
+  })
+  it('kho QA nhập số (27/12): còn mã chưa có số ⇒ chưa lập được, nói rõ còn mấy mã; đủ số ⇒ lập được', () => {
+    const b = batchOpenBlockers({ ...ok, qaMade: true, codesCount: 3, qtyMissing: 2 })
+    expect(b).toHaveLength(1); expect(b[0]).toMatch(/Nhập số lượng cho 2 nguyên liệu/)
+    expect(batchOpenBlockers({ ...ok, qaMade: true, codesCount: 3, qtyMissing: 0 })).toEqual([])
+  })
+  it('kho QA nhập số: mẻ dịch lập kèm cũng phải đủ số; sửa mẻ thì không xét lại', () => {
+    const b = batchOpenBlockers({ ...ok, qaMade: true, codesCount: 3, dich: { ...dichOk, codesCount: 2, qtyMissing: 1 } })
+    expect(b).toHaveLength(1); expect(b[0]).toMatch(/1 nguyên liệu của mã dịch/)
+    expect(batchOpenBlockers({ ...ok, editing: true, qaMade: true, codesCount: 0, qtyMissing: 4 })).toEqual([])
   })
   it('đang tải công thức ⇒ chưa cho lưu', () => expect(batchOpenBlockers({ ...ok, recipesLoading: true, recipeCount: 0 })).toHaveLength(1))
   it('sửa mẻ ⇒ không xét lại công thức', () => expect(batchOpenBlockers({ ...ok, editing: true, recipeCount: 0 })).toEqual([]))

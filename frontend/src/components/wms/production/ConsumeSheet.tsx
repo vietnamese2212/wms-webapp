@@ -189,9 +189,15 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
   const max = mode === 'SCAN' ? (entry ? avail(entry) : 0) : (lotG ? lotG.available : 0)
   const intErr = qty > 0 ? qtyIntegerError(qty, mat) : null
   const over = qty > max + 1e-9
+  // 27/12 MẺ QA NHẬP SỐ: số QA nhập là số phải cấp — không cấp quá phần còn thiếu, không cấp mã ngoài danh sách (máy chủ chặn cùng luật)
+  const takingId = mode === 'SCAN' ? entry?.material_id : (matId || undefined)
+  const takingRow = takingId ? batch.board.find(r => r.material_id === takingId && !r.removed && r.required != null) : undefined
+  const needLeft = batch.qa_qty && takingId ? needOf(takingId) : null
+  const overNeed = needLeft != null && !!takingRow && (needLeft <= 0.0005 || qty > needLeft + 0.0005)
+  const outOfList = needLeft != null && !takingRow
   const saving = consumeScan.isPending || consumeLot.isPending
   const held = mode === 'SCAN' && !!entry && qaHold(entry)
-  const canSave = qty > 0 && !over && !intErr && !saving && !held && !rotBlocked && !expBlocked && (mode === 'SCAN' ? !!entry : !!lotG && lotG.available > 0)
+  const canSave = qty > 0 && !over && !overNeed && !outOfList && !intErr && !saving && !held && !rotBlocked && !expBlocked && (mode === 'SCAN' ? !!entry : !!lotG && lotG.available > 0)
   const unitText = (n: number) => qtyCode(n, mat)
   const overrideReason = rot?.violation && rot.required && rotReason ? rotReason : undefined
 
@@ -236,7 +242,7 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
   return (
     <FormSheet open={open} onClose={onClose} size="md"
       title={focus ? `Cấp ${focus.material_code} cho mẻ ${batch.batch_code}` : `Cấp nguyên liệu cho mẻ ${batch.batch_code}`}
-      description={`Chỉ cấp hàng đang ở kho chế biến ${batch.warehouse?.name ?? ''}, không bị QA giữ; hàng hết hạn cần QA duyệt. Hàng có tem QR phải quét tem.${batch.no_norm ? ' Mẻ không định mức: chỉ mã trong danh sách của mẻ; nhập lượng theo phiếu chế biến.' : ''}`}
+      description={`Chỉ cấp hàng đang ở kho chế biến ${batch.warehouse?.name ?? ''}, không bị QA giữ; hàng hết hạn cần QA duyệt. Hàng có tem QR phải quét tem.${batch.qa_qty ? ' Cấp đúng số QA đã nhập: vượt thì bị chặn.' : ''}${batch.no_norm ? ' Mẻ không định mức: chỉ mã trong danh sách của mẻ; nhập lượng theo phiếu chế biến.' : ''}`}
       footer={<>
         <Button variant="outline" size="sm" className="h-8" onClick={onClose}>Xong</Button>
         <Button size="sm" className="h-8" disabled={!canSave} onClick={() => void submit()}>{saving ? 'Đang ghi…' : 'Xác nhận cấp'}</Button>
@@ -307,7 +313,7 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
                 {entry.pct_date != null && <> · %Date <b className={`tabular-nums ${pctDateCls(entry.pct_date, pctBands)}`}>{Math.floor(entry.pct_date)}%</b></>}</div>
               <div>Trên tem còn: <span className="font-semibold tabular-nums">{unitText(avail(entry))}</span>
                 {!focus && needOf(entry.material_id) > 0 && <> · mẻ còn thiếu <span className="font-semibold tabular-nums text-amber-700">{unitText(needOf(entry.material_id))}</span></>}</div>
-              {offPlan && <div className="rounded bg-amber-50 border border-amber-200 px-2 py-1 text-amber-800">Mã này không có trong yêu cầu của mẻ — vẫn cấp được, sẽ hiện là "ngoài yêu cầu".</div>}
+              {offPlan && !outOfList && <div className="rounded bg-amber-50 border border-amber-200 px-2 py-1 text-amber-800">Mã này không có trong yêu cầu của mẻ — vẫn cấp được, sẽ hiện là "ngoài yêu cầu".</div>}
               {held && <div className="rounded bg-red-50 border border-red-200 px-2 py-1 text-red-700">Tem đang bị QA giữ ({entry.qa_status?.name ?? entry.qa_status?.code ?? 'chưa duyệt'}) — không cấp được. Quét tem khác, hoặc nhờ QA đổi trạng thái.</div>}
               {!held && expiryLine}
               {rot && !held && !expBlocked && <RotationLine rot={rot} what="tem" reason={rotReason} onReason={setRotReason} canOverride={canRotOverride} />}
@@ -352,10 +358,13 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
           <div onKeyDown={e => { if (e.key === 'Enter' && canSave) { e.preventDefault(); void submit() } }}>
             <div className="flex items-center justify-between gap-2">
               <Label className="text-xs">Lượng cấp{mat && !hasEntry(mat) && mat.base_unit ? ` (${matUnitCode(mat)})` : ''} <span className="text-red-500">*</span></Label>
-              {max > 0 && qty !== max && <button type="button" className="text-[11px] text-blue-600 hover:underline touch-target" onClick={() => setQty(max)}>Lấy hết ({unitText(max)})</button>}
+              {max > 0 && qty !== max && (needLeft == null || max <= needLeft + 0.0005) && <button type="button" className="text-[11px] text-blue-600 hover:underline touch-target" onClick={() => setQty(max)}>Lấy hết ({unitText(max)})</button>}
+              {needLeft != null && !outOfList && needLeft > 0 && max > needLeft + 0.0005 && qty !== needLeft && <button type="button" className="text-[11px] text-blue-600 hover:underline touch-target" onClick={() => setQty(needLeft)}>Lấy đủ ({unitText(needLeft)})</button>}
             </div>
             <div className="mt-0.5"><QtyInput value={qty} mat={mat} onChange={setQty} autoFocus /></div>
             {over && <p className="text-red-600 mt-1">Vượt lượng cấp được ({unitText(max)})</p>}
+            {!over && overNeed && <p className="text-red-600 mt-1" data-testid="consume-over-need">{needLeft! > 0 ? `Vượt số QA nhập — mẻ chỉ còn thiếu ${unitText(needLeft!)}` : 'Mã này đã cấp đủ số QA nhập — không cấp thêm được'}</p>}
+            {outOfList && <p className="text-red-600 mt-1" data-testid="consume-off-list">Mã này không có trong danh sách của mẻ — không cấp được. QA thêm mã vào mẻ nếu phiếu có.</p>}
             {intErr && <p className="text-red-600 mt-1">{intErr}</p>}
           </div>
         )}

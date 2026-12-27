@@ -1,6 +1,7 @@
 // Form MỞ / SỬA MẺ chế biến. 17/11 (user chốt): CHU KỲ · SỐ MẺ (4 số) · BỒN bắt buộc ngay lúc tạo; mã lô KHÔNG gõ tay — app ghép
 // <chữ nhà máy><chu kỳ><số mẻ><mã bồn> (vd B300001BD62). Đổi bồn trước khi nạp ⇒ mã lô đổi theo, tem đã in phải in lại.
 // 27/11 — kho chạy KHÔNG ĐỊNH MỨC: QA "Lập mẻ" theo phiếu chế biến giấy — lượng mẻ bắt buộc, danh sách mã không số lượng, không hai bước duyệt.
+// 27/12 — kho "QA NHẬP SỐ": như trên nhưng QA gõ SỐ LƯỢNG từng mã (app liệt kê mã theo công thức, để trống số) — đó là số phải cấp.
 // 29/11 — QUY TRÌNH BỒN: mã có quy trình ⇒ bồn chỉ hiện bồn đúng CHẶNG ĐẦU của nhánh; một mẻ khai NHIỀU bồn (lượng chia đều, bồn đầu nuôi mã lô).
 // 30/11 (user xem màn rồi chốt lại):
 //   • Chọn ngay đầu form: MẺ BTP hay MẺ DỊCH. Mã dịch là mã CON của mã BTP (khai ở Mã hàng); mẻ dịch ĐỨNG RIÊNG (số mẻ + mã lô riêng, thêm
@@ -22,12 +23,12 @@ import { useGlobalScopeStore } from '@/stores/globalScopeStore'
 import { useMaterialsByIds, useMachines } from '@/api/hooks'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
-import { MatLinesEditor, toMatLine, type MatLine } from './MatLinesEditor'
+import { MatLinesEditor, toMatLine, matLineError, qaItemsPayload, type MatLine } from './MatLinesEditor'
 import { defaultExtraForms, hasMainForm } from '@/config/processForms'
 import { NoProcessFormNotice } from './NoProcessFormNotice'
 import { batchOpenBlockers } from '@/utils/batchOpenBlockers'
 import { PERIOD_RE, periodOfDate } from '@/utils/prodPeriod'
-import { useProductionTanks, useTankTypes, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart, type RouteStart } from '@/api/productionHooks'
+import { useProductionTanks, useTankTypes, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, qaMade as isQaMade, openBatchAction, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart, type RouteStart } from '@/api/productionHooks'
 import { NoSemiFinishedHint } from './NoSemiFinishedHint'
 import { unitCode } from '@/utils/unitCode'
 import { codeNameLabel } from '@/utils/codeNameLabel'
@@ -104,9 +105,9 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
   const isQa = can(perms, 'production', 'approve_qa')
   const { data: { kitchens: allKitchens } } = useProductionWarehouses()
-  // lập mẻ MỚI: kho không định mức chỉ cho QA (approve_qa), kho có định mức cho người có quyền Mở mẻ — cùng luật server
+  // lập mẻ MỚI: kho mà QA lập mẻ chỉ cho QA (approve_qa), kho có định mức cho người có quyền Mở mẻ — cùng luật server
   const kitchens = useMemo(() => (editing ? allKitchens
-    : allKitchens.filter(k => (k.mes_no_norm ? can(perms, 'production', 'approve_qa') : can(perms, 'production', 'open_batch')))), [allKitchens, editing, perms])
+    : allKitchens.filter(k => can(perms, 'production', openBatchAction(k.mes_norm_mode)))), [allKitchens, editing, perms])
   const [kind, setKind] = useState<BatchPart>('BASE')
   const [wh, setWh] = useState('')
   const [mat, setMat] = useState('')
@@ -208,20 +209,24 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
     if (!recipes.some(r => r.id === recipeId)) setRecipeId(recipes.find(r => r.is_default)?.id ?? recipes[0]?.id ?? '')
   }, [mat, recipes, recipesLoading, editing]) // eslint-disable-line react-hooks/exhaustive-deps
   const selRecipe = recipes.find(r => r.id === recipeId)
-  const noNorm = editing ? !!batch?.no_norm : !!allKitchens.find(k => k.id === wh)?.mes_no_norm
+  // ba chế độ định mức của kho (mẻ đang sửa giữ chế độ lúc lập): qaMade = QA lập theo danh sách mã · qaQty = QA nhập số từng mã
+  const mode = allKitchens.find(k => k.id === wh)?.mes_norm_mode ?? 'FULL'
+  const noNorm = editing ? !!batch?.no_norm : mode === 'LIST'
+  const qaQty = editing ? !!batch?.qa_qty : mode === 'QA_QTY'
+  const qaMade = editing ? isQaMade(batch) : mode !== 'FULL'
   // kho CÓ định mức + công thức chỉ danh sách mã ⇒ không lập được (user chốt 27/11: chặn — điền số lượng ở Định mức trước)
-  const recipeNoQty = !editing && !noNorm && !!selRecipe && recipeListOnly(selRecipe)
-  // kho không định mức: chép danh sách mã của công thức đang chọn vào ô đối chiếu (đổi công thức ⇒ chép lại)
-  const rd = useRecipe(open && !editing && noNorm && recipeId ? recipeId : undefined)
+  const recipeNoQty = !editing && !qaMade && !!selRecipe && recipeListOnly(selRecipe)
+  // kho mà QA lập mẻ: chép danh sách mã của công thức đang chọn vào ô đối chiếu (đổi công thức ⇒ chép lại, số QA đã gõ bỏ theo)
+  const rd = useRecipe(open && !editing && qaMade && recipeId ? recipeId : undefined)
   useEffect(() => {
-    if (!noNorm || editing) return
+    if (!qaMade || editing) return
     const key = `${mat}|${recipeId}`
     if (codesFor === key) return
     if (!recipeId) { if (!recipesLoading && mat) { setCodes([]); setCodesFor(key) } return }
     if (!rd.data || rd.data.id !== recipeId) return
     setCodes(rd.data.lines.map(l => toMatLine({ material_id: l.material_id, material_code: l.material?.material_code ?? '', material_name: l.material?.short_name ?? null, base_unit: l.material?.base_unit ?? null }, null)))
     setCodesFor(key)
-  }, [noNorm, editing, mat, recipeId, rd.data, recipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [qaMade, editing, mat, recipeId, rd.data, recipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
   const logged = useMemo(() => (batch?.process_logs ?? []).map(l => l.form), [batch?.process_logs])
   const optForms = processForms.filter(f => f.optional && (f.is_active || extras.includes(f.code)))
   // đổi mã BTP (chưa tự tick tay) ⇒ phiếu bổ sung theo mã mới; giữ phiếu đã ghi
@@ -299,23 +304,24 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
     if (!dRecipes.some(r => r.id === dRecipeId)) setDRecipeId(dRecipes.find(r => r.is_default)?.id ?? dRecipes[0]?.id ?? '')
   }, [dichOn, dMat, dRecipes, dRecipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
   const dSelRecipe = dRecipes.find(r => r.id === dRecipeId)
-  const dRecipeNoQty = dichOn && !noNorm && !!dSelRecipe && recipeListOnly(dSelRecipe)
-  const drd = useRecipe(open && dichOn && noNorm && dRecipeId ? dRecipeId : undefined)
+  const dRecipeNoQty = dichOn && !qaMade && !!dSelRecipe && recipeListOnly(dSelRecipe)
+  const drd = useRecipe(open && dichOn && qaMade && dRecipeId ? dRecipeId : undefined)
   useEffect(() => {
-    if (!noNorm || !dichOn) return
+    if (!qaMade || !dichOn) return
     const key = `${dMat}|${dRecipeId}`
     if (dCodesFor === key) return
     if (!dRecipeId) { if (!dRecipesLoading && dMat) { setDCodes([]); setDCodesFor(key) } return }
     if (!drd.data || drd.data.id !== dRecipeId) return
     setDCodes(drd.data.lines.map(l => toMatLine({ material_id: l.material_id, material_code: l.material?.material_code ?? '', material_name: l.material?.short_name ?? null, base_unit: l.material?.base_unit ?? null }, null)))
     setDCodesFor(key)
-  }, [noNorm, dichOn, dMat, dRecipeId, drd.data, dRecipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [qaMade, dichOn, dMat, dRecipeId, drd.data, dRecipesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
   const cycleNorm = cycle.toUpperCase().replace(/[^A-Z0-9]/g, '')
   const noNum = /^\d{1,4}$/.test(batchNo.trim()) ? Number(batchNo) : null
   // đã nạp bồn ⇒ mã lô đứng yên: chu kỳ / số mẻ / bồn / quy đổi / hạn lưu khóa (đưa sang bồn khác = Chuyển bồn ở trang Bồn)
   const filled = !!batch?.movements.length
-  const approved = !!batch?.qa_ok_at
-  const matLocked = !!batch && (filled || approved || (batch.consumption ?? []).some(c => !c.reversed_at)) || !!batch?.route_id || batch?.part === 'DICH'
+  // mẻ QA lập kèm số: lượng mẻ + danh sách NVL do QA sửa tới khi nạp bồn, không có bước bỏ duyệt
+  const approved = !!batch?.qa_ok_at && !qaQty
+  const matLocked = !!batch && (filled || approved || qaQty || (batch.consumption ?? []).some(c => !c.reversed_at)) || !!batch?.route_id || batch?.part === 'DICH'
   const next = useNextBatchCode({ warehouse_id: wh || undefined, cycle: cycleNorm || undefined, tank_id: tank || undefined, batch_no: noNum ?? undefined, part: kind, prod_period: period || undefined }, open)
   useEffect(() => { if (!editing && !noTouched && next.data?.next_no) setBatchNo(String(next.data.next_no)) }, [next.data?.next_no, editing, noTouched])
   const codePreview = filled ? batch?.batch_code : next.data?.code
@@ -335,7 +341,8 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const liters = litersOf(unit, plannedNum, ratio)
   const share = liters != null && tankIds.length ? liters / tankIds.length : null
   const tightTank = filled || share == null ? undefined : tankIds.map(id => tankOpts.find(t => t.value === id)).find(t => !!t && share > t.free + 0.0005)
-  const codesOk = editing || !noNorm || codes.length > 0
+  const codesOk = editing || !qaMade || codes.length > 0
+  const missingQty = (ls: MatLine[]) => (qaQty && !editing ? ls.filter(l => matLineError(l)).length : 0)
   const dUnit = unitCode(dCode?.base_unit)
   const dPlannedNum = numOf(dPlanned)
   const dPlannedBad = !dPlanned.trim() || dPlannedNum == null || dPlannedNum <= 0
@@ -344,15 +351,15 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const dTight = dShare == null ? undefined : dTankIds.map(id => dTankOpts.find(t => t.value === id)).find(t => !!t && dShare > t.free + 0.0005)
   const dHoldNum = dHold.trim() ? Number(dHold) : null
   const dHoldBad = dHoldNum != null && (!Number.isInteger(dHoldNum) || dHoldNum < 1 || dHoldNum > 8760)
-  const dichOk = !dichOn || (!!dCode && dTankIds.length > 0 && !dPlannedBad && dLiters != null && !dTight && !dHoldBad && !dRecipeNoQty && (!noNorm || dCodes.length > 0))
+  const dichOk = !dichOn || (!!dCode && dTankIds.length > 0 && !dPlannedBad && dLiters != null && !dTight && !dHoldBad && !dRecipeNoQty && (!qaMade || dCodes.length > 0))
   // MỘT danh sách "còn thiếu gì" — nút lưu khóa theo nó và form in nguyên nó ra (không để nút mờ mà không nói lý do)
   const blockers = batchOpenBlockers({
-    editing, noNorm, hasWarehouse: !!wh, hasMaterial: !!mat, hasDate: !!date, periodOk: PERIOD_RE.test(period), hasShift: !!shift, cycleOk: !!cycleNorm && cycleNorm.length <= 6, batchNoOk: !!noNum && noNum >= 1,
+    editing, qaMade, hasWarehouse: !!wh, hasMaterial: !!mat, hasDate: !!date, periodOk: PERIOD_RE.test(period), hasShift: !!shift, cycleOk: !!cycleNorm && cycleNorm.length <= 6, batchNoOk: !!noNum && noNum >= 1,
     plannedBad, ratioBad, holdBad, tankCount: tankIds.length, noTankOption: !!selRoute && !!wh && !tankOpts.length, tightTank: tightTank?.label ?? null,
-    recipesLoading, recipeCount: recipes.length, recipeNoQty, codesCount: codes.length, firstStep: selRoute?.starts[kind][0]?.name ?? null, noDichBranch,
+    recipesLoading, recipeCount: recipes.length, recipeNoQty, codesCount: codes.length, qtyMissing: missingQty(codes), firstStep: selRoute?.starts[kind][0]?.name ?? null, noDichBranch,
     dich: dichOn ? { hasMaterial: !!dCode, plannedBad: dPlannedBad, ratioBad: !!dCode && !dPlannedBad && dLiters == null, holdBad: dHoldBad, tankCount: dTankIds.length,
       noTankOption: !!selRoute && selRoute.has_dich && !!wh && !dTankOpts.length, tightTank: dTight?.label ?? null, recipesLoading: dRecipesLoading, recipeCount: dRecipes.length,
-      recipeNoQty: dRecipeNoQty, codesCount: dCodes.length, firstStep: selRoute?.starts.DICH[0]?.name ?? null, routeHasDich: !selRoute || selRoute.has_dich } : null,
+      recipeNoQty: dRecipeNoQty, codesCount: dCodes.length, qtyMissing: missingQty(dCodes), firstStep: selRoute?.starts.DICH[0]?.name ?? null, routeHasDich: !selRoute || selRoute.has_dich } : null,
   })
   const canSave = !blockers.length && !saving && codesOk && dichOk
 
@@ -379,9 +386,9 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
           ...(k != null ? { liters_per_kg: k } : {}), ...(holdNum != null ? { hold_hours: holdNum } : {}),
           ...(canDich && cfg?.dich_required && reqOff ? { dich_required: false } : {}),
           ...(dichOn ? { dich: { material_id: dMat, tank_ids: dTankIds, planned_qty: dPlannedNum, recipe_id: dRecipeId || undefined, ...(dk != null ? { liters_per_kg: dk } : {}), ...(dHoldNum != null ? { hold_hours: dHoldNum } : {}),
-            ...(noNorm ? { items: dCodes.map(c => ({ material_id: c.material_id })) } : {}) } } : {}),
+            ...(qaMade ? { items: qaItemsPayload(dCodes, qaQty) } : {}) } } : {}),
           machine_code: machine || undefined, shift, planned_qty: plannedNum, note: note || undefined,
-          recipe_id: recipeId || undefined, extra_forms: extras, ...(noNorm ? { items: codes.map(c => ({ material_id: c.material_id })) } : {}) })
+          recipe_id: recipeId || undefined, extra_forms: extras, ...(qaMade ? { items: qaItemsPayload(codes, qaQty) } : {}) })
         onSaved?.(r.id); onClose()
       }
     } catch (e) { setErr(apiMsg(e)) }
@@ -390,11 +397,12 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const kindLabel = isDich ? 'mẻ dịch' : 'mẻ BTP'
   return (
     <FormSheet open={open} onClose={onClose} size="md"
-      title={editing ? `Sửa ${kindLabel} ${batch?.batch_code}` : dichFor ? `Mở mẻ dịch cho mẻ ${dichFor.batch_code}` : noNorm ? 'Lập mẻ chế biến (không định mức)' : 'Mở mẻ chế biến'}
-      description={noNorm && !editing ? 'Theo phiếu chế biến giấy: lượng mẻ + danh sách mã nguyên liệu (không số lượng). QA lập mẻ là đã duyệt.' : 'Mã lô tự ghép: chữ nhà máy + chu kỳ + số mẻ + mã bồn đầu (mẻ dịch thêm "-D").'}
+      title={editing ? `Sửa ${kindLabel} ${batch?.batch_code}` : dichFor ? `Mở mẻ dịch cho mẻ ${dichFor.batch_code}` : noNorm ? 'Lập mẻ chế biến (không định mức)' : qaQty ? 'Lập mẻ chế biến (QA nhập số)' : 'Mở mẻ chế biến'}
+      description={!editing && qaMade ? (noNorm ? 'Theo phiếu chế biến giấy: lượng mẻ + danh sách mã nguyên liệu (không số lượng). QA lập mẻ là đã duyệt.'
+        : 'App liệt kê mã theo công thức, QA nhập số lượng từng mã — đó là số phải cấp, không thiếu không dư. QA lập mẻ là đã duyệt.') : 'Mã lô tự ghép: chữ nhà máy + chu kỳ + số mẻ + mã bồn đầu (mẻ dịch thêm "-D").'}
       footer={<>
         <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={onClose}>Hủy</Button>
-        <Button size="sm" className="h-11 sm:h-9" disabled={!canSave} onClick={() => void save()}>{saving ? 'Đang lưu…' : editing ? 'Lưu' : dichOn ? 'Mở 2 mẻ' : noNorm ? 'Lập mẻ' : 'Mở mẻ'}</Button>
+        <Button size="sm" className="h-11 sm:h-9" disabled={!canSave} onClick={() => void save()}>{saving ? 'Đang lưu…' : editing ? 'Lưu' : dichOn ? 'Mở 2 mẻ' : qaMade ? 'Lập mẻ' : 'Mở mẻ'}</Button>
       </>}>
       <div className="space-y-3">
         {!editing && !dichFor && (
@@ -412,7 +420,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
           <F label="Kho chế biến" req>
             <SingleSelect value={wh} onChange={v => { setWh(v); setMachine(''); setTank(''); setDTankIds([]); setParentId(''); setNoTouched(false) }} disabled={editing || !!dichFor}
               triggerClassName={IN} placeholder={kitchens.length ? 'Chọn kho chế biến' : 'Chưa có kho chế biến trong phạm vi'}
-              options={kitchens.map(k => ({ value: k.id, label: k.name, sub: `${k.parent_name ? `thuộc ${k.parent_name}` : k.code}${k.mes_no_norm ? ' · không định mức' : ''}` }))} />
+              options={kitchens.map(k => ({ value: k.id, label: k.name, sub: `${k.parent_name ? `thuộc ${k.parent_name}` : k.code}${k.mes_norm_mode === 'LIST' ? ' · không định mức' : k.mes_norm_mode === 'QA_QTY' ? ' · QA nhập số' : ''}` }))} />
           </F>
           <F label={isDich ? 'Mã dịch' : 'Mã bán thành phẩm'} req className="sm:col-span-2">
             <div data-testid="batch-material">
@@ -426,7 +434,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
           </F>
         </div>
         {!kitchens.length && <p className="text-[11px] text-amber-700 -mt-1.5">Khai kho chế biến là kho phụ nội bộ: Cài đặt WMS → Kho → "Trực thuộc kho".</p>}
-        {matLocked && editing && <p className="text-[11px] text-slate-500 -mt-1.5">{approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới đổi mã' : batch?.part === 'DICH' || batch?.route_id ? 'Mẻ gắn với quy trình bồn của mã lúc mở — muốn đổi mã thì hủy mẻ, mở mẻ mới' : 'Mẻ đã cấp NVL / đã nạp bồn — không đổi mã'}</p>}
+        {matLocked && editing && <p className="text-[11px] text-slate-500 -mt-1.5">{approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới đổi mã' : qaQty ? 'Mẻ QA đã nhập số theo mã này — muốn đổi mã thì hủy mẻ, lập mẻ mới' : batch?.part === 'DICH' || batch?.route_id ? 'Mẻ gắn với quy trình bồn của mã lúc mở — muốn đổi mã thì hủy mẻ, mở mẻ mới' : 'Mẻ đã cấp NVL / đã nạp bồn — không đổi mã'}</p>}
         {noBtp && !mat && !dichFor && (isDich
           ? <p className="text-[11px] text-amber-700 -mt-1.5" data-testid="no-dich-hint">Chưa có mã dịch nào. Mã dịch là mã con của mã BTP — tạo ở Mã hàng: mở mã BTP → khối "Mã dịch".</p>
           : <NoSemiFinishedHint />)}
@@ -477,7 +485,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
             <F label="Công thức" className="col-span-2 sm:col-span-1">
               {recipes.length ? (
                 <SingleSelect value={recipeId} onChange={setRecipeId} searchable={recipes.length > 6} triggerClassName={IN}
-                  options={recipes.map(r => ({ value: r.id, label: r.name, sub: [recipeListOnly(r) ? 'chỉ danh sách mã' : r.base_qty == null ? '' : `cỡ chuẩn ${nf3(Number(r.base_qty))} ${unitCode(r.material?.base_unit)}`, r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />
+                  options={recipes.map(r => ({ value: r.id, label: r.name, sub: [qaMade ? '' : recipeListOnly(r) ? 'chỉ danh sách mã' : r.base_qty == null ? '' : `cỡ chuẩn ${nf3(Number(r.base_qty))} ${unitCode(r.material?.base_unit)}`, r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />
               ) : <p className={`${IN} flex items-center rounded-md border px-2 text-[11px] ${recipesLoading ? 'border-slate-200 text-slate-500' : 'border-red-300 bg-red-50 font-semibold text-red-700'}`}>{recipesLoading ? 'Đang tải…' : 'Chưa có công thức'}</p>}
             </F>
           )}
@@ -501,7 +509,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
               title="Chu kỳ và số mẻ đếm lại theo tháng này. Lấy sẵn theo ngày sản xuất, chọn lại được."
               className={`${IN} ${period && !PERIOD_RE.test(period) ? 'border-red-400' : ''}`} aria-label="Tháng sản xuất" data-testid="batch-period" />
           </F>
-          <F label={`${noNorm ? 'Lượng (theo phiếu)' : 'Lượng kế hoạch'}${unit ? ` (${unit})` : ''}`} req>
+          <F label={`${qaMade ? 'Lượng (theo phiếu)' : 'Lượng kế hoạch'}${unit ? ` (${unit})` : ''}`} req>
             <Input value={planned} onChange={e => setPlanned(e.target.value)} inputMode="decimal" aria-label="Lượng kế hoạch" disabled={approved} title={approved ? 'QA đã duyệt phiếu — QA bỏ duyệt rồi mới sửa kế hoạch' : undefined} className={`${IN} ${(planned.trim() && plannedBad) || tightTank ? 'border-red-400' : ''}`} />
           </F>
           <RatioField unit={unit} value={ratio} onChange={setRatio} planned={plannedNum != null && plannedNum > 0 ? plannedNum : null} disabled={filled} testid="batch-ratio" />
@@ -514,7 +522,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
         {!editing && !!mat && !recipes.length && !recipesLoading && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 -mt-1" data-testid="batch-no-recipe">
             <b>Chưa mở mẻ được:</b> mã {matCode ? <b className="font-mono">{matCode}</b> : 'này'} chưa có công thức đang dùng. Khai công thức ở <b>Sản xuất (MES) → Định mức</b>
-            {noNorm ? ' (kho không định mức: công thức chỉ cần danh sách mã nguyên liệu)' : ''} rồi quay lại mở mẻ.
+            {qaMade ? ' (kho này công thức chỉ cần danh sách mã nguyên liệu)' : ''} rồi quay lại mở mẻ.
           </div>
         )}
         {recipeNoQty && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="recipe-no-qty">Công thức "{selRecipe?.name}" chỉ có danh sách mã, chưa có số lượng — kho này chạy có định mức: điền số lượng ở Sản xuất (MES) → Định mức rồi mở mẻ.</p>}
@@ -533,11 +541,11 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
         </div>
         {open && !!wh && next.data && !next.data.plant && <p className="text-[11px] text-amber-700 -mt-1.5">Kho chưa khai "Mã NMSX" (chữ nhà máy trong mã lô) — khai ở Cài đặt WMS → Kho.</p>}
         {codeChanges && <p className="text-[11px] text-amber-700 -mt-1.5">Mã lô sẽ đổi từ {batch?.batch_code}.{batch?.label_at ? ' Tem pallet đã in mất hiệu lực — in lại sau khi lưu.' : ''}</p>}
-        {!editing && noNorm && !!mat && (
+        {!editing && qaMade && !!mat && (
           <div data-testid="batch-codes">
-            <Label className="text-xs">Danh sách nguyên liệu theo phiếu chế biến <span className="text-red-500">*</span></Label>
-            <TipNote className="ml-1.5" tip="Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách." />
-            <div className="mt-1"><MatLinesEditor lines={codes} onChange={setCodes} excludeId={mat} codesOnly emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
+            <Label className="text-xs">{qaQty ? 'Nguyên liệu + số lượng phải cấp' : 'Danh sách nguyên liệu theo phiếu chế biến'} <span className="text-red-500">*</span></Label>
+            <TipNote className="ml-1.5" tip={qaQty ? 'App liệt kê mã theo công thức; QA nhập số từng mã, bỏ / thêm mã cho khớp phiếu. Cấp vượt số này bị chặn, cấp thiếu thì chưa nạp bồn được.' : 'Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách.'} />
+            <div className="mt-1"><MatLinesEditor lines={codes} onChange={setCodes} excludeId={mat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
           </div>
         )}
 
@@ -551,13 +559,13 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
                     options={dichCodes.map(d => ({ value: d.id, label: `${d.material_code}${d.short_name ? ` · ${d.short_name}` : ''}`, sub: d.is_default ? 'mặc định' : undefined }))} />
                 </div>
               </F>
-              <F label={`${noNorm ? 'Lượng dịch (theo phiếu)' : 'Lượng dịch kế hoạch'}${dCode ? ` (${dUnit})` : ''}`} req>
+              <F label={`${qaMade ? 'Lượng dịch (theo phiếu)' : 'Lượng dịch kế hoạch'}${dCode ? ` (${dUnit})` : ''}`} req>
                 <Input value={dPlanned} onChange={e => setDPlanned(e.target.value)} inputMode="decimal" aria-label="Lượng dịch" className={`${IN} bg-white ${(dPlanned.trim() && dPlannedBad) || dTight ? 'border-red-400' : ''}`} />
               </F>
               {!!dCode && <RatioField unit={dUnit} value={dRatio} onChange={setDRatio} planned={dPlannedNum != null && dPlannedNum > 0 ? dPlannedNum : null} testid="batch-dich-ratio" />}
               <F label="Công thức dịch" className="col-span-2 sm:col-span-1">
                 {dRecipes.length ? <SingleSelect value={dRecipeId} onChange={setDRecipeId} searchable={dRecipes.length > 6} triggerClassName={`${IN} bg-white`}
-                    options={dRecipes.map(r => ({ value: r.id, label: r.name, sub: [recipeListOnly(r) ? 'chỉ danh sách mã' : '', r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />
+                    options={dRecipes.map(r => ({ value: r.id, label: r.name, sub: [!qaMade && recipeListOnly(r) ? 'chỉ danh sách mã' : '', r.is_default ? 'mặc định' : ''].filter(Boolean).join(' · ') }))} />
                   : <p className={`${IN} flex items-center text-[11px] ${dMat && !dRecipesLoading ? 'rounded-md border border-red-300 bg-red-50 px-2 font-semibold text-red-700' : 'text-amber-800'}`} data-testid="batch-dich-no-recipe">{!dMat ? 'Chọn mã dịch trước' : dRecipesLoading ? 'Đang tải…' : 'Chưa có công thức'}</p>}
               </F>
               <F label="Hạn lưu dịch (giờ)">
@@ -573,10 +581,10 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
             {dTight && <p className="text-[11px] text-red-600 -mt-1.5">Bồn {dTight.label} chỉ còn chỗ {nf3(dTight.free)} L{dShare != null ? ` — phần của bồn này là ${nf3(dShare)} L` : ''}</p>}
             {!!selRoute && !selRoute.has_dich && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="dich-route-mismatch">Quy trình "{selRoute.name}" không có nhánh Dịch — chọn quy trình có nhánh Dịch, hoặc bỏ "Mở kèm mẻ dịch" rồi mở mẻ dịch riêng.</p>}
             {dRecipeNoQty && <p className="text-[11px] text-red-600">Công thức "{dSelRecipe?.name}" của mã dịch chưa có số lượng — điền ở Định mức rồi mở mẻ.</p>}
-            {noNorm && !!dMat && (
+            {qaMade && !!dMat && (
               <div data-testid="batch-dich-codes">
-                <Label className="text-xs">Danh sách nguyên liệu của mẻ dịch <span className="text-red-500">*</span></Label>
-                <div className="mt-1"><MatLinesEditor lines={dCodes} onChange={setDCodes} excludeId={dMat} codesOnly emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến dịch." /></div>
+                <Label className="text-xs">{qaQty ? 'Nguyên liệu + số lượng phải cấp của mẻ dịch' : 'Danh sách nguyên liệu của mẻ dịch'} <span className="text-red-500">*</span></Label>
+                <div className="mt-1"><MatLinesEditor lines={dCodes} onChange={setDCodes} excludeId={dMat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến dịch." /></div>
               </div>
             )}
           </div>

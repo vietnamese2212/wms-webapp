@@ -4,6 +4,7 @@
 import { useMemo } from 'react'
 import type { RecipeImportCatalog } from '@/components/wms/production/recipeTemplate'
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import type { AxiosError } from 'axios'
 import { apiClient } from './client'
 import { useWarehouses, useImportShifts, useMaterials, excelUploadBody, type UploadResult, type UploadPreflight } from './hooks'
 import { useAuthStore } from '@/stores/authStore'
@@ -12,20 +13,27 @@ import type { RawEvent, RawSummary, RawReq, RawFill } from '@/utils/consumptionR
 import type { FormBlock } from '@/config/processForms'
 
 export interface ProdWarehouse { id: string; code: string; name: string; parent_warehouse_id: string | null; parent_name: string | null
-  /** 27/11: kho chạy KHÔNG định mức (Cài đặt MES) — QA lập mẻ, công thức chỉ danh sách mã */
-  mes_no_norm?: boolean }
+  /** chế độ định mức của kho (Cài đặt MES) */
+  mes_norm_mode: NormMode }
+/** ĐỊNH MỨC của kho, ba chế độ (27/12): FULL = công thức có số lượng · QA_QTY = công thức cho danh sách mã, QA lập mẻ và NHẬP SỐ từng mã (số
+ *  phải cấp đúng) · LIST = chỉ danh sách mã, không số. Mẻ nhớ chế độ lúc lập: no_norm (LIST) / qa_qty (QA_QTY). */
+export type NormMode = 'FULL' | 'QA_QTY' | 'LIST'
+/** Mẻ do QA LẬP theo phiếu chế biến (không có hai bước duyệt): cả chế độ chỉ danh sách mã lẫn chế độ QA nhập số */
+export const qaMade = (b: { no_norm?: boolean; qa_qty?: boolean } | null | undefined) => !!(b?.no_norm || b?.qa_qty)
+/** Quyền LẬP mẻ ở một kho theo chế độ của nó — cùng luật máy chủ (createBatch) */
+export const openBatchAction = (m: NormMode) => (m === 'FULL' ? 'open_batch' : 'approve_qa')
 /** KHO CHẾ BIẾN người dùng thao tác được = kho phụ nội bộ đang hoạt động mà kho đó HOẶC kho cha của nó nằm trong phạm vi
  *  (cùng luật `inScope` của productionController). `factories` = các kho cha có ít nhất một kho chế biến — cho bộ lọc. */
 export function useProductionWarehouses() {
   const user = useAuthStore(s => s.user)
   const q = useWarehouses(true)
   const data = useMemo(() => {
-    const all = (q.data ?? []) as { id: string; code: string; name: string; parent_warehouse_id: string | null; mes_no_norm?: boolean | null }[]
+    const all = (q.data ?? []) as { id: string; code: string; name: string; parent_warehouse_id: string | null; mes_norm_mode?: NormMode | null }[]
     const national = user?.warehouse_scope === 'NATIONAL'
     const ids = new Set(user?.warehouse_ids?.length ? user.warehouse_ids : user?.warehouse_id ? [user.warehouse_id] : [])
     const nameOf = new Map(all.map(w => [w.id, w.name]))
     const kids = all.filter(w => !!w.parent_warehouse_id && (national || ids.size === 0 || ids.has(w.id) || ids.has(w.parent_warehouse_id!)))
-      .map(w => ({ id: w.id, code: w.code, name: w.name, parent_warehouse_id: w.parent_warehouse_id, parent_name: nameOf.get(w.parent_warehouse_id!) ?? null, mes_no_norm: w.mes_no_norm === true }))
+      .map(w => ({ id: w.id, code: w.code, name: w.name, parent_warehouse_id: w.parent_warehouse_id, parent_name: nameOf.get(w.parent_warehouse_id!) ?? null, mes_norm_mode: w.mes_norm_mode ?? 'FULL' as const }))
       .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
     const parentIds = new Set(kids.map(k => k.parent_warehouse_id))
     // chỉ kho nhà máy người dùng được giao (BE inScope kho cha = kho cha phải nằm trong phạm vi) — không thì lọc theo nó ra 403
@@ -79,8 +87,8 @@ export interface BatchRow {
   rm_lines: number; rm_materials: number; filled: number; in_tank: number
   /** 1/12: mã các bồn đang giữ dịch của mẻ (lô còn lượng) */
   now_tanks?: string[]
-  /** 27/11: mẻ lập lúc kho chạy KHÔNG định mức (nhớ theo mẻ) */
-  no_norm?: boolean
+  /** 27/11: mẻ lập lúc kho chạy KHÔNG định mức (nhớ theo mẻ) · 27/12: mẻ QA nhập số từng mã */
+  no_norm?: boolean; qa_qty?: boolean
   /** 29/11: một mẻ tối đa 2 PHIẾU (Base · Dịch) — mỗi phiếu một dòng; phiếu Dịch trỏ về phiếu Base. `tank_codes` = mọi bồn phiếu khai */
   part?: BatchPart; parent_batch_id?: string | null; route_name?: string | null; tank_codes?: string[]
   /** 30/11: mẻ dịch đứng riêng — mã lô mẻ BTP nó gắn vào (nếu có) · quy đổi 1 KG = ? L của mẻ */
@@ -145,8 +153,10 @@ export interface BatchGate {
   label_count: number | null; label_valid: boolean; label_ver: number; scanned: number
   /** mẻ không định mức (27/11): required = null, "thiếu" = mã trong danh sách chưa cấp lần nào */
   short: { material_code: string; name: string | null; required: number | null; issued: number }[]
-  /** 27/11: mẻ không định mức — không có hai bước duyệt */
-  no_norm?: boolean
+  /** 27/12: SỐ mã còn thiếu (danh sách `short` rỗng khi người xem không được thấy nguyên liệu của mẻ) */
+  short_count?: number
+  /** 27/11: mẻ không định mức — không có hai bước duyệt · 27/12: mẻ QA nhập số (cấp đúng số mới nạp bồn được) */
+  no_norm?: boolean; qa_qty?: boolean
   missing: { form: string; title: string; key: string; label: string }[]; need_log: boolean
   fill_blockers: string[]
   /** 1/12: tên các chặng sau CHƯA chọn bồn — còn thiếu thì chưa in tem được */
@@ -204,6 +214,10 @@ export interface BatchDetail {
   recipe_id: string | null; recipe: { id: string; name: string; base_qty: number | null; is_active: boolean } | null
   /** 27/11: mẻ lập lúc kho chạy KHÔNG định mức — QA lập, danh sách mã không số lượng, cấp chỉ chặn mã lạ */
   no_norm?: boolean
+  /** 27/12: QA lập mẻ và NHẬP SỐ từng mã — số phải cấp: cấp vượt bị chặn, cấp thiếu chưa nạp bồn được */
+  qa_qty?: boolean
+  /** 27/12 bảo mật phiếu: người xem không được thấy nguyên liệu (mã, lượng, công thức) của mẻ · phiếu đã đóng thì ẩn hẳn sau `hide_hours` giờ */
+  nvl_hidden?: boolean; hide_hours?: number
   id: string; warehouse_id: string; batch_code: string; material_id: string; machine_code: string | null; shift: string | null
   prod_date: string; planned_qty: number | null; status: BatchStatus; qa_status: BatchQa; qa_by_name: string | null; qa_at: string | null; qa_note: string | null
   note: string | null; opened_by_name: string | null; created_at: string; closed_at: string | null; closed_by_name: string | null
@@ -265,7 +279,9 @@ export interface RunTank { id: string; code: string; name: string | null; unit: 
 export interface GenealogyBatch {
   id: string; batch_code: string; warehouse_id: string; warehouse_name: string; prod_date: string; machine_code: string | null; shift: string | null
   status: BatchStatus; qa_status: BatchQa; material_code: string; material_name: string | null; base_unit: string | null
-  materials: { pallet_code: string; material_code: string; material_name: string | null; base_unit: string | null; production_date: string | null; batch_lot: string | null; ncc_name: string | null; qty: number; source: 'SCAN' | 'LOT'; at: string }[]
+  /** 27/12 bảo mật phiếu mẻ: full = đủ · lots = mã + lô để thu hồi, KHÔNG số lượng (qty null) · none = không thấy nguyên liệu */
+  nvl_view?: 'full' | 'lots' | 'none'
+  materials: { pallet_code: string; material_code: string; material_name: string | null; base_unit: string | null; production_date: string | null; batch_lot: string | null; ncc_name: string | null; qty: number | null; source: 'SCAN' | 'LOT'; at: string }[]
   runs: { run_id: string; run_date: string; machine_code: string; material_codes: string[]; warehouse_id: string; tank_code: string | null; qty: number; pallets: string[] }[]
   /** 16/12: lượng rót khai thẳng ở bồn ("Xác nhận rót"), không qua trang Sổ đóng gói */
   direct_draws?: { tank_code: string; qty: number; unit: string | null; machine_code: string | null; at: string; by_name: string | null }[]
@@ -289,6 +305,8 @@ export function useProductionBatches(p: BatchListParams, enabled = true) {
 export function useProductionBatch(id: string | undefined) {
   return useQuery({
     queryKey: [...K.batch, id], enabled: !!id, staleTime: 10_000,
+    // phiếu đã đóng quá hạn (403) / mẻ không còn (404): hiện câu báo ngay, không thử lại
+    retry: (n, e) => n < 1 && ![403, 404].includes((e as AxiosError).response?.status ?? 0),
     queryFn: async () => (await apiClient.get(`/wms/production/batches/${id}`)).data.data as BatchDetail,
   })
 }
@@ -402,8 +420,8 @@ export interface ProductionSettings {
   production_qa_gate: string
   /** luồng chặt (17/11): chưa duyệt đủ thì chưa cấp NVL · chưa đủ điều kiện thì chưa nạp bồn */
   mes_flow_gate: boolean
-  /** 27/11: kho chạy KHÔNG định mức (công thức chỉ danh sách mã; QA lập mẻ; cấp chỉ chặn mã lạ) */
-  mes_no_norm?: boolean
+  /** chế độ định mức của kho · 27/12: phiếu mẻ đóng quá số giờ này thì ẩn với người không có quyền "Xem phiếu mẻ đã đóng" */
+  mes_norm_mode: NormMode; mes_closed_hide_hours: number
   /** 25/11: chặn huỷ cấp NVL của ca đã chốt */
   mes_block_reverse_closed: boolean
   /** 22/11 — mục tiêu của dashboard Báo cáo NVL (null = mặc định 0,5 % / 95 %) */
@@ -421,7 +439,7 @@ export function useProductionSettings(warehouseId: string | undefined) {
 export function useSaveProductionSettings() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (b: { warehouse_id: string; production_qa_gate?: string; mes_flow_gate?: boolean; mes_no_norm?: boolean; mes_block_reverse_closed?: boolean; mes_dev_target_pct?: number | null; mes_pass_target_pct?: number | null; types?: { type_code: string; production_qa_gate: string | null }[]; hold_hours?: { material_id: string; tank_hold_hours: number | null }[] }) =>
+    mutationFn: async (b: { warehouse_id: string; production_qa_gate?: string; mes_flow_gate?: boolean; mes_norm_mode?: NormMode; mes_closed_hide_hours?: number; mes_block_reverse_closed?: boolean; mes_dev_target_pct?: number | null; mes_pass_target_pct?: number | null; types?: { type_code: string; production_qa_gate: string | null }[]; hold_hours?: { material_id: string; tank_hold_hours: number | null }[] }) =>
       (await apiClient.put('/wms/production/settings', b)).data.data as ProductionSettings,
     onSuccess: (data, v) => { qc.setQueryData(['prod-settings', v.warehouse_id], data); void qc.invalidateQueries({ queryKey: ['prod-dash'] }) },
     onSettled: () => {
@@ -431,10 +449,10 @@ export function useSaveProductionSettings() {
 }
 
 /** 29/11 phiếu Dịch của mẻ (mã có dịch kèm theo): bồn trộn dịch · lượng dịch · công thức / danh sách mã của MÃ DỊCH */
-export interface DichInput { material_id?: string; batch_no?: number; tank_ids: string[]; planned_qty?: number | null; recipe_id?: string; items?: { material_id: string }[]; liters_per_kg?: number; hold_hours?: number }
+export interface DichInput { material_id?: string; batch_no?: number; tank_ids: string[]; planned_qty?: number | null; recipe_id?: string; items?: { material_id: string; qty?: number }[]; liters_per_kg?: number; hold_hours?: number }
 export interface BatchInput { part?: BatchPart; parent_batch_id?: string; liters_per_kg?: number | null; hold_hours?: number | null; dich_required?: boolean; warehouse_id: string; material_id: string; prod_date: string; prod_period?: string; cycle: string; batch_no?: number; tank_id?: string; tank_ids?: string[]; route_id?: string; dich?: DichInput; machine_code?: string; shift?: string; planned_qty?: number | null; note?: string; recipe_id?: string; extra_forms?: string[]
-  /** 27/11 kho không định mức: danh sách mã QA đối chiếu với phiếu chế biến (thay danh sách của công thức) */
-  items?: { material_id: string }[] }
+  /** kho mà QA lập mẻ: danh sách mã QA đối chiếu với phiếu chế biến (thay danh sách của công thức) · 27/12 kho "QA nhập số": kèm lượng từng mã */
+  items?: { material_id: string; qty?: number }[] }
 export const useCreateBatch = () => useProdMutation((b: BatchInput) => post<BatchDetail & { dich_id?: string | null; dich_code?: string | null }>('/wms/production/batches', b))
 export const useUpdateBatch = () => useProdMutation(({ id, ...b }: { id: string } & Partial<Omit<BatchInput, 'warehouse_id' | 'machine_code' | 'shift' | 'note' | 'recipe_id' | 'dich' | 'route_id' | 'part' | 'parent_batch_id' | 'dich_required'>> & { machine_code?: string | null; shift?: string | null; note?: string | null; stages?: { node_id: string; tank_ids: string[] }[] }) => patch<BatchDetail & { relabel?: boolean; stage_warnings?: StageWarning[] }>(`/wms/production/batches/${id}`, b))
 /** đặt phiếu bổ sung của mẻ (trưởng ca · QA) — phiếu đã ghi không bỏ được */
@@ -591,6 +609,8 @@ export interface ShiftReport {
   report: ShiftReportHead
   batches: { id: string; batch_code: string; cycle: string | null; shift: string | null; machine_code: string | null; material_code: string; material_name: string | null }[]
   rows: ShiftRow[]
+  /** 27/12: không có quyền Xem công thức ⇒ chỉ tổng theo mã của ca, không chia theo mẻ */
+  by_batch_hidden?: boolean
 }
 // ── BÁO CÁO NVL THEO CHU KỲ (18/11 f — chu kỳ lớn hơn ca, mẻ; báo cáo cuối tách ca · mẻ · nhân sự) ────────────────────────────────────
 export interface CycleListRow {
@@ -617,17 +637,13 @@ export interface CycleBatch {
  *  thêm tay / ngoài phiếu) · rm = dòng đã bỏ khỏi phiếu · why = lý do sửa phiếu · mức lệch % · thực cấp · số lần cấp */
 export interface CycleCell { req: number | null; std: number | null; rm: boolean; why: string | null; tol: number | null; iss: number; n: number
   /** 27/11: ô của mẻ không định mức — chỉ có thực cấp */
-  nn?: boolean
-  /** 27/11: số định mức bị ẩn (không có quyền Xem công thức) */
-  hid?: boolean }
+  nn?: boolean }
 export interface CycleRow extends MatUnits { material_id: string; material_code: string; material_name: string | null; cells: Record<string, CycleCell> }
 export interface CyclePerson {
   name: string; open: number; lead: number; qaok: number; label: number; rm: number; rm_rev: number; rm_bad: number; rm_exp: number; rm_batches: number
   pour: number; fill: number; tankqa: number; log: number; logok: number; batches: number; shifts: string[]; first_at: string | null; last_at: string | null
 }
-export interface CycleReport { warehouse_id: string; cycle: string; prod_period?: string | null; batches: CycleBatch[]; rows: CycleRow[]; people: CyclePerson[]
-  /** 27/11: người xem không có quyền Xem công thức ⇒ server bỏ số định mức / lệch (ô NVL × mẻ mang hid) */
-  norm_hidden?: boolean }
+export interface CycleReport { warehouse_id: string; cycle: string; prod_period?: string | null; batches: CycleBatch[]; rows: CycleRow[]; people: CyclePerson[] }
 export function useCycles(warehouseId: string | undefined, search = '') {
   return useQuery({
     queryKey: ['prod-cycles', warehouseId, search], enabled: !!warehouseId, staleTime: 15_000, placeholderData: keepPreviousData,
@@ -667,8 +683,6 @@ export interface MesDashboard {
   targets: { dev_pct: number; pass_pct: number }
   totals: DashTotals; prev: DashPrev; buckets: DashBucket[]; points: DashPoint[] | null; heat: DashHeat[]; shifts: DashShift[]; btp: DashBtp[]
   pareto_total: number; pareto: DashPareto[]; spc: DashSpc[]; exc: DashExc[]
-  /** 27/11: người xem không có quyền Xem công thức ⇒ server bỏ KG định mức / lệch / % (giữ số đếm) */
-  norm_hidden?: boolean
 }
 /** prev_from / prev_to (23/11) = kỳ so liền trước cùng kiểu (tháng trước · năm trước…); vắng ⇒ cùng số ngày liền trước */
 export interface DashQuery { warehouse_id: string; date_from: string; date_to: string; grain: DashGrain; prev_from?: string; prev_to?: string }
@@ -690,7 +704,7 @@ export interface DashLineRow {
   mat_name: string | null; unit: string | null; state: 'over' | 'under' | 'extra'; std: number; sheet: number; iss: number; diff: number; edit: number; exec: number
   pct: number | null; why: string | null
 }
-export type MesDashDetail = ({ kind: 'batches'; total: number; rows: DashBatchRow[] } | { kind: 'lines'; total: number; rows: DashLineRow[] }) & { norm_hidden?: boolean }
+export type MesDashDetail = { kind: 'batches'; total: number; rows: DashBatchRow[] } | { kind: 'lines'; total: number; rows: DashLineRow[] }
 export function useMesDashboardDetail(q: DashDetailQuery | null) {
   return useQuery({
     queryKey: ['prod-dash-detail', q], enabled: !!q?.warehouse_id, staleTime: 30_000,

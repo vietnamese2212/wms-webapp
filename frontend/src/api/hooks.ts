@@ -2258,6 +2258,7 @@ export interface PalletLedgerEvent {
   to_code: string | null
   qty_base: number | null        // mọi nguồn theo BASE…
   qty_cartons: number | null     // …trừ sổ đóng gói ghi theo THÙNG (không quy đổi trong SQL)
+  qty_hidden?: boolean           // rút vào mẻ MES mà người xem không được thấy số của phiếu mẻ đó (27/12)
   warehouse_id: string | null
   ref: string | null             // chứng từ liên quan: Số xe · mã lệnh fill · máy SX
   note: string | null

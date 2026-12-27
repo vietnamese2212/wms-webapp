@@ -10,11 +10,10 @@ import { qtyTotalsByUnit, qtyTotalsText } from '@/utils/qtyUnits'
 import { formatDate } from '@/utils/formatters'
 import { periodDiffers, periodLabel } from '@/utils/prodPeriod'
 import { nfQty } from './TankSheets'
-import type { BatchDetail, BoardRow } from '@/api/productionHooks'
+import { qaMade, type BatchDetail, type BoardRow } from '@/api/productionHooks'
 
 export function BatchOverviewSheet({ open, onClose, b, rows }: { open: boolean; onClose: () => void; b: BatchDetail; rows: BoardRow[] }) {
   const u = unitCode(b.material?.base_unit)
-  const nn = !!b.no_norm
   const shown = rows.filter(r => !r.removed)
   const issued = shown.filter(r => Number(r.consumed) > 0)
   const total = qtyTotalsText(qtyTotalsByUnit(issued.map(r => ({ qty: Number(r.consumed), mat: r }))))
@@ -26,7 +25,7 @@ export function BatchOverviewSheet({ open, onClose, b, rows }: { open: boolean; 
     ['Chu kỳ · Mẻ', <span className="font-mono font-semibold">{b.cycle ?? '—'} · {no4}</span>],
     ['Bồn', <span className="font-mono font-semibold">{b.tank?.code ?? '—'}</span>],
     ...((b.machine_code || b.shift) ? [['Máy · Ca', [b.machine_code, b.shift].filter(Boolean).join(' · ')] as [string, ReactNode]] : []),
-    [`${nn ? 'Lượng mẻ' : 'Kế hoạch'} (${u})`, b.planned_qty != null ? <span className="font-semibold tabular-nums">{nfQty(b.planned_qty)}</span> : '—'],
+    [`${qaMade(b) ? 'Lượng mẻ' : 'Kế hoạch'} (${u})`, b.planned_qty != null ? <span className="font-semibold tabular-nums">{nfQty(b.planned_qty)}</span> : '—'],
   ]
   return (
     <FormSheet open={open} onClose={onClose} size="md" title={`Toàn cảnh mẻ ${b.batch_code}`}

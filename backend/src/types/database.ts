@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-27T14:31:51.332Z · 163 bảng/view · 403 hàm · 0 enum
+// Sinh lúc 2026-12-27T17:01:28.161Z · 163 bảng/view · 405 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -2556,8 +2556,10 @@ export type Database = {
           mes_block_reverse_closed: boolean
           noqr_date_tracking: boolean
           inbound_over_plan: string | null
-          mes_no_norm: boolean
           kpi_enabled: boolean
+          mes_norm_mode: string
+          mes_no_norm: boolean
+          mes_closed_hide_hours: number
         }
         Insert: {
           id: string
@@ -2622,8 +2624,10 @@ export type Database = {
           mes_block_reverse_closed?: boolean
           noqr_date_tracking?: boolean
           inbound_over_plan?: string | null
-          mes_no_norm?: boolean
           kpi_enabled?: boolean
+          mes_norm_mode?: string
+          mes_no_norm?: boolean
+          mes_closed_hide_hours?: number
         }
         Update: {
           id?: string
@@ -2688,8 +2692,10 @@ export type Database = {
           mes_block_reverse_closed?: boolean
           noqr_date_tracking?: boolean
           inbound_over_plan?: string | null
-          mes_no_norm?: boolean
           kpi_enabled?: boolean
+          mes_norm_mode?: string
+          mes_no_norm?: boolean
+          mes_closed_hide_hours?: number
         }
         Relationships: []
       }
@@ -6698,6 +6704,7 @@ export type Database = {
           hold_hours: number | null
           dich_required: boolean
           prod_period: string
+          qa_qty: boolean
         }
         Insert: {
           id: string
@@ -6752,6 +6759,7 @@ export type Database = {
           hold_hours?: number | null
           dich_required?: boolean
           prod_period: string
+          qa_qty?: boolean
         }
         Update: {
           id?: string
@@ -6806,6 +6814,7 @@ export type Database = {
           hold_hours?: number | null
           dich_required?: boolean
           prod_period?: string
+          qa_qty?: boolean
         }
         Relationships: []
       }
@@ -9269,6 +9278,10 @@ export type Database = {
         Args: { p_ids: unknown | null }
         Returns: Record<string, unknown>[]
       }
+      mes_batch_close_sync: {
+        Args: { p_batch_id: string | null; p_reopen?: boolean | null }
+        Returns: undefined
+      }
       mes_batch_code: {
         Args: { p_wh: string | null; p_cycle: string | null; p_no: number | null; p_tank: string | null }
         Returns: string
@@ -9496,6 +9509,10 @@ export type Database = {
       mes_pour_scan: {
         Args: { p: Json | null }
         Returns: Json
+      }
+      mes_qa_qty_over_check: {
+        Args: { p_batch_id: string | null; p_material_id: string | null; p_qty: number | null; p_lock?: boolean | null }
+        Returns: undefined
       }
       mes_recipe_import: {
         Args: { p: Json | null }
@@ -9998,7 +10015,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {

@@ -74,8 +74,9 @@ export const MES_GUIDE: Guide = {
           text: [
             'Vào **Cài đặt MES**, chọn kho chế biến ở thanh trên. Cả trang chỉ có **một nút Lưu** ở góc phải.',
             '- **Đóng gói rút bán thành phẩm khỏi bồn**: bồn còn lô chờ QA thì *Cảnh báo* (vẫn cho rút, báo người đóng trang) hoặc *Chặn* (không rút được tới khi QA thả). Bồn có lô QA loại thì luôn chặn.',
-            '- **Luồng làm việc của mẻ → Định mức**: *Có số lượng* (mặc định) — trưởng ca mở mẻ, phiếu có số lượng, hai bước duyệt, app tính đủ / thiếu / lệch. *Chỉ danh sách mã* — kho chạy **không định mức**: QA lập mẻ theo phiếu chế biến giấy (xem B2b). Đổi chế độ chỉ áp cho mẻ lập sau đó.',
+            '- **Luồng làm việc của mẻ → Định mức**: *Có số lượng* (mặc định) — trưởng ca mở mẻ, phiếu có số lượng, hai bước duyệt, app tính đủ / thiếu / lệch. *QA nhập số* — công thức cho danh sách mã, QA lập mẻ và gõ số lượng từng mã (xem B2c). *Chỉ danh sách mã* — kho chạy **không định mức**: QA lập mẻ theo phiếu chế biến giấy (xem B2b). Đổi chế độ chỉ áp cho mẻ lập sau đó.',
             '- **Luồng làm việc của mẻ → Chặn theo từng bước**: bật thì chưa đủ hai duyệt hoặc chưa mở phiếu theo dõi thì chưa cấp được nguyên liệu; chưa nạp bồn được khi còn thiếu nguyên liệu, chưa quét đủ tem tại đúng bồn; phiếu chỉ đóng được sau QA bồn và khi đã ghi đủ ô bắt buộc.',
+            '- **Bảo mật phiếu mẻ → Ẩn hẳn phiếu đã đóng sau**: số giờ (mặc định 12). Phiếu vừa đóng thì mã và số lượng nguyên liệu ẩn ngay; quá số giờ này cả phiếu biến mất với người không có quyền **Xem phiếu mẻ đã đóng**.',
             '- **Hạn lưu bồn theo mã bán thành phẩm**: số giờ BTP được nằm trong bồn; quá hạn bồn tô đỏ.',
             'Tab **Mẫu phiếu theo dõi**: sửa danh sách ô của từng phiếu (Phối trộn, Dịch thạch…), ô nào bắt buộc ghi trước khi đóng phiếu, ngưỡng tô đỏ. Bấm **Xem thử** để thấy đúng phiếu người ghi sẽ thấy.',
           ],
@@ -160,6 +161,16 @@ export const MES_GUIDE: Guide = {
             '- Báo cáo NVL: mẻ không định mức chỉ có **thực cấp**; các cột định mức / lệch hiện "—" và không vào số "mẻ đạt".',
           ],
           note: 'Một tháng sau chuyển sang có định mức: điền số lượng cho các công thức ở Định mức (Cài đặt MES báo còn bao nhiêu công thức chỉ mã), rồi đổi công tắc. Mẻ đang chạy đi hết theo chế độ cũ.',
+        },
+        {
+          title: 'B2c. Lập mẻ ở kho QA nhập số',
+          who: ['QA'],
+          text: [
+            'Kho đặt **Định mức: QA nhập số** (Cài đặt MES): QA lập mẻ trong app và gõ luôn số lượng phải cấp. Không có hai bước duyệt.',
+            '- Bấm **Lập mẻ**: chọn mã BTP + công thức, điền ca · chu kỳ · bồn · lượng mẻ. Bảng **Nguyên liệu + số lượng phải cấp** hiện sẵn các mã, ô số để trống — gõ số cho từng mã. Còn mã chưa có số thì chưa lưu được.',
+            '- Số QA gõ là số **phải cấp đúng**: người cấp quét vượt là app chặn ngay; cấp chưa đủ thì chưa nạp bồn được.',
+            '- Cần đổi số: QA vào **⋮ → Sửa số lượng NVL**, ghi lý do. Không giảm thấp hơn phần đã cấp.',
+          ],
         },
         {
           title: 'B3. Trang của mẻ',

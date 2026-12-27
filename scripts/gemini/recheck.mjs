@@ -17,7 +17,7 @@ if (!dir || !groups || !fs.existsSync(path.join(ROOT, 'docs/plans', dir, 'BRIEF.
 const OUT = path.join(ROOT, '.localdb', 'gemini'); fs.mkdirSync(OUT, { recursive: true })
 const SETTINGS = JSON.stringify({ permissions: { allow: ['command(*)', 'read_file(*)', 'write_file(*)'] } })
 const usage = () => { const u = {}; for (const l of execFileSync(AGY, ['usage'], { encoding: 'utf8', timeout: 60_000 }).split(/\r?\n/)) { const c = l.split('\t'); if (c[0] === 'Gemini Models') u[/Weekly/.test(c[1]) ? 'week' : 'h5'] = parseInt(c[2], 10) }
-  if (u.h5 === undefined && u.week === 100) u.h5 = 100   // chưa dùng gì trong tuần thì agy không in dòng 5 giờ (22/12) — các ca thiếu số khác vẫn dừng
+  if (u.h5 === undefined && Number.isFinite(u.week)) u.h5 = 100   // 5 giờ qua chưa dùng gì thì agy không in dòng 5 giờ (22/12 tuần 100 %, 28/12 tuần 98 %); không đọc được dòng tuần thì vẫn dừng
   return u }
 const dirty = () => new Set(execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: ROOT, encoding: 'utf8' }).split(/\r?\n/).filter(Boolean))
 const run = (args, tag) => new Promise(res => {

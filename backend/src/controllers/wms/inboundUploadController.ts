@@ -140,7 +140,7 @@ export async function uploadBatches(req: Request, res: Response) {
     if (!wb) return fail(res, 400, 'VALIDATION_ERROR', BAD_EXCEL_MSG)
     const ws = wb.Sheets[wb.SheetNames[0]]
     expandMergedCells(ws)
-    const { rows, missingRequired, rowNums } = parseSheetByHeader(ws, UPLOAD_FIELDS)
+    const { rows, missingRequired, rowNums, ignoredHeaders } = parseSheetByHeader(ws, UPLOAD_FIELDS)
     if (missingRequired.length) return fail(res, 400, 'VALIDATION_ERROR', `File thiếu cột bắt buộc: ${missingRequired.join(', ')} — tải file mẫu trong hộp Nhập Excel`)
     const used = rows.map((r, i) => ({ r, row: rowNums[i] })).filter(x => ['material_code', 'qty', 'issue_no', 'lot', 'lot_conv'].some(k => String(x.r[k] ?? '').trim()))
     if (!used.length) return fail(res, 400, 'VALIDATION_ERROR', 'Sheet đầu tiên không có dòng hàng nào')
@@ -148,6 +148,8 @@ export async function uploadBatches(req: Request, res: Response) {
 
     const today = vnDate()
     const errors: string[] = [], warnings: string[] = [], good: UploadRow[] = []
+    // Cột không bắt buộc mà gõ sai tên (vd "Ngày") thì app lấy mặc định — phải nói ra, không bỏ êm
+    if (ignoredHeaders.length) warnings.push(`Dòng tiêu đề — app không dùng cột ${ignoredHeaders.slice(0, 8).map(h => `"${h.slice(0, 40)}"`).join(', ')}${ignoredHeaders.length > 8 ? ` và ${ignoredHeaders.length - 8} cột nữa` : ''}; nếu là dữ liệu cần nạp thì sửa tên cột theo file mẫu`)
     for (const { r, row } of used) {
       const x = readUploadRow(r, row, today)
       errors.push(...x.errors); warnings.push(...x.warnings)

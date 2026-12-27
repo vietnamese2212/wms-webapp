@@ -1,6 +1,8 @@
 // Đọc file Nhập upload (27/12): ô Excel → giá trị chuẩn, sai quy tắc thì báo đúng dòng.
 import { describe, it, expect } from 'vitest'
-import { normLot, readUploadRow, uploadDay } from '../../src/utils/inboundUploadRow'
+import * as XLSX from 'xlsx'
+import { normLot, readUploadRow, uploadDay, UPLOAD_FIELDS } from '../../src/utils/inboundUploadRow'
+import { parseSheetByHeader } from '../../src/utils/excelHeader'
 import { parseExcelDate } from '../../src/utils/excelCells'
 import { makeNameResolver } from '../../src/utils/nameResolver'
 import { dupReasons, splitText } from '../../../frontend/src/utils/inboundUpload'
@@ -16,6 +18,9 @@ describe('ngày trong file', () => {
     expect(parseExcelDate('32.13.2026')).toBeNull()
     expect(uploadDay('07/12/2026')).toBe('2026-12-07')
     expect(uploadDay(46363)).toBe('2026-12-07')
+  })
+  it('ô chỉ gõ năm / số ngẫu nhiên, năm vô lý ⇒ báo sai, không ra năm 1905', () => {
+    for (const s of [2026, 1, 20261207, '07.12.1926', '01/01/1900']) expect(uploadDay(s), String(s)).toBeNull()
   })
   it('dạng mơ hồ thì không đoán', () => { for (const s of ['07.12.26', 'tháng 12', '12.2026', '']) expect(uploadDay(s), s).toBeNull() })
 })
@@ -38,8 +43,22 @@ describe('một dòng', () => {
     expect(errs({ import_date: '01.12.2026' })).toMatch(/sau ngày nhập kho/)
     expect(errs({ lot_conv: '', lot: '' })).toMatch(/thiếu Lot quy đổi/)
   })
+  it('số gõ dạng CHỮ kiểu Mỹ "1,900" ⇒ chặn, không âm thầm thành 1,9', () => {
+    for (const s of ['1,900', '1,900.50', '12,345,678', '1,900 ']) expect(errs({ qty: s }), s).toMatch(/không rõ/)
+    for (const [s, n] of [['1.900', 1900], ['1.900,5', 1900.5], ['12,5', 12.5], ['0,125', 0.125], [1900.5, 1900.5]] as const) expect(readUploadRow(row({ qty: s }), 5, T).value?.qty, String(s)).toBe(n)
+    for (const s of ['1900 kg', 'abc', -5]) expect(errs({ qty: s }), String(s)).toMatch(/không hợp lệ/)
+  })
   it('Lot quy đổi khác Lot ⇒ chỉ cảnh báo, tem theo Lot quy đổi', () => {
     const r = readUploadRow(row({ lot: 12 }), 5, T); expect(r.value?.lot).toBe('04'); expect(r.warnings[0]).toMatch(/tem dùng "04"/)
+  })
+})
+describe('tên cột', () => {
+  const sheet = (head: string[]) => parseSheetByHeader(XLSX.utils.aoa_to_sheet([head, head.map((_, i) => `v${i}`)]), UPLOAD_FIELDS)
+  const H = ['Material *', 'Số lượng *', 'Lot quy đổi *', 'Date *', 'Phieu_xuat *', 'NCC *', 'Kho nhận *', 'Vị trí nhập *']
+  it('thiếu cột bắt buộc thì nêu tên cột', () => { expect(sheet(H.filter(h => !h.startsWith('NCC') && !h.startsWith('Date'))).missingRequired).toEqual(['Date', 'NCC']) })
+  it('cột app không nhận ra (gõ sai tên) hoặc trùng ý phải được kể ra, không bỏ êm', () => {
+    expect(sheet([...H, 'Ngày hàng về', 'Mã hàng', '']).ignoredHeaders).toEqual(['Ngày hàng về', 'Mã hàng'])
+    expect(sheet(H).ignoredHeaders).toEqual([])
   })
 })
 describe('ô ghi mã hoặc tên', () => {

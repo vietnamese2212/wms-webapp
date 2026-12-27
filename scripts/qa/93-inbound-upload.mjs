@@ -83,7 +83,8 @@ try {
     ['kho nhận lạ', row('A', 10, { wh: 'KHO?' }), 'Kho nhận "KHO?"'], ['kho nhận ngoài phạm vi', row('A', 10, { wh: `${T}LA`, loc: `${T}-LA` }), 'ngoài phạm vi kho'], ['kho xuất trùng kho nhận', row('A', 10, { src: `${T}NHAN` }), 'Kho xuất trùng'],
     ['vị trí lạ', row('A', 10, { loc: 'KHONGCO' }), 'Vị trí nhập "KHONGCO"'], ['vị trí kho khác', row('A', 10, { loc: `${T}-LA` }), 'không thuộc kho nhận'], ['vị trí sai loại kho', row('A', 10, { loc: `${T}-PK` }), 'PK01'],
     ['vị trí ngừng', row('A', 10, { loc: `${T}-OFF` }), 'không hoạt động'], ['vị trí không đủ chỗ', row('A', 1200 * 4, { loc: `${T}-L3` }), 'cần 4'], ['lot phá tem', row('A', 10, { conv: 'A_1', lot: 'A_1' }), 'không in được lên tem'],
-    ['số lượng chữ', row('A', 'mười'), 'không hợp lệ'], ['mã thùng số lẻ', row('C', 10.5), 'SỐ NGUYÊN'], ['thiếu phiếu xuất', row('A', 10, { issue: ' ' }), 'thiếu Phieu_xuat'], ['quá 500 pallet', row('C', 50 * 501), 'tối đa 500'],
+    ['số lượng chữ', row('A', 'mười'), 'không hợp lệ'], ['số kiểu Mỹ dạng chữ (1,900 từng thành 1,9)', row('A', '1,900'), 'không rõ là hàng nghìn'], ['Date chỉ gõ năm (từng thành 1905)', [...row('A', 10).slice(0, 4), 2026, ...row('A', 10).slice(5)], 'không đọc được'],
+    ['mã thùng số lẻ', row('C', 10.5), 'SỐ NGUYÊN'], ['thiếu phiếu xuất', row('A', 10, { issue: ' ' }), 'thiếu Phieu_xuat'], ['quá 500 pallet', row('C', 50 * 501), 'tối đa 500'],
   ]
   const pfs = await Promise.all(bad.map(b => upload(A, [row('A', 5), b[1]], true)))
   const miss = bad.filter((b, i) => !(pfs[i].s === 200 && pfs[i].d.will_write === 0 && pfs[i].d.errors.some(e => e.includes(b[2])))).map(b => `${b[0]} → ${JSON.stringify(pfs[bad.indexOf(b)].d?.errors ?? err(pfs[bad.indexOf(b)])).slice(0, 200)}`)
@@ -92,6 +93,8 @@ try {
   check('[1b] Gửi thật file còn một dòng sai ⇒ không lô nào được ghi', w1.d?.inserted === 0 && w1.d.errors.length === 1 && await lots() === 0, err(w1))
   const noCol = await upload(A, [['x', 1]], true, ['Material', 'Số lượng'])
   check('[1c] File thiếu cột bắt buộc ⇒ 400 nêu tên cột', noCol.s === 400 && /Date|NCC/.test(noCol.j.error.message), err(noCol))
+  const odd = await upload(A, [row('A', 5)], true, HEAD.map(h => h === 'Ngày' ? 'Ngày hàng về' : h))
+  check('[1d] Cột gõ sai tên ⇒ cảnh báo nêu tên cột, không bỏ êm', odd.s === 200 && odd.d.warnings.some(w => w.includes('"Ngày hàng về"')), JSON.stringify(odd.d?.warnings ?? err(odd)).slice(0, 200))
 
   // ── [2] File đúng ──
   const file = [row('A', 2780), row('B', 500, { conv: '', lot: '7' }), row('C', 120), row('A', 1200, { issue: 'PX-02', conv: '12', lot: 12, src: '' })]

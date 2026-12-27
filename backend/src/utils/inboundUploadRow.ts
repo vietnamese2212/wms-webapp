@@ -28,12 +28,16 @@ export function normLot(v: unknown): string | null {
   return /^\d$/.test(s) ? `0${s}` : s
 }
 
-/** Ngày trong file: ô ngày Excel, dd.mm.yyyy, dd/mm/yyyy, dd-mm-yyyy hoặc yyyy-mm-dd. Dạng khác (07/12/26, "tháng 12") ⇒ null, không đoán. */
+/** Ngày trong file: ô ngày Excel, dd.mm.yyyy, dd/mm/yyyy, dd-mm-yyyy hoặc yyyy-mm-dd. Dạng khác (07/12/26, "tháng 12") hoặc năm trước 2000
+ *  (ô chỉ gõ 2026 thì Excel hiểu là một ngày năm 1905) ⇒ null, không đoán. */
 export function uploadDay(v: unknown): string | null {
   if (typeof v !== 'number' && !/^(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})$/.test(String(v ?? '').trim())) return null
   const d = parseExcelDate(v)
-  return d && isDay(d) ? d : null
+  return d && isDay(d) && d >= '2000-01-01' ? d : null
 }
+
+/** Số gõ dạng CHỮ kiểu Mỹ "1,900" / "1,900.50": bộ đọc chung hiểu phẩy là thập phân (1,9), ghi sai cả nghìn lần mà không báo ⇒ ở cửa này chặn, không đoán. */
+const usStyleQty = (v: unknown): boolean => typeof v !== 'number' && /^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(String(v ?? '').replace(/\s/g, ''))
 
 export type UploadRow = {
   row: number; material_code: string; qty: number; lot: string; lot_raw: string | null; production_date: string
@@ -49,6 +53,7 @@ export function readUploadRow(r: Record<string, unknown>, row: number, today: st
   if (!material_code) at('thiếu mã hàng (Material)')
   const qty = parseVnNumber(r.qty)
   if (txt(r.qty) === '') at('thiếu Số lượng')
+  else if (usStyleQty(r.qty)) at(`Số lượng "${txt(r.qty)}" không rõ là hàng nghìn hay số lẻ — gõ 1900 hoặc 1.900, số lẻ gõ 1,9`)
   else if (qty == null || !(qty > 0)) at(`Số lượng "${txt(r.qty)}" không hợp lệ`)
   const rawConv = txt(r.lot_conv), rawLot = txt(r.lot)
   const lot = normLot(rawConv || rawLot), fromLot = normLot(rawLot)

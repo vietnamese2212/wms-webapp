@@ -56,6 +56,8 @@ export type ParsedSheet = {
   missingRequired: string[]   // NHÃN của field required không tìm thấy cột
   /** Số DÒNG EXCEL (1 = dòng đầu của sheet) của từng phần tử `rows` — để báo lỗi "dòng 12" đúng như người dùng thấy trong Excel */
   rowNums: number[]
+  /** Tên cột có chữ mà app KHÔNG dùng (gõ sai tên, hoặc trùng ý với cột đã nhận) — cửa nạp kể ra để dữ liệu không rơi êm */
+  ignoredHeaders: string[]
 }
 
 const HEADER_SCAN_ROWS = 8
@@ -101,7 +103,7 @@ export function parseSheetByHeader(ws: XLSX.WorkSheet, fields: FieldDef[]): Pars
     if (cols.size > 0 && cols.size > bestScore) { bestScore = cols.size; headerIdx = i; headerCols = cols }
   }
 
-  if (headerIdx < 0) return { rows: [], missingRequired: fields.filter(f => f.required).map(f => f.label), rowNums: [] }
+  if (headerIdx < 0) return { rows: [], missingRequired: fields.filter(f => f.required).map(f => f.label), rowNums: [], ignoredHeaders: [] }
   // `defval: ''` giữ cả dòng trống ⇒ phần tử thứ i của `raw` = dòng (đầu vùng !ref + i) của sheet
   const firstRow = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0
 
@@ -124,5 +126,6 @@ export function parseSheetByHeader(ws: XLSX.WorkSheet, fields: FieldDef[]): Pars
     for (const [c, key] of headerCols) obj[key] = row[c]
     if (Object.values(obj).some(v => String(v ?? '').trim())) { rows.push(obj); rowNums.push(firstRow + i + 1) }
   }
-  return { rows, missingRequired, rowNums }
+  const ignoredHeaders = (raw[headerIdx] ?? []).filter((h, c) => !headerCols.has(c) && normHeader(h)).map(h => String(h).trim())
+  return { rows, missingRequired, rowNums, ignoredHeaders }
 }

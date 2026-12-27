@@ -29,6 +29,7 @@ Trang Nhập kho có hai tab (`InboundTabs`): Phiếu nhập · Nhập upload. L
 | Tình huống | Kết quả |
 |---|---|
 | File có một dòng sai (mã lạ / ngừng dùng / không theo tem / ngoài loại hàng, thiếu NCC, vị trí sai kho, sai loại, hết chỗ, trái quy tắc cất bắt buộc, ngày tương lai) | Chặn cả file, báo từng dòng, không ghi gì |
+| File sai định dạng | Không phải Excel hoặc thiếu cột bắt buộc ⇒ từ chối ngay, nêu tên cột. Số lượng có chữ, số chữ kiểu Mỹ "1,900", Date gõ năm 2 số / chỉ gõ năm / ngày không có thật ⇒ lỗi dòng. Cột app không nhận ra ⇒ cảnh báo nêu tên cột |
 | Kho xuất (cột) | Chỉ ghi lại, không trừ tồn (user chốt); kho đó còn tồn của mã thì cảnh báo |
 | NCC | Bắt buộc (user chốt); chỉ nhận loại hàng NCC |
 | Ngày | = `import_date` (FIFO); trống = hôm nay; không nhận ngày tương lai |

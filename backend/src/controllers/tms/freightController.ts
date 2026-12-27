@@ -19,6 +19,8 @@ import { isQueryTimeout, QUERY_TIMEOUT_MSG, fetchAllByIdChunks, fetchAllRowsPara
 import { isPreflight, buildPreflight, type PreflightExtra } from '../../utils/uploadPreflight'
 import { parseSheetByHeader, readWorkbookSafe, expandMergedCells, BAD_EXCEL_MSG, normHeader, type FieldDef } from '../../utils/excelHeader'
 import { parseVnNumber } from '../../utils/vnNumber'
+import { excelNumber } from '../../utils/excelNumber'
+import { parseExcelDate } from '../../utils/excelCellRules'
 import { normDvvt } from '../../utils/sapUnits'
 import { makeDvvtResolver } from '../../services/sapFlow'
 import { effectiveAt, peakShareSum } from '../../services/freight'
@@ -218,13 +220,13 @@ export const TARIFF_FIELDS: FieldDef[] = [
   { key: 'district_old', label: 'Quận/Huyện (Cũ)',  aliases: ['Quận/Huyện(Cũ)', 'Quan cu'] },
   { key: 'province_new', label: 'Tỉnh/TP (Mới)',    aliases: ['Tỉnh/TP(Mới)', 'Tinh moi'] },
   { key: 'ward',         label: 'Phường/Xã (Mới)',  aliases: ['Phường/Xã(Mới)', 'Phuong xa moi', 'Tên Phường', 'Phường'], required: true },
-  { key: 'distance_km',  label: 'Cự ly (Km)',       aliases: ['Cự ly(Km)', 'Cu ly', 'Km'] },
+  { key: 'distance_km',  label: 'Cự ly (Km)',       aliases: ['Cự ly(Km)', 'Cu ly', 'Km'], kind: 'num' },
   { key: 'dvvt',         label: 'DVVT',             aliases: ['ĐVVT', 'Đơn vị vận tải', 'Nhà xe'], required: true },
   { key: 'model_name',   label: 'Loại xe',          aliases: ['Dòng xe', 'Tên dòng xe'] },
-  { key: 'price',        label: 'Cước (VND)',       aliases: ['Cước', 'Cuoc', 'Đơn giá', 'Giá'], required: true },
+  { key: 'price',        label: 'Cước (VND)',       aliases: ['Cước', 'Cuoc', 'Đơn giá', 'Giá'], required: true, kind: 'num' },
   { key: 'sap_code',     label: 'Mã xe SAP',        aliases: ['Ma xe SAP', 'Mã hệ thống', 'Mã hệ thống mới'], required: true },
   { key: 'warehouse',    label: 'Kho xuất',         aliases: ['Kho', 'Mã kho', 'Kho đi'] },
-  { key: 'effective_from', label: 'Hiệu lực từ',    aliases: ['Hieu luc tu', 'Từ ngày'] },
+  { key: 'effective_from', label: 'Hiệu lực từ',    aliases: ['Hieu luc tu', 'Từ ngày'], kind: 'day' },
 ]
 type WardIndex = { full: Map<string, string>; byName: Map<string, Set<string>> }
 /** Chỉ mục phường từ khách hàng SAP: "HN-Phúc Lợi" khớp trọn; "Phúc Lợi" khớp phần sau dấu '-' (duy nhất mới nhận). */
@@ -249,22 +251,8 @@ function resolveWard(raw: string, idx: WardIndex): { ward_code: string; matched:
   if (set && set.size > 1) return { ward_code: raw.trim(), matched: 'AMBIGUOUS', candidates: [...set] }
   return { ward_code: raw.trim(), matched: 'NONE' }
 }
-/** Ngày trong ô Excel: serial hoặc dd/mm/yyyy hoặc yyyy-mm-dd → 'YYYY-MM-DD' | null (không hợp lệ → undefined). */
-function cellDay(v: unknown): string | null | undefined {
-  if (v == null || String(v).trim() === '') return null
-  if (typeof v === 'number' && Number.isFinite(v)) {
-    const ms = Math.round((v - 25569) * 86_400_000)
-    const d = new Date(ms); if (Number.isNaN(d.getTime())) return undefined
-    return d.toISOString().slice(0, 10)
-  }
-  // ngày có thật trên lịch: "31/02/2026" đúng dạng mà đi tiếp là Postgres báo lỗi ⇒ người dùng thấy "Lỗi hệ thống"
-  const real = (day: string) => (isDay(day) ? day : undefined)
-  const s = String(v).trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return real(s)
-  const m2 = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s)
-  if (m2) return real(`${m2[3]}-${m2[2].padStart(2, '0')}-${m2[1].padStart(2, '0')}`)
-  return undefined
-}
+/** Ngày trong ô Excel → 'YYYY-MM-DD' | null (trống) | undefined (không đọc ra ngày). */
+const cellDay = (v: unknown): string | null | undefined => (v == null || String(v).trim() === '' ? null : parseExcelDate(v) ?? undefined)
 
 export async function uploadTariffs(req: Request, res: Response) {
   try {
@@ -301,7 +289,9 @@ export async function uploadTariffs(req: Request, res: Response) {
     let dupInFile = 0
     const whUsed = new Set<string>()
     parsed.rows.forEach((r, i) => {
-      const line = `dòng ${i + 2}`
+      const line = `dòng ${parsed.rowNums[i] ?? i + 2}`
+      const bad = parsed.badCells.get(i)
+      if (bad) { errors.push(`${line} — ${bad.join('; ')}`); return }
       const whRaw = String(r.warehouse ?? '').trim()
       const wh = whRaw ? whByKey.get(normHeader(whRaw)) : (bodyWh ? (whRows.data ?? []).find(w => w.id === bodyWh) : undefined)
       if (!wh) { errors.push(`${line} — ${whRaw ? `Kho xuất "${whRaw}" không có trong danh mục` : 'Thiếu Kho xuất (chọn kho lúc upload hoặc thêm cột "Kho xuất")'}`); return }
@@ -324,7 +314,7 @@ export async function uploadTariffs(req: Request, res: Response) {
       const from = cellDay(r.effective_from)
       if (from === undefined) { errors.push(`${line} — Hiệu lực từ "${String(r.effective_from)}" không đúng dạng ngày`); return }
       const effFrom = from ?? bodyFrom ?? todayVN()
-      const km = parseVnNumber(r.distance_km)
+      const km = excelNumber(r.distance_km)
       const key = [wh.id, coId, vm.id, w.ward_code, effFrom].join('|')
       if (recs.has(key)) dupInFile++
       whUsed.add(wh.id)

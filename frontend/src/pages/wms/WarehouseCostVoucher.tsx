@@ -28,6 +28,7 @@ import { useCostVoucher, useSaveCostVoucher, useLockCostPeriod, type CostItem, t
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { money, parseMoney, warehouseKeyOf, SHARED_KEY } from './costShared'
+import { pasteNum, pasteProblems } from '@/utils/excelPaste'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 import { usePageDraft } from '@/hooks/usePageDraft'
 
@@ -135,6 +136,7 @@ export default function WarehouseCostVoucher() {
     if (!text.includes('\t') && !text.includes('\n')) return   // dán 1 ô chữ → để trình duyệt dán bình thường
     e.preventDefault()
     const lines = text.trim().split(/\r?\n/).filter(l => l.trim())
+    setErr(pasteProblems(lines.map(l => l.split('\t')), i => /^(khoản mục|khoan muc|item)\t/i.test(lines[i]) ? [] : [[1, 'Số tiền', { whole: true }]]) || null)
     setRows(prev => {
       const next = [...prev]
       while (next.length < startIdx + lines.length) next.push(blankRow())
@@ -148,7 +150,7 @@ export default function WarehouseCostVoucher() {
           ...row,
           cost_item: it?.code ?? '',      // không khớp danh mục → giữ nguyên chữ, dòng hiện ĐỎ
           raw: it?.label ?? name,
-          ...(cols[1] != null && cols[1].trim() ? { amount: parseMoney(cols[1]) } : {}),
+          ...(cols[1] != null && cols[1].trim() ? { amount: Math.round(pasteNum(cols[1], { whole: true })) } : {}),
           ...(cols[2] != null && cols[2].trim() ? { note: cols[2].trim() } : {}),
         }
       })
@@ -308,9 +310,11 @@ export default function WarehouseCostVoucher() {
                             onChange={e => patch(r.key, { amount: parseMoney(e.target.value) })}
                             onPaste={e => {
                               const text = e.clipboardData.getData('text')
-                              if (!text.includes('\n')) return          // dán 1 số → để bình thường
-                              e.preventDefault()
-                              fillDown(idx, text.trim().split(/\r?\n/).filter(v => v.trim()), v => ({ amount: parseMoney(v) }))
+                              if (!text.trim()) return
+                              e.preventDefault()   // cả khi dán một số: ô tự lọc chữ số sẽ biến "1,900,000.00" thành 190.000.000
+                              const vals = text.trim().split(/\r?\n/).filter(v => v.trim())
+                              setErr(pasteProblems(vals.map(v => [v]), () => [[0, 'Số tiền', { whole: true }]]) || null)
+                              fillDown(idx, vals, v => ({ amount: Math.round(pasteNum(v, { whole: true })) }))
                             }}
                             className="w-28 sm:w-36 h-8 px-2 rounded border border-slate-200 text-[11px] text-right tabular-nums outline-none focus:border-blue-400" />}
                     </td>

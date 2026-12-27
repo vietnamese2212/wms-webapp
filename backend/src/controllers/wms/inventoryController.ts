@@ -22,6 +22,7 @@ import { getOrgProfile } from '../../utils/settings'
 import { logPalletMoves } from '../../services/palletMoveLog'
 import { hasPerm } from '../../middlewares/auth'
 import { excelNumber } from '../../utils/excelNumber'
+import { parseExcelDate } from '../../utils/excelCellRules'
 import { resolveActorId } from '../../utils/actor'
 import { movePalletsChecked, logRideAlong } from '../../services/palletMove'
 import { logEntryChanges, type EntryChange } from '../../services/entryChangeLog'
@@ -1653,22 +1654,22 @@ const INV_FIELDS: FieldDef[] = [
   { key: 'warehouse',       label: 'Kho (mã)',    aliases: ['kho ma', 'kho'], required: true },
   { key: 'location_code',   label: 'Mã vị trí',   aliases: ['ma vi tri', 'vi tri'], required: true },
   // 'ton thung' / 'ton hop' (20/11): file XUẤT chi tiết pallet của chính trang này nạp lại được (round-trip)
-  { key: 'cartons',         label: 'Số thùng',    aliases: ['so thung', 'so thung so nguyen', 'ton thung'], required: true },
-  { key: 'production_date', label: 'Ngày SX',     aliases: ['ngay sx', 'ngay san xuat', 'ngay sx yyyy mm dd'], required: true },
+  { key: 'cartons',         label: 'Số thùng',    aliases: ['so thung', 'so thung so nguyen', 'ton thung'], required: true, kind: 'num' },
+  { key: 'production_date', label: 'Ngày SX',     aliases: ['ngay sx', 'ngay san xuat', 'ngay sx yyyy mm dd'], required: true, kind: 'day' },
   { key: 'ncc',             label: 'NCC',         aliases: ['ncc ma ten tuy'] },
   { key: 'qa_status',       label: 'QA',          aliases: ['qa', 'qa mac dinh ok'] },
-  { key: 'shelf_life_days', label: 'HSD (ngày)',  aliases: ['hsd', 'hsd ngay', 'hsd ngay tuy', 'shelflife', 'shelflife ngay'] },
-  { key: 'boxes_base',      label: 'Hộp (lẻ)',    aliases: ['hop', 'hop phan le', 'hop phan le tuy', 'ton hop'] },
+  { key: 'shelf_life_days', label: 'HSD (ngày)',  aliases: ['hsd', 'hsd ngay', 'hsd ngay tuy', 'shelflife', 'shelflife ngay'], kind: 'num' },
+  { key: 'boxes_base',      label: 'Hộp (lẻ)',    aliases: ['hop', 'hop phan le', 'hop phan le tuy', 'ton hop'], kind: 'num' },
   // 2 cột TÙY CHỌN (29/07) — bê tồn kho cũ vào thì phải khai được NGÀY VÀO KHO THẬT + AI nhận,
   // không thì mọi số "nhập trong ngày" (Giám sát vận hành/Dashboard) tính cả tồn upload thành hàng mới nhận.
   // Nhãn dòng 1 của file mẫu ("Ngày nhập (tùy, trống = hôm nay)") cũng là alias — bỏ dòng key (dòng 2) không mất cột
-  { key: 'import_date',     label: 'Ngày nhập',   aliases: ['ngay nhap', 'ngay nhap kho', 'ngay nhap tuy', 'ngay nhap trong hom nay', 'ngay nhap tuy trong hom nay'] },
+  { key: 'import_date',     label: 'Ngày nhập',   aliases: ['ngay nhap', 'ngay nhap kho', 'ngay nhap tuy', 'ngay nhap trong hom nay', 'ngay nhap tuy trong hom nay'], kind: 'day' },
   { key: 'created_by',      label: 'Người nhập',  aliases: ['nguoi nhap', 'nguoi nhan', 'nguoi nhap tuy', 'nguoi nhap tuy trong nguoi upload'] },
 ]
 
 // Số kiểu VN qua MỘT nguồn (utils/excelNumber): "1.000" = một nghìn, "12,5" = 12.5 — bản chép tay cũ đọc "1.000" thành 1
 const invNum = (v: unknown): number | null => excelNumber(v)
-const invInt = (v: unknown): number | null => { const n = parseInt(String(v ?? '').trim(), 10); return Number.isNaN(n) ? null : n }
+const invInt = (v: unknown): number | null => { const n = excelNumber(v); return n == null ? null : Math.trunc(n) }
 const invStr = (v: unknown): string | null => { const s = String(v ?? '').trim(); return s || null }
 
 const HASH8 = /^[0-9a-f]{8}$/i
@@ -1678,31 +1679,6 @@ function nmsxFromPallet(code: string, fallback: string | null, alias: Record<str
   const parts = String(code || '').split('_')
   const raw = (parts.length >= 6 && parts[5] && !HASH8.test(parts[5])) ? parts[5] : fallback
   return raw ? (alias[raw] ?? raw) : raw
-}
-// Ngày phải TỒN TẠI trên lịch: regex chỉ soi hình dạng nên "32/13/2026" hay "31/02/2026" vẫn khớp
-// → ghép thành '2026-02-31' rồi Postgres nổ "date out of range" LÚC GHI (vỡ cam kết "lỗi hiện ở bước
-// kiểm trước"). Round-trip qua Date để loại ngày không có thật.
-function isRealISODate(iso: string): boolean {
-  const [y, m, d] = iso.split('-').map(Number)
-  if (!y || !m || !d) return false
-  const dt = new Date(Date.UTC(y, m - 1, d))
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
-}
-// Ngày SX / Ngày nhập → yyyy-mm-dd. Chịu: yyyy-mm-dd / dd-mm-yyyy (- hoặc /), số serial Excel.
-function invToISODate(v: unknown): string | null {
-  if (v == null || v === '') return null
-  if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString().slice(0, 10)
-  const s = String(v).trim()
-  const ok = (iso: string) => (isRealISODate(iso) ? iso : null)
-  let m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(s)
-  if (m) return ok(`${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`)
-  m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(s)
-  if (m) return ok(`${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`)
-  if (/^\d+(\.\d+)?$/.test(s)) {
-    const d = new Date(Math.round((Number(s) - 25569) * 86400000))
-    return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10)
-  }
-  return null
 }
 /** Ô VƯỢT SỨC CHỨA sau khi nạp file — chỉ CẢNH BÁO ở bước kiểm trước (file tồn chụp thực tế kho, chặn thì không nạp được sổ đúng). Cùng luật chiếm ô với
  *  cửa quét nhập (inventory_in_slot: tầng 1, còn tồn). Ô chỉ đứng yên / bớt đi thì không nhắc. */
@@ -1737,7 +1713,7 @@ export async function uploadExcel(req: Request, res: Response) {
     // dùng nhìn file thấy ô kho rõ ràng có giá trị (đo 06/09, gói QA 52 phép [78]; cửa Chi phí kho
     // đã gọi hàm này từ 27/08 và chạy đúng).
     expandMergedCells(ws)
-    const { rows, missingRequired } = parseSheetByHeader(ws, INV_FIELDS)   // map theo TÊN cột (chịu đảo cột)
+    const { rows, missingRequired, rowNums, badCells } = parseSheetByHeader(ws, INV_FIELDS)   // map theo TÊN cột (chịu đảo cột)
     if (missingRequired.length) return fail(res, `File thiếu cột bắt buộc: ${missingRequired.join(', ')} — kiểm tra đúng mẫu Tồn kho`, 400)
     if (!rows.length) return fail(res, 'Không có dòng dữ liệu nào', 400)
 
@@ -1856,8 +1832,10 @@ export async function uploadExcel(req: Request, res: Response) {
       const cartons = cartonsCell ?? (boxesCell != null ? 0 : null)
       const locRaw = invStr(r.location_code)
       const prodRaw = invStr(r.production_date)
-      const prodIso = invToISODate(r.production_date)
+      const prodIso = parseExcelDate(r.production_date)
       const at = pallet || `(dòng #${lineNo})`
+      const bad = badCells.get(lineNo - 1)   // ô số / ngày gõ sai kiểu (C209) — chỉ đúng dòng Excel
+      if (bad) { errors.push(`Dòng ${rowNums[lineNo - 1]}${pallet ? ` (${pallet})` : ''} — ${bad.join('; ')}`); continue }
 
       const missing: string[] = []
       if (!pallet)         missing.push('mã pallet')
@@ -1874,7 +1852,7 @@ export async function uploadExcel(req: Request, res: Response) {
       // NGÀY NHẬP (tùy): khai thì dùng ngày trong file, trống thì = hôm nay. Ngày ở TƯƠNG LAI là
       // gõ sai (hàng chưa vào kho) → chặn, không thì mọi báo cáo "nhập trong ngày" lệch âm thầm.
       const impRaw = invStr(r.import_date)
-      const impIso = invToISODate(r.import_date)
+      const impIso = parseExcelDate(r.import_date)
       if (impRaw && !impIso) { errors.push(`${at} — Ngày nhập sai định dạng "${impRaw}" (dùng dd/mm/yyyy hoặc yyyy-mm-dd)`); continue }
       if (impIso && impIso > importDateVN) { errors.push(`${at} — Ngày nhập ${impIso} ở TƯƠNG LAI (hôm nay ${importDateVN})`); continue }
 

@@ -1,11 +1,13 @@
 import * as XLSX from 'xlsx'
+import { rowCellProblems, type CellKind } from './excelCellRules'
 
 // ── Parse Excel theo TÊN CỘT (đồng bộ với VL06O/KHVC) — chịu ĐẢO thứ tự cột + đổi tên nhãn ──
 // Mỗi field khai alias = {key snake_case + nhãn tiếng Việt}. Chuẩn hóa trim + lowercase + BỎ DẤU
 // nên "Số thùng", "so thung", "SO THUNG", "cartons" đều khớp về cùng field. Tự dò dòng tiêu đề trong
 // vài dòng đầu (template có 2 dòng đầu = nhãn + key → tự bỏ), map theo tên, guard cột bắt buộc thiếu.
 
-export type FieldDef = { key: string; label: string; aliases: string[]; required?: boolean }
+/** `kind` = cột số / ngày: ô sai kiểu được gom vào `badCells` của parseSheetByHeader, cửa nạp phải báo ra (cổng tĩnh `excel_cells_unchecked`). */
+export type FieldDef = { key: string; label: string; aliases: string[]; required?: boolean; kind?: CellKind }
 
 // File không phải Excel (ảnh/PDF/binary đội lốt .xlsx) → XLSX.read THROW; không đỡ là 500 thô
 // (upfuzz 31/08: PNG đội lốt .xlsx làm 6/7 cửa upload nổ 500). Mọi cửa upload đọc workbook qua đây:
@@ -58,6 +60,8 @@ export type ParsedSheet = {
   rowNums: number[]
   /** Tên cột có chữ mà app KHÔNG dùng (gõ sai tên, hoặc trùng ý với cột đã nhận) — cửa nạp kể ra để dữ liệu không rơi êm */
   ignoredHeaders: string[]
+  /** Ô sai kiểu theo từng phần tử `rows` (chỉ các cột khai `kind`): chỉ số dòng → các câu lỗi. Dòng có mặt ở đây thì KHÔNG được ghi. */
+  badCells: Map<number, string[]>
 }
 
 const HEADER_SCAN_ROWS = 8
@@ -103,7 +107,7 @@ export function parseSheetByHeader(ws: XLSX.WorkSheet, fields: FieldDef[]): Pars
     if (cols.size > 0 && cols.size > bestScore) { bestScore = cols.size; headerIdx = i; headerCols = cols }
   }
 
-  if (headerIdx < 0) return { rows: [], missingRequired: fields.filter(f => f.required).map(f => f.label), rowNums: [], ignoredHeaders: [] }
+  if (headerIdx < 0) return { rows: [], missingRequired: fields.filter(f => f.required).map(f => f.label), rowNums: [], ignoredHeaders: [], badCells: new Map() }
   // `defval: ''` giữ cả dòng trống ⇒ phần tử thứ i của `raw` = dòng (đầu vùng !ref + i) của sheet
   const firstRow = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0
 
@@ -127,5 +131,8 @@ export function parseSheetByHeader(ws: XLSX.WorkSheet, fields: FieldDef[]): Pars
     if (Object.values(obj).some(v => String(v ?? '').trim())) { rows.push(obj); rowNums.push(firstRow + i + 1) }
   }
   const ignoredHeaders = (raw[headerIdx] ?? []).filter((h, c) => !headerCols.has(c) && normHeader(h)).map(h => String(h).trim())
-  return { rows, missingRequired, rowNums, ignoredHeaders }
+  const typed = fields.filter(f => f.kind && found.has(f.key))
+  const badCells = new Map<number, string[]>()
+  if (typed.length) rows.forEach((r, i) => { const p = rowCellProblems(typed.map(f => [f.label, f.kind!, r[f.key]])); if (p.length) badCells.set(i, p) })
+  return { rows, missingRequired, rowNums, ignoredHeaders, badCells }
 }

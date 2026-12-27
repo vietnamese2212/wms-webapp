@@ -9,6 +9,7 @@ import { scopeCategoriesOf, categoriesAllAllowed, categoriesAnyAllowed, categori
 import { fetchAllRowsParallel, fetchAllByIdChunks, isQueryTimeout, QUERY_TIMEOUT_MSG } from '../../utils/pagination'
 import { safeFilterValue, safeSearch, searchLooksLikeInjection, normalizeSearchTerm, SEARCH_INVALID_MSG } from '../../utils/search'
 import { parseSheetByHeader, expandMergedCells, readWorkbookSafe, BAD_EXCEL_MSG, type FieldDef } from '../../utils/excelHeader'
+import { excelNumber } from '../../utils/excelNumber'
 import { parseListParam } from '../../utils/httpQuery'
 import { countLocationInUse, locationInUseError } from '../../services/locationInUse'
 import { normalizeLocScan } from '../../utils/locationScan'
@@ -878,18 +879,15 @@ const L_FIELDS: FieldDef[] = [
   { key: 'sub_code',    label: 'Khu',      aliases: ['ma khu', 'khu vuc'], required: true },
   { key: 'row',         label: 'Dãy',      aliases: ['hang'], required: true },
   { key: 'shelf',       label: 'Tầng',     aliases: ['ke'] },
-  { key: 'max_pallets', label: 'Sức chứa', aliases: ['so pallet toi da', 'max pallets'] },
+  { key: 'max_pallets', label: 'Sức chứa', aliases: ['so pallet toi da', 'max pallets'], kind: 'num' },
   // Trần số mã của ô (26/08) — ô trống = không giới hạn, nên KHÔNG required.
-  { key: 'max_materials', label: 'Số mã tối đa', aliases: ['so ma toi da', 'max materials', 'so ma'] },
+  { key: 'max_materials', label: 'Số mã tối đa', aliases: ['so ma toi da', 'max materials', 'so ma'], kind: 'num' },
   { key: 'sub_type',    label: 'Kiểu',     aliases: ['kieu vi tri', 'sub type'] },
 ]
 
 const lcStr = (v: unknown): string => String(v ?? '').trim()
-const lcInt = (v: unknown): number | null => {
-  const s = lcStr(v); if (!s) return null
-  const n = parseInt(s.replace(/[^\d-]/g, ''), 10)
-  return (!Number.isFinite(n) || n <= 0) ? null : n
-}
+// 27/12: bản cũ bỏ mọi ký tự không phải chữ số nên 2,5 (kể cả ô số thật) thành 25 — nay đọc qua excelNumber, số lẻ là lỗi
+const lcInt = (v: unknown): number | null => { const n = excelNumber(v); return n != null && Number.isInteger(n) && n > 0 ? n : null }
 
 type ExistingLoc = Record<string, unknown> & { id: string; location_code: string }
 
@@ -900,7 +898,7 @@ export async function uploadExcel(req: Request, res: Response) {
     if (!wb) return fail(res, 400, 'VALIDATION_ERROR', BAD_EXCEL_MSG)
     const ws = wb.Sheets[wb.SheetNames[0]]
     expandMergedCells(ws)   // file dựng kho hay gộp ô Kho/Khu cho cả cụm vị trí
-    const { rows, missingRequired, rowNums } = parseSheetByHeader(ws, L_FIELDS)
+    const { rows, missingRequired, rowNums, badCells } = parseSheetByHeader(ws, L_FIELDS)
     if (missingRequired.length)
       return fail(res, 400, 'VALIDATION_ERROR', `File thiếu cột bắt buộc: ${missingRequired.join(', ')} — kiểm tra đúng mẫu Vị trí kho`)
     if (!rows.length) return fail(res, 400, 'VALIDATION_ERROR', 'Không có dòng dữ liệu nào')
@@ -959,12 +957,14 @@ export async function uploadExcel(req: Request, res: Response) {
         errors.push(`${at} — khu "${sub}" thuộc loại hàng "${(zone.categories ?? []).join(', ')}" ngoài phạm vi của bạn`); continue
       }
 
+      const bad = badCells.get(lineNo - 1)
+      if (bad) { errors.push(`${at} — ${bad.join('; ')}`); continue }
       const maxRaw = lcStr(r.max_pallets)
       const max_pallets = lcInt(r.max_pallets)
       if (maxRaw && max_pallets == null) { errors.push(`${at} — sức chứa phải là số nguyên > 0 (nhận "${maxRaw}")`); continue }
       // Ô trống = KHÔNG GIỚI HẠN (mặc định). Cùng parser với form sửa + khai hàng loạt.
       const mmRaw = lcStr(r.max_materials)
-      const mm = parseLocationMaxMaterials(mmRaw === "" ? null : mmRaw)
+      const mm = parseLocationMaxMaterials(mmRaw === "" ? null : excelNumber(r.max_materials) ?? mmRaw)
       if ("error" in mm) { errors.push(`${at} — ${mm.error} (nhận "${mmRaw}")`); continue }
 
       const prefix = (wh.nmsx_code && lcStr(wh.nmsx_code)) || wh.code

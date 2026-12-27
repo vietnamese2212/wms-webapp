@@ -44,6 +44,7 @@ import { VcUploadDialog, type VcUploadMode } from './VcUploadDialog'
 import { SapLineDetailSheet } from './SapLineDetailSheet'
 import { FLOW_VI, DISPATCH_VI, SOURCE_VI, SO_STATUS_VI } from './sapLabels'
 import { qtyLabel, hasEntry, qtyFromEntryBase } from '@/utils/qtyUnits'
+import { pasteNum, pasteProblems, type PasteKind } from '@/utils/excelPaste'
 import { reconcileButtons } from '@/utils/reconcileActions'
 import { TripFlow } from '@/components/tms/TripFlow'
 
@@ -936,18 +937,18 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
   // Ô SỐ LƯỢNG dòng có sẵn: dán nhiều dòng, mỗi dòng 1–2 cột [Thùng] / [Thùng ⇥ Hộp]
   // (mã KHÔNG entry: cột đầu = SỐ BASE thập phân) → điền lần lượt xuống theo thứ tự bảng.
   function pasteQtyOf(cols: string[], mat: DoSapRow['mat_units']): number {
-    if (hasEntry(mat)) {
-      const thung = parseInt((cols[0] ?? '').replace(/[^0-9]/g, '')) || 0
-      const hop   = parseInt((cols[1] ?? '').replace(/[^0-9]/g, '')) || 0
-      return qtyFromEntryBase(thung, hop, mat)
-    }
-    return parseFloat((cols[0] ?? '').trim().replace(/\s/g, '').replace(',', '.')) || 0
+    if (hasEntry(mat)) return qtyFromEntryBase(pasteNum(cols[0], { whole: true }), pasteNum(cols[1], { whole: true }), mat)
+    return pasteNum(cols[0])
   }
+  // Ô dán không rõ ("1,900" ở mã tính KG, chữ) ⇒ 0 + báo ngay trên form, không đoán (C209). `at` = cột đầu của số lượng
+  const pasteQtyCols = (mat: DoSapRow['mat_units'], at = 0): [number, string, PasteKind?][] =>
+    hasEntry(mat) ? [[at, 'Thùng', { whole: true }], [at + 1, 'Hộp', { whole: true }]] : [[at, 'Số lượng']]
   function handlePasteQtyAt(startIdx: number, e: React.ClipboardEvent<HTMLElement>) {
     const text = e.clipboardData.getData('text')
     if (!text.includes('\n') && !text.includes('\t')) return   // dán 1 số đơn lẻ → để input tự xử
     e.preventDefault()
     const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim() !== '')
+    setErrMsg(pasteProblems(lines.map(l => l.split('\t')), i => { const r = rows[startIdx + i]; return r && !removed.has(r.id) ? pasteQtyCols(r.mat_units) : [] }))
     setDraft(prev => {
       const next = { ...prev }
       lines.forEach((line, off) => {
@@ -973,12 +974,11 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
     let itemBase = Math.max(0, ...[...rows.filter(r => r.od_number === od), ...added.filter(l => l.od_number === od)]
       .map(r => Number(r.od_item)).filter(v => Number.isFinite(v)))
     const work = [...added]
-    const affected: { key: string; code: string }[] = []
+    const rawQty = (cols: string[]) => pasteNum(cols[1]) + pasteNum(cols[2])   // chưa biết quy cách: cộng thô
+    const affected: { key: string; code: string; cols: string[] }[] = []
     lines.forEach((line, off) => {
       const cols = line.split('\t')
       const code = (cols[0] ?? '').trim()
-      const thung = parseInt((cols[1] ?? '').replace(/[^0-9]/g, '')) || 0
-      const hop   = parseInt((cols[2] ?? '').replace(/[^0-9]/g, '')) || 0
       let pos = startPos + off
       if (pos >= work.length) {
         itemBase += 10
@@ -987,20 +987,19 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
         pos = work.length - 1
       }
       // qty tạm = thùng+hộp cộng thô — sẽ TÍNH LẠI bằng quy cách thật sau khi tra mã (dưới)
-      work[pos] = { ...work[pos], material_code: code, qty_base: thung + hop, mat: null, material_name: null, lookup: code ? 'looking' : 'idle' }
-      ;(work[pos] as DoSapNewLine & { _thung?: number; _hop?: number })._thung = thung
-      ;(work[pos] as DoSapNewLine & { _thung?: number; _hop?: number })._hop = hop
-      if (code) affected.push({ key: work[pos].key, code })
+      work[pos] = { ...work[pos], material_code: code, qty_base: rawQty(cols), mat: null, material_name: null, lookup: code ? 'looking' : 'idle' }
+      if (code) affected.push({ key: work[pos].key, code, cols })
     })
     setAdded(work)
+    const mats: DoSapRow['mat_units'][] = []
     for (const a of affected) {
       const r = await fetchMat(a.code)
-      const w = work.find(x => x.key === a.key) as (DoSapNewLine & { _thung?: number; _hop?: number }) | undefined
-      const thung = w?._thung ?? 0, hop = w?._hop ?? 0
-      if (r === 'error') patchLine(a.key, { lookup: 'error', qty_base: thung + hop })
-      else if (r) patchLine(a.key, { material_name: r.short_name, base_unit: r.mat?.base_unit ?? null, mat: r.mat, lookup: 'ok', qty_base: hasEntry(r.mat) ? qtyFromEntryBase(thung, hop, r.mat) : (thung + hop) })
-      else patchLine(a.key, { material_name: null, base_unit: null, mat: null, lookup: 'notfound', qty_base: thung + hop })
+      mats.push(r && r !== 'error' ? r.mat : null)
+      if (r === 'error') patchLine(a.key, { lookup: 'error', qty_base: rawQty(a.cols) })
+      else if (r) patchLine(a.key, { material_name: r.short_name, base_unit: r.mat?.base_unit ?? null, mat: r.mat, lookup: 'ok', qty_base: hasEntry(r.mat) ? pasteQtyOf(a.cols.slice(1), r.mat) : rawQty(a.cols) })
+      else patchLine(a.key, { material_name: null, base_unit: null, mat: null, lookup: 'notfound', qty_base: rawQty(a.cols) })
     }
+    setErrMsg(pasteProblems(affected.map(a => a.cols), i => hasEntry(mats[i]) ? pasteQtyCols(mats[i], 1) : [[1, 'Số lượng'], [2, 'Hộp']]))
   }
   // Ô SỐ LƯỢNG dòng thêm mới: dán [Thùng ⇥ Hộp] nhiều dòng → điền xuống các dòng thêm
   function handlePasteQtyAddedAt(startPos: number, e: React.ClipboardEvent<HTMLElement>) {
@@ -1008,6 +1007,7 @@ function DoSapDoEditor({ odNumbers, canEdit, canCreate, canDelete, onClose }: {
     if (!text.includes('\n') && !text.includes('\t')) return
     e.preventDefault()
     const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim() !== '')
+    setErrMsg(pasteProblems(lines.map(l => l.split('\t')), i => { const l = added[startPos + i]; return l ? pasteQtyCols(l.mat) : [] }))
     setAdded(prev => prev.map((l, i) => {
       const off = i - startPos
       if (off < 0 || off >= lines.length) return l

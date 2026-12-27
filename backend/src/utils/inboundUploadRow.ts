@@ -1,8 +1,7 @@
 // ĐỌC MỘT DÒNG FILE "NHẬP UPLOAD" (27/12) — hàm thuần: ô Excel → giá trị đã chuẩn hoá + câu lỗi. Tra danh mục nằm ở services/inboundUpload.ts.
 import type { FieldDef } from './excelHeader'
 import { parseVnNumber } from './vnNumber'
-import { parseExcelDate } from './excelCells'
-import { isDay } from './dates'
+import { parseExcelDate, numberCellProblem } from './excelCellRules'
 
 // Bí danh gồm đúng tên cột trong bảng Excel người dùng đang dùng (Material · Lot quy đổi · Date · Phieu_xuat …)
 export const UPLOAD_FIELDS: FieldDef[] = [
@@ -28,17 +27,6 @@ export function normLot(v: unknown): string | null {
   return /^\d$/.test(s) ? `0${s}` : s
 }
 
-/** Ngày trong file: ô ngày Excel, dd.mm.yyyy, dd/mm/yyyy, dd-mm-yyyy hoặc yyyy-mm-dd. Dạng khác (07/12/26, "tháng 12") hoặc năm trước 2000
- *  (ô chỉ gõ 2026 thì Excel hiểu là một ngày năm 1905) ⇒ null, không đoán. */
-export function uploadDay(v: unknown): string | null {
-  if (typeof v !== 'number' && !/^(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})$/.test(String(v ?? '').trim())) return null
-  const d = parseExcelDate(v)
-  return d && isDay(d) && d >= '2000-01-01' ? d : null
-}
-
-/** Số gõ dạng CHỮ kiểu Mỹ "1,900" / "1,900.50": bộ đọc chung hiểu phẩy là thập phân (1,9), ghi sai cả nghìn lần mà không báo ⇒ ở cửa này chặn, không đoán. */
-const usStyleQty = (v: unknown): boolean => typeof v !== 'number' && /^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(String(v ?? '').replace(/\s/g, ''))
-
 export type UploadRow = {
   row: number; material_code: string; qty: number; lot: string; lot_raw: string | null; production_date: string
   doc_header: string | null; issue_no: string; ncc: string; source_warehouse: string; warehouse: string; location: string; import_date: string
@@ -51,19 +39,19 @@ export function readUploadRow(r: Record<string, unknown>, row: number, today: st
   const at = (m: string) => errors.push(`Dòng ${row} — ${m}`)
   const material_code = txt(r.material_code)
   if (!material_code) at('thiếu mã hàng (Material)')
-  const qty = parseVnNumber(r.qty)
+  const qty = parseVnNumber(r.qty), unclear = qty == null ? null : numberCellProblem(r.qty)
   if (txt(r.qty) === '') at('thiếu Số lượng')
-  else if (usStyleQty(r.qty)) at(`Số lượng "${txt(r.qty)}" không rõ là hàng nghìn hay số lẻ — gõ 1900 hoặc 1.900, số lẻ gõ 1,9`)
+  else if (unclear) at(`Số lượng ${unclear}`)
   else if (qty == null || !(qty > 0)) at(`Số lượng "${txt(r.qty)}" không hợp lệ`)
   const rawConv = txt(r.lot_conv), rawLot = txt(r.lot)
   const lot = normLot(rawConv || rawLot), fromLot = normLot(rawLot)
   if (!rawConv && !rawLot) at('thiếu Lot quy đổi')
   else if (!lot) at(`Lot "${rawConv || rawLot}" không in được lên tem — chỉ dùng chữ, số, dấu chấm, gạch ngang (tối đa 12 ký tự)`)
   else if (rawConv && rawLot && fromLot !== lot) warnings.push(`Dòng ${row} — Lot quy đổi "${rawConv}" khác Lot "${rawLot}" — tem dùng "${lot}"`)
-  const production_date = uploadDay(r.production_date)
+  const production_date = parseExcelDate(r.production_date)
   if (!txt(r.production_date)) at('thiếu Date (ngày sản xuất)')
   else if (!production_date) at(`Date "${txt(r.production_date)}" không đọc được — ghi dạng 07.12.2026`)
-  const import_date = txt(r.import_date) ? uploadDay(r.import_date) : today
+  const import_date = txt(r.import_date) ? parseExcelDate(r.import_date) : today
   if (!import_date) at(`Ngày "${txt(r.import_date)}" không đọc được — ghi dạng 27.12.2026`)
   else if (import_date > today) at(`Ngày ${vnDay(import_date)} là ngày tương lai`)
   if (production_date && import_date && production_date > import_date) at(`Date ${vnDay(production_date)} sau ngày nhập kho ${vnDay(import_date)}`)

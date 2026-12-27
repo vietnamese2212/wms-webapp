@@ -40,6 +40,7 @@ import { isQtyLike } from '@/utils/inventoryMode'
 import { isInSiteTrip } from '@/utils/inSiteTrip'
 import { rowText, type RowStatusKey } from '@/lib/rowStatus'
 import { useColumnResize } from '@/components/shared/useColumnResize'
+import { pasteNum, pasteProblems } from '@/utils/excelPaste'
 import { qtyLabel, qtySplit, qtyFromEntryBase, hasEntry, unitLabel, unitCodeOf, qtyMainUnits, qtyPackHint, qtyTotalsText, QTY_CONVERTED_LABEL, QTY_CONVERTED_TIP, type MatUnits, type QtyUnitTotal } from '@/utils/qtyUnits'
 import { effCartonsPerPallet } from '@/utils/palletCalc'
 import { ShortageBadge } from '@/components/shared/ShortageBadge'
@@ -1664,6 +1665,13 @@ function GDOFormBody({
     const lines = text.trim().split(/\r?\n/).filter(Boolean)
     const matMap = await resolveMats(lines.map(l => (l.split('\t')[0] ?? '').trim()))
     const lookupMat = (code: string) => matMap.get(code.trim().toUpperCase()) ?? null
+    // ô số không rõ ("1,900" ở mã tính KG, chữ) ⇒ để trống + báo, không đoán (C209)
+    const cells = lines.map(l => l.split('\t'))
+    const badPct = cells.filter((c, i) => !items[startIdx + i]?.sap_linked && parsePctCell(c[4] ?? '') === null).map(c => `"${c[4].trim()}"`)
+    setPasteErr([pasteProblems(cells, i => {
+      const kind = { whole: hasEntry(lookupMat(cells[i][0] ?? '')) }
+      return items[startIdx + i]?.sap_linked ? [] : [[1, 'Thùng', kind], [2, 'Nhặt lẻ', kind]]
+    }), badPct.length ? `%Date chỉ nhận số 0–100 — để trống: ${badPct.slice(0, 3).join(', ')}` : ''].filter(Boolean).join(' · '))
     setItems(prev => {
       const rows = [...prev]
       while (rows.length < startIdx + lines.length) rows.push(makeItem())
@@ -1672,13 +1680,13 @@ function GDOFormBody({
         // Thứ tự cột khớp bảng form: Mã hàng | Thùng | Nhặt lẻ | Batch | %Date | CS | Header text
         const cols  = line.split('\t')
         const code  = (cols[0] ?? '').trim()
-        const cart  = parseInt((cols[1] ?? '').replace(/[^0-9]/g, '')) || 0
-        const loose = parseInt((cols[2] ?? '').replace(/[^0-9]/g, '')) || 0
+        const mat   = lookupMat(code), kind = { whole: hasEntry(mat) }
+        const cart  = pasteNum(cols[1], kind)
+        const loose = pasteNum(cols[2], kind)
         const batch = (cols[3] ?? '').trim()
-        const dateR = parseInt((cols[4] ?? '').replace(/[^0-9]/g, '')) || 0
+        const dateR = parsePctCell(cols[4] ?? '') ?? 0
         const cs    = (cols[5] ?? '').trim()
         const note  = (cols[6] ?? '').trim()
-        const mat   = lookupMat(code)
         rows[startIdx + offset] = {
           ...rows[startIdx + offset],
           material_code: code,
@@ -1707,15 +1715,20 @@ function GDOFormBody({
     // Dòng chưa có hệ số thùng/hộp (mã gõ tay) → tra trước, nếu không số quy đổi sẽ sai
     const need = items.slice(startIdx, startIdx + values.length).filter(r => !r.mat_units && r.material_code).map(r => r.material_code)
     const matMap = need.length ? await resolveMats(need) : new Map()
+    const unitsOf = (row?: ItemRow): ItemRow['mat_units'] => row?.mat_units ?? matMap.get(row?.material_code.trim().toUpperCase() ?? '') ?? null
+    const cells = values.map(v => v.split('\t'))
+    setPasteErr(pasteProblems(cells, i => {
+      const row = items[startIdx + i], kind = { whole: hasEntry(unitsOf(row)) }
+      return row?.sap_linked ? [] : [[0, 'Thùng', kind], [1, 'Nhặt lẻ', kind]]
+    }))
     setItems(prev => {
       const rows = [...prev]
       while (rows.length < startIdx + values.length) rows.push(makeItem())
-      values.forEach((val, offset) => {
+      cells.forEach((cols, offset) => {
         const row = rows[startIdx + offset]
         if (row.sap_linked) return   // dòng gốc SAP: SL khóa — paste bỏ qua
-        const u = row.mat_units ?? matMap.get(row.material_code.trim().toUpperCase()) ?? null
-        const thung = parseInt(val.trim().replace(/[^0-9]/g, '')) || 0
-        rows[startIdx + offset] = { ...row, mat_units: row.mat_units ?? u, cartons: qtyFromEntryBase(thung, 0, u) }
+        const u = unitsOf(row), kind = { whole: hasEntry(u) }
+        rows[startIdx + offset] = { ...row, mat_units: row.mat_units ?? u, cartons: qtyFromEntryBase(pasteNum(cols[0], kind), pasteNum(cols[1], kind), u) }
       })
       return rows
     })

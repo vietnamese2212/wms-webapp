@@ -1688,6 +1688,29 @@ const RULES = [
     count: (s) => countMatches(['frontend/src'], ['.ts', '.tsx'],
       (l, f) => /\.append\(\s*['"]file['"]/.test(l) && !(f.endsWith(`${sep}api${sep}hooks.ts`) && /^\s*form\.append\('file', file\)/.test(l)), s),
   },
+  // Ô EXCEL SAI KIỂU (C209, 27/12): "1,900" gõ chữ đọc thành 1,9 · ô ngày chỉ gõ 2026 đọc thành năm 1905 — ghi êm vào sổ. Luật MỘT nguồn
+  // utils/excelCellRules (BE + mirror FE). Cửa đọc sheet mới phải soi ô: khai `kind` ở FieldDef rồi báo `badCells`, hoặc gọi numberCellProblem /
+  // dayCellProblem. Đếm theo FILE có đọc sheet mà không chạm luật nào. Test hành vi từng cửa: backend/tests/unit/uploadWrongType.test.ts.
+  {
+    key: 'excel_cells_unchecked',
+    label: 'file đọc sheet Excel mà không soi ô sai kiểu — khai `kind: num | dec | day` ở FieldDef và báo `badCells`, hoặc gọi numberCellProblem / dayCellProblem (utils/excelCellRules), rồi thêm cửa vào uploadWrongType.test.ts',
+    count: (s) => {
+      let n = 0
+      for (const f of [...filesOf('backend/src', ['.ts']), ...filesOf('frontend/src', ['.ts', '.tsx'])]) {
+        if (f.endsWith(`${sep}excelHeader.ts`)) continue
+        const t = readFileSync(f, 'utf8').split(/\r?\n/).filter(l => !/^\s*(\/\/|\*|import )/.test(l)).join('\n')
+        if (!/parseSheetByHeader\(|sheet_to_json/.test(t)) continue
+        if (/badCells|numberCellProblem\(|dayCellProblem\(|rowCellProblems\(|planRecipeImport\(|readUploadRow\(/.test(t)) continue
+        n++; if (s && s.length < 5) s.push(f.slice(ROOT.length + 1))
+      }
+      return n
+    },
+  },
+  {
+    key: 'excel_date_parsed_by_hand',
+    label: 'tự đọc ngày của ô Excel (`SSF.parse_date_code` / mốc 25569) — dùng `parseExcelDate` của utils/excelCellRules (năm 2000–2099, ngày trước tháng sau, có trên lịch)',
+    count: (s) => countMatches(['backend/src', 'frontend/src'], ['.ts', '.tsx'], (l) => /SSF\.parse_date_code|\b25569\b/.test(l) && !/^\s*(\/\/|\*)/.test(l), s),
+  },
   // Chính sách mật khẩu MỘT nguồn (utils/passwordPolicy BE + mirror FE). Trước 03/09 có 4 bản `length < 6|8` rải
   // ở controller/form ⇒ "12345678" đặt được. Tự viết `password.length <` / `pwd.length <` ngoài file policy = đỏ.
   {

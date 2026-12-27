@@ -114,6 +114,8 @@
   "upload_without_preflight": 0,
   "template_not_via_helper": 0,
   "upload_body_without_helper": 0,
+  "excel_cells_unchecked": 0,
+  "excel_date_parsed_by_hand": 0,
   "password_rule_hand_rolled": 0,
   "upload_without_merge_expand": 0,
   "qtyinput_value_parseint": 0,

@@ -41,6 +41,7 @@ import { normalizePlate } from '../../utils/plate'
 import { isPreflight, buildPreflight, type PreflightExtra } from '../../utils/uploadPreflight'
 import { expandMergedCells, readWorkbookSafe, BAD_EXCEL_MSG } from '../../utils/excelHeader'
 import { excelNumber } from '../../utils/excelNumber'
+import { dayCellProblem, rowCellProblems, type CellKind } from '../../utils/excelCellRules'
 import { cellStr, cellNum, parseExcelDate } from '../../utils/excelCells'
 import { getSapDoSource } from '../../utils/settings'
 import { notLoadableDos, FLOW_LABEL } from '../../services/sapFlow'
@@ -1605,6 +1606,8 @@ function invalidItemQtyBase(
 
 // Upload KH xuất — BASE UNIT: mã có entry → cột Thùng/Hộp/Nhặt lẻ phải SỐ NGUYÊN
 // (Hộp + Nhặt lẻ tính theo ĐƠN VỊ GỐC); qty base = Thùng × hệ_số + Hộp. Lỗi kèm GỢI Ý quy đổi.
+/** Cột số của file Kế hoạch xuất. Pallet và %Date vốn là số lẻ nhỏ ("19,112" pallet = mười chín phẩy). */
+const OUT_NUM_COLS: [string, CellKind][] = [['Thùng', 'num'], ['Hộp', 'num'], ['Nhặt lẻ', 'num'], ['Tải', 'num'], ['Pallet', 'dec'], ['%Date_Yêu cầu', 'dec']]
 function uploadRowQtyError(row: Record<string, any>, mu: MatUnitsQ | null | undefined): string | null {
   if (!hasEntry(mu)) return null
   const f = Number(mu!.units_per_carton)
@@ -4460,6 +4463,8 @@ async function processVehicleGroups(
 
       if (!parseExcelDate(groupRows[0]['Ngày xuất']))
         errs.push(`Ngày xuất không hợp lệ: "${groupRows[0]['Ngày xuất'] ?? ''}"`)
+      // Ô ngày ở các dòng sau (chuyến lấy ngày dòng đầu) mà gõ sai cũng phải báo — không thì người nạp tưởng app đã đọc
+      for (const p of new Set(groupRows.slice(1).map(r => dayCellProblem(r['Ngày xuất'])))) if (p) errs.push(`Ngày xuất ${p}`)
 
       const kho_xuat_v = String(groupRows[0]['Kho xuất'] ?? groupRows[0]['Kho xuat'] ?? '').trim()
       if (kho_xuat_v && !warehouseByKey.has(kho_xuat_v.toLowerCase()))
@@ -4519,6 +4524,8 @@ async function processVehicleGroups(
       // BASE UNIT (luật user 19/07): mã có entry → Thùng/Hộp/Nhặt lẻ SỐ NGUYÊN — lỗi theo dòng kèm gợi ý quy đổi
       for (const r of dataRows) {
         const mc = String(r['Material']).trim()
+        const bad = rowCellProblems(OUT_NUM_COLS.map(([col, kind]) => [col, kind, r[col]]))   // C209: "1,900" / chữ trong ô số, trước đây thành 1,9 hoặc 0
+        if (bad.length) { errs.push(`Mã ${mc}: ${bad.join('; ')}`); continue }
         const qe = uploadRowQtyError(r, matMap.get(mc) ?? null)
         if (qe) errs.push(`Mã ${mc}: ${qe}`)
       }
@@ -5718,6 +5725,7 @@ export async function uploadKhvc(req: Request, res: Response) {
       // 1 dòng lỗi = 1 (Số xe · vấn đề) để lên bảng; giữ đúng quy ước "<ở đâu> — <vấn đề>"
       const perGc = new Map<string, string[]>()
       const addErr = (gc: string, msg: string) => perGc.set(gc, [...(perGc.get(gc) ?? []), msg])
+      for (const k of khvcRows) { const p = dayCellProblem(k.export_date); if (p) addErr(k.group_code, `DO ${k.do_no}: Ngày xuất ${p}`) }
       for (const gc of blankGcs)
         if (!byGc.has(gc)) addErr(gc, `thiếu "Loại kho booking" (bắt buộc) — hợp lệ: ${hopLe}`)
         else addErr(gc, `có dòng bỏ trống "Loại kho booking" — mọi dòng của 1 Số xe phải cùng 1 loại`)

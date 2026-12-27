@@ -636,20 +636,20 @@ const M_FIELDS: FieldDef[] = [
   { key: 'material_description', label: 'Tên hàng',           aliases: ['ten hang'] },
   { key: 'category',             label: 'Loại hàng',          aliases: ['loai hang'] },
   { key: 'unit',                 label: 'ĐVT (bỏ)',           aliases: [] },
-  { key: 'cartons_per_pallet',   label: 'Thùng/Pallet',       aliases: ['thung pallet'] },
-  { key: 'units_per_carton',     label: 'Đv/Thùng',           aliases: ['dv thung'] },
-  { key: 'pallet_per_ea',        label: 'Pallet/EA',          aliases: ['pallet ea'] },
-  { key: 'weight_kg',            label: 'KL (kg)',            aliases: ['kl kg', 'kl', 'weight'] },
-  { key: 'shelf_life_days',      label: 'HSD (ngày)',         aliases: ['hsd ngay', 'hsd'] },
+  { key: 'cartons_per_pallet',   label: 'Thùng/Pallet',       aliases: ['thung pallet'], kind: 'num' },
+  { key: 'units_per_carton',     label: 'Đv/Thùng',           aliases: ['dv thung'], kind: 'num' },
+  { key: 'pallet_per_ea',        label: 'Pallet/EA',          aliases: ['pallet ea'], kind: 'num' },
+  { key: 'weight_kg',            label: 'KL (kg)',            aliases: ['kl kg', 'kl', 'weight'], kind: 'num' },
+  { key: 'shelf_life_days',      label: 'HSD (ngày)',         aliases: ['hsd ngay', 'hsd'], kind: 'num' },
   { key: 'product_type',         label: 'Loại SP',            aliases: ['loai sp'] },
   { key: 'custom_short_name',    label: 'Tên rút gọn',        aliases: ['ten rut gon'] },
   { key: 'notes',                label: 'Ghi chú',            aliases: ['ghi chu'] },
   { key: 'batch_prefix',         label: 'Mã tắt (mã lô)',     aliases: ['ma tat ma lo', 'ma tat'] },
-  { key: 'carton_length_mm',     label: 'Thùng dài (mm)',     aliases: ['thung dai mm', 'thung dai'] },
-  { key: 'carton_width_mm',      label: 'Thùng rộng (mm)',    aliases: ['thung rong mm', 'thung rong'] },
-  { key: 'carton_height_mm',     label: 'Thùng cao (mm)',     aliases: ['thung cao mm', 'thung cao'] },
-  { key: 'max_stack_layers',     label: 'Số lớp tối đa',      aliases: ['so lop toi da'] },
-  { key: 'loose_stack_layers',   label: 'Chồng xá (lớp)',     aliases: ['chong xa lop', 'chong xa', 'chong khi xep xa'] },
+  { key: 'carton_length_mm',     label: 'Thùng dài (mm)',     aliases: ['thung dai mm', 'thung dai'], kind: 'num' },
+  { key: 'carton_width_mm',      label: 'Thùng rộng (mm)',    aliases: ['thung rong mm', 'thung rong'], kind: 'num' },
+  { key: 'carton_height_mm',     label: 'Thùng cao (mm)',     aliases: ['thung cao mm', 'thung cao'], kind: 'num' },
+  { key: 'max_stack_layers',     label: 'Số lớp tối đa',      aliases: ['so lop toi da'], kind: 'num' },
+  { key: 'loose_stack_layers',   label: 'Chồng xá (lớp)',     aliases: ['chong xa lop', 'chong xa', 'chong khi xep xa'], kind: 'num' },
   { key: 'stack_on_top',         label: 'Xếp trên hàng khác', aliases: ['xep tren hang khac 1 0', 'xep tren hang khac'] },
   { key: 'base_unit',            label: 'Base Unit',          aliases: ['base unit'] },
   { key: 'entry_unit',           label: 'Entry Unit',         aliases: ['entry unit'] },
@@ -659,7 +659,7 @@ const M_FIELDS: FieldDef[] = [
   { key: 'is_pallet_carrier',    label: 'Pallet mang hàng',   aliases: ['pallet mang hang', 'pallet mang hang 1 0'] },
   { key: 'is_semi_finished',     label: 'Bán thành phẩm',     aliases: ['ban thanh pham', 'btp', 'ban thanh pham 1 0'] },
   // 30/11 — MES: quy đổi lít · mã dịch con · mã yêu cầu mẻ dịch (cùng luật + cùng quyền production.manage_dich với form)
-  { key: 'liters_per_kg',        label: '1 KG = ? L',         aliases: ['1 kg l', '1 kg ? l', 'quy doi lit', 'lit kg', 'l kg'] },
+  { key: 'liters_per_kg',        label: '1 KG = ? L',         aliases: ['1 kg l', '1 kg ? l', 'quy doi lit', 'lit kg', 'l kg'], kind: 'dec' },
   { key: 'dich_parent_code',     label: 'Mã dịch của mã BTP', aliases: ['ma dich cua ma btp', 'ma dich cua', 'ma btp cha', 'ma btp cua ma dich'] },
   { key: 'dich_default',         label: 'Mã dịch mặc định',   aliases: ['ma dich mac dinh', 'ma dich mac dinh 1 0'] },
   { key: 'dich_required',        label: 'Yêu cầu mẻ dịch',    aliases: ['yeu cau me dich', 'yeu cau me dich 1 0', 'ma yeu cau me dich'] },
@@ -690,7 +690,7 @@ export async function uploadExcel(req: Request, res: Response) {
     if (!wb) return fail(res, BAD_EXCEL_MSG, 400)
     const ws = wb.Sheets[wb.SheetNames[0]]
     expandMergedCells(ws)   // file danh mục hay gộp ô Loại hàng/Nhóm cho cả cụm mã
-    const { rows, missingRequired } = parseSheetByHeader(ws, M_FIELDS)   // map theo TÊN cột (chịu đảo cột)
+    const { rows, missingRequired, rowNums, badCells } = parseSheetByHeader(ws, M_FIELDS)   // map theo TÊN cột (chịu đảo cột)
     if (missingRequired.length) return fail(res, `File thiếu cột bắt buộc: ${missingRequired.join(', ')} — kiểm tra đúng mẫu Mã hàng`, 400)
     if (!rows.length) return fail(res, 'Không có dòng dữ liệu nào', 400)
 
@@ -743,9 +743,11 @@ export async function uploadExcel(req: Request, res: Response) {
     const dichDefaultSet = new Set<string>()           // mã dịch file khai là MẶC ĐỊNH
     let mesTouched = false
 
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
       const material_code = canonCode(row.material_code)
       if (!material_code) { skipped++; continue }
+      const bad = badCells.get(i)   // ô số gõ sai kiểu (C209): trước đây coi như ô trống hoặc đọc ra số khác
+      if (bad) { errors.push(`Dòng ${rowNums[i]} (${material_code}) — ${bad.join('; ')}`); continue }
 
       const description  = mStr(row.material_description)
       const customShort  = mStr(row.custom_short_name)

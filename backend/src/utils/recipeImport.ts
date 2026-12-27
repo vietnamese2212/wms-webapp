@@ -14,6 +14,7 @@
 import type { FieldDef } from './excelHeader'
 import { btpUseError } from './semiFinished'
 import { parseVnNumber } from './vnNumber'
+import { numberCellProblem } from './excelCellRules'
 import { normSapText, normSalesUnit } from './sapUnits'
 
 // Nhãn phải còn chữ sau khi chuẩn hoá (normHeader bỏ ký hiệu): "± %" một mình thành rỗng ⇒ nhãn là "Mức lệch ± %".
@@ -93,7 +94,7 @@ export function planRecipeImport(
   const warnings: string[] = []
   type G = {
     key: string; btp: ImpMaterial; name: string; firstRow: number; base: number | null; baseRow: number
-    note: string; isDefault: boolean; lines: { material_id: string; code: string; qty: number | null; tol_pct: number | null; row: number }[]
+    note: string; isDefault: boolean; badBase?: boolean; lines: { material_id: string; code: string; qty: number | null; tol_pct: number | null; row: number }[]
   }
   const groups = new Map<string, G>()
   const warnedInactive = new Set<string>()
@@ -115,8 +116,9 @@ export function planRecipeImport(
     }
     // cỡ mẻ chuẩn: ghi ở mọi dòng hoặc chỉ dòng đầu của công thức đều được; các dòng có ghi phải bằng nhau
     if (str(r.base_qty) !== '') {
-      const b = num(r.base_qty)
-      if (b == null || r3(b) <= 0 || b > MAX_QTY) errors.push(`${at} — Cỡ mẻ chuẩn "${str(r.base_qty)}" phải là số lớn hơn 0`)
+      const b = num(r.base_qty), unclear = b == null ? null : numberCellProblem(r.base_qty)
+      if (unclear) { errors.push(`${at} — Cỡ mẻ chuẩn ${unclear}`); g.badBase = true }
+      else if (b == null || r3(b) <= 0 || b > MAX_QTY) errors.push(`${at} — Cỡ mẻ chuẩn "${str(r.base_qty)}" phải là số lớn hơn 0`)
       else if (g.base == null) { g.base = r3(b); g.baseRow = rowNums[i] ?? i + 2 }
       else if (g.base !== r3(b)) errors.push(`${at} — Cỡ mẻ chuẩn ${fmt(r3(b))} khác dòng ${g.baseRow} (${fmt(g.base)}) của cùng công thức "${g.name}"`)
     }
@@ -133,6 +135,8 @@ export function planRecipeImport(
     const hasQty = str(r.qty) !== ''
     const q = hasQty ? num(r.qty) : null
     if (hasQty && (q == null || q <= 0 || q > MAX_QTY)) { errors.push(`${at} — Số lượng "${str(r.qty)}" phải là số lớn hơn 0`); return }
+    const qUnclear = q == null ? null : numberCellProblem(r.qty)
+    if (qUnclear) { errors.push(`${at} — Số lượng ${qUnclear}`); return }
     if (q != null && r3(q) <= 0) { errors.push(`${at} — Số lượng ${q} quá nhỏ (làm tròn 3 số lẻ thành 0)`); return }
     if (hasQty && !unitMatches(r.unit, m.base_unit)) { errors.push(`${at} — ĐVT "${str(r.unit)}" khác đơn vị gốc ${m.base_unit ?? '(trống)'} của mã ${nvlCode}: số lượng phải theo đơn vị gốc`); return }
     let tol: number | null = null
@@ -158,6 +162,7 @@ export function planRecipeImport(
     const label = `Mã ${g.btp.material_code} · "${g.name}"`
     if (!g.lines.length) continue   // mọi dòng của công thức đều lỗi — lỗi đã báo theo dòng
     // 27/11: chỉ danh sách mã = không cỡ mẻ + không dòng nào có số; có số thì phải đủ (không nửa vời)
+    if (g.badBase && g.base == null) continue   // đã báo ở dòng ghi Cỡ mẻ, đừng báo thêm "thiếu"
     const listOnly = g.base == null && g.lines.every(l => l.qty == null)
     if (!listOnly) {
       if (g.base == null) { errors.push(`${label} (từ dòng ${g.firstRow}) — thiếu Cỡ mẻ chuẩn (hoặc để trống mọi Số lượng nếu là công thức chỉ danh sách mã)`); continue }

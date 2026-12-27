@@ -623,7 +623,7 @@ export async function uploadCostExcel(req: Request, res: Response) {
       { key: 'month', label: 'Tháng', aliases: ['thang', 'ky', 'kỳ', 'period', 'thang chi phi'] },
       { key: 'warehouse', label: 'Kho', aliases: ['kho', 'ma kho', 'ten kho', 'warehouse'], required: true },
       { key: 'item', label: 'Khoản mục', aliases: ['khoan muc', 'khoan muc chi phi', 'loai chi phi', 'noi dung', 'item'], required: true },
-      { key: 'amount', label: 'Số tiền', aliases: ['so tien', 'thanh tien', 'gia tri', 'amount', 'tien'], required: true },
+      { key: 'amount', label: 'Số tiền', aliases: ['so tien', 'thanh tien', 'gia tri', 'amount', 'tien'], required: true, kind: 'num' },
       { key: 'note', label: 'Ghi chú', aliases: ['ghi chu', 'dien giai', 'note'] },
     ]
     expandMergedCells(ws)
@@ -677,6 +677,7 @@ export async function uploadCostExcel(req: Request, res: Response) {
       else if (!isShared && !hit) line.error = 'Không tìm thấy kho này (hoặc kho ngoài phạm vi được gán)'
       else if (isShared && scope !== null) line.error = 'Chi phí CHUNG cần quyền toàn bộ kho'
       else if (!it) line.error = `Khoản mục "${itemRaw}" chưa có trong danh mục — thêm ở nút "Khoản mục" rồi upload lại`
+      else if (parsed.badCells.has(i)) line.error = parsed.badCells.get(i)!.join('; ')
       else if (amount == null) line.error = 'Số tiền trống hoặc không đọc được'
       else if (amount < 0) line.error = 'Số tiền âm'
       else if ((await locksOf(line.period)).has(line.warehouse_id ?? '*')) line.error = `Kỳ ${line.period.slice(0, 7)} của kho này ĐÃ CHỐT`

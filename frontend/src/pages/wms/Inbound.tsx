@@ -60,7 +60,7 @@ import type { InboundOrder } from '@/types'
 import { unlockAudio } from '@/utils/audio'
 import { qtyEntryText, qtyUnitLabel, qtyEntryDecimal, unitCodeOf, qtyFromEntryBase, qtySplit, hasEntry, qtyMainUnits, matUnitsOf, QTY_CONVERTED_LABEL, QTY_CONVERTED_TIP, type MatUnits } from '@/utils/qtyUnits'
 import { QtyPackHintLine } from '@/components/shared/QtyText'
-import { pasteGrid, pasteNum } from '@/utils/excelPaste'
+import { pasteGrid, pasteNum, pasteProblems } from '@/utils/excelPaste'
 import { inboundProgressOf, receiptProgressOf, type InboundProgressInfo } from '@/utils/inboundProgress'
 import { QtyInput } from '@/components/shared/QtyInput'
 import { isQtyLike } from '@/utils/inventoryMode'
@@ -524,11 +524,13 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
     e.preventDefault()
     setNccDropdownIdx(null)
     const matMap = await fetchMaterialsByCodes(qc, grid.map(c => c[0]))
-    const newRows = grid.map(cols => {
-      const row = nccRowOf(cols[0], matMap.get(cols[0].toUpperCase()))
-      const qty = qtyFromEntryBase(pasteNum(cols[1]), pasteNum(cols[2]), row.mat_units)
+    const matRows = grid.map(cols => nccRowOf(cols[0], matMap.get(cols[0].toUpperCase())))
+    const newRows = grid.map((cols, i) => {
+      const row = matRows[i], kind = { whole: hasEntry(row.mat_units) }
+      const qty = qtyFromEntryBase(pasteNum(cols[1], kind), pasteNum(cols[2], kind), row.mat_units)
       return qty > 0 ? { ...row, planned_qty: String(qty) } : row
     })
+    setNccErr(pasteProblems(grid, i => { const kind = { whole: hasEntry(matRows[i].mat_units) }; return [[1, 'Thùng', kind], [2, 'Số lẻ', kind]] }))
     setNccRows(prev => {
       const before = prev.slice(0, idx)
       const after  = prev.slice(idx + 1).filter(r => r.material_code !== '')
@@ -584,15 +586,20 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
     // dòng có mã mà chưa có hệ số (mã vừa gõ, đang tra) → tra trước, không thì số quy đổi sai
     const need = nccRowsRef.current.slice(idx, idx + grid.length).filter(r => r.material_code && !r.mat_units).map(r => r.material_code)
     const matMap = need.length ? await fetchMaterialsByCodes(qc, need) : new Map<string, MaterialLite>()
+    const kindOf = (r?: { material_code: string; mat_units: MatUnits | null }) => ({ whole: hasEntry(r?.mat_units ?? matMap.get(r?.material_code.trim().toUpperCase() ?? '')) })
+    setNccErr(pasteProblems(grid, i => {
+      const kind = kindOf(nccRowsRef.current[idx + i])
+      return part === 'entry' ? [[0, 'Thùng', kind], [1, 'Số lẻ', kind]] : [[0, 'Số lẻ', kind]]
+    }))
     setNccRows(prev => prev.map((r, i) => {
       const cols = grid[i - idx]
       if (i < idx || !cols) return r
       const fill = r.mat_units ? null : nccRowOf(r.material_code, matMap.get(r.material_code.trim().toUpperCase()))
       const u = r.mat_units ?? fill?.mat_units ?? null
-      const cur = qtySplit(Math.max(0, Number(r.planned_qty) || 0), u)
+      const cur = qtySplit(Math.max(0, Number(r.planned_qty) || 0), u), kind = kindOf(r)
       const qty = part === 'entry'
-        ? qtyFromEntryBase(pasteNum(cols[0]), cols.length > 1 ? pasteNum(cols[1]) : hasEntry(u) ? cur.base : 0, u)
-        : qtyFromEntryBase(cur.entry, pasteNum(cols[0]), u)
+        ? qtyFromEntryBase(pasteNum(cols[0], kind), cols.length > 1 ? pasteNum(cols[1], kind) : hasEntry(u) ? cur.base : 0, u)
+        : qtyFromEntryBase(cur.entry, pasteNum(cols[0], kind), u)
       const base = fill?.material_id ? { ...r, ...fill, material_code: r.material_code, unit_input: r.unit_input || fill.unit_input } : r
       return { ...base, planned_qty: qty > 0 ? String(qty) : '' }
     }))

@@ -59,6 +59,8 @@ import { NppReturnTag } from '@/components/wms/InboundReturnPanel'
 import { formatDate, formatDateTime, normalizeLicensePlate, normalizePhone, isValidPhone } from '@/utils/formatters'
 import { isQtyLike } from '@/utils/inventoryMode'
 import { parseVnNumber as parseVnNumberShared } from '@/utils/vnNumber'
+import { parseExcelDate, dayCellProblem, numberCellProblem } from '@/utils/excelCellRules'
+import { pasteProblems } from '@/utils/excelPaste'
 import { planEditOps, pastedQty, type PlanEditExisting, type PlanEditRow } from '@/utils/planEditOps'
 import { splitCategories } from '@/utils/categoryScope'
 import type { TmsOrder, TmsVehicleSlot, DeliverySlot, TmsVehicleType, TmsVehicle, TransportCompany } from '@/types'
@@ -737,6 +739,7 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
     if (!text.includes('\n')) return
     e.preventDefault()
     const values = text.trim().split(/\r?\n/).filter(Boolean)
+    setErr(pasteProblems(values.map(v => [v]), () => [[0, 'SL thùng']]))
     setPlanRows(prev => {
       const rows = [...prev]
       while (rows.length < startIdx + values.length) rows.push(EMPTY_PLAN_LINE())
@@ -752,11 +755,12 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
     if (!text.includes('\n')) return
     e.preventDefault()
     const values = text.trim().split(/\r?\n/).filter(Boolean)
+    setErr(pasteProblems(values.map(v => [v]), () => [[0, 'SL pallet', { decimal: true }]]))
     setPlanRows(prev => {
       const rows = [...prev]
       while (rows.length < startIdx + values.length) rows.push(EMPTY_PLAN_LINE())
       values.forEach((val, offset) => {
-        rows[startIdx + offset] = { ...rows[startIdx + offset], planned_pallets: pastedQty(val) }
+        rows[startIdx + offset] = { ...rows[startIdx + offset], planned_pallets: pastedQty(val, { decimal: true }) }
       })
       return rows
     })
@@ -768,6 +772,7 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
     if (!text.includes('\t') && !text.includes('\n')) return
     e.preventDefault()
     const lines = text.trim().split(/\r?\n/).filter(Boolean)
+    setErr(pasteProblems(lines.map(l => l.split('\t')), () => [[1, 'SL thùng'], [2, 'SL pallet', { decimal: true }]]))
     setPlanRows(prev => {
       const rows = [...prev]
       while (rows.length < startIdx + lines.length) rows.push(EMPTY_PLAN_LINE())
@@ -775,7 +780,7 @@ function CreateEditDialog({ open, order, onClose, defaultDate, defaultWarehouseI
         const cols = line.split('\t')
         const code    = (cols[0] ?? '').trim()
         const boxes   = pastedQty(cols[1] ?? '')
-        const pallets = pastedQty(cols[2] ?? '')
+        const pallets = pastedQty(cols[2] ?? '', { decimal: true })
         const mat = allMats.find(m =>
           m.material_code === code && (!form.warehouse_type || splitCategories(form.warehouse_type).includes(m.category ?? ''))
         )
@@ -1184,21 +1189,6 @@ function parseDirection(val: unknown): string {
   return ''
 }
 
-function parseExcelDate(val: unknown): string | null {
-  if (!val) return null
-  // Serial Excel (đọc KHÔNG cellDates) → quy đổi bằng lịch Excel thuần (SSF), KHÔNG qua Date/giờ máy →
-  // lấy ĐÚNG ngày hiển thị trên file, không suy luận timezone (cellDates từng làm 04/07 → 03/07).
-  if (typeof val === 'number') {
-    const d = XLSX.SSF.parse_date_code(val)
-    return d ? `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}` : null
-  }
-  const s = String(val).trim()
-  const m = s.match(/^(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})$/)
-  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
-  return null
-}
-
 // Chip lọc bảng preview upload: Tất cả / Hợp lệ / Lỗi — đã tách thành component dùng chung (chuẩn upload-download)
 
 function ExcelUploadDialog({ open, onClose, warehouses, warehouseTypes, vehicleTypes, transportCompanies }: {
@@ -1265,7 +1255,7 @@ function ExcelUploadDialog({ open, onClose, warehouses, warehouseTypes, vehicleT
           const nccId       = nccCode ? (nccByCode[nccCode.toLowerCase()] ?? null) : null
           const orderCode   = String(norm.order_code ?? '').trim()
           const errors: string[] = []
-          if (!date) errors.push('thiếu ngày')
+          if (!date) errors.push(dayCellProblem(norm.date) ? `Ngày ${dayCellProblem(norm.date)}` : 'thiếu ngày')
           if (!direction) errors.push('thiếu hướng (Xuất/Nhập)')
           else if (direction === 'INBOUND') errors.push('chỉ nhập đơn Xuất — dùng Kế hoạch nhập ngoài cho hàng Nhập')
           if (whName && !whId) errors.push(`kho "${whName}" không tìm thấy`)
@@ -1281,9 +1271,10 @@ function ExcelUploadDialog({ open, onClose, warehouses, warehouseTypes, vehicleT
           const tonsNum    = parseVnNumber(norm.planned_tons)
           const boxesNum   = parseVnNumber(norm.planned_boxes)
           const palletsNum = parseVnNumber(norm.planned_pallets)
-          if (tonsNum != null && isNaN(tonsNum))       errors.push(`Tấn "${norm.planned_tons}" không phải số`)
-          if (boxesNum != null && isNaN(boxesNum))     errors.push(`Thùng "${norm.planned_boxes}" không phải số`)
-          if (palletsNum != null && isNaN(palletsNum)) errors.push(`Pallet "${norm.planned_pallets}" không phải số`)
+          for (const [label, v, n, dec] of [['Tấn', norm.planned_tons, tonsNum, true], ['Thùng', norm.planned_boxes, boxesNum, false], ['Pallet', norm.planned_pallets, palletsNum, true]] as [string, unknown, number | null, boolean][]) {
+            const p = numberCellProblem(v, dec) ?? (n != null && isNaN(n) ? `"${v}" không phải số` : null)
+            if (p) errors.push(`${label} ${p}`)
+          }
           if (tonsNum != null && Math.abs(tonsNum) > 9999999.999)
             errors.push(`Tấn "${norm.planned_tons}" quá lớn (tối đa 9.999.999,999)`)
 
@@ -1726,7 +1717,8 @@ function InboundPlanBulkUploadDialog({ open, warehouseId, onClose }: {
         const matLite = await fetchMaterialsByCodes(qc, fileCodes)
         const matByCode = new Map([...matLite.values()].map(m => [String(m.material_code).trim(), { id: m.id, category: m.category ?? '' }]))
         const parsed: PlanBulkRow[] = rows.map((row, i) => {
-          const rowDate  = parseExcelDate(row['Ngày'] ?? row['Ngay'] ?? row['date'] ?? '')
+          const dayCell  = row['Ngày'] ?? row['Ngay'] ?? row['date'] ?? ''
+          const rowDate  = parseExcelDate(dayCell)
           const khoCode  = String(row['Mã kho']    ?? row['Kho']        ?? row['kho_code']   ?? '').trim().toUpperCase()
           const nccCode  = String(row['Mã NCC']    ?? row['NCC']        ?? row['ncc_code'] ?? '').trim().toUpperCase()
           const vt       = String(row['Loại xe']   ?? row['vehicle_type']   ?? '').trim()
@@ -1742,7 +1734,7 @@ function InboundPlanBulkUploadDialog({ open, warehouseId, onClose }: {
           const whType  = matInfo?.category ?? '' // Loại kho tự suy từ Mã hàng
 
           let error = ''
-          if (!rowDate)                               error = `Dòng ${i + 2}: thiếu/sai Ngày (dd/mm/yyyy)`
+          if (!rowDate)                               error = `Dòng ${i + 2}: ${dayCellProblem(dayCell) ? `Ngày ${dayCellProblem(dayCell)}` : 'thiếu Ngày (dd/mm/yyyy)'}`
           else if (!nccCode)                          error = `Dòng ${i + 2}: thiếu Mã NCC`
           else if (!nccId)                            error = `Dòng ${i + 2}: NCC "${nccCode}" không tìm thấy (mã hoặc tên)`
           else if (khoCode && !whByCode.has(khoCode)) error = `Dòng ${i + 2}: kho "${khoCode}" không tìm thấy (mã hoặc tên)`
@@ -1752,6 +1744,8 @@ function InboundPlanBulkUploadDialog({ open, warehouseId, onClose }: {
           // "1,5" / "1.000" đọc theo kiểu VN (helper chung); chữ không đọc được là LỖI — trước 20/11 thành rỗng im lặng
           const boxesN   = boxes   != null && boxes   !== '' ? parseVnNumberShared(boxes)   : null
           const palletsN = pallets != null && pallets !== '' ? parseVnNumberShared(pallets) : null
+          const unclear = numberCellProblem(boxes) ? `Số thùng ${numberCellProblem(boxes)}` : numberCellProblem(pallets, true) ? `Số pallet ${numberCellProblem(pallets, true)}` : ''
+          if (!error && unclear) error = `Dòng ${i + 2}: ${unclear}`
           if (!error && boxes != null && boxes !== '' && (boxesN == null || boxesN < 0))       error = `Dòng ${i + 2}: Số thùng "${String(boxes)}" không phải số`
           if (!error && pallets != null && pallets !== '' && (palletsN == null || palletsN < 0)) error = `Dòng ${i + 2}: Số pallet "${String(pallets)}" không phải số`
 
@@ -1972,6 +1966,8 @@ function UploadPlanLinesDialog({ orderId, warehouseType, onClose }: {
               ? 'Không tìm thấy mã hàng'
               : !mat
                 ? `Mã hàng không thuộc loại kho ${warehouseType}`
+                : numberCellProblem(rawBoxes) || numberCellProblem(rawPallet, true)
+                  ? (numberCellProblem(rawBoxes) ? `SL thùng ${numberCellProblem(rawBoxes)}` : `SL pallet ${numberCellProblem(rawPallet, true)}`)
                 : !Number.isFinite(planned_boxes)
                   ? `SL thùng "${String(rawBoxes)}" không phải số`
                   : planned_boxes <= 0

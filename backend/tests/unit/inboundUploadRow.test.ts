@@ -1,9 +1,9 @@
 // Đọc file Nhập upload (27/12): ô Excel → giá trị chuẩn, sai quy tắc thì báo đúng dòng.
 import { describe, it, expect } from 'vitest'
 import * as XLSX from 'xlsx'
-import { normLot, readUploadRow, uploadDay, UPLOAD_FIELDS } from '../../src/utils/inboundUploadRow'
+import { normLot, readUploadRow, UPLOAD_FIELDS } from '../../src/utils/inboundUploadRow'
 import { parseSheetByHeader } from '../../src/utils/excelHeader'
-import { parseExcelDate } from '../../src/utils/excelCells'
+import { parseExcelDate } from '../../src/utils/excelCellRules'
 import { makeNameResolver } from '../../src/utils/nameResolver'
 import { dupReasons, printBadge, printStatusOf, splitText, uploadRowKey } from '../../../frontend/src/utils/inboundUpload'
 
@@ -16,13 +16,13 @@ describe('ngày trong file', () => {
     expect(parseExcelDate('07.12.2026')).toBe('2026-12-07')
     expect(parseExcelDate('07-12-2026')).toBe('2026-12-07')
     expect(parseExcelDate('32.13.2026')).toBeNull()
-    expect(uploadDay('07/12/2026')).toBe('2026-12-07')
-    expect(uploadDay(46363)).toBe('2026-12-07')
+    expect(parseExcelDate('07/12/2026')).toBe('2026-12-07')
+    expect(parseExcelDate(46363)).toBe('2026-12-07')
   })
   it('ô chỉ gõ năm / số ngẫu nhiên, năm vô lý ⇒ báo sai, không ra năm 1905', () => {
-    for (const s of [2026, 1, 20261207, '07.12.1926', '01/01/1900']) expect(uploadDay(s), String(s)).toBeNull()
+    for (const s of [2026, 1, 20261207, '07.12.1926', '01/01/1900']) expect(parseExcelDate(s), String(s)).toBeNull()
   })
-  it('dạng mơ hồ thì không đoán', () => { for (const s of ['07.12.26', 'tháng 12', '12.2026', '']) expect(uploadDay(s), s).toBeNull() })
+  it('dạng mơ hồ thì không đoán', () => { for (const s of ['07.12.26', 'tháng 12', '12.2026', '']) expect(parseExcelDate(s), s).toBeNull() })
 })
 describe('lot', () => {
   it('số 0 đầu bị Excel nuốt được trả lại; ký tự phá tem bị chặn', () => {
@@ -44,8 +44,8 @@ describe('một dòng', () => {
     expect(errs({ lot_conv: '', lot: '' })).toMatch(/thiếu Lot quy đổi/)
   })
   it('số gõ dạng CHỮ kiểu Mỹ "1,900" ⇒ chặn, không âm thầm thành 1,9', () => {
-    for (const s of ['1,900', '1,900.50', '12,345,678', '1,900 ']) expect(errs({ qty: s }), s).toMatch(/không rõ/)
-    for (const [s, n] of [['1.900', 1900], ['1.900,5', 1900.5], ['12,5', 12.5], ['0,125', 0.125], [1900.5, 1900.5]] as const) expect(readUploadRow(row({ qty: s }), 5, T).value?.qty, String(s)).toBe(n)
+    for (const s of ['1,900', '1,900.50', '12,345.678', '1,900 ']) expect(errs({ qty: s }), s).toMatch(/không rõ/)
+    for (const [s, n] of [['1.900', 1900], ['1.900,5', 1900.5], ['12,345,678', 12345678], ['12,5', 12.5], ['0,125', 0.125], [1900.5, 1900.5]] as const) expect(readUploadRow(row({ qty: s }), 5, T).value?.qty, String(s)).toBe(n)
     for (const s of ['1900 kg', 'abc', -5]) expect(errs({ qty: s }), String(s)).toMatch(/không hợp lệ/)
   })
   it('Lot quy đổi khác Lot ⇒ chỉ cảnh báo, tem theo Lot quy đổi', () => {

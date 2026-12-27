@@ -122,6 +122,7 @@ export async function uploadZsd02(req: Request, res: Response) {
     const soWithoutOd = out.so.filter(r => !r.od_number).length
     const unitErrors = [...out.unitErrs.values()].map(u => `Mã ${u.material_code} (${u.material_name}) — ${u.kind} trong file "${u.file_value}" ≠ hệ thống "${u.system_value}"`)
     const warnings = [...out.warnings]
+    for (const [i, bad] of parsed.badCells) warnings.push(`Dòng ${parsed.rowNums[i]} — ${bad.join('; ')}; app để trống ngày này`)
     const coverageErrors: string[] = []
 
     // ── KIỂU NẠP + KHOẢNG NGÀY TẠO SO (24/10) ──

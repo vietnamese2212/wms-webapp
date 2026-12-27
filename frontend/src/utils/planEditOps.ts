@@ -1,4 +1,4 @@
-import { parseVnNumber } from './vnNumber'
+import { pasteCell, type PasteKind } from './excelPaste'
 
 /**
  * SỬA ĐƠN NHẬP ở Đặt lịch xe: từ các dòng kế hoạch đang có của lệnh + bảng hàng người dùng vừa sửa ⇒ việc cần ghi.
@@ -38,7 +38,6 @@ export function planEditOps(existing: PlanEditExisting[], rows: PlanEditRow[]): 
 }
 
 /** Ô số lượng dán từ Excel: đọc kiểu Việt Nam (`12,5` / `1.234`), giữ phần thập phân (mã cân kg). Âm / rác ⇒ ô trống. */
-export function pastedQty(val: string): string {
-  const n = parseVnNumber(val)
-  return n != null && n >= 0 ? String(n) : ''
+export function pastedQty(val: string, kind?: PasteKind): string {
+  return String(pasteCell(val, kind).n ?? '')
 }

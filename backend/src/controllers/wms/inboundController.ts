@@ -1087,8 +1087,8 @@ const zGroupUploadHead = z.object({
 })
 const GROUP_UPLOAD_FIELDS: FieldDef[] = [
   { key: 'material_code', label: 'Mã hàng',          aliases: ['ma hang', 'ma', 'ma nvl', 'material', 'material code'], required: true },
-  { key: 'cartons',       label: 'Số thùng',         aliases: ['so thung', 'thung'] },
-  { key: 'base',          label: 'Số lẻ (ĐVT gốc)', aliases: ['so le', 'so le dvt goc', 'so luong', 'so luong dvt goc', 'sl', 'le', 'hop', 'hop le', 'kg'] },
+  { key: 'cartons',       label: 'Số thùng',         aliases: ['so thung', 'thung'], kind: 'num' },
+  { key: 'base',          label: 'Số lẻ (ĐVT gốc)', aliases: ['so le', 'so le dvt goc', 'so luong', 'so luong dvt goc', 'sl', 'le', 'hop', 'hop le', 'kg'], kind: 'num' },
   { key: 'note',          label: 'Ghi chú',          aliases: ['ghi chu', 'note'] },
 ]
 export async function uploadOrderGroup(req: Request, res: Response) {
@@ -1102,9 +1102,9 @@ export async function uploadOrderGroup(req: Request, res: Response) {
     if (!wb) return fail(res, 400, 'VALIDATION_ERROR', BAD_EXCEL_MSG)
     const ws = wb.Sheets[wb.SheetNames[0]]
     expandMergedCells(ws)
-    const { rows, missingRequired, rowNums } = parseSheetByHeader(ws, GROUP_UPLOAD_FIELDS)
+    const { rows, missingRequired, rowNums, badCells } = parseSheetByHeader(ws, GROUP_UPLOAD_FIELDS)
     if (missingRequired.length) return fail(res, 400, 'VALIDATION_ERROR', `File thiếu cột bắt buộc: ${missingRequired.join(', ')} — tải file mẫu ở nút "Nạp Excel"`)
-    const used = rows.map((r, i) => ({ r, row: rowNums[i] })).filter(x => String(x.r.material_code ?? '').trim())
+    const used = rows.map((r, i) => ({ r, row: rowNums[i], bad: badCells.get(i) })).filter(x => String(x.r.material_code ?? '').trim())
     if (!used.length) return fail(res, 400, 'VALIDATION_ERROR', 'Sheet đầu tiên không có dòng mã hàng nào')
     if (used.length > 1000) return fail(res, 400, 'VALIDATION_ERROR', `File có ${used.length.toLocaleString('vi-VN')} dòng — tối đa 1.000, hãy tách file`)
 
@@ -1118,8 +1118,9 @@ export async function uploadOrderGroup(req: Request, res: Response) {
     }
     const errors: string[] = [], warnings: string[] = []
     const byMat = new Map<string, { qty: number; notes: string[]; rows: number[] }>()
-    for (const { r, row } of used) {
+    for (const { r, row, bad } of used) {
       const code = key(r.material_code)
+      if (bad) { errors.push(`Dòng ${row} — ${bad.join('; ')}`); continue }
       const m = matByCode.get(code)
       if (!m) { errors.push(`Dòng ${row}: mã "${String(r.material_code).trim()}" không có trong danh mục Mã hàng`); continue }
       const c = r.cartons === '' || r.cartons == null ? 0 : parseVnNumber(r.cartons)

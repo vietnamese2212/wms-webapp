@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { AxiosError } from 'axios'
-import { ArrowLeft, Ban, ChevronDown, ChevronRight, FileText, PackageCheck, Pencil, Printer, QrCode, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Ban, ChevronDown, ChevronRight, FileText, History, PackageCheck, Pencil, Printer, QrCode, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
@@ -20,13 +20,14 @@ import { TableSkeleton } from '@/components/shared/TableSkeleton'
 import { WindowedRows } from '@/components/shared/WindowedRows'
 import { PalletPrintPreview, type PrintItem } from '@/components/wms/PalletPrintPreview'
 import { UploadLineSheet } from '@/components/wms/UploadLineSheet'
+import { UploadPrintHistory } from '@/components/wms/UploadPrintHistory'
 import { useInboundUpload, useInboundUploadActs, type UploadDetail, type UploadLine, type UploadPallet } from '@/api/inboundUploads'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { usePalletPrintLog } from '@/hooks/usePalletPrintLog'
 import { rowText, statusText, type RowStatusKey } from '@/lib/rowStatus'
 import { useAuthStore } from '@/stores/authStore'
 import { formatDate, formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
-import { dupReasons, splitText, UPLOAD_STATUS } from '@/utils/inboundUpload'
+import { dupReasons, printBadge, printStatusOf, splitText, UPLOAD_STATUS } from '@/utils/inboundUpload'
 import { qtyTotalsByUnit, qtyTotalsText } from '@/utils/qtyUnits'
 import { qtyCode } from '@/utils/unitCode'
 
@@ -57,6 +58,7 @@ export default function InboundUploadDetail() {
   const [editId, setEditId] = useState<string | null>(null)
   const [ackKey, setAckKey] = useState('')
   const [preview, setPreview] = useState<{ ids?: string[] } | null>(null)
+  const [hist, setHist] = useState<{ title: string; ids: string[] | null } | null>(null)   // ids null = cả lô
   const [printLabels, setPrintLabels] = useState<LabelData[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -86,7 +88,7 @@ export default function InboundUploadDetail() {
     </div>
   )
 
-  const b = d.batch, st = UPLOAD_STATUS[b.status]
+  const b = d.batch, st = UPLOAD_STATUS[b.status], pb = printBadge(b.print_status, b.received)
   const draft = b.status === 'DRAFT', dead = b.status === 'CANCELLED'
   const canUpload = can(perms, 'inbound', 'upload') && d.can_write
   const canReceive = can(perms, 'inbound', 'upload_receive') && d.can_write
@@ -164,6 +166,7 @@ export default function InboundUploadDetail() {
   if (canPrint) head.push({ key: 'print', icon: Printer, label: 'Xem trước & in', ops: true, primary: true, variant: fresh > 0 ? 'default' : 'outline', tip: 'Xem tờ A4, chọn tem cần in hoặc in lại cả lô', onClick: () => setPreview({}) })
   if (canReceive && waiting.length > 0) head.push({ key: 'receive', icon: PackageCheck, label: `Nhập kho (${waiting.length})`, ops: true, primary: true, variant: canPrint && fresh > 0 ? 'outline' : 'default', busy: busy === 'receive', disabled: !!busy, tip: 'Ghi mọi pallet đang chờ vào tồn kho, không cần quét', onClick: () => void receive(waiting, true) })
   if (b.receipt_id) head.push({ key: 'receipt', icon: FileText, label: 'Phiếu nhập', tip: `Mở phiếu ${b.receipt_code ?? ''}`, onClick: () => navigate(`/wms/inbound/phieu/${b.receipt_id}`) })
+  if (d.pallets.length > 0) head.push({ key: 'history', icon: History, label: 'Lịch sử in', tip: 'Từng tem đã in mấy lần, lúc nào, ai in', onClick: () => setHist({ title: `Lịch sử in ${b.batch_code}`, ids: null }) })
   if (canUpload && !dead) head.push({ key: 'cancel', icon: Ban, label: 'Hủy lô', admin: true, danger: true, disabled: b.received > 0 || !!busy, busy: busy === 'cancel', tip: b.received > 0 ? 'Đã có pallet vào kho: gỡ pallet ở phiếu nhập trước' : 'Bỏ cả lô, tem hết hiệu lực', onClick: () => void cancelBatch() })
 
   const selectable = !draft && !dead && (canUpload || canReceive)
@@ -182,10 +185,10 @@ export default function InboundUploadDetail() {
         {selectable && tick(allIds, 'Chọn mọi pallet')}
         <span>Mã hàng</span>
       </span>) },
-    // Trạng thái + Số lượng đứng ngay sau mã: điện thoại 390 px thấy được mà không phải kéo ngang
-    { id: 'st', label: 'Trạng thái', w: 104 }, { id: 'qty', label: 'Số lượng', w: 100, align: 'right' }, { id: 'name', label: 'Tên hàng', w: 158 }, { id: 'pl', label: 'Pallet', w: 66, align: 'right' },
+    // Trạng thái (nhập + in tem) và số lần in đứng ngay sau mã: thấy được mà không phải kéo ngang
+    { id: 'st', label: 'Trạng thái', w: 152 }, { id: 'pr', label: 'Đã in', w: 66, align: 'right' }, { id: 'qty', label: 'Số lượng', w: 100, align: 'right' }, { id: 'name', label: 'Tên hàng', w: 158 }, { id: 'pl', label: 'Pallet', w: 66, align: 'right' },
     { id: 'split', label: draft ? 'Chia pallet' : 'Chia pallet / mã tem', w: 222 }, { id: 'loc', label: 'Vị trí nhập', w: 116 },
-    { id: 'pr', label: 'Đã in', w: 60, align: 'right' }, { id: 'nsx', label: 'NSX', w: 88 }, { id: 'lot', label: 'Lot', w: 50 }, { id: 'ncc', label: 'NCC', w: 180 },
+    { id: 'nsx', label: 'NSX', w: 88 }, { id: 'lot', label: 'Lot', w: 50 }, { id: 'ncc', label: 'NCC', w: 180 },
     { id: 'doc', label: 'Doc.Header Text', w: 140 }, { id: 'act', label: '', w: 44, stickyRight: true },
   ]
 
@@ -196,6 +199,7 @@ export default function InboundUploadDetail() {
       ? !l.pallet_qtys.length ? { label: 'Chưa chia', tone: 'amber', row: 'pending' } : dup ? { label: 'Nghi trùng', tone: 'amber', row: 'pending' } : { label: dead ? 'Đã hủy' : 'Nháp', tone: dead ? 'red' : 'slate', row: dead ? 'cancelled' : 'pending' }
       : dead ? { label: 'Đã hủy', tone: 'red', row: 'cancelled' } : !alive.length ? { label: 'Không nhập', tone: 'red', row: 'cancelled' }
         : got === alive.length ? { label: 'Đã nhập kho', tone: 'blue', row: 'full' } : got ? { label: `Nhập ${got}/${alive.length}`, tone: 'amber', row: 'inProgress' } : { label: 'Chờ nhập', tone: 'slate', row: 'pending' }
+    const nPrinted = alive.filter(p => p.prints > 0).length, lp = dead ? null : printBadge(printStatusOf(nPrinted, alive.length), got)
     const canEdit = canUpload && !dead && (draft || got < alive.length)
     return (
       <TableRow key={l.id} className={`h-9 cursor-pointer font-medium ${rowText(s.row)}`} data-testid="upload-line" data-line={l.line_no} onClick={() => setOpenLines(o => { const n = new Set(o); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n })}>
@@ -206,7 +210,8 @@ export default function InboundUploadDetail() {
             <span className="font-mono">{l.material.material_code}</span>
           </span>
         </TableCell>
-        <TableCell className={TD}><StatusBadge tone={s.tone}>{s.label}</StatusBadge></TableCell>
+        <TableCell className={TD}><span className="inline-flex items-center gap-1"><StatusBadge tone={s.tone}>{s.label}</StatusBadge>{lp && <StatusBadge tone={lp.tone} title={lp.title}>{lp.label}</StatusBadge>}</span></TableCell>
+        <TableCell className={NUM}>{alive.length ? <button type="button" className="rounded px-1 py-1 text-sky-700 hover:bg-slate-100 hover:underline" title="Xem từng tem đã in mấy lần" onClick={e => { e.stopPropagation(); setHist({ title: `Lịch sử in ${l.material.material_code}`, ids: ps.map(p => p.id) }) }}>{nPrinted}/{alive.length}</button> : none}</TableCell>
         <TableCell className={NUM}>{qtyCode(l.qty, l.material)}</TableCell>
         <TableCell className={`${TD} truncate`} title={l.material.short_name ?? undefined}>{l.material.short_name ?? l.material.material_description ?? none}</TableCell>
         <TableCell className={NUM} onClick={e => { if (draft && canUpload) e.stopPropagation() }}>
@@ -218,7 +223,6 @@ export default function InboundUploadDetail() {
         </TableCell>
         <TableCell className={`${TD} truncate font-normal`} title={splitText(l.pallet_qtys, l.material)}>{l.pallet_qtys.length ? splitText(l.pallet_qtys, l.material) : <span className="text-amber-600">Mã chưa khai quy cách pallet</span>}</TableCell>
         <TableCell className={`${TD} font-mono`}>{l.location_code}</TableCell>
-        <TableCell className={NUM}>{alive.length ? `${alive.filter(p => p.prints > 0).length}/${alive.length}` : none}</TableCell>
         <TableCell className={`${TD} tabular-nums`}>{formatDate(l.production_date.slice(0, 10))}</TableCell>
         <TableCell className={TD} title={l.lot_raw && l.lot_raw !== l.lot ? `File ghi ${l.lot_raw}` : undefined}>{l.lot}</TableCell>
         <TableCell className={`${TD} truncate font-normal`} title={`${l.ncc_code} · ${l.ncc_name}`}>{l.ncc_name}</TableCell>
@@ -233,12 +237,12 @@ export default function InboundUploadDetail() {
     <TableRow key={key} className={`h-9 ${rowText(row)}`} data-testid={c.testid}>
       <TableCell className={`${TD} sticky left-0 z-10 bg-white`}><span className="inline-flex items-center gap-1.5 pl-5">{c.tick}Pallet {c.no}</span></TableCell>
       <TableCell className={TD}>{c.badge}</TableCell>
+      <TableCell className={NUM}>{c.prints}</TableCell>
       <TableCell className={NUM}>{qtyCode(c.qty, l.material)}</TableCell>
       <TableCell className={TD} />
       <TableCell className={TD} />
       <TableCell className={`${TD} truncate font-mono text-[10px]`}>{c.qr}</TableCell>
       <TableCell className={`${TD} font-mono`}>{c.loc}</TableCell>
-      <TableCell className={NUM}>{c.prints}</TableCell>
       <TableCell className={TD} colSpan={4} />
       <TableCell className={`${TD} sticky right-0 z-10 bg-white text-center`}>{c.act}</TableCell>
     </TableRow>
@@ -251,7 +255,8 @@ export default function InboundUploadDetail() {
       qr: <span title={p.qr_code}>{p.qr_code}</span>,
       loc: <span className={moved ? 'text-amber-600' : undefined} title={moved ? `Đang ở ${p.entry!.location_code}, dòng ghi ${l.location_code}` : undefined}>{p.entry?.location_code ?? l.location_code}</span>,
       badge: <StatusBadge tone={s.tone} title={p.received_at ? `${p.entry?.by ?? ''} ${at(p.received_at)}`.trim() : undefined}>{s.label}</StatusBadge>,
-      prints: p.prints ? <span title={`In lần cuối ${at(p.last_print_at)}`}>{p.prints}</span> : none,
+      prints: p.prints ? <button type="button" data-testid="pallet-prints" className="rounded px-1 py-1 text-sky-700 hover:bg-slate-100 hover:underline" title={`In lần cuối ${at(p.last_print_at)}. Bấm để xem từng lần`} onClick={() => setHist({ title: `Lịch sử in ${l.material.material_code} · pallet ${p.seq}`, ids: [p.id] })}>{p.prints} lần</button>
+        : p.cancelled_at || dead ? none : <span className="text-amber-600">Chưa in</span>,
       act: canUpload && !p.cancelled_at && !dead && <button type="button" aria-label={`In tem pallet ${p.seq}`} title={p.prints ? 'In lại tem này' : 'In tem này'} className="rounded px-1.5 py-1 text-slate-500 hover:bg-slate-100" onClick={() => setPreview({ ids: [p.id] })}><Printer className="h-3.5 w-3.5" /></button>,
     })
   }
@@ -274,6 +279,8 @@ export default function InboundUploadDetail() {
       <PalletPrintArea labels={printLabels} />
       {askNode}
       <PalletPrintPreview open={!!preview} title={`Tem của lô ${b.batch_code}`} items={printItems} initial={preview?.ids} onClose={() => setPreview(null)} onPrint={doPrint} />
+      <UploadPrintHistory batchId={b.id} title={hist?.title ?? ''} onClose={() => setHist(null)} codeOf={p => lineById.get(p.line_id)?.material.material_code ?? ''}
+        pallets={hist ? d.pallets.filter(p => (hist.ids ? hist.ids.includes(p.id) : p.prints > 0 || !p.cancelled_at)) : null} />
       <UploadLineSheet line={editLine} draft={draft} warehouseId={b.warehouse_id} onClose={() => setEditId(null)}
         onPatch={async (lineId, body) => { const r = await acts.patchLine.mutateAsync({ lineId, body }); setWarn(r.warnings ?? []); return r }} />
 
@@ -284,6 +291,7 @@ export default function InboundUploadDetail() {
               <button type="button" onClick={() => navigate('/wms/inbound')} className="p-1.5 sm:p-1 rounded hover:bg-slate-100 text-slate-500 shrink-0" title="Về danh sách" aria-label="Về danh sách"><ArrowLeft className="h-4 w-4" /></button>
               <span className={`font-semibold font-mono text-xs sm:text-sm break-all ${statusText(b.status === 'RECEIVED' ? 'full' : st.row)}`} data-testid="upload-code">{b.batch_code}</span>
               <StatusBadge tone={st.tone} className="shrink-0">{st.label}</StatusBadge>
+              {pb && <StatusBadge tone={pb.tone} title={pb.title} className="shrink-0">{pb.label}</StatusBadge>}
               <InfoTip tip={audit} />
             </div>
             <ActionCluster items={head} />
@@ -328,7 +336,7 @@ export default function InboundUploadDetail() {
         ]} />
 
         <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4" data-testid="upload-table">
-          <ResizableTable key={`${draft}|${selectable}`} storageKey="inbound_upload_detail_v2" cols={COLS}>
+          <ResizableTable key={`${draft}|${selectable}`} storageKey="inbound_upload_detail_v4" cols={COLS}>
             <TableBody>
               {!items.length
                 ? <TableEmptyRow colSpan={COLS.length}>Lô không có dòng hàng</TableEmptyRow>

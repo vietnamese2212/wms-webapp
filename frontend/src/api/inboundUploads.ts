@@ -6,6 +6,7 @@ import { apiClient } from './client'
 import { invalidateInbound } from './inboundKeys'
 import { excelUploadBody, type UploadPreflight, type UploadResult } from './hooks'
 import type { MatUnits } from '@/utils/qtyUnits'
+import type { PrintStatus } from '@/utils/inboundUpload'
 
 export type UploadStatus = 'DRAFT' | 'LABELED' | 'PARTIAL' | 'RECEIVED' | 'CANCELLED'
 type Ref = { id: string; code: string | null; name: string }
@@ -14,11 +15,12 @@ export interface UploadBatchRow {
   id: string; batch_code: string; status: UploadStatus; import_date: string; issue_no: string; file_name: string | null
   warehouse: Ref | null; source_warehouse: Ref | null; ncc_names: string[] | null; cats: string[] | null
   n_lines: number; n_materials: number; plan_pallets: number; missing_split: number
-  pallets: number; received: number; skipped: number; open: number; printed: number
+  pallets: number; received: number; skipped: number; open: number; printed: number; print_status: PrintStatus | null
   receipt_id: string | null; receipt_code: string | null; created_at: string; created_by_name: string | null
 }
 export interface UploadBatchPage {
   rows: UploadBatchRow[]; total: number; draft: number; labeled: number; partial: number; done: number
+  print_none: number; print_part: number; print_done: number
   pallets: number; received: number; waiting: number; page: number; page_size: number
 }
 export interface UploadMat extends MatUnits { id: string; material_code: string; short_name: string | null; material_description: string | null; category: string | null }
@@ -32,6 +34,8 @@ export interface UploadPallet {
   entry_id: string | null; prints: number; last_print_at: string | null
   entry: { status: string; remaining: number; location_code: string | null; import_order_id: string | null; by: string | null } | null
 }
+/** Một lần in của một tem; `nth` = lần thứ mấy */
+export interface UploadPrint { id: string; pallet_id: string; nth: number; at: string; by: string | null }
 export interface UploadConflict { key: string; lots: string[] | null; stock_pallets: number; source_qty: number | null }
 export interface UploadDetail {
   batch: UploadBatchRow & { warehouse_id: string; nmsx: string; confirmed_at: string | null; confirmed_by_name: string | null; cancelled_at: string | null; cancelled_by_name: string | null; cancel_reason: string | null }
@@ -50,6 +54,14 @@ export function useInboundUpload(id: string | undefined) {
   return useQuery({
     queryKey: ['inbound-upload', id], enabled: !!id, staleTime: 5_000,
     queryFn: async () => (await apiClient.get(`/wms/inbound-uploads/${id}`)).data.data as UploadDetail,
+  })
+}
+
+/** Lịch sử in từng tem của lô — khoá nằm dưới ['inbound-upload', id] nên mọi lượt làm mới lô kéo theo */
+export function useInboundUploadPrints(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['inbound-upload', id, 'prints'], enabled: enabled && !!id, staleTime: 5_000,
+    queryFn: async () => (await apiClient.get(`/wms/inbound-uploads/${id}/prints`)).data.data as UploadPrint[],
   })
 }
 

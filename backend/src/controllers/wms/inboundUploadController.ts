@@ -116,7 +116,7 @@ export async function listBatches(req: Request, res: Response) {
     const search = safeSearch(q.search).trim()
     // RPC khai tham số text[] / date — kiểu sinh ra không ghi "nhận null" nên ép ở đúng một chỗ này
     const args = { p_wh_scope: scopeWarehouseIdsOf(req), p_cat_scope: scopeCategoriesOf(req), p_from: q.date_from || null, p_to: q.date_to || null, p_search: search || null,
-      p_statuses: arr(q.statuses), p_warehouse_ids: arr(q.warehouse_ids), p_source_ids: arr(q.source_ids), p_cats: arr(q.categories), p_nccs: nccs, p_offset: (page - 1) * size, p_limit: size }
+      p_statuses: arr(q.statuses), p_warehouse_ids: arr(q.warehouse_ids), p_source_ids: arr(q.source_ids), p_cats: arr(q.categories), p_nccs: nccs, p_offset: (page - 1) * size, p_limit: size, p_prints: arr(q.prints) }
     const { data, error } = await db.rpc('inbound_upload_page', args as unknown as Parameters<typeof db.rpc<'inbound_upload_page'>>[1])
     if (error) return fail(res, error)
     ok(res, { ...(data as Record<string, unknown>), page, page_size: size })
@@ -349,6 +349,16 @@ export async function cancelBatch(req: Request, res: Response) {
     const r = data as unknown as RpcOut
     if (!r.ok) return rpcFail(res, r)
     return sendDetail(req, res, d.batch.id)
+  } catch (e) { console.error(e); failAny(res, e) }
+}
+
+/** Từng lần in của từng tem trong lô: ai in, lúc nào, lần thứ mấy (gồm cả lần in lại ở trang In tem pallet). */
+export async function listPrints(req: Request, res: Response) {
+  try {
+    const d = await scoped(req, res, false); if (!d) return
+    const { data, error } = await db.rpc('inbound_upload_prints', { p_batch_id: d.batch.id })
+    if (error) return fail(res, error)
+    ok(res, data)
   } catch (e) { console.error(e); failAny(res, e) }
 }
 

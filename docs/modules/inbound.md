@@ -36,6 +36,7 @@ Trang Nhập kho có hai tab (`InboundTabs`): Phiếu nhập · Nhập upload. L
 | Một file nhiều phiếu xuất / kho nhận / ngày | Tách thành nhiều lô |
 | Chia pallet | Đầy theo quy cách, pallet cuối phần lẻ; sửa số pallet ⇒ chia đều; sửa từng pallet ⇒ tổng phải khớp; mã chưa khai quy cách ⇒ phải gõ |
 | Tạo tem | V1 `ddmmyy_Mã_LotQuyĐổi_MãNCC_STT_NMSX`, STT nối tiếp số lớn nhất của tồn, sổ in và mọi lô (kể cả lô hủy) |
+| In tem (user 27/12) | Trạng thái riêng đứng cạnh trạng thái nhập: Chưa in · In dở · In xong (`print_status` của view, suy từ sổ in `PalletLabelPrint`, pallet Không nhập không tính). Hàng đã vào tồn mà còn tem chưa in ⇒ nhãn đỏ, dòng chưa gạch ngang. Cột Đã in ghi số lần, bấm xem từng lần (`GET /inbound-uploads/:id/prints`) |
 | Nạp trùng hàng đã có ở lô khác | Báo lô nào, phải tích xác nhận mới tạo tem / nhập được |
 | Nhập kho cả lô hoặc từng pallet | Phiếu nhập thật (phiếu chung), `entry_id` nối pallet với tồn; tất cả hoặc không gì cả |
 | Tem đã quét tay ở phiếu khác | Trigger `trg_inbound_upload_link` tự nối, không cộng hai lần |

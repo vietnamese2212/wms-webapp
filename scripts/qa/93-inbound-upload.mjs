@@ -152,8 +152,15 @@ try {
   d = (await asA(`/wms/inbound-uploads/${id1}`)).d
   const logs = await restAll('PalletLabelPrint', `select=mode,batch_id,cycle,machine,seq,qty,warehouse_id&batch_id=in.(${pr1.d?.batch_id},${pr2.d?.batch_id})`)
   check('[6a] In 2 tem rồi in cả lô ⇒ 2 tem đầu ghi In lại, 7 tem ghi In mới; đếm đúng số lần in', pr1.s === 201 && logs.length === 11 && logs.filter(l => l.mode === 'REPRINT').length === 2 && d.pallets.filter(p => p.prints === 2).length === 2 && d.pallets.filter(p => p.prints === 1).length === 7, err(pr1))
+  const lotIn = async k => ((await asA(`/wms/inbound-uploads?prints=${k}`)).d?.rows ?? []).find(r => r.id === id1)
+  const inDone = await lotIn('DONE'), hist = (await asA(`/wms/inbound-uploads/${id1}/prints`)).d ?? []
+  check('[6d] In đủ mọi tem ⇒ lô "In xong"; lịch sử in kể từng lần của từng tem, có người in', inDone?.printed === 9 && hist.length === 11 && some.every(p => hist.filter(h => h.pallet_id === p).map(h => h.nth).join() === '1,2') && hist.every(h => h.by && h.at), JSON.stringify([inDone?.print_status, hist.length]))
   const undo = await asB(`/wms/pallet-prints/batch/${pr2.d.batch_id}`, 'DELETE')
   check('[6b] Báo "chưa in ra giấy" ⇒ gỡ lần in, đếm lại đúng', undo.s === 200 && (await asA(`/wms/inbound-uploads/${id1}`)).d.pallets.filter(p => p.prints > 0).length === 2, err(undo))
+  const inPart = await lotIn('PARTIAL'), rest = (await asA(`/wms/inbound-uploads/${id1}`)).d.pallets.filter(p => !p.prints).map(p => p.id)
+  await asA(`/wms/inbound-uploads/${id1}/skip`, 'POST', { pallet_ids: rest, skip: true }); const skipDone = await lotIn('DONE')
+  await asA(`/wms/inbound-uploads/${id1}/skip`, 'POST', { pallet_ids: rest, skip: false }); const backPart = await lotIn('PARTIAL'), none = (await asA('/wms/inbound-uploads?prints=NONE')).d
+  check('[6e] Gỡ lần in ⇒ "In dở" 2/9; pallet Không nhập không tính, mở lại thì tính; lọc và dải tổng khớp', inPart?.printed === 2 && skipDone?.printed === 2 && !!backPart && !none.rows.some(r => r.id === id1) && none.rows.every(r => r.print_status === 'NONE' && r.printed === 0) && none.print_none === none.total, JSON.stringify([inPart?.printed, skipDone?.print_status, backPart?.print_status, none?.total, none?.print_none]))
   const codes = await asA(`/wms/pallet-prints/upload-codes?prefix=${encodeURIComponent(pre)}`), codesV = await asV(`/wms/pallet-prints/upload-codes?prefix=${encodeURIComponent(pre)}`)
   check('[6c] Trang In tem pallet hỏi được tem của lô chưa vào kho để khỏi sinh trùng; thiếu quyền Sinh tem ⇒ 403', codes.s === 200 && codes.d.length === 11 && codes.d.some(c => c.qr_code === qA[0] && c.batch_code === d.batch.batch_code) && codesV.s === 403, `${codes.d?.length} ${err(codesV)}`)
 

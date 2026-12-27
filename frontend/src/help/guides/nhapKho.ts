@@ -3,7 +3,7 @@
 // CBBV_N_191126_01 của tài khoản mẫu, đã xoá cùng pallet quét thử).
 // Ảnh chụp trên Preview bằng tài khoản chức danh "Phó phòng QA", kho Chế biến Ba Vì; phiếu mẫu CBBV_N_191126_01 (Đường trắng,
 // 3 tem L2611) đã xoá sau khi chụp. Ảnh quét = camera giả nhìn vào tem thật in từ app (app đọc mã thật).
-// 27/12: mục "Nhập bằng file Excel" (ảnh 19–24) chụp trên app tại máy, chức danh Thủ kho NVL, lô mẫu CBBV_UP_271226_008 của DB tại máy.
+// 27/12: mục "Nhập bằng file Excel" (ảnh 19–25) chụp trên app tại máy, chức danh Thủ kho NVL, lô mẫu CBBV_UP_271226_004 / 007 / 008 của DB tại máy.
 // Ảnh ở public/guide/nhap-kho/. Đổi giao diện Nhập kho ⇒ chụp lại + sửa chữ ở đây.
 import type { Guide, GuideImage } from '../types'
 
@@ -188,7 +188,7 @@ export const NHAP_KHO_GUIDE: Guide = {
         {
           title: 'Mở tab Nhập upload và tải file mẫu',
           text: [
-            'Trang Nhập kho → tab **Nhập upload** → nút **Nhập Excel** → **Tải file mẫu**.',
+            'Trang Nhập kho → tab **Nhập upload** → nút **Nhập Excel** → **Tải mẫu**.',
             'Cột phải điền: **Material**, **Số lượng**, **Lot quy đổi**, **Date** (NSX), **Phieu_xuat**, **NCC**, **Kho nhận**, **Vị trí nhập**. Các cột mã có sẵn danh sách để chọn trong file.',
             '**Ngày** là ngày hàng vào kho; để trống thì lấy hôm nay. **Kho xuất** chỉ để ghi lại, app không trừ tồn kho đó.',
           ],
@@ -219,6 +219,14 @@ export const NHAP_KHO_GUIDE: Guide = {
             'In lại lúc nào cũng được: mở lô → **Xem trước & in**, hoặc bấm biểu tượng máy in ở đúng pallet đó.',
           ],
           images: [d('23-upload-xem-truoc', 'Xem trước tem của lô')],
+        },
+        {
+          title: 'Xem lô nào đã in, tem nào in mấy lần',
+          text: [
+            'Cột **Trạng thái** của danh sách có thêm nhãn in: **Chưa in** · **In dở** · **In xong**. Nhãn màu đỏ là hàng đã vào tồn mà còn tem chưa in. Lọc theo ô **In tem**.',
+            'Trong lô, cột **Đã in** ghi số lần in của từng pallet. Bấm vào số đó để xem in lúc nào, ai in; nút **Lịch sử in** ở đầu trang xem cả lô.',
+          ],
+          images: [d('25-upload-lich-su-in', 'Lịch sử in của lô: pallet nào in mấy lần, pallet nào chưa in')],
         },
         {
           title: 'Nhập kho cả lô hoặc từng pallet',

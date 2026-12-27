@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 27/12/2026 — Nhập upload: trạng thái in tem (`20261227b_inbound_upload_print_status.sql`)
+
+- View `inbound_upload_batch_v` thêm hai cột cuối `printed`, `print_status` (NONE · PARTIAL · DONE · trống khi chưa có tem). `inbound_upload_page` thêm tham số `p_prints` (có mặc định nên bản code cũ vẫn gọi được) và ba số đếm; hàm mới `inbound_upload_prints(p_batch_id)`.
+- **Áp sau `20261227a`, TRƯỚC bản code.** Đã áp DB tại máy và staging 27/12; chưa áp DB chính.
+
 ## 27/12/2026 — Nhập upload (`20261227a_inbound_upload.sql`)
 
 - Bảng mới `inbound_upload_batches` (lô: một kho nhận + kho xuất + ngày + phiếu xuất) → `inbound_upload_lines` (đúng một dòng file, giữ nguyên văn) → `inbound_upload_pallets` (đúng một tem, `entry_id` nối với tồn). Trạng thái lô không lưu, đọc ở view `inbound_upload_batch_v`. RLS bật, không policy, chỉ `service_role` được gọi hàm.

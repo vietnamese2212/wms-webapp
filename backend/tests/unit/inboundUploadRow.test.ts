@@ -5,7 +5,7 @@ import { normLot, readUploadRow, uploadDay, UPLOAD_FIELDS } from '../../src/util
 import { parseSheetByHeader } from '../../src/utils/excelHeader'
 import { parseExcelDate } from '../../src/utils/excelCells'
 import { makeNameResolver } from '../../src/utils/nameResolver'
-import { dupReasons, splitText } from '../../../frontend/src/utils/inboundUpload'
+import { dupReasons, printBadge, printStatusOf, splitText, uploadRowKey } from '../../../frontend/src/utils/inboundUpload'
 
 const T = '2026-12-27'
 const row = (x: object = {}) => ({ material_code: '210000343', qty: 2780, lot_conv: '04', production_date: '07.12.2026', issue_no: '261226_NVL', lot: 4, ncc: '10009402', warehouse: 'CBBV', location: 'CBBV_X1_1', ...x })
@@ -67,6 +67,19 @@ describe('ô ghi mã hoặc tên', () => {
     expect([r('n1').id, r('old1').id, r(' minh dương ').id]).toEqual(['1', '1', '1'])
     expect(r('Trùng')).toEqual({ id: null, error: 'trùng tên, hãy dùng MÃ' })
     expect(r('lạ').error).toMatch(/không khớp/)
+  })
+})
+describe('trạng thái in tem (user 27/12: in xong · in dở · chưa in)', () => {
+  it('đếm tem đã in ít nhất một lần; lô chưa có tem thì không có trạng thái in', () => {
+    expect([printStatusOf(0, 6), printStatusOf(2, 6), printStatusOf(6, 6), printStatusOf(0, 0)]).toEqual(['NONE', 'PARTIAL', 'DONE', null])
+  })
+  it('hàng đã vào tồn mà còn tem chưa in ⇒ nhãn đỏ, dòng chưa gạch ngang', () => {
+    expect(printBadge('NONE', 0)).toMatchObject({ label: 'Chưa in', tone: 'slate' })
+    expect(printBadge('NONE', 6)).toMatchObject({ label: 'Chưa in', tone: 'red' })
+    expect(printBadge('PARTIAL', 0)).toMatchObject({ label: 'In dở', tone: 'amber' })
+    expect(printBadge('DONE', 6)).toMatchObject({ label: 'In xong', tone: 'green' })
+    expect(printBadge(null, 0)).toBeNull()
+    expect([uploadRowKey('RECEIVED', 'NONE'), uploadRowKey('RECEIVED', 'PARTIAL'), uploadRowKey('RECEIVED', 'DONE')]).toEqual(['full', 'full', 'completed'])
   })
 })
 describe('câu chữ trên màn lô', () => {

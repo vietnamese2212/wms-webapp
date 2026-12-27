@@ -409,6 +409,7 @@ interface InboundUploadsFilters {   // Nhập kho › tab Nhập upload (27/12);
   dateFrom: string       // theo ngày hàng vào kho của lô
   dateTo: string         // '' = tới nay
   statuses: string[]
+  prints: string[]       // trạng thái in tem: NONE · PARTIAL · DONE
   warehouseId: string    // kho nhận
   sourceId: string       // kho xuất
   category: string
@@ -760,7 +761,7 @@ function initialFilters() {
                     ordersFrom: '', ordersTo: '', page: 1, pageSize: 100 },
     forklift:     { tab: 'board' as const, date: today(), warehouseId: '', from: daysAgo(7), to: today(), matrixFk: '', vehicleId: '' },
     // dateTo trống = tới nay (cùng lý do với production bên dưới)
-    inboundUploads: { tab: 'list' as const, search: '', dateFrom: daysAgo(30), dateTo: '', statuses: [], warehouseId: '', sourceId: '', category: '', nccIds: [], page: 1, pageSize: 50 },
+    inboundUploads: { tab: 'list' as const, search: '', dateFrom: daysAgo(30), dateTo: '', statuses: [], prints: [], warehouseId: '', sourceId: '', category: '', nccIds: [], page: 1, pageSize: 50 },
     inboundReturns: { search: '', warehouseId: '', dateFrom: daysAgo(30), dateTo: today(), kind: '', reason: '', recallId: '', page: 1, pageSize: 100 },
     // dateTo trống = tới hôm nay (và sau) — bộ lọc được nhớ qua ngày, mặc định today() thành 'hôm qua' ở lần mở sau, mẻ hôm nay biến mất khỏi danh sách
     production: { search: '', warehouseId: '', dateFrom: daysAgo(14), dateTo: '', stage: '', page: 1, pageSize: 100 },

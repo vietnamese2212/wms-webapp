@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-27T10:58:59.482Z · 163 bảng/view · 402 hàm · 0 enum
+// Sinh lúc 2026-12-27T14:31:51.332Z · 163 bảng/view · 403 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -8519,6 +8519,8 @@ export type Database = {
           skipped: number | null
           open: number | null
           status: string | null
+          printed: number | null
+          print_status: string | null
         }
         Relationships: []
       }
@@ -9096,7 +9098,11 @@ export type Database = {
         Returns: Json
       }
       inbound_upload_page: {
-        Args: { p_wh_scope: unknown | null; p_cat_scope: unknown | null; p_from: string | null; p_to: string | null; p_search: string | null; p_statuses: unknown | null; p_warehouse_ids: unknown | null; p_source_ids: unknown | null; p_cats: unknown | null; p_nccs: unknown | null; p_offset: number | null; p_limit: number | null }
+        Args: { p_wh_scope: unknown | null; p_cat_scope: unknown | null; p_from: string | null; p_to: string | null; p_search: string | null; p_statuses: unknown | null; p_warehouse_ids: unknown | null; p_source_ids: unknown | null; p_cats: unknown | null; p_nccs: unknown | null; p_offset: number | null; p_limit: number | null; p_prints?: unknown | null }
+        Returns: Json
+      }
+      inbound_upload_prints: {
+        Args: { p_batch_id: string | null }
         Returns: Json
       }
       inbound_upload_receive: {
@@ -9992,7 +9998,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
+        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
         Returns: string
       }
       unaccent_init: {

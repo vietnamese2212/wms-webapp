@@ -260,6 +260,7 @@ router.post('/inbound-uploads/:id/confirm',             requirePerm('inbound', '
 router.post('/inbound-uploads/:id/receive',             requirePerm('inbound', 'upload_receive'), validate({ params: inboundUpload.zBatchParams, body: inboundUpload.zReceive }), inboundUpload.receiveBatch)
 router.post('/inbound-uploads/:id/skip',                requireAnyPerm(['inbound', 'upload'], ['inbound', 'upload_receive']), validate({ params: inboundUpload.zBatchParams, body: inboundUpload.zSkip }), inboundUpload.skipPallets)
 router.post('/inbound-uploads/:id/cancel',              requirePerm('inbound', 'upload'), validate({ params: inboundUpload.zBatchParams, body: inboundUpload.zCancel }), inboundUpload.cancelBatch)
+router.get('/inbound-uploads/:id/prints',               requirePerm('inbound', 'view'), validate({ params: inboundUpload.zBatchParams }), inboundUpload.listPrints)
 router.post('/inbound-uploads/:id/prints',              requirePerm('inbound', 'upload'), validate({ params: inboundUpload.zBatchParams, body: inboundUpload.zPrint }), inboundUpload.printPallets)
 router.patch('/inbound-orders/:id',                     requirePerm('inbound', 'edit'), validate({ body: inbound.zOrderFields }), inbound.updateOrder)
 router.patch('/inbound-orders/:id/location',            requireAnyPerm(['inbound', 'edit_pallet'], ['inbound', 'force_edit_pallet']), inbound.setOrderLocation)

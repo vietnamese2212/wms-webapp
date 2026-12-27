@@ -67,7 +67,7 @@ export function PalletPrintPreview({ open, title, items, initial, onClose, onPri
                         <input type="checkbox" className="h-4 w-4 accent-sky-600 shrink-0" checked={picked.has(it.id)} onChange={() => setMany([it], !picked.has(it.id))} />
                         <span className="w-16 shrink-0 whitespace-nowrap">Pallet {Number(it.label.seq) || it.label.seq}</span>
                         <span className="min-w-0 flex-1 truncate tabular-nums text-slate-600">{it.label.cycle ? `Lot ${it.label.cycle} · ` : ''}{temQtyText(it.label.qty, it.label.units)}</span>
-                        {!!it.prints && <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-400">đã in {it.prints}</span>}
+                        {!!it.prints && <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-400">đã in {it.prints} lần</span>}
                       </label>
                     ))}
                   </div>

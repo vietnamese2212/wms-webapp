@@ -10,6 +10,8 @@
 ## Giao thoa với
 <!-- giao-thoa:start -->
 - [`production`](production.md) — Sản xuất (tem pallet CỦA MẺ in bằng cùng khổ tem + `PALLET_PRINT_CSS` + `QRImg` của `components/shared/palletLabel.tsx` — đổi khổ / CSS in ở đây thì xem lại `BatchFlow.tsx`; QR của tem mẻ có tiền tố `MEB;`, không đi qua `parseInboundQR`)
+- [`inbound`](inbound.md) — Nhập kho (lô Nhập upload in bằng cùng khuôn tem, cùng hộp xem trước, cùng Lịch sử in; số tem của lô được tính khi sinh tem mới)
+- [`pallet_ops`](pallet_ops.md) — Dồn / Tách pallet (tem con dùng cùng khuôn `PalletLabel`)
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn `frontend/src/help/guides/inTem.ts` + ảnh `public/guide/in-tem/` — đổi giao diện / tên nút thì chụp lại ảnh + sửa chữ bài)
 <!-- giao-thoa:end -->
 
@@ -30,6 +32,11 @@ In tem pallet
 - Truy vấn tồn kho của tab In lại / Truy cứu chỉ chạy khi đang ở tab đó.
 - **Số lượng in trên tem (user chốt 16/12)** = thùng kèm số lẻ, có đơn vị (`temQtyText`, cả hai mẫu tem); dữ liệu và sổ in vẫn là số gốc. Không tra được đơn vị của mã ⇒ in số trần.
 - **Ô chọn mã khi sinh tem (user chốt 16/12)** bỏ bán thành phẩm và mã phi hàng hoá (`goods_only=1`); In lại / Lịch sử / Truy cứu không lọc, tem cũ vẫn tra được.
+
+**Xem trước khi in, chọn tem (27/12, user: "view trước khi in, có thể lựa chọn in lại tem nào, hoặc in lại toàn bộ"):**
+- Một hộp `components/wms/PalletPrintPreview.tsx` cho lô Nhập upload và In lại từ Lịch sử in: tờ A4 đúng như khi in, tích từng tem / từng mã / tất cả / chưa in. Bản vẽ tờ A4 ở `components/shared/PalletSheetPreview.tsx`, tab Sinh tem mới và In lại từ tồn kho dùng chung.
+- Một khuôn tem duy nhất (`components/shared/palletLabel.tsx`), trước đây Dồn / Tách có bản riêng.
+- Sinh tem mới tra thêm tem của lô Nhập upload chưa nhập kho (`GET /wms/pallet-prints/upload-codes?prefix=`) để không sinh trùng.
 
 ## Actions
 

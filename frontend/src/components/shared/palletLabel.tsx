@@ -128,9 +128,12 @@ export function QRImg({ value, px = 320 }: { value: string; px?: number }) {
 export function PalletLabel({ d }: { d: LabelData }) {
   return (
     <div className="pl-label flex flex-col border border-dashed border-slate-300 p-[3.5mm] overflow-hidden">
+      {/* QR — chiếm phần lớn (hút khoảng trống thừa), căn giữa */}
       <div className="flex-1 min-h-0 flex items-center justify-center">
         <div className="h-[88mm] w-[88mm] max-h-full max-w-full"><QRImg value={d.qr} px={520} /></div>
       </div>
+
+      {/* Thông tin — 2 cột, gọn sát (không stretch) */}
       <div className="mt-[1mm] shrink-0 flex flex-col text-[9.5pt] leading-[1.25] text-black border-t border-black pt-[1mm]">
         <div className="grid grid-cols-2 gap-x-[3mm]">
           <div className="space-y-[0.8mm] min-w-0">
@@ -147,6 +150,7 @@ export function PalletLabel({ d }: { d: LabelData }) {
             <p className="line-clamp-3"><span className="font-semibold">Tên gói tắt</span>: {d.shortName || '—'}</p>
           </div>
         </div>
+        {/* Thời gian — chừa chỗ viết tay */}
         <div className="mt-[1mm] border-t border-dashed border-slate-400 pt-[1.2mm] text-[10pt]">
           <p className="flex items-end gap-1">Thời gian từ
             <span className="inline-block flex-1 border-b border-black" />đến
@@ -157,46 +161,52 @@ export function PalletLabel({ d }: { d: LabelData }) {
           </p>
         </div>
       </div>
+
+      {/* Footer lớn — 3 cột tiêu đề + giá trị. Ô giá trị CHIỀU CAO CỐ ĐỊNH → mọi tem cùng cỡ (không resize) */}
       {d.batch ? (
-        // Tem V2 (`;`) không có Chu kỳ → 2 ô lớn: Máy · Số pallet
+        // Tem V2 (`;`) không có Chu kỳ/NCC → 2 ô lớn: Máy · Số pallet
         <div className="mt-[1.5mm] grid grid-cols-2 shrink-0 border-t-2 border-black text-center">
-          <div className="border-r border-black">
+          <div className="border-r border-black flex flex-col">
             <div className="text-[8pt] font-semibold leading-tight">Máy</div>
-            <div className="text-[24pt] font-bold leading-none">{d.machine || '—'}</div>
+            <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{d.machine || '—'}</div>
           </div>
-          <div>
+          <div className="flex flex-col">
             <div className="text-[8pt] font-semibold leading-tight">Số pallet</div>
-            <div className="text-[24pt] font-bold leading-none">{Number(d.seq) || d.seq || '—'}</div>
+            <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{Number(d.seq) || d.seq || '—'}</div>
           </div>
         </div>
       ) : (
-        <div className="mt-[1.5mm] grid grid-cols-3 shrink-0 border-t-2 border-black text-center">
-          <div className="border-r border-black">
-            <div className="text-[8pt] font-semibold leading-tight">{temSegLabels(!!d.isNcc).cycle}</div>
-            <div className="text-[24pt] font-bold leading-none">{d.cycle || '—'}</div>
-          </div>
-          {d.isNcc ? (
-            <div className="border-r border-black flex flex-col">
-              <div className="text-[8pt] font-semibold leading-tight">{temSegLabels(true).machine}</div>
-              <div className="h-[9mm] flex items-center justify-center overflow-hidden px-0.5">
-                <span className="text-[11pt] font-bold leading-[1.05] line-clamp-2">{d.nccName || d.machine || '—'}</span>
-              </div>
-            </div>
-          ) : (
-            <div className="border-r border-black">
-              <div className="text-[8pt] font-semibold leading-tight">Máy</div>
-              <div className="text-[24pt] font-bold leading-none">{d.machine || '—'}</div>
-            </div>
-          )}
-          <div>
-            <div className="text-[8pt] font-semibold leading-tight">Số pallet</div>
-            <div className="text-[24pt] font-bold leading-none">{Number(d.seq) || d.seq}</div>
-          </div>
+      <div className="mt-[1.5mm] grid grid-cols-3 shrink-0 border-t-2 border-black text-center">
+        <div className="border-r border-black flex flex-col">
+          <div className="text-[8pt] font-semibold leading-tight">{temSegLabels(!!d.isNcc).cycle}</div>
+          <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{d.cycle || '—'}</div>
         </div>
+        {d.isNcc ? (
+          <div className="border-r border-black flex flex-col">
+            <div className="text-[8pt] font-semibold leading-tight">{temSegLabels(true).machine}</div>
+            <div className="h-[9mm] flex items-center justify-center overflow-hidden px-0.5">
+              <span className="text-[11pt] font-bold leading-[1.05] line-clamp-2" title={d.nccName || d.machine || undefined}>{d.nccName || d.machine || '—'}</span>
+            </div>
+          </div>
+        ) : (
+          <div className="border-r border-black flex flex-col">
+            <div className="text-[8pt] font-semibold leading-tight">Máy</div>
+            <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{d.machine || '—'}</div>
+          </div>
+        )}
+        <div className="flex flex-col">
+          <div className="text-[8pt] font-semibold leading-tight">Số pallet</div>
+          <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{Number(d.seq) || d.seq}</div>
+        </div>
+      </div>
       )}
     </div>
   )
 }
+
+/** Chia tem theo tờ A4: 4 tem / tờ */
+export const chunkLabels = (labels: LabelData[]): LabelData[][] =>
+  Array.from({ length: Math.ceil(labels.length / 4) }, (_, i) => labels.slice(i * 4, i * 4 + 4))
 
 // CSS in — chỉ in vùng .pl-print-area, mỗi tem 1/4 A4, 4 tem/A4
 export const PALLET_PRINT_CSS = `
@@ -218,11 +228,7 @@ export const PALLET_PRINT_CSS = `
 
 // Vùng IN ẩn off-screen — đặt 1 lần trong trang, đổ `labels` rồi printWhenReady(labels.length). Vẽ qua PrintArea (portal vào <body>, C120).
 export function PalletPrintArea({ labels }: { labels: LabelData[] }) {
-  const sheets = useMemo(() => {
-    const s: LabelData[][] = []
-    for (let i = 0; i < labels.length; i += 4) s.push(labels.slice(i, i + 4))
-    return s
-  }, [labels])
+  const sheets = useMemo(() => chunkLabels(labels), [labels])
   return (
     <PrintArea>
       {sheets.map((sheet, si) => (

@@ -5,7 +5,7 @@ CLAUDE.md giữ bảng rút gọn (key · nhãn · file). Actions là bản sao 
 | Module key | Nhãn (bảng quyền) | Trang / Menu | Actions (theo `ALL_PERMISSIONS`) | Chi tiết |
 |---|---|---|---|---|
 | `inventory` | Tồn kho | Tồn kho (+ Sổ pallet) | view, adjust, move_location, recode, qa_update, update_ncc, update_prod_date, export, import | [docs/modules/inventory.md](docs/modules/inventory.md) |
-| `inbound` | Nhập kho | Nhập kho (+ Hàng trả về) | view, create, edit, scan, edit_pallet, force_edit_pallet, delete_pallet, force_delete_pallet, cancel, complete, uncomplete, putaway_override, export, recall_manage | [docs/modules/inbound.md](docs/modules/inbound.md) |
+| `inbound` | Nhập kho | Nhập kho (+ Hàng trả về) | view, create, edit, scan, edit_pallet, force_edit_pallet, delete_pallet, force_delete_pallet, cancel, complete, uncomplete, putaway_override, export, recall_manage, upload, upload_receive | [docs/modules/inbound.md](docs/modules/inbound.md) |
 | `outbound` | Xuất kho | Xuất kho · Chốt %Date · Quy định date (4 rule Bắt đầu chuyến, dẫn xuất từ SAP) | view, prepare, create, quick_export, import, edit, assign, unassign, start, unstart, scan, complete, uncomplete, cancel, reconcile, weigh_waive, gate_waive, rotation_override, set_date, push_transfer | [docs/modules/outbound.md](docs/modules/outbound.md) |
 | `scanlog` | Lịch sử quét | Lịch sử quét | view, export | [docs/modules/scanlog.md](docs/modules/scanlog.md) |
 | `traceability` | Truy xuất lô | Truy xuất lô (menu Báo cáo) | view, export, investigate | [docs/modules/traceability.md](docs/modules/traceability.md) |

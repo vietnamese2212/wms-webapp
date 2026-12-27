@@ -1651,7 +1651,7 @@ export async function getReceipt(req: Request, res: Response) {
     const group = String(req.params.group)
     const st = await loadGroupState(req, res, group); if (!st) return
     const ids = st.orders.map(o => o.id)
-    const [{ data: head, error: hErr }, { data: lineRows, error: lErr }, ents] = await Promise.all([
+    const [{ data: head, error: hErr }, { data: lineRows, error: lErr }, ents, { data: upBatch, error: uErr }] = await Promise.all([
       supabase.from('inbound_receipts').select('id, receipt_code, doc_no, source_type, warehouse_id, created_at').eq('id', group).maybeSingle(),
       supabase.from('ProductionImport')
         .select('id, import_date, shift_id, notes, created_at, location_id, gate_registration_id, material:Material(id, material_code, short_name, material_description, no_qr_tracking, category, base_unit, entry_unit, units_per_carton, cartons_per_pallet), location:Location(id, location_code), ncc:TransportCompany!ncc_id(id, name), shift:ImportShift(id, name), warehouse:Warehouse(id, name, code, inventory_mode), gate_registration:gate_registrations(license_plate), imported_by_emp:Employee!imported_by(name)')
@@ -1659,9 +1659,12 @@ export async function getReceipt(req: Request, res: Response) {
       fetchAllByIdChunks(ids, chunk => supabase.from('InventoryEntry')
         .select('id, import_order_id, pallet_code, cartons_imported, cartons_remaining, production_date, created_at, stack_layer, location:Location(location_code), created_by_emp:Employee!created_by(name)')
         .in('import_order_id', chunk)),
+      // phiếu sinh từ một lô Nhập upload (27/12) ⇒ trang phiếu nói rõ nguồn: mã lô, phiếu xuất, kho xuất
+      supabase.from('inbound_upload_batches').select('id, batch_code, issue_no, file_name, source_warehouse:Warehouse!source_warehouse_id(id, name)').eq('receipt_id', group).limit(1).maybeSingle(),
     ])
     if (hErr) throw hErr
     if (lErr) throw lErr
+    if (uErr) throw uErr
     type LineX = { id: string; import_date: string | null; shift_id: string | null; notes: string | null; created_at: string; gate_registration_id: string | null
       material: Record<string, unknown> | null; location: { id: string; location_code: string } | null; ncc: { id: string; name: string } | null
       shift: { id: string; name: string } | null; warehouse: { id: string; name: string; code: string | null; inventory_mode: string | null } | null
@@ -1695,6 +1698,7 @@ export async function getReceipt(req: Request, res: Response) {
         location: st.orders.map(o => xById.get(o.id)?.location).find(Boolean) ?? null,
         license_plate: first?.gate_registration?.license_plate ?? null, gate_registration_id: first?.gate_registration_id ?? null,
         notes: first?.notes ?? null, imported_by: first?.imported_by_emp?.name ?? null, inventory_mode: st.inventoryMode,
+        upload_batch: upBatch ?? null,
       },
       lines, entries,
     })

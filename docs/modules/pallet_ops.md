@@ -10,6 +10,7 @@
 ## Giao thoa với
 <!-- giao-thoa:start -->
 - [`inventory`](inventory.md) — Tồn kho (hai chiều)
+- [`pallet_print`](pallet_print.md) — In tem pallet (tem con dùng cùng khuôn `PalletLabel` + `PalletPrintArea` — đổi khuôn ở đó thì xem lại tem con)
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn `frontend/src/help/guides/donTach.ts` + ảnh `public/guide/don-tach/` — đổi giao diện / tên nút thì chụp lại ảnh + sửa chữ bài)
 <!-- giao-thoa:end -->
 

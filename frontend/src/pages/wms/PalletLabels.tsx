@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import QRCode from 'qrcode'
 import { QrCode, Printer, Trash2, AlertTriangle, History, X, Search } from 'lucide-react'
 import { FloatingActionBar, FLOATING_BTN } from '@/components/shared/FloatingActionBar'
 import { ScanIcon } from '@/components/shared/ScanIcon'
@@ -16,10 +15,12 @@ import { SearchInput } from '@/components/shared/SearchInput'
 import { useColumnResize } from '@/components/shared/useColumnResize'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { isNccCategory, batchCharOf, temSegLabels } from '@/utils/cargoCategory'
-import { PrintArea } from '@/components/shared/PrintArea'
 import { usePalletPrintLog } from '@/hooks/usePalletPrintLog'
 import { useWhTypeMetaMapFor, useIsNccAt } from '@/hooks/useWhTypeMeta'
-import { parseCodeFields, batchNoOptions } from '@/components/shared/palletLabel'
+import { parseCodeFields, batchNoOptions, PalletPrintArea, PALLET_PRINT_CSS, type LabelData as SharedLabel } from '@/components/shared/palletLabel'
+import { PalletSheetPreview } from '@/components/shared/PalletSheetPreview'
+import { PalletPrintPreview, type PrintItem } from '@/components/wms/PalletPrintPreview'
+import { useUploadLotCodes } from '@/api/inboundUploads'
 import { toDdmmyy, toDisplayDate, toYymmdd, clean, buildQR, buildBatchV2, buildQRv2, v2MachineChar, temQtyText } from '@/utils/palletLabelCode'
 import { normalizeQR } from '@/utils/qr'
 import { qtyLabel, hasEntry, type MatUnits } from '@/utils/qtyUnits'
@@ -41,24 +42,8 @@ import type { Material } from '@/types'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 
 // ─── Label data ───────────────────────────────────────────────
-type LabelData = {
-  key: string
-  qr: string            // chuỗi QR — PHẢI khớp parseInboundQR: ddmmyy_Mã_ChuKỳ_Máy_Seq_NMSX
-  dateDisplay: string   // dd/MM/yyyy
-  materialCode: string
-  materialId?: string
-  nmsx: string
-  category: string      // Loại hàng (Thành phẩm / POSM / Thùng / Giấy…)
-  fullName: string
-  shortName: string
-  qty: number | ''      // số theo đơn vị GỐC; chữ in trên tem qua temQtyText(qty, units)
-  units?: MatUnits | null   // đơn vị của mã — thiếu thì tem in số trần
-  cycle: string
-  machine: string       // đoạn 4 của QR: Máy (thành phẩm) HOẶC mã NCC (hàng NCC)
-  nccName?: string      // tên NCC để HIỂN THỊ trên tem (QR vẫn dùng mã ở machine); rỗng với thành phẩm
-  seq: string           // "001"
-  batch?: string          // tem V2 (`;`): mã lô (khớp kế toán); rỗng với V1
-  expiryDisplay?: string  // tem V2: HSD dd/MM/yyyy; rỗng với V1
+// Khuôn tem dùng chung (components/shared/palletLabel) + hai điều riêng của trang này:
+type LabelData = SharedLabel & {
   /**
    * Kho ĐANG GIỮ pallet của tem (In lại) — dùng để tra cờ theo kho + ghi vết log in.
    * Tem SINH MỚI để trống CHỦ ĐÍCH: pallet chưa nhập kho nào, NMSX chỉ là nơi sản xuất (và người
@@ -74,99 +59,6 @@ type LabelData = {
 type WarehouseLite = { id: string; code: string; name: string; warehouse_type?: string | null; nmsx_code?: string | null }
 
 // Dựng chuỗi QR V1 (`_`) / V2 (`;`) + mã lô: MỘT nguồn ở utils/palletLabelCode.ts (test đối chiếu parseInboundQR ở backend).
-
-// ─── QR ảnh (dataURL — in ổn định) ────────────────────────────
-function QRImg({ value, px = 320 }: { value: string; px?: number }) {
-  const [src, setSrc] = useState('')
-  useEffect(() => {
-    let alive = true
-    QRCode.toDataURL(value, { margin: 0, width: px, errorCorrectionLevel: 'M' })
-      .then(d => { if (alive) setSrc(d) })
-      .catch(() => { if (alive) setSrc('') })
-    return () => { alive = false }
-  }, [value, px])
-  return src ? <img src={src} alt={value} className="h-full w-full object-contain" /> : <div className="h-full w-full bg-slate-100" />
-}
-
-// ─── 1 tem (1/4 A4 = 105mm × 148.5mm) ─────────────────────────
-function PalletLabel({ d }: { d: LabelData }) {
-  return (
-    <div className="pl-label flex flex-col border border-dashed border-slate-300 p-[3.5mm] overflow-hidden">
-      {/* QR — chiếm phần lớn (hút khoảng trống thừa), căn giữa */}
-      <div className="flex-1 min-h-0 flex items-center justify-center">
-        <div className="h-[88mm] w-[88mm] max-h-full max-w-full"><QRImg value={d.qr} px={520} /></div>
-      </div>
-
-      {/* Thông tin — 2 cột, gọn sát (không stretch) */}
-      <div className="mt-[1mm] shrink-0 flex flex-col text-[9.5pt] leading-[1.25] text-black border-t border-black pt-[1mm]">
-        <div className="grid grid-cols-2 gap-x-[3mm]">
-          <div className="space-y-[0.8mm] min-w-0">
-            <p className="truncate"><span className="font-semibold">Ngày</span>: {d.dateDisplay}</p>
-            <p className="truncate"><span className="font-semibold">Mã</span>: {d.materialCode}</p>
-            {d.batch
-              ? <p className="truncate"><span className="font-semibold">Mã lô</span>: {d.batch}</p>
-              : <p className="truncate"><span className="font-semibold">NMSX</span>: {d.nmsx || '—'}</p>}
-            <p className="break-words"><span className="font-semibold">Số lượng</span>: {temQtyText(d.qty, d.units)}</p>
-          </div>
-          <div className="space-y-[0.8mm] min-w-0">
-            <p className="truncate"><span className="font-semibold">Loại hàng</span>: {d.category || '—'}</p>
-            {d.expiryDisplay && <p className="truncate"><span className="font-semibold">HSD</span>: {d.expiryDisplay}</p>}
-            <p className="line-clamp-3"><span className="font-semibold">Tên gói tắt</span>: {d.shortName || '—'}</p>
-          </div>
-        </div>
-        {/* Thời gian — chừa chỗ viết tay */}
-        <div className="mt-[1mm] border-t border-dashed border-slate-400 pt-[1.2mm] text-[10pt]">
-          <p className="flex items-end gap-1">Thời gian từ
-            <span className="inline-block flex-1 border-b border-black" />đến
-            <span className="inline-block flex-1 border-b border-black" />
-          </p>
-          <p className="mt-[2mm] flex items-end gap-1"><span className="font-semibold">Kiểm tra</span>:
-            <span className="inline-block flex-1 border-b border-black" />
-          </p>
-        </div>
-      </div>
-
-      {/* Footer lớn — 3 cột tiêu đề + giá trị. Ô giá trị CHIỀU CAO CỐ ĐỊNH → mọi tem cùng cỡ (không resize) */}
-      {d.batch ? (
-        // Tem V2 (`;`) không có Chu kỳ/NCC → 2 ô lớn: Máy · Số pallet
-        <div className="mt-[1.5mm] grid grid-cols-2 shrink-0 border-t-2 border-black text-center">
-          <div className="border-r border-black flex flex-col">
-            <div className="text-[8pt] font-semibold leading-tight">Máy</div>
-            <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{d.machine || '—'}</div>
-          </div>
-          <div className="flex flex-col">
-            <div className="text-[8pt] font-semibold leading-tight">Số pallet</div>
-            <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{Number(d.seq) || d.seq || '—'}</div>
-          </div>
-        </div>
-      ) : (
-      <div className="mt-[1.5mm] grid grid-cols-3 shrink-0 border-t-2 border-black text-center">
-        <div className="border-r border-black flex flex-col">
-          <div className="text-[8pt] font-semibold leading-tight">{temSegLabels(d.isNcc).cycle}</div>
-          <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{d.cycle || '—'}</div>
-        </div>
-        {d.isNcc ? (
-          <div className="border-r border-black flex flex-col">
-            <div className="text-[8pt] font-semibold leading-tight">NCC</div>
-            <div className="h-[9mm] flex items-center justify-center overflow-hidden px-0.5">
-              <span className="text-[11pt] font-bold leading-[1.05] line-clamp-2" title={d.nccName || d.machine || undefined}>{d.nccName || d.machine || '—'}</span>
-            </div>
-          </div>
-        ) : (
-          <div className="border-r border-black flex flex-col">
-            <div className="text-[8pt] font-semibold leading-tight">Máy</div>
-            <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{d.machine || '—'}</div>
-          </div>
-        )}
-        <div className="flex flex-col">
-          <div className="text-[8pt] font-semibold leading-tight">Số pallet</div>
-          <div className="h-[9mm] flex items-center justify-center overflow-hidden text-[24pt] font-bold leading-none">{Number(d.seq) || d.seq}</div>
-        </div>
-      </div>
-      )}
-    </div>
-  )
-}
 
 const TODAY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -447,6 +339,13 @@ export default function PalletLabels() {
   const genExistingCodes = useMemo(() => new Set((genDupData?.entries ?? []).map(e => e.pallet_code)), [genDupData])
   // l.qr tem V2 có đệm space → so bằng bản CHUẨN HÓA (trim) với pallet_code tồn kho (đã chuẩn hóa); V1 normalizeQR là no-op
   const genDupes = useMemo(() => genLabels.filter(l => genExistingCodes.has(normalizeQR(l.qr))), [genLabels, genExistingCodes])
+  // Tem đã cấp cho lô Nhập upload mà hàng chưa vào kho (27/12): tồn kho chưa có nên phải hỏi riêng. Lô upload chỉ dùng tem V1.
+  const { data: lotCodes = [] } = useUploadLotCodes(genPrefix, tab === 'generate' && !isV2Format)
+  const genLotDupes = useMemo(() => {
+    const lotOf = new Map(lotCodes.map(c => [c.qr_code, c.batch_code]))
+    const hit = genLabels.filter(l => lotOf.has(l.qr))
+    return { seqs: hit.map(l => l.seq), lots: [...new Set(hit.map(l => lotOf.get(l.qr)).filter(Boolean))] }
+  }, [genLabels, lotCodes])
 
   function entryToLabel(e: any): LabelData {
     const pd: string | null = e.production_date ?? null
@@ -642,35 +541,7 @@ export default function PalletLabels() {
 
   // ── In: tách vùng IN (printLabels) khỏi preview → in lại từ Lịch sử không cần preview ──
   const [printLabels, setPrintLabels] = useState<LabelData[]>([])
-  const chunk4 = (arr: LabelData[]) => { const s: LabelData[][] = []; for (let i = 0; i < arr.length; i += 4) s.push(arr.slice(i, i + 4)); return s }
-  const sheets = useMemo(() => chunk4(labels), [labels])                 // preview generate/reprint
-  const printSheets = useMemo(() => chunk4(printLabels), [printLabels])  // vùng in thật (ẩn off-screen)
-
-  // ── Preview thu gọn: tờ A4 (210×297mm) render đúng khổ vật lý → quá to, phải cuộn.
-  // Tự scale để 1 TỜ lọt trọn trong khung nhìn (fit-contain). CHỈ ảnh hưởng preview trên màn —
-  // vùng in thật (.pl-print-area, off-screen) giữ nguyên 210×297mm nên KHỔ IN không đổi.
-  const A4_W_PX = 793.7, A4_H_PX = 1122.5   // 210mm / 297mm @ 96dpi
-  const previewRef = useRef<HTMLDivElement>(null)
-  const [previewScale, setPreviewScale] = useState(0.5)
-  useEffect(() => {
-    const el = previewRef.current
-    if (!el) return
-    const recompute = () => {
-      const cs = getComputedStyle(el)   // trừ ĐÚNG padding container (p-2/p-4) để tờ + padding lọt trọn, hết scroll dư
-      const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
-      const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
-      const availW = el.clientWidth - padX - 6
-      const availH = Math.min(el.clientHeight || window.innerHeight, window.innerHeight) - padY - 6
-      if (availW <= 0) return
-      const s = Math.min(availW / A4_W_PX, availH / A4_H_PX)
-      setPreviewScale(Math.max(0.28, Math.min(1, s)))
-    }
-    recompute()
-    const ro = new ResizeObserver(recompute)
-    ro.observe(el)
-    window.addEventListener('resize', recompute)
-    return () => { ro.disconnect(); window.removeEventListener('resize', recompute) }
-  }, [tab, sheets.length])
+  const sheetCount = Math.ceil(labels.length / 4)
 
   function doPrint(mode: 'GENERATE' | 'REPRINT', items: LabelData[]) {
     if (!items.length) return
@@ -805,10 +676,11 @@ export default function PalletLabels() {
   const clearHistSel = () => { setHistSelBatch(null); setHistSelTems(new Set()) }
   const histSelBatchRows = histBatches.find(b => b.key === histSelBatch)?.rows ?? []
   const histSelTemRows   = histBatches.flatMap(b => b.rows).filter(r => histSelTems.has(r.id))
+  // In lại từ lịch sử đi qua hộp xem trước (27/12): thấy đúng tờ sẽ ra giấy, bỏ bớt tem ngay trong hộp
+  const [histPreview, setHistPreview] = useState<PrintItem[] | null>(null)
   function reprintRows(rows: PalletPrintRow[]) {
     if (!rows.length) return
-    doPrint('REPRINT', rows.map(logRowToLabel))
-    clearHistSel()
+    setHistPreview(rows.map(r => ({ id: r.id, label: { ...logRowToLabel(r), key: r.id } })))
   }
   // Kéo giãn cột (chuẩn Manhattan table-format)
   const histCols = useColumnResize('palletHistory_col_widths', [150, 78, 58, 104, 150, 60, 56, 100])
@@ -871,23 +743,7 @@ export default function PalletLabels() {
   return (
     <div className="flex flex-col h-full sm:p-3">
       {/* CSS in: chỉ in vùng .pl-print-area, mỗi tem 1/4 A4 */}
-      <style>{`
-        .pl-label { width: 105mm; height: 148.5mm; box-sizing: border-box; }
-        .pl-sheet { box-sizing: border-box; }
-        /* Vùng in ẩn off-screen khi xem màn hình; @media print kéo về (0,0) */
-        .pl-print-area { position: fixed; left: -99999px; top: 0; }   /* fixed: giấu ngoài màn mà không làm trang dài ra (vùng in ở <body>, C120) */
-        @media print {
-          html, body { margin: 0 !important; padding: 0 !important; }
-          body * { visibility: hidden !important; }
-          .pl-print-area, .pl-print-area * { visibility: visible !important; }
-          .pl-print-area { position: absolute !important; left: 0 !important; top: 0 !important; width: 210mm; margin: 0 !important; padding: 0 !important; }
-          .pl-print-area > * { margin: 0 !important; }
-          .pl-sheet { width: 210mm; height: 297mm; box-shadow: none !important; overflow: hidden; page-break-after: always; break-after: page; }
-          .pl-sheet:last-child { page-break-after: auto; break-after: auto; }
-          .pl-label { border-style: solid !important; }
-          @page { size: A4 portrait; margin: 0; }
-        }
-      `}</style>
+      <style>{PALLET_PRINT_CSS}</style>
 
       {/* Quét QR mã pallet */}
       <QRScanDialog open={scanFor !== null} onClose={() => setScanFor(null)} onScan={handleScanned} title="Quét QR mã pallet" />
@@ -922,7 +778,7 @@ export default function PalletLabels() {
             <ActionCluster className="shrink-0" mobileInline items={[{
               key: 'print', icon: Printer,
               label: labels.length > 0 ? `In (${labels.length})` : 'In',
-              tip: labels.length > 0 ? `In ${labels.length} tem vừa sinh (${sheets.length} trang A4)` : 'Nhập đủ thông tin ở panel trái để sinh tem trước khi in',
+              tip: labels.length > 0 ? `In ${labels.length} tem vừa sinh (${sheetCount} trang A4)` : 'Nhập đủ thông tin ở panel trái để sinh tem trước khi in',
               primary: true, variant: 'default', mobileHidden: true,
               disabled: !labels.length, onClick: handlePrint,
             } satisfies ActionItem]} />
@@ -960,7 +816,7 @@ export default function PalletLabels() {
           ]
         : [
             { label: 'Số tem', value: labels.length, accent: labels.length > 0 },
-            { label: 'Số trang A4', value: sheets.length },
+            { label: 'Số trang A4', value: sheetCount },
             { label: 'Tem / trang', value: 4 },
             { label: 'Khổ', value: '1/4 A4' },
           ]} />
@@ -1175,6 +1031,12 @@ export default function PalletLabels() {
               </div>
               {qtyField}
               {!genReady && <p className="flex items-start gap-1 text-[11px] text-amber-600"><AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Chọn đủ Mã hàng, {temSegLabels(genIsNcc).cycle}, {temSegLabels(genIsNcc).machine}, NMSX để sinh tem.</p>}
+              {genReady && genLotDupes.seqs.length > 0 && (
+                <div className="rounded-md bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-800 flex items-start gap-1.5" data-testid="gen-lot-dupes">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                  <span><b>{genLotDupes.seqs.length}</b> tem trùng tem của lô Nhập upload {genLotDupes.lots.join(', ')} (seq: {genLotDupes.seqs.join(', ')}). Đổi Seq bắt đầu để tránh.</span>
+                </div>
+              )}
               {genReady && genDupes.length > 0 && (
                 <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-800">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
@@ -1471,34 +1333,16 @@ export default function PalletLabels() {
             </div>
           </div>
         ) : (
-        <div ref={previewRef} className="lg:flex-1 min-h-[40vh] lg:min-h-0 overflow-auto bg-slate-100 p-2 sm:p-4">
-          {labels.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full min-h-[30vh] text-slate-400">
-              <QrCode className="h-10 w-10 opacity-30 mb-2" />
-              <p className="text-sm text-center px-4">{tab === 'generate' ? 'Nhập thông tin để xem trước tem' : 'Chọn pallet để in lại tem'}</p>
-            </div>
-          ) : (
-            <div className="mx-auto space-y-4">
-              {sheets.map((sheet, si) => (
-                <div key={si} className="pl-sheet mx-auto grid grid-cols-2 grid-rows-2 overflow-hidden bg-white shadow-sm" style={{ width: '210mm', height: '297mm', zoom: previewScale }}>
-                  {sheet.map(d => <PalletLabel key={d.key} d={d} />)}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <PalletSheetPreview labels={labels} className="lg:flex-1 min-h-[40vh] lg:min-h-0"
+          empty={tab === 'generate' ? 'Nhập thông tin để xem trước tem' : 'Chọn pallet để in lại tem'} />
         )}
       </div>
      </div>
 
       {/* Vùng IN thật — ẩn off-screen, chỉ hiện khi @media print (mọi tab, kể cả In lại từ Lịch sử). PrintArea = portal vào <body> (C120) */}
-      <PrintArea>
-        {printSheets.map((sheet, si) => (
-          <div key={si} className="pl-sheet grid grid-cols-2 grid-rows-2 overflow-hidden bg-white" style={{ width: '210mm', height: '297mm' }}>
-            {sheet.map(d => <PalletLabel key={d.key} d={d} />)}
-          </div>
-        ))}
-      </PrintArea>
+      <PalletPrintArea labels={printLabels} />
+      <PalletPrintPreview open={!!histPreview} title="Xem trước khi in lại" items={histPreview ?? []} onClose={() => setHistPreview(null)}
+        onPrint={picked => { setHistPreview(null); clearHistSel(); doPrint('REPRINT', picked.map(p => p.label as LabelData)) }} />
     </div>
   )
 }

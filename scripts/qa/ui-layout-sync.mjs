@@ -54,7 +54,7 @@ try {
   const d = (await r.json()).data
   if (!d?.token) throw new Error(`đăng nhập hỏng (${r.status})`)
   const ticket = JSON.stringify({ state: { user: d.user, isAuthenticated: true, token: d.token, realtimeToken: d.realtime_token ?? null }, version: 0 })
-  const browser = await chromium.launch({ headless: true })
+  const browser = await chromium.launch({ headless: true, channel: process.env.PW_CHANNEL || undefined })   // PW_CHANNEL=chrome: như ui-mobile-sweep
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
   await ctx.addInitScript(a => { try { if (!sessionStorage.getItem('qa-init')) { localStorage.setItem('wms-auth', a); sessionStorage.setItem('qa-init', '1') } } catch { /* trang lạ */ } }, ticket)
   await hideDevtools(ctx)

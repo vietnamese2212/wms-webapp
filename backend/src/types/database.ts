@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-23T14:16:47.678Z · 159 bảng/view · 392 hàm · 0 enum
+// Sinh lúc 2026-12-27T10:58:59.482Z · 163 bảng/view · 402 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -5432,6 +5432,171 @@ export type Database = {
         }
         Relationships: []
       }
+      inbound_upload_batches: {
+        Row: {
+          id: string
+          batch_code: string
+          warehouse_id: string
+          source_warehouse_id: string | null
+          import_date: string
+          issue_no: string
+          nmsx: string
+          file_name: string | null
+          receipt_id: string | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          cancel_reason: string | null
+          created_by: string | null
+          updated_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          batch_code: string
+          warehouse_id: string
+          source_warehouse_id?: string | null
+          import_date: string
+          issue_no: string
+          nmsx: string
+          file_name?: string | null
+          receipt_id?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          cancel_reason?: string | null
+          created_by?: string | null
+          updated_by?: string | null
+          created_at?: string
+          updated_at: string
+        }
+        Update: {
+          id?: string
+          batch_code?: string
+          warehouse_id?: string
+          source_warehouse_id?: string | null
+          import_date?: string
+          issue_no?: string
+          nmsx?: string
+          file_name?: string | null
+          receipt_id?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          cancel_reason?: string | null
+          created_by?: string | null
+          updated_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      inbound_upload_lines: {
+        Row: {
+          id: string
+          batch_id: string
+          line_no: number
+          material_id: string
+          qty: number
+          lot: string
+          lot_raw: string | null
+          production_date: string
+          ncc_id: string
+          ncc_code: string
+          location_id: string
+          doc_header: string | null
+          per_pallet: number | null
+          pallet_qtys: number[]
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          batch_id: string
+          line_no: number
+          material_id: string
+          qty: number
+          lot: string
+          lot_raw?: string | null
+          production_date: string
+          ncc_id: string
+          ncc_code: string
+          location_id: string
+          doc_header?: string | null
+          per_pallet?: number | null
+          pallet_qtys?: number[]
+          created_at?: string
+          updated_at: string
+        }
+        Update: {
+          id?: string
+          batch_id?: string
+          line_no?: number
+          material_id?: string
+          qty?: number
+          lot?: string
+          lot_raw?: string | null
+          production_date?: string
+          ncc_id?: string
+          ncc_code?: string
+          location_id?: string
+          doc_header?: string | null
+          per_pallet?: number | null
+          pallet_qtys?: number[]
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      inbound_upload_pallets: {
+        Row: {
+          id: string
+          batch_id: string
+          line_id: string
+          seq: number
+          qr_code: string
+          qty: number
+          entry_id: string | null
+          received_at: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          batch_id: string
+          line_id: string
+          seq: number
+          qr_code: string
+          qty: number
+          entry_id?: string | null
+          received_at?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          updated_at: string
+        }
+        Update: {
+          id?: string
+          batch_id?: string
+          line_id?: string
+          seq?: number
+          qr_code?: string
+          qty?: number
+          entry_id?: string | null
+          received_at?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       inventory_block: {
         Row: {
           id: string
@@ -8323,6 +8488,40 @@ export type Database = {
       }
     }
     Views: {
+      inbound_upload_batch_v: {
+        Row: {
+          id: string | null
+          batch_code: string | null
+          warehouse_id: string | null
+          source_warehouse_id: string | null
+          import_date: string | null
+          issue_no: string | null
+          nmsx: string | null
+          file_name: string | null
+          receipt_id: string | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          cancel_reason: string | null
+          created_by: string | null
+          updated_by: string | null
+          created_at: string | null
+          updated_at: string | null
+          n_lines: number | null
+          n_materials: number | null
+          plan_pallets: number | null
+          cats: string[] | null
+          nccs: string[] | null
+          missing_split: number | null
+          pallets: number | null
+          received: number | null
+          skipped: number | null
+          open: number | null
+          status: string | null
+        }
+        Relationships: []
+      }
       od_replacement_edges: {
         Row: {
           old_od: string | null
@@ -8875,6 +9074,46 @@ export type Database = {
       inbound_return_report: {
         Args: { p_wh_ids?: unknown | null; p_cats?: unknown | null; p_from?: string | null; p_to?: string | null; p_kind?: string | null; p_reason?: string | null; p_recall_id?: string | null; p_search?: string | null; p_limit?: number | null }
         Returns: Json
+      }
+      inbound_upload_cancel: {
+        Args: { p_batch_id: string | null; p_reason: string | null; p_actor: string | null }
+        Returns: Json
+      }
+      inbound_upload_confirm: {
+        Args: { p_batch_id: string | null; p_lines: Json | null; p_actor: string | null }
+        Returns: Json
+      }
+      inbound_upload_conflicts: {
+        Args: { p_lines: Json | null; p_exclude_batch: string | null }
+        Returns: Json
+      }
+      inbound_upload_create: {
+        Args: { p_batches: Json | null; p_lines: Json | null; p_actor: string | null }
+        Returns: Json
+      }
+      inbound_upload_detail: {
+        Args: { p_batch_id: string | null }
+        Returns: Json
+      }
+      inbound_upload_page: {
+        Args: { p_wh_scope: unknown | null; p_cat_scope: unknown | null; p_from: string | null; p_to: string | null; p_search: string | null; p_statuses: unknown | null; p_warehouse_ids: unknown | null; p_source_ids: unknown | null; p_cats: unknown | null; p_nccs: unknown | null; p_offset: number | null; p_limit: number | null }
+        Returns: Json
+      }
+      inbound_upload_receive: {
+        Args: { p_batch_id: string | null; p_receipt: Json | null; p_orders: Json | null; p_entries: Json | null; p_actor: string | null }
+        Returns: Json
+      }
+      inbound_upload_set_split: {
+        Args: { p_line_id: string | null; p_qtys: unknown | null; p_per: number | null; p_actor: string | null }
+        Returns: Json
+      }
+      inbound_upload_skip: {
+        Args: { p_batch_id: string | null; p_pallet_ids: unknown | null; p_skip: boolean | null; p_actor: string | null }
+        Returns: Json
+      }
+      inbound_upload_sync_orders: {
+        Args: { p_batch_id: string | null; p_receipt_id: string | null; p_materials: unknown | null; p_actor: string | null }
+        Returns: undefined
       }
       inventory_band_totals: {
         Args: { p_ids: unknown | null; p_status: string | null; p_wh_ids: unknown | null; p_location_ids: unknown | null; p_material_ids: unknown | null; p_categories: unknown | null; p_qa_ids: unknown | null; p_search: string | null; p_search_mat_ids: unknown | null; p_search_loc_ids: unknown | null; p_manufacturer: string | null; p_cycles: unknown | null; p_machines: unknown | null; p_nmsx: unknown | null; p_ncc_ids: unknown | null; p_import_from: string | null; p_import_to: string | null }

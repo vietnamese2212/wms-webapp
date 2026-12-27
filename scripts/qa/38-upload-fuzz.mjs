@@ -14,7 +14,7 @@ const XLSX = require2('xlsx')
 // TRƯỚC khi đọc file, nên các lượt trước chưa từng chạm bộ đọc (bản cũ XLSX.read ném ⇒ 500 với PNG đội lốt).
 const ROUTES = [
   ['/masterdata/locations/upload'], ['/masterdata/materials/upload'],
-  ['/wms/warehouse-costs/upload', { period: '2026-01' }], ['/wms/inventory/upload'],
+  ['/wms/warehouse-costs/upload', { period: '2026-01' }], ['/wms/inventory/upload'], ['/wms/inbound-uploads/upload'],
   ['/wms/outbound/upload'], ['/wms/outbound/upload-vl06o'], ['/wms/outbound/upload-khvc'],
   ['/external/do-sap/upload-zsd02', { kind: 'PARTIAL' }, '?preflight=1'],
   ['/tms/freight/tariffs/upload', {}, '?preflight=1'],

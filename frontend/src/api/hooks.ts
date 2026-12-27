@@ -260,6 +260,9 @@ export function useLogPalletPrints() {
       qc.invalidateQueries({ queryKey: ['pallet-prints'] })
       qc.invalidateQueries({ queryKey: ['pallet-prints-paged'] })
       qc.invalidateQueries({ queryKey: ['pallet-print-facets'] })
+      // in lại tem của lô Nhập upload từ Lịch sử in ⇒ số lần in ở lô cũng đổi
+      qc.invalidateQueries({ queryKey: ['inbound-uploads'] })
+      qc.invalidateQueries({ queryKey: ['inbound-upload'] })
     },
   })
 }
@@ -270,6 +273,8 @@ export function useCancelPalletPrintBatch() {
     mutationFn: (batchId: string) => apiClient.delete(`/wms/pallet-prints/batch/${batchId}`).then(r => r.data.data as { removed: number }),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['pallet-prints'] })
+      qc.invalidateQueries({ queryKey: ['inbound-upload'] })    // lô Nhập upload đếm số lần in từ cùng sổ này
+      qc.invalidateQueries({ queryKey: ['inbound-uploads'] })
       qc.invalidateQueries({ queryKey: ['pallet-prints-paged'] })
       qc.invalidateQueries({ queryKey: ['pallet-print-facets'] })
     },
@@ -1331,6 +1336,8 @@ export interface InboundReceiptData {
     import_date: string | null; shift: { id: string; name: string } | null; ncc: { id: string; name: string } | null
     location: { id: string; location_code: string } | null; license_plate: string | null; gate_registration_id: string | null
     notes: string | null; imported_by: string | null; inventory_mode: string | null
+    /** phiếu sinh từ lô Nhập upload (27/12) — hàng vào không qua quét, truy ngược về file và kho xuất */
+    upload_batch?: { id: string; batch_code: string; issue_no: string; file_name: string | null; source_warehouse: { id: string; name: string } | null } | null
   }
   lines: InboundReceiptLine[]
   entries: InboundReceiptEntry[]

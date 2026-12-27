@@ -12,7 +12,8 @@ export const cellNum = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null
 }
 
-/** Ngày Excel → 'YYYY-MM-DD'. Nhận serial Excel (không qua Date local — bẫy lệch −1 ngày), dd/mm/yyyy, yyyy-mm-dd.
+/** Ngày Excel → 'YYYY-MM-DD'. Nhận serial Excel (không qua Date local — bẫy lệch −1 ngày), dd/mm/yyyy, dd.mm.yyyy (kiểu SAP), dd-mm-yyyy,
+ *  yyyy-mm-dd. 27/12: "07.12.2026" trước đây rơi xuống new Date() ⇒ đọc kiểu Mỹ thành 12/07/2026.
  *  Ngày không có trên lịch (32/13/2026) → null để controller báo "ngày không hợp lệ" thay vì ghi ngày tràn. */
 export function parseExcelDate(val: unknown): string | null {
   if (!val) return null
@@ -24,7 +25,7 @@ export function parseExcelDate(val: unknown): string | null {
   }
   const s = String(val).trim()
   if (!s) return null
-  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  const dmy = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/)
   if (dmy) {
     const [dd, mm, yy] = [parseInt(dmy[1]), parseInt(dmy[2]), parseInt(dmy[3])]
     const date = new Date(Date.UTC(yy, mm - 1, dd))

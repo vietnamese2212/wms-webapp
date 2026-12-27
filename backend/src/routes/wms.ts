@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import multer from 'multer'
 import * as inbound from '../controllers/wms/inboundController'
+import * as inboundUpload from '../controllers/wms/inboundUploadController'
 import * as inboundReturn from '../controllers/wms/inboundReturnController'
 import * as outbound from '../controllers/wms/outboundController'
 import * as reconcile from '../controllers/wms/reconcileController'
@@ -168,13 +169,14 @@ router.delete('/lookup-unit/:id',  requirePerm('wms_settings', 'manage_unit'), l
 // In tem pallet — log truy vết (in mấy lần, ai in)
 router.post('/pallet-prints', requireAnyPerm(['pallet_print', 'generate'], ['pallet_print', 'reprint']), palletPrint.logPrints)
 // Gỡ MỘT lần ghi in của CHÍNH mình (trong 30 phút) khi hộp in bị huỷ / chưa in ra giấy — C127 (19/11)
-router.delete('/pallet-prints/batch/:batchId', requireAnyPerm(['pallet_print', 'generate'], ['pallet_print', 'reprint']),
+router.delete('/pallet-prints/batch/:batchId', requireAnyPerm(['pallet_print', 'generate'], ['pallet_print', 'reprint'], ['inbound', 'upload']),
   validate({ params: z.object({ batchId: z.string().uuid() }) }), palletPrint.cancelPrintBatch)
 // list dùng cho tab Lịch sử in + Truy cứu + chọn tem In lại — anyOf theo tab
 // (phải khai TRƯỚC '/pallet-prints' để không bị nuốt bởi route cùng prefix)
 // 16/12: ngày lọc không có thật (date_from=abc / 2026-02-31) trước đây ném RangeError ⇒ 500 — nay 400 tại biên.
 router.get('/pallet-prints/facets', requireAnyPerm(['pallet_print', 'view'], ['pallet_print', 'history'], ['pallet_print', 'audit'], ['pallet_print', 'reprint']),
   validate({ query: palletPrint.zPrintListQuery }), palletPrint.listPrintFacets)
+router.get('/pallet-prints/upload-codes', requirePerm('pallet_print', 'generate'), validate({ query: palletPrint.zUploadCodes }), palletPrint.uploadLotCodes)
 router.get('/pallet-prints',  requireAnyPerm(['pallet_print', 'view'], ['pallet_print', 'history'], ['pallet_print', 'audit'], ['pallet_print', 'reprint']),
   validate({ query: palletPrint.zPrintListQuery }), palletPrint.listPrints)
 // Tra sổ in theo TẬP mã pallet — mã trong THÂN request (500 mã tem V2 trên URL ≈ 43 KB ⇒ request đứt). Chỉ đọc: cùng quyền với GET.
@@ -248,6 +250,17 @@ router.patch('/inbound-orders/group/:group',            requirePerm('inbound', '
 // Phiếu nhập chung (26/11): đầu phiếu + dòng mã + mọi pallet — cùng gác phạm vi kho + loại hàng như thao tác cả nhóm
 router.get('/inbound-receipts/:group',                  requirePerm('inbound', 'view'),     validate({ params: inbound.zGroupParams }), inbound.getReceipt)
 router.get('/inbound-orders/:id',                       inbound.getOrder)
+// NHẬP UPLOAD (27/12): nạp file số đã nhập thực tế → lô → chia pallet → tạo tem → in → nhập kho không quét.
+// upload = nạp / chia / tạo + in tem / không nhập / hủy · upload_receive = ghi tồn kho từ lô.
+router.post('/inbound-uploads/upload',                  requirePerm('inbound', 'upload'), validate({ query: inboundUpload.zUploadQuery }), upload.single('file'), excelFromStorage, inboundUpload.uploadBatches)
+router.get('/inbound-uploads',                          requirePerm('inbound', 'view'), validate({ query: inboundUpload.zListQuery }), inboundUpload.listBatches)
+router.get('/inbound-uploads/:id',                      requirePerm('inbound', 'view'), validate({ params: inboundUpload.zBatchParams }), inboundUpload.getBatch)
+router.patch('/inbound-uploads/:id/lines/:lineId',      requirePerm('inbound', 'upload'), validate({ params: inboundUpload.zLineParams, body: inboundUpload.zLinePatch }), inboundUpload.patchLine)
+router.post('/inbound-uploads/:id/confirm',             requirePerm('inbound', 'upload'), validate({ params: inboundUpload.zBatchParams, body: inboundUpload.zConfirm }), inboundUpload.confirmBatch)
+router.post('/inbound-uploads/:id/receive',             requirePerm('inbound', 'upload_receive'), validate({ params: inboundUpload.zBatchParams, body: inboundUpload.zReceive }), inboundUpload.receiveBatch)
+router.post('/inbound-uploads/:id/skip',                requireAnyPerm(['inbound', 'upload'], ['inbound', 'upload_receive']), validate({ params: inboundUpload.zBatchParams, body: inboundUpload.zSkip }), inboundUpload.skipPallets)
+router.post('/inbound-uploads/:id/cancel',              requirePerm('inbound', 'upload'), validate({ params: inboundUpload.zBatchParams, body: inboundUpload.zCancel }), inboundUpload.cancelBatch)
+router.post('/inbound-uploads/:id/prints',              requirePerm('inbound', 'upload'), validate({ params: inboundUpload.zBatchParams, body: inboundUpload.zPrint }), inboundUpload.printPallets)
 router.patch('/inbound-orders/:id',                     requirePerm('inbound', 'edit'), validate({ body: inbound.zOrderFields }), inbound.updateOrder)
 router.patch('/inbound-orders/:id/location',            requireAnyPerm(['inbound', 'edit_pallet'], ['inbound', 'force_edit_pallet']), inbound.setOrderLocation)
 router.post('/inbound-orders/:id/complete',             requireAnyPerm(['inbound', 'complete'], ['tms_plan', 'confirm_receipt']), inbound.receiptPermOnlyTransfer('complete'), inbound.completeOrder)
@@ -292,7 +305,7 @@ router.get('/inventory/pallet-ledger',             requireAnyPerm(['inventory', 
 router.get('/inventory',                          inventory.listInventory)
 router.get('/inventory/:id',                      inventory.getInventoryEntry)
 // 29/09: vé đẩy file Excel > 4MB thẳng lên Storage (Vercel chặn thân > 4,5MB) — ai có quyền nạp bất kỳ cửa Excel nào thì xin được vé
-router.post('/uploads/sign', requireAnyPerm(['outbound', 'import'], ['external_do_sap', 'create'], ['external_khvc', 'create'], ['inventory', 'import'], ['materials', 'import'], ['locations', 'import'], ['freight', 'manage'], ['warehouse_cost', 'edit'], ['production', 'manage_recipe'], ['inbound', 'create']),
+router.post('/uploads/sign', requireAnyPerm(['outbound', 'import'], ['external_do_sap', 'create'], ['external_khvc', 'create'], ['inventory', 'import'], ['materials', 'import'], ['locations', 'import'], ['freight', 'manage'], ['warehouse_cost', 'edit'], ['production', 'manage_recipe'], ['inbound', 'create'], ['inbound', 'upload']),
   validate({ body: z.object({ filename: zText(1, 200) }) }), signExcelUpload)
 router.post('/inventory/upload',                  requirePerm('inventory', 'import'), upload.single('file'), excelFromStorage, inventory.uploadExcel)
 // Tra pallet theo QR — dùng chung 2 màn: Kiểm kê (stocktake.scan) + Chuyển vị trí quét QR

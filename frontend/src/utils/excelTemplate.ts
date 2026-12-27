@@ -6,6 +6,7 @@
 // Mẫu mới gọi `downloadTemplate({...})`; cổng tĩnh `template_not_via_helper` gác mẫu tự dựng.
 import * as XLSX from 'xlsx'
 import { saveWorkbook, type SaveResult } from '@/utils/saveExcel'
+import type { ListValidation } from '@/utils/xlsxValidation'
 
 type Cell = string | number
 export type TemplateSpec = {
@@ -23,6 +24,17 @@ export type TemplateSpec = {
   examples?: Cell[][]
   /** độ rộng cột của sheet dữ liệu (ký tự); bỏ trống = theo độ dài nhãn */
   colWidths?: number[]
+  /** cột chọn từ danh mục: mỗi mục thêm một sheet danh mục (cột A = giá trị hợp lệ, cột sau = tên) và ô chọn cho cột `col` của sheet dữ liệu */
+  lists?: { col: number; sheet: string; title: string; header: Cell[]; rows: Cell[][] }[]
+}
+
+const LIST_ROWS = 2000   // số dòng dữ liệu được gắn ô chọn
+export function templateValidations(spec: TemplateSpec): ListValidation[] {
+  const first = spec.header.length + 1
+  return (spec.lists ?? []).filter(l => l.rows.length).map(l => {
+    const c = XLSX.utils.encode_col(l.col)
+    return { sheetIndex: 0, sqref: `${c}${first}:${c}${first + LIST_ROWS}`, source: `'${l.sheet}'!$A$2:$A$${l.rows.length + 1}`, title: l.title, error: `Chọn trong sheet "${l.sheet}" của file mẫu` }
+  })
 }
 
 export function buildTemplateWorkbook(spec: TemplateSpec): XLSX.WorkBook {
@@ -45,9 +57,11 @@ export function buildTemplateWorkbook(spec: TemplateSpec): XLSX.WorkBook {
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, spec.sheet)
   XLSX.utils.book_append_sheet(wb, guide, 'Hướng dẫn')
+  for (const l of spec.lists ?? []) if (l.rows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([l.header, ...l.rows]), l.sheet)
   return wb
 }
 
 export function downloadTemplate(spec: TemplateSpec): Promise<SaveResult> {
-  return saveWorkbook(buildTemplateWorkbook(spec), spec.file)
+  const validations = templateValidations(spec)
+  return saveWorkbook(buildTemplateWorkbook(spec), spec.file, validations.length ? { validations } : undefined)
 }

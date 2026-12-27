@@ -18,6 +18,10 @@ const TABLE_QUERY_MAP: Record<string, string[][]> = {
   // inbound-orders (list): cột Thực nhập/Tiến độ/pallet gộp từ InventoryEntry — thiếu key này list đứng im tới 60s khi user khác quét/xóa pallet
   // slotting-plan(s): tiến độ kế hoạch sắp xếp suy từ location_id hiện tại — pallet được chuyển phải nhảy tick ngay
   InventoryEntry:      [['inbound-receipt'], ['inbound-order'], ['inbound-orders'], ['inbound-orders-paged'], ['inbound-summary'], ['inbound-facets'], ['inventory-entries'], ['inventory-summary'], ['inventory-facets'], ['locations-real'], ['plan-vs-actual'], ['inbound-report'], ['manual-item-stock'], ['item-inventory'], ['inventory-by-material'], ['transfer-goods'], ['inbound-by-gdo'], ['stocktake-entries'], ['stocktake-log'], ['tms-material-summary'], ['dashboard'], ['outbound-shortages'], ['slotting-plan'], ['slotting-plans'], ['fill-demand'], ['fill-tasks'], ['warehouse-map-occupancy'], ['prod-stock']],   // MES: danh sách mã / lô của form Cấp (chỉ tải khi form mở). Bàn của mẻ KHÔNG nghe bảng này — mỗi lần quét toàn app sẽ kéo 5 truy vấn / giây cho mỗi bàn đang mở; nút Cấp tự tải lại
+  // Nhập upload (27/12): lô · dòng · pallet. Pallet vào / ra tồn kho cũng ghi vào bảng pallet của lô (trigger) nên không phải nghe InventoryEntry
+  inbound_upload_batches: [['inbound-uploads'], ['inbound-upload']],
+  inbound_upload_lines:   [['inbound-uploads'], ['inbound-upload']],
+  inbound_upload_pallets: [['inbound-uploads'], ['inbound-upload'], ['inbound-upload-codes']],
   StocktakeLog:        [['stocktake-log'], ['move-log']],
   // warehouse-map: bản vẽ Sơ đồ kho đọc toạ độ/kệ/loại ô từ Location — người khác đặt ô là bản vẽ mình đổi theo
   Location:            [['locations-real'], ['sub-groups'], ['dashboard'], ['fill-demand'], ['fill-pick-face-locations'], ['warehouse-map'], ['outbound-docks']],
@@ -33,7 +37,7 @@ const TABLE_QUERY_MAP: Record<string, string[][]> = {
   // ['materials'] (TanStack khớp theo từng phần tử) nên thiếu 2 key này là trang đứng im sau khi sửa.
   Material:            [['prod-settings'], ['materials'], ['materials-paged'], ['materials-summary'], ['materials-pallet-carriers'], ['material-pack-hints'], ['gdos'], ['gdo']],
   Manufacturer:        [['manufacturers']],
-  PalletLabelPrint:    [['pallet-prints'], ['pallet-prints-paged'], ['pallet-print-facets']],
+  PalletLabelPrint:    [['pallet-prints'], ['pallet-prints-paged'], ['pallet-print-facets'], ['inbound-uploads'], ['inbound-upload']],
   PalletOperation:     [['pallet-ops-log'], ['pallet-ops-paged']],
   InventoryAdjustmentLog: [['adjustment-log'], ['prod-stock-variance'], ['prod-shift-report']],   // 25/11: sổ chênh lệch tồn + cột Điều chỉnh của sổ ca   // prefix khớp ['adjustment-log', entryId]
   // 25/11 (F1d rà soát MES): cờ luồng chặt / mục tiêu dashboard nằm trên Warehouse ⇒ tình trạng mẻ, sơ đồ bồn, dashboard đổi theo

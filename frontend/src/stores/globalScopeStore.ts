@@ -69,6 +69,7 @@ export function sweepGlobalScope(scope: GlobalScope, opts: { force: boolean }) {
     s.setScanLog({ warehouses: one(wid) })
     s.setOutbound({ warehouseId: wid, page: 1 })
     s.setInbound({ warehouseId: wid, page: 1 })
+    s.setInboundUploads({ warehouseId: wid, page: 1 })
     s.setLoosePicking({ warehouseId: wid, page: 1 })
     s.setGateRegistration({ fWarehouse: wid })
     s.setInboundReport({ warehouseId: wid })
@@ -88,6 +89,7 @@ export function sweepGlobalScope(scope: GlobalScope, opts: { force: boolean }) {
   if (opts.force || wt !== '') {
     s.setOutbound({ filterWarehouseTypes: one(wt), page: 1 })
     s.setInbound({ materialCategory: wt, page: 1 })
+    s.setInboundUploads({ category: wt, page: 1 })
     s.setInventory({ materialCategories: one(wt), page: 1 })
     s.setLoosePicking({ filterWarehouseTypes: one(wt), page: 1 })
     s.setScanLog({ material_category: wt })

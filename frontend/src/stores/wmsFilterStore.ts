@@ -403,6 +403,19 @@ interface ProductionReportFilters {   // trang Báo cáo NVL: Tổng quan (22/11
   rawPage: number
   rawPageSize: number
 }
+interface InboundUploadsFilters {   // Nhập kho › tab Nhập upload (27/12); `tab` là tab đang đứng của cả trang Nhập kho
+  tab: 'list' | 'upload'
+  search: string
+  dateFrom: string       // theo ngày hàng vào kho của lô
+  dateTo: string         // '' = tới nay
+  statuses: string[]
+  warehouseId: string    // kho nhận
+  sourceId: string       // kho xuất
+  category: string
+  nccIds: string[]
+  page: number
+  pageSize: number
+}
 interface InboundReturnsFilters {   // trang Hàng trả về (26/10)
   search: string
   warehouseId: string    // '' = mọi kho trong scope
@@ -614,6 +627,7 @@ interface WmsFilterState {
   forklift:          ForkliftFilters
   packing:           PackingFilters
   inboundReturns:    InboundReturnsFilters
+  inboundUploads:    InboundUploadsFilters
   production:        ProductionFilters
   productionTanks:   ProductionTanksFilters
   productionReport:  ProductionReportFilters
@@ -672,6 +686,7 @@ interface WmsFilterState {
   setForklift:          (f: Partial<ForkliftFilters>)          => void
   setPacking:           (f: Partial<PackingFilters>)           => void
   setInboundReturns:    (f: Partial<InboundReturnsFilters>)    => void
+  setInboundUploads:    (f: Partial<InboundUploadsFilters>)    => void
   setProduction:        (f: Partial<ProductionFilters>)        => void
   setProductionTanks:   (f: Partial<ProductionTanksFilters>)   => void
   setProductionReport:  (f: Partial<ProductionReportFilters>)  => void
@@ -744,6 +759,8 @@ function initialFilters() {
                     onlyShort: true, cats: [] as string[], reportFrom: today(), reportTo: today(),
                     ordersFrom: '', ordersTo: '', page: 1, pageSize: 100 },
     forklift:     { tab: 'board' as const, date: today(), warehouseId: '', from: daysAgo(7), to: today(), matrixFk: '', vehicleId: '' },
+    // dateTo trống = tới nay (cùng lý do với production bên dưới)
+    inboundUploads: { tab: 'list' as const, search: '', dateFrom: daysAgo(30), dateTo: '', statuses: [], warehouseId: '', sourceId: '', category: '', nccIds: [], page: 1, pageSize: 50 },
     inboundReturns: { search: '', warehouseId: '', dateFrom: daysAgo(30), dateTo: today(), kind: '', reason: '', recallId: '', page: 1, pageSize: 100 },
     // dateTo trống = tới hôm nay (và sau) — bộ lọc được nhớ qua ngày, mặc định today() thành 'hôm qua' ở lần mở sau, mẻ hôm nay biến mất khỏi danh sách
     production: { search: '', warehouseId: '', dateFrom: daysAgo(14), dateTo: '', stage: '', page: 1, pageSize: 100 },
@@ -811,6 +828,7 @@ export const useWmsFilterStore = create<WmsFilterState>()(
       setFill:             (f) => set(s => ({ fill:             { ...s.fill,             ...f } })),
       setForklift:         (f) => set(s => ({ forklift:         { ...s.forklift,         ...f } })),
       setPacking:          (f) => set(s => ({ packing:          { ...s.packing,          ...f } })),
+      setInboundUploads:   (f) => set(s => ({ inboundUploads:   { ...s.inboundUploads,   ...f } })),
       setInboundReturns:   (f) => set(s => ({ inboundReturns:   { ...s.inboundReturns,   ...f } })),
       setProduction:       (f) => set(s => ({ production:       { ...s.production,       ...f } })),
       setProductionTanks:  (f) => set(s => ({ productionTanks:  { ...s.productionTanks,  ...f } })),

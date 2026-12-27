@@ -54,6 +54,8 @@ import { putawayViolationOf, type PutawayHint } from '@/utils/putaway'
 import { PutawayViolationBox } from '@/components/wms/PutawayGate'
 import { sameLegacyNccGroup } from '@/utils/inboundGroup'
 import { InboundScanSheetById } from '@/components/wms/InboundScanSheet'
+import { useInboundTabs } from '@/components/wms/InboundTabs'
+import InboundUploads from '@/pages/wms/InboundUploads'
 import type { InboundOrder } from '@/types'
 import { unlockAudio } from '@/utils/audio'
 import { qtyEntryText, qtyUnitLabel, qtyEntryDecimal, unitCodeOf, qtyFromEntryBase, qtySplit, hasEntry, qtyMainUnits, matUnitsOf, QTY_CONVERTED_LABEL, QTY_CONVERTED_TIP, type MatUnits } from '@/utils/qtyUnits'
@@ -1605,7 +1607,13 @@ function InboundPane({ order, onClose, canScan }: { order: InboundOrder; onClose
 
 // ─── Main page ───────────────────────────────────────────────
 
+/** Trang Nhập kho: tab "Phiếu nhập" (danh sách phiếu) · "Nhập upload" (27/12) */
 export default function Inbound() {
+  const { tab, node } = useInboundTabs()
+  return tab === 'upload' ? <InboundUploads tabs={node} /> : <InboundOrderList tabs={node} />
+}
+
+function InboundOrderList({ tabs }: { tabs: React.ReactNode }) {
   const navigate  = useNavigate()
   const user      = useAuthStore(s => s.user)
   const perms     = user?.module_permissions as ModulePermissions | null ?? null
@@ -1839,7 +1847,8 @@ export default function Inbound() {
         <div className="flex items-center gap-2 flex-wrap">
           {/* Mobile ẩn tiêu đề (khuôn Đợt 1 24/08 — tên trang đã có ở nav, nhường chỗ dữ liệu) */}
           <span className="hidden sm:inline text-sm font-semibold text-slate-700 shrink-0">Nhập kho</span>
-          <SearchInput value={f.search} onChange={v => setInbound({ search: v, page: 1 })} placeholder="Tìm mã phiếu, số chứng từ, hàng hóa, tem pallet…" className="flex-1 min-w-[140px]" />
+          {tabs}
+          <SearchInput value={f.search} onChange={v => setInbound({ search: v, page: 1 })} placeholder="Tìm mã phiếu, số chứng từ, hàng hóa, tem pallet…" className={`flex-1 ${tabs ? 'min-w-[96px] sm:min-w-[140px]' : 'min-w-[140px]'}`} />
           <FilterSheetButton defs={filterDefs} className="sm:hidden" />
           {/* Mobile: SavedViews + action GOM 1 hàng (PDA); desktop sm:contents → như cũ */}
           <div className="flex items-center gap-1.5 flex-wrap w-full min-w-0 sm:contents">

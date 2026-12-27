@@ -1,3 +1,4 @@
+import { makeNameResolver } from '../../utils/nameResolver'
 import { Request, Response } from 'express'
 import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import * as XLSX from 'xlsx'
@@ -1703,26 +1704,6 @@ function invToISODate(v: unknown): string | null {
   }
   return null
 }
-// Phân giải theo MÃ (ưu tiên) → TÊN (fallback); tên trùng → buộc dùng mã.
-function makeNccResolver(items: { id: string; code?: string | null; name?: string | null; alias_codes?: string[] | null }[]) {
-  const byCode = new Map<string, string>(), byName = new Map<string, string>(), nameCount = new Map<string, number>()
-  for (const it of items) {
-    const c = String(it.code ?? '').trim().toLowerCase()
-    const n = String(it.name ?? '').trim().toLowerCase()
-    if (c) byCode.set(c, it.id)
-    for (const a of (it.alias_codes ?? [])) { const ac = String(a ?? '').trim().toLowerCase(); if (ac) byCode.set(ac, it.id) }
-    if (n) { byName.set(n, it.id); nameCount.set(n, (nameCount.get(n) ?? 0) + 1) }
-  }
-  return (input: string): { id: string | null; error: string | null } => {
-    const k = String(input ?? '').trim().toLowerCase()
-    if (!k) return { id: null, error: null }
-    if (byCode.has(k)) return { id: byCode.get(k)!, error: null }
-    if ((nameCount.get(k) ?? 0) > 1) return { id: null, error: 'trùng tên, hãy dùng MÃ' }
-    if (byName.has(k)) return { id: byName.get(k)!, error: null }
-    return { id: null, error: 'không khớp (mã hoặc tên)' }
-  }
-}
-
 /** Ô VƯỢT SỨC CHỨA sau khi nạp file — chỉ CẢNH BÁO ở bước kiểm trước (file tồn chụp thực tế kho, chặn thì không nạp được sổ đúng). Cùng luật chiếm ô với
  *  cửa quét nhập (inventory_in_slot: tầng 1, còn tồn). Ô chỉ đứng yên / bớt đi thì không nhắc. */
 async function uploadOverfull(records: Record<string, unknown>[], updates: Record<string, unknown>[], exRows: Record<string, unknown>[],
@@ -1802,7 +1783,7 @@ export async function uploadExcel(req: Request, res: Response) {
     // cắt scope theo Location.warehouse_id → pallet BIẾN khỏi kho A, hiện ở kho B; verify 26/07 ghi được 1 entry lệch).
     const locWhMap = new Map(locs.map(l => [l.id, l.warehouse_id]))
     const locById = new Map(locs.map(l => [l.id, l]))
-    const resolveNcc = makeNccResolver(cos.filter(c => c.type === 'NCC'))
+    const resolveNcc = makeNameResolver(cos.filter(c => c.type === 'NCC'))
     // QA nhận TÊN lẫn MÃ — file xuất của trang Tồn kho ghi MÃ (X7), file tay hay ghi tên ("X 7 ngày")
     const qaMap = new Map([
       ...qas.filter(q => q.code).map(q => [String(q.code).trim().toLowerCase(), q.id] as [string, string]),

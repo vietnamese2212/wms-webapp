@@ -5,13 +5,14 @@
 
 **Trang:** Nhập kho
 
-**Quyền (BE `ALL_PERMISSIONS`):** view · create · edit · scan · edit_pallet · force_edit_pallet · delete_pallet · force_delete_pallet · cancel · complete · uncomplete · putaway_override
+**Quyền (BE `ALL_PERMISSIONS`):** view · create · edit · scan · edit_pallet · force_edit_pallet · delete_pallet · force_delete_pallet · cancel · complete · uncomplete · putaway_override · upload · upload_receive
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
 - [`inventory`](inventory.md) — Tồn kho (hai chiều)
 - [`packing`](packing.md) — Sổ đóng gói (hai chiều)
 - [`outbound`](outbound.md) — Xuất kho (nhập hàng trả về đọc chuyến xuất gốc · tem đã quét đi)
+- [`pallet_print`](pallet_print.md) — In tem pallet (tem của lô Nhập upload dùng chung khuôn tem, hộp xem trước và Lịch sử in)
 - [`traceability`](traceability.md) — Truy xuất lô (phần trả về trừ khỏi "đã giao khách")
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn `frontend/src/help/guides/nhapKho.ts` + ảnh `public/guide/nhap-kho/` — đổi giao diện / tên nút thì chụp lại ảnh + sửa chữ bài)
 <!-- giao-thoa:end -->
@@ -19,6 +20,31 @@
 ## Trang / nghiệp vụ
 
 Nhập kho
+
+## NHẬP UPLOAD — nạp số thực nhận từ Excel, app chia pallet, tạo tem, nhập kho (27/12, user chốt)
+User: "user có thể dựa vào số liệu đã nhập ở thực tế (quy ra excel), đẩy lên thay thế cho việc phải đi quét tay, user chỉ việc in tem ra và đi dán lên sản phẩm là xong. Có thể mở lại để in lại, hoặc mở lại để quyết định có nhập hay không nhập" · "Làm gì làm upload lên phải đúng quy tắc app, k cho làm sai".
+
+Trang Nhập kho có hai tab (`InboundTabs`): Phiếu nhập · Nhập upload. Lô: Nháp → Đã tạo tem → (Nhập một phần) → Đã nhập kho, hoặc Đã hủy. Trạng thái không lưu, suy từ pallet (view `inbound_upload_batch_v`).
+
+| Tình huống | Kết quả |
+|---|---|
+| File có một dòng sai (mã lạ / ngừng dùng / không theo tem / ngoài loại hàng, thiếu NCC, vị trí sai kho, sai loại, hết chỗ, trái quy tắc cất bắt buộc, ngày tương lai) | Chặn cả file, báo từng dòng, không ghi gì |
+| Kho xuất (cột) | Chỉ ghi lại, không trừ tồn (user chốt); kho đó còn tồn của mã thì cảnh báo |
+| NCC | Bắt buộc (user chốt); chỉ nhận loại hàng NCC |
+| Ngày | = `import_date` (FIFO); trống = hôm nay; không nhận ngày tương lai |
+| Một file nhiều phiếu xuất / kho nhận / ngày | Tách thành nhiều lô |
+| Chia pallet | Đầy theo quy cách, pallet cuối phần lẻ; sửa số pallet ⇒ chia đều; sửa từng pallet ⇒ tổng phải khớp; mã chưa khai quy cách ⇒ phải gõ |
+| Tạo tem | V1 `ddmmyy_Mã_LotQuyĐổi_MãNCC_STT_NMSX`, STT nối tiếp số lớn nhất của tồn, sổ in và mọi lô (kể cả lô hủy) |
+| Nạp trùng hàng đã có ở lô khác | Báo lô nào, phải tích xác nhận mới tạo tem / nhập được |
+| Nhập kho cả lô hoặc từng pallet | Phiếu nhập thật (phiếu chung), `entry_id` nối pallet với tồn; tất cả hoặc không gì cả |
+| Tem đã quét tay ở phiếu khác | Trigger `trg_inbound_upload_link` tự nối, không cộng hai lần |
+| Gỡ pallet ở phiếu | Pallet của lô về Chờ nhập; nhập lại vào đúng phiếu cũ |
+| Hủy lô | Chỉ khi chưa pallet nào trong tồn; bắt lý do; số tem không cấp lại |
+
+- Quyền: `inbound.upload` (nạp file, chia, tạo tem, in, hủy) và `inbound.upload_receive` (đưa vào tồn). NV SAP NVL / NV SAP TP chỉ có quyền thứ nhất.
+- Máy chủ: `services/inboundUpload.ts` + RPC `inbound_upload_*` (khoá theo kho). Luật đọc file ở `utils/inboundUploadRow.ts`, luật chia ở `utils/palletSplit.ts` (hai bản BE / FE cùng kết quả), mã tem ở `utils/palletLabelCode.ts` (mirror test).
+- Chia sai sau khi đã tạo tem: hủy lô rồi nạp lại, vì tem có thể đã dán lên hàng.
+- Gói 93 (chỉ chạy DB tại máy).
 
 ## 26/11 (tối) — PHIẾU NHẬP CHUNG + CÔNG TẮC NHẬP VƯỢT KẾ HOẠCH (user chốt)
 User: "nhập nhiều mã … cải tiến thành 1 Phiếu nhập chung, trong đó chứa các mã hàng riêng (tương tự phần xuất) … nhập thì có thể cho phép vượt số lượng kê khai — config có chưa". Chốt: (1) **Nhập nhiều mã + nhóm NCC** đều là một phiếu chung; (2) tem của mã **không có trong phiếu ⇒ CHẶN**; (3) nhập vượt = **cờ 2 tầng Kho + Loại kho**, kho chế biến **cho vượt, báo Thừa**; (4) **số phiếu app sinh + ô Số chứng từ** tuỳ chọn.

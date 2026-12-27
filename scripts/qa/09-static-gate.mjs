@@ -231,12 +231,14 @@ function countMoveWithoutLedger(sampleOut) {
   const MOVE_RPC = /rpc\(\s*['"](move_pallets_to_location|fill_scan_apply)['"]|\bmovePalletsChecked\s*\(/
   // ghi thẳng cột: `.update({ … location_id: … })` trên InventoryEntry
   const RAW_WRITE = /\.update\(\s*\{[^}]*\blocation_id\s*:/
+  // dòng ghi RÕ bảng khác InventoryEntry thì không phải đổi ô pallet (27/12: vị trí DỰ KIẾN của dòng lô Nhập upload, pallet chưa vào tồn)
+  const OTHER_TABLE = /\.from\(\s*['"](?!InventoryEntry['"])/
   for (const f of filesOf('backend/src', ['.ts'])) {
     const rel = f.slice(ROOT.length + 1).replace(/\\/g, '/')
     if (rel === 'backend/src/services/palletMoveLog.ts' || rel === 'backend/src/services/palletMove.ts') continue
     const src = readFileSync(f, 'utf8')
     const lines = src.split(/\r?\n/)
-    const hit = lines.findIndex(l => !/^\s*(\/\/|\*|\/\*)/.test(l) && (MOVE_RPC.test(l) || RAW_WRITE.test(l)))
+    const hit = lines.findIndex(l => !/^\s*(\/\/|\*|\/\*)/.test(l) && (MOVE_RPC.test(l) || (RAW_WRITE.test(l) && !OTHER_TABLE.test(l))))
     if (hit < 0) continue
     if (/\blogPalletMoves\s*\(/.test(src)) continue
     n++

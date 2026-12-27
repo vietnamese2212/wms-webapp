@@ -3,11 +3,12 @@ import { chunkForIn } from '../../utils/pagination'
 // `fail` DÙNG CHUNG (16/12): bản cục bộ cũ đẩy MỌI lỗi DB thành 500 — lỗi do đầu vào (22P02, 23505…) không thành 400/409,
 // quá hạn truy vấn không thành 503. Đối tượng lỗi đi thẳng vào fail(res, error); catch dùng failAny.
 import { ok, fail, failAny } from '../../utils/response'
-import { randomUUID } from 'crypto'
-import { supabase } from '../../lib/supabase'
+import { db, supabase } from '../../lib/supabase'
+import { safeSearch } from '../../utils/search'
 import { categoryAllowed, scopeCategoriesOf, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { parseListParam } from '../../utils/httpQuery'
 import { isDay } from '../../utils/dates'
+import { palletPrintRows, type PrintLabel } from '../../utils/palletPrintRows'
 import { z, zDay } from '../../middlewares/validate'
 
 // ── Kiểm đầu vào của các đường ĐỌC sổ in tem (khai ở route, xem routes/wms.ts) ──
@@ -21,23 +22,10 @@ export const zPrintLookup = z.object({
   qr_codes: z.array(z.string().trim().min(1).max(200)).min(1).max(PRINT_LOOKUP_MAX),
 })
 
-type LabelIn = {
-  qr_code: string
-  material_code?: string | null
-  material_id?: string | null
-  category?: string | null
-  cycle?: string | null
-  machine?: string | null
-  seq?: string | null
-  nmsx?: string | null
-  qty?: number | null
-  warehouse_id?: string | null
-}
-
 // POST /wms/pallet-prints  — ghi log 1 lần in (mỗi tem = 1 dòng; cùng 1 lệnh in = cùng batch_id)
 export async function logPrints(req: Request, res: Response) {
   try {
-    const { mode, labels } = req.body as { mode?: string; labels?: LabelIn[] }
+    const { mode, labels } = req.body as { mode?: string; labels?: PrintLabel[] }
     if (!Array.isArray(labels) || labels.length === 0) return fail(res, 'Không có tem để ghi log', 400)
     const printMode = mode === 'REPRINT' ? 'REPRINT' : 'GENERATE'
     // Quyền theo mode: sinh tem mới cần 'generate', in lại cần 'reprint'
@@ -54,29 +42,7 @@ export async function logPrints(req: Request, res: Response) {
       }
       if (!categoryAllowed(req, l.category)) return fail(res, CATEGORY_FORBIDDEN_MSG, 403)
     }
-    const batchId = randomUUID()
-    const now = new Date().toISOString()
-    const rows = labels
-      .filter(l => l && typeof l.qr_code === 'string' && l.qr_code.trim())
-      .map(l => ({
-        id:              randomUUID(),
-        batch_id:        batchId,
-        qr_code:         l.qr_code.trim(),
-        material_code:   l.material_code ?? null,
-        material_id:     l.material_id ?? null,
-        category:        l.category ?? null,
-        cycle:           l.cycle ?? null,
-        machine:         l.machine ?? null,
-        seq:             l.seq ?? null,
-        nmsx:            l.nmsx ?? null,
-        qty:             l.qty ?? null,
-        mode:            printMode,
-        printed_by:      req.user?.sub ?? null,
-        printed_by_name: req.user?.name ?? null,
-        warehouse_id:    l.warehouse_id ?? null,
-        created_at:      now,
-        updated_at:      now,
-      }))
+    const { batchId, rows } = palletPrintRows(req, labels, printMode)
     if (rows.length === 0) return fail(res, 'Tem không hợp lệ', 400)
 
     const { error } = await supabase.from('PalletLabelPrint').insert(rows)
@@ -286,6 +252,18 @@ export async function listPrints(req: Request, res: Response) {
 
 // POST /wms/pallet-prints/lookup { qr_codes: string[] } — sổ in của MỘT TẬP mã pallet (cảnh báo "đã in" ở In lại, số lần in ở
 // Truy cứu). Mã đi trong THÂN request: 500 mã tem V2 trên query string ≈ 43 KB URL, quá trần ~14–16 KB của máy chủ ⇒ request đứt.
+export const zUploadCodes = z.object({ prefix: z.string().trim().min(8).max(120) })
+/** Tem của các lô Nhập upload CHƯA vào kho có cùng tiền tố (kể cả lô đã hủy: tờ tem có thể đã in ra) — "Sinh tem mới" báo trùng. */
+export async function uploadLotCodes(req: Request, res: Response) {
+  try {
+    const { prefix } = req.query as unknown as z.infer<typeof zUploadCodes>
+    const { data, error } = await db.from('inbound_upload_pallets').select('qr_code, batch:inbound_upload_batches(batch_code)')
+      .is('entry_id', null).like('qr_code', `${safeSearch(prefix)}%`).order('qr_code').limit(1000)
+    if (error) return fail(res, error)
+    ok(res, (data as unknown as { qr_code: string; batch: { batch_code: string } | null }[]).map(r => ({ qr_code: r.qr_code, batch_code: r.batch?.batch_code ?? null })))
+  } catch (e) { console.error(e); failAny(res, e) }
+}
+
 export async function lookupPrints(req: Request, res: Response) {
   const { qr_codes } = req.body as z.infer<typeof zPrintLookup>
   return sendPrintLog(req, res, {

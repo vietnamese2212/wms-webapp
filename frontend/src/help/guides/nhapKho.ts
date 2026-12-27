@@ -3,6 +3,7 @@
 // CBBV_N_191126_01 của tài khoản mẫu, đã xoá cùng pallet quét thử).
 // Ảnh chụp trên Preview bằng tài khoản chức danh "Phó phòng QA", kho Chế biến Ba Vì; phiếu mẫu CBBV_N_191126_01 (Đường trắng,
 // 3 tem L2611) đã xoá sau khi chụp. Ảnh quét = camera giả nhìn vào tem thật in từ app (app đọc mã thật).
+// 27/12: mục "Nhập bằng file Excel" (ảnh 19–24) chụp trên app tại máy, chức danh Thủ kho NVL, lô mẫu CBBV_UP_271226_008 của DB tại máy.
 // Ảnh ở public/guide/nhap-kho/. Đổi giao diện Nhập kho ⇒ chụp lại + sửa chữ ở đây.
 import type { Guide, GuideImage } from '../types'
 
@@ -14,8 +15,8 @@ export const NHAP_KHO_GUIDE: Guide = {
   title: 'Nhập kho: nhận hàng vào kho chế biến',
   category: 'Kho (WMS)',
   module: 'inbound',
-  updated: '19-11-2026',
-  summary: 'Tự tạo phiếu nhập hoặc nhận phiếu chuyển kho từ kho tổng; chọn vị trí, quét tem từng pallet bằng điện thoại, sửa pallet quét nhầm, hoàn thành phiếu.',
+  updated: '27-12-2026',
+  summary: 'Tự tạo phiếu nhập hoặc nhận phiếu chuyển kho từ kho tổng; chọn vị trí, quét tem từng pallet bằng điện thoại, sửa pallet quét nhầm, hoàn thành phiếu. Hàng nhiều thì nạp file Excel: app tự chia pallet, tạo tem để in và nhập kho không cần quét.',
   sections: [
     {
       id: 'bat-dau',
@@ -176,6 +177,58 @@ export const NHAP_KHO_GUIDE: Guide = {
           title: 'Hàng trả về',
           text: ['Menu **Nhập hàng → Hàng trả về** liệt kê các phiếu nhập trả (khách trả, thu hồi), cột **Giữ QA** cho biết phiếu nào đang giữ hàng chờ QA.'],
           images: [d('16-hang-tra-ve', 'Trang Hàng trả về')],
+        },
+      ],
+    },
+    {
+      id: 'nhap-upload',
+      title: 'Nhập bằng file Excel, không cần quét',
+      intro: 'Dùng khi đã có số thực nhận trên Excel (hàng NVL, bao bì của NCC). App chia pallet, tạo tem, bạn in ra dán lên hàng rồi bấm nhập kho.',
+      steps: [
+        {
+          title: 'Mở tab Nhập upload và tải file mẫu',
+          text: [
+            'Trang Nhập kho → tab **Nhập upload** → nút **Nhập Excel** → **Tải file mẫu**.',
+            'Cột phải điền: **Material**, **Số lượng**, **Lot quy đổi**, **Date** (NSX), **Phieu_xuat**, **NCC**, **Kho nhận**, **Vị trí nhập**. Các cột mã có sẵn danh sách để chọn trong file.',
+            '**Ngày** là ngày hàng vào kho; để trống thì lấy hôm nay. **Kho xuất** chỉ để ghi lại, app không trừ tồn kho đó.',
+          ],
+          images: [d('19-upload-danh-sach', 'Tab Nhập upload: mỗi dòng là một lô')],
+        },
+        {
+          title: 'Chọn file, app kiểm trước',
+          text: [
+            'App báo từng dòng sai: mã không có, vị trí không thuộc kho nhận hoặc không hợp loại hàng, vị trí không đủ chỗ, thiếu NCC… Còn một dòng sai là chưa ghi gì; sửa file rồi chọn lại.',
+            'Hết lỗi thì bấm **Xác nhận nhập**. Mỗi Phieu_xuat thành một lô ở trạng thái **Nháp**.',
+          ],
+          images: [d('20-upload-kiem-tra', 'File không có lỗi, bấm Xác nhận nhập')],
+        },
+        {
+          title: 'Xem số pallet, sửa nếu cần',
+          text: [
+            'App chia theo quy cách một pallet của mã hàng, pallet cuối nhận phần lẻ. Muốn đổi số pallet thì gõ vào ô **Pallet**: app chia đều lại.',
+            'Bấm bút chì để sửa từng pallet hoặc đổi vị trí. Tổng các pallet phải bằng số lượng của dòng.',
+            'Mã chưa khai quy cách thì ô Pallet để trống, bạn phải gõ số pallet.',
+          ],
+          images: [d('21-upload-lo-nhap', 'Lô nháp: 3 mã, 7 pallet'), d('22-upload-sua-pallet', 'Sửa số pallet của một mã')],
+        },
+        {
+          title: 'Tạo tem, xem trước rồi in',
+          text: [
+            'Bấm **Tạo tem**. App cấp mã QR cho từng pallet, không trùng với tem đã có. Tạo tem xong thì không sửa số pallet được nữa.',
+            'Hộp xem trước hiện đúng tờ A4 sẽ in. Bỏ tích tem không cần in, hoặc bấm **Chưa in** để chỉ chọn tem chưa in lần nào.',
+            'In lại lúc nào cũng được: mở lô → **Xem trước & in**, hoặc bấm biểu tượng máy in ở đúng pallet đó.',
+          ],
+          images: [d('23-upload-xem-truoc', 'Xem trước tem của lô')],
+        },
+        {
+          title: 'Nhập kho cả lô hoặc từng pallet',
+          text: [
+            'Bấm **Nhập kho (N)**: các pallet vào tồn ngay và app tạo phiếu nhập như khi quét tay. Chỉ nhập một số pallet thì tích pallet đó trước.',
+            'Pallet không về thì tích rồi chọn **Không nhập**; đổi ý thì **Mở lại**.',
+            'Tem nào đã có người quét tay thì app tự nhận ra, không cộng hai lần.',
+            'Nạp nhầm file: **⋮ → Hủy lô** (khi chưa nhập pallet nào). Đã nhập rồi thì gỡ pallet ở phiếu nhập trước.',
+          ],
+          images: [d('24-upload-nhap-kho', 'Lô đã tạo tem, bấm Nhập kho')],
         },
       ],
     },

@@ -151,6 +151,9 @@ export default function InboundReceipt() {
   // Phiếu chung: cùng luật với dòng phiếu chung ở danh sách (ReceiptRow)
   const rKey: RowStatusKey = allDone ? 'completed' : got > 0 ? 'inProgress' : 'pending'
   const stKey = INBOUND_BADGE[rKey]
+  // Phiếu từ lô Nhập upload: mỗi dòng một NCC, một vị trí ⇒ đầu phiếu nêu đủ NCC, không lấy của dòng đầu làm chung
+  const up = head.upload_batch ?? null
+  const nccNames = up ? [...new Set(lines.map(l => l.ncc?.name).filter(Boolean))].join(', ') : head.ncc?.name
   const overMode = lines.find(l => l.over_plan)?.over_plan ?? null
 
   const headerItems: ActionItem[] = []
@@ -205,11 +208,17 @@ export default function InboundReceipt() {
             {receipt.doc_no && <span className="flex items-center gap-1" data-testid="receipt-doc"><FileText className="h-3 w-3 text-slate-400" /><span className="text-slate-400 text-[10px]">Số CT:</span><span className="font-mono font-semibold">{receipt.doc_no}</span></span>}
             <span className="flex items-center gap-1"><span className={`text-[8px] px-1 py-0.5 rounded font-medium ${receipt.source_type === 'NCC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-600'}`}>{receipt.source_type === 'NCC' ? 'NCC' : 'SX'}</span>{head.warehouse?.name ?? '—'}</span>
             {head.import_date && <span className="flex items-center gap-1"><Calendar className="h-3 w-3 text-slate-400" />{formatDate(head.import_date.slice(0, 10))}{head.shift ? ` · ${head.shift.name}` : ''}</span>}
-            {head.ncc && <span className="flex items-center gap-1"><span className="text-slate-400 text-[10px]">NCC:</span>{head.ncc.name}</span>}
+            {nccNames && <span className="flex items-center gap-1"><span className="text-slate-400 text-[10px]">NCC:</span>{nccNames}</span>}
             {head.license_plate && <span className="flex items-center gap-1"><Truck className="h-3 w-3 text-slate-400" /><span className="font-mono">{head.license_plate}</span></span>}
-            {head.location && <span className="flex items-center gap-1"><MapPin className="h-3 w-3 text-slate-400" /><span className="text-slate-400 text-[10px]">Vị trí mặc định:</span><span className="font-mono font-medium">{head.location.location_code}</span></span>}
+            {head.location && !up && <span className="flex items-center gap-1"><MapPin className="h-3 w-3 text-slate-400" /><span className="text-slate-400 text-[10px]">Vị trí mặc định:</span><span className="font-mono font-medium">{head.location.location_code}</span></span>}
             {head.imported_by && <span className="flex items-center gap-1"><User className="h-3 w-3 text-slate-400" />{head.imported_by}</span>}
-            {head.notes && <span className="text-slate-400 italic truncate max-w-[240px]">{head.notes}</span>}
+            {head.notes && !up && <span className="text-slate-400 italic truncate max-w-[240px]">{head.notes}</span>}
+            {up && (
+              <span className="flex items-center gap-1 flex-wrap" data-testid="receipt-upload"><span className="text-slate-400 text-[10px]">Nhập upload:</span>
+                <button type="button" className="font-mono font-medium text-sky-700 hover:underline" title={up.file_name ?? undefined} onClick={() => navigate(`/wms/inbound/upload/${up.id}`)}>{up.batch_code}</button>
+                <span>· Phiếu xuất {up.issue_no}{up.source_warehouse ? ` · từ ${up.source_warehouse.name}` : ''}</span>
+              </span>
+            )}
           </div>
         </div>
 

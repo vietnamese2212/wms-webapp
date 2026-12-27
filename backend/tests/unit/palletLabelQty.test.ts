@@ -21,9 +21,12 @@ describe('số lượng in trên tem', () => {
     expect(temQtyText('', BOX)).toBe('……')
     expect(temQtyText(480, null)).toBe('480')
   })
-  it('hai mẫu tem (trang In tem · dùng chung) cùng in qua temQtyText', () => {
-    for (const f of ['pages/wms/PalletLabels.tsx', 'components/shared/palletLabel.tsx']) {
-      expect(FE(f), f).toMatch(/Số lượng<\/span>: \{temQtyText\(d\.qty, d\.units\)\}/)
+  it('một mẫu tem duy nhất cho mọi cửa in, in số lượng qua temQtyText', () => {
+    expect(FE('components/shared/palletLabel.tsx')).toMatch(/Số lượng<\/span>: \{temQtyText\(d\.qty, d\.units\)\}/)
+    // 27/12: trang In tem từng giữ bản chép riêng của mẫu tem và CSS in ⇒ sửa một bên, bên kia in khác
+    for (const f of ['pages/wms/PalletLabels.tsx', 'pages/wms/PalletOps.tsx', 'pages/wms/InboundUploadDetail.tsx']) {
+      expect(FE(f), f).toContain("from '@/components/shared/palletLabel'")
+      expect(FE(f), f).not.toMatch(/function PalletLabel\b|className="pl-label/)
     }
   })
 })

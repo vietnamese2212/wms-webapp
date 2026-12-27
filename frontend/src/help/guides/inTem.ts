@@ -89,7 +89,7 @@ export const IN_TEM_GUIDE: Guide = {
           title: 'Lịch sử in',
           text: [
             'Tab **Lịch sử in** → **+ Thêm lọc → Khoảng ngày** → chọn ngày (hoặc **Hôm nay**). Mỗi dòng là một lần bấm In: lúc nào, mấy tem, mã hàng, Lot, NCC, ai in.',
-            'Bấm vào dòng để xem từng tem; tích dòng hoặc từng tem rồi bấm **In lại (N)** để in lại đúng các tem đó.',
+            'Bấm vào dòng để xem từng tem; tích dòng hoặc từng tem rồi bấm **In lại (N)**: app mở hộp xem trước, bỏ tích tem không cần rồi bấm In.',
           ],
           images: [d('07-lich-su', 'Chọn Khoảng ngày ở Lịch sử in'), d('08-lich-su-chi-tiet', 'Chi tiết 4 tem của lần in')],
         },

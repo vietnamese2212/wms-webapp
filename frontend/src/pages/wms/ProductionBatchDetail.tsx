@@ -408,7 +408,7 @@ function ProductionBatchDetail() {
   // ── QUẢN TRỊ (⋮) ──
   if (canEditBatch && b.status !== 'CANCELLED')
     actions.push({ key: 'edit', icon: Pencil, label: 'Sửa mẻ', tip: 'Sửa ngày / máy / ca / kế hoạch; đổi chu kỳ · số mẻ khi chưa nạp bồn. Bồn: nút "Gắn bồn"', admin: true, onClick: () => setEditOpen(true) })
-  if (byQa ? open && !hasFill && (P('edit_requirement') || P('approve_qa')) : open && !b.qa_ok_at && can(perms, 'production', 'edit_requirement'))
+  if (!hid && (byQa ? open && !hasFill && (P('edit_requirement') || P('approve_qa')) : open && !b.qa_ok_at && can(perms, 'production', 'edit_requirement')))
     actions.push({ key: 'req', icon: ListChecks, label: nn ? 'Sửa danh sách NVL' : byQa ? 'Sửa số lượng NVL' : 'Sửa định mức', admin: true, onClick: () => setReqOpen(true),
       tip: nn ? 'Thêm / bỏ mã cho khớp phiếu chế biến giấy (bắt buộc lý do). Mã đã cấp không bỏ được' : byQa ? 'Sửa số QA đã nhập, thêm / bỏ mã (bắt buộc lý do) — tới khi mẻ nạp bồn; số không thấp hơn phần đã cấp' : 'Sửa định mức của riêng mẻ này: sửa số · thêm · bỏ · đổi mã · đổi công thức (bắt buộc lý do, giữ định mức gốc)' })
   if (open && !byQa && !!b.lead_ok_at && !b.qa_ok_at && P('approve_lead'))

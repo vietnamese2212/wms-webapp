@@ -111,6 +111,13 @@ async function batchFor(req: Request, res: Response, id: string): Promise<BatchR
   if (b.view === 'hidden') { fail(res, 403, 'MES_BATCH_HIDDEN', hiddenMsg(b.batch_code, b.hide_hours)); return null }
   return b
 }
+/** Cửa chạm vào NGUYÊN LIỆU của mẻ (tra chỗ lấy, quét thử, cấp, sửa danh sách): thêm điều kiện người gọi còn được thấy nguyên liệu. Phiếu vừa
+ *  đóng thì câu trả lời của cửa ("mã không có trong phiếu", "đã cấp N") cũng là một cách dò công thức (28/12, Gemini kiểm lại R1-01). */
+async function batchNvlFor(req: Request, res: Response, id: string): Promise<BatchRow | null> {
+  const b = await batchFor(req, res, id)
+  if (b && b.view !== 'full') { fail(res, 403, 'MES_NVL_HIDDEN', 'Nguyên liệu của mẻ này chỉ hiện với người có quyền'); return null }
+  return b
+}
 /** Phần cổng của mẻ (mes_batch_gate) mà việc ĐÓNG phiếu đọc. Tình trạng đã qua QA bồn: chờ đóng phiếu · QA đạt · QA loại. */
 type CloseGate = { flow_gate: boolean; stage: string | null; missing: { form: string; label: string }[] }
 const CLOSABLE_STAGES = new Set(['closing', 'released', 'done', 'rejected'])
@@ -622,7 +629,7 @@ export const zRequirements = z.object({
 })
 export async function setRequirements(req: Request, res: Response) {
   try {
-    const b = await batchFor(req, res, req.params.id)
+    const b = await batchNvlFor(req, res, req.params.id)
     if (!b) return res
     const pe = batchListPermError(req, byQa(b))
     if (pe) return fail(res, 403, 'FORBIDDEN', pe)
@@ -643,7 +650,7 @@ export async function setRequirements(req: Request, res: Response) {
 export const zApplyRecipe = z.object({ replace: z.boolean().optional(), recipe_id: zText(1, 64).optional() })
 export async function applyRecipe(req: Request, res: Response) {
   try {
-    const b = await batchFor(req, res, req.params.id)
+    const b = await batchNvlFor(req, res, req.params.id)
     if (!b) return res
     const pe = batchListPermError(req, byQa(b))
     if (pe) return fail(res, 403, 'FORBIDDEN', pe)
@@ -1047,7 +1054,7 @@ export async function cancelBatch(req: Request, res: Response) {
 export const zScanCheckQuery = z.object({ code: zText(1, 200) })
 export async function scanCheck(req: Request, res: Response) {
   try {
-    const b = await batchFor(req, res, req.params.id)
+    const b = await batchNvlFor(req, res, req.params.id)
     if (!b) return res
     const code = normalizeQR(String((req.query as { code: string }).code))
     const { data: rows, error } = await db.from('InventoryEntry')
@@ -1091,7 +1098,7 @@ export async function consumeScan(req: Request, res: Response) {
     // 22/12: lượng cấp giữ tối đa 3 số lẻ như bồn / số đếm (round3) — 4 số lẻ từng tạo lệch giả 0,0001 với số đếm ca
     const qty = round3(body.qty)
     if (qty <= 0) return fail(res, 422, 'MES_QTY', QTY3_MSG)
-    const b = await batchFor(req, res, req.params.id)
+    const b = await batchNvlFor(req, res, req.params.id)
     if (!b) return res
     const gateRes = await consumeGateFail(res, b)
     if (gateRes) return gateRes
@@ -1234,9 +1241,8 @@ type PickGroup = { key: string; kind: 'TEM' | 'LOT'; state: 'OK' | 'EXPIRED' | '
 const PICK_ITEM_CAP = 3000   // kho chế biến chỉ giữ hàng vài ngày — chặn trần phòng dữ liệu lạ, nhóm vẫn cộng đủ
 export async function pickList(req: Request, res: Response) {
   try {
-    const b = await batchFor(req, res, req.params.id)
+    const b = await batchNvlFor(req, res, req.params.id)
     if (!b) return res
-    if (b.view !== 'full') return fail(res, 403, 'MES_NVL_HIDDEN', 'Nguyên liệu của mẻ này chỉ hiện với người có quyền')
     const ctx = await mesPickContext(b.warehouse_id, (req.query as unknown as z.infer<typeof zPickListQuery>).material_id, b.id)
     const best = bestOf(ctx)
     const groups = new Map<string, PickGroup & { minKey: number | null }>()
@@ -1300,7 +1306,7 @@ export async function consumeLot(req: Request, res: Response) {
     const body = req.body as z.infer<typeof zConsumeLot>
     const qty = round3(body.qty)   // 22/12: tối đa 3 số lẻ — cùng luật cửa quét tem
     if (qty <= 0) return fail(res, 422, 'MES_QTY', QTY3_MSG)
-    const b = await batchFor(req, res, req.params.id)
+    const b = await batchNvlFor(req, res, req.params.id)
     if (!b) return res
     const gateRes = await consumeGateFail(res, b)
     if (gateRes) return gateRes
@@ -1345,7 +1351,7 @@ async function expiryCall(req: Request, res: Response, fn: 'mes_expiry_request' 
   try {
     const body = req.body as z.infer<typeof zExpiryRequest>
     if (!body.entry_id && !body.material_id) return fail(res, 422, 'MES_SUBJECT', 'Chọn tem hoặc lô cần duyệt')
-    const b = await batchFor(req, res, req.params.id)
+    const b = await batchNvlFor(req, res, req.params.id)
     if (!b) return res
     const { data, error } = await db.rpc(fn, { p: {
       batch_id: b.id, entry_id: body.entry_id ?? null, material_id: body.entry_id ? null : (body.material_id ?? null),

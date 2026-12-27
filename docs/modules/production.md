@@ -412,7 +412,7 @@ Một chỗ cho mỗi luật: mã lạ = `mes_no_norm_code_check` · số lượ
 | Báo cáo | So thực cấp với số QA nhập (`qty_standard` = số QA nhập, không có mức lệch) |
 | Kho *Có số lượng* | Giữ nguyên: cấp vượt chỉ tô đỏ |
 
-**BẢO MẬT PHIẾU MẺ (27/12 — user chốt; cùng migration).** Phiếu của mẻ là công thức đã nhân ra. Luật "ai thấy gì" ở MỘT hàm `backend/src/utils/batchSecrecy.ts` (`batchView`), mọi cửa theo mẻ đi qua `batchFor` ở `productionController.ts`; danh sách mẻ lọc trong SQL (`mes_batch_page.see_closed`).
+**BẢO MẬT PHIẾU MẺ (27/12 — user chốt; cùng migration).** Phiếu của mẻ là công thức đã nhân ra. Luật "ai thấy gì" ở MỘT hàm `backend/src/utils/batchSecrecy.ts` (`batchView`), mọi cửa theo mẻ đi qua `batchFor`, cửa chạm vào nguyên liệu (tra chỗ lấy, quét thử, cấp, sửa danh sách) đi qua `batchNvlFor` ở `productionController.ts`; danh sách mẻ lọc trong SQL (`mes_batch_page.see_closed`).
 
 | Lúc | Có quyền `view_closed` | Người làm việc với nguyên liệu (cấp · lập · duyệt · sửa) | Chỉ xem MES |
 |---|---|---|---|
@@ -424,7 +424,7 @@ Một chỗ cho mỗi luật: mã lạ = `mes_no_norm_code_check` · số lượ
 - Cửa khác cùng luật: Truy xuất lô (người không có quyền thấy mã + lô để thu hồi, không thấy số lượng) · Sổ pallet (`hideBatchQty`) · câu báo chặn không nêu mã nguyên liệu.
 - Trigger mốc đóng sửa dòng mẻ lần thứ hai trong cùng giao dịch ⇒ Postgres kiểm lại khoá ngoại tới bồn. Hàm SQL khoá dòng bồn bằng `FOR NO KEY UPDATE`, không `FOR UPDATE` (test `mesTankLockMode`).
 - Giới hạn đã biết: tổng theo mã của ca vẫn suy được tỷ lệ khi cả ca chỉ làm một loại BTP; sổ pallet vẫn suy được từ tồn còn lại.
-- Lưới: gói 63 [25a]–[25r] · `ui-mes-qa-qty.mjs` (năm chức danh thật trên trình duyệt) · `batchSecrecy.test.ts`.
+- Lưới: gói 63 [25a]–[25s] · `ui-mes-qa-qty.mjs` (năm chức danh thật trên trình duyệt) · `batchSecrecy.test.ts`.
 
 **PHIẾU THEO DÕI: MỞ TRƯỚC KHI CẤP NVL · ĐÓNG SAU QA BỒN (26/11 — user chốt; migration `20261126g`).** User: "Bắt buộc phải mở phiếu mới có thể cấp NVL được, để lấy được thời gian bắt đầu, còn đóng phiếu thì sau QA bồn"; ô bắt buộc thôi chặn nạp bồn, thành điều kiện đóng phiếu; phiếu vẫn ghi suốt quá trình; QA bồn đạt mà phiếu chưa đóng ⇒ "Chờ đóng phiếu". Áp cho kho bật cờ chặn theo bước.
 

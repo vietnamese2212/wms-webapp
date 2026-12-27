@@ -2148,6 +2148,16 @@ try {
         && dQa.s === 200 && !dQa.j?.data?.nvl_hidden && req(dQa.j?.data, M_RM) === 12 && (dQa.j?.data?.consumption ?? []).length > 0 && !dSup.j?.data?.nvl_hidden && pickC.s === 403,
       `cấp=${c05.s} tem=${lb.s} đổ=${ps.s} ${ps.j?.error?.message ?? ''} nạp=${fl.s} ${fl.j?.error?.message ?? ''} QA=${tq.s} trước đóng=${mid.j?.data?.nvl_hidden}/${mid.j?.data?.closed_at} đóng=${cl.s} ${cl.j?.error?.message ?? ''} trộn=${dMix.s}/${dMix.j?.data?.nvl_hidden}/${JSON.stringify(nvlLeak(dMix.j?.data))} trưởng ca=${dLead.j?.data?.nvl_hidden} QA=${dQa.s}/${dQa.j?.data?.nvl_hidden}`)
 
+    // 28/12 (Gemini kiểm lại R1-01): phiếu vừa đóng, mọi cửa chạm vào nguyên liệu trả CÙNG một câu — mã có trong phiếu hay không đều như nhau, không dò được
+    const probe = await Promise.all([
+      mix(`${P}/scan-check?code=QA63_P4A`), mix(`${P}/scan-check?code=QA63_P4C`), scan(mix, 'QA63_E4A', 1), scan(mix, 'QA63_E4C', 1),
+      mix(`${P}/consume-lot`, 'POST', { material_id: M_RM, production_date: '2026-11-02', qty: 1, qty_semantics: 'base' }), mix(`${P}/expiry-approvals`, 'POST', { entry_id: 'QA63_E4A' }),
+      lead(`${P}/requirements`, 'PUT', { reason: 'QA63', items: IT(1, 1) }), lead(`${P}/apply-recipe`, 'POST', { replace: true })])
+    const scQa = await qa(`${P}/scan-check?code=QA63_P4A`)
+    check('25s. Phiếu VỪA ĐÓNG: quét thử, cấp, gửi duyệt hết hạn, sửa danh sách, chép công thức ⇒ đều 403 MES_NVL_HIDDEN, mã trong phiếu và mã ngoài phiếu trả y như nhau; QA có quyền vẫn quét tra được',
+      probe.every(r => r.s === 403 && r.j?.error?.code === 'MES_NVL_HIDDEN') && nvlLeak(probe.map(r => r.j)).length === 0 && scQa.s === 200,
+      `cửa=${probe.map(r => `${r.s}/${r.j?.error?.code}`).join(' ')} QA=${scQa.s}`)
+
     // MỞ LẠI PHIẾU (QA) ⇒ người cấp thấy lại; đóng lại ⇒ khoá lại
     const ro = await qa(`${P}/process-log/${F_MAIN}/confirm`, 'POST', { confirm: false })
     const roMix = await mix(P)

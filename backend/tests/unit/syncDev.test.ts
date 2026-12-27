@@ -12,8 +12,8 @@ const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.na
 const commit = (cwd: string, file: string, text: string) => { mkdirSync(path.dirname(at(cwd, file)), { recursive: true }); writeFileSync(at(cwd, file), text); git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', 'sửa ' + file) }
 const head = (cwd: string) => git(cwd, 'rev-parse', 'HEAD')
 /** Mở phiên trên máy bàn: trả câu báo (rỗng = im lặng). */
-function open(): string {
-  const r = spawnSync(process.execPath, [path.join(REPO, 'scripts/dev/sync-dev.mjs')], { env: { ...process.env, SYNC_DEV_ROOT: at('ban') }, encoding: 'utf8' })
+function open(...args: string[]): string {
+  const r = spawnSync(process.execPath, [path.join(REPO, 'scripts/dev/sync-dev.mjs'), ...args], { env: { ...process.env, SYNC_DEV_ROOT: at('ban') }, encoding: 'utf8' })
   expect(r.status).toBe(0)
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : ''
 }
@@ -51,6 +51,40 @@ describe('tự lấy bản mới khi mở phiên', () => {
   })
   it('còn commit chưa đẩy ⇒ nhắc', () => { commit('ban', 'c.txt', '3'); expect(open()).toContain('1 commit chưa đẩy') })
   it('mất mạng ⇒ vẫn mở phiên được', () => { git('ban', 'remote', 'set-url', 'origin', at('khong-co')); expect(open()).toContain('Chưa hỏi được GitHub') })
+})
+
+describe('phiên mở sẵn tự lấy bản mới khi người dùng nhắn (--prompt)', () => {
+  it('có bản mới ⇒ lấy; vừa hỏi xong ⇒ không hỏi lại', () => {
+    commit('laptop', 'b.txt', '2'); git('laptop', 'push', '-q', 'origin', 'dev')
+    expect(open('--prompt')).toContain('Đã lấy 1 commit'); expect(head('ban')).toBe(head('laptop'))
+    commit('laptop', 'c.txt', '3'); git('laptop', 'push', '-q', 'origin', 'dev')
+    const old = head('ban')
+    expect(open('--prompt')).toBe(''); expect(head('ban')).toBe(old)
+  })
+  it('mất mạng ⇒ im lặng, không cản tin nhắn', () => { git('ban', 'remote', 'set-url', 'origin', at('khong-co')); expect(open('--prompt')).toBe('') })
+})
+
+describe('hết lượt mà việc chưa lên GitHub ⇒ nhắc Claude đẩy', () => {
+  /** Hết một lượt mà phiên đã sửa các file `edited`: trả câu nhắc (rỗng = cho kết thúc). */
+  function stop(edited: string[], more: object = {}): string {
+    writeFileSync(at('phien.jsonl'), edited.map(f => JSON.stringify({ message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: at('ban', f) } }] } })).join('\n'))
+    const r = spawnSync(process.execPath, [path.join(REPO, 'scripts/dev/push-check.mjs')], { env: { ...process.env, SYNC_DEV_ROOT: at('ban') }, encoding: 'utf8', input: JSON.stringify({ session_id: 's', transcript_path: at('phien.jsonl'), ...more }) })
+    expect(r.status).toBe(0)
+    return r.stdout ? JSON.parse(r.stdout).reason : ''
+  }
+  it('đã đẩy hết ⇒ im lặng', () => { expect(stop(['a.txt'])).toBe('') })
+  it('phiên này sửa mà chưa commit, kể cả file mới tên có dấu ⇒ nhắc một lần, không lặp', () => {
+    writeFileSync(at('ban', 'a.txt'), 'x'); writeFileSync(at('ban', 'việc mới.md'), 'x')
+    const said = stop(['a.txt', 'việc mới.md'])
+    expect(said).toContain('- a.txt'); expect(said).toContain('- việc mới.md')
+    expect(stop(['a.txt', 'việc mới.md'])).toBe('')
+  })
+  it('đang trong lượt đã nhắc ⇒ cho kết thúc', () => { writeFileSync(at('ban', 'a.txt'), 'x'); expect(stop(['a.txt'], { stop_hook_active: true })).toBe('') })
+  it('file của phiên khác hoặc thư mục không được đẩy ⇒ không nhắc', () => {
+    writeFileSync(at('ban', 'a.txt'), 'x'); mkdirSync(at('ban', 'ui-ux')); writeFileSync(at('ban', 'ui-ux/m.txt'), 'x')
+    expect(stop(['khac.txt', 'ui-ux/m.txt'])).toBe('')
+  })
+  it('commit rồi mà chưa đẩy ⇒ nhắc', () => { commit('ban', 'c.txt', '3'); expect(stop([])).toContain('1 commit chưa đẩy') })
 })
 
 it('gói sang laptop: bỏ khoá production và ghi chú, không in giá trị', () => {

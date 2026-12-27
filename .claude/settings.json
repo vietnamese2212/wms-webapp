@@ -39,6 +39,31 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/dev/sync-dev.mjs\" --prompt",
+            "shell": "bash",
+            "timeout": 75
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/dev/push-check.mjs\"",
+            "shell": "bash",
+            "timeout": 30,
+            "statusMessage": "Soát việc chưa lên GitHub…"
+          }
+        ]
+      }
     ]
   }
 }

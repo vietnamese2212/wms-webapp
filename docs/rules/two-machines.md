@@ -17,9 +17,10 @@ Máy bàn là máy chính, laptop là máy phụ (thử camera, việc nhỏ khi
 Đặt mã nguồn ở ổ máy, không đặt trong OneDrive: OneDrive đồng bộ từng file sẽ làm hỏng git và chậm máy. Chỉ gói `WMS-laptop` đi qua OneDrive.
 
 ## Nhịp làm việc
-- **Mở phiên Claude:** máy tự lấy bản mới (`scripts/dev/sync-dev.mjs`, hook SessionStart). Chỉ tiến thẳng và chỉ khi không có file sửa dở; ca khác thì báo, không đụng code.
-- **Phiên mở từ trước** không tự lấy: bảo Claude "lấy bản mới" (`git pull --rebase`).
-- **Rời máy:** bảo Claude "cất việc" = commit, đẩy hết lên `dev`, ghi việc còn dở vào file kế hoạch trong `docs/plans/`. Chưa đẩy thì máy kia không thấy.
+Người dùng không phải nhớ lệnh nào. Ba hook trong `.claude/settings.json` lo việc này:
+- **Mở phiên Claude** và **mỗi lần nhắn tin** (tối đa 5 phút một lần): tự lấy bản mới (`scripts/dev/sync-dev.mjs`). Chỉ tiến thẳng và chỉ khi không có file sửa dở; ca khác thì báo, không đụng code.
+- **Hết mỗi lượt:** `scripts/dev/push-check.mjs` soát việc phiên này chưa lên GitHub và nhắc Claude commit, đẩy lên `dev`. Việc còn dở ghi vào `docs/plans/`.
+- **Máy chưa thấy phần nào:** code chưa chạy được (Claude phải nói rõ), lượt bị người dùng bấm dừng giữa chừng, và file sửa tay ngoài Claude.
 
 ## Luật cho Claude
 - Trước khi đẩy mà GitHub có bản mới: `git pull --rebase`, chạy lại test liên quan rồi đẩy. Không `--force`.

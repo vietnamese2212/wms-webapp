@@ -54,4 +54,17 @@ describe('khoá phép kiểm', () => {
     expect(r.out).toMatch(/XANH/)
     expect(r.code).toBe(0)
   })
+
+  // 28/12: hook đọc biến LOCK_RANGES mà không chỗ nào gán ⇒ bước này chưa từng chạy ở máy, chỉ CI bắt (email đỏ).
+  // Chạy hook THẬT với checks-lock giả: phải được gọi đúng dải sắp đẩy, và hook dừng khi nó đỏ.
+  it('hook pre-push gọi khoá phép kiểm với đúng dải commit sắp đẩy và dừng khi đỏ', () => {
+    git('checkout', '-q', '-f', base)
+    put(P, "check('1. tồn đúng', true)\n"); put('scripts/qa/checks-lock.mjs', "console.log('GOI', process.argv.slice(2).join('..')); process.exit(1)\n")
+    git('add', '-A'); git('commit', '-q', '-m', 'sửa'); const head = git('rev-parse', 'HEAD')
+    const sh = process.platform === 'win32' ? 'C:/Program Files/Git/bin/sh.exe' : 'sh'
+    const r = spawnSync(sh, [path.resolve(__dirname, '../../../.githooks/pre-push')], { cwd: dir, encoding: 'utf8', input: `refs/heads/dev ${head} refs/heads/dev ${base}\n`, env: { ...process.env, QA_SKIP_PREPUSH: '' } })
+    expect(r.stdout).toContain(`GOI ${base}..${head}`)
+    expect(r.stdout).toContain('ĐỎ ở bước: khoá phép kiểm')
+    expect(r.status).toBe(1)
+  })
 })

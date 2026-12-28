@@ -16,6 +16,7 @@ ZERO=0000000000000000000000000000000000000000
 RUN=0
 DOCS_ONLY=1
 ALL_FILES=''
+LOCK_RANGES=''
 
 while read -r LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA; do
   [ -z "$LOCAL_SHA" ] && continue
@@ -31,6 +32,7 @@ backend/ frontend/"                                # không suy được dải �
     [ -z "$FILES" ] && continue
     ALL_FILES="$ALL_FILES
 $FILES"
+    LOCK_RANGES="$LOCK_RANGES $REMOTE_SHA:$LOCAL_SHA"   # khoá phép kiểm soi đúng dải sắp đẩy (28/12: quên gán nên bước này chưa từng chạy ở máy)
     # chỉ bỏ qua khi MỌI file đổi là tài liệu — cổng tĩnh/test/độ phủ chỉ đọc
     # backend/src · frontend/src · scripts/qa · package*.json, nên .md không đổi được kết quả
     if printf '%s\n' "$FILES" | grep -qvE '(^docs/|\.md$)'; then

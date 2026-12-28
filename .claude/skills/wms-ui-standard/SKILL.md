@@ -139,6 +139,8 @@ Người sửa phải thấy ngay "sửa ở đây thì kho nào đổi theo". C
 - **Chỗ đứng:** `<ScopeLead of="…" />` là phần tử đầu tiên của thanh công cụ trong tab (điện thoại: một dòng mỏng riêng). Tab trộn cả hai loại thì mỗi nhóm một nhãn qua `<SettingsGroup scope="…" scopeName={…}>`.
 - **Mục riêng từng kho mà chưa chọn kho:** hiện `<PickWarehouse>`; không tải, không đếm, không có nút Thêm, nút Lưu khoá. Lấy kho qua `settingsWarehouse(list, chosen)`: chỉ có một kho thì vào thẳng, nhiều kho thì bắt chọn. Không lấy kho đầu danh sách (màn xem / phân tích thì được).
 - **Đang sửa dở mà đổi kho** (ô trên trang hoặc thanh trên): hỏi bằng `confirmDialog` trước, Hủy thì trả ô chọn về kho đang sửa (mẫu `ProductionSettings.tsx`).
+- **Ai sửa được mục dùng chung:** chỉ người có phạm vi Toàn quốc; mục chung của Sản xuất thì người được giao đủ mọi kho chế biến cũng sửa được; danh mục nhập hằng ngày (ĐVVT / NCC, Xe) để mở. Khai ở `edit` trong `settingScopes.ts`. Màn hỏi `useSharedEdit()('<khoá>')` cùng với `can()` rồi ẩn nút, khoá ô; tab vẫn mở xem được, nhãn tự thêm "· chỉ xem" + ⓘ. Câu hướng dẫn nhắc tới nút đã ẩn thì ẩn theo. Route ghi gắn `sharedCompany` / `sharedKitchens` ngay sau `requirePerm` (luật: `docs/rules/rbac.md`).
+- **Form trộn chung + riêng** (Loại kho, Vận hành MES): khoá từng ô của phần chung (không bọc `fieldset disabled`, sẽ khoá luôn ⓘ), phần riêng vẫn lưu được và không gọi cửa sửa của phần chung.
 - **Ô khai khác mặc định cấp trên** (Loại kho ← Kho): `<OwnChip />`. Không đặt tên tab là "Chung" (dễ đọc thành "dùng chung mọi kho"): cài đặt chạy hằng ngày của một kho gọi là `Vận hành`.
 - Đổi màn cài đặt thì chạy `ui-settings-scope.mjs`.
 

@@ -11,6 +11,7 @@ import * as warehouseGeo from '../controllers/masterdata/warehouseGeoController'
 import * as department  from '../controllers/masterdata/departmentController'
 import * as employee    from '../controllers/masterdata/employeeController'
 import { requirePerm, requireAnyPerm } from '../middlewares/auth'
+import { sharedCompany } from '../middlewares/sharedSetting'
 import { MATERIAL_LOOKUP_PERMS } from '../config/permissions'
 import { validate, zText, zIdParam, z } from '../middlewares/validate'
 import { excelFromStorage } from '../middlewares/excelUpload'
@@ -73,9 +74,9 @@ router.patch('/customers/:id/location',   requirePerm('customers', 'locate'), va
 router.delete('/customers/:id',           requirePerm('customers', 'edit'),   customer.deactivateCustomer) // ngừng (mềm)
 // Kênh khách hàng — quyền RIÊNG, không đi ké wms_settings.manage_type (đó là taxonomy Loại kho)
 router.get('/customer-channels',          customer.listCustomerChannels)      // hở đọc: ô chọn kênh ở nhiều màn
-router.put('/customer-channels/:id',      requirePerm('customers', 'manage_channel'), customer.updateCustomerChannel)
+router.put('/customer-channels/:id',      requirePerm('customers', 'manage_channel'), sharedCompany, customer.updateCustomerChannel)
 // Thêm kênh (28/09, user: "tôi có thể khai thêm kênh không có trên SAP, vd Bách hoá xanh?") — mã SAP tuỳ chọn
-router.post('/customer-channels', requirePerm('customers', 'create_channel'), validate({ body: z.object({
+router.post('/customer-channels', requirePerm('customers', 'create_channel'), sharedCompany, validate({ body: z.object({
   value: z.string().trim().regex(/^[A-Z0-9_]{2,20}$/, 'mã kênh 2–20 ký tự: CHỮ HOA, số, gạch dưới'),
   label: zText(1, 100),
   sap_dist_channel: z.string().trim().regex(/^\d{1,3}$/, 'mã kênh SAP là số (vd 10)').nullable().optional(),
@@ -98,7 +99,7 @@ const RULE_SET = {
 }
 router.get('/date-rules/categories',    requirePerm('customers', 'view'),           customer.dateRuleCategories)
 router.put('/date-rules/CUSTOMER/:key', requirePerm('customers', 'edit'),           validate(RULE_SET), customer.replaceDateRules('CUSTOMER'))
-router.put('/date-rules/CHANNEL/:key',  requirePerm('customers', 'manage_channel'), validate(RULE_SET), customer.replaceDateRules('CHANNEL'))
+router.put('/date-rules/CHANNEL/:key',  requirePerm('customers', 'manage_channel'), sharedCompany, validate(RULE_SET), customer.replaceDateRules('CHANNEL'))
 
 // Location
 router.get('/locations/sub-groups',  location.listSubGroups)   // ?warehouse_id=xxx
@@ -141,8 +142,8 @@ router.delete('/materials/:id',     requirePerm('materials', 'delete'), material
 
 // ImportShift (Ca nhập)
 router.get('/import-shifts',        shiftQa.listImportShifts)
-router.post('/import-shifts',       requirePerm('wms_settings', 'manage_shift'), shiftQa.createImportShift)
-router.put('/import-shifts/:id',    requirePerm('wms_settings', 'manage_shift'), shiftQa.updateImportShift)
+router.post('/import-shifts',       requirePerm('wms_settings', 'manage_shift'), sharedCompany, shiftQa.createImportShift)
+router.put('/import-shifts/:id',    requirePerm('wms_settings', 'manage_shift'), sharedCompany, shiftQa.updateImportShift)
 
 // Máy theo Kho (danh mục — Sổ đóng gói + In tem validate máy ở đây, user 13/08)
 // GET hở đọc user đăng nhập (form trang sổ / sinh tem cần); write = wms_settings.manage_machine
@@ -153,8 +154,8 @@ router.delete('/machines/:id',      requirePerm('wms_settings', 'manage_machine'
 
 // QAStatus (Tình trạng QA)
 router.get('/qa-statuses',          shiftQa.listQAStatuses)
-router.post('/qa-statuses',         requirePerm('wms_settings', 'manage_qa'), shiftQa.createQAStatus)
-router.put('/qa-statuses/:id',      requirePerm('wms_settings', 'manage_qa'), shiftQa.updateQAStatus)
+router.post('/qa-statuses',         requirePerm('wms_settings', 'manage_qa'), sharedCompany, shiftQa.createQAStatus)
+router.put('/qa-statuses/:id',      requirePerm('wms_settings', 'manage_qa'), sharedCompany, shiftQa.updateQAStatus)
 
 // Department + JobTitle (cấu trúc tổ chức + phân quyền chức danh)
 router.get('/departments',          department.listDepartments)

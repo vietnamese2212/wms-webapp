@@ -2,11 +2,9 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
 import { ok, fail } from '../../utils/response'
-import { scopeWarehouseIdsOf } from '../../utils/categoryScope'
 
 // Quy tắc nghỉ giữa ca dùng CHUNG mọi kho (xếp tự động của mọi kho đọc): chỉ người phạm vi toàn quốc thêm / xoá.
-// 22/12 (đóng vai vận hành): quản lý chỉ có Bàu Bàng thêm được quy tắc áp ngay cho xếp lịch Ba Vì.
-const GLOBAL_ONLY = 'Quy tắc ca dùng chung mọi kho — chỉ người quản lý toàn quốc thêm / xoá được'
+// 22/12 (đóng vai vận hành): quản lý chỉ có Bàu Bàng thêm được quy tắc áp ngay cho xếp lịch Ba Vì. Từ 28/12 chặn ở route (sharedCompany).
 
 const SEL = 'id, from_shift, to_shift'
 const SHIFTS = ['CA1', 'CA2', 'CA3', 'HC']
@@ -22,7 +20,6 @@ export async function listShiftRules(_req: Request, res: Response) {
 export async function createShiftRule(req: Request, res: Response) {
   try {
     const { from_shift, to_shift } = req.body as { from_shift?: string; to_shift?: string }
-    if (scopeWarehouseIdsOf(req) !== null) return fail(res, 403, 'FORBIDDEN', GLOBAL_ONLY)
     if (!from_shift || !to_shift) return fail(res, 'from_shift, to_shift là bắt buộc', 400)
     const bad = [from_shift, to_shift].find(s => !SHIFTS.includes(s))
     if (bad) return fail(res, `Ca không hợp lệ: ${bad} (chỉ nhận: ${SHIFTS.join(', ')})`, 400)
@@ -36,7 +33,6 @@ export async function createShiftRule(req: Request, res: Response) {
 
 export async function deleteShiftRule(req: Request, res: Response) {
   try {
-    if (scopeWarehouseIdsOf(req) !== null) return fail(res, 403, 'FORBIDDEN', GLOBAL_ONLY)
     const { data, error } = await supabase.from('ShiftRestRule').delete().eq('id', req.params.id).select('id')
     if (error) return fail(res, error)
     if (!data?.length) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy quy tắc ca')

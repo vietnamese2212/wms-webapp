@@ -57,10 +57,11 @@ try {
     { id: jtLead, name: `${TAG}_LEAD`, parent_id: jtMgr, updated_at: now(), module_permissions: { staff_kpi: ['view', 'log'], hr_rules: ['report'] } },
     { id: jtDrv, name: `${TAG}_DRV`, parent_id: jtMgr, updated_at: now(), module_permissions: { attendance: ['self_log'] } },
   ])
-  const emps = [mkEmp('MGR', jtMgr), mkEmp('LEAD', jtLead), mkEmp('D1', jtDrv), mkEmp('D2', jtDrv)]
+  // bộ luật và bộ tiêu chí dùng chung mọi kho ⇒ người Toàn quốc khai (28/12); quản lý theo kho giữ mọi việc còn lại
+  const emps = [mkEmp('MGR', jtMgr), mkEmp('LEAD', jtLead), mkEmp('D1', jtDrv), mkEmp('D2', jtDrv), { ...mkEmp('HQ', jtMgr), warehouse_scope: 'NATIONAL' }]
   await restWrite('Employee', 'POST', '', emps)
   await restWrite('UserWarehouseAccess', 'POST', '', emps.map(e => ({ id: randomUUID(), employee_id: e.id, warehouse_id: WA })))
-  const mgr = await as('MGR'), lead = await as('LEAD'), d1 = await as('D1')
+  const mgr = await as('MGR'), lead = await as('LEAD'), d1 = await as('D1'), hq = await as('HQ')
   check('Dựng dữ liệu + đăng nhập ba vai', mgr.status === 200 && lead.status === 200 && d1.status === 200, `${mgr.status}/${lead.status}/${d1.status}`)
 
   // ── A. Công tắc theo kho ──
@@ -75,16 +76,18 @@ try {
 
   // ── Cấu hình: bộ luật · quy định · bộ tiêu chí · nhóm ──
   r = await mgr('/hr/kpi/rulesets', 'POST', { name: `${TAG} hỏng`, effective_from: '2099-01', params: { levels: [] } })
+  check('[CFG0] Quản lý chỉ được giao một kho: có quyền cấu hình cũng không khai được bộ luật chung (403)', r.s === 403 && r.j?.error?.code === 'SCOPE_LIMITED', `s=${r.s} ${r.j?.error?.code}`)
+  r = await hq('/hr/kpi/rulesets', 'POST', { name: `${TAG} hỏng`, effective_from: '2099-01', params: { levels: [] } })
   check('[CFG1] Bộ luật sai cấu trúc bị chặn (400)', r.s === 400, `s=${r.s}`)
   const cfg0 = await mgr('/hr/kpi/config')
   const rs26 = cfg0.j?.data?.rulesets?.find(x => x.effective_from === '2026-01')
-  r = await mgr('/hr/kpi/rulesets', 'POST', { name: `${TAG} luật thử`, effective_from: '2099-01', params: rs26?.params })
+  r = await hq('/hr/kpi/rulesets', 'POST', { name: `${TAG} luật thử`, effective_from: '2099-01', params: rs26?.params })
   const rsId = r.j?.data?.id
-  r = await mgr(`/hr/kpi/rulesets/${rsId}`, 'PUT', { name: `${TAG} luật thử 2`, effective_from: '2099-02', params: rs26?.params })
+  r = await hq(`/hr/kpi/rulesets/${rsId}`, 'PUT', { name: `${TAG} luật thử 2`, effective_from: '2099-02', params: rs26?.params })
   const rsAfter = (await restAll('kpi_rulesets', `select=effective_from&id=eq.${rsId}`))[0]
-  r = await mgr(`/hr/kpi/rulesets/${rsId}`, 'DELETE')
+  r = await hq(`/hr/kpi/rulesets/${rsId}`, 'DELETE')
   check('[CFG2] Thêm / sửa / xoá bộ luật', !!rsId && rsAfter?.effective_from === '2099-02' && r.s === 200, `${rsId} · ${rsAfter?.effective_from} · s=${r.s}`)
-  r = await mgr('/hr/kpi/rulesets', 'POST', { name: `${TAG} luật tháng thử`, effective_from: TM, params: rs26?.params })
+  r = await hq('/hr/kpi/rulesets', 'POST', { name: `${TAG} luật tháng thử`, effective_from: TM, params: rs26?.params })
   check('[CFG2b] Bộ luật riêng cho tháng thử (chép luật 2026)', !!r.j?.data?.id && !!rs26, JSON.stringify(r.j).slice(0, 120))
 
   r = await mgr('/hr/rules', 'POST', { title: `${TAG} Kiểm date trước khi bốc`, body: 'Xem date trên tem trước khi bốc pallet.', warehouse_ids: [WA], job_title_ids: [jtDrv], skill_ids: [],
@@ -115,15 +118,15 @@ try {
   const setBody = { name: `${TAG} Lái xe nâng`, title_ids: [jtDrv], groups: [
     { name: 'Quy trình', weight: 0.6, criteria: [{ name: 'Không kiểm date', default_level: 'NN', rule_id: ruleId }, { name: 'Lỗi khác', default_level: 'NN', is_other: true }] },
     { name: 'An toàn', weight: 0.4, criteria: [{ name: 'Không làm checklist', default_level: 'PB' }] }] }
-  r = await mgr('/hr/kpi/criteria-sets', 'POST', setBody)
+  r = await hq('/hr/kpi/criteria-sets', 'POST', setBody)
   const setId = r.j?.data?.id
-  r = await mgr('/hr/kpi/criteria-sets', 'POST', { ...setBody, name: `${TAG} trùng` })
+  r = await hq('/hr/kpi/criteria-sets', 'POST', { ...setBody, name: `${TAG} trùng` })
   check('[CFG3] Một chức danh không vào hai bộ tiêu chí (409)', !!setId && r.s === 409 && r.j?.error?.code === 'KPI_TITLE_TAKEN', `s=${r.s} ${r.j?.error?.code}`)
-  r = await mgr(`/hr/kpi/criteria-sets/${setId}`, 'PUT', setBody)
+  r = await hq(`/hr/kpi/criteria-sets/${setId}`, 'PUT', setBody)
   check('[CFG4] Sửa bộ tiêu chí (giữ id tiêu chí khi gửi lại)', r.s === 200, `s=${r.s}`)
-  r = await mgr('/hr/kpi/criteria-sets', 'POST', { name: `${TAG} tạm`, title_ids: [], groups: [{ name: 'g', weight: 1, criteria: [] }] })
+  r = await hq('/hr/kpi/criteria-sets', 'POST', { name: `${TAG} tạm`, title_ids: [], groups: [{ name: 'g', weight: 1, criteria: [] }] })
   const tmpSet = r.j?.data?.id
-  r = await mgr(`/hr/kpi/criteria-sets/${tmpSet}`, 'DELETE')
+  r = await hq(`/hr/kpi/criteria-sets/${tmpSet}`, 'DELETE')
   check('[CFG5] Xoá bộ tiêu chí', r.s === 200, `s=${r.s}`)
   r = await mgr('/hr/kpi/teams', 'POST', { warehouse_id: WA, name: `${TAG} Đội xe nâng`, title_ids: [jtDrv], metrics: [{ name: 'Móp méo', unit: 'thùng', op: 'le', threshold: 150 }] })
   const teamId = r.j?.data?.id
@@ -342,7 +345,7 @@ try {
   check('[P3] Không chọn gì → quy định chung, ai cũng được hỏi', ['D2', 'LEAD', 'MGR'].every(k => got3[k].pAll === true), JSON.stringify(got3))
   r = await mgr('/hr/rule-categories')
   const catsH = r.j?.data ?? []
-  const dup = await mgr('/hr/rule-categories', 'PUT', { items: [...catsH, catsH[0]].map(({ name, weight, is_active }) => ({ name, weight, is_active })) })
+  const dup = await hq('/hr/rule-categories', 'PUT', { items: [...catsH, catsH[0]].map(({ name, weight, is_active }) => ({ name, weight, is_active })) })
   const d1c = await d1('/hr/rule-categories', 'PUT', { items: [{ name: 'x', weight: 1, is_active: true }] })
   check('[H11] Loại quy định: có sẵn ba loại, trùng tên bị chặn, lái xe không sửa được', catsH.length >= 3 && dup.s === 400 && d1c.s === 403, `${catsH.length} · ${dup.s} · ${d1c.s}`)
 
@@ -368,7 +371,7 @@ try {
   const mS = r.j?.data?.rows?.find(x => x.employee_id === E.D1)?.breakdown
   check('[S4] Bảng điểm KPI cùng số với báo cáo ôn, mặc định chỉ ghi nhận', !!rsNow && mS?.quiz?.done_days === 3 && mS.quiz.work_days === 4 && mS.quiz.points === 0 && mS.quiz.reason === 'record', JSON.stringify(mS?.quiz))
   // Bộ luật thử riêng cho tháng 05/2020 (không đụng bộ luật đang dùng); cleanup xoá theo tên
-  const w = await mgr('/hr/kpi/rulesets', 'POST', { name: `${TAG} luật ôn`, effective_from: '2020-05', params: { ...rsNow?.params, quiz: { ...rsNow?.params?.quiz, score: { count: true, points: 3, min_diligence: 75, min_mastery: 50, streak: 2, min_facts: 2 } } } })
+  const w = await hq('/hr/kpi/rulesets', 'POST', { name: `${TAG} luật ôn`, effective_from: '2020-05', params: { ...rsNow?.params, quiz: { ...rsNow?.params?.quiz, score: { count: true, points: 3, min_diligence: 75, min_mastery: 50, streak: 2, min_facts: 2 } } } })
   r = await mgr(`/hr/kpi/month?warehouse_id=${WA}&month=2020-05`)
   const mC = r.j?.data?.rows?.find(x => x.employee_id === E.D1)?.breakdown
   check('[S5] Bật tính điểm, đạt cả hai mốc → tổng tăng đúng số điểm cộng', w.s === 200 && mC?.quiz?.points === 3 && near(mC.total - mS.total, 3), `s=${w.s} ${mS?.total} → ${mC?.total}`)

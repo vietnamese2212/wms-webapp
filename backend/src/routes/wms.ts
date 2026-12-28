@@ -37,6 +37,7 @@ import * as vision from '../controllers/integration/visionController'
 import * as geoConfig from '../controllers/integration/geoConfigController'
 import { inboundEmitter } from '../lib/events'
 import { requirePerm, requireAnyPerm } from '../middlewares/auth'
+import { sharedCompany, sharedKitchens } from '../middlewares/sharedSetting'
 import { validate, z, zText } from '../middlewares/validate'
 import { hideRivalFreight, hideTripFreight } from '../utils/tmsScope'
 import { excelFromStorage, signExcelUpload } from '../middlewares/excelUpload'
@@ -114,8 +115,8 @@ router.put   ('/warehouse-costs/voucher',       requirePerm('warehouse_cost', 'e
 router.post  ('/warehouse-costs/copy-previous', requirePerm('warehouse_cost', 'edit'),        warehouseCost.copyPreviousMonth)
 router.post  ('/warehouse-costs/upload',        requirePerm('warehouse_cost', 'edit'),        upload.single('file'), excelFromStorage, warehouseCost.uploadCostExcel)
 router.post  ('/warehouse-costs/lock',          requirePerm('warehouse_cost', 'lock'),        warehouseCost.setCostLock)
-router.post  ('/warehouse-costs/items',         requirePerm('warehouse_cost', 'manage_item'), warehouseCost.saveCostItem)
-router.delete('/warehouse-costs/items/:code',   requirePerm('warehouse_cost', 'manage_item'), warehouseCost.deleteCostItem)
+router.post  ('/warehouse-costs/items',         requirePerm('warehouse_cost', 'manage_item'), sharedCompany, warehouseCost.saveCostItem)
+router.delete('/warehouse-costs/items/:code',   requirePerm('warehouse_cost', 'manage_item'), sharedCompany, warehouseCost.deleteCostItem)
 router.post  ('/warehouse-costs',               requirePerm('warehouse_cost', 'edit'),        warehouseCost.createCost)
 router.patch ('/warehouse-costs/:id',           requirePerm('warehouse_cost', 'edit'),        warehouseCost.updateCost)
 router.delete('/warehouse-costs/:id',           requirePerm('warehouse_cost', 'edit'),        warehouseCost.deleteCost)
@@ -123,7 +124,7 @@ router.delete('/warehouse-costs/:id',           requirePerm('warehouse_cost', 'e
 // Cờ hệ thống (SystemSetting) — đọc hở cho user đăng nhập (in tem/quét cần cờ); ghi = quyền riêng
 router.get('/settings',      systemSetting.listSettings)
 // 11/09: mẫu `validate({…})` — body không phải object / thiếu `value` / key rác → 400 kèm tên trường, trước khi vào controller
-router.put('/settings/:key', requirePerm('wms_settings', 'manage_system'),
+router.put('/settings/:key', requirePerm('wms_settings', 'manage_system'), sharedCompany,
   validate({ params: z.object({ key: zText(1, 64) }), body: z.object({ value: z.unknown() }) }), systemSetting.updateSetting)
 // Bảo trì dữ liệu lớn theo năm (20/10): lưu trữ ra Storage / dọn bản chép SAP theo cờ retention_days — việc nền FE gọi sau khi app hiện
 // (≤ 1 lần/giờ mỗi trình duyệt); tệp đã lưu trữ chỉ quản trị hệ thống tải (nhật ký quản trị, dòng đơn SAP)
@@ -152,20 +153,20 @@ router.post('/geo-config/test', validate({ body: z.object({}) }), geoConfig.test
 
 // Lookup values (loại xuất, v.v.)
 router.get('/lookup',        lookup.listLookup)
-router.post('/lookup',       requirePerm('wms_settings', 'manage_type'), lookup.addLookup)
-router.put('/lookup/reorder', requirePerm('wms_settings', 'manage_type'), lookup.reorderLookup)  // ĐẶT TRƯỚC /:id
-router.put('/lookup/:id',    requirePerm('wms_settings', 'manage_type'), lookup.updateLookup)
-router.delete('/lookup/:id', requirePerm('wms_settings', 'manage_type'), lookup.deleteLookup)
+router.post('/lookup',       requirePerm('wms_settings', 'manage_type'), sharedCompany, lookup.addLookup)
+router.put('/lookup/reorder', requirePerm('wms_settings', 'manage_type'), sharedCompany, lookup.reorderLookup)  // ĐẶT TRƯỚC /:id
+router.put('/lookup/:id',    requirePerm('wms_settings', 'manage_type'), sharedCompany, lookup.updateLookup)
+router.delete('/lookup/:id', requirePerm('wms_settings', 'manage_type'), sharedCompany, lookup.deleteLookup)
 
 // Đơn vị tính (unit_of_measure) — tab riêng, quyền manage_unit (type khóa cứng trong controller)
-router.post('/lookup-unit',        requirePerm('wms_settings', 'manage_unit'), lookup.addUnit)
-router.put('/lookup-unit/reorder', requirePerm('wms_settings', 'manage_unit'), lookup.reorderUnit)  // ĐẶT TRƯỚC /:id
-router.put('/lookup-unit/:id',     requirePerm('wms_settings', 'manage_unit'), lookup.updateUnit)
+router.post('/lookup-unit',        requirePerm('wms_settings', 'manage_unit'), sharedCompany, lookup.addUnit)
+router.put('/lookup-unit/reorder', requirePerm('wms_settings', 'manage_unit'), sharedCompany, lookup.reorderUnit)  // ĐẶT TRƯỚC /:id
+router.put('/lookup-unit/:id',     requirePerm('wms_settings', 'manage_unit'), sharedCompany, lookup.updateUnit)
 // Chạy thử đổi cờ Đơn vị đo (28/11): bao nhiêu mã hàng sẽ chuyển thùng thật ⇄ quy cách gợi ý, mã nào chặn — không ghi gì
 router.get('/lookup-unit/:id/measure-impact', requirePerm('wms_settings', 'manage_unit'),
   validate({ params: z.object({ id: z.string().min(1).max(64) }), query: z.object({ measure: z.enum(['true', 'false']) }) }),
   lookup.unitMeasureImpact)
-router.delete('/lookup-unit/:id',  requirePerm('wms_settings', 'manage_unit'), lookup.deleteUnit)
+router.delete('/lookup-unit/:id',  requirePerm('wms_settings', 'manage_unit'), sharedCompany, lookup.deleteUnit)
 
 // In tem pallet — log truy vết (in mấy lần, ai in)
 router.post('/pallet-prints', requireAnyPerm(['pallet_print', 'generate'], ['pallet_print', 'reprint']), palletPrint.logPrints)
@@ -493,7 +494,7 @@ const REQ_OR_QA = requireAnyPerm(['production', 'edit_requirement'], ['productio
 router.put('/production/batches/:id/requirements', REQ_OR_QA, validate({ body: production.zRequirements }), production.setRequirements)
 router.post('/production/batches/:id/apply-recipe', REQ_OR_QA, validate({ body: production.zApplyRecipe }), production.applyRecipe)
 router.get('/production/process-forms',            P('view'),       production.listProcessForms)
-router.put('/production/process-forms/:code',      P('configure'),  validate({ params: production.zProcessFormParams, body: production.zProcessFormPut }), production.putProcessForm)
+router.put('/production/process-forms/:code',      P('configure'), sharedKitchens,  validate({ params: production.zProcessFormParams, body: production.zProcessFormPut }), production.putProcessForm)
 router.put('/production/batches/:id/process-log/:form', P('process_log'), validate({ params: production.zProcessLogParams, body: production.zProcessLogPut }), production.putProcessLog)
 router.post('/production/batches/:id/process-log/:form/confirm', P('qa_release'), validate({ params: production.zProcessLogParams, body: production.zProcessLogConfirm }), production.confirmProcessLog)
 router.get('/production/shift-reports',            P('view'),         validate({ query: production.zShiftListQuery }), production.listShiftReports)
@@ -518,9 +519,9 @@ router.get('/production/recipes',                  requireAnyPerm(...RECIPE_USER
 router.get('/production/recipes/import-catalog',  P('manage_recipe'), production.recipeImportCatalog)   // trước /:id
 router.get('/production/recipes/:id',              requireAnyPerm(...RECIPE_USERS),     production.getRecipe)
 // nạp định mức từ Excel (19/11) — kiểm trước ?preflight=1 rồi ghi; file lớn đi qua vé Storage như mọi cửa Excel
-router.post('/production/recipes/import',          P('manage_recipe'), validate({ query: production.zRecipeImportQuery }), upload.single('file'), excelFromStorage, production.importRecipes)
-router.post('/production/recipes',                 P('manage_recipe'), validate({ body: production.zRecipeCreate }), production.createRecipe)
-router.put('/production/recipes/:id',              P('manage_recipe'), validate({ body: production.zRecipePut }), production.putRecipe)
+router.post('/production/recipes/import',          P('manage_recipe'), sharedKitchens, validate({ query: production.zRecipeImportQuery }), upload.single('file'), excelFromStorage, production.importRecipes)
+router.post('/production/recipes',                 P('manage_recipe'), sharedKitchens, validate({ body: production.zRecipeCreate }), production.createRecipe)
+router.put('/production/recipes/:id',              P('manage_recipe'), sharedKitchens, validate({ body: production.zRecipePut }), production.putRecipe)
 router.post('/production/batches/:id/approve-lead', P('approve_lead'), validate({ body: production.zApprove }), production.approveLead)
 router.post('/production/batches/:id/approve-qa',  P('approve_qa'),  validate({ body: production.zApprove }), production.approveQa)
 router.post('/production/batches/:id/dich-required', P('approve_qa'), validate({ body: production.zDichRequired }), production.setDichRequired)
@@ -558,19 +559,19 @@ router.post('/production/tanks/:id/transfer-undo', P('tank_ops'),   validate({ b
 // 29/11 LOẠI BỒN · QUY TRÌNH BỒN · mã BTP ⇄ quy trình + mã dịch (ghi = quyền Cài đặt MES)
 router.get('/production/tanks/:id/targets',        P('view'),       production.tankTargets)
 router.get('/production/tank-types',               P('view'),       prodRoute.listTankTypes)
-router.post('/production/tank-types',              P('configure'),  validate({ body: prodRoute.zTankTypeCreate }), prodRoute.createTankType)
-router.patch('/production/tank-types/:code',       P('configure'),  validate({ params: prodRoute.zTankTypeParams, body: prodRoute.zTankTypeUpdate }), prodRoute.updateTankType)
+router.post('/production/tank-types',              P('configure'), sharedKitchens,  validate({ body: prodRoute.zTankTypeCreate }), prodRoute.createTankType)
+router.patch('/production/tank-types/:code',       P('configure'), sharedKitchens,  validate({ params: prodRoute.zTankTypeParams, body: prodRoute.zTankTypeUpdate }), prodRoute.updateTankType)
 router.get('/production/routes',                   P('view'),       validate({ query: prodRoute.zRouteListQuery }), prodRoute.listRoutes)
-router.post('/production/routes',                  P('configure'),  validate({ body: prodRoute.zRoutePut }), prodRoute.createRoute)
-router.put('/production/routes/:id',               P('configure'),  validate({ params: prodRoute.zRouteParams, body: prodRoute.zRoutePut }), prodRoute.putRoute)
-router.delete('/production/routes/:id',            P('configure'),  validate({ params: prodRoute.zRouteParams }), prodRoute.deleteRoute)
+router.post('/production/routes',                  P('configure'), sharedKitchens,  validate({ body: prodRoute.zRoutePut }), prodRoute.createRoute)
+router.put('/production/routes/:id',               P('configure'), sharedKitchens,  validate({ params: prodRoute.zRouteParams, body: prodRoute.zRoutePut }), prodRoute.putRoute)
+router.delete('/production/routes/:id',            P('configure'), sharedKitchens,  validate({ params: prodRoute.zRouteParams }), prodRoute.deleteRoute)
 router.get('/production/btp-routes',               P('view'),       prodRoute.listBtpRoutes)
 router.get('/production/btp-routes/:materialId',   P('view'),       prodRoute.getBtpRoutes)
-router.put('/production/btp-routes/:materialId',   P('configure'),  validate({ body: prodRoute.zBtpRoutesPut }), prodRoute.putBtpRoutes)
+router.put('/production/btp-routes/:materialId',   P('configure'), sharedKitchens,  validate({ body: prodRoute.zBtpRoutesPut }), prodRoute.putBtpRoutes)
 // mã dịch · quy đổi lít · "mã yêu cầu mẻ dịch" — quyền riêng manage_dich (admin · Phó phòng QA · Trưởng phòng QA), không cần quyền Mã hàng
-router.post('/production/btp/:materialId/dich-codes', P('manage_dich'), validate({ params: prodRoute.zBtpParams, body: prodRoute.zDichCodeCreate }), prodRoute.createDichCode)
-router.put('/production/btp/:materialId/mes',         P('manage_dich'), validate({ params: prodRoute.zBtpParams, body: prodRoute.zBtpMes }), prodRoute.putBtpMes)
-router.put('/production/dich-codes/:id',              P('manage_dich'), validate({ params: prodRoute.zDichCodeParams, body: prodRoute.zDichCodeUpdate }), prodRoute.updateDichCode)
+router.post('/production/btp/:materialId/dich-codes', P('manage_dich'), sharedKitchens, validate({ params: prodRoute.zBtpParams, body: prodRoute.zDichCodeCreate }), prodRoute.createDichCode)
+router.put('/production/btp/:materialId/mes',         P('manage_dich'), sharedKitchens, validate({ params: prodRoute.zBtpParams, body: prodRoute.zBtpMes }), prodRoute.putBtpMes)
+router.put('/production/dich-codes/:id',              P('manage_dich'), sharedKitchens, validate({ params: prodRoute.zDichCodeParams, body: prodRoute.zDichCodeUpdate }), prodRoute.updateDichCode)
 // 28/12 CẶP TỶ LỆ NGUYÊN LIỆU (Cài đặt MES) — tỷ lệ là công thức: đọc = người lập mẻ kho "QA nhập số" / xem công thức; ghi = quyền khai định mức
 const SEE_RATIO = requireAnyPerm(['production', 'view_recipe'], ['production', 'manage_recipe'], ['production', 'approve_qa'])
 router.get('/production/material-ratios',             SEE_RATIO,          validate({ query: prodRatio.zRatioListQuery }), prodRatio.listRatios)

@@ -813,4 +813,6 @@ view · **configure** = sửa Cài đặt MES (cấp theo năng lực: `wms_sett
 
 - Từ hai kho chế biến trở lên mà thanh trên để "Tất cả kho" ⇒ bắt chọn kho; một kho ⇒ vào thẳng, nhãn ghi tên kho. Chọn kho ở một tab thì tab kia giữ nguyên kho đó. Tab Vận hành đang sửa dở mà đổi kho (ở trang hoặc thanh trên) thì app hỏi trước.
 - Chế biến Bàu Bàng khi tạo sẽ có bản Vận hành + Cặp tỷ lệ riêng (mặc định: định mức có số lượng, không chặn theo bước), dùng chung công thức, quy trình bồn, mẫu phiếu với Ba Vì.
-- Luật chung của app: skill `wms-ui-standard` mục 5.3. Kiểm: `ui-settings-scope.mjs`.
+- **Ai sửa phần dùng chung:** người Toàn quốc, hoặc người được giao đủ mọi kho chế biến. Hiện chỉ có Chế biến Ba Vì nên Phó phòng QA vẫn sửa được; tạo Chế biến Bàu Bàng thì phải giao QA cả hai kho. Bảng đầy đủ: [rbac.md](../rules/rbac.md) mục 28/12.
+- Phiếu mẻ đã đóng ẩn hẳn sau 12 giờ: user xác nhận giữ nguyên 28/12.
+- Luật chung của app: skill `wms-ui-standard` mục 5.3. Kiểm: `ui-settings-scope.mjs`, gói 94.

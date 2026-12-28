@@ -32,3 +32,19 @@
 > - Trang **Tồn kho** có nút tắt **Tách/Dồn** (thanh thao tác khi chọn pallet) dùng quyền `pallet_ops.split` / `pallet_ops.merge`: nút chỉ **điều hướng** sang trang Dồn/Tách (KHÔNG gọi API chéo) nên chỉ cần gate nút bằng `pallet_ops` (không cần `requireAnyPerm` ở route Inventory); API thực thi nằm ở route `/pallet-ops/*` đã gate `pallet_ops`.
 > - **VỊ TRÍ PHẦN CÒN LẠI KHI XUẤT (30/07)**: quét xuất/nhặt lẻ mà pallet KHÔNG đi hết thì FE bắt chọn chỗ đặt phần dư mới cho Lưu, và `POST /outbound/:gdoId/items/:itemId/scan` nhận `leftover_location_id` (`'KEEP'` = giữ chỗ cũ | id vị trí mới) → BE tự chuyển vị trí qua RPC `move_pallets_to_location`. Đây là ghi `location_id` NẰM TRONG luồng quét: gate vẫn là `outbound.scan`/`loosepicking.scan` (KHÔNG đòi thêm `inventory.move_location`) vì người quét BẮT BUỘC phải khai được chỗ đặt — đòi quyền khác sẽ khóa chính người đang làm việc. Phạm vi ghi bị chặn hẹp: chỉ đúng pallet vừa quét, chỉ vị trí thuộc kho của chuyến. Đổi vị trí pallet BẤT KỲ ngoài luồng quét vẫn phải qua `inventory.move_location`.
 > - **ĐỔI VỊ TRÍ phiếu nhập** (Inbound detail, nút bút chì + select "Chưa chọn vị trí") dùng quyền **`inbound.edit_pallet` / `force_edit_pallet`** (sửa pallet của mình / bất kỳ) — **KHÔNG** dùng `inbound.edit` (vốn là "Sửa nhóm phiếu NCC"). Route riêng `PATCH /inbound-orders/:id/location` (`requireAnyPerm(edit_pallet, force_edit_pallet)`) chỉ đổi `location_id` — KHÔNG gộp vào `updateOrder` (để không nới quyền sửa field khác). **Bài học: một capability riêng (đổi vị trí) phải map đúng quyền sở hữu nó, đừng gộp ké vào quyền không liên quan** — nếu cần tách thì tạo route/permission riêng, đừng dùng chung gây "gộp quyền".
+
+## Sửa mục cài đặt dùng chung mọi kho (user duyệt 28/12/2026)
+
+Trước đó người chỉ được giao một kho mà có quyền cài đặt thì sửa là đổi luôn cho mọi kho. Nay quyền của chức danh vẫn như cũ, thêm một lớp xét phạm vi:
+
+| Mục | Ai sửa được |
+|---|---|
+| Danh mục và tham số chung: loại kho, điều kiện bảo quản, lý do trả, đơn vị tính, ca nhập, QA, Hệ thống, ngưỡng cảnh báo, kênh khách, khoản mục chi phí, loại xe, dòng xe (bản Chung), quy tắc ca, bộ luật + bộ tiêu chí KPI, loại quy định, mục tiêu KPI chung, hạng mục xe nâng chung | Phạm vi Toàn quốc hoặc superadmin (`sharedCompany`) |
+| Mục chung của Sản xuất: công thức, mẫu phiếu, quy trình bồn, loại bồn, quy trình theo mã, mã dịch, quy đổi lít, hạn lưu bồn | Như trên, hoặc người được giao ĐỦ mọi kho chế biến đang hoạt động; giao kho cha là giao luôn kho chế biến của nó (`sharedKitchens`) |
+| ĐVVT / NCC, Xe | Ai có quyền của mục đó (danh mục nhập hằng ngày) |
+| Mã hàng, Khách hàng | Như cũ, trừ các ô của Sản xuất trên form Mã hàng và Excel Mã hàng |
+
+- Không đủ phạm vi: máy chủ trả 403 `SCOPE_LIMITED`; màn vẫn mở xem được, nhãn "Dùng chung mọi kho · chỉ xem", không còn nút sửa.
+- Hôm nay chỉ có một kho chế biến nên QA được giao kho đó vẫn sửa bình thường. Tạo kho chế biến thứ hai thì người chỉ giữ một kho chuyển sang chỉ xem, phải giao thêm kho hoặc đặt phạm vi Toàn quốc.
+- Cửa trộn (Cài đặt MES, form và Excel Mã hàng) xét riêng phần chung trong controller bằng `canEditKitchenShared`; phần riêng của kho vẫn lưu được.
+- Thêm mục dùng chung mới: khai `settingScopes.ts` (`edit`), gắn lớp chặn ở route, hỏi `useSharedEdit` ở màn. Lưới: `backend/tests/unit/sharedSetting.test.ts`, gói QA 94, `ui-settings-scope.mjs` [2b]–[2d].

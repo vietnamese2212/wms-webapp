@@ -52,6 +52,7 @@ import {
 } from '@/api/hooks'
 import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { useGlobalScopeStore } from '@/stores/globalScopeStore'
 import { useScopedWhTypes } from '@/hooks/useUserScope'
 import { WH_BADGE_COLORS, whTypeBadgeCls, type WhTypeMeta } from '@/utils/cargoCategory'
@@ -1381,13 +1382,14 @@ const RENAMED_LABELS: Record<string, string> = {
 //   • Cột TRÁI  — dùng chung mọi kho: tên · màu · bắt buộc HSD · bắt buộc Pallet/EA
 //     (2 cờ sau ràng buộc HỒ SƠ MÃ HÀNG, mà mã hàng dùng chung toàn hệ thống nên không tách được)
 //   • Cột PHẢI  — riêng kho đang chọn: 3 cờ vận hành + chiến thuật xuất/nhập, để trống = kế thừa
-function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, canManageWh, savingCfg, onSaveCfg }: {
+function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, canManageWh, canManageShared, savingCfg, onSaveCfg }: {
   type: { id: string; value: string; meta?: WhTypeMeta | null } | null; open: boolean; onClose: () => void
   whName: string
   whInvMode: string | null                  // chế độ quản tồn của kho — ô "Hàng không tem theo NSX" chỉ hiện ở kho QR
   whStrat: StrategyValue                    // mặc định của kho — in "— Theo kho (FEFO) —"
   cfgRow: WhTypeConfig | null               // cấu hình riêng của (kho, loại) đang có
   canManageWh: boolean
+  canManageShared: boolean                  // tên + luật chung: chỉ phạm vi Toàn quốc (28/12); không có thì nửa trái chỉ xem
   savingCfg: boolean
   onSaveCfg: (code: string, next: WhTypeConfig, renamedFrom: string | null, onDone: () => void) => void
 }) {
@@ -1439,6 +1441,8 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
       type_code: name, ...strat,
       is_ncc_goods: isNccOv, requires_ncc: reqNccOv, batch_char: batchOv || null,
     }
+    // nửa chung chỉ xem ⇒ chỉ lưu phần riêng của kho, không gọi cửa sửa danh mục (máy chủ trả 403)
+    if (isEdit && !canManageShared) { onSaveCfg(type.value, { ...cfgNext, type_code: type.value }, null, onClose); return }
     if (isEdit) {
       // Đổi TÊN = cascade toàn DB (Material/Vị trí/Khu vực/quyền NV/khung giờ/đơn hàng…) — xác nhận trước
       if (name !== type.value && await confirmDialog({
@@ -1477,7 +1481,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
         <span className="text-xs font-semibold text-slate-800">{label}</span>
       </label>
       <InfoTip tip={hint} />
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+      <Switch id={id} checked={checked} disabled={!canManageShared} onCheckedChange={onChange} />
     </div>
   )
   // Cờ RIÊNG kho: 3 trạng thái — "Theo mặc định chung" / Có / Không
@@ -1504,21 +1508,23 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
         ? <>Bên trái áp cho <b>mọi kho</b> · bên phải chỉ áp cho <b>{whName}</b></>
         : <>Tạo xong <b>mọi kho đều có</b> loại này — setting bên phải khai riêng cho {whName}</>}
       size="xl" footer={<>
-          <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
-          <Button size="sm" onClick={handleSubmit} disabled={isPending || !value.trim()}>
+          <Button variant="outline" size="sm" onClick={onClose}>{canManageShared || canManageWh ? 'Hủy' : 'Đóng'}</Button>
+          {(canManageShared || canManageWh) && <Button size="sm" onClick={handleSubmit} disabled={isPending || !value.trim()}>
             {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
-          </Button>
+          </Button>}
         </>}>
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,0.8fr)_2fr]">
         <div className="space-y-3 min-w-0">
           {err && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1.5">{err}</p>}
           <div className="flex items-center gap-1.5 border-b pb-1">
             <ScopeBadge of="wms.types" />
-            <InfoTip tip={<>Loại kho là danh mục chung: tạo một lần thì <b>mọi kho đều có</b>. Tên và 2 luật dưới đây ràng buộc <b>hồ sơ mã hàng</b> — mà mã hàng dùng chung toàn hệ thống nên không tách theo kho được.</>} />
+            {/* chỉ xem: nhãn đã có ⓘ nói vì sao, không thêm ⓘ thứ hai */}
+            {canManageShared && <InfoTip tip={<>Loại kho là danh mục chung: tạo một lần thì <b>mọi kho đều có</b>. Tên và 2 luật dưới đây ràng buộc <b>hồ sơ mã hàng</b> — mà mã hàng dùng chung toàn hệ thống nên không tách theo kho được.</>} />}
           </div>
+          <div className="min-w-0 space-y-3" data-testid="type-shared">
           <div className="space-y-1">
             <Label className="text-xs">Tên loại kho *</Label>
-            <Input value={value} onChange={e => setValue(e.target.value)}
+            <Input value={value} disabled={!canManageShared} onChange={e => setValue(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
               placeholder="Thành phẩm, Nguyên liệu, Vật tư…" />
             {isEdit && value.trim() !== type.value && (
@@ -1541,7 +1547,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
               <Label className="text-xs">Điều kiện bảo quản</Label>
               <InfoTip tip={<>Hàng thuộc loại kho này cần bảo quản ở mức nào. Điều vận chỉ ghép lên <b>dòng xe phục vụ được mức đó</b> (khai ở Cài đặt TMS → Mã dòng xe). Để trống = không ràng buộc. Danh mục các mức: tab <b>ĐK bảo quản</b>.</>} />
             </span>
-            <SingleSelect searchable={false} value={storageCond} onChange={setStorageCond}
+            <SingleSelect searchable={false} value={storageCond} disabled={!canManageShared} onChange={setStorageCond}
               options={[{ value: '', label: '— Chưa khai (không ràng buộc) —' }, ...conditions.map(c => ({ value: c.value, label: conditionLabel(c), sub: c.value }))]} />
           </div>
           {flagRow('wt-disp-follow', dispFollow, setDispFollow, 'Đi kèm đơn khi điều vận',
@@ -1551,13 +1557,14 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
             <Label className="text-xs">Màu hiển thị</Label>
             <div className="flex items-center gap-1.5 flex-wrap">
               {Object.keys(WH_BADGE_COLORS).map(c => (
-                <button key={c} type="button" onClick={() => setBadge(badge === c ? '' : c)}
+                <button key={c} type="button" disabled={!canManageShared} onClick={() => setBadge(badge === c ? '' : c)}
                   title={c}
-                  className={`h-6 px-2 rounded-full text-[10px] font-medium border transition-all ${WH_BADGE_COLORS[c]} ${badge === c ? 'ring-2 ring-offset-1 ring-blue-500 border-transparent' : 'border-transparent opacity-70 hover:opacity-100'}`}>
+                  className={`disabled:opacity-50 h-6 px-2 rounded-full text-[10px] font-medium border transition-all ${WH_BADGE_COLORS[c]} ${badge === c ? 'ring-2 ring-offset-1 ring-blue-500 border-transparent' : 'border-transparent opacity-70 hover:opacity-100'}`}>
                   {value.trim() || 'Aa'}
                 </button>
               ))}
             </div>
+          </div>
           </div>
         </div>
 
@@ -2238,6 +2245,9 @@ export default function WMSSettings() {
   const canManageQA        = admin || can(perms, 'wms_settings', 'manage_qa')
   const canManageMachine   = admin || can(perms, 'wms_settings', 'manage_machine')
   const canManageSystem    = admin || can(perms, 'wms_settings', 'manage_system')
+  // tab dùng chung mọi kho: có quyền thì vẫn mở xem, SỬA còn đòi phạm vi Toàn quốc (28/12)
+  const sharedOk = useSharedEdit()
+  const canEditType = canManageType && sharedOk('wms.types')
   // key = khóa cấu hình điện thoại ('/wms/settings#<key>' — config/mobileSurface.ts)
   const permTabs = useMemo(() => ([
     canManageWarehouse && { key: 'warehouses', label: 'Kho',          icon: Warehouse },
@@ -2650,7 +2660,7 @@ export default function WMSSettings() {
             <p className="text-xs text-slate-500 flex-1 min-w-[160px] truncate">
               Setting loại kho của <b>{stratWh?.name ?? 'kho này'}</b> — kéo <GripVertical className="inline h-3 w-3 -mt-0.5" /> đổi thứ tự (chỉ kho này), bút chì mở cấu hình
             </p>
-            {canManageType && (
+            {canEditType && (
               <ActionCluster mobileInline className="shrink-0 grow-0 basis-auto" items={[{
                 key: 'add', icon: Plus, label: 'Thêm loại kho', tip: 'Tạo loại kho mới — mọi kho đều nhận',
                 primary: true, variant: 'default',
@@ -2668,7 +2678,7 @@ export default function WMSSettings() {
                   <div className="p-12 text-center text-slate-400 space-y-2">
                     <Tag className="h-10 w-10 mx-auto opacity-30" />
                     <p className="text-sm">Chưa có loại kho nào</p>
-                    {canManageType && <p className="text-xs">Nhấn "Thêm loại kho" để tạo loại đầu tiên (mọi kho đều nhận)</p>}
+                    {canEditType && <p className="text-xs">Nhấn "Thêm loại kho" để tạo loại đầu tiên (mọi kho đều nhận)</p>}
                   </div>
                 ) : (
                     <Table>
@@ -2748,13 +2758,13 @@ export default function WMSSettings() {
                                     onClick={e => { e.stopPropagation(); setEditingType({ id: t.id, value: t.value, meta: t.meta }); setShowTypeDlg(true) }}>
                                     <Pencil className="h-3.5 w-3.5" />
                                   </button>
-                                  {/* Gỡ khỏi KHO NÀY (dữ liệu cũ giữ nguyên) — không phải xóa loại khỏi hệ thống */}
-                                  <button className="text-slate-400 hover:text-red-500 p-1 transition-colors"
+                                  {/* xóa khỏi danh mục chung ⇒ mọi kho mất loại này */}
+                                  {canEditType && <button className="text-slate-400 hover:text-red-500 p-1 transition-colors"
                                     disabled={deletingType}
                                     title={`Xóa loại kho ${t.value} (áp cho mọi kho)`}
                                     onClick={e => { e.stopPropagation(); removeType(t) }}>
                                     <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
+                                  </button>}
                                 </div>
                               </TableCell>
                             )}
@@ -2800,17 +2810,17 @@ export default function WMSSettings() {
 
         {/* ── Tab: Điều kiện bảo quản (danh mục dùng chung cho Loại kho và Mã dòng xe) ── */}
         <TabsContent value="storage" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <StorageConditionTab canManage={canManageType} />
+          <StorageConditionTab canManage={canManageType && sharedOk('wms.storage')} />
         </TabsContent>
 
         {/* ── Tab: Lý do trả hàng (danh mục cho phiếu Nhập hàng trả về + hàng NPP chuyển về, 26/10) ── */}
         <TabsContent value="return_reasons" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <ReturnReasonTab canManage={canManageType} />
+          <ReturnReasonTab canManage={canManageType && sharedOk('wms.return_reasons')} />
         </TabsContent>
 
         {/* ── Tab: Đơn vị tính ── */}
         <TabsContent value="units" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <UnitTab canManage={canManageUnit} />
+          <UnitTab canManage={canManageUnit && sharedOk('wms.units')} />
         </TabsContent>
 
         {/* ── Tab: Khu vực kho ── */}
@@ -2926,14 +2936,14 @@ export default function WMSSettings() {
 
         {/* ── Tab: Ca nhập ── */}
         <TabsContent value="shifts" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <MetaTab scope="wms.shifts" noun="ca nhập" rows={shifts} loading={loadingShifts} canManage={canManageShift}
+          <MetaTab scope="wms.shifts" noun="ca nhập" rows={shifts} loading={loadingShifts} canManage={canManageShift && sharedOk('wms.shifts')}
             onAdd={() => { setEditShift(null); setShowShiftDlg(true) }}
             onEdit={r => { setEditShift(r); setShowShiftDlg(true) }} />
         </TabsContent>
 
         {/* ── Tab: Tình trạng QA ── */}
         <TabsContent value="qa" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <MetaTab scope="wms.qa" noun="trạng thái QA" rows={qaStatuses} loading={loadingQA} canManage={canManageQA}
+          <MetaTab scope="wms.qa" noun="trạng thái QA" rows={qaStatuses} loading={loadingQA} canManage={canManageQA && sharedOk('wms.qa')}
             onAdd={() => { setEditQA(null); setShowQADlg(true) }}
             onEdit={r => { setEditQA(r); setShowQADlg(true) }} />
         </TabsContent>
@@ -2945,7 +2955,7 @@ export default function WMSSettings() {
 
         {/* ── Tab: Hệ thống (cờ SystemSetting) ── */}
         <TabsContent value="system" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <SystemTab canManage={canManageSystem} superadmin={admin} />
+          <SystemTab canManage={canManageSystem && sharedOk('wms.system')} superadmin={admin} />
         </TabsContent>
       </Tabs>
       )}
@@ -2958,7 +2968,7 @@ export default function WMSSettings() {
         <TypeDialog type={editingType} open={showTypeDlg} onClose={() => setShowTypeDlg(false)}
           whName={stratWh.name} whInvMode={stratWh.inventory_mode ?? null} whStrat={stratWhValue}
           cfgRow={editingType ? (cfgRowMap.get(editingType.value) ?? null) : null}
-          canManageWh={canManageWarehouse} savingCfg={savingWhTypeCfgs}
+          canManageWh={canManageWarehouse} canManageShared={canEditType} savingCfg={savingWhTypeCfgs}
           onSaveCfg={saveTypeStrategy} />
       )}
       {showZoneDlg && (

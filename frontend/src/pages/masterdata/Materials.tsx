@@ -33,11 +33,13 @@ import {
   useSystemSettings, useUnits,
 } from '@/api/hooks'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { useScopedWhTypes } from '@/hooks/useUserScope'
 import { useWhTypeMetaMap } from '@/hooks/useWhTypeMeta'
 import { needsShelfLife, needsPalletPerEa, whTypeBadgeCls, type WhTypeMetaMap } from '@/utils/cargoCategory'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { can, type ModulePermissions } from '@/config/permissions'
+import { scopeLockNote } from '@/config/settingScopes'
 import { BtpRoutePicker, DichCodesBox, type DichDraft } from '@/components/wms/production/BtpRouteSettings'
 import { useCreateDichCode } from '@/api/productionHooks'
 import { InfoTip } from '@/components/shared/InfoTip'
@@ -231,10 +233,12 @@ export default function Materials() {
   const updateMaterial = useUpdateMaterial()
   // quy trình bồn của mã bán thành phẩm (29/11) — chỉ tải khi người dùng xem được Sản xuất; ghi cần quyền Cài đặt MES
   const canMesView = can(perms, 'production', 'view')
-  const canMesConfig = can(perms, 'production', 'configure')
+  // quy trình bồn, quy đổi lít, mã dịch là mục DÙNG CHUNG của Sản xuất: sửa ở đây cũng theo luật phạm vi của Cài đặt MES (28/12)
+  const mesShared = useSharedEdit()('mes.btp')
+  const canMesConfig = can(perms, 'production', 'configure') && mesShared
   /** form của mã BÁN THÀNH PHẨM: hàng vào bồn, không lên pallet ⇒ ẩn các ô pallet / thùng / xếp chồng / HSD / quản tồn (30/11) */
   const btpForm = semiFinished && !nonStock && !palletCarrier
-  const canDich = can(perms, 'production', 'manage_dich')   // mã dịch · quy đổi lít · mã yêu cầu mẻ dịch (30/11: chỉ admin · Phó phòng QA · Trưởng phòng QA)
+  const canDich = can(perms, 'production', 'manage_dich') && mesShared   // mã dịch · quy đổi lít · mã yêu cầu mẻ dịch (30/11: chỉ admin · Phó phòng QA · Trưởng phòng QA)
   const { data: btpRows = [] } = useBtpRouteList(canMesView)
   const { data: btpRouteList = [] } = useTankRoutes(canMesView)
   const saveBtp = useSaveBtpRoutes()
@@ -416,7 +420,7 @@ export default function Materials() {
     const lpk = litersPerKg.trim() ? Number(litersPerKg.trim().replace(',', '.')) : null
     const btpKg = btpOn && form.base_unit.trim().toUpperCase() !== 'L'
     if (btpKg && lpk == null && (canDich || btpNew)) {
-      setFormError(canDich ? 'Mã bán thành phẩm tính KG phải khai quy đổi "1 KG = ? L"' : 'Mã bán thành phẩm tính KG phải có quy đổi "1 KG = ? L" — việc này cần quyền "Khai mã dịch" của Sản xuất (Phó phòng QA · Trưởng phòng QA)'); return
+      setFormError(canDich ? 'Mã bán thành phẩm tính KG phải khai quy đổi "1 KG = ? L"' : 'Mã bán thành phẩm tính KG phải có quy đổi "1 KG = ? L" — việc này cần quyền "Khai mã dịch" của Sản xuất (Phó phòng QA · Trưởng phòng QA)' + (mesShared ? '' : `. ${scopeLockNote('mes.btp')}`)); return
     }
     if (btpOn && canDich && lpk != null && (!Number.isFinite(lpk) || lpk <= 0 || lpk > 100)) { setFormError('Quy đổi 1 KG ra lít phải là số lớn hơn 0 và không quá 100'); return }
     setFormError('')
@@ -1195,7 +1199,7 @@ export default function Materials() {
                   <div className="space-y-1">
                     <Label className="text-xs">Quy trình bồn <span className="text-red-500">*</span></Label>
                     <BtpRoutePicker routes={btpRouteList} disabled={!canMesConfig} picked={btpPicked} onPicked={setBtpPicked} def={btpDef} onDef={setBtpDef} />
-                    {!canMesConfig && <p className="text-[11px] text-amber-700">Cần quyền Cài đặt MES để gán — nhờ người có quyền (Cài đặt MES → Quy trình theo mã).</p>}
+                    {!canMesConfig && mesShared && <p className="text-[11px] text-amber-700">Cần quyền Cài đặt MES để gán — nhờ người có quyền (Cài đặt MES → Quy trình theo mã).</p>}
                   </div>
                   {(dialogMode === 'edit' && editing) || canDich
                     ? <>
@@ -1210,7 +1214,7 @@ export default function Materials() {
                       </>
                     : <p className="text-[11px] text-slate-500" data-testid="material-dich-later">Mã dịch (nếu có) do người có quyền "Khai mã dịch" thêm sau.</p>}
                 </>}
-                {!canDich && <p className="text-[11px] text-amber-700" data-testid="material-dich-noperm">Quy đổi lít và mã dịch cần quyền "Khai mã dịch" của Sản xuất (Phó phòng QA · Trưởng phòng QA) — bạn chỉ xem.</p>}
+                {!canDich && <p className="text-[11px] text-amber-700" data-testid="material-dich-noperm">{mesShared ? 'Quy đổi lít và mã dịch cần quyền "Khai mã dịch" của Sản xuất (Phó phòng QA · Trưởng phòng QA) — bạn chỉ xem.' : `Quy đổi lít, quy trình bồn, mã dịch: ${scopeLockNote('mes.btp').replace(/^M/, 'm')}`}</p>}
               </div>
             )}
 

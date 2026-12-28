@@ -134,7 +134,7 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
           <div className="py-1.5 space-y-1 max-h-[452px] overflow-y-auto pr-0.5" data-testid="route-list">
             {isLoading && <p className="text-[11px] text-slate-400">Đang tải…</p>}
             {isError && <p className="text-[11px] text-red-600">{apiMsg(error)}</p>}
-            {!isLoading && !routes.length && <p className="text-[11px] text-slate-400">Chưa có quy trình nào — bấm "Quy trình mới" hoặc một mẫu ở trên.</p>}
+            {!isLoading && !routes.length && <p className="text-[11px] text-slate-400">Chưa có quy trình nào{canConfigure && ' — bấm "Quy trình mới" hoặc một mẫu ở trên'}.</p>}
             {!isLoading && routes.length > 0 && !shown.length && <p className="text-[11px] text-slate-400">Không có quy trình nào khớp.</p>}
             {shown.map(r => (
               <button key={r.id} type="button" onClick={() => void pick(r.id, r)} data-route={r.name}
@@ -178,7 +178,7 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
         </div>
       ) : (
         <div className="hidden lg:flex items-center justify-center rounded-md border border-dashed border-slate-300 bg-white p-8 text-xs text-slate-400 min-h-[240px]">
-          Chọn một quy trình đã lưu bên trái để xem sơ đồ, hoặc bấm "Quy trình mới" / một mẫu.
+          Chọn một quy trình đã lưu bên trái để xem sơ đồ{canConfigure && ', hoặc bấm "Quy trình mới" / một mẫu'}.
         </div>
       )}
     </div>

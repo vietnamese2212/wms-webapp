@@ -5,7 +5,7 @@
 
 **Trang:** Nhân sự → KPI nhân viên (`/hr/kpi`, `pages/hr/StaffKpi.tsx`: Bảng điểm · Sổ sự việc · Xếp hạng · Cấu hình — `components/hr/KpiConfigTab.tsx`) · điểm của tôi: thẻ "KPI tháng" trong Chấm công → Của tôi (`components/hr/SelfKpiPanel.tsx`). Hành động theo từng người (chấm thưởng, không tính tháng) nằm trong tấm chi tiết khi bấm vào dòng.
 
-**Quyền (BE `ALL_PERMISSIONS`):** view · log · approve · score_bonus · team_result · close_month · reopen_month · configure · export. "Điểm của tôi" và gửi giải trình chỉ cần đăng nhập (chỉ dữ liệu của chính mình).
+**Quyền (BE `ALL_PERMISSIONS`):** view · log · approve · score_bonus · team_result · close_month · reopen_month · configure · export. Bộ luật và bộ tiêu chí áp cho mọi kho nên `configure` còn đòi phạm vi Toàn quốc (28/12); công tắc kho và KPI nhóm thì không. "Điểm của tôi" và gửi giải trình chỉ cần đăng nhập (chỉ dữ liệu của chính mình).
 
 ## Giao thoa với
 <!-- giao-thoa:start -->

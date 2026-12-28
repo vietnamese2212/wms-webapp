@@ -13,6 +13,7 @@ import { MultiSelectFilter } from '@/components/shared/MultiSelectFilter'
 import { SettingsGroup, SettingRow } from '@/components/shared/SettingRow'
 import { InfoTip } from '@/components/shared/InfoTip'
 import { confirmDialog } from '@/components/shared/ConfirmDialog'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { apiErrorMessage } from '@/utils/apiError'
 import { useKpiConfigMutations, type KpiConfig, type CriteriaSet, type KpiTeam, type Ruleset, type KpiParams, type QuizScoreRule } from '@/api/staffKpi'
 
@@ -21,6 +22,7 @@ const numOr = (s: string, d: number) => (s.trim() === '' || !Number.isFinite(Num
 
 export function KpiConfigTab({ cfg }: { cfg: KpiConfig }) {
   const m = useKpiConfigMutations()
+  const sharedOk = useSharedEdit()   // bộ luật, bộ tiêu chí áp cho mọi kho ⇒ phạm vi Toàn quốc mới sửa (28/12)
   const [err, setErr] = useState<string | null>(null)
   const [editSet, setEditSet] = useState<CriteriaSet | 'new' | null>(null)
   const [editTeam, setEditTeam] = useState<KpiTeam | 'new' | null>(null)
@@ -49,7 +51,7 @@ export function KpiConfigTab({ cfg }: { cfg: KpiConfig }) {
 
         <SettingsGroup title="Bộ luật chấm điểm" scope="hr.kpiRulesets" tip="Mỗi bộ luật áp từ tháng hiệu lực trở đi, tới khi có bộ luật mới hơn. Đổi luật năm sau thì nhân bản bộ cũ rồi sửa — tháng đã qua giữ nguyên luật cũ.">
           {[...cfg.rulesets].sort((a, b) => b.effective_from.localeCompare(a.effective_from)).map(r => (
-            <SettingRow key={r.id} label={r.name} desc={`Áp từ tháng ${r.effective_from} · ${r.params.levels.map(l => `${l.name} ${l.pct}%`).join(' · ')}`} control={
+            <SettingRow key={r.id} label={r.name} desc={`Áp từ tháng ${r.effective_from} · ${r.params.levels.map(l => `${l.name} ${l.pct}%`).join(' · ')}`} control={sharedOk('hr.kpiRulesets') &&
               <div className="flex items-center gap-1">
                 <IconBtn label="Sửa" icon={Pencil} onClick={() => setEditRs({ rs: r })} />
                 <IconBtn label="Nhân bản" icon={Copy} onClick={() => setEditRs({ rs: null, copyOf: r })} />
@@ -59,13 +61,13 @@ export function KpiConfigTab({ cfg }: { cfg: KpiConfig }) {
         </SettingsGroup>
       </div>
 
-      <SettingsGroup scope="hr.kpiCriteria" title={<span className="flex items-center gap-2">Bộ tiêu chí theo chức danh <Button size="sm" variant="outline" className="h-7" onClick={() => setEditSet('new')}><Plus className="h-3.5 w-3.5 mr-1" />Thêm bộ tiêu chí</Button></span>}
+      <SettingsGroup scope="hr.kpiCriteria" title={<span className="flex items-center gap-2">Bộ tiêu chí theo chức danh {sharedOk('hr.kpiCriteria') && <Button size="sm" variant="outline" className="h-7" onClick={() => setEditSet('new')}><Plus className="h-3.5 w-3.5 mr-1" />Thêm bộ tiêu chí</Button>}</span>}
         tip="Mỗi chức danh thuộc tối đa một bộ. Điểm tuân thủ chia cho các nhóm theo trọng số; mỗi tiêu chí có mức mặc định khi vô ý.">
         {!cfg.criteria_sets.length && <p className="text-xs text-slate-400 px-1">Chưa có bộ tiêu chí nào.</p>}
         {cfg.criteria_sets.map(s => (
           <SettingRow key={s.id} label={<span className="flex items-center gap-1.5">{s.name}{!s.is_active && <StatusBadge tone="slate">Tắt</StatusBadge>}</span>}
             desc={`${s.title_ids.map(titleName).join(', ') || 'Chưa gắn chức danh'} · ${s.groups.map(g => `${g.name} ${g.weight}`).join(' · ')}`}
-            control={<div className="flex items-center gap-1"><IconBtn label="Sửa" icon={Pencil} onClick={() => setEditSet(s)} /><IconBtn label="Xóa" icon={Trash2} danger onClick={() => void del('set', s.id, s.name)} /></div>} />
+            control={sharedOk('hr.kpiCriteria') && <div className="flex items-center gap-1"><IconBtn label="Sửa" icon={Pencil} onClick={() => setEditSet(s)} /><IconBtn label="Xóa" icon={Trash2} danger onClick={() => void del('set', s.id, s.name)} /></div>} />
         ))}
       </SettingsGroup>
 

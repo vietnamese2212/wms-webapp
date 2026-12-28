@@ -292,7 +292,7 @@ export function BtpRouteSettings({ canConfigure, canDich }: { canConfigure: bool
           </tbody>
         </table>
       </div>
-      <TipNote label="Bấm bút cuối dòng để khai" tip='Khai mã dịch, quy đổi "1 KG = ? L", ô "bắt buộc có mẻ dịch" (quyền "Khai mã dịch") và quy trình bồn (quyền Cài đặt MES). Mã chưa khai quy trình vẫn mở mẻ được (một chặng rồi rót).' />
+      <TipNote label={canConfigure || canDich ? 'Bấm bút cuối dòng để khai' : 'Khai ở đây'} tip='Khai mã dịch, quy đổi "1 KG = ? L", ô "bắt buộc có mẻ dịch" (quyền "Khai mã dịch") và quy trình bồn (quyền Cài đặt MES). Mã chưa khai quy trình vẫn mở mẻ được (một chặng rồi rót).' />
       <BtpRouteForm row={rows.find(m => m.material_id === editId) ?? null} routes={routes} canConfigure={canConfigure} canDich={canDich} onClose={() => setEditId('')} />
     </div>
   )

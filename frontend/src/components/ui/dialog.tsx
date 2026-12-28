@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BackLayer } from './back-layer'
 import { guardDismiss } from '@/lib/backStack'
+import { skipInfoFocus } from '@/lib/openFocus'
 
 const Dialog = DialogPrimitive.Root
 const DialogTrigger = DialogPrimitive.Trigger
@@ -28,7 +29,7 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, onInteractOutside, onEscapeKeyDown, ...props }, ref) => (
+>(({ className, children, onInteractOutside, onEscapeKeyDown, onOpenAutoFocus, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -38,6 +39,7 @@ const DialogContent = React.forwardRef<
         className
       )}
       {...props}
+      onOpenAutoFocus={e => { onOpenAutoFocus?.(e); skipInfoFocus(e) }}
       onInteractOutside={e => { onInteractOutside?.(e); guardDismiss(e) }} onEscapeKeyDown={e => { onEscapeKeyDown?.(e); guardDismiss(e) }}
     >
       {children}

@@ -13,6 +13,7 @@ import { excelNumber } from '../../utils/excelNumber'
 import { isPreflight, buildPreflight } from '../../utils/uploadPreflight'
 import { semiFinishedFlagError } from '../../utils/semiFinished'
 import { hasPerm } from '../../middlewares/auth'
+import { canEditKitchenShared, SHARED_KITCHENS_MSG } from '../../middlewares/sharedSetting'
 
 /** 25/11 (X9 rà soát MES, user chốt): mã ĐANG được dùng (còn tồn · mẻ mở · phiếu mẻ mở · bồn còn hàng) thì không đổi đơn vị gốc —
  *  MỘT hàm DB material_base_unit_in_use cho cả form sửa mã lẫn nạp Excel. Trả map id → lý do. */
@@ -333,7 +334,15 @@ function mesFieldsOf(body: Record<string, unknown>): { patch: Record<string, unk
  *  production.manage_dich ở MỌI cửa ghi Mã hàng (form · Excel · cửa Sản xuất gọi lại đúng hai hàm create / update dưới đây). */
 export const MES_MATERIAL_KEYS = ['liters_per_kg', 'dich_parent_id', 'dich_default', 'dich_required'] as const
 export const MES_PERM_MSG = 'Khai mã dịch / quy đổi lít / "mã yêu cầu mẻ dịch" cần quyền "Khai mã dịch" của Sản xuất (MES)'
-const mesPermDenied = (req: Request) => MES_MATERIAL_KEYS.some(k => (req.body as Record<string, unknown>)[k] !== undefined) && !hasPerm(req, 'production', 'manage_dich')
+/** Quy đổi lít, mã dịch, hạn lưu bồn là mục dùng chung của Sản xuất: sửa qua Mã hàng cũng theo đúng luật của Cài đặt MES (28/12) — quyền "Khai mã dịch"
+ *  VÀ phạm vi (Toàn quốc hoặc giữ đủ kho chế biến). null = được sửa. */
+async function mesDenied(req: Request, isNew: boolean): Promise<[code: string, message: string] | null> {
+  const b = req.body as Record<string, unknown>
+  const dich = MES_MATERIAL_KEYS.some(k => b[k] !== undefined)
+  if (dich && !hasPerm(req, 'production', 'manage_dich')) return ['FORBIDDEN', MES_PERM_MSG]
+  const hold = isNew ? b.tank_hold_hours != null && b.tank_hold_hours !== '' : b.tank_hold_hours !== undefined
+  return (dich || hold) && !(await canEditKitchenShared(req)) ? ['SCOPE_LIMITED', SHARED_KITCHENS_MSG] : null
+}
 /** 30/11 (user: "Mã BTP bắt buộc phải khai quy đổi lít kg"): mã bán thành phẩm tính KG (kể cả mã dịch) phải có "1 KG = ? L" — bồn tính lít,
  *  thiếu số này thì mở mẻ không quy đổi được. Kiểm khi TẠO mã BTP, khi BẬT cờ BTP, khi xoá trống quy đổi, khi đổi đơn vị (form · cửa Sản xuất · Excel). */
 export const BTP_RATIO_MSG = 'Mã bán thành phẩm tính KG phải khai quy đổi "1 KG = ? L" (bồn tính lít) — người khai cần quyền "Khai mã dịch" của Sản xuất (MES)'
@@ -359,7 +368,8 @@ export async function createMaterial(req: Request, res: Response) {
     const btpErr = semiFinishedFlagError({ is_semi_finished: Boolean(is_semi_finished), base_unit, is_non_stock: Boolean(is_non_stock), is_pallet_carrier: Boolean(is_pallet_carrier) })
     if (btpErr) return fail(res, 400, 'VALIDATION_ERROR', btpErr)
     if (tankHold != null && !is_semi_finished) return fail(res, 400, 'VALIDATION_ERROR', HOLD_NOT_BTP_MSG)
-    if (mesPermDenied(req)) return fail(res, 403, 'FORBIDDEN', MES_PERM_MSG)
+    const denied = await mesDenied(req, true)
+    if (denied) return fail(res, 403, ...denied)
     const mes = mesFieldsOf(req.body as Record<string, unknown>)
     if ('error' in mes) return fail(res, 400, 'VALIDATION_ERROR', mes.error)
     if (!is_semi_finished && (mes.patch.liters_per_kg != null || mes.patch.dich_parent_id || mes.patch.dich_required)) return fail(res, 400, 'VALIDATION_ERROR', MES_NOT_BTP_MSG)
@@ -566,7 +576,8 @@ export async function updateMaterial(req: Request, res: Response) {
       patch.tank_hold_hours = th.value
     }
     {
-      if (mesPermDenied(req)) return fail(res, 403, 'FORBIDDEN', MES_PERM_MSG)
+      const denied = await mesDenied(req, false)
+      if (denied) return fail(res, 403, ...denied)
       const mes = mesFieldsOf(req.body as Record<string, unknown>)
       if ('error' in mes) return fail(res, 400, 'VALIDATION_ERROR', mes.error)
       Object.assign(patch, mes.patch)
@@ -888,6 +899,7 @@ export async function uploadExcel(req: Request, res: Response) {
     // 30/11 — cột MES: cần quyền production.manage_dich (như form); mã BTP cha đổi từ MÃ ra id; cùng luật với trigger material_dich_guard
     // (cha phải là mã BTP, không lồng hai tầng) để báo lỗi TRƯỚC khi ghi (file là all-or-nothing).
     if (mesTouched && !hasPerm(req, 'production', 'manage_dich')) errors.push(`File có cột quy đổi lít / mã dịch / yêu cầu mẻ dịch — ${MES_PERM_MSG}. Xoá các cột đó khỏi file rồi nạp lại`)
+    else if (mesTouched && !(await canEditKitchenShared(req))) errors.push(`File có cột quy đổi lít / mã dịch / yêu cầu mẻ dịch — ${SHARED_KITCHENS_MSG}. Xoá các cột đó khỏi file rồi nạp lại`)
     {
       const recOf = (code: string) => upsertByCode.get(code) ?? insertByCode.get(code)
       for (const [code, pCode] of dichParentCode) {

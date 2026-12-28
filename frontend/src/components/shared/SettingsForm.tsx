@@ -41,7 +41,7 @@ export function SettingGroup({ title, meta, readOnly, children }: {
           </span>
         )}
       </div>
-      <div className={`px-2 py-2 space-y-2 ${readOnly ? 'pointer-events-none opacity-60' : ''}`}>{children}</div>
+      <div className={`px-2 py-2 space-y-2 ${readOnly ? 'pointer-events-none opacity-60 [&_[data-info]]:pointer-events-auto' /* chỉ xem vẫn mở được ⓘ */ : ''}`}>{children}</div>
     </section>
   )
 }

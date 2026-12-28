@@ -32,6 +32,7 @@ import { VehicleModelsPanel } from '@/components/tms/VehicleModelsPanel'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { can, canAccess, type ModulePermissions } from '@/config/permissions'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { useGlobalScopeStore } from '@/stores/globalScopeStore'
 import type { TmsVehicleType, SlotTemplate, TransportCompany, TmsVehicle } from '@/types'
 
@@ -536,9 +537,11 @@ export default function TMSSettings() {
   const userNccId = user?.ncc_id ?? null   // non-null = ĐVVT user
 
   // Quyền write từng tab — mịn theo capability (create / edit / delete)
-  const vtCreate = can(perms, 'tms_vehicle_types', 'create')
-  const vtEdit   = can(perms, 'tms_vehicle_types', 'edit')      // sửa + kéo-thả thứ tự
-  const vtDelete = can(perms, 'tms_vehicle_types', 'delete')
+  // Loại xe dùng chung mọi kho ⇒ sửa còn đòi phạm vi Toàn quốc (28/12); dòng xe con thì bản riêng của kho vẫn sửa được, panel tự xét
+  const vtShared = useSharedEdit()('tms.vehicle-types')
+  const vtCreate = can(perms, 'tms_vehicle_types', 'create') && vtShared
+  const vtEdit   = can(perms, 'tms_vehicle_types', 'edit') && vtShared      // sửa + kéo-thả thứ tự
+  const vtDelete = can(perms, 'tms_vehicle_types', 'delete') && vtShared
   const vtWrite  = vtCreate || vtEdit || vtDelete               // hiện cột thao tác
 
   const slotCreate = can(perms, 'tms_slots', 'create')
@@ -888,7 +891,7 @@ export default function TMSSettings() {
 
         {/* ── Tab: Mã dòng xe (dòng xe CON mang mã SAP — điều vận dùng để ghép chuyến / tính cước) ── */}
         <TabsContent value="vehicle-models" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <VehicleModelsPanel canCreate={vtCreate} canEdit={vtEdit} canDelete={vtDelete} />
+          <VehicleModelsPanel canCreate={can(perms, 'tms_vehicle_types', 'create')} canEdit={can(perms, 'tms_vehicle_types', 'edit')} canDelete={can(perms, 'tms_vehicle_types', 'delete')} />
         </TabsContent>
 
         {/* ── Tab: Khung giờ ── */}

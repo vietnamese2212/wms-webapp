@@ -9,6 +9,7 @@ import * as kpi from '../controllers/hr/staffKpiController'
 import * as rules from '../controllers/hr/hrRulesController'
 import { FACT_KINDS } from '../utils/ruleQuiz'
 import { requirePerm, requireAnyPerm } from '../middlewares/auth'
+import { sharedCompany } from '../middlewares/sharedSetting'
 import { validate, z, zText, zId, zIdParam, zDay, zBool } from '../middlewares/validate'
 
 const router = Router()
@@ -51,8 +52,8 @@ router.delete('/sheets/:id',          requirePerm('work_assignment', 'delete'), 
 
 // ─── Quy tắc nghỉ giữa ca ────────────────────────────────────────────────────
 router.get('/shift-rules',        requirePerm('work_assignment', 'view'),   shiftRule.listShiftRules)
-router.post('/shift-rules',       requirePerm('work_assignment', 'manage_shift_rules'), shiftRule.createShiftRule)
-router.delete('/shift-rules/:id', requirePerm('work_assignment', 'manage_shift_rules'), shiftRule.deleteShiftRule)
+router.post('/shift-rules',       requirePerm('work_assignment', 'manage_shift_rules'), sharedCompany, shiftRule.createShiftRule)
+router.delete('/shift-rules/:id', requirePerm('work_assignment', 'manage_shift_rules'), sharedCompany, shiftRule.deleteShiftRule)
 
 // ─── Chấm công ───────────────────────────────────────────────────────────────
 router.get('/attendance/report', requirePerm('attendance', 'report'), att.reportAttendance)
@@ -70,9 +71,9 @@ const zIds = (max = 500) => z.array(zId).max(max)
 router.get('/kpi/config',                   requireAnyPerm(['staff_kpi', 'view'], ['staff_kpi', 'configure']), kpi.getConfig)
 router.put('/kpi/warehouses/:id/enabled',   requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam, body: z.object({ enabled: z.boolean() }) }), kpi.setWarehouseEnabled)
 const zRuleset = z.object({ name: zText(1, 120), effective_from: zMonth, params: z.unknown() })
-router.post('/kpi/rulesets',                requirePerm('staff_kpi', 'configure'), validate({ body: zRuleset }), kpi.saveRuleset)
-router.put('/kpi/rulesets/:id',             requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam, body: zRuleset }), kpi.saveRuleset)
-router.delete('/kpi/rulesets/:id',          requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam }), kpi.deleteRuleset)
+router.post('/kpi/rulesets',                requirePerm('staff_kpi', 'configure'), sharedCompany, validate({ body: zRuleset }), kpi.saveRuleset)
+router.put('/kpi/rulesets/:id',             requirePerm('staff_kpi', 'configure'), sharedCompany, validate({ params: zIdParam, body: zRuleset }), kpi.saveRuleset)
+router.delete('/kpi/rulesets/:id',          requirePerm('staff_kpi', 'configure'), sharedCompany, validate({ params: zIdParam }), kpi.deleteRuleset)
 const zCriteriaSet = z.object({
   name: zText(1, 120), is_active: z.boolean().optional(), title_ids: zIds(200),
   groups: z.array(z.object({
@@ -80,9 +81,9 @@ const zCriteriaSet = z.object({
     criteria: z.array(z.object({ id: zId.optional(), name: zText(1, 300), default_level: zLevel, rule_id: zId.nullish(), is_other: z.boolean().optional(), is_active: z.boolean().optional() })).max(100),
   })).min(1).max(20),
 })
-router.post('/kpi/criteria-sets',           requirePerm('staff_kpi', 'configure'), validate({ body: zCriteriaSet }), kpi.saveCriteriaSet)
-router.put('/kpi/criteria-sets/:id',        requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam, body: zCriteriaSet }), kpi.saveCriteriaSet)
-router.delete('/kpi/criteria-sets/:id',     requirePerm('staff_kpi', 'configure'), validate({ params: zIdParam }), kpi.deleteCriteriaSet)
+router.post('/kpi/criteria-sets',           requirePerm('staff_kpi', 'configure'), sharedCompany, validate({ body: zCriteriaSet }), kpi.saveCriteriaSet)
+router.put('/kpi/criteria-sets/:id',        requirePerm('staff_kpi', 'configure'), sharedCompany, validate({ params: zIdParam, body: zCriteriaSet }), kpi.saveCriteriaSet)
+router.delete('/kpi/criteria-sets/:id',     requirePerm('staff_kpi', 'configure'), sharedCompany, validate({ params: zIdParam }), kpi.deleteCriteriaSet)
 const zTeam = z.object({
   warehouse_id: zId, name: zText(1, 120), is_active: z.boolean().optional(), title_ids: zIds(200),
   metrics: z.array(z.object({ id: zId.optional(), name: zText(1, 200), unit: zText(0, 30).nullish(), op: z.enum(['le', 'lt', 'ge', 'gt']), threshold: z.number().finite() })).min(1).max(20),
@@ -134,7 +135,7 @@ const zRule = z.object({
   questions: zFacts.optional(),
 })
 router.get('/rule-categories',              requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report']), rules.listCategories)
-router.put('/rule-categories',              requirePerm('hr_rules', 'manage'), validate({ body: z.object({ items: z.array(z.object({ id: zId.optional(), name: zText(1, 60), weight: z.number().int().min(0).max(100), is_active: z.boolean() })).min(1).max(30) }) }), rules.saveCategories)
+router.put('/rule-categories',              requirePerm('hr_rules', 'manage'), sharedCompany, validate({ body: z.object({ items: z.array(z.object({ id: zId.optional(), name: zText(1, 60), weight: z.number().int().min(0).max(100), is_active: z.boolean() })).min(1).max(30) }) }), rules.saveCategories)
 router.post('/rules/preview',               requirePerm('hr_rules', 'manage'), validate({ body: z.object({ questions: zFacts }) }), rules.previewFacts)
 router.post('/rules',                       requirePerm('hr_rules', 'manage'), validate({ body: zRule }), rules.saveRule)
 router.put('/rules/:id',                    requirePerm('hr_rules', 'manage'), validate({ params: zIdParam, body: zRule }), rules.saveRule)

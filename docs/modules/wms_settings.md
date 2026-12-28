@@ -90,3 +90,4 @@ User 28/11: "Cho tự cấu hình đơn vị đo đi. Bởi ko thể phụ thu�
 ## 28/12 — Nhãn phạm vi ở mọi tab
 - **Riêng từng kho:** Kho · Loại kho (thứ tự, chiến thuật; tên loại là danh mục chung) · Khu vực · Máy. **Dùng chung mọi kho:** ĐK bảo quản · Lý do trả hàng · Đơn vị tính · Ca nhập · QA · Hệ thống.
 - Khu vực và Loại kho: chưa chọn kho thì bắt chọn, không tải, không có nút Thêm (trước đó Khu vực tự lấy kho đầu danh sách). Luật và component: skill `wms-ui-standard` mục 5.3.
+- Tab dùng chung chỉ người phạm vi Toàn quốc sửa được, người khác mở xem. Form Loại kho: nửa trái (tên, luật chung) khoá, nửa phải của kho mình vẫn lưu được. Bảng ai sửa được gì: [rbac.md](../rules/rbac.md) mục 28/12.

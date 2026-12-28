@@ -22,6 +22,7 @@ import { OwnChip, PickWarehouse, ScopeLead } from '@/components/shared/ScopeBadg
 import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import type { ScopeKey } from '@/config/settingScopes'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { useGlobalScopeStore } from '@/stores/globalScopeStore'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { can, type ModulePermissions } from '@/config/permissions'
@@ -54,6 +55,8 @@ const TABS: { key: TabKey; label: string }[] = [{ key: 'general', label: 'Vận 
 export default function ProductionSettings() {
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
   const canConfigure = can(perms, 'production', 'configure')
+  const sharedOk = useSharedEdit()   // mục dùng chung mọi kho chế biến: Toàn quốc hoặc giữ đủ các kho chế biến mới sửa (28/12)
+  const canHold = canConfigure && sharedOk('mes.hold')
   const { data: { kitchens } } = useProductionWarehouses()
   // 25/11 (F4 rà soát MES): kho chế biến đang làm việc = bộ lọc chung của MES (Báo cáo NVL dùng cùng) — đổi Kho toàn cục cũng theo
   const fr = useWmsFilterStore(s => s.productionReport)
@@ -157,7 +160,7 @@ export default function ProductionSettings() {
   const [matTerm, setMatTerm] = useState('')
   const [matPick, setMatPick] = useState('')
   // chỉ mã đã đánh dấu "Bán thành phẩm" ở Mã hàng (C117) — BE cũng chặn khai hạn cho mã khác
-  const { found, isFetching, none: noBtp } = useSemiFinishedSearch(matTerm, canConfigure)
+  const { found, isFetching, none: noBtp } = useSemiFinishedSearch(matTerm, canHold)
   const have = new Set(rows.map(r => r.id))
   const matOpts = found.filter(m => !have.has(m.id))
     .map(m => ({ value: m.id, label: m.material_code, sub: `${m.short_name ?? m.material_description ?? ''} · ${unitCode(m.base_unit)}` }))
@@ -202,9 +205,9 @@ export default function ProductionSettings() {
         </div>
         <div className="flex-1 min-h-0 overflow-auto bg-slate-50 p-3 pb-20 lg:pb-4">
           {mustPick ? <PickWarehouse>Có {kitchens.length} kho chế biến, phần này mỗi kho khai một bản.</PickWarehouse>
-            : tab === 'forms' ? <div className="max-w-6xl"><ProcessFormSettings canConfigure={canConfigure} /></div>
-            : tab === 'routes' ? <TankRouteSettings canConfigure={canConfigure} />
-            : tab === 'btp' ? <BtpRouteSettings canConfigure={canConfigure} canDich={can(perms, 'production', 'manage_dich')} />
+            : tab === 'forms' ? <div className="max-w-6xl"><ProcessFormSettings canConfigure={canConfigure && sharedOk('mes.forms')} /></div>
+            : tab === 'routes' ? <TankRouteSettings canConfigure={canConfigure && sharedOk('mes.routes')} />
+            : tab === 'btp' ? <BtpRouteSettings canConfigure={canConfigure && sharedOk('mes.btp')} canDich={can(perms, 'production', 'manage_dich') && sharedOk('mes.btp')} />
             : tab === 'ratio' ? <MaterialRatioSettings warehouseId={wh} normMode={server?.mes_norm_mode} canEdit={can(perms, 'production', 'manage_recipe')} />
             : <div className="max-w-3xl space-y-3">
             {err && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{err}</div>}
@@ -316,17 +319,17 @@ export default function ProductionSettings() {
                       label={<><span className="font-mono">{m.material_code}</span> <span className="font-normal text-slate-600 truncate">{m.short_name ?? ''}</span></>}
                       desc={e ? <span className="text-red-600">{e}</span> : v.trim() === '' ? <span className="text-amber-700">Để trống = không giới hạn{m.tank_hold_hours != null ? ' (sẽ gỡ hạn khi Lưu)' : ''}</span> : undefined}
                       control={<>
-                        <Input value={v} onChange={ev => setHours(h => ({ ...h, [m.id]: ev.target.value }))} disabled={!canConfigure}
+                        <Input value={v} onChange={ev => setHours(h => ({ ...h, [m.id]: ev.target.value }))} disabled={!canHold}
                           inputMode="numeric" placeholder="∞" className="h-8 w-20 text-xs text-right tabular-nums" aria-label={`Hạn lưu bồn của ${m.material_code} (giờ)`} />
                         <span className="text-[11px] text-slate-500">giờ</span>
-                        {canConfigure && (
+                        {canHold && (
                           <button type="button" className="touch-target inline-flex items-center justify-center rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-red-600"
                             title="Gỡ hạn lưu của mã này" onClick={() => setHours(h => ({ ...h, [m.id]: '' }))}><X className="h-3.5 w-3.5" /></button>
                         )}
                       </>} />
                   )
                 })}
-                {canConfigure && (
+                {canHold && (
                   <SettingRow label={<><Plus className="h-3.5 w-3.5 text-slate-400" />Thêm mã bán thành phẩm</>}>
                     <SingleSelect value={matPick} onChange={addMat} serverSearch onSearchChange={setMatTerm} loading={isFetching} selectedLabel={undefined}
                       triggerClassName="h-8" placeholder={SEMI_FINISHED_PLACEHOLDER} options={matOpts} />

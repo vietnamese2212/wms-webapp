@@ -57,8 +57,9 @@ export function InfoTip({ tip, side = 'bottom', className, noFocus }: {
     return (
       <>
         <button
-          type="button"
+          type="button" data-info
           aria-label="Giải thích"
+          tabIndex={noFocus ? -1 : undefined}
           onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(true) }}
           // Điểm chạm 44 px (rà 21/09): icon 16 px giữ chỗ 16 px trong bố cục (h-11 − m-3.5×2 = 16),
           // nhưng vùng bấm phủ 44 px — ngón tay không phải nhắm vào một chấm.
@@ -95,7 +96,7 @@ export function InfoTip({ tip, side = 'bottom', className, noFocus }: {
     <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
         <button
-          type="button"
+          type="button" data-info
           aria-label="Giải thích"
           tabIndex={noFocus ? -1 : undefined}
           onPointerDown={e => { e.preventDefault(); openAtPointerDown.current = open }}

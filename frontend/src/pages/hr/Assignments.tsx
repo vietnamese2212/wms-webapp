@@ -33,6 +33,7 @@ import {
 import { useScopedWarehouses } from '@/hooks/useUserScope'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
 import { formatDate, formatDateTime, formatTimestampDate } from '@/utils/formatters'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -72,6 +73,7 @@ export default function Assignments() {
   // Tab Layout / Quy tắc ca = quyền riêng (ẩn tab nếu thiếu). Admin thấy hết.
   const canManageLayout     = admin || can(perms, 'work_assignment', 'manage_layout')
   const canManageShiftRules = admin || can(perms, 'work_assignment', 'manage_shift_rules')
+  const sharedOk = useSharedEdit()
 
   const [tab, setTab] = useState<'daily' | 'layout' | 'rules'>('daily')
   // Dải tab đã lọc theo quyền — key khớp PAGE_TABS['/hr/assignments'] (config/mobileSurface.ts)
@@ -97,7 +99,7 @@ export default function Assignments() {
         </div>
         <div className="flex-1 min-h-0 flex flex-col">
           {tab === 'daily' ? <DailyTab canCreate={canCreate} perms={perms} />
-            : <div className="flex-1 min-h-0 overflow-auto">{tab === 'layout' ? <LayoutTab canCreate={canManageLayout} /> : <ShiftRulesTab canManage={canManageShiftRules} />}</div>}
+            : <div className="flex-1 min-h-0 overflow-auto">{tab === 'layout' ? <LayoutTab canCreate={canManageLayout} /> : <ShiftRulesTab canManage={canManageShiftRules && sharedOk('hr.shiftRest')} />}</div>}
         </div>
       </div>
     </div>
@@ -128,7 +130,7 @@ function ShiftRulesTab({ canManage }: { canManage: boolean }) {
   return (
     <div className="p-3 space-y-3 max-w-3xl">
       <div className="flex"><ScopeLead of="hr.shiftRest" /></div>
-      <p className="text-xs text-slate-500">Luật nghỉ giữa ca: làm <b>ca hôm trước</b> thì hôm sau <b>KHÔNG được</b> làm ca đã cấm (auto-xếp sẽ tránh). Sửa ở đây, không cần đụng code.</p>
+      <p className="text-xs text-slate-500">Luật nghỉ giữa ca: làm <b>ca hôm trước</b> thì hôm sau <b>KHÔNG được</b> làm ca đã cấm (auto-xếp sẽ tránh).{canManage && ' Sửa ở đây, không cần đụng code.'}</p>
       {canManage && (
         <div className="flex flex-wrap items-center gap-2 border border-slate-200 rounded-lg p-2 bg-slate-50/50">
           <span className="text-xs font-medium text-slate-600">Thêm luật: làm</span>

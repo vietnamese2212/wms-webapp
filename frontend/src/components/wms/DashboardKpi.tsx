@@ -33,8 +33,9 @@ import {
 } from '@/api/hooks'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { useScopedWarehouses } from '@/hooks/useUserScope'
-import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
+import { can, type ModulePermissions } from '@/config/permissions'
 import { formatDate } from '@/utils/formatters'
 import { fmtNum } from '@/utils/productivity'
 import { KpiLineChart, KpiChartLegend, bucketLabel, fmtValue, ragOf, RAG_HEX, type ChartPoint } from '@/components/wms/KpiLineChart'
@@ -790,8 +791,9 @@ export function DashboardKpi({ warehouseId }: { warehouseId: string }) {
   const user = useAuthStore(s => s.user)
   const perms = (user?.module_permissions as ModulePermissions | null) ?? null
   const canTarget = can(perms, 'dashboard', 'kpi_target')
-  const canNote = can(perms, 'dashboard', 'kpi_note')
-  const canGlobal = isAdmin(user) || user?.warehouse_scope === 'NATIONAL'
+  const sharedOk = useSharedEdit()   // mục tiêu chung + câu diễn giải áp cho mọi kho ⇒ phạm vi Toàn quốc mới sửa
+  const canNote = can(perms, 'dashboard', 'kpi_note') && sharedOk('kpi.meanings')
+  const canGlobal = sharedOk('kpi.targets')
   const { data: scopedWhs = [] } = useScopedWarehouses(true)
 
   const grain = asGrain(f.kpiGrain)

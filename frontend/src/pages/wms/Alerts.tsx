@@ -21,6 +21,7 @@ import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { ScopeLead } from '@/components/shared/ScopeBadge'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
@@ -445,6 +446,7 @@ const toStrings = (t: Record<ThKey, number>) =>
   Object.fromEntries(Object.entries(t).map(([k, v]) => [k, String(v)])) as Record<ThKey, string>
 
 function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
+  const readOnly = !useSharedEdit()('alerts.thresholds')   // ngưỡng áp cho mọi kho ⇒ phạm vi Toàn quốc mới sửa (28/12)
   const settingsQ = useSystemSettings()
   const upd = useUpdateSystemSetting()
   const thRow = (settingsQ.data ?? []).find(s => s.key === 'alert_thresholds')
@@ -500,7 +502,7 @@ function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
           {okMsg && <p className="text-xs text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2">{okMsg}</p>}
 
           <div className={SETTINGS_GRID}>
-            <SettingGroup title="Tồn cận date (%Date)" meta={thRow}>
+            <SettingGroup readOnly={readOnly} title="Tồn cận date (%Date)" meta={thRow}>
               <SettingLabel text="Ngưỡng %Date còn lại" tip="%Date = phần hạn dùng còn lại. Càng thấp càng nguy, nên Nghiêm trọng phải ≤ Cảnh báo. Tối đa 90%." />
               <div className="grid grid-cols-2 gap-1.5">
                 <SettingNum label="Cảnh báo khi ≤" unit="%" value={vals.PCT_WARN} onChange={set('PCT_WARN')} />
@@ -508,7 +510,7 @@ function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
               </div>
             </SettingGroup>
 
-            <SettingGroup title="Xe trong cổng lâu" meta={thRow}>
+            <SettingGroup readOnly={readOnly} title="Xe trong cổng lâu" meta={thRow}>
               <SettingLabel text="Thời gian xe đã vào chưa ra" tip="Tính từ lúc ghi nhận VÀO cổng. Cảnh báo ≤ Nghiêm trọng; khoảng cho phép 15–2880 phút." />
               <div className="grid grid-cols-2 gap-1.5">
                 <SettingNum label="Cảnh báo khi ≥" unit="phút" value={vals.GATE_WARN_MIN} onChange={set('GATE_WARN_MIN')} />
@@ -526,7 +528,7 @@ function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
               </div>
             </SettingGroup>
 
-            <SettingGroup title="Chuyến trễ / kẹt" meta={thRow}>
+            <SettingGroup readOnly={readOnly} title="Chuyến trễ / kẹt" meta={thRow}>
               <SettingLabel text="Chuyến kẹt & cửa sổ soi trễ" tip={'Chuyến trễ ngày xuất: cứ quá ngày là báo; ô "ngày gần nhất" chỉ giới hạn soi ngược bao xa (chứng từ cũ hơn coi như đã xử lý ngoài hệ thống). Chuyến kẹt: đã Bắt đầu quá số giờ này mà chưa Hoàn thành (1–72 giờ).'} />
               <div className="grid grid-cols-2 gap-1.5">
                 <SettingNum label="Bắt đầu quá … chưa xong" unit="giờ" value={vals.TRIP_STUCK_HOURS} onChange={set('TRIP_STUCK_HOURS')} />
@@ -534,7 +536,7 @@ function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
               </div>
             </SettingGroup>
 
-            <SettingGroup title="Lệch cân" meta={thRow}>
+            <SettingGroup readOnly={readOnly} title="Lệch cân" meta={thRow}>
               <SettingLabel text="Lệch |cân − KL tính|" tip="KL tính = Σ số lượng ÷ đơn vị/thùng × khối lượng mã. Cảnh báo ≤ Nghiêm trọng ≤ 100%." />
               <div className="grid grid-cols-2 gap-1.5">
                 <SettingNum label="Cảnh báo khi >" unit="%" value={vals.WEIGH_WARN_PCT} onChange={set('WEIGH_WARN_PCT')} />
@@ -542,7 +544,7 @@ function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
               </div>
             </SettingGroup>
 
-            <SettingGroup title="Sổ đóng gói — kho chưa nhận" meta={thRow}>
+            <SettingGroup readOnly={readOnly} title="Sổ đóng gói — kho chưa nhận" meta={thRow}>
               <SettingLabel text="Pallet ghi sổ mà kho chưa quét nhập" tip="Tính từ lúc SX ghi pallet vào Sổ đóng gói. Chiều ngược lại (pallet nhập kho mà không có trong sổ) KHÔNG cảnh báo — hàng NCC/trung chuyển/return đều hợp lệ. Cảnh báo ≤ Nghiêm trọng ≤ 168 giờ." />
               <div className="grid grid-cols-2 gap-1.5">
                 <SettingNum label="Cảnh báo khi quá" unit="giờ" value={vals.PACKING_UNRECV_WARN_H} onChange={set('PACKING_UNRECV_WARN_H')} />
@@ -557,7 +559,7 @@ function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
           </div>
         </div>
 
-        <SettingSaveBar dirty={dirty} saving={upd.isPending || settingsQ.isLoading} onSave={save}
+        {!readOnly && <SettingSaveBar dirty={dirty} saving={upd.isPending || settingsQ.isLoading} onSave={save}
           onReset={() => { setVals(toStrings(saved)); setErr(''); setOkMsg('') }}
           extra={
             <Button size="sm" variant="outline" disabled={upd.isPending}
@@ -565,10 +567,10 @@ function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
               onClick={() => { setVals(toStrings(TH_DEFAULT)); setErr(''); setOkMsg('') }}>
               Về mặc định
             </Button>
-          } />
-        <div className="border-t px-3 py-1.5 text-[10px] text-slate-500 shrink-0">
+          } />}
+        {!readOnly && <div className="border-t px-3 py-1.5 text-[10px] text-slate-500 shrink-0">
           Hiệu lực ≤ 30 giây sau khi lưu, thấy rõ ở lượt quét kế tiếp
-        </div>
+        </div>}
       </div>
     </div>
   )

@@ -37,6 +37,7 @@ import { MES_BATCH_STAGES } from '../../utils/mesStage'
 import { recipeView, recipeLinesView } from '../../utils/recipeView'
 import { batchView, gateView, genealogyMaterials, type BatchView } from '../../utils/batchSecrecy'
 import { logAdmin, logAdminOnce } from '../../services/adminAudit'
+import { canEditKitchenShared, SHARED_KITCHENS_MSG } from '../../middlewares/sharedSetting'
 import {
   RECIPE_IMPORT_FIELDS, RECIPE_IMPORT_MAX_ROWS, RECIPE_IMPORT_MAX_RECIPES, codeKey, planRecipeImport, btpImportError, type ImpMaterial, type ImpExisting,
 } from '../../utils/recipeImport'
@@ -1928,6 +1929,8 @@ export async function putSettings(req: Request, res: Response) {
     if (types.some(t => !categoryAllowed(req, t.type_code))) return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
     if (new Set(types.map(t => t.type_code)).size !== types.length) return fail(res, 422, 'DUPLICATE', 'Loại kho bị khai trùng')
     const holds = body.hold_hours ?? []
+    // hạn lưu bồn là mục DÙNG CHUNG mọi kho nằm trong cửa lưu của MỘT kho ⇒ xét riêng phần này (28/12)
+    if (holds.length && !(await canEditKitchenShared(req))) return fail(res, 403, 'SCOPE_LIMITED', SHARED_KITCHENS_MSG)
     if (new Set(holds.map(h => h.material_id)).size !== holds.length) return fail(res, 422, 'DUPLICATE', 'Mã hàng bị khai trùng')
     if (holds.length) {
       const { data: mats } = await db.from('Material').select('id, material_code, category, base_unit, is_semi_finished').in('id', holds.map(h => h.material_id)).limit(300)   // ≤300: zod chặn

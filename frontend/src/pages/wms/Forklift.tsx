@@ -20,6 +20,7 @@ import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/share
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { rowText, type RowStatusKey } from '@/lib/rowStatus'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useGlobalScopeStore } from '@/stores/globalScopeStore'
@@ -1185,6 +1186,7 @@ function VehicleSheet({ vehicle, whOpts, onClose }: { vehicle: ForkliftVehicle |
 
 function ItemSection({ whOpts, warehouseId }: { whOpts: { value: string; label: string; sub?: string }[]; warehouseId: string }) {
   const { data: allItems = [], isLoading } = useForkliftItems({ includeInactive: true })
+  const sharedOk = useSharedEdit()('forklift.item')   // hạng mục dùng chung: phạm vi Toàn quốc mới sửa, máy chủ chặn sẵn (guardItemScope)
   // Lọc theo kho: hạng mục DÙNG CHUNG (null) luôn hiện vì áp cả kho đang lọc
   const items = warehouseId ? allItems.filter(it => !it.warehouse_id || it.warehouse_id === warehouseId) : allItems
   const del = useDeleteForkliftItem()
@@ -1224,7 +1226,7 @@ function ItemSection({ whOpts, warehouseId }: { whOpts: { value: string; label: 
                 <TableCell className="px-2 py-1 whitespace-nowrap">
                   {it.warehouse_id
                     ? <span className="text-[10px] font-medium text-slate-700">{it.warehouse?.name ?? it.warehouse_id}</span>
-                    : <ScopeBadge of="forklift.item" />}
+                    : <ScopeBadge of="forklift.item" inRow />}
                 </TableCell>
                 <TableCell className="px-2 py-1 whitespace-nowrap">
                   <Badge variant="outline" className={`text-[10px] ${it.is_active ? 'border-green-200 text-green-700' : 'border-slate-200 text-slate-400'}`}>
@@ -1232,14 +1234,14 @@ function ItemSection({ whOpts, warehouseId }: { whOpts: { value: string; label: 
                   </Badge>
                 </TableCell>
                 <TableCell className="px-2 py-1 whitespace-nowrap">
-                  <div className="flex items-center gap-0.5">
+                  {(it.warehouse_id || sharedOk) && <div className="flex items-center gap-0.5">
                     <button className="text-slate-400 hover:text-blue-500 p-1" onClick={() => { setEditing(it); setShowForm(true) }}>
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button className="text-slate-400 hover:text-red-500 p-1" disabled={del.isPending} onClick={() => handleDelete(it)}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
-                  </div>
+                  </div>}
                 </TableCell>
               </TableRow>
             ))}
@@ -1264,15 +1266,17 @@ function ItemSheet({ item, whOpts, defaultWarehouseId, onClose }: {
   const [label, setLabel] = useState(item?.label ?? '')
   const [sortOrder, setSortOrder] = useState(String(item?.sort_order ?? 0))
   const [active, setActive] = useState(item?.is_active ?? true)
-  // Thêm mới khi đang lọc 1 kho → mặc định gắn kho đó (đúng ngữ cảnh "cài đặt riêng kho")
-  const [whId, setWhId] = useState(item ? (item.warehouse_id ?? ITEM_SHARED) : (defaultWarehouseId || ITEM_SHARED))
+  // Thêm mới khi đang lọc 1 kho → mặc định gắn kho đó (đúng ngữ cảnh "cài đặt riêng kho"); không được khai dùng chung thì bỏ hẳn lựa chọn đó
+  const sharedOk = useSharedEdit()('forklift.item')
+  const [whId, setWhId] = useState(item ? (item.warehouse_id ?? ITEM_SHARED) : (defaultWarehouseId || (sharedOk ? ITEM_SHARED : whOpts.length === 1 ? whOpts[0].value : '')))
   const [error, setError] = useState('')
   const saving = create.isPending || update.isPending
-  const whSelectOpts = [{ value: ITEM_SHARED, label: 'Dùng chung mọi kho' }, ...whOpts]
+  const whSelectOpts = sharedOk ? [{ value: ITEM_SHARED, label: 'Dùng chung mọi kho' }, ...whOpts] : whOpts
 
   function handleSave() {
     setError('')
     if (!label.trim()) { setError('Nội dung hạng mục bắt buộc'); return }
+    if (!whId) { setError('Chưa chọn kho áp dụng'); return }
     const so = Number(sortOrder)
     const warehouse_id = whId === ITEM_SHARED ? null : whId
     const opts = {
@@ -1299,7 +1303,7 @@ function ItemSheet({ item, whOpts, defaultWarehouseId, onClose }: {
         <div className="space-y-1">
           <Label className="text-xs">Kho áp dụng</Label>
           <SingleSelect options={whSelectOpts} value={whId} onChange={setWhId} placeholder="Chọn kho…" triggerClassName="w-full" />
-          <p className="text-[10px] text-slate-400">"Dùng chung mọi kho" = xe kho nào cũng check mục này; chọn 1 kho = chỉ xe kho đó</p>
+          {sharedOk && <p className="text-[10px] text-slate-400">"Dùng chung mọi kho" = xe kho nào cũng check mục này; chọn 1 kho = chỉ xe kho đó</p>}
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Thứ tự hiển thị</Label>

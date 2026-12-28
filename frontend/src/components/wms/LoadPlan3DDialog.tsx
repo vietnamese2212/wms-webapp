@@ -18,6 +18,7 @@ import { SingleSelect, type SingleSelectOption } from '@/components/shared/Singl
 import { InfoTip } from '@/components/shared/InfoTip'
 import { useLoadPlanPrefsStore, type LoadPlacement } from '@/stores/loadPlanPrefsStore'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { can, type ModulePermissions } from '@/config/permissions'
 import {
   palletFitError, palletFloorSlots, palletsTooTall, DEFAULT_PALLET, cartonBoxOf,
@@ -53,7 +54,8 @@ export function LoadPlan3DDialog({ open, onClose, gdo }: { open: boolean; onClos
   const { mutateAsync: saveSetting, isPending: savingModels } = useUpdateSystemSetting()
   const user = useAuthStore(s => s.user)
   const perms = (user?.module_permissions as ModulePermissions | null) ?? null
-  const canManageModels = can(perms, 'wms_settings', 'manage_system')
+  const sharedOk = useSharedEdit()
+  const canManageModels = can(perms, 'wms_settings', 'manage_system') && sharedOk('wms.system')   // dòng xe mẫu là cờ hệ thống dùng chung (28/12)
   const truckModels: TruckModel[] = useMemo(() => {
     const v = sysSettings.find(s => s.key === 'truck_models')?.value
     return Array.isArray(v) ? (v as TruckModel[]) : []

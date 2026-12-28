@@ -31,6 +31,7 @@ import { useScopedWarehouses } from '@/hooks/useUserScope'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { SHARED_KEY, monthOpts, monthAdd, periodAdd, monthSpan, MAX_SPAN_MONTHS, money, voucherPath } from './costShared'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
@@ -536,6 +537,7 @@ function OpenVoucherDialog({ whOpts, period, onClose, onGo }: {
 
 // ── Danh mục khoản mục — kế toán tự thêm "Thuê pallet", "Thuê xe nâng"… ───────────────────────
 function CostItemsDialog({ items, onClose }: { items: CostItem[]; onClose: () => void }) {
+  const canEdit = useSharedEdit()('cost.items')   // danh mục áp cho mọi kho ⇒ phạm vi Toàn quốc mới sửa (28/12)
   const save = useSaveCostItem()
   const del = useDeleteCostItem()
   const [label, setLabel] = useState('')
@@ -558,12 +560,12 @@ function CostItemsDialog({ items, onClose }: { items: CostItem[]; onClose: () =>
         <DialogHeader><DialogTitle className="text-base">Khoản mục chi phí</DialogTitle></DialogHeader>
         <div className="flex -mt-2"><ScopeLead of="cost.items" /></div>
         <p className="text-[11px] text-slate-500">
-          Đặt tên theo cách kế toán gọi: "Thuê xe nâng", "Thuê pallet", "Điện nước"… Đánh dấu ◆ nếu là chi phí
+          {canEdit ? <>Đặt tên theo cách kế toán gọi: "Thuê xe nâng", "Thuê pallet", "Điện nước"… Đánh dấu ◆ nếu là chi phí</> : <>◆ = chi phí</>}
           <b> nhân công</b> (dùng cho ô "chi phí nhân công / tấn").
         </p>
         {err && <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600">{err}</div>}
 
-        <div className="flex items-center gap-1.5">
+        {canEdit && <div className="flex items-center gap-1.5">
           <input value={label} onChange={e => setLabel(e.target.value)} placeholder="Tên khoản mục mới…"
             onKeyDown={e => { if (e.key === 'Enter') add() }}
             className="flex-1 h-9 px-2 rounded border border-slate-200 text-sm outline-none focus:border-blue-400" />
@@ -574,7 +576,7 @@ function CostItemsDialog({ items, onClose }: { items: CostItem[]; onClose: () =>
           <Button size="sm" className="h-9" onClick={add} disabled={save.isPending || !label.trim()}>
             {editCode ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
           </Button>
-        </div>
+        </div>}
 
         <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border rounded">
           {items.map(i => (
@@ -582,11 +584,11 @@ function CostItemsDialog({ items, onClose }: { items: CostItem[]; onClose: () =>
               <span className="flex-1 text-xs text-slate-700">
                 {i.label}{i.is_labor && <span className="ml-1 text-emerald-600" title="Chi phí nhân công">◆</span>}
               </span>
-              <button type="button" title="Đổi tên" onClick={() => { setEditCode(i.code); setLabel(i.label); setIsLabor(i.is_labor) }}
+              {canEdit && <><button type="button" title="Đổi tên" onClick={() => { setEditCode(i.code); setLabel(i.label); setIsLabor(i.is_labor) }}
                 className="px-1.5 py-1 rounded text-slate-500 hover:bg-slate-100 hover:text-sky-600"><Pencil className="h-3.5 w-3.5" /></button>
               <button type="button" title="Xóa khoản mục (chỉ khi chưa dòng nào dùng)" disabled={del.isPending}
                 onClick={async () => { setErr(null); try { await del.mutateAsync(i.code) } catch (e) { setErr(apiErr(e)) } }}
-                className="px-1.5 py-1 rounded text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                className="px-1.5 py-1 rounded text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button></>}
             </div>
           ))}
           {items.length === 0 && <div className="px-2 py-6 text-center text-[11px] text-slate-400">Chưa có khoản mục nào.</div>}

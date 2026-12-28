@@ -43,6 +43,7 @@ import { useScopedWarehouses } from '@/hooks/useUserScope'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { formatTimestampDate } from '@/utils/formatters'
 import type { DateRule } from '@/types'
@@ -215,8 +216,9 @@ export default function Customers() {
   const perms = (user?.module_permissions as ModulePermissions | null) ?? null
   const canEdit = can(perms, 'customers', 'edit')
   const canImport = can(perms, 'customers', 'import')
-  const canChannel = can(perms, 'customers', 'manage_channel')
-  const canCreateChannel = can(perms, 'customers', 'create_channel')
+  const chanShared = useSharedEdit()('customers.channels')   // kênh áp cho khách của mọi kho ⇒ phạm vi Toàn quốc mới sửa (28/12)
+  const canChannel = can(perms, 'customers', 'manage_channel') && chanShared
+  const canCreateChannel = can(perms, 'customers', 'create_channel') && chanShared
   // Toạ độ điểm giao (01/10): locate = chấm tay / GPS trong form · geocode = máy định vị hàng loạt (nút trên thanh công cụ)
   const canLocate = can(perms, 'customers', 'locate')
   const canGeocode = can(perms, 'customers', 'geocode')

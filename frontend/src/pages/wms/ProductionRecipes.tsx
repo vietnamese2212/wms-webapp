@@ -27,6 +27,7 @@ import { UploadExcelDialog } from '@/components/shared/UploadExcelDialog'
 import { saveWorkbook } from '@/utils/saveExcel'
 import { MatLinesEditor, toMatLine, matLineError, recipeLinesPayload, codeLinesPayload, type MatLine } from '@/components/wms/production/MatLinesEditor'
 import { useAuthStore } from '@/stores/authStore'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { useMaterialsByIds } from '@/api/hooks'
 import { recipeCoverage, filterCoverage, type CovFilter } from '@/utils/recipeCoverage'
@@ -61,7 +62,8 @@ async function downloadImportTemplate() {
 
 export default function ProductionRecipes() {
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
-  const canManage = can(perms, 'production', 'manage_recipe')
+  const sharedOk = useSharedEdit()
+  const canManage = can(perms, 'production', 'manage_recipe') && sharedOk('mes.recipes')   // công thức dùng chung mọi kho chế biến (28/12)
   const q = useRecipes()
   const btp = useBtpRouteList()
   const [search, setSearch] = useState('')

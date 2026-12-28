@@ -15,6 +15,7 @@ import * as gateReg          from '../controllers/tms/gateRegistrationController
 import * as tripFlow         from '../controllers/tms/tripFlowController'
 import * as ledger           from '../controllers/tms/dispatchHistoryController'
 import { requirePerm, requireAnyPerm } from '../middlewares/auth'
+import { sharedCompany } from '../middlewares/sharedSetting'
 import { hideRivalFreight, hideSharesFromCarrier } from '../utils/tmsScope'
 
 const router = Router()
@@ -47,10 +48,10 @@ const requireTmsOrGateView = requireAnyPerm(
 
 // VehicleType (Loại xe)
 router.get('/vehicle-types',     requireTmsOrGateView,                         vehicleType.listVehicleTypes)
-router.post('/vehicle-types',    requirePerm('tms_vehicle_types', 'create'),   vehicleType.createVehicleType)
-router.put('/vehicle-types/reorder', requirePerm('tms_vehicle_types', 'edit'), vehicleType.reorderVehicleTypes)  // ĐẶT TRƯỚC /:id
-router.put('/vehicle-types/:id', requirePerm('tms_vehicle_types', 'edit'),   vehicleType.updateVehicleType)
-router.delete('/vehicle-types/:id', requirePerm('tms_vehicle_types', 'delete'), vehicleType.deleteVehicleType)
+router.post('/vehicle-types',    requirePerm('tms_vehicle_types', 'create'), sharedCompany,   vehicleType.createVehicleType)
+router.put('/vehicle-types/reorder', requirePerm('tms_vehicle_types', 'edit'), sharedCompany, vehicleType.reorderVehicleTypes)  // ĐẶT TRƯỚC /:id
+router.put('/vehicle-types/:id', requirePerm('tms_vehicle_types', 'edit'), sharedCompany,   vehicleType.updateVehicleType)
+router.delete('/vehicle-types/:id', requirePerm('tms_vehicle_types', 'delete'), sharedCompany, vehicleType.deleteVehicleType)
 
 // vehicle_model (DÒNG XE CON mang mã SAP — 23/09; cha = VehicleType). Cùng module quyền với cha: một danh mục hai tầng.
 // Cửa đọc mở như cha (điều vận + Kế hoạch xuất cần) — cửa ghi theo action riêng.
@@ -60,11 +61,11 @@ router.get('/vehicle-models',
   requireAnyPerm(['tms_plan', 'view'], ['tms_vehicle_types', 'view'], ['tms_slots', 'view'], ['tms_companies', 'view'], ['tms_vehicles', 'view'], ['gate_registration', 'view'], ['customers', 'view'], ['dispatch', 'view']),
   validate({ query: vehicleModel.zVehicleModelListQuery.passthrough() }),
   vehicleModel.listVehicleModels)
-router.post('/vehicle-models',                    requirePerm('tms_vehicle_types', 'create'), validate({ body: vehicleModel.zVehicleModelCreate }), vehicleModel.createVehicleModel)
-router.patch('/vehicle-models/assign-parent',     requirePerm('tms_vehicle_types', 'edit'),   validate({ body: vehicleModel.zAssignParent }),       vehicleModel.assignParent)   // TRƯỚC /:id
-router.patch('/vehicle-models/assign-conditions', requirePerm('tms_vehicle_types', 'edit'),   validate({ body: vehicleModel.zAssignConditions }),   vehicleModel.assignConditions) // TRƯỚC /:id
-router.put('/vehicle-models/:id',                 requirePerm('tms_vehicle_types', 'edit'),   validate({ params: zIdParam, body: vehicleModel.zVehicleModelUpdate }), vehicleModel.updateVehicleModel)
-router.delete('/vehicle-models/:id',              requirePerm('tms_vehicle_types', 'delete'), validate({ params: zIdParam }),                        vehicleModel.deleteVehicleModel)
+router.post('/vehicle-models',                    requirePerm('tms_vehicle_types', 'create'), sharedCompany, validate({ body: vehicleModel.zVehicleModelCreate }), vehicleModel.createVehicleModel)
+router.patch('/vehicle-models/assign-parent',     requirePerm('tms_vehicle_types', 'edit'), sharedCompany,   validate({ body: vehicleModel.zAssignParent }),       vehicleModel.assignParent)   // TRƯỚC /:id
+router.patch('/vehicle-models/assign-conditions', requirePerm('tms_vehicle_types', 'edit'), sharedCompany,   validate({ body: vehicleModel.zAssignConditions }),   vehicleModel.assignConditions) // TRƯỚC /:id
+router.put('/vehicle-models/:id',                 requirePerm('tms_vehicle_types', 'edit'), sharedCompany,   validate({ params: zIdParam, body: vehicleModel.zVehicleModelUpdate }), vehicleModel.updateVehicleModel)
+router.delete('/vehicle-models/:id',              requirePerm('tms_vehicle_types', 'delete'), sharedCompany, validate({ params: zIdParam }),                        vehicleModel.deleteVehicleModel)
 // Dòng xe theo KHO (03/10): kho cấu hình riêng dùng/không · sức chứa · điểm giao; master data chỉ ở bản Chung. "Về theo chung" = DELETE.
 router.put('/vehicle-models/:id/warehouses/:warehouse_id',    requirePerm('tms_vehicle_types', 'edit'), validate({ params: vehicleModel.zWarehouseModelParams, body: vehicleModel.zWarehouseModelBody }), vehicleModel.setWarehouseVehicleModel)
 router.delete('/vehicle-models/:id/warehouses/:warehouse_id', requirePerm('tms_vehicle_types', 'edit'), validate({ params: vehicleModel.zWarehouseModelParams }),                                       vehicleModel.clearWarehouseVehicleModel)

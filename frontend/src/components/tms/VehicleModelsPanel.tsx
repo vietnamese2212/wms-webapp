@@ -22,6 +22,7 @@ import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { SearchInput } from '@/components/shared/SearchInput'
 import { ScopeLead } from '@/components/shared/ScopeBadge'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
@@ -289,7 +290,8 @@ function WarehouseModelForm({ row, whId, whName, onClose }: { row: VehicleModel;
   )
 }
 
-export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreate: boolean; canEdit: boolean; canDelete: boolean }) {
+export function VehicleModelsPanel({ canCreate, canEdit: editPerm, canDelete }: { canCreate: boolean; canEdit: boolean; canDelete: boolean }) {
+  const sharedOk = useSharedEdit()('tms.vehicle-models')   // bản Chung: phạm vi Toàn quốc mới sửa (28/12); bản riêng của kho thì không đòi
   const { data: parentsRaw = [] } = useVehicleTypes()
   const parents = useMemo(() => parentsRaw.filter(p => p.is_active).map(p => ({ value: p.id, label: p.name })), [parentsRaw])
   const parentMulti = useMemo(() => new Map(parentsRaw.map(p => [p.id, p.allow_multi_vehicle !== false])), [parentsRaw])
@@ -393,7 +395,8 @@ export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreat
       { label: 'Tạm dừng', value: nf(items.filter(m => !m.is_active).length) },
     ]
   // Thêm dòng xe CHỈ ở bản Chung (user 02/10: "không cho master data dòng xe khác nhau ở các kho")
-  const actions: ActionItem[] = canCreate && !whId
+  const canEdit = editPerm && (!!whId || sharedOk)
+  const actions: ActionItem[] = canCreate && sharedOk && !whId
     ? [{ key: 'add', icon: Plus, label: 'Thêm dòng con', tip: 'Thêm dòng xe con mang mã SAP (bản Chung cho mọi kho)', primary: true, variant: 'default', onClick: () => setForm({ row: null }) }]
     : []
 
@@ -441,7 +444,7 @@ export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreat
       case 'ops':    return (canEdit || canDelete) ? (
         <div className="flex items-center gap-0.5">
           {canEdit && <button className="text-slate-400 hover:text-blue-500 p-1" title={whId ? `Cấu hình riêng tại ${whName}` : 'Sửa'} onClick={e => { e.stopPropagation(); if (whId) setWhForm(m); else setForm({ row: m }) }}><Pencil className="h-3.5 w-3.5" /></button>}
-          {canDelete && !whId && <button className="text-slate-400 hover:text-red-500 p-1" title="Xóa" onClick={async e => { e.stopPropagation(); if (await ask({ title: `Xóa dòng xe "${m.sap_code} · ${m.name}"?`, body: 'Cấu hình riêng của các kho cho dòng xe này cũng mất theo.', danger: true, confirmLabel: 'Xóa' }) !== null) del.mutate(m.id, { onError: er => toast({ variant: 'destructive', title: 'Không xóa được', description: apiMsg(er) }) }) }}><Trash2 className="h-3.5 w-3.5" /></button>}
+          {canDelete && sharedOk && !whId && <button className="text-slate-400 hover:text-red-500 p-1" title="Xóa" onClick={async e => { e.stopPropagation(); if (await ask({ title: `Xóa dòng xe "${m.sap_code} · ${m.name}"?`, body: 'Cấu hình riêng của các kho cho dòng xe này cũng mất theo.', danger: true, confirmLabel: 'Xóa' }) !== null) del.mutate(m.id, { onError: er => toast({ variant: 'destructive', title: 'Không xóa được', description: apiMsg(er) }) }) }}><Trash2 className="h-3.5 w-3.5" /></button>}
         </div>) : null
       default: return null
     }

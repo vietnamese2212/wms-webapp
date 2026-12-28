@@ -159,6 +159,7 @@ const FULL = [
   qa('91-resend.mjs'),                // Mất mạng rồi bấm lại: mỗi cửa cộng dồn chỉ ghi một lần (23/12; chỉ chạy DB tại máy)
   qa('92-role-sim.mjs'),              // Giả lập vai trò: giống hệt tài khoản thật cùng chức danh, chỉ superadmin bật được (25/12; chỉ chạy DB tại máy)
   qa('93-inbound-upload.mjs'),        // Nhập upload: file Excel → chia pallet → tạo tem → in → nhập kho, chống trùng tem và cộng hai lần (27/12; chỉ chạy DB tại máy)
+  qa('94-shared-settings.mjs'),      // Mục cài đặt dùng chung mọi kho: chỉ người Toàn quốc sửa; mục chung của Sản xuất thì người giữ đủ kho chế biến cũng sửa được (28/12; chỉ chạy DB tại máy)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),
 ]

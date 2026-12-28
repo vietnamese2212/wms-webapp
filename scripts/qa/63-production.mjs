@@ -66,7 +66,7 @@ const qaX = (await restAll('QAStatus', 'select=id&code=eq.X'))[0]?.id
 const ts = () => new Date().toISOString()
 const JT_OPEN = 'QA63_JT_OPEN', JT_VIEW = 'QA63_JT_VIEW', JT_OUT = 'QA63_JT_OUT'   // JT_OUT: [22c] chỉ xem Xuất kho, không quyền Khách hàng
 const JT_QA3 = 'QA63_JT_QA3', JT_TC3 = 'QA63_JT_TC3'   // [16w] kho không định mức: QA lập mẻ · trưởng ca không lập
-const JT_RPT = 'QA63_JT_RPT', JT4 = ['QA63_JT4_QA', 'QA63_JT4_MIX', 'QA63_JT4_POUR', 'QA63_JT4_TRACE', 'QA63_JT4_LEAD']   // [14] xem báo cáo NVL · [25]
+const JT_RPT = 'QA63_JT_RPT', JT4 = ['QA63_JT4_QA', 'QA63_JT4_MIX', 'QA63_JT4_POUR', 'QA63_JT4_TRACE', 'QA63_JT4_LEAD', 'QA63_JT4_CAT']   // [14] xem báo cáo NVL · [25]
 let bcrypt = null
 try { bcrypt = await import('../../backend/node_modules/bcrypt/bcrypt.js').then(m => m.default ?? m) } catch { /* chưa npm i backend */ }
 const num = (v) => Number(v ?? 0)
@@ -2012,11 +2012,11 @@ try {
       { ...E('QA63_E4C', 'QA63_P4C', 9, WC4, '2026-11-01', '2027-01-01'), material_id: M_EA },   // mã NGOÀI danh sách
     ])
     const pw = 'Qa' + randomUUID().slice(0, 10) + '!'   // dùng một lần, không in
-    const role = async (jid, name, n, perms) => {
+    const role = async (jid, name, n, perms, cats = null) => {
       await restWrite('JobTitle', 'POST', '', [{ id: jid, name, updated_at: ts(), module_permissions: perms }])
       const id = randomUUID()
       await restWrite('Employee', 'POST', '', [{ id, employee_code: `QA63R${n}`, name: `QA63 vai ${n}`, email: `qa63role${n}@test.local`,
-        password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jid, warehouse_id: WC4, warehouse_scope: 'ASSIGNED', updated_at: ts() }])
+        password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jid, warehouse_id: WC4, warehouse_scope: 'ASSIGNED', updated_at: ts(), ...(cats ? { allowed_categories: cats } : {}) }])
       await restWrite('UserWarehouseAccess', 'POST', '', [{ id: randomUUID(), employee_id: id, warehouse_id: WC4 }])
       const r = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: `qa63role${n}@test.local`, password: pw }) })
       const token = (await r.json().catch(() => null))?.data?.token ?? null
@@ -2291,6 +2291,18 @@ try {
     check('25w. 12 người khai cùng một cặp cùng lúc ⇒ đúng một dòng; hai chiều ngược nhau cùng lúc ⇒ chỉ một chiều còn (không thành vòng); xóa ⇒ 200, xóa lần hai ⇒ 404',
       same.filter(x => x.s === 201).length === 1 && same.every(x => [201, 422].includes(x.s)) && both.filter(x => x.s === 201).length === 1 && rows3.length === 1 && delOk.s === 200 && del2.s === 404,
       `cùng cặp=${same.map(x => x.s).join(',')} ngược=${both.map(x => x.s).join(',')} còn=${rows3.length} xóa=${delOk.s}/${del2.s}`)
+
+    // người chỉ được giao loại hàng khác: dòng RIÊNG của mã ngoài phạm vi không thấy thì cũng không sửa, không xóa được (Gemini R1-01, 28/12)
+    await restWrite('Material', 'PATCH', `id=eq.${M_BTP2}`, { category: 'QA63X' })
+    const cat = await role(JT4[5], 'QA63 khai định mức loại khác', 21, { production: ['view', 'view_recipe', 'manage_recipe'] }, ['QA63Y'])
+    const own2 = (await api(RP, 'POST', PAIR({ btp_id: M_BTP2 }))).j?.data?.id, com2 = (await api(RP, 'POST', PAIR())).j?.data?.id
+    const cList = (await cat(RQ)).j?.data ?? []
+    const cPut = await cat(`${RP}/${own2}`, 'PUT', PAIR({ target_qty: 1 })), cDel = await cat(`${RP}/${own2}?warehouse_id=${WC4}`, 'DELETE'), cCom = await cat(`${RP}/${com2}`, 'PUT', PAIR({ target_qty: 910 }))
+    const left = await restAll('production_material_ratio', `select=id,btp_id,target_qty&warehouse_id=eq.${WC4}`)
+    check('25x. Người không được giao loại hàng của mã BTP: không thấy dòng riêng của mã đó, sửa (kể cả đổi thành dòng chung) và xóa ⇒ 403, dòng còn nguyên; dòng chung vẫn sửa được',
+      cat.ok && !!own2 && !!com2 && cList.length === 1 && cList[0].id === com2 && cPut.s === 403 && cDel.s === 403 && cCom.s === 200
+        && left.length === 2 && left.some(x => x.id === own2 && x.btp_id === M_BTP2 && Number(x.target_qty) === 900),
+      `thấy=${cList.length} sửa=${cPut.s} xóa=${cDel.s} chung=${cCom.s} còn=${left.length}`)
   }
 } finally {
   await cleanup()

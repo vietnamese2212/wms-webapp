@@ -441,7 +441,7 @@ Một chỗ cho mỗi luật: mã lạ = `mes_no_norm_code_check` · số lượ
 | Sửa / xóa cặp tỷ lệ | Chỉ áp cho mẻ lập sau. Mở lại phiếu cũ không tự đổi số nào |
 
 - Quyền: khai = `manage_recipe`; đọc = `view_recipe` / `manage_recipe` / `approve_qa` (người lập mẻ). Tỷ lệ cũng là công thức nên không đi chung `GET /production/settings`.
-- Lưới: `mesRatio.test.ts` (phép tính) · gói 63 [25t]–[25w] (quyền, phạm vi, vòng, đua) · `ui-mes-ratio.mjs` (bốn chức danh thật trên trình duyệt).
+- Lưới: `mesRatio.test.ts` (phép tính) · gói 63 [25t]–[25x] (quyền, phạm vi kho và loại hàng, vòng, đua) · `ui-mes-ratio.mjs` (bốn chức danh thật trên trình duyệt).
 
 **PHIẾU THEO DÕI: MỞ TRƯỚC KHI CẤP NVL · ĐÓNG SAU QA BỒN (26/11 — user chốt; migration `20261126g`).** User: "Bắt buộc phải mở phiếu mới có thể cấp NVL được, để lấy được thời gian bắt đầu, còn đóng phiếu thì sau QA bồn"; ô bắt buộc thôi chặn nạp bồn, thành điều kiện đóng phiếu; phiếu vẫn ghi suốt quá trình; QA bồn đạt mà phiếu chưa đóng ⇒ "Chờ đóng phiếu". Áp cho kho bật cờ chặn theo bước.
 

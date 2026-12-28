@@ -29,6 +29,14 @@ async function whOk(req: Request, res: Response, wh: string): Promise<boolean> {
   return true
 }
 
+/** Sửa / xóa: dòng RIÊNG đang có phải thuộc loại hàng được giao, cùng luật với cửa đọc. Dòng không còn thì để hàm DB trả 404. Đã trả lỗi thì false. */
+async function rowOk(req: Request, res: Response, id: string, wh: string): Promise<boolean> {
+  const { data, error } = await db.from('production_material_ratio').select('btp_id, btp:Material!production_material_ratio_btp_id_fkey(category)').eq('id', id).eq('warehouse_id', wh).maybeSingle()
+  if (error) { fail(res, error); return false }
+  if (data?.btp_id && !categoryAllowed(req, (data.btp as unknown as { category: string | null } | null)?.category)) { fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG); return false }
+  return true
+}
+
 // GET /wms/production/material-ratios?warehouse_id= — mọi cặp của kho (≤ 500, hàm DB chặn) · chung trước, rồi theo mã đích
 export const zRatioListQuery = z.object({ warehouse_id: zText(1, 64) })
 export async function listRatios(req: Request, res: Response) {
@@ -57,6 +65,7 @@ async function saveRatio(req: Request, res: Response, id: string | null) {
   try {
     const b = req.body as z.infer<typeof zRatioSave>
     if (!(await whOk(req, res, b.warehouse_id))) return res
+    if (id && !(await rowOk(req, res, id, b.warehouse_id))) return res
     if (b.btp_id) {
       const { data: m, error } = await db.from('Material').select('id, category').eq('id', b.btp_id).maybeSingle()
       if (error) return fail(res, error)
@@ -77,6 +86,7 @@ export async function deleteRatio(req: Request, res: Response) {
   try {
     const { warehouse_id } = req.query as unknown as z.infer<typeof zRatioListQuery>
     if (!(await whOk(req, res, warehouse_id))) return res
+    if (!(await rowOk(req, res, req.params.id, warehouse_id))) return res
     const { data, error } = await db.rpc('mes_material_ratio_delete', { p_id: req.params.id, p_wh: warehouse_id })
     if (error) return mesFail(res, error)
     return ok(res, data)

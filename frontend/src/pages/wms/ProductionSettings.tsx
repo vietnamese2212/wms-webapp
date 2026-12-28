@@ -5,6 +5,7 @@
 //   • Hạn lưu bồn (giờ) theo mã bán thành phẩm (trước ở form Mã hàng) — áp cho mọi kho.
 //   • Mục tiêu của dashboard Báo cáo NVL (22/11 — user: "mục tiêu để dạng config tự đặt"): ± % lệch NVL và % mẻ đạt, theo kho chế biến.
 //   • Tab "Mẫu phiếu theo dõi" (14/11 khuya): ô · đơn vị · ngưỡng · bảng theo dõi của các phiếu theo dõi mẻ — một nút Lưu riêng của tab.
+//   • Tab "Cặp tỷ lệ" (28/12): gõ số mã gốc thì mã đích tự ra số lúc lập mẻ "QA nhập số". Chỉ hiện với người xem được công thức.
 // Danh mục bồn vẫn ở trang Bồn (đó là danh mục, không phải cấu hình).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -19,13 +20,14 @@ import { useAuthStore } from '@/stores/authStore'
 import { useGlobalScopeStore } from '@/stores/globalScopeStore'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { can, type ModulePermissions } from '@/config/permissions'
-import { useProductionWarehouses, useProductionSettings, useSaveProductionSettings, defaultKitchen, useSemiFinishedSearch, useRecipes, recipeListOnly, SEMI_FINISHED_PLACEHOLDER, type NormMode, type ProductionSettings as Settings } from '@/api/productionHooks'
+import { useProductionWarehouses, useProductionSettings, useSaveProductionSettings, defaultKitchen, useSemiFinishedSearch, useRecipes, recipeListOnly, canSeeRatios, SEMI_FINISHED_PLACEHOLDER, type NormMode, type ProductionSettings as Settings } from '@/api/productionHooks'
 import { NoSemiFinishedHint } from '@/components/wms/production/NoSemiFinishedHint'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { usePageDraft } from '@/hooks/usePageDraft'
 import { ProcessFormSettings } from '@/components/wms/production/ProcessFormSettings'
 import { TankRouteSettings } from '@/components/wms/production/TankRouteSettings'
 import { BtpRouteSettings } from '@/components/wms/production/BtpRouteSettings'
+import { MaterialRatioSettings } from '@/components/wms/production/MaterialRatioSettings'
 import { unitCode } from '@/utils/unitCode'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 
@@ -39,9 +41,9 @@ const INHERIT = '__inherit__'
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Không lưu được — thử lại'
 type HoldRow = Settings['hold_hours'][number]
 // 29/11: Quy trình bồn (sơ đồ kéo thả + loại bồn) · Quy trình theo mã (mã dịch + quy trình của từng mã BTP)
-type TabKey = 'general' | 'forms' | 'routes' | 'btp'
+type TabKey = 'general' | 'forms' | 'routes' | 'btp' | 'ratio'
 const TABS: { key: TabKey; label: string }[] = [{ key: 'general', label: 'Chung' }, { key: 'forms', label: 'Mẫu phiếu theo dõi' },
-  { key: 'routes', label: 'Quy trình bồn' }, { key: 'btp', label: 'Quy trình theo mã' }]
+  { key: 'routes', label: 'Quy trình bồn' }, { key: 'btp', label: 'Quy trình theo mã' }, { key: 'ratio', label: 'Cặp tỷ lệ' }]
 
 export default function ProductionSettings() {
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
@@ -57,7 +59,9 @@ export default function ProductionSettings() {
   // mở từ cảnh báo "chưa có mẫu phiếu" ở trang mẻ ⇒ vào thẳng tab đó
   const asked = (useLocation().state as { tab?: string } | null)?.tab
   const [tab, setTab] = useState<TabKey>(TABS.find(t => t.key === asked)?.key ?? 'general')
-  const tabs = useMobileTabs('/wms/production/settings', TABS, tab, setTab)
+  const permTabs = useMemo(() => TABS.filter(t => t.key !== 'ratio' || canSeeRatios(perms)), [perms])
+  const tabs = useMobileTabs('/wms/production/settings', permTabs, tab, setTab)
+  const byWh = tab === 'general' || tab === 'ratio'   // hai tab khai theo kho ⇒ hiện ô chọn kho
 
   // BẢN NHÁP — một nút Lưu cho cả trang
   const [gate, setGate] = useState('WARN')
@@ -162,13 +166,13 @@ export default function ProductionSettings() {
                   className={`h-9 sm:h-7 px-3 whitespace-nowrap shrink-0 ${i > 0 ? 'border-l border-slate-200 ' : ''}${tab === t.key ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
               ))}
             </div>
-            {tab === 'general' && kitchens.length > 1 && (
+            {byWh && kitchens.length > 1 && (
               <div className="flex-1 min-w-0 max-w-56">
                 <SingleSelect value={wh} onChange={v => setFr({ warehouseId: v })} triggerClassName="h-9 sm:h-7" placeholder="Chọn kho chế biến"
                   options={kitchens.map(k => ({ value: k.id, label: k.name, sub: k.parent_name ? `thuộc ${k.parent_name}` : undefined }))} />
               </div>
             )}
-            {tab === 'general' && kitchens.length === 1 && <span className="text-xs text-slate-500 truncate min-w-0" title={kitchens[0].name}>{kitchens[0].name}</span>}
+            {byWh && kitchens.length === 1 && <span className="text-xs text-slate-500 truncate min-w-0" title={kitchens[0].name}>{kitchens[0].name}</span>}
             {tab === 'general' && canConfigure && (
               <Button className="ml-auto h-9 sm:h-7 text-xs shrink-0" disabled={!dirty || invalid || save.isPending} onClick={onSave}>
                 <Save className="h-3.5 w-3.5 mr-1" />{save.isPending ? 'Đang lưu…' : 'Lưu'}
@@ -180,6 +184,7 @@ export default function ProductionSettings() {
           {tab === 'forms' ? <div className="max-w-6xl"><ProcessFormSettings canConfigure={canConfigure} /></div>
             : tab === 'routes' ? <TankRouteSettings canConfigure={canConfigure} />
             : tab === 'btp' ? <BtpRouteSettings canConfigure={canConfigure} canDich={can(perms, 'production', 'manage_dich')} />
+            : tab === 'ratio' ? <MaterialRatioSettings warehouseId={wh} normMode={server?.mes_norm_mode} canEdit={can(perms, 'production', 'manage_recipe')} />
             : <div className="max-w-3xl space-y-3">
             {err && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{err}</div>}
             {q.isError && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{apiMsg(q.error)}</div>}

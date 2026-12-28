@@ -373,7 +373,7 @@ export const MODULES = {
       manage_dich: 'Khai MÃ DỊCH của mã bán thành phẩm · quy đổi "1 KG = ? L" · ô "mở mẻ bắt buộc có mẻ dịch" (không cần quyền Mã hàng)',
       export:      'Xuất Excel danh sách mẻ',
       configure:   'Cài đặt MES (rút bồn còn lô chờ QA · hạn lưu bồn theo mã · mẫu phiếu theo dõi · loại bồn · quy trình bồn theo mã BTP)',
-      manage_recipe: 'Khai ĐỊNH MỨC nguyên liệu của mã bán thành phẩm (trang Định mức)',
+      manage_recipe: 'Khai ĐỊNH MỨC nguyên liệu của mã bán thành phẩm (trang Định mức) · khai CẶP TỶ LỆ nguyên liệu (Cài đặt MES)',
       view_recipe:   'Xem CÔNG THỨC (số lượng trong định mức — trang Định mức) + BÁO CÁO NVL (tổng quan · chu kỳ · dữ liệu thô). Không có: chỉ thấy tên công thức + danh sách mã khi mở / lập mẻ',
       view_closed:   'Xem PHIẾU MẺ ĐÃ ĐÓNG (mã + số lượng nguyên liệu). Không có: phiếu đóng là ẩn nguyên liệu, quá số giờ khai ở Cài đặt MES thì không mở được phiếu',
       shift_report: 'Mở / chốt BÁO CÁO SỬ DỤNG NVL theo ca (nhập tồn cuối thực tế)',

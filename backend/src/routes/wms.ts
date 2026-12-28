@@ -23,6 +23,7 @@ import * as forkliftCam from '../controllers/wms/forkliftCamController'
 import * as packing from '../controllers/wms/packingController'
 import * as production from '../controllers/wms/productionController'
 import * as prodRoute from '../controllers/wms/productionRouteController'
+import * as prodRatio from '../controllers/wms/productionRatioController'
 import * as dashboard from '../controllers/wms/dashboardController'
 import * as kpi from '../controllers/wms/kpiController'
 import * as warehouseCost from '../controllers/wms/warehouseCostController'
@@ -570,6 +571,12 @@ router.put('/production/btp-routes/:materialId',   P('configure'),  validate({ b
 router.post('/production/btp/:materialId/dich-codes', P('manage_dich'), validate({ params: prodRoute.zBtpParams, body: prodRoute.zDichCodeCreate }), prodRoute.createDichCode)
 router.put('/production/btp/:materialId/mes',         P('manage_dich'), validate({ params: prodRoute.zBtpParams, body: prodRoute.zBtpMes }), prodRoute.putBtpMes)
 router.put('/production/dich-codes/:id',              P('manage_dich'), validate({ params: prodRoute.zDichCodeParams, body: prodRoute.zDichCodeUpdate }), prodRoute.updateDichCode)
+// 28/12 CẶP TỶ LỆ NGUYÊN LIỆU (Cài đặt MES) — tỷ lệ là công thức: đọc = người lập mẻ kho "QA nhập số" / xem công thức; ghi = quyền khai định mức
+const SEE_RATIO = requireAnyPerm(['production', 'view_recipe'], ['production', 'manage_recipe'], ['production', 'approve_qa'])
+router.get('/production/material-ratios',             SEE_RATIO,          validate({ query: prodRatio.zRatioListQuery }), prodRatio.listRatios)
+router.post('/production/material-ratios',            P('manage_recipe'), validate({ body: prodRatio.zRatioSave }), prodRatio.createRatio)
+router.put('/production/material-ratios/:id',         P('manage_recipe'), validate({ params: prodRatio.zRatioParams, body: prodRatio.zRatioSave }), prodRatio.putRatio)
+router.delete('/production/material-ratios/:id',      P('manage_recipe'), validate({ params: prodRatio.zRatioParams, query: prodRatio.zRatioListQuery }), prodRatio.deleteRatio)
 // cửa đọc dùng chung với Sổ đóng gói (chọn bồn khi mở trang sổ) và Truy xuất lô
 router.get('/production/settings',                 P('view'),       validate({ query: production.zSettingsQuery }), production.getSettings)
 router.put('/production/settings',                 P('configure'),  validate({ body: production.zSettingsPut }), production.putSettings)

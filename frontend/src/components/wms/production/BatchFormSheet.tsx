@@ -2,6 +2,7 @@
 // <chữ nhà máy><chu kỳ><số mẻ><mã bồn> (vd B300001BD62). Đổi bồn trước khi nạp ⇒ mã lô đổi theo, tem đã in phải in lại.
 // 27/11 — kho chạy KHÔNG ĐỊNH MỨC: QA "Lập mẻ" theo phiếu chế biến giấy — lượng mẻ bắt buộc, danh sách mã không số lượng, không hai bước duyệt.
 // 27/12 — kho "QA NHẬP SỐ": như trên nhưng QA gõ SỐ LƯỢNG từng mã (app liệt kê mã theo công thức, để trống số) — đó là số phải cấp.
+// 28/12 — CẶP TỶ LỆ (kho "QA nhập số"): mã đích tự ra số theo mã gốc QA vừa gõ (Cài đặt MES → Cặp tỷ lệ), sửa tay thì giữ.
 // 29/11 — QUY TRÌNH BỒN: mã có quy trình ⇒ bồn chỉ hiện bồn đúng CHẶNG ĐẦU của nhánh; một mẻ khai NHIỀU bồn (lượng chia đều, bồn đầu nuôi mã lô).
 // 30/11 (user xem màn rồi chốt lại):
 //   • Chọn ngay đầu form: MẺ BTP hay MẺ DỊCH. Mã dịch là mã CON của mã BTP (khai ở Mã hàng); mẻ dịch ĐỨNG RIÊNG (số mẻ + mã lô riêng, thêm
@@ -24,11 +25,12 @@ import { useMaterialsByIds, useMachines } from '@/api/hooks'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { MatLinesEditor, toMatLine, matLineError, qaItemsPayload, type MatLine } from './MatLinesEditor'
+import { useRatioLines } from './useRatioLines'
 import { defaultExtraForms, hasMainForm } from '@/config/processForms'
 import { NoProcessFormNotice } from './NoProcessFormNotice'
 import { batchOpenBlockers } from '@/utils/batchOpenBlockers'
 import { PERIOD_RE, periodOfDate } from '@/utils/prodPeriod'
-import { useProductionTanks, useTankTypes, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, recipeListOnly, qaMade as isQaMade, openBatchAction, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart, type RouteStart } from '@/api/productionHooks'
+import { useProductionTanks, useTankTypes, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, useMaterialRatios, NO_RATIOS, recipeListOnly, qaMade as isQaMade, openBatchAction, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart, type RouteStart } from '@/api/productionHooks'
 import { NoSemiFinishedHint } from './NoSemiFinishedHint'
 import { unitCode } from '@/utils/unitCode'
 import { codeNameLabel } from '@/utils/codeNameLabel'
@@ -139,7 +141,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const [dRatio, setDRatio] = useState(''); const [dRatioFor, setDRatioFor] = useState('')
   const [dHold, setDHold] = useState('')
   const [dRecipeId, setDRecipeId] = useState('')
-  const [dCodes, setDCodes] = useState<MatLine[]>([])
+  const [dCodesRaw, setDCodes] = useState<MatLine[]>([])
   const [dCodesFor, setDCodesFor] = useState('')
   const [note, setNote] = useState('')
   const [recipeId, setRecipeId] = useState('')
@@ -148,7 +150,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const [extras, setExtras] = useState<string[]>([])
   const [extrasTouched, setExtrasTouched] = useState(false)
   // 27/11 KHÔNG ĐỊNH MỨC: danh sách mã QA đối chiếu với phiếu chế biến (chép từ công thức, sửa được) — chỉ khi lập mẻ mới
-  const [codes, setCodes] = useState<MatLine[]>([])
+  const [codesRaw, setCodes] = useState<MatLine[]>([])   // đọc qua `codes` (đã tính theo cặp tỷ lệ)
   const [codesFor, setCodesFor] = useState('')
   const [err, setErr] = useState('')
   const create = useCreateBatch()
@@ -214,6 +216,11 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const noNorm = editing ? !!batch?.no_norm : mode === 'LIST'
   const qaQty = editing ? !!batch?.qa_qty : mode === 'QA_QTY'
   const qaMade = editing ? isQaMade(batch) : mode !== 'FULL'
+  // 28/12 CẶP TỶ LỆ: mẻ BTP và mẻ dịch mở kèm cùng một bộ cặp của kho, mỗi mẻ tính theo mã + lượng mẻ của nó
+  const ratioQ = useMaterialRatios(wh || undefined, open && !editing && qaQty)
+  const ratioRules = qaQty && !editing ? ratioQ.data ?? NO_RATIOS : NO_RATIOS
+  const { lines: codes, calc: ratioCalc, onChange: onCodes } = useRatioLines(codesRaw, setCodes, ratioRules, mat, numOf(planned))
+  const { lines: dCodes, calc: dRatioCalc, onChange: onDCodes } = useRatioLines(dCodesRaw, setDCodes, ratioRules, dMat, numOf(dPlanned))
   // kho CÓ định mức + công thức chỉ danh sách mã ⇒ không lập được (user chốt 27/11: chặn — điền số lượng ở Định mức trước)
   const recipeNoQty = !editing && !qaMade && !!selRecipe && recipeListOnly(selRecipe)
   // kho mà QA lập mẻ: chép danh sách mã của công thức đang chọn vào ô đối chiếu (đổi công thức ⇒ chép lại, số QA đã gõ bỏ theo)
@@ -544,8 +551,9 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
         {!editing && qaMade && !!mat && (
           <div data-testid="batch-codes">
             <Label className="text-xs">{qaQty ? 'Nguyên liệu + số lượng phải cấp' : 'Danh sách nguyên liệu theo phiếu chế biến'} <span className="text-red-500">*</span></Label>
-            <TipNote className="ml-1.5" tip={qaQty ? 'App liệt kê mã theo công thức; QA nhập số từng mã, bỏ / thêm mã cho khớp phiếu. Cấp vượt số này bị chặn, cấp thiếu thì chưa nạp bồn được.' : 'Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách.'} />
-            <div className="mt-1"><MatLinesEditor lines={codes} onChange={setCodes} excludeId={mat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
+            <TipNote className="ml-1.5" tip={qaQty ? 'App liệt kê mã theo công thức; QA nhập số từng mã, bỏ / thêm mã cho khớp phiếu. Mã có cặp tỷ lệ (Cài đặt MES) tự ra số theo mã gốc; gõ đè thì giữ số đã gõ, bấm số ở cột "Theo tỷ lệ" để lấy lại. Cấp vượt số này bị chặn, cấp thiếu thì chưa nạp bồn được.' : 'Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách.'} />
+            <div className="mt-1"><MatLinesEditor lines={codes} onChange={onCodes} ratio={ratioCalc} excludeId={mat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
+            {qaQty && ratioQ.isError && <p className="mt-1 text-[11px] text-amber-700">Chưa tải được cặp tỷ lệ — số các mã đang phải gõ tay.</p>}
           </div>
         )}
 
@@ -584,7 +592,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
             {qaMade && !!dMat && (
               <div data-testid="batch-dich-codes">
                 <Label className="text-xs">{qaQty ? 'Nguyên liệu + số lượng phải cấp của mẻ dịch' : 'Danh sách nguyên liệu của mẻ dịch'} <span className="text-red-500">*</span></Label>
-                <div className="mt-1"><MatLinesEditor lines={dCodes} onChange={setDCodes} excludeId={dMat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến dịch." /></div>
+                <div className="mt-1"><MatLinesEditor lines={dCodes} onChange={onDCodes} ratio={dRatioCalc} excludeId={dMat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến dịch." /></div>
               </div>
             )}
           </div>

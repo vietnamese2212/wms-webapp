@@ -4,6 +4,8 @@
 // 27/11 — MẺ KHÔNG ĐỊNH MỨC: "Sửa danh sách NVL" — chỉ mã, không số lượng (QA đối chiếu với phiếu chế biến giấy); mã đã cấp không bỏ được
 // (server chặn); sửa được tới khi mẻ nạp bồn.
 // 27/12 — MẺ QA NHẬP SỐ: sửa số / thêm / bỏ mã tới khi nạp bồn; số không thấp hơn phần đã cấp (server chặn). Không có công thức để chép lại.
+// 28/12 — CẶP TỶ LỆ: mở form không đổi số nào của mẻ (cặp tỷ lệ có thể đã sửa sau khi lập). Dòng đang đúng tỷ lệ thì đổi mã gốc là đổi theo;
+// dòng QA đã sửa khác thì giữ, cột "Theo tỷ lệ" nhắc số. Cặp tỷ lệ CHỤP một lần lúc mở form: người khác sửa cặp giữa chừng không đổi số đang xem.
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
 import { RotateCcw, Undo2 } from 'lucide-react'
@@ -14,14 +16,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { MatLinesEditor, toMatLine, matLineError, matLinesPayload, codeLinesPayload, type MatLine } from './MatLinesEditor'
-import { useSetRequirements, useApplyRecipe, useRecipes, recipeListOnly, type BatchDetail } from '@/api/productionHooks'
+import { useSetRequirements, useApplyRecipe, useRecipes, useMaterialRatios, NO_RATIOS, recipeListOnly, type BatchDetail, type RatioRow } from '@/api/productionHooks'
+import { markSaved } from '@/utils/mesRatio'
+import { useRatioLines } from './useRatioLines'
 import { unitCode } from '@/utils/unitCode'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const nf = (n: number) => Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 3 })
 
 export function RequirementSheet({ open, onClose, batch }: { open: boolean; onClose: () => void; batch: BatchDetail }) {
-  const [lines, setLines] = useState<MatLine[]>([])
+  const [raw, setLines] = useState<MatLine[]>([])   // đọc qua `lines` (đã tính theo cặp tỷ lệ)
   const [reason, setReason] = useState('')
   const [recipeId, setRecipeId] = useState('')
   const [err, setErr] = useState('')
@@ -31,6 +35,10 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
   const { data: recipes = [] } = useRecipes(batch.material_id, true, open && !batch.qa_qty)
   const nn = !!batch.no_norm
   const qaQty = !!batch.qa_qty
+  const ratioQ = useMaterialRatios(batch.warehouse_id, open && qaQty)
+  const [rules, setRules] = useState<RatioRow[] | null>(null)
+  const planned = batch.planned_qty == null ? null : Number(batch.planned_qty)
+  const { lines, calc, onChange } = useRatioLines(raw, setLines, rules ?? NO_RATIOS, batch.material_id, planned)
   // mẻ không định mức: dòng của danh sách = cờ listed (required luôn null)
   const current = batch.board.filter(r => !r.removed && (nn ? r.listed === true : r.required != null))
   const removed = batch.board.filter(r => r.removed)
@@ -39,10 +47,17 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
     [stamp]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return
-    setLines(initial); setErr(''); setReason('')
+    setLines(markSaved(initial, rules ?? NO_RATIOS, batch.material_id, planned)); setErr(''); setReason('')
     setRecipeId(batch.recipe_id ?? recipes.find(r => r.is_default)?.id ?? '')
   }, [open, stamp]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open && !recipeId && recipes.length) setRecipeId(batch.recipe_id ?? recipes.find(r => r.is_default)?.id ?? recipes[0].id) }, [open, recipes]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!open) { setRules(null); return }
+    if (rules || !ratioQ.data) return
+    const got = ratioQ.data
+    setRules(got); setLines(ls => markSaved(ls, got, batch.material_id, planned))
+  }, [open, ratioQ.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const payloadOf = (ls: MatLine[]) => (nn ? codeLinesPayload(ls).map(({ material_id }) => ({ material_id, qty: null })) : matLinesPayload(ls))
   const bad = !nn && lines.some(l => matLineError(l))
@@ -82,7 +97,7 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
       </>}>
       <div className="space-y-3">
         {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
-        <MatLinesEditor lines={lines} onChange={setLines} excludeId={batch.material_id} allowSwap={!nn && !qaQty} codesOnly={nn}
+        <MatLinesEditor lines={lines} onChange={onChange} ratio={calc} excludeId={batch.material_id} allowSwap={!nn && !qaQty} codesOnly={nn}
           emptyText={nn || qaQty ? 'Danh sách trống — thêm các mã có trên phiếu chế biến.' : 'Phiếu chưa có nguyên liệu nào — thêm bên dưới, hoặc chép công thức.'} />
         {!nn && !qaQty && removed.length > 0 && (
           <div className="rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5">

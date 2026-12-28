@@ -426,6 +426,23 @@ Một chỗ cho mỗi luật: mã lạ = `mes_no_norm_code_check` · số lượ
 - Giới hạn đã biết: tổng theo mã của ca vẫn suy được tỷ lệ khi cả ca chỉ làm một loại BTP; sổ pallet vẫn suy được từ tồn còn lại.
 - Lưới: gói 63 [25a]–[25s] · `ui-mes-qa-qty.mjs` (năm chức danh thật trên trình duyệt) · `batchSecrecy.test.ts`.
 
+**CẶP TỶ LỆ NGUYÊN LIỆU (28/12 — user chốt; migration `20261228`, bảng `production_material_ratio`).** User: "mã 410000001 nhập vào là 1000 thì mã 210000281 ra 900 luôn… config trong MES cài đặt theo kiểu cặp tỷ lệ, và có thể chỉnh tự do theo phiếu". Khai ở Cài đặt MES → Cặp tỷ lệ, chỉ dùng cho kho *QA nhập số*. Phép tính nằm ở MỘT hàm `frontend/src/utils/mesRatio.ts` (form lập mẻ và form sửa số đều gọi); máy chủ chỉ giữ cặp, mẻ lưu số thật.
+
+| Tình huống | Kết quả |
+|---|---|
+| Khai 1000 → 900, QA gõ mã gốc 2000 | Ô mã đích ra 1800; đổi số gốc thì số đích đổi theo |
+| QA gõ thẳng ô đích 880 | Giữ 880, cột *Theo tỷ lệ* nhắc 900 kèm nút lấy lại; đổi mã gốc không ghi đè; mã gốc không đổi theo (một chiều) |
+| Nhiều cặp cùng mã đích | Cộng các phần. Mã gốc không có trong phiếu hoặc chưa có số ⇒ phần đó bằng 0 |
+| Cặp chung + cặp riêng của mã BTP | Riêng thắng theo TỪNG mã đích: mã đích có dòng riêng thì bỏ hết dòng chung của mã đích đó |
+| Mã gốc chính là mã BTP của mẻ | Lấy lượng mẻ làm số gốc |
+| Phiếu không có mã đích | Không tự thêm mã |
+| Mã đích đếm theo hộp / chai… | Làm tròn số nguyên (cùng luật `qtyIntegerError`) |
+| Khai thành vòng (A → B → A), trùng cặp, "áp cho" mã không phải BTP | Hàm DB chặn, khóa theo kho nên hai người khai cùng lúc cũng không lọt |
+| Sửa / xóa cặp tỷ lệ | Chỉ áp cho mẻ lập sau. Mở lại phiếu cũ không tự đổi số nào |
+
+- Quyền: khai = `manage_recipe`; đọc = `view_recipe` / `manage_recipe` / `approve_qa` (người lập mẻ). Tỷ lệ cũng là công thức nên không đi chung `GET /production/settings`.
+- Lưới: `mesRatio.test.ts` (phép tính) · gói 63 [25t]–[25w] (quyền, phạm vi, vòng, đua) · `ui-mes-ratio.mjs` (bốn chức danh thật trên trình duyệt).
+
 **PHIẾU THEO DÕI: MỞ TRƯỚC KHI CẤP NVL · ĐÓNG SAU QA BỒN (26/11 — user chốt; migration `20261126g`).** User: "Bắt buộc phải mở phiếu mới có thể cấp NVL được, để lấy được thời gian bắt đầu, còn đóng phiếu thì sau QA bồn"; ô bắt buộc thôi chặn nạp bồn, thành điều kiện đóng phiếu; phiếu vẫn ghi suốt quá trình; QA bồn đạt mà phiếu chưa đóng ⇒ "Chờ đóng phiếu". Áp cho kho bật cờ chặn theo bước.
 
 | Tình huống | Kết quả |

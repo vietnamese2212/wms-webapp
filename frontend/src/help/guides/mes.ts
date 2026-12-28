@@ -76,6 +76,7 @@ export const MES_GUIDE: Guide = {
             '- **Đóng gói rút bán thành phẩm khỏi bồn**: bồn còn lô chờ QA thì *Cảnh báo* (vẫn cho rút, báo người đóng trang) hoặc *Chặn* (không rút được tới khi QA thả). Bồn có lô QA loại thì luôn chặn.',
             '- **Luồng làm việc của mẻ → Định mức**: *Có số lượng* (mặc định) — trưởng ca mở mẻ, phiếu có số lượng, hai bước duyệt, app tính đủ / thiếu / lệch. *QA nhập số* — công thức cho danh sách mã, QA lập mẻ và gõ số lượng từng mã (xem B2c). *Chỉ danh sách mã* — kho chạy **không định mức**: QA lập mẻ theo phiếu chế biến giấy (xem B2b). Đổi chế độ chỉ áp cho mẻ lập sau đó.',
             '- **Luồng làm việc của mẻ → Chặn theo từng bước**: bật thì chưa đủ hai duyệt hoặc chưa mở phiếu theo dõi thì chưa cấp được nguyên liệu; chưa nạp bồn được khi còn thiếu nguyên liệu, chưa quét đủ tem tại đúng bồn; phiếu chỉ đóng được sau QA bồn và khi đã ghi đủ ô bắt buộc.',
+            '- Tab **Cặp tỷ lệ** (kho đặt *QA nhập số*): khai "mã gốc 1.000 → mã đích 900" để lúc lập mẻ app tự điền số mã đích. **Áp cho** chọn *Mọi mã bán thành phẩm* hoặc *Riêng một mã*; mã đích nào có cặp riêng thì mẻ của mã đó chỉ dùng cặp riêng. Sửa cặp tỷ lệ chỉ áp cho mẻ lập sau. Khai được khi có quyền **Khai định mức**.',
             '- **Bảo mật phiếu mẻ → Ẩn hẳn phiếu đã đóng sau**: số giờ (mặc định 12). Phiếu vừa đóng thì mã và số lượng nguyên liệu ẩn ngay; quá số giờ này cả phiếu biến mất với người không có quyền **Xem phiếu mẻ đã đóng**.',
             '- **Hạn lưu bồn theo mã bán thành phẩm**: số giờ BTP được nằm trong bồn; quá hạn bồn tô đỏ.',
             'Tab **Mẫu phiếu theo dõi**: sửa danh sách ô của từng phiếu (Phối trộn, Dịch thạch…), ô nào bắt buộc ghi trước khi đóng phiếu, ngưỡng tô đỏ. Bấm **Xem thử** để thấy đúng phiếu người ghi sẽ thấy.',
@@ -168,6 +169,7 @@ export const MES_GUIDE: Guide = {
           text: [
             'Kho đặt **Định mức: QA nhập số** (Cài đặt MES): QA lập mẻ trong app và gõ luôn số lượng phải cấp. Không có hai bước duyệt.',
             '- Bấm **Lập mẻ**: chọn mã BTP + công thức, điền ca · chu kỳ · bồn · lượng mẻ. Bảng **Nguyên liệu + số lượng phải cấp** hiện sẵn các mã, ô số để trống — gõ số cho từng mã. Còn mã chưa có số thì chưa lưu được.',
+            '- Mã có khai **Cặp tỷ lệ** (Cài đặt MES) thì app tự điền: gõ mã gốc 2.000 là mã đích ra 1.800. Vẫn sửa thẳng được ô đó; app giữ số vừa sửa và ghi số theo tỷ lệ ở cột bên cạnh, bấm vào để lấy lại.',
             '- Số QA gõ là số **phải cấp đúng**: người cấp quét vượt là app chặn ngay; cấp chưa đủ thì chưa nạp bồn được.',
             '- Cần đổi số: QA vào **⋮ → Sửa số lượng NVL**, ghi lý do. Không giảm thấp hơn phần đã cấp.',
           ],

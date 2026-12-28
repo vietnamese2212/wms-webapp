@@ -45,7 +45,7 @@ const nowIso = () => new Date().toISOString()
 const scopeOf = (req: Request): string[] | null => (req.user?.warehouse_scope === 'NATIONAL' ? null : (req.user?.warehouse_ids ?? []))
 /** Phạm vi của module Sản xuất: kho được giao, HOẶC kho CHA của nó được giao — kho phụ (kho chế biến) là tổ nội bộ của
  *  chính nhà máy đó, người coi nhà máy coi luôn kho chế biến (user chốt 14/11 qua bối cảnh Kho toàn cục = kho nhà máy). */
-async function inScope(req: Request, wh: string | null | undefined): Promise<boolean> {
+export async function inScope(req: Request, wh: string | null | undefined): Promise<boolean> {
   const s = scopeOf(req)
   if (s === null) return true
   if (!wh) return false
@@ -66,7 +66,7 @@ async function scopeWithChildren(req: Request): Promise<string[] | null> {
   const { data } = await db.from('Warehouse').select('id').in('parent_warehouse_id', s.slice(0, 300)).limit(1000)   // ≤300: phạm vi kho của MỘT người
   return [...new Set([...s, ...(data ?? []).map(k => k.id)])]
 }
-const SCOPE_MSG = 'Ngoài phạm vi kho được giao'
+export const SCOPE_MSG = 'Ngoài phạm vi kho được giao'
 /** 27/11 bảo mật công thức: SỐ LƯỢNG trong công thức chỉ cho "Xem công thức" (view_recipe) hoặc "Khai định mức" (manage_recipe) — utils/recipeView */
 const canSeeRecipeQty = (req: Request) => hasPerm(req, 'production', 'view_recipe') || hasPerm(req, 'production', 'manage_recipe')
 const jitter = (n: number) => new Promise(r => setTimeout(r, 20 + Math.floor(Math.random() * (60 + n * 40))))
@@ -186,7 +186,7 @@ async function loadTank(id: string): Promise<TankRow | null> {
   return (data as TankRow | null) ?? null
 }
 /** Kho chế biến hợp lệ = kho PHỤ nội bộ đang hoạt động. Trả lỗi hoặc null. */
-async function productionWhError(whId: string): Promise<string | null> {
+export async function productionWhError(whId: string): Promise<string | null> {
   const { data: w, error } = await db.from('Warehouse').select('id, name, parent_warehouse_id, is_active').eq('id', whId).maybeSingle()
   if (error) throw error
   if (!w) return 'Không tìm thấy kho'

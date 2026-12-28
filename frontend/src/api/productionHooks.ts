@@ -8,6 +8,7 @@ import type { AxiosError } from 'axios'
 import { apiClient } from './client'
 import { useWarehouses, useImportShifts, useMaterials, excelUploadBody, type UploadResult, type UploadPreflight } from './hooks'
 import { useAuthStore } from '@/stores/authStore'
+import { can, type ModulePermissions } from '@/config/permissions'
 import type { MatUnits } from '@/utils/qtyUnits'
 import type { RawEvent, RawSummary, RawReq, RawFill } from '@/utils/consumptionRaw'
 import type { FormBlock } from '@/config/processForms'
@@ -538,6 +539,30 @@ export function useRecipe(id: string | undefined) {
     queryFn: async () => (await apiClient.get(`/wms/production/recipes/${id}`)).data.data as RecipeDetail,
   })
 }
+// ── 28/12 CẶP TỶ LỆ NGUYÊN LIỆU (Cài đặt MES → Cặp tỷ lệ; form lập mẻ "QA nhập số" tự tính) ──
+export interface RatioMat { id: string; material_code: string; short_name: string | null; base_unit: string | null }
+export interface RatioRow { id: string; btp_id: string | null; source_id: string; target_id: string; source_qty: number; target_qty: number; target_whole: boolean
+  btp: RatioMat | null; source: RatioMat | null; target: RatioMat | null; updated_by_name: string | null; updated_at: string }
+/** mảng rỗng DÙNG CHUNG (đứng yên giữa các lần vẽ) cho nơi chưa có / không dùng cặp tỷ lệ */
+export const NO_RATIOS: RatioRow[] = []
+/** Tỷ lệ cũng là công thức: chỉ người lập mẻ (QA duyệt) / xem công thức / khai định mức đọc được — server chốt cùng luật */
+export const canSeeRatios = (perms: ModulePermissions | null) => (['view_recipe', 'manage_recipe', 'approve_qa'] as const).some(a => can(perms, 'production', a))
+export function useMaterialRatios(warehouseId: string | undefined, enabled = true) {
+  const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
+  return useQuery({
+    queryKey: ['prod-ratios', warehouseId], enabled: enabled && !!warehouseId && canSeeRatios(perms), staleTime: 30_000,
+    queryFn: async () => (await apiClient.get('/wms/production/material-ratios', { params: { warehouse_id: warehouseId } })).data.data as RatioRow[],
+  })
+}
+function useRatioMutation<TVars>(fn: (v: TVars) => Promise<{ id: string }>) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: fn, onSettled: () => { void qc.invalidateQueries({ queryKey: ['prod-ratios'] }) } })
+}
+export interface RatioInput { id?: string; warehouse_id: string; btp_id: string | null; source_id: string; target_id: string; source_qty: number; target_qty: number }
+export const useSaveRatio = () => useRatioMutation(({ id, ...b }: RatioInput) =>
+  (id ? apiClient.put(`/wms/production/material-ratios/${id}`, b) : apiClient.post('/wms/production/material-ratios', b)).then(r => r.data.data as { id: string }))
+export const useDeleteRatio = () => useRatioMutation(({ id, warehouse_id }: { id: string; warehouse_id: string }) =>
+  apiClient.delete(`/wms/production/material-ratios/${id}`, { params: { warehouse_id } }).then(r => r.data.data as { id: string }))
 export interface RecipeInput {
   id?: string; material_id: string; name: string; base_qty: number | null; note: string | null; is_active: boolean; is_default: boolean
   lines: { material_id: string; qty: number | null; tol_pct: number | null }[]

@@ -1,0 +1,117 @@
+// CẶP TỶ LỆ NGUYÊN LIỆU (28/12) — bảng "tình huống → kết quả" user chốt, mỗi dòng một ca. Hàm thuần của form lập mẻ "QA nhập số".
+import { describe, it, expect } from 'vitest'
+import { applyRatios, isManualQty, markSaved, ratioHint, rulesFor, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
+
+const NEN = '410000001', GAY = '210000281', KHAC = '210000300', CUOI = '210000400', BTP = '410000072'
+const R = (source_id: string, target_id: string, source_qty: number, target_qty: number, btp_id: string | null = null, target_whole = false): RatioRule =>
+  ({ btp_id, source_id, target_id, source_qty, target_qty, target_whole })
+const L = (material_id: string, qty = '', manual?: boolean): RatioLine => ({ material_id, qty, ...(manual === undefined ? {} : { manual }) })
+const q = (ls: RatioLine[], id: string) => ls.find(l => l.material_id === id)?.qty
+const RULE = [R(NEN, GAY, 1000, 900)]
+
+describe('số mã đích ra theo mã gốc', () => {
+  it('gõ sữa nền 1000 ⇒ sữa bột gầy 900; gõ 2000 ⇒ 1800', () => {
+    expect(q(applyRatios([L(NEN, '1000'), L(GAY)], RULE, BTP, 8000).lines, GAY)).toBe('900')
+    expect(q(applyRatios([L(NEN, '2000'), L(GAY, '900')], RULE, BTP, 8000).lines, GAY)).toBe('1800')
+  })
+  it('thứ tự dòng trong phiếu không ảnh hưởng', () =>
+    expect(q(applyRatios([L(GAY), L(NEN, '1000')], RULE, BTP, null).lines, GAY)).toBe('900'))
+  it('số lẻ: giữ 3 số lẻ, ô điền dạng phẩy đọc lại đúng số', () => {
+    expect(q(applyRatios([L(NEN, '333,333'), L(GAY)], RULE, BTP, null).lines, GAY)).toBe('300')
+    expect(q(applyRatios([L(NEN, '1'), L(GAY)], [R(NEN, GAY, 3, 1)], BTP, null).lines, GAY)).toBe('0,333')
+    expect(q(applyRatios([L(NEN, '1.234'), L(GAY)], RULE, BTP, null).lines, GAY)).toBe('1110,6')   // 1.234 = một nghìn hai trăm ba tư
+  })
+  it('mã đích đếm theo hộp / chai ⇒ làm tròn về số nguyên', () =>
+    expect(q(applyRatios([L(NEN, '1001'), L(GAY)], [R(NEN, GAY, 1000, 900, null, true)], BTP, null).lines, GAY)).toBe('901'))
+  it('mã gốc chưa có số ⇒ ô đích trống, không ra 0', () => {
+    const r = applyRatios([L(NEN), L(GAY)], RULE, BTP, 8000)
+    expect(q(r.lines, GAY)).toBe(''); expect(r.calc.get(GAY)).toBeNull()
+  })
+  it('xóa số mã gốc ⇒ ô đích đang đi theo tỷ lệ cũng trống lại', () =>
+    expect(q(applyRatios([L(NEN, ''), L(GAY, '900')], RULE, BTP, null).lines, GAY)).toBe(''))
+  it('phiếu không có mã đích ⇒ không tự thêm mã', () => {
+    const lines = [L(NEN, '1000'), L(KHAC, '5')]
+    const r = applyRatios(lines, RULE, BTP, null)
+    expect(r.lines).toBe(lines); expect(r.calc.size).toBe(0)
+  })
+  it('lập mẻ cho chính mã sữa nền ⇒ lấy lượng mẻ làm số gốc', () =>
+    expect(q(applyRatios([L(GAY)], RULE, NEN, 1000).lines, GAY)).toBe('900'))
+  it('mã khác thì KHÔNG lấy lượng mẻ thay cho mã gốc không có trong phiếu', () =>
+    expect(q(applyRatios([L(GAY)], RULE, BTP, 1000).lines, GAY)).toBe(''))
+})
+
+describe('một chiều', () => {
+  it('sửa mã đích ⇒ mã gốc đứng yên', () => {
+    const r = applyRatios([L(NEN, '1000'), L(GAY, '880', true)], RULE, BTP, null)
+    expect(q(r.lines, NEN)).toBe('1000'); expect(q(r.lines, GAY)).toBe('880')
+  })
+})
+
+describe('cộng từ nhiều mã', () => {
+  const two = [R(NEN, GAY, 1, 0.9), R(KHAC, GAY, 1, 0.5)]
+  it('0,9 × 1000 + 0,5 × 200 = 1000', () => expect(q(applyRatios([L(NEN, '1000'), L(KHAC, '200'), L(GAY)], two, BTP, null).lines, GAY)).toBe('1000'))
+  it('một mã chưa có số hoặc không có trong phiếu ⇒ phần đó bằng 0', () => {
+    expect(q(applyRatios([L(NEN, '1000'), L(KHAC, ''), L(GAY)], two, BTP, null).lines, GAY)).toBe('900')
+    expect(q(applyRatios([L(NEN, '1000'), L(GAY)], two, BTP, null).lines, GAY)).toBe('900')
+  })
+  it('mã đích lại là gốc của mã khác ⇒ tính tiếp từ số đang ở ô (kể cả số đã sửa tay)', () => {
+    const chain = [R(GAY, CUOI, 10, 1), R(NEN, GAY, 1000, 900)]
+    expect(q(applyRatios([L(CUOI), L(GAY), L(NEN, '1000')], chain, BTP, null).lines, CUOI)).toBe('90')
+    expect(q(applyRatios([L(CUOI), L(GAY, '880', true), L(NEN, '1000')], chain, BTP, null).lines, CUOI)).toBe('88')
+  })
+  it('dữ liệu lọt vòng thì vẫn dừng, không treo form', () => {
+    const r = applyRatios([L(NEN, '1000'), L(GAY)], [R(NEN, GAY, 1, 1), R(GAY, NEN, 1, 2)], BTP, null)
+    expect(r.lines).toHaveLength(2)
+  })
+})
+
+describe('chung + riêng', () => {
+  const rules = [R(NEN, GAY, 1000, 900), R(KHAC, GAY, 1, 1), R(NEN, CUOI, 1000, 10), R(NEN, GAY, 1000, 850, BTP)]
+  it('mã có dòng riêng cho mã đích ⇒ bỏ HẾT dòng chung của mã đích đó, mã đích khác vẫn theo chung', () => {
+    const r = applyRatios([L(NEN, '1000'), L(KHAC, '100'), L(GAY), L(CUOI)], rules, BTP, null).lines
+    expect(q(r, GAY)).toBe('850'); expect(q(r, CUOI)).toBe('10')
+  })
+  it('mã khác vẫn theo dòng chung', () => {
+    const r = applyRatios([L(NEN, '1000'), L(KHAC, '100'), L(GAY)], rules, '410000099', null).lines
+    expect(q(r, GAY)).toBe('1000')
+    expect(rulesFor(rules, '410000099').every(x => x.btp_id == null)).toBe(true)
+  })
+})
+
+describe('đã sửa tay thì giữ, chỉ nhắc', () => {
+  it('sửa 880 rồi đổi mã gốc 2000 ⇒ vẫn 880, nhắc 1800', () => {
+    const r = applyRatios([L(NEN, '2000'), L(GAY, '880', true)], RULE, BTP, null)
+    expect(q(r.lines, GAY)).toBe('880')
+    expect(ratioHint(r.lines[1], r.calc.get(GAY))).toBe(1800)
+  })
+  it('đang đi theo tỷ lệ ⇒ không nhắc', () => {
+    const r = applyRatios([L(NEN, '1000'), L(GAY)], RULE, BTP, null)
+    expect(ratioHint(r.lines[1], r.calc.get(GAY))).toBeNull()
+  })
+  it('gõ đúng bằng số theo tỷ lệ ⇒ lại đi theo tỷ lệ; khác hoặc xóa trống ⇒ sửa tay', () => {
+    expect(isManualQty('900', 900)).toBe(false); expect(isManualQty('900,0', 900)).toBe(false)
+    expect(isManualQty('880', 900)).toBe(true); expect(isManualQty('', 900)).toBe(true)
+  })
+  it('gõ ô đích trước, khi chưa có số để so (hoặc cặp tỷ lệ chưa tải xong) ⇒ số người gõ không bị ghi đè', () => {
+    expect(isManualQty('880', null)).toBe(true); expect(isManualQty('880', undefined)).toBe(true); expect(isManualQty('', null)).toBe(false)
+  })
+  it('gõ dở "900,0" không bị ép về "900" (còn gõ tiếp được 900,05)', () => {
+    const lines = [L(NEN, '1000'), L(GAY, '900,0', false)]
+    expect(applyRatios(lines, RULE, BTP, null).lines).toBe(lines)
+  })
+})
+
+describe('mở lại phiếu đã lưu', () => {
+  it('không đổi số nào: bằng số tính ⇒ theo tỷ lệ, khác ⇒ sửa tay (mẻ cũ giữ nguyên khi cặp tỷ lệ đổi)', () => {
+    const same = markSaved([L(NEN, '1000'), L(GAY, '900')], RULE, BTP, null)
+    expect(same.map(l => l.qty)).toEqual(['1000', '900']); expect(same[1].manual).toBe(false)
+    const old = markSaved([L(NEN, '1000'), L(GAY, '900')], [R(NEN, GAY, 1000, 950)], BTP, null)
+    expect(old[1]).toMatchObject({ qty: '900', manual: true })
+    expect(q(applyRatios(old, [R(NEN, GAY, 1000, 950)], BTP, null).lines, GAY)).toBe('900')
+  })
+  it('dòng đang theo tỷ lệ: đổi mã gốc trên phiếu cũ ⇒ tự ra số mới', () => {
+    const saved = markSaved([L(NEN, '1000'), L(GAY, '900')], RULE, BTP, null)
+    expect(q(applyRatios([{ ...saved[0], qty: '1200' }, saved[1]], RULE, BTP, null).lines, GAY)).toBe('1080')
+  })
+  it('mã không có tỷ lệ ⇒ để nguyên, không gắn cờ', () => expect(markSaved([L(KHAC, '5')], RULE, BTP, null)[0].manual).toBeUndefined())
+})

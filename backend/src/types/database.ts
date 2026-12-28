@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-27T17:01:28.161Z · 163 bảng/view · 405 hàm · 0 enum
+// Sinh lúc 2026-12-27T23:47:45.953Z · 164 bảng/view · 408 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -7010,6 +7010,45 @@ export type Database = {
         }
         Relationships: []
       }
+      production_material_ratio: {
+        Row: {
+          id: string
+          warehouse_id: string
+          btp_id: string | null
+          source_id: string
+          target_id: string
+          source_qty: number
+          target_qty: number
+          updated_by_name: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          warehouse_id: string
+          btp_id?: string | null
+          source_id: string
+          target_id: string
+          source_qty: number
+          target_qty: number
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          warehouse_id?: string
+          btp_id?: string | null
+          source_id?: string
+          target_id?: string
+          source_qty?: number
+          target_qty?: number
+          updated_by_name?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       production_material_route: {
         Row: {
           material_id: string
@@ -9478,6 +9517,14 @@ export type Database = {
         Args: { p_material: string | null; p_date: string | null; p_lot: string | null }
         Returns: string
       }
+      mes_material_ratio_delete: {
+        Args: { p_id: string | null; p_wh: string | null }
+        Returns: Json
+      }
+      mes_material_ratio_save: {
+        Args: { p: Json | null }
+        Returns: Json
+      }
       mes_material_routes_save: {
         Args: { p: Json | null }
         Returns: Json
@@ -9513,6 +9560,10 @@ export type Database = {
       mes_qa_qty_over_check: {
         Args: { p_batch_id: string | null; p_material_id: string | null; p_qty: number | null; p_lock?: boolean | null }
         Returns: undefined
+      }
+      mes_ratio_loop: {
+        Args: { p_wh: string | null }
+        Returns: string
       }
       mes_recipe_import: {
         Args: { p: Json | null }
@@ -10015,7 +10066,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
+        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
         Returns: string
       }
       unaccent_init: {

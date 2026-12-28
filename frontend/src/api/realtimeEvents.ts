@@ -148,6 +148,7 @@ const TABLE_QUERY_MAP: Record<string, string[][]> = {
   inventory_block:          [['prod-stock-variance'], ['prod-shift-report'], ['prod-shift-adjust-plan'], ['prod-batch'], ['pallet-ledger']],
   inventory_block_event:    [['prod-stock-variance'], ['prod-shift-report'], ['prod-shift-adjust-plan'], ['prod-batch'], ['pallet-ledger']],
   production_recipe:        [['prod-recipes'], ['prod-recipe']],
+  production_material_ratio: [['prod-ratios']],   // 28/12 cặp tỷ lệ nguyên liệu (Cài đặt MES → form lập mẻ)
   production_batch_stage_tank: [['prod-batch'], ['prod-batches'], ['prod-tank-targets']],
   tank_fill_void: [['prod-batch']],
   production_recipe_line:   [['prod-recipe']],

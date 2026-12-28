@@ -46,6 +46,7 @@
 //   [25] QA NHẬP SỐ LÚC LẬP MẺ + BẢO MẬT PHIẾU (27/12): số QA nhập là số phải cấp — cấp dư chặn lúc cấp (kể cả 12 người cùng lúc), cấp thiếu chặn nạp
 //        bồn ở mọi kho; đóng phiếu / hủy mẻ ⇒ người không có quyền mất mã + số ngay, quá số giờ khai ⇒ 403 mọi cửa + mất khỏi danh sách; báo cáo NVL,
 //        truy xuất lô, sổ pallet, báo cáo ca theo cùng luật
+//        [25t]–[25w] CẶP TỶ LỆ nguyên liệu (28/12): ai đọc / ai khai, trùng, vòng, riêng một mã, nhiều người khai cùng lúc
 //   [22] CHUYẾN TRONG KHUÔN VIÊN (26/11 — "bản chất kho chế biến đâu có yêu cầu biển số xe"): kho phụ xuất tiêu hao (không ship-to)
 //        Bắt đầu KHÔNG biển số ⇒ 200; kho thường không ship-to vẫn bắt biển số ⇒ 400
 // Fixture QA63: kho cha QA63_PARENT + kho phụ QA63_CB (+ QA63_CB2 để thử chéo kho) · mã NVL/BTP QA63* · tem QA63_* — dọn bằng PostgREST.
@@ -2250,6 +2251,46 @@ try {
       dBad.s === 422 && nMid === nBefore && dOk.s === 201 && dRow?.qa_qty === true && req(dRow, M_RM2) === 0.75,
       `thiếu=${dBad.s} ${dBad.j?.error?.message ?? ''} mẻ=${nBefore}/${nMid} đủ=${dOk.s} ${dOk.j?.error?.message ?? ''} dịch=${dRow?.qa_qty}/${req(dRow, M_RM2)}`)
     await restWrite('Material', 'PATCH', `id=eq.${M_BTP}`, { dich_parent_id: null })
+
+    // CẶP TỶ LỆ NGUYÊN LIỆU (28/12 — "sữa nền 1000 thì sữa bột gầy ra 900"): cửa khai + ai đọc được. Phép tính ở tests/unit/mesRatio + ui-mes-ratio.
+    const RP = '/wms/production/material-ratios', RQ = `${RP}?warehouse_id=${WC4}`
+    const PAIR = (o) => ({ warehouse_id: WC4, source_id: M_RM, target_id: M_RM2, source_qty: 1000, target_qty: 900, ...o })
+    const r1 = await api(RP, 'POST', PAIR())
+    const [gQa, gMix, gPour, gLead, gOther, gParent] = await Promise.all([qa(RQ), mix(RQ), pour(RQ), lead(RQ), qa(`${RP}?warehouse_id=${WC3}`), api(`${RP}?warehouse_id=${WP}`)])
+    const row = (gQa.j?.data ?? []).find(x => x.id === r1.j?.data?.id)
+    check('25t. Khai cặp 1000 → 900 ⇒ 201; người lập mẻ (QA) đọc được đúng hai số; công nhân trộn, đổ bồn, trưởng ca ⇒ 403; kho ngoài phạm vi ⇒ 403; kho thường ⇒ 422',
+      r1.s === 201 && gQa.s === 200 && row?.source_qty === 1000 && row?.target_qty === 900 && row?.btp_id === null && row?.source?.id === M_RM && row?.target_whole === false
+        && [gMix, gPour, gLead, gOther].every(x => x.s === 403) && gParent.s === 422 && !JSON.stringify(gMix.j).includes('900'),
+      `khai=${r1.s} ${r1.j?.error?.message ?? ''} QA=${gQa.s}/${row?.source_qty}→${row?.target_qty} trộn=${gMix.s} đổ=${gPour.s} trưởng ca=${gLead.s} kho khác=${gOther.s} kho thường=${gParent.s}`)
+
+    const wQa = await qa(RP, 'POST', PAIR({ target_id: M_EA })), wDel = await qa(`${RP}/${r1.j?.data?.id}?warehouse_id=${WC4}`, 'DELETE')
+    const bad = await Promise.all([PAIR({ source_qty: 0 }), PAIR({ target_qty: -5 }), PAIR({ target_qty: 'abc' }), PAIR({ warehouse_id: '' })].map(b => api(RP, 'POST', b)))
+    const dup = await api(RP, 'POST', PAIR({ target_qty: 800 })), self = await api(RP, 'POST', PAIR({ target_id: M_RM })), loop = await api(RP, 'POST', PAIR({ source_id: M_RM2, target_id: M_RM }))
+    const notBtp = await api(RP, 'POST', PAIR({ btp_id: M_EA })), gone = await api(`${RP}/khong-co`, 'PUT', PAIR({ target_id: M_EA }))
+    check('25u. Chỉ người có quyền Khai định mức ghi được (QA ⇒ 403 cả thêm lẫn xóa); số 0 / âm / chữ ⇒ 400; trùng cặp, mã gốc = mã đích, tạo vòng, "riêng" cho mã không phải BTP ⇒ 422 nói rõ; sửa dòng đã mất ⇒ 404',
+      wQa.s === 403 && wDel.s === 403 && bad.every(x => x.s === 400) && dup.s === 422 && dup.j?.error?.code === 'MES_DUPLICATE' && self.s === 422 && loop.s === 422 && /vòng/.test(loop.j?.error?.message ?? '')
+        && notBtp.s === 422 && gone.s === 404,
+      `QA thêm=${wQa.s} xóa=${wDel.s} sai=${bad.map(x => x.s).join(',')} trùng=${dup.s}/${dup.j?.error?.code} tự=${self.s} vòng=${loop.s} không BTP=${notBtp.s} mất=${gone.s}`)
+
+    await restWrite('Material', 'PATCH', `id=eq.${M_EA}`, { entry_unit: 'CAR', units_per_carton: 24 })   // có đơn vị thùng ⇒ số gốc phải nguyên
+    const own = await api(RP, 'POST', PAIR({ btp_id: M_BTP2, target_qty: 850 })), whole = await api(RP, 'POST', PAIR({ target_id: M_EA, target_qty: 10 }))
+    const edit = await api(`${RP}/${r1.j?.data?.id}`, 'PUT', PAIR({ target_qty: 950 }))
+    const rows2 = (await api(RQ)).j?.data ?? []
+    check('25v. Thêm dòng RIÊNG cho một mã BTP cùng cặp ⇒ được, đứng sau dòng chung; mã đích có đơn vị thùng mang cờ "số nguyên"; sửa 900 thành 950 ⇒ đọc lại 950, ghi tên người sửa',
+      own.s === 201 && whole.s === 201 && edit.s === 200 && rows2.length === 3 && rows2.at(-1)?.btp_id === M_BTP2 && rows2.at(-1)?.target_qty === 850
+        && rows2.find(x => x.target_id === M_EA)?.target_whole === true && rows2.find(x => x.id === r1.j?.data?.id)?.target_qty === 950 && !!rows2[0]?.updated_by_name,
+      `riêng=${own.s} ${own.j?.error?.message ?? ''} cái=${whole.s} sửa=${edit.s} dòng=${rows2.map(x => `${x.btp_id ? 'riêng' : 'chung'}:${x.target_qty}`).join(' ')}`)
+
+    // nhiều người khai cùng lúc: 12 lệnh cùng một cặp ⇒ một dòng; hai chiều ngược nhau ⇒ chỉ một chiều sống (không lọt vòng)
+    for (const x of rows2) await api(`${RP}/${x.id}?warehouse_id=${WC4}`, 'DELETE')
+    const same = await Promise.all(Array.from({ length: 12 }, (_, i) => api(RP, 'POST', PAIR({ target_qty: 100 + i }))))
+    for (const x of (await api(RQ)).j?.data ?? []) await api(`${RP}/${x.id}?warehouse_id=${WC4}`, 'DELETE')
+    const both = await Promise.all(Array.from({ length: 6 }, (_, i) => api(RP, 'POST', i % 2 ? PAIR() : PAIR({ source_id: M_RM2, target_id: M_RM }))))
+    const rows3 = await restAll('production_material_ratio', `select=id,source_id&warehouse_id=eq.${WC4}`)
+    const delOk = await api(`${RP}/${rows3[0]?.id}?warehouse_id=${WC4}`, 'DELETE'), del2 = await api(`${RP}/${rows3[0]?.id}?warehouse_id=${WC4}`, 'DELETE')
+    check('25w. 12 người khai cùng một cặp cùng lúc ⇒ đúng một dòng; hai chiều ngược nhau cùng lúc ⇒ chỉ một chiều còn (không thành vòng); xóa ⇒ 200, xóa lần hai ⇒ 404',
+      same.filter(x => x.s === 201).length === 1 && same.every(x => [201, 422].includes(x.s)) && both.filter(x => x.s === 201).length === 1 && rows3.length === 1 && delOk.s === 200 && del2.s === 404,
+      `cùng cặp=${same.map(x => x.s).join(',')} ngược=${both.map(x => x.s).join(',')} còn=${rows3.length} xóa=${delOk.s}/${del2.s}`)
   }
 } finally {
   await cleanup()

@@ -1103,6 +1103,12 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 28/12/2026 — MES: cặp tỷ lệ nguyên liệu (`20261228_mes_material_ratio.sql`)
+
+- Bảng mới `production_material_ratio` (kho · mã BTP hoặc trống = chung · mã gốc + số · mã đích + số), khóa duy nhất NULLS NOT DISTINCT, tối đa 500 cặp / kho; RLS bật, chỉ service_role.
+- Hàm mới `mes_ratio_loop`, `mes_material_ratio_save`, `mes_material_ratio_delete`. Không đổi bảng hay hàm cũ, không thêm quyền.
+- **Áp TRƯỚC bản code.** Đã áp DB tại máy và staging 28/12; chưa áp DB chính.
+
 ## 27/12/2026 — Nhập upload: nối tem theo cả câu ghi (`20261227d_inbound_upload_link_batch.sql`)
 
 - `trg_inbound_upload_link` đổi từ từng dòng sang theo câu (bảng chuyển tiếp). Không đổi bảng, không đổi luật nối.

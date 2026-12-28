@@ -431,6 +431,7 @@ Một chỗ cho mỗi luật: mã lạ = `mes_no_norm_code_check` · số lượ
 | Tình huống | Kết quả |
 |---|---|
 | Khai 1000 → 900, QA gõ mã gốc 2000 | Ô mã đích ra 1800; đổi số gốc thì số đích đổi theo |
+| Khai 1 → 0,9 · 100 → 90 · 1000 → 900 | Cùng một tỷ lệ. Màn khai hiện TỶ LỆ "1 KG → 0,9 KG" (`ratioText`), số đã khai chỉ là dòng phụ; form thêm điền sẵn 1 ở mã gốc (user 28/12: nhìn "1.000 → 900" tưởng cặp số cố định) |
 | QA gõ thẳng ô đích 880 | Giữ 880, cột *Theo tỷ lệ* nhắc 900 kèm nút lấy lại; đổi mã gốc không ghi đè; mã gốc không đổi theo (một chiều) |
 | Nhiều cặp cùng mã đích | Cộng các phần. Mã gốc không có trong phiếu hoặc chưa có số ⇒ phần đó bằng 0 |
 | Cặp chung + cặp riêng của mã BTP | Riêng thắng theo TỪNG mã đích: mã đích có dòng riêng thì bỏ hết dòng chung của mã đích đó |

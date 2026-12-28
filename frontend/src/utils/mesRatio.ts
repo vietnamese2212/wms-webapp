@@ -18,6 +18,14 @@ export function rulesFor<R extends RatioRule>(rules: R[], btpId: string): R[] {
   return [...own, ...rules.filter(r => r.btp_id == null && !over.has(r.target_id))]
 }
 
+/**
+ * TỶ LỆ để HIỆN ở màn khai: 1 đơn vị mã gốc ra bao nhiêu mã đích ("0,9"). Khai 1 → 0,9 · 100 → 90 · 1.000 → 900 đều ra một chữ (user 28/12
+ * nhìn "1.000 → 900" tưởng là cặp số cố định). Tỷ lệ nhỏ giữ 6 chữ số có nghĩa, không làm tròn 3 số lẻ (1 → 0,0005 không thành 0,001).
+ */
+export function ratioText(sourceQty: number, targetQty: number): string { return ratioNum(targetQty / sourceQty) }
+/** Số ở màn khai tỷ lệ, cùng cách viết với `ratioText`. */
+export const ratioNum = (n: number): string => n.toLocaleString('vi-VN', Math.abs(n) < 1 ? { maximumSignificantDigits: 6 } : { maximumFractionDigits: 6 })
+
 const EPS = 0.0005
 const r3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000
 const numOf = (s: string): number | null => { const n = s.trim() ? parseVnNumber(s) : null; return n != null && n > 0 ? n : null }

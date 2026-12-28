@@ -1,5 +1,6 @@
 // CÀI ĐẶT MES → tab "Cặp tỷ lệ" (28/12 — user: "mã BTP sữa nền nhập 1000 thì mã sữa bột gầy ra 900 luôn, config trong MES cài đặt theo kiểu
 // cặp tỷ lệ, chỉnh tự do theo phiếu"). Mỗi dòng một cặp: mã gốc + số ⇒ mã đích + số. Form lập mẻ "QA nhập số" tự tính theo đây.
+//   • Màn hiện TỶ LỆ ("1 KG → 0,9 KG"), số đã khai chỉ là dòng phụ. Khai 1 → 0,9 hay chép thẳng công thức 1.000 → 900 đều như nhau.
 //   • Chung cho mọi mã bán thành phẩm, hoặc riêng một mã; riêng thắng THEO MÃ ĐÍCH. Nhiều dòng cùng mã đích thì cộng lại. Tính một chiều.
 //   • Khai theo KHO chế biến. Tab chỉ hiện với người xem được công thức; thêm / sửa / xóa cần quyền Khai định mức. Luật tính: utils/mesRatio.
 import { useEffect, useState } from 'react'
@@ -24,20 +25,21 @@ import { unitCode } from '@/utils/unitCode'
 import { codeNameLabel } from '@/utils/codeNameLabel'
 import { formatTimestampDate } from '@/utils/formatters'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
+import { applyRatios, ratioNum, ratioText } from '@/utils/mesRatio'
+import { baseAllowsDecimal } from '@/utils/qtyUnits'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Không lưu được — thử lại'
-const nf = (n: number, digits = 3) => n.toLocaleString('vi-VN', { maximumFractionDigits: digits })
 const IN = 'h-11 sm:h-9 text-xs'
 const labelOf = (m: RatioMat | null) => (m ? codeNameLabel(m.material_code, m.short_name) : undefined)
-const RULE_TIP = <>Lập mẻ ở kho <b>QA nhập số</b>: gõ số mã gốc thì mã đích tự ra số theo cặp. Sửa ô mã đích thì mã gốc đứng yên.<br />
+const RULE_TIP = <>Lập mẻ ở kho <b>QA nhập số</b>: gõ số mã gốc bao nhiêu thì mã đích nhân theo tỷ lệ bấy nhiêu. Sửa ô mã đích thì mã gốc đứng yên.<br />
+  <b>Khai kiểu nào cũng được</b>: 1 → 0,9 hay chép thẳng công thức 1.000 → 900 là cùng một tỷ lệ.<br />
   <b>Nhiều dòng cùng mã đích</b>: app cộng các phần lại.<br />
   <b>Riêng một mã</b>: mã bán thành phẩm có dòng riêng cho mã đích nào thì mã đích đó chỉ tính theo dòng riêng, bỏ dòng chung.<br />
   Phiếu không có mã đích thì app không tự thêm. Mẻ của chính mã gốc thì lấy lượng mẻ. Sửa cặp chỉ áp cho mẻ lập sau.</>
 
 const COLS: RtColDef[] = [
-  { id: 'scope', label: 'Áp cho', w: 140 }, { id: 'src', label: 'Mã gốc', w: 225 }, { id: 'sq', label: 'Số lượng', w: 92, align: 'right' },
-  { id: 'arrow', label: '', w: 32 }, { id: 'tgt', label: 'Mã đích', w: 225 }, { id: 'tq', label: 'Số lượng', w: 92, align: 'right' },
-  { id: 'by', label: 'Người sửa', w: 108 },
+  { id: 'scope', label: 'Áp cho', w: 140 }, { id: 'src', label: 'Mã gốc', w: 235 }, { id: 'arrow', label: '', w: 32 }, { id: 'tgt', label: 'Mã đích', w: 235 },
+  { id: 'ratio', label: 'Tỷ lệ', w: 165, align: 'right' }, { id: 'by', label: 'Người sửa', w: 108 },
 ]
 const TD = 'px-2 py-1 text-[11px] whitespace-nowrap align-middle'
 
@@ -45,9 +47,12 @@ function MatCell({ m }: { m: RatioMat | null }) {
   return <TableCell className={`${TD} truncate`} title={labelOf(m)}><span className="font-mono font-semibold">{m?.material_code ?? '—'}</span> <span className="text-slate-600">{m?.short_name ?? ''}</span></TableCell>
 }
 
+/** Mã đang chọn trên form. `whole` = mã có quy cách thùng, số phải nguyên (cùng luật `target_whole` máy chủ trả về). */
+type PickMat = RatioMat & { whole?: boolean }
+
 /** Ô chọn mã hàng tìm trên máy chủ + ô số lượng cạnh nó — hai vế của cặp cùng một khuôn. */
 function Side({ label, mat, onMat, qty, onQty, exclude, badQty }: {
-  label: string; mat: RatioMat | null; onMat: (m: RatioMat | null) => void; qty: string; onQty: (v: string) => void; exclude: string[]; badQty: boolean
+  label: string; mat: PickMat | null; onMat: (m: PickMat | null) => void; qty: string; onQty: (v: string) => void; exclude: string[]; badQty: boolean
 }) {
   const [term, setTerm] = useState('')
   const { data: found = [], isFetching } = useMaterials({ search: useDebouncedValue(term, 250) || undefined, limit: 50 })
@@ -56,7 +61,7 @@ function Side({ label, mat, onMat, qty, onQty, exclude, badQty }: {
       <div className="min-w-0">
         <Label className="text-xs">{label} <span className="text-red-500">*</span></Label>
         <div className="mt-0.5"><SingleSelect value={mat?.id ?? ''} serverSearch onSearchChange={setTerm} loading={isFetching} selectedLabel={labelOf(mat)} triggerClassName={IN}
-          placeholder="Tìm mã hoặc tên" onChange={id => { const m = found.find(x => x.id === id); if (m) onMat({ id: m.id, material_code: m.material_code, short_name: m.short_name ?? m.material_description ?? null, base_unit: m.base_unit ?? null }) }}
+          placeholder="Tìm mã hoặc tên" onChange={id => { const m = found.find(x => x.id === id); if (m) onMat({ id: m.id, material_code: m.material_code, short_name: m.short_name ?? m.material_description ?? null, base_unit: m.base_unit ?? null, whole: !baseAllowsDecimal(m) }) }}
           options={found.filter(m => !exclude.includes(m.id)).map(m => ({ value: m.id, label: codeNameLabel(m.material_code, m.short_name ?? m.material_description), sub: unitCode(m.base_unit) }))} /></div>
       </div>
       <div>
@@ -71,20 +76,23 @@ function Side({ label, mat, onMat, qty, onQty, exclude, badQty }: {
 function RatioForm({ open, row, warehouseId, onClose }: { open: boolean; row: RatioRow | null; warehouseId: string; onClose: () => void }) {
   const [own, setOwn] = useState(false)
   const [btp, setBtp] = useState<RatioMat | null>(null)
-  const [src, setSrc] = useState<RatioMat | null>(null); const [sq, setSq] = useState('')
-  const [tgt, setTgt] = useState<RatioMat | null>(null); const [tq, setTq] = useState('')
+  const [src, setSrc] = useState<PickMat | null>(null); const [sq, setSq] = useState('')
+  const [tgt, setTgt] = useState<PickMat | null>(null); const [tq, setTq] = useState('')
   const [term, setTerm] = useState('')
   const [err, setErr] = useState('')
   const save = useSaveRatio()
   const { found, isFetching } = useSemiFinishedSearch(useDebouncedValue(term, 250), open && own)
   useEffect(() => {
     if (!open) return
-    setOwn(!!row?.btp_id); setBtp(row?.btp ?? null); setSrc(row?.source ?? null); setTgt(row?.target ?? null)
-    setSq(vnNumberInput(row?.source_qty)); setTq(vnNumberInput(row?.target_qty)); setErr(''); setTerm('')
+    setOwn(!!row?.btp_id); setBtp(row?.btp ?? null); setSrc(row?.source ?? null); setTgt(row?.target ? { ...row.target, whole: row.target_whole } : null)
+    setSq(row ? vnNumberInput(row.source_qty) : '1'); setTq(vnNumberInput(row?.target_qty)); setErr(''); setTerm('')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const num = (s: string) => { const n = s.trim() ? parseVnNumber(s) : null; return n != null && n > 0 && n <= 10_000_000 ? n : null }
   const s = num(sq), t = num(tq)
   const ready = !!src && !!tgt && s != null && t != null && (!own || !!btp)
+  /** Phiếu gõ `n` mã gốc thì ra bao nhiêu — tính bằng CHÍNH hàm của form lập mẻ, không nhân chia riêng ở đây. */
+  const tryQty = (n: number) => (!src || !tgt || s == null || t == null ? 0 : applyRatios([{ material_id: src.id, qty: String(n) }, { material_id: tgt.id, qty: '' }],
+    [{ btp_id: null, source_id: src.id, target_id: tgt.id, source_qty: s, target_qty: t, target_whole: tgt.whole }], '', null).calc.get(tgt.id) ?? 0)
   async function submit() {
     if (!src || !tgt || s == null || t == null) return
     setErr('')
@@ -118,9 +126,10 @@ function RatioForm({ open, row, warehouseId, onClose }: { open: boolean; row: Ra
         <Side label="Mã gốc" mat={src} onMat={setSrc} qty={sq} onQty={setSq} exclude={tgt ? [tgt.id] : []} badQty={!!sq.trim() && s == null} />
         <Side label="Mã đích" mat={tgt} onMat={setTgt} qty={tq} onQty={setTq} exclude={[src?.id, own ? btp?.id : undefined].filter((x): x is string => !!x)} badQty={!!tq.trim() && t == null} />
         {ready && src && tgt && s != null && t != null && (
-          <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" data-testid="ratio-sample">
-            Gõ <b className="tabular-nums">{nf(s * 2)} {unitCode(src.base_unit)}</b> {src.material_code} thì {tgt.material_code} ra <b className="tabular-nums">{nf(t * 2)} {unitCode(tgt.base_unit)}</b>
-          </p>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 tabular-nums space-y-0.5" data-testid="ratio-sample">
+            <p>Tỷ lệ: <b className="text-slate-900">1 {unitCode(src.base_unit)} {src.material_code} → {ratioText(s, t)} {unitCode(tgt.base_unit)} {tgt.material_code}</b></p>
+            {[1000, 2000].map(n => <p key={n}>Phiếu gõ {ratioNum(n)} {unitCode(src.base_unit)} thì ra {ratioNum(tryQty(n))} {unitCode(tgt.base_unit)}</p>)}
+          </div>
         )}
         {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
       </div>
@@ -155,7 +164,7 @@ export function MaterialRatioSettings({ warehouseId, normMode, canEdit }: { ware
       {normMode && normMode !== 'QA_QTY' && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="ratio-mode-warn">Kho này chưa dùng tới cặp tỷ lệ: tab Chung → Định mức đang không phải "QA nhập số".</p>}
       {(isError || err) && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{err || apiMsg(error)}</div>}
       <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
-        <ResizableTable key={cols.length} storageKey={`production_ratio_cols_${cols.length}`} cols={cols}>
+        <ResizableTable key={cols.length} storageKey={`production_ratio_v2_cols_${cols.length}`} cols={cols}>
           <TableBody>
             {!shown.length && <TableEmptyRow colSpan={cols.length}>{isLoading ? 'Đang tải…' : rows.length ? 'Không có cặp nào khớp' : 'Chưa khai cặp tỷ lệ nào — QA đang gõ tay từng mã.'}</TableEmptyRow>}
             {shown.map(r => (
@@ -164,10 +173,12 @@ export function MaterialRatioSettings({ warehouseId, normMode, canEdit }: { ware
                   {r.btp ? <StatusBadge tone="sky">Riêng {r.btp.material_code}</StatusBadge> : <StatusBadge tone="slate">Mọi mã BTP</StatusBadge>}
                 </TableCell>
                 <MatCell m={r.source} />
-                <TableCell className={`${TD} text-right tabular-nums`}>{nf(r.source_qty)} <span className="text-slate-400">{unitCode(r.source?.base_unit)}</span></TableCell>
                 <TableCell className={`${TD} text-center text-slate-400`}><ArrowRight className="inline h-3.5 w-3.5" /></TableCell>
                 <MatCell m={r.target} />
-                <TableCell className={`${TD} text-right tabular-nums font-semibold`}>{nf(r.target_qty)} <span className="font-normal text-slate-400">{unitCode(r.target?.base_unit)}</span></TableCell>
+                <TableCell className={`${TD} text-right tabular-nums`} data-testid="ratio-value">
+                  <span className="block text-slate-500">1 {unitCode(r.source?.base_unit)} → <b className="text-slate-900">{ratioText(r.source_qty, r.target_qty)} {unitCode(r.target?.base_unit)}</b></span>
+                  {r.source_qty !== 1 && <span className="block text-[9px] text-slate-400">khai {ratioNum(r.source_qty)} → {ratioNum(r.target_qty)}</span>}
+                </TableCell>
                 <TableCell className={TD}>
                   <span className="block truncate text-[10px] text-slate-600">{r.updated_by_name ?? '—'}</span>
                   <span className="block text-[9px] text-slate-400">{formatTimestampDate(r.updated_at, true)}</span>

@@ -69,13 +69,17 @@ try {
   await boss.p.getByRole('button', { name: /Thêm cặp tỷ lệ/ }).click(); await boss.p.waitForTimeout(400)
   const pick = i => boss.dlg.locator('button', { hasText: 'Tìm mã hoặc tên' }).nth(i)
   const saveBtn = boss.dlg.getByRole('button', { name: 'Lưu', exact: true }), lock0 = await saveBtn.isDisabled()
-  await boss.choose(pick(0), CN, 'BTP sữa nền'); await boss.dlg.getByLabel('Số lượng mã gốc').fill('1000')
-  await boss.choose(pick(0), CG, 'Sữa bột gầy'); await boss.dlg.getByLabel('Số lượng mã đích').fill('900'); await boss.p.waitForTimeout(200)
-  const sample = (await boss.dlg.getByTestId('ratio-sample').innerText()).replace(/\s+/g, ' '); await boss.shot('1a-khai-cap')
+  const sq0 = await boss.dlg.getByLabel('Số lượng mã gốc').inputValue()   // điền sẵn 1 ⇒ gõ thẳng tỷ lệ vào ô mã đích
+  await boss.choose(pick(0), CN, 'BTP sữa nền')
+  await boss.choose(pick(0), CG, 'Sữa bột gầy'); await boss.dlg.getByLabel('Số lượng mã đích').fill('0,9'); await boss.p.waitForTimeout(200)
+  const sampleOf = async () => (await boss.dlg.getByTestId('ratio-sample').innerText()).replace(/\s+/g, ' '), say = /1 KG 80000202 → 0,9 KG 90000201.*gõ 1\.000 KG thì ra 900 KG.*gõ 2\.000 KG thì ra 1\.800 KG/
+  const sample1 = await sampleOf(); await boss.shot('1a-khai-ty-le')
+  await boss.dlg.getByLabel('Số lượng mã gốc').fill('1000'); await boss.dlg.getByLabel('Số lượng mã đích').fill('900'); await boss.p.waitForTimeout(200)
+  const sample = await sampleOf()
   await saveBtn.click(); await boss.p.waitForTimeout(1000); await boss.shot('1b-danh-sach-cap')
   const rowTxt = (await boss.p.locator(`[data-ratio-row="ALL:${CN}:${CG}"]`).innerText().catch(() => '')).replace(/\s+/g, ' ')
-  check('[1] Phó phòng QA: Cài đặt MES → Cặp tỷ lệ → thêm 1000 sữa nền = 900 sữa bột gầy; form nói thử "2.000 ra 1.800"; bảng có dòng, tên người khai', empty === 1 && warn0 === 0 && lock0
-    && /2\.000 KG 80000202 thì 90000201 ra 1\.800 KG/.test(sample) && /1\.000 KG/.test(rowTxt) && /900 KG/.test(rowTxt) && /Vũ Lan/.test(rowTxt), `trống=${empty} mẫu="${sample}" dòng="${rowTxt}"`)
+  check('[1] Phó phòng QA: Cài đặt MES → Cặp tỷ lệ → khai 1 → 0,9 hay 1000 → 900 đều hiện cùng tỷ lệ, thử "1.000 ra 900, 2.000 ra 1.800"; bảng ghi tỷ lệ, số đã khai, tên người khai', empty === 1 && warn0 === 0 && lock0
+    && sq0 === '1' && say.test(sample1) && sample === sample1 && /1 KG → 0,9 KG/.test(rowTxt) && /khai 1\.000 → 900/.test(rowTxt) && /Vũ Lan/.test(rowTxt), `trống=${empty} sẵn=${sq0} mẫu="${sample1}" / "${sample}" dòng="${rowTxt}"`)
 
   // ── [2] QA chế biến lập mẻ: số đích tự ra ──
   const openForm = async (w, code, name, tank, planned) => {

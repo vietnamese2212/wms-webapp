@@ -1,6 +1,6 @@
 // CẶP TỶ LỆ NGUYÊN LIỆU (28/12) — bảng "tình huống → kết quả" user chốt, mỗi dòng một ca. Hàm thuần của form lập mẻ "QA nhập số".
 import { describe, it, expect } from 'vitest'
-import { applyRatios, isManualQty, markSaved, ratioHint, rulesFor, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
+import { applyRatios, isManualQty, markSaved, ratioHint, ratioText, rulesFor, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
 
 const NEN = '410000001', GAY = '210000281', KHAC = '210000300', CUOI = '210000400', BTP = '410000072'
 const R = (source_id: string, target_id: string, source_qty: number, target_qty: number, btp_id: string | null = null, target_whole = false): RatioRule =>
@@ -13,6 +13,20 @@ describe('số mã đích ra theo mã gốc', () => {
   it('gõ sữa nền 1000 ⇒ sữa bột gầy 900; gõ 2000 ⇒ 1800', () => {
     expect(q(applyRatios([L(NEN, '1000'), L(GAY)], RULE, BTP, 8000).lines, GAY)).toBe('900')
     expect(q(applyRatios([L(NEN, '2000'), L(GAY, '900')], RULE, BTP, 8000).lines, GAY)).toBe('1800')
+  })
+  it('là TỶ LỆ, không phải cặp số cố định: khai 1 → 0,9 · 100 → 90 · 1.000 → 900 ra cùng số ở mọi lượng, và hiện cùng một chữ', () => {
+    for (const [a, b] of [[1, 0.9], [100, 90], [1000, 900]]) {
+      for (const [go, ra] of [['500', '450'], ['1000', '900'], ['2000', '1800'], ['2350', '2115']])
+        expect(q(applyRatios([L(NEN, go), L(GAY)], [R(NEN, GAY, a, b)], BTP, null).lines, GAY)).toBe(ra)
+      expect(ratioText(a, b)).toBe('0,9')
+    }
+  })
+  it('chữ tỷ lệ: số nhỏ không bị làm tròn mất, số lớn giữ dấu nghìn', () => {
+    expect(ratioText(1, 0.0005)).toBe('0,0005')
+    expect(ratioText(1000, 1.25)).toBe('0,00125')
+    expect(ratioText(3, 1)).toBe('0,333333')
+    expect(ratioText(1, 1.125)).toBe('1,125')
+    expect(ratioText(2, 3000)).toBe('1.500')
   })
   it('thứ tự dòng trong phiếu không ảnh hưởng', () =>
     expect(q(applyRatios([L(GAY), L(NEN, '1000')], RULE, BTP, null).lines, GAY)).toBe('900'))

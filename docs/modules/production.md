@@ -802,3 +802,15 @@ view · **configure** = sửa Cài đặt MES (cấp theo năng lực: `wms_sett
 - `mes_tank_take` từ chối rút và chuyển khi mẻ REJECTED, kể cả bồn đang ghi Đạt (`MES_QA_REJECTED`). Xả bỏ và chỉnh số vẫn được.
 - Lối ra: xả hết bồn không đạt, rồi QA kết luận lại ở bồn còn dịch.
 - Danh sách bồn trả `batch_rejected` (khoá nút) và `can_undo_transfer` (chỉ hiện "Hủy chuyển" khi còn huỷ được). Lưới: gói 70 [4b], gói 82 [06b].
+
+## 28/12 — Cài đặt MES: chung hay riêng từng kho
+| Phần | Phạm vi |
+|---|---|
+| Tab **Vận hành** (tên cũ "Chung"): đóng gói rút bồn · luồng mẻ / định mức · bảo mật phiếu · mục tiêu Báo cáo NVL | Riêng từng kho chế biến |
+| Tab **Vận hành** → Hạn lưu bồn theo mã (`Material.tank_hold_hours`) | Dùng chung mọi kho |
+| Tab **Cặp tỷ lệ** (`production_material_ratio`) | Riêng từng kho chế biến |
+| Mẫu phiếu theo dõi · Quy trình bồn · Quy trình theo mã · trang Định mức | Dùng chung mọi kho |
+
+- Từ hai kho chế biến trở lên mà thanh trên để "Tất cả kho" ⇒ bắt chọn kho; một kho ⇒ vào thẳng, nhãn ghi tên kho. Chọn kho ở một tab thì tab kia giữ nguyên kho đó.
+- Chế biến Bàu Bàng khi tạo sẽ có bản Vận hành + Cặp tỷ lệ riêng (mặc định: định mức có số lượng, không chặn theo bước), dùng chung công thức, quy trình bồn, mẫu phiếu với Ba Vì.
+- Luật chung của app: skill `wms-ui-standard` mục 5.3. Kiểm: `ui-settings-scope.mjs`.

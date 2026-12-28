@@ -5,6 +5,8 @@
 //   • Hạn lưu bồn (giờ) theo mã bán thành phẩm (trước ở form Mã hàng) — áp cho mọi kho.
 //   • Mục tiêu của dashboard Báo cáo NVL (22/11 — user: "mục tiêu để dạng config tự đặt"): ± % lệch NVL và % mẻ đạt, theo kho chế biến.
 //   • Tab "Mẫu phiếu theo dõi" (14/11 khuya): ô · đơn vị · ngưỡng · bảng theo dõi của các phiếu theo dõi mẻ — một nút Lưu riêng của tab.
+//   • 28/12 (user: "làm rõ cái nào là chung, cái nào là riêng"): tab "Chung" đổi tên "Vận hành" (nó khai RIÊNG từng kho); hàng dưới dải tab mang
+//     nhãn phạm vi + ô chọn kho; từ hai kho chế biến mà chưa chọn thì bắt chọn, không tự lấy kho đầu danh sách.
 //   • Tab "Cặp tỷ lệ" (28/12): gõ số mã gốc thì mã đích tự ra số lúc lập mẻ "QA nhập số". Chỉ hiện với người xem được công thức.
 // Danh mục bồn vẫn ở trang Bồn (đó là danh mục, không phải cấu hình).
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -16,6 +18,8 @@ import { Input } from '@/components/ui/input'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { Switch } from '@/components/ui/switch'
 import { SettingsGroup, SettingRow } from '@/components/shared/SettingRow'
+import { OwnChip, PickWarehouse, ScopeLead } from '@/components/shared/ScopeBadge'
+import type { ScopeKey } from '@/config/settingScopes'
 import { useAuthStore } from '@/stores/authStore'
 import { useGlobalScopeStore } from '@/stores/globalScopeStore'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
@@ -42,7 +46,8 @@ const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }
 type HoldRow = Settings['hold_hours'][number]
 // 29/11: Quy trình bồn (sơ đồ kéo thả + loại bồn) · Quy trình theo mã (mã dịch + quy trình của từng mã BTP)
 type TabKey = 'general' | 'forms' | 'routes' | 'btp' | 'ratio'
-const TABS: { key: TabKey; label: string }[] = [{ key: 'general', label: 'Chung' }, { key: 'forms', label: 'Mẫu phiếu theo dõi' },
+const TAB_SCOPE: Record<TabKey, ScopeKey> = { general: 'mes.general', forms: 'mes.forms', routes: 'mes.routes', btp: 'mes.btp', ratio: 'mes.ratio' }
+const TABS: { key: TabKey; label: string }[] = [{ key: 'general', label: 'Vận hành' }, { key: 'forms', label: 'Mẫu phiếu theo dõi' },
   { key: 'routes', label: 'Quy trình bồn' }, { key: 'btp', label: 'Quy trình theo mã' }, { key: 'ratio', label: 'Cặp tỷ lệ' }]
 
 export default function ProductionSettings() {
@@ -52,7 +57,7 @@ export default function ProductionSettings() {
   // 25/11 (F4 rà soát MES): kho chế biến đang làm việc = bộ lọc chung của MES (Báo cáo NVL dùng cùng) — đổi Kho toàn cục cũng theo
   const fr = useWmsFilterStore(s => s.productionReport)
   const setFr = useWmsFilterStore(s => s.setProductionReport)
-  const wh = kitchens.some(k => k.id === fr.warehouseId) ? fr.warehouseId : defaultKitchen(kitchens, fr.warehouseId || useGlobalScopeStore.getState().warehouseId)
+  const wh = kitchens.some(k => k.id === fr.warehouseId) ? fr.warehouseId : defaultKitchen(kitchens, fr.warehouseId || useGlobalScopeStore.getState().warehouseId, true)
   const q = useProductionSettings(wh || undefined)
   const save = useSaveProductionSettings()
   const [err, setErr] = useState('')
@@ -62,6 +67,8 @@ export default function ProductionSettings() {
   const permTabs = useMemo(() => TABS.filter(t => t.key !== 'ratio' || canSeeRatios(perms)), [perms])
   const tabs = useMobileTabs('/wms/production/settings', permTabs, tab, setTab)
   const byWh = tab === 'general' || tab === 'ratio'   // hai tab khai theo kho ⇒ hiện ô chọn kho
+  const whName = kitchens.find(k => k.id === wh)?.name
+  const mustPick = byWh && !wh && kitchens.length > 1
 
   // BẢN NHÁP — một nút Lưu cho cả trang
   const [gate, setGate] = useState('WARN')
@@ -166,13 +173,17 @@ export default function ProductionSettings() {
                   className={`h-9 sm:h-7 px-3 whitespace-nowrap shrink-0 ${i > 0 ? 'border-l border-slate-200 ' : ''}${tab === t.key ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
               ))}
             </div>
+          </div>
+        </div>
+        <div className="border-b bg-white px-3 py-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:min-h-7" data-testid="mes-scope">
+            <ScopeLead of={TAB_SCOPE[tab]} name={byWh && kitchens.length === 1 ? whName : undefined} />
             {byWh && kitchens.length > 1 && (
-              <div className="flex-1 min-w-0 max-w-56">
+              <div className="flex-1 min-w-0 sm:flex-none sm:w-56">
                 <SingleSelect value={wh} onChange={v => setFr({ warehouseId: v })} triggerClassName="h-9 sm:h-7" placeholder="Chọn kho chế biến"
                   options={kitchens.map(k => ({ value: k.id, label: k.name, sub: k.parent_name ? `thuộc ${k.parent_name}` : undefined }))} />
               </div>
             )}
-            {byWh && kitchens.length === 1 && <span className="text-xs text-slate-500 truncate min-w-0" title={kitchens[0].name}>{kitchens[0].name}</span>}
             {tab === 'general' && canConfigure && (
               <Button className="ml-auto h-9 sm:h-7 text-xs shrink-0" disabled={!dirty || invalid || save.isPending} onClick={onSave}>
                 <Save className="h-3.5 w-3.5 mr-1" />{save.isPending ? 'Đang lưu…' : 'Lưu'}
@@ -181,7 +192,8 @@ export default function ProductionSettings() {
           </div>
         </div>
         <div className="flex-1 min-h-0 overflow-auto bg-slate-50 p-3 pb-20 lg:pb-4">
-          {tab === 'forms' ? <div className="max-w-6xl"><ProcessFormSettings canConfigure={canConfigure} /></div>
+          {mustPick ? <PickWarehouse>Có {kitchens.length} kho chế biến, phần này mỗi kho khai một bản.</PickWarehouse>
+            : tab === 'forms' ? <div className="max-w-6xl"><ProcessFormSettings canConfigure={canConfigure} /></div>
             : tab === 'routes' ? <TankRouteSettings canConfigure={canConfigure} />
             : tab === 'btp' ? <BtpRouteSettings canConfigure={canConfigure} canDich={can(perms, 'production', 'manage_dich')} />
             : tab === 'ratio' ? <MaterialRatioSettings warehouseId={wh} normMode={server?.mes_norm_mode} canEdit={can(perms, 'production', 'manage_recipe')} />
@@ -193,7 +205,7 @@ export default function ProductionSettings() {
             {q.isLoading && !!wh && <p className="text-xs text-slate-400">Đang tải…</p>}
 
             {server && (
-              <SettingsGroup title="Đóng gói rút bán thành phẩm khỏi bồn"
+              <SettingsGroup title="Đóng gói rút bán thành phẩm khỏi bồn" scope="mes.general" scopeName={whName}
                 tip={<>Áp khi một trang Sổ đóng gói khai lượng rút từ bồn của kho chế biến này (lúc bấm Giờ kết thúc, và lúc sửa lượng rút sau đó).
                   Loại kho = loại của mã bán thành phẩm trong bồn. Cảnh báo được ghi vào sổ bồn.</>}>
                 <SettingRow label="Bồn còn lô CHỜ QA"
@@ -204,7 +216,7 @@ export default function ProductionSettings() {
                   const v = typeGate[t.type_code] ?? null
                   return (
                     <SettingRow key={t.type_code}
-                      label={<>Riêng Loại kho <span className="font-mono">{t.type_code}</span>{v !== null && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">riêng</span>}</>}
+                      label={<>Riêng Loại kho <span className="font-mono">{t.type_code}</span>{v !== null && <OwnChip />}</>}
                       control={<div className="w-44 sm:w-56">
                         <SingleSelect value={v ?? INHERIT} onChange={x => setTypeGate(s => ({ ...s, [t.type_code]: x === INHERIT ? null : x }))}
                           disabled={!canConfigure} triggerClassName="h-8" searchable={false}
@@ -218,7 +230,7 @@ export default function ProductionSettings() {
             )}
 
             {server && (
-              <SettingsGroup title="Luồng làm việc của mẻ"
+              <SettingsGroup title="Luồng làm việc của mẻ" scope="mes.general" scopeName={whName}
                 tip={<>Trưởng ca duyệt → QA duyệt → mở phiếu theo dõi → cấp nguyên liệu → in tem pallet của mẻ → quét tem tại bồn → nạp bồn → QA bồn → đóng phiếu. Tắt = như trước: các bước vẫn dùng được nhưng không chặn nhau.</>}>
                 <SettingRow label="Định mức"
                   tip={<>{norm === 'LIST'
@@ -245,7 +257,7 @@ export default function ProductionSettings() {
             )}
 
             {server && (
-              <SettingsGroup title="Bảo mật phiếu mẻ"
+              <SettingsGroup title="Bảo mật phiếu mẻ" scope="mes.general" scopeName={whName}
                 tip={<>Mẻ đang chạy: chỉ người cấp, lập, duyệt, sửa phiếu thấy mã + số lượng nguyên liệu; người chỉ xem MES thấy mẻ, bồn, bước. Phiếu vừa đóng: mã + số lượng ẩn ngay.
                   Quyền <b>Xem phiếu mẻ đã đóng</b> và <b>Xem công thức</b> giao ở Quản lý người dùng → Chức danh. Người có quyền mở phiếu đã đóng thì app ghi nhật ký.</>}>
                 <SettingRow label="Ẩn hẳn phiếu đã đóng sau"
@@ -260,7 +272,7 @@ export default function ProductionSettings() {
             )}
 
             {server && (
-              <SettingsGroup title="Mục tiêu Báo cáo NVL"
+              <SettingsGroup title="Mục tiêu Báo cáo NVL" scope="mes.general" scopeName={whName}
                 tip={<>Dùng ở tab Tổng quan của Báo cáo NVL: dải mục tiêu trên biểu đồ, màu của số lệch (trong mức xanh · tới 2 lần mục tiêu vàng · hơn nữa đỏ)
                   và màu của % mẻ đạt. Để trống = mặc định.</>}>
                 <SettingRow label="Lệch NVL cho phép"
@@ -283,7 +295,7 @@ export default function ProductionSettings() {
             )}
 
             {server && (
-              <SettingsGroup title="Hạn lưu bồn theo mã bán thành phẩm"
+              <SettingsGroup title="Hạn lưu bồn theo mã bán thành phẩm" scope="mes.hold"
                 tip={<>Số giờ một mẻ được nằm trong bồn kể từ lúc nạp. Quá hạn <b>chỉ cảnh báo</b> khi rút cho đóng gói và tô đỏ ở trang Bồn — không chặn.
                   Áp cho mọi kho. Mã không có trong bảng = không giới hạn.</>}>
                 {!rows.length && <p className="py-2 text-[11px] text-slate-400">Chưa mã nào khai hạn lưu bồn — mọi mã đang không giới hạn.</p>}

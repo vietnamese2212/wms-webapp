@@ -1950,9 +1950,11 @@ export function useReorderUnits() {
 
 export type WarehouseZone = { id: string; warehouse_id: string; code: string; name: string; categories: string[] | null; sort_order: number; pick_rank?: number | null; flow_type?: string | null; max_pallets?: number | null; is_active: boolean; created_at?: string; updated_at?: string; created_by?: string | null; updated_by?: string | null }
 
-export function useWarehouseZones(warehouseId?: string) {
+/** Không truyền kho = khu vực của mọi kho (bộ lọc Vị trí, Nhập kho). Màn cài đặt bắt chọn kho thì truyền enabled để không tải thừa. */
+export function useWarehouseZones(warehouseId?: string, opts?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['warehouse-zones', warehouseId ?? 'all'],
+    enabled: opts?.enabled ?? true,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data } = await apiClient.get('/wms/zones', {

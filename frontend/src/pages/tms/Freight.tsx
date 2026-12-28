@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { SearchInput } from '@/components/shared/SearchInput'
+import { ScopeLead } from '@/components/shared/ScopeBadge'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { PagerNav, ListFooter } from '@/components/shared/ListPager'
@@ -441,6 +442,7 @@ export default function Freight() {
         </Tabs>
         <div className="border-b bg-white px-3 py-1.5 space-y-1 sm:space-y-1.5 shrink-0">
           <div className="flex items-center gap-2 flex-wrap">
+            <ScopeLead of={`freight.${f.tab}`} />
             {f.tab === 'tariffs' && <SearchInput value={f.search} onChange={v => setF({ search: v, page: 1 })} placeholder="Tìm phường, tỉnh…" className="flex-1 min-w-[160px]" />}
             <div className="flex items-center gap-1.5 flex-wrap w-full min-w-0 sm:contents">
               <FilterSheetButton defs={filterDefs} className="sm:hidden" />

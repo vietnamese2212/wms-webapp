@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { SearchInput } from '@/components/shared/SearchInput'
+import { ScopeLead } from '@/components/shared/ScopeBadge'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { PagerNav, ListFooter } from '@/components/shared/ListPager'
@@ -1163,6 +1164,7 @@ function ChannelsTab({ canEdit, canCreate, onEdit, onCreate, models }: {
   return (
     <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
       <div className="flex flex-wrap items-start gap-2 px-3 py-2">
+        <ScopeLead of="customers.channels" />
         <p className="flex-1 min-w-[200px] text-[11px] text-slate-500">
           Mức mặc định của kênh. Lưu xong áp NGAY cho đơn đang mở của mọi kho đã bật "Áp %Date tự động";
           dòng đã chốt tay không bao giờ bị đè, và mỗi dòng đổi đều có vết trong sổ chuyến.

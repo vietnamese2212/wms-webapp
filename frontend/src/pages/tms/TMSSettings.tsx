@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, Fragment } from 'react'
 import type { AxiosError } from 'axios'
-import { Plus, Pencil, Trash2, Truck, Clock, Building2, Settings2, Warehouse, X, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
+import { Plus, Pencil, Trash2, Truck, Clock, Building2, Settings2, X, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
 import { formatDate, formatDateTime, normalizeLicensePlate, normalizePhone } from '@/utils/formatters'
 import { Button }   from '@/components/ui/button'
 import { confirmDialog } from '@/components/shared/ConfirmDialog'
@@ -15,6 +15,7 @@ import { FormSheet } from '@/components/shared/FormSheet'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SearchInput } from '@/components/shared/SearchInput'
+import { PickWarehouse, ScopeLead } from '@/components/shared/ScopeBadge'
 import { WarehouseSingleSelect } from '@/components/shared/WarehouseSingleSelect'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { PagerNav, ListFooter } from '@/components/shared/ListPager'
@@ -753,6 +754,7 @@ export default function TMSSettings() {
         {/* ── Tab: Loại xe ── */}
         <TabsContent value="vehicle-types" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+            <ScopeLead of="tms.vehicle-types" />
             <SearchInput noScan value={vtSearch} onChange={setVtSearch} placeholder="Tìm mã, tên loại xe…" className="flex-1 min-w-[160px]" />
             <FilterBar defs={vtFilterDefs} />
             <FilterSheetButton defs={vtFilterDefs} className="sm:hidden" />
@@ -892,6 +894,7 @@ export default function TMSSettings() {
         {/* ── Tab: Khung giờ ── */}
         <TabsContent value="slot-templates" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+            <ScopeLead of="tms.slot-templates" />
             <WarehouseSingleSelect warehouses={warehouses as { id: string; code?: string; name: string }[]} value={warehouseId} onChange={setWarehouseId} placeholder="Chọn kho…" triggerClassName="h-8 w-44 shrink-0" />
             <SearchInput noScan value={stSearch} onChange={setStSearch} placeholder="Tìm loại xe, loại hàng…" className="flex-1 min-w-[140px]" />
             <FilterBar defs={stFilterDefs} />
@@ -905,11 +908,7 @@ export default function TMSSettings() {
             )}
           </div>
           {!warehouseId ? (
-            <div className="flex-1 py-16 text-center text-slate-400 space-y-2">
-              <Warehouse className="h-10 w-10 mx-auto opacity-30" />
-              <p className="text-sm font-medium">Chọn kho để xem và cài đặt khung giờ</p>
-              <p className="text-xs">Mỗi kho có khung giờ và số xe tối đa riêng</p>
-            </div>
+            <PickWarehouse>Khung giờ và số xe tối đa mỗi kho khai một bản.</PickWarehouse>
           ) : (
             <>
             <div className="flex-1 min-h-0 flex">
@@ -1025,6 +1024,7 @@ export default function TMSSettings() {
         {/* ── Tab: ĐVVT / NCC ── */}
         <TabsContent value="companies" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+            <ScopeLead of="tms.companies" />
             <SearchInput noScan value={coSearch} onChange={setCoSearch} placeholder="Tìm mã, tên, người LH, SĐT…" className="flex-1 min-w-[160px]" />
             <FilterBar defs={coFilterDefs} />
             <FilterSheetButton defs={coFilterDefs} className="sm:hidden" />
@@ -1134,6 +1134,7 @@ export default function TMSSettings() {
         {/* ── Tab: Xe ── */}
         <TabsContent value="vehicles" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+            <ScopeLead of="tms.vehicles" />
             <SearchInput noScan value={vSearch} onChange={setVSearch} placeholder="Tìm biển số, loại xe, ĐVVT…" className="flex-1 min-w-[160px]" />
             <FilterBar defs={vFilterDefs} />
             <FilterSheetButton defs={vFilterDefs} className="sm:hidden" />

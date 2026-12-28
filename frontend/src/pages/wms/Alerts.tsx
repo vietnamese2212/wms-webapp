@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { AxiosError } from 'axios'
-import { BellRing, Check, Undo2, RefreshCw, CheckCheck, User, SlidersHorizontal, AlertTriangle } from 'lucide-react'
+import { BellRing, Check, Undo2, RefreshCw, CheckCheck, User, AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FloatingActionBar, FLOATING_BTN } from '@/components/shared/FloatingActionBar'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -19,6 +19,7 @@ import { useAlerts, useAckAlert, useScanAlerts, useNotifyFeed, useMarkFeedRead, 
 import { useScopedWarehouses } from '@/hooks/useUserScope'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
+import { ScopeLead } from '@/components/shared/ScopeBadge'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
@@ -491,11 +492,10 @@ function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
         {tabBar}
         <div className="flex-1 min-h-0 overflow-auto p-3">
-          <p className="text-[11px] text-slate-500 flex items-start gap-1.5 mb-2">
-            <SlidersHorizontal className="h-3.5 w-3.5 mt-0.5 shrink-0 text-sky-600" />
-            Ngưỡng kích hoạt cảnh báo — áp cho <b>toàn hệ thống</b> (mọi kho, mọi người). Bật/tắt chuông
-            của riêng bạn nằm ở nút chuông góc phải màn hình.
-          </p>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <ScopeLead of="alerts.thresholds" />
+            <p className="text-[11px] text-slate-500 flex-1 min-w-[200px]">Ngưỡng kích hoạt cảnh báo cho mọi người. Bật/tắt chuông của riêng bạn nằm ở nút chuông góc phải màn hình.</p>
+          </div>
           {err && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-2">{err}</p>}
           {okMsg && <p className="text-xs text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2">{okMsg}</p>}
 
@@ -567,7 +567,7 @@ function ThresholdsTab({ tabBar }: { tabBar: ReactNode }) {
             </Button>
           } />
         <div className="border-t px-3 py-1.5 text-[10px] text-slate-500 shrink-0">
-          Ngưỡng lưu per đơn vị (SystemSetting) · hiệu lực ≤ 30 giây sau khi lưu, thấy rõ ở lượt quét kế tiếp
+          Hiệu lực ≤ 30 giây sau khi lưu, thấy rõ ở lượt quét kế tiếp
         </div>
       </div>
     </div>

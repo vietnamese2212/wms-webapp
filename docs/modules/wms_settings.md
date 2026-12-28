@@ -86,3 +86,7 @@ User 28/11: "Cho tự cấu hình đơn vị đo đi. Bởi ko thể phụ thu�
 
 **02/10 — Ghim kho trên bản đồ (điều vận trên bản đồ, đợt 2):** form Kho có ô "Vị trí kho trên bản đồ" (`GeoPicker`: chấm/kéo ghim, GPS điện thoại, nút Lưu vị trí RIÊNG — cửa `PATCH /masterdata/warehouses/:id/location`, quyền `manage_warehouse`, không nới `updateWarehouse`). Kho chưa ghim ⇒ Điều vận không đo được km (tab Bản đồ báo vàng). Cột `Warehouse.geo_*` (migration `20261002`). Chi tiết: [dispatch.md](dispatch.md) mục 02/10.
 **02/10 — Công tắc "Gộp xe Non tải khác tỉnh — đường vòng tối đa (%)"** (`Warehouse.dispatch_detour_pct`, nhóm XUẤT — Điều vận; trống = tắt): máy ghép mới được gộp hai xe khác tỉnh khi đường vòng không quá N %. Chi tiết luật + điều kiện (cần ghim kho/khách): [dispatch.md](dispatch.md) mục 02/10. **08/10: ĐÃ RỜI form Kho** (user: "config TMS ở kho là không phù hợp, bởi nó là của TMS") — nay khai theo dòng xe ở Cài đặt TMS (loại xe cha → dòng xe con → kho), xem [dispatch.md](dispatch.md) mục 08/10.
+
+## 28/12 — Nhãn phạm vi ở mọi tab
+- **Riêng từng kho:** Kho · Loại kho (thứ tự, chiến thuật; tên loại là danh mục chung) · Khu vực · Máy. **Dùng chung mọi kho:** ĐK bảo quản · Lý do trả hàng · Đơn vị tính · Ca nhập · QA · Hệ thống.
+- Khu vực và Loại kho: chưa chọn kho thì bắt chọn, không tải, không có nút Thêm (trước đó Khu vực tự lấy kho đầu danh sách). Luật và component: skill `wms-ui-standard` mục 5.3.

@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { SearchInput } from '@/components/shared/SearchInput'
+import { ScopeLead } from '@/components/shared/ScopeBadge'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
@@ -367,7 +368,7 @@ export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreat
   const filterDefs: FilterDef[] = [
     // 03/10 (user: "để đỡ rối, filter tại bảng: Chung | Kho…"): bộ lọc GHIM đầu bar như "Kho xuất" ở Cước — trống = bản Chung (master data),
     // chọn kho = cấu hình riêng của kho đó; theo bối cảnh Kho ở Header qua sweepGlobalScope
-    { key: 'wh', label: 'Cấu hình', type: 'single', pinned: true, allLabel: 'Chung (mọi kho)', value: whId, onChange: v => { setF({ whId: v }); setPicked(new Set()) },
+    { key: 'wh', label: 'Cấu hình', type: 'single', pinned: true, allLabel: 'Dùng chung mọi kho', value: whId, onChange: v => { setF({ whId: v }); setPicked(new Set()) },
       options: whs.map(w => ({ value: w.id, label: w.code ? `${w.code} · ${w.name}` : w.name })) },
     { key: 'parent', label: 'Dòng xe cha', type: 'multi', selected: f.parents, onChange: v => setF({ parents: v }), options: parentOpts },
     { key: 'cap', label: 'Đo tải', type: 'single', value: f.capMode, onChange: v => setF({ capMode: v }), options: [{ value: 'PALLET', label: 'Pallet' }, { value: 'TON', label: 'Tấn' }] },
@@ -449,6 +450,7 @@ export function VehicleModelsPanel({ canCreate, canEdit, canDelete }: { canCreat
     <>
       <div className="border-b px-3 py-1.5 space-y-1 sm:space-y-1.5 shrink-0">
         <div className="flex items-center gap-2 flex-wrap">
+          <ScopeLead of={whId ? 'tms.modelWarehouse' : 'tms.vehicle-models'} name={whId ? whName : undefined} />
           <SearchInput value={f.search} onChange={v => setF({ search: v })} placeholder="Tìm mã SAP, tên dòng xe…" className="flex-1 min-w-[160px]" />
           <div className="flex items-center gap-1.5 flex-wrap w-full min-w-0 sm:contents">
             <FilterSheetButton defs={filterDefs} className="sm:hidden" />

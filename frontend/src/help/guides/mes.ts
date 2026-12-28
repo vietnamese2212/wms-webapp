@@ -72,7 +72,9 @@ export const MES_GUIDE: Guide = {
           title: 'A2. Cài đặt MES',
           who: ['Quản lý xưởng', 'QA'],
           text: [
-            'Vào **Cài đặt MES**, chọn kho chế biến ở thanh trên. Cả trang chỉ có **một nút Lưu** ở góc phải.',
+            'Vào **Cài đặt MES**. Mỗi phần có một nhãn: **Dùng chung mọi kho** (xám) là sửa một lần, kho nào cũng đổi theo; **Riêng từng kho** (xanh) là mỗi kho chế biến khai một bản. Có từ hai kho chế biến thì phải chọn kho trước rồi mới khai được phần riêng.',
+            '- Riêng từng kho: tab **Vận hành** và tab **Cặp tỷ lệ**. Dùng chung mọi kho: **Mẫu phiếu theo dõi**, **Quy trình bồn**, **Quy trình theo mã**, trang **Định mức**, và nhóm **Hạn lưu bồn** nằm cuối tab Vận hành.',
+            'Tab **Vận hành** có một nút **Lưu** ở góc phải, gồm:',
             '- **Đóng gói rút bán thành phẩm khỏi bồn**: bồn còn lô chờ QA thì *Cảnh báo* (vẫn cho rút, báo người đóng trang) hoặc *Chặn* (không rút được tới khi QA thả). Bồn có lô QA loại thì luôn chặn.',
             '- **Luồng làm việc của mẻ → Định mức**: *Có số lượng* (mặc định) — trưởng ca mở mẻ, phiếu có số lượng, hai bước duyệt, app tính đủ / thiếu / lệch. *QA nhập số* — công thức cho danh sách mã, QA lập mẻ và gõ số lượng từng mã (xem B2c). *Chỉ danh sách mã* — kho chạy **không định mức**: QA lập mẻ theo phiếu chế biến giấy (xem B2b). Đổi chế độ chỉ áp cho mẻ lập sau đó.',
             '- **Luồng làm việc của mẻ → Chặn theo từng bước**: bật thì chưa đủ hai duyệt hoặc chưa mở phiếu theo dõi thì chưa cấp được nguyên liệu; chưa nạp bồn được khi còn thiếu nguyên liệu, chưa quét đủ tem tại đúng bồn; phiếu chỉ đóng được sau QA bồn và khi đã ghi đủ ô bắt buộc.',
@@ -81,7 +83,7 @@ export const MES_GUIDE: Guide = {
             '- **Hạn lưu bồn theo mã bán thành phẩm**: số giờ BTP được nằm trong bồn; quá hạn bồn tô đỏ.',
             'Tab **Mẫu phiếu theo dõi**: sửa danh sách ô của từng phiếu (Phối trộn, Dịch thạch…), ô nào bắt buộc ghi trước khi đóng phiếu, ngưỡng tô đỏ. Bấm **Xem thử** để thấy đúng phiếu người ghi sẽ thấy.',
           ],
-          images: [d('12-cai-dat-mes', 'Cài đặt MES — tab Chung'), d('13-mau-phieu', 'Cài đặt MES — tab Mẫu phiếu theo dõi')],
+          images: [d('12-cai-dat-mes', 'Cài đặt MES — tab Vận hành, nhãn cho biết đang cài cho kho nào'), d('13-mau-phieu', 'Cài đặt MES — tab Mẫu phiếu theo dõi')],
         },
         {
           title: 'A3. Khai bồn',

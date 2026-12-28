@@ -39,7 +39,7 @@ export function KpiConfigTab({ cfg }: { cfg: KpiConfig }) {
     <div className="flex-1 min-h-0 overflow-auto p-3 pb-20 lg:pb-4 space-y-3">
       {errBox(err)}
       <div className="grid gap-3 xl:grid-cols-2">
-        <SettingsGroup title="Kho áp dụng" tip="Kho chưa bật thì nhân viên ở đó không thấy ôn đầu ca, quy định hay KPI; bảng chấm công cũng không có dấu ôn.">
+        <SettingsGroup title="Kho áp dụng" scope="hr.kpiEnabled" tip="Kho chưa bật thì nhân viên ở đó không thấy ôn đầu ca, quy định hay KPI; bảng chấm công cũng không có dấu ôn.">
           {cfg.warehouses.map(w => (
             <SettingRow key={w.id} label={w.name} control={
               <Switch checked={w.kpi_enabled} disabled={m.setEnabled.isPending}
@@ -47,7 +47,7 @@ export function KpiConfigTab({ cfg }: { cfg: KpiConfig }) {
           ))}
         </SettingsGroup>
 
-        <SettingsGroup title="Bộ luật chấm điểm" tip="Mỗi bộ luật áp từ tháng hiệu lực trở đi, tới khi có bộ luật mới hơn. Đổi luật năm sau thì nhân bản bộ cũ rồi sửa — tháng đã qua giữ nguyên luật cũ.">
+        <SettingsGroup title="Bộ luật chấm điểm" scope="hr.kpiRulesets" tip="Mỗi bộ luật áp từ tháng hiệu lực trở đi, tới khi có bộ luật mới hơn. Đổi luật năm sau thì nhân bản bộ cũ rồi sửa — tháng đã qua giữ nguyên luật cũ.">
           {[...cfg.rulesets].sort((a, b) => b.effective_from.localeCompare(a.effective_from)).map(r => (
             <SettingRow key={r.id} label={r.name} desc={`Áp từ tháng ${r.effective_from} · ${r.params.levels.map(l => `${l.name} ${l.pct}%`).join(' · ')}`} control={
               <div className="flex items-center gap-1">
@@ -59,7 +59,7 @@ export function KpiConfigTab({ cfg }: { cfg: KpiConfig }) {
         </SettingsGroup>
       </div>
 
-      <SettingsGroup title={<span className="flex items-center gap-2">Bộ tiêu chí theo chức danh <Button size="sm" variant="outline" className="h-7" onClick={() => setEditSet('new')}><Plus className="h-3.5 w-3.5 mr-1" />Thêm bộ tiêu chí</Button></span>}
+      <SettingsGroup scope="hr.kpiCriteria" title={<span className="flex items-center gap-2">Bộ tiêu chí theo chức danh <Button size="sm" variant="outline" className="h-7" onClick={() => setEditSet('new')}><Plus className="h-3.5 w-3.5 mr-1" />Thêm bộ tiêu chí</Button></span>}
         tip="Mỗi chức danh thuộc tối đa một bộ. Điểm tuân thủ chia cho các nhóm theo trọng số; mỗi tiêu chí có mức mặc định khi vô ý.">
         {!cfg.criteria_sets.length && <p className="text-xs text-slate-400 px-1">Chưa có bộ tiêu chí nào.</p>}
         {cfg.criteria_sets.map(s => (
@@ -69,7 +69,7 @@ export function KpiConfigTab({ cfg }: { cfg: KpiConfig }) {
         ))}
       </SettingsGroup>
 
-      <SettingsGroup title={<span className="flex items-center gap-2">KPI nhóm <Button size="sm" variant="outline" className="h-7" onClick={() => setEditTeam('new')}><Plus className="h-3.5 w-3.5 mr-1" />Thêm nhóm</Button></span>}
+      <SettingsGroup scope="hr.kpiTeams" title={<span className="flex items-center gap-2">KPI nhóm <Button size="sm" variant="outline" className="h-7" onClick={() => setEditTeam('new')}><Plus className="h-3.5 w-3.5 mr-1" />Thêm nhóm</Button></span>}
         tip="KPI nhóm của nhóm nào chỉ tính cho người thuộc nhóm đó. Nhóm đạt khi mọi chỉ tiêu đạt mốc.">
         {!cfg.teams.length && <p className="text-xs text-slate-400 px-1">Chưa có nhóm nào.</p>}
         {cfg.teams.map(t => (

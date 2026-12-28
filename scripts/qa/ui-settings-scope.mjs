@@ -1,0 +1,119 @@
+// NHÃN PHẠM VI ở mọi màn cài đặt (28/12/2026; user: "phải làm rõ cái nào là chung, cái nào là riêng… đồng bộ 1 cách làm").
+// Quản lý kho toàn quốc (thấy nhiều kho, Kho = Tất cả) mở từng tab cài đặt ở 1280 và 360: có đúng MỘT nhãn, đứng đầu thanh công cụ, đúng loại,
+// không tràn ngang · màn khai riêng từng kho thì bắt chọn kho, không tự lấy kho đầu danh sách · tab Vận hành của MES (trộn) mỗi nhóm một nhãn ·
+// Phó phòng QA chỉ có một kho chế biến thì vào thẳng kho đó. Tự dựng hai kho chế biến, dọn 0 sót.
+// Chạy: node scripts/localdb/qa.mjs ui-settings-scope.mjs (cần backend + frontend tại máy). SHOTS=<thư mục> để lưu ảnh.
+import { createRequire } from 'module'
+import { join } from 'path'
+import { randomUUID } from 'crypto'
+import { login, check, finish, restAll, restWrite, BASE } from './lib.mjs'
+import { hideDevtools } from './ui-hide-devtools.mjs'
+
+if (process.env.QA_LOCALDB !== '1') { console.log('⏭  chỉ chạy tại máy (scripts/localdb/qa.mjs)'); process.exit(0) }
+const { chromium } = createRequire(join(process.env.PLAYWRIGHT_DIR || 'E:/All App/CLAUDECODE/bravo-misa-sync', 'x.js'))('playwright')
+const bcrypt = await import('../../backend/node_modules/bcrypt/bcrypt.js').then(m => m.default ?? m)
+const SHOTS = process.env.SHOTS, ts = () => new Date().toISOString()
+const WP = 'QAUIS_P', WC = 'QAUIS_C', WD = 'QAUIS_D', NAME_C = 'Chế biến thử nhãn A', mail = n => `qauis${n}@test.local`
+
+async function cleanup() {
+  for (const e of await restAll('Employee', 'select=id&email=like.qauis*')) { await restWrite('UserWarehouseAccess', 'DELETE', `employee_id=eq.${e.id}`); await restWrite('Employee', 'DELETE', `id=eq.${e.id}`) }
+  for (const w of [WC, WD, WP]) await restWrite('Warehouse', 'DELETE', `id=eq.${w}`)
+}
+// [đường dẫn, chữ trên tab (null = trang không tab), nhãn mong đợi, bắt chọn kho?, loại của TỪNG nhóm khi tab trộn (mỗi nhóm một nhãn ở góc phải)]
+const S = 'shared', W = 'warehouse'
+const SCREENS = [
+  ['/wms/settings', 'Kho', W], ['/wms/settings', 'Loại kho', W, true], ['/wms/settings', 'ĐK bảo quản', S], ['/wms/settings', 'Lý do trả hàng', S], ['/wms/settings', 'Đơn vị tính', S],
+  ['/wms/settings', 'Khu vực', W, true], ['/wms/settings', 'Ca nhập', S], ['/wms/settings', 'QA', S], ['/wms/settings', 'Máy', W], ['/wms/settings', 'Hệ thống', S],
+  ['/wms/production/settings', 'Vận hành', W, true], ['/wms/production/settings', 'Mẫu phiếu theo dõi', S], ['/wms/production/settings', 'Quy trình bồn', S], ['/wms/production/settings', 'Quy trình theo mã', S],
+  ['/wms/production/settings', 'Cặp tỷ lệ', W, true], ['/wms/production/recipes', null, S],
+  ['/tms/settings', 'Loại xe', S], ['/tms/settings', 'Mã dòng xe', S], ['/tms/settings', 'Khung giờ', W, true], ['/tms/settings', 'ĐVVT / NCC', S], ['/tms/settings', 'Xe', S],
+  ['/tms/freight', 'Bảng cước', W], ['/tms/freight', 'Phụ phí', W], ['/tms/freight', 'Phân tuyến ĐVVT', W],
+  ['/hr/assignments', 'Layout', W, true], ['/hr/assignments', 'Quy tắc ca', S], ['/wms/slotting', 'Cài đặt', W, true], ['/wms/alerts', 'Cài đặt ngưỡng', S], ['/masterdata/customers', 'Kênh', S],
+  ['/hr/kpi', 'Cấu hình', W, false, [W, S, S, W]],
+]
+const TEXT = { shared: 'Dùng chung mọi kho', warehouse: 'Riêng từng kho' }
+
+await login(); await cleanup()
+const browser = await chromium.launch(), errs = []
+try {
+  await restWrite('Warehouse', 'POST', null, { id: WP, code: 'QAUISP', name: 'Nhà máy thử nhãn', warehouse_type: 'CENTRAL', inventory_mode: 'QR', updated_at: ts() })
+  for (const [id, code, name] of [[WC, 'QAUISC', NAME_C], [WD, 'QAUISD', 'Chế biến thử nhãn B']])
+    await restWrite('Warehouse', 'POST', null, { id, code, name, warehouse_type: 'CENTRAL', inventory_mode: 'QR', parent_warehouse_id: WP, updated_at: ts() })
+  const pw = 'Qa' + randomUUID().slice(0, 10) + '!'   // dùng một lần, không in
+  const person = async (n, title, name, scope, whs) => {
+    const [jt] = await restAll('JobTitle', `select=id&name=eq.${encodeURIComponent(title)}`); if (!jt) throw new Error(`DB tại máy thiếu chức danh ${title}`)
+    const id = randomUUID()
+    await restWrite('Employee', 'POST', '', { id, employee_code: `QAUIS${n}`, name, email: mail(n), password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jt.id, warehouse_id: whs[0], warehouse_scope: scope, updated_at: ts() })
+    for (const w of whs) await restWrite('UserWarehouseAccess', 'POST', '', { id: randomUUID(), employee_id: id, warehouse_id: w })
+    const token = (await (await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: mail(n), password: pw }) })).json()).data.token
+    const user = (await (await fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })).json()).data.user
+    return async w => {
+      const c = await browser.newContext({ viewport: { width: w, height: w < 600 ? 800 : 760 }, hasTouch: w < 600, serviceWorkers: 'block' })
+      await c.addInitScript(a => { if (!localStorage.getItem('wms-auth')) localStorage.setItem('wms-auth', a) }, JSON.stringify({ state: { user, isAuthenticated: true, token, realtimeToken: null }, version: 0 }))
+      await hideDevtools(c); const p = await c.newPage(); p.setDefaultTimeout(9000); p.on('pageerror', e => errs.push(`${title} ${w}: ${String(e).slice(0, 140)}`)); return p
+    }
+  }
+  const [boss, qa] = [await person(1, 'Quản lý kho toàn quốc', 'Hoàng Minh', 'NATIONAL', [WP]), await person(2, 'Phó phòng QA', 'Vũ Lan', 'ASSIGNED', [WC])]
+  const shot = async (p, f) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${f}.png` }) }
+  const openTab = async (p, path, tab) => {
+    if (!p.url().endsWith(path)) { await p.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(900) }
+    if (tab) { const t = p.locator('main button, [role=tab]').filter({ hasText: new RegExp(`^\\s*${tab.replace(/[/]/g, '\\/')}\\s*$`) }).first(); if (!(await t.waitFor({ timeout: 6000 }).then(() => true, () => false))) return false; await t.click() }
+    await p.waitForTimeout(500); return true
+  }
+  // Nhãn đầu tiên đang hiện: loại, chữ, có đứng đầu hàng của nó không, có bị cắt không; trang có tràn ngang không
+  const look = p => p.evaluate(() => {
+    const vis = [...document.querySelectorAll('main [data-scope]')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 })
+    const b = vis[0]; if (!b) return { n: 0 }
+    const lead = b.parentElement.parentElement, row = lead.parentElement, r = b.getBoundingClientRect(), t = b.querySelector('.truncate')
+    const same = [...row.children].filter(x => { const q = x.getBoundingClientRect(); return x !== lead && q.width > 0 && q.top < r.bottom - 2 && q.bottom > r.top + 2 })   // cùng hàng = chồng nhau theo chiều dọc
+    return { n: vis.length, all: vis.map(e => e.dataset.scope).join(), scope: b.dataset.scope, text: t.textContent, first: same.every(x => x.getBoundingClientRect().left >= r.left), cut: t.scrollWidth > t.clientWidth + 1,
+      inside: r.left >= 0 && r.right <= innerWidth, over: document.documentElement.scrollWidth - innerWidth, pick: !!document.querySelector('main [data-testid=pick-warehouse]') }
+  })
+  // chạy hai cỡ màn cùng lúc; mỗi cỡ hai trang chia đôi danh sách
+  const sweep = async w => {
+    const bad = [], paths = [...new Set(SCREENS.map(s => s[0]))], half = i => SCREENS.filter(s => paths.indexOf(s[0]) % 2 === i)
+    await Promise.all([0, 1].map(async i => {
+      const p = await boss(w)
+      for (const [path, tab, scope, pick, groups] of half(i)) {
+        const name = `${path}${tab ? ` › ${tab}` : ''}`
+        try {
+          if (!(await openTab(p, path, tab))) { bad.push(`${name}: không thấy tab`); continue }
+          const l = await look(p); await shot(p, `${w}-${path.replace(/\W+/g, '_')}-${(tab ?? 'trang').replace(/[^\p{L}\d]+/gu, '_')}`)
+          if (!l.n) { bad.push(`${name}: KHÔNG có nhãn`); continue }
+          const e = [l.all !== (groups ?? [scope]).join() && `nhãn: ${l.all}`, l.scope !== scope && `loại ${l.scope}`, l.text !== TEXT[scope] && `chữ "${l.text}"`, !groups && !l.first && 'không đứng đầu hàng', l.cut && 'bị cắt', !l.inside && 'ngoài màn', l.over > 0 && `tràn ${l.over}px`, !!pick !== l.pick && (pick ? 'KHÔNG bắt chọn kho' : 'bắt chọn kho thừa')].filter(Boolean)
+          if (e.length) bad.push(`${name}: ${e.join(', ')}`)
+        } catch (x) { bad.push(`${name}: ${String(x).slice(0, 90)}`) }
+      }
+      await p.context().close()
+    }))
+    return bad
+  }
+  const [d, m] = await Promise.all([sweep(1280), sweep(360)])
+  check(`[1] 1280: ${SCREENS.length} tab cài đặt đều có đúng một nhãn, đứng đầu thanh công cụ, đúng loại; mục riêng từng kho thì bắt chọn kho`, !d.length, d.join(' | '))
+  check('[2] Điện thoại 360: như trên, nhãn không bị cắt, trang không tràn ngang', !m.length, m.join(' | '))
+
+  const [p, q] = await Promise.all([boss(1280), qa(1280)])
+  await openTab(p, '/wms/production/settings', 'Vận hành')
+  const save0 = await p.getByRole('button', { name: 'Lưu', exact: true }).isDisabled()
+  await p.getByTestId('mes-scope').getByRole('button').first().click(); await p.locator('input[placeholder^="Tìm"]:visible').last().fill('nhãn A'); await p.waitForTimeout(300); await p.getByText(NAME_C).last().click(); await p.waitForTimeout(1100)
+  const groups = await p.evaluate(() => [...document.querySelectorAll('main [data-scope]')].slice(1).map(e => e.textContent)); await shot(p, 'mes-van-hanh-da-chon')
+  check('[3] MES Vận hành: chưa chọn kho thì nút Lưu khoá; chọn kho rồi thì mỗi nhóm ghi "Riêng: <tên kho>", riêng Hạn lưu bồn ghi "Dùng chung mọi kho"',
+    save0 && groups.length === 5 && groups.slice(0, 4).every(t => t === `Riêng: ${NAME_C}`) && groups[4] === TEXT.shared, `khoá=${save0} ${JSON.stringify(groups)}`)
+  await p.getByRole('button', { name: 'Cặp tỷ lệ', exact: true }).click(); await p.waitForTimeout(500)
+  check('[4] Sang tab Cặp tỷ lệ vẫn đúng kho vừa chọn, thêm được cặp', await p.getByTestId('pick-warehouse').count() === 0 && await p.getByRole('button', { name: /Thêm cặp tỷ lệ/ }).isEnabled(), '')
+
+  await openTab(q, '/wms/production/settings', 'Vận hành'); const one = await look(q); await shot(q, 'mes-mot-kho')
+  check('[5] Phó phòng QA chỉ có một kho chế biến: vào thẳng, nhãn ghi tên kho, không hỏi chọn', one.text === `Riêng: ${NAME_C}` && !one.pick, JSON.stringify(one))
+
+  // Khu vực: chọn kho xong mới gọi dữ liệu; Slotting: tab xem vẫn mở kho đầu, tab Cài đặt không ăn theo
+  const calls = []; p.on('request', r => { if (/\/wms\/zones/.test(r.url())) calls.push(r.url().replace(BASE, '')) })
+  await openTab(p, '/wms/settings', 'Khu vực'); const zp = await p.getByTestId('pick-warehouse').count(), foot = await p.getByText(/\d+ khu vực$/).count(), add = await p.getByRole('button', { name: 'Thêm khu vực' }).count()
+  check('[6] Cài đặt WMS → Khu vực, chưa chọn kho: không tải khu vực của kho nào, chân bảng không đếm, chưa có nút Thêm', zp === 1 && !calls.length && !foot && !add, `hỏi=${zp} chân=${foot} thêm=${add} gọi=${calls.join(' ')}`)
+  await p.goto(`${BASE}/wms/slotting`, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1500); const seen = await p.getByText('Chọn kho để phân tích').count()
+  await openTab(p, '/wms/slotting', 'Cài đặt'); const sp = await p.getByTestId('pick-warehouse').count()
+  check('[7] Tối ưu vị trí: tab Phân tích vẫn tự mở kho đầu; tab Cài đặt thì bắt chọn kho', seen === 0 && sp === 1, `phân tích trống=${seen} hỏi=${sp}`)
+  check('[8] Không lỗi trình duyệt', errs.length === 0, errs.slice(0, 4).join(' | '))
+} finally { await browser.close(); await cleanup() }
+const left = (await restAll('Warehouse', `select=id&id=in.(${WP},${WC},${WD})`)).length + (await restAll('Employee', 'select=id&email=like.qauis*')).length
+check('[9] Dọn 0 sót', left === 0, String(left))
+finish('UI-SETTINGS-SCOPE')

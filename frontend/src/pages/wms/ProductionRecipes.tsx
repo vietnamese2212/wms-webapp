@@ -22,6 +22,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { SingleSelect } from '@/components/shared/SingleSelect'
+import { ScopeLead } from '@/components/shared/ScopeBadge'
 import { UploadExcelDialog } from '@/components/shared/UploadExcelDialog'
 import { saveWorkbook } from '@/utils/saveExcel'
 import { MatLinesEditor, toMatLine, matLineError, recipeLinesPayload, codeLinesPayload, type MatLine } from '@/components/wms/production/MatLinesEditor'
@@ -96,6 +97,7 @@ export default function ProductionRecipes() {
             <ActionCluster mobileInline className="w-auto shrink-0" items={actions} />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1" data-testid="recipe-filter">
+            <ScopeLead of="mes.recipes" />
             {FILTERS.map(f => (
               <button key={f.v} type="button" data-filter={f.v} aria-pressed={filter === f.v} onClick={() => setFilter(f.v)}
                 className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${filter === f.v ? f.on : `bg-white border-slate-200 hover:bg-slate-50 ${f.idle}`}`}>

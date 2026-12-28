@@ -161,7 +161,7 @@ export function MaterialRatioSettings({ warehouseId, normMode, canEdit }: { ware
         <span className="inline-flex items-center gap-1 text-[11px] text-slate-500"><InfoTip tip={RULE_TIP} />{rows.length} cặp tỷ lệ</span>
         {canEdit && <Button size="sm" className="ml-auto h-9 sm:h-8 text-xs" disabled={!warehouseId} onClick={() => setForm({ open: true, row: null })}><Plus className="h-3.5 w-3.5 mr-1" />Thêm cặp tỷ lệ</Button>}
       </div>
-      {normMode && normMode !== 'QA_QTY' && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="ratio-mode-warn">Kho này chưa dùng tới cặp tỷ lệ: tab Chung → Định mức đang không phải "QA nhập số".</p>}
+      {normMode && normMode !== 'QA_QTY' && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="ratio-mode-warn">Kho này chưa dùng tới cặp tỷ lệ: tab Vận hành → Định mức đang không phải "QA nhập số".</p>}
       {(isError || err) && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{err || apiMsg(error)}</div>}
       <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
         <ResizableTable key={cols.length} storageKey={`production_ratio_v2_cols_${cols.length}`} cols={cols}>

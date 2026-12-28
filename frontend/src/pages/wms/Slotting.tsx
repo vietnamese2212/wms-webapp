@@ -33,6 +33,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useScopedWarehouses, useScopedWhTypes } from '@/hooks/useUserScope'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
+import { PickWarehouse, ScopeLead } from '@/components/shared/ScopeBadge'
+import { settingsWarehouse } from '@/utils/settingsWarehouse'
 import { useAuthStore } from '@/stores/authStore'
 import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
 import { formatTimestampDate } from '@/utils/formatters'
@@ -117,11 +119,10 @@ export default function Slotting() {
   const { data: rawWhTypes = [] } = useScopedWhTypes()
   const whTypes = rawWhTypes as { id: string; value: string }[]
 
-  // Kho mặc định = kho đầu trong scope (slotting bắt buộc chọn 1 kho)
+  // Kho mặc định = kho đầu trong scope (slotting bắt buộc chọn 1 kho) — chỉ cho hai tab XEM. Tab Cài đặt ghi ngay khi rời ô nên chỉ nhận kho
+  // người dùng TỰ chọn (28/12); vì vậy kho mặc định không được ghi ngược vào bộ lọc.
   const effectiveWhId = warehouseId && warehouses.some(w => w.id === warehouseId) ? warehouseId : (warehouses[0]?.id ?? '')
-  useEffect(() => {
-    if (effectiveWhId && effectiveWhId !== warehouseId) setSlotting({ warehouseId: effectiveWhId })
-  }, [effectiveWhId, warehouseId, setSlotting])
+  const configWhId = settingsWarehouse(warehouses, warehouseId)
 
   const [search, setSearch] = useState('')
   const searchDeb = useDebouncedValue(search, 250)   // tìm trên SERVER → đợi 250ms mới gọi
@@ -139,7 +140,7 @@ export default function Slotting() {
   const { data: analysisData } = analysisQuery
 
   const filterDefs: FilterDef[] = [
-    { key: 'wh', label: 'Kho', type: 'single', value: effectiveWhId,
+    { key: 'wh', label: 'Kho', type: 'single', pinned: true, value: tab === 'config' ? configWhId : effectiveWhId,
       onChange: v => setSlotting({ warehouseId: v }), allLabel: '— Chọn kho',
       options: warehouses.map(w => ({ value: w.id, label: w.name })) },
     // pinned: Loại kho là filter BẮT BUỘC để tạo kế hoạch → chip luôn hiện, xóa giá trị không biến mất (user 18/07)
@@ -205,7 +206,7 @@ export default function Slotting() {
             page={matPage} pageSize={matPageSize} onPage={setMatPage} onPageSize={n => { setMatPageSize(n); setMatPage(1) }} />}
         {tab === 'plans' && <PlansTab warehouseId={effectiveWhId} canPlan={canPlan} canDelete={canDelete} onOpen={id => navigate(`/wms/slotting/plans/${id}`)} />}
         {tab === 'config' && (canConfigure
-          ? <ConfigTab warehouseId={effectiveWhId} />
+          ? <ConfigTab warehouseId={configWhId} whName={warehouses.find(w => w.id === configWhId)?.name} />
           : <div className="p-8 text-center text-sm text-slate-400">Không có quyền Cài đặt</div>)}
       </div>
 
@@ -575,7 +576,7 @@ function PlanCreateSheet({ open, onClose, warehouseId, categories, days, level, 
 // ─── Tab Cài đặt (quyền slotting.configure) — cấu hình slotting per KHU ───────
 // Hạng nhặt (1 = gần cửa xuất nhất) + Luồng cửa. Loại kho của khu/mã quản ở chỗ cũ
 // (Cài đặt WMS / Mã hàng) — khu SCA = tạo Loại kho riêng rồi gán khu + mã (user chốt v3).
-function ConfigTab({ warehouseId }: { warehouseId: string }) {
+function ConfigTab({ warehouseId, whName }: { warehouseId: string; whName?: string }) {
   const { data: zones = [], isLoading } = useWarehouseZones(warehouseId || undefined)
   const { mutate: updateCfg, isPending } = useUpdateSlottingZoneConfig()
   const [err, setErr] = useState('')
@@ -595,10 +596,11 @@ function ConfigTab({ warehouseId }: { warehouseId: string }) {
     updateCfg({ id: z.id, flow_type: v || null }, { onError: e => setErr(apiMsg(e)) })
   }
 
-  if (!warehouseId) return <div className="p-8 text-center text-sm text-slate-400">Chọn kho để cài đặt</div>
+  if (!warehouseId) return <><div className="px-3 py-1.5 border-b flex"><ScopeLead of="slotting.config" /></div><PickWarehouse>Hạng nhặt và luồng cửa mỗi kho khai một bản.</PickWarehouse></>
   const guide = 'Hạng nhặt: độ gần cửa xuất của khu — 1 = gần nhất; trống = khu không tham gia gợi ý ABC (mức Hard). Luồng cửa: quyết định hướng dẫn xếp trong dãy in trên phiếu kế hoạch. Khu đặc thù (kho lạnh…): dùng Loại kho — tạo Loại riêng (vd SCA) trong Cài đặt WMS → Loại kho, gán cho khu + các mã hàng của nó; slotting chỉ ghép mã đúng Loại với khu đúng Loại.'
   return (
     <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
+      <div className="px-3 py-1.5 border-b flex"><ScopeLead of="slotting.config" name={whName} /></div>
       {/* Hướng dẫn nén 1 dòng — rê chuột xem đủ (bảng chiếm ~80%, user 18/07) */}
       <div className="px-3 py-1 text-[10px] text-slate-500 border-b bg-slate-50 truncate" title={guide}>{guide}</div>
       {err && <p className="m-3 text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1.5">{err}</p>}

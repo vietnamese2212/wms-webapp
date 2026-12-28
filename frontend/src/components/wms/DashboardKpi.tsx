@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DASH_SK } from '@/components/wms/DashboardPanel'
 import { GroupStack, KpiHeatmap, KpiPanel, RagDonut, TickGauge, WarehouseRank, type GroupRow, type RagKey } from '@/components/wms/KpiCharts'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
+import { ScopeLead } from '@/components/shared/ScopeBadge'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { kpiGap, lastDelta } from '@/utils/kpiView'
 import { FormSheet } from '@/components/shared/FormSheet'
@@ -588,6 +589,7 @@ function KpiTargetSheet({ open, onClose, warehouseId, warehouses, canGlobal, foc
           <InfoTip tip={tab === 'common' ? commonTip : whTip} className="ml-1 mr-1" />
         </div>
 
+        <div className="flex"><ScopeLead of={tab === 'common' ? 'kpi.targets' : 'kpi.targetsWh'} /></div>
         {tab === 'common' && (
           <>
             {!canGlobal && <div className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">Chỉ người có phạm vi toàn công ty mới sửa mục tiêu chung. Bạn đặt riêng cho kho của mình ở tab <b>Chi tiết các kho</b>.</div>}
@@ -663,7 +665,7 @@ function KpiTargetSheet({ open, onClose, warehouseId, warehouses, canGlobal, foc
                             <option value="common">Theo mục tiêu chung ({targetText(d, commonOf(d))})</option>
                             <option value="own">Mục tiêu riêng</option>
                           </select>
-                        : <StatusBadge tone={isOwn ? 'amber' : 'slate'} className="!text-[10px] !px-1.5">{isOwn ? 'Riêng kho' : 'Theo chung'}</StatusBadge>}
+                        : <StatusBadge tone={isOwn ? 'sky' : 'slate'} className="!text-[10px] !px-1.5">{isOwn ? 'Riêng kho' : 'Theo chung'}</StatusBadge>}
                     </div>
                     <div className="mt-1.5 grid grid-cols-2 gap-3 sm:mt-0 sm:contents">
                       {editing && r.mode === 'own'
@@ -729,6 +731,7 @@ function KpiMeaningSheet({ open, onClose, canEdit, focusId }: {
         <Button onClick={onSave} disabled={save.isPending || q.isLoading}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
       </>) : <Button variant="outline" onClick={onClose}>Đóng</Button>}>
       <div className="space-y-3">
+        <div className="flex"><ScopeLead of="kpi.meanings" /></div>
         <div className="flex items-center gap-1 flex-wrap">
           <button type="button" onClick={() => setGroup('')} className={`h-6 px-2 rounded text-[10px] font-medium border ${!group ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-600 border-slate-200'}`}>Tất cả</button>
           {groups.map(g => <button key={g.key} type="button" onClick={() => setGroup(g.key)} className={`h-6 px-2 rounded text-[10px] font-medium border ${group === g.key ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-600 border-slate-200'}`}>{g.label}</button>)}

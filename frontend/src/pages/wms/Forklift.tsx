@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
 import { confirmDialog } from '@/components/shared/ConfirmDialog'
+import { ScopeBadge } from '@/components/shared/ScopeBadge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
@@ -1038,7 +1039,7 @@ function SettingsTab({ canVehicle, canItem, whOpts }: { canVehicle: boolean; can
       <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
         <FilterBar defs={filterDefs} />
         <FilterSheetButton defs={filterDefs} className="sm:hidden" />
-        <p className="text-xs text-slate-500 ml-auto hidden sm:block">Hạng mục "Dùng chung" áp mọi kho · hạng mục gắn kho chỉ áp xe kho đó</p>
+        <p className="text-xs text-slate-500 ml-auto hidden sm:block">Hạng mục "Dùng chung mọi kho" áp cho mọi xe · hạng mục gắn kho chỉ áp xe kho đó</p>
       </div>
       <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
         <div className="space-y-4 p-3">
@@ -1223,7 +1224,7 @@ function ItemSection({ whOpts, warehouseId }: { whOpts: { value: string; label: 
                 <TableCell className="px-2 py-1 whitespace-nowrap">
                   {it.warehouse_id
                     ? <span className="text-[10px] font-medium text-slate-700">{it.warehouse?.name ?? it.warehouse_id}</span>
-                    : <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">Dùng chung</span>}
+                    : <ScopeBadge of="forklift.item" />}
                 </TableCell>
                 <TableCell className="px-2 py-1 whitespace-nowrap">
                   <Badge variant="outline" className={`text-[10px] ${it.is_active ? 'border-green-200 text-green-700' : 'border-slate-200 text-slate-400'}`}>

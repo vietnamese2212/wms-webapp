@@ -132,6 +132,15 @@ description: Nguồn sự thật về chuẩn UI/UX toàn app WMS (Hiến pháp 
 - Diễn giải trên màn làm việc đưa vào `InfoTip` ⓘ (desktop: tooltip nổi · `< sm`: tấm trượt đáy rộng hết màn, nút đóng 44px). `FormSheet.description` > 60 ký tự tự chuyển thành ⓘ cạnh tiêu đề. Chỉ in thẳng lỗi, cảnh báo có điều kiện (đỏ/vàng) và trạng thái trống (1 câu ngắn).
 - Một tab cài đặt chỉ có **1 nút Lưu chung**; mọi state nháp mới phải nối vào `dirty`/`applyChanges` (ratchet `settings_draft_not_in_dirty`).
 
+### 5.3 Phạm vi cài đặt: dùng chung hay riêng từng kho
+Người sửa phải thấy ngay "sửa ở đây thì kho nào đổi theo". Cả app dùng một cách:
+- **Một nhãn, hai loại** (`components/shared/ScopeBadge.tsx`): xám + quả địa cầu `Dùng chung mọi kho` · xanh + nhà kho `Riêng từng kho`, hoặc `Riêng: <tên kho>` khi đã biết kho mà cạnh đó không có ô chọn kho. Không tự viết chữ khác ("Chung", "Per kho", "Áp dụng toàn hệ thống").
+- **Khai phạm vi ở `config/settingScopes.ts`** (khoá → loại + bảng DB), màn chỉ truyền khoá. `settingScopes.test.ts` đối chiếu với cột kho của bảng thật, và đỏ khi tab cài đặt mới chưa khai.
+- **Chỗ đứng:** `<ScopeLead of="…" />` là phần tử đầu tiên của thanh công cụ trong tab (điện thoại: một dòng mỏng riêng). Tab trộn cả hai loại thì mỗi nhóm một nhãn qua `<SettingsGroup scope="…" scopeName={…}>`.
+- **Mục riêng từng kho mà chưa chọn kho:** hiện `<PickWarehouse>`; không tải, không đếm, không có nút Thêm, nút Lưu khoá. Lấy kho qua `settingsWarehouse(list, chosen)`: chỉ có một kho thì vào thẳng, nhiều kho thì bắt chọn. Không lấy kho đầu danh sách (màn xem / phân tích thì được).
+- **Ô khai khác mặc định cấp trên** (Loại kho ← Kho): `<OwnChip />`. Không đặt tên tab là "Chung" (dễ đọc thành "dùng chung mọi kho"): cài đặt chạy hằng ngày của một kho gọi là `Vận hành`.
+- Đổi màn cài đặt thì chạy `ui-settings-scope.mjs`.
+
 ---
 
 ## 6. Thanh nút hành động (`ActionCluster`) & Chọn nhiều (`FloatingActionBar`)
@@ -192,6 +201,7 @@ description: Nguồn sự thật về chuẩn UI/UX toàn app WMS (Hiến pháp 
 | **Trạng thái chất lượng pallet** | **`Trạng thái QA`** | `QA Status` |
 | **Thời gian xe lưu trong cổng** | **`Thời gian xe trong cổng`** | `Dwell xe trong cổng` |
 | **Kiểm tra xe nâng** | **`Checklist`** / **`checklist`** (viết liền, thống nhất 1 kiểu) | `Check list` / `check list` tách 2 từ |
+| **Phạm vi của mục cài đặt** | **`Dùng chung mọi kho`** · **`Riêng từng kho`** · **`Riêng: <tên kho>`** (qua `ScopeBadge`) | `Chung`, `Per kho`, `Toàn hệ thống`, tab tên `Chung` |
 | **Hướng xuất / nhập cổng** | **`Xuất hàng`** · **`Nhập hàng`** | `Xuất (OUTBOUND)`, `Nhập (INBOUND)` |
 | **Nút chân form / hộp thoại** | **`Hủy`** · **`Lưu`** / **`Cập nhật`** / **`Xác nhận`** · **`Xóa`** | `Cancel`, `Delete`, `Huỷ`, `Xoá` |
 | **Chính tả vị trí dấu thanh** | **Kiểu mới thống nhất:** `Hủy`, `Xóa`, `Khóa`, `Hóa`, `Tùy` (dấu `…` Unicode khi đang xử lý: `Đang lưu…`) | `Huỷ`, `Xoá`, `Khoá`, `Hoá`, `Tuỳ` |

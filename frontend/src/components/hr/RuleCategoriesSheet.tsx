@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { InfoTip } from '@/components/shared/InfoTip'
+import { ScopeLead } from '@/components/shared/ScopeBadge'
 import { apiErrorMessage } from '@/utils/apiError'
 import { useRuleMutations, type RuleCategory } from '@/api/staffKpi'
 
@@ -25,6 +26,7 @@ export function RuleCategoriesSheet({ categories, onClose }: { categories: RuleC
     <FormSheet open onClose={onClose} size="sm" title="Loại quy định"
       footer={<><Button variant="outline" className="h-11 sm:h-9" onClick={onClose}>Hủy</Button><Button className="h-11 sm:h-9 flex-1" disabled={!ok || saveCategories.isPending} onClick={save}>{saveCategories.isPending ? 'Đang lưu…' : 'Lưu'}</Button></>}>
       {err && <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2 mb-2">{err}</div>}
+      <div className="mb-2 flex"><ScopeLead of="hr.ruleCategories" /></div>
       <div className="grid grid-cols-[1fr_72px_44px_56px] gap-x-2 gap-y-1.5 items-center">
         <span className="text-xs text-slate-600">Tên loại</span>
         <span className="text-xs text-slate-600 flex items-center gap-1">Tỷ lệ<InfoTip tip="Tỷ lệ câu trong một buổi ôn. Ví dụ 2 : 2 : 1 với 5 câu là 2 câu, 2 câu, 1 câu. Số 0 là không giữ chỗ riêng." /></span><span /><span className="text-xs text-slate-600">Dùng</span>

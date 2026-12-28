@@ -1,5 +1,7 @@
 import React from 'react'
 import { InfoTip } from '@/components/shared/InfoTip'
+import { ScopeBadge } from '@/components/shared/ScopeBadge'
+import type { ScopeKey } from '@/config/settingScopes'
 
 /**
  * Khuôn trình bày SETTING chuẩn AppSheet (user chốt 24/08 — "mô phỏng cách trình bày AppSheet"):
@@ -21,22 +23,26 @@ import { InfoTip } from '@/components/shared/InfoTip'
 export type SettingsArea = 'XUẤT' | 'NHẬP'
 export const SETTINGS_AREA_ORDER: readonly SettingsArea[] = ['XUẤT', 'NHẬP']
 
-export function SettingsGroup({ title, tip, children, className, area }: {
+export function SettingsGroup({ title, tip, children, className, area, scope, scopeName }: {
   title: React.ReactNode
   tip?: React.ReactNode
   children: React.ReactNode
   className?: string
   /** Khu vực nghiệp vụ — in tiền tố "XUẤT — " / "NHẬP — " và là khóa để cổng tĩnh giữ các nhóm cùng khu đứng liền nhau */
   area?: SettingsArea
+  /** Nhãn "Dùng chung mọi kho" / "Riêng: <kho>" ở mép phải tiêu đề — dùng khi MỘT tab trộn cả mục chung lẫn mục riêng (28/12) */
+  scope?: ScopeKey
+  scopeName?: string | null
 }) {
   return (
     <div className={`rounded-md border border-slate-200 bg-white ${className ?? ''}`} data-settings-area={area}>
-      <div className="flex items-center gap-1.5 px-2 py-1.5 bg-slate-50 border-b border-slate-200 rounded-t-md">
+      <div className={`flex items-center gap-1.5 px-2 py-1.5 bg-slate-50 border-b border-slate-200 rounded-t-md ${scope ? 'flex-wrap' : ''}`}>
         <span className="h-3 w-1 rounded-full bg-sky-500 shrink-0" />
         <span className="text-[11px] font-bold uppercase tracking-wide text-sky-900 flex items-center gap-1 min-w-0">
           {area ? <>{area} — </> : null}{title}
         </span>
         {tip ? <InfoTip tip={tip} /> : null}
+        {scope ? <span className="ml-auto min-w-0"><ScopeBadge of={scope} name={scopeName} /></span> : null}
       </div>
       <div className="px-2.5 divide-y divide-slate-100">{children}</div>
     </div>

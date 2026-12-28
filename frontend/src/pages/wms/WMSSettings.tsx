@@ -18,6 +18,9 @@ import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { OwnChip, PickWarehouse, ScopeBadge, ScopeLead } from '@/components/shared/ScopeBadge'
+import type { ScopeKey } from '@/config/settingScopes'
+import { settingsWarehouse } from '@/utils/settingsWarehouse'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from '@/components/ui/use-toast'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
@@ -508,6 +511,7 @@ function SystemTab({ canManage, superadmin }: { canManage: boolean; superadmin: 
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
+      <div className="border-b px-3 py-1.5 shrink-0 flex items-center"><ScopeLead of="wms.system" /></div>
       <div className="flex-1 min-h-0 overflow-auto p-3">
         {err && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">{err}</p>}
 
@@ -940,7 +944,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
   }
 
   return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa kho' : 'Thêm kho'}
+    <FormSheet open={open} onClose={onClose} title={isEdit ? `Sửa kho: ${wh?.name ?? ''}` : 'Thêm kho'}
       // Form kho có nhiều nhóm cấu hình → panel 80% màn hình + dàn cột, đỡ cuộn dài (user chốt 21/08)
       size="xl" footer={<>
           <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={onClose}>Hủy</Button>
@@ -1480,7 +1484,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
   const triRow = (id: string, val: boolean | null, onChange: (v: boolean | null) => void, label: string, base: boolean, hint: React.ReactNode) => (
     <div className="py-1">
       <span className="flex items-center gap-1">
-        <span className="text-[11px] font-semibold text-slate-800">{label}{val !== null && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">riêng</span>}</span>
+        <span className="text-[11px] font-semibold text-slate-800">{label}{val !== null && <OwnChip />}</span>
         <InfoTip tip={hint} />
       </span>
       <SingleSelect value={val === null ? '__inherit__' : val ? '1' : '0'}
@@ -1509,7 +1513,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
         <div className="space-y-3 min-w-0">
           {err && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1.5">{err}</p>}
           <div className="flex items-center gap-1.5 border-b pb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Dùng chung mọi kho</span>
+            <ScopeBadge of="wms.types" />
             <InfoTip tip={<>Loại kho là danh mục chung: tạo một lần thì <b>mọi kho đều có</b>. Tên và 2 luật dưới đây ràng buộc <b>hồ sơ mã hàng</b> — mà mã hàng dùng chung toàn hệ thống nên không tách theo kho được.</>} />
           </div>
           <div className="space-y-1">
@@ -1560,8 +1564,8 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
         {/* Setting RIÊNG của kho đang chọn */}
         <div className="space-y-3 min-w-0 lg:border-l lg:pl-4">
           <div className="flex items-center gap-1.5 border-b pb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-sky-700">Riêng tại {whName}</span>
-            {nOwn > 0 && <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">{nOwn} khai riêng</span>}
+            <ScopeBadge of="wms.typeConfig" name={whName} />
+            {nOwn > 0 && <span className="text-[10px] text-slate-500">{nOwn} mục khai riêng</span>}
             <InfoTip tip={<>Chỉ áp cho <b>{whName}</b>. Ô để “Theo kho / Mặc định chung” = chạy theo mặc định, kho khác không đổi theo.</>} />
           </div>
           {!canManageWh ? (
@@ -1583,7 +1587,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
                   <>Chặn lưu pallet thiếu NCC ở quét nhập, nhập tay và upload tồn kho. Chuyển kho kế thừa NCC từ pallet gốc, không chặn.</>)}
                 <div className="rounded-md px-1 py-1">
                   <span className="flex items-center gap-1">
-                    <span className="text-[11px] text-slate-500">Ký tự mã lô (tem chấm phẩy ; ){batchOv && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">riêng</span>}</span>
+                    <span className="text-[11px] text-slate-500">Ký tự mã lô (tem chấm phẩy ; ){batchOv && <OwnChip />}</span>
                     <InfoTip tip={<>Sinh tem V2: 1 chữ cái cố định thế chỗ Máy trong mã lô — vd điền K thì mã lô ra SI260311K021. Để trống = theo mặc định chung ({m.batch_char || 'chọn Máy tay'}).</>} />
                   </span>
                   <Input value={batchOv} maxLength={1} className="h-7 w-20 uppercase text-center text-[11px]"
@@ -1673,16 +1677,17 @@ function MetaDialog({ kind, row, open, onClose }: {
   )
 }
 
-function MetaTab({ noun, rows, loading, canManage, onAdd, onEdit }: {
-  noun: string; rows: MetaRow[]; loading: boolean; canManage: boolean
+function MetaTab({ scope, noun, rows, loading, canManage, onAdd, onEdit }: {
+  scope: ScopeKey; noun: string; rows: MetaRow[]; loading: boolean; canManage: boolean
   onAdd: () => void; onEdit: (r: MetaRow) => void
 }) {
   return (
     <>
       <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+        <ScopeLead of={scope} />
         <p className="text-xs text-slate-500 flex-1">{rows.length} {noun}</p>
         {canManage && (
-          <ActionCluster className="shrink-0" items={[{
+          <ActionCluster mobileInline className="shrink-0 grow-0 basis-auto" items={[{
             key: 'add', icon: Plus, label: `Thêm ${noun}`, tip: `Thêm ${noun} mới`,
             primary: true, variant: 'default',
             onClick: onAdd,
@@ -1904,13 +1909,14 @@ function UnitTab({ canManage }: { canManage: boolean }) {
   return (
     <>
       <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+        <ScopeLead of="wms.units" />
         <p className="text-xs text-slate-500 flex-1 min-w-[160px] truncate">{units.length} đơn vị tính · Base/Entry Unit của mã hàng</p>
         <InfoTip tip={<div className="space-y-1.5">
           <UnitMeasureGuide />
           <p className="text-slate-500">Đổi: bút chì ở dòng đơn vị → công tắc "Đơn vị đo".</p>
         </div>} />
         {canManage && (
-          <ActionCluster className="shrink-0" items={[{
+          <ActionCluster mobileInline className="shrink-0 grow-0 basis-auto" items={[{
             key: 'add', icon: Plus, label: 'Thêm ĐVT', tip: 'Thêm đơn vị tính mới',
             primary: true, variant: 'default', onClick: () => { setEditing(null); setShowDlg(true) },
           } satisfies ActionItem]} />
@@ -2053,14 +2059,15 @@ function StorageConditionTab({ canManage }: { canManage: boolean }) {
   return (
     <>
       <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
-        <p className="text-xs text-slate-500 flex-1 min-w-[160px] truncate">{rows.length} điều kiện · dùng chung cho Loại kho (hàng) và Mã dòng xe (xe)</p>
+        <ScopeLead of="wms.storage" />
+        <p className="text-xs text-slate-500 flex-1 min-w-[160px] truncate">{rows.length} điều kiện · khai cho Loại kho (hàng) và Mã dòng xe (xe)</p>
         <InfoTip tip={<div className="space-y-1">
           <p><b>Hàng</b> lấy điều kiện theo <b>Loại kho</b> — khai ở tab Loại kho, nút bút chì.</p>
           <p><b>Xe</b> khai chở được những mức nào — Cài đặt TMS → Mã dòng xe.</p>
           <p>Điều vận chỉ ghép hàng lên xe phục vụ đủ mức của hàng. Chưa khai ở bên nào thì bên đó không bị ràng buộc.</p>
         </div>} />
         {canManage && (
-          <ActionCluster className="shrink-0" items={[{
+          <ActionCluster mobileInline className="shrink-0 grow-0 basis-auto" items={[{
             key: 'add', icon: Plus, label: 'Thêm điều kiện', tip: 'Thêm một mức bảo quản mới',
             primary: true, variant: 'default', onClick: () => { setEditing(null); setShowDlg(true) },
           } satisfies ActionItem]} />
@@ -2174,9 +2181,10 @@ function ReturnReasonTab({ canManage }: { canManage: boolean }) {
   return (
     <>
       <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+        <ScopeLead of="wms.return_reasons" />
         <p className="text-xs text-slate-500 flex-1 min-w-[160px] truncate">{rows.length} lý do · dùng cho phiếu Nhập hàng trả về và hàng NPP chuyển về</p>
         {canManage && (
-          <ActionCluster className="shrink-0" items={[{
+          <ActionCluster mobileInline className="shrink-0 grow-0 basis-auto" items={[{
             key: 'add', icon: Plus, label: 'Thêm lý do', tip: 'Thêm một lý do trả hàng',
             primary: true, variant: 'default', onClick: () => { setEditing(null); setShowDlg(true) },
           } satisfies ActionItem]} />
@@ -2366,8 +2374,8 @@ export default function WMSSettings() {
     ? activeWh
     : activeWh.filter(w => (user?.warehouse_ids ?? []).includes(w.id))
   const [selectedWhId, setSelectedWhId] = useState(() => useGlobalScopeStore.getState().warehouseId)
-  const effectiveWhId = selectedWhId || zoneAccessWh[0]?.id || ''
-  const { data: zones = [], isLoading: loadingZones } = useWarehouseZones(effectiveWhId || undefined)
+  const effectiveWhId = settingsWarehouse(zoneAccessWh, selectedWhId)   // chưa chọn kho ⇒ bắt chọn, không lấy kho đầu danh sách (28/12)
+  const { data: zones = [], isLoading: loadingZones } = useWarehouseZones(effectiveWhId || undefined, { enabled: !!effectiveWhId })
   const { mutate: deleteZone, isPending: deletingZone } = useDeleteWarehouseZone()
   const [editingZone, setEditingZone] = useState<WarehouseZone | null>(null)
   const [showZoneDlg, setShowZoneDlg] = useState(false)
@@ -2512,6 +2520,7 @@ export default function WMSSettings() {
         {/* ── Tab: Kho ── */}
         <TabsContent value="warehouses" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+            <ScopeLead of="wms.warehouses" />
             <SearchInput noScan value={whSearch} onChange={setWhSearch} placeholder="Tìm mã, tên, địa chỉ kho…" className="flex-1 min-w-[140px]" />
             <FilterBar defs={whFilterDefs} />
             <FilterSheetButton defs={whFilterDefs} className="sm:hidden" />
@@ -2629,7 +2638,7 @@ export default function WMSSettings() {
         <TabsContent value="types" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           {/* Loại kho LÀ CỦA TỪNG KHO (21/08): chọn kho rồi mới thấy danh sách loại của kho đó */}
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-slate-500 shrink-0">Kho</span>
+            <ScopeLead of="wms.typeConfig" />
             <div className="w-64 max-w-full">
               <SingleSelect value={typeWhFilter} onChange={setTypeWhFilter} triggerClassName="h-8"
                 options={[{ value: '', label: '— Chọn kho —' },
@@ -2637,30 +2646,24 @@ export default function WMSSettings() {
             </div>
             <InfoTip tip={<><b>Tên loại kho là danh mục dùng chung</b> — tạo một lần thì mọi kho đều có. Chọn kho ở đây để khai <b>setting riêng của kho đó</b> cho từng loại: thứ tự, chiến thuật xuất / nhập, luật nhận diện NCC &amp; tem. Ô nào để trống là chạy theo mặc định của chính kho đó.</>} />
           </div>
-          <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+          {!!typeWhFilter && <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
             <p className="text-xs text-slate-500 flex-1 min-w-[160px] truncate">
-              {typeWhFilter
-                ? <>Setting loại kho của <b>{stratWh?.name ?? 'kho này'}</b> — kéo <GripVertical className="inline h-3 w-3 -mt-0.5" /> đổi thứ tự (chỉ kho này), bút chì mở cấu hình</>
-                : 'Chọn kho để khai setting riêng của kho đó'}
+              Setting loại kho của <b>{stratWh?.name ?? 'kho này'}</b> — kéo <GripVertical className="inline h-3 w-3 -mt-0.5" /> đổi thứ tự (chỉ kho này), bút chì mở cấu hình
             </p>
-            {canManageType && !!typeWhFilter && (
-              <ActionCluster className="shrink-0" items={[{
+            {canManageType && (
+              <ActionCluster mobileInline className="shrink-0 grow-0 basis-auto" items={[{
                 key: 'add', icon: Plus, label: 'Thêm loại kho', tip: 'Tạo loại kho mới — mọi kho đều nhận',
                 primary: true, variant: 'default',
                 onClick: () => { setEditingType(null); setShowTypeDlg(true) },
               } satisfies ActionItem]} />
             )}
-          </div>
+          </div>}
 
           <div className="flex-1 min-h-0 flex">
             <div className="flex-1 min-w-0 overflow-auto pb-20 lg:pb-4">
               {loadingTypes ? <div className="p-8 text-center text-sm text-slate-400">Đang tải…</div> :
                 !typeWhFilter ? (
-                  <div className="p-12 text-center text-slate-400 space-y-2">
-                    <Warehouse className="h-10 w-10 mx-auto opacity-30" />
-                    <p className="text-sm">Chọn một kho ở trên</p>
-                    <p className="text-xs">Loại kho dùng chung mọi kho — chọn kho để khai setting riêng của kho đó</p>
-                  </div>
+                  <PickWarehouse>Tên loại kho dùng chung mọi kho; thứ tự và chiến thuật của từng loại thì mỗi kho khai một bản.</PickWarehouse>
                 ) : orderedTypes.length === 0 ? (
                   <div className="p-12 text-center text-slate-400 space-y-2">
                     <Tag className="h-10 w-10 mx-auto opacity-30" />
@@ -2792,7 +2795,7 @@ export default function WMSSettings() {
               </aside>
             )}
           </div>
-          <div className="border-t px-3 py-1 text-[10px] text-slate-500 shrink-0">1–{orderedTypes.length} / {orderedTypes.length} loại kho</div>
+          {!!typeWhFilter && <div className="border-t px-3 py-1 text-[10px] text-slate-500 shrink-0">1–{orderedTypes.length} / {orderedTypes.length} loại kho</div>}
         </TabsContent>
 
         {/* ── Tab: Điều kiện bảo quản (danh mục dùng chung cho Loại kho và Mã dòng xe) ── */}
@@ -2813,6 +2816,7 @@ export default function WMSSettings() {
         {/* ── Tab: Khu vực kho ── */}
         <TabsContent value="zones" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+            <ScopeLead of="wms.zones" />
             <SingleSelect
               options={zoneAccessWh.map(w => ({ value: w.id, label: w.name, sub: w.code }))}
               value={effectiveWhId}
@@ -2828,7 +2832,7 @@ export default function WMSSettings() {
                 <FilterSheetButton defs={zoneFilterDefs} className="sm:hidden" />
               </>
             )}
-            {canManageZone && (
+            {canManageZone && !!effectiveWhId && (
               <ActionCluster className="ml-auto shrink-0" items={[{
                 key: 'add', icon: Plus, label: 'Thêm khu vực', tip: 'Thêm khu vực kho mới',
                 primary: true, variant: 'default',
@@ -2840,7 +2844,7 @@ export default function WMSSettings() {
           <div className="flex-1 min-h-0 flex">
             <div className="flex-1 min-w-0 overflow-auto pb-20 lg:pb-4">
               {!effectiveWhId ? (
-                <div className="p-8 text-center text-sm text-slate-400">Chọn kho để xem khu vực</div>
+                <PickWarehouse />
               ) : loadingZones ? (
                 <div className="p-8 text-center text-sm text-slate-400">Đang tải…</div>
               ) : zones.length === 0 ? (
@@ -2917,19 +2921,19 @@ export default function WMSSettings() {
               </aside>
             )}
           </div>
-          <div className="border-t px-3 py-1 text-[10px] text-slate-500 shrink-0">1–{filteredZones.length} / {(zones as WarehouseZone[]).length} khu vực</div>
+          {!!effectiveWhId && <div className="border-t px-3 py-1 text-[10px] text-slate-500 shrink-0">1–{filteredZones.length} / {(zones as WarehouseZone[]).length} khu vực</div>}
         </TabsContent>
 
         {/* ── Tab: Ca nhập ── */}
         <TabsContent value="shifts" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <MetaTab noun="ca nhập" rows={shifts} loading={loadingShifts} canManage={canManageShift}
+          <MetaTab scope="wms.shifts" noun="ca nhập" rows={shifts} loading={loadingShifts} canManage={canManageShift}
             onAdd={() => { setEditShift(null); setShowShiftDlg(true) }}
             onEdit={r => { setEditShift(r); setShowShiftDlg(true) }} />
         </TabsContent>
 
         {/* ── Tab: Tình trạng QA ── */}
         <TabsContent value="qa" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <MetaTab noun="trạng thái QA" rows={qaStatuses} loading={loadingQA} canManage={canManageQA}
+          <MetaTab scope="wms.qa" noun="trạng thái QA" rows={qaStatuses} loading={loadingQA} canManage={canManageQA}
             onAdd={() => { setEditQA(null); setShowQADlg(true) }}
             onEdit={r => { setEditQA(r); setShowQADlg(true) }} />
         </TabsContent>
@@ -2995,6 +2999,7 @@ function MachineTab({ canManage, warehouses }: { canManage: boolean; warehouses:
   return (
     <>
       <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
+        <ScopeLead of="wms.machines" />
         <SingleSelect
           options={warehouses.map(w => ({ value: w.id, label: w.name, sub: w.code }))}
           value={whId} onChange={setWhId}

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FormSheet } from '@/components/shared/FormSheet'
+import { ScopeLead } from '@/components/shared/ScopeBadge'
 import { SingleSelect } from '@/components/shared/SingleSelect'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { PagerNav, ListFooter } from '@/components/shared/ListPager'
@@ -555,7 +556,8 @@ function CostItemsDialog({ items, onClose }: { items: CostItem[]; onClose: () =>
     <Dialog open onOpenChange={v => { if (!v) onClose() }}>
       <DialogContent className="max-w-lg">
         <DialogHeader><DialogTitle className="text-base">Khoản mục chi phí</DialogTitle></DialogHeader>
-        <p className="text-[11px] text-slate-500 -mt-2">
+        <div className="flex -mt-2"><ScopeLead of="cost.items" /></div>
+        <p className="text-[11px] text-slate-500">
           Đặt tên theo cách kế toán gọi: "Thuê xe nâng", "Thuê pallet", "Điện nước"… Đánh dấu ◆ nếu là chi phí
           <b> nhân công</b> (dùng cho ô "chi phí nhân công / tấn").
         </p>

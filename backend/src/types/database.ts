@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-27T23:47:45.953Z · 164 bảng/view · 408 hàm · 0 enum
+// Sinh lúc 2026-12-28T06:37:50.747Z · 164 bảng/view · 410 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -2560,6 +2560,7 @@ export type Database = {
           mes_norm_mode: string
           mes_no_norm: boolean
           mes_closed_hide_hours: number
+          mes_own_keys: string[]
         }
         Insert: {
           id: string
@@ -2628,6 +2629,7 @@ export type Database = {
           mes_norm_mode?: string
           mes_no_norm?: boolean
           mes_closed_hide_hours?: number
+          mes_own_keys?: string[]
         }
         Update: {
           id?: string
@@ -2696,6 +2698,7 @@ export type Database = {
           mes_norm_mode?: string
           mes_no_norm?: boolean
           mes_closed_hide_hours?: number
+          mes_own_keys?: string[]
         }
         Relationships: []
       }
@@ -7013,7 +7016,7 @@ export type Database = {
       production_material_ratio: {
         Row: {
           id: string
-          warehouse_id: string
+          warehouse_id: string | null
           btp_id: string | null
           source_id: string
           target_id: string
@@ -7025,7 +7028,7 @@ export type Database = {
         }
         Insert: {
           id: string
-          warehouse_id: string
+          warehouse_id?: string | null
           btp_id?: string | null
           source_id: string
           target_id: string
@@ -7037,7 +7040,7 @@ export type Database = {
         }
         Update: {
           id?: string
-          warehouse_id?: string
+          warehouse_id?: string | null
           btp_id?: string | null
           source_id?: string
           target_id?: string
@@ -9421,6 +9424,10 @@ export type Database = {
         Args: { p: Json | null }
         Returns: Json
       }
+      mes_common_settings: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       mes_consume_flow_gate: {
         Args: { p_batch_id: string | null }
         Returns: undefined
@@ -9517,11 +9524,11 @@ export type Database = {
         Args: { p_material: string | null; p_date: string | null; p_lot: string | null }
         Returns: string
       }
-      mes_material_ratio_delete: {
-        Args: { p_id: string | null; p_wh: string | null }
+      mes_material_ratio_group_delete: {
+        Args: { p: Json | null }
         Returns: Json
       }
-      mes_material_ratio_save: {
+      mes_material_ratio_group_save: {
         Args: { p: Json | null }
         Returns: Json
       }
@@ -9611,6 +9618,10 @@ export type Database = {
       }
       mes_run_redraw: {
         Args: { p: Json | null }
+        Returns: Json
+      }
+      mes_settings_save: {
+        Args: { p_wh: string | null; p_set: Json | null; p_common: unknown | null; p_who: string | null }
         Returns: Json
       }
       mes_shift_adjust: {

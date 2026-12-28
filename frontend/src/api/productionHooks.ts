@@ -14,8 +14,8 @@ import type { RawEvent, RawSummary, RawReq, RawFill } from '@/utils/consumptionR
 import type { FormBlock } from '@/config/processForms'
 
 export interface ProdWarehouse { id: string; code: string; name: string; parent_warehouse_id: string | null; parent_name: string | null
-  /** chế độ định mức của kho (Cài đặt MES) */
-  mes_norm_mode: NormMode }
+  /** chế độ định mức của kho (Cài đặt MES) · các ô Cài đặt MES mà kho khai riêng, không theo bản chung */
+  mes_norm_mode: NormMode; mes_own_keys: MesSettingKey[] }
 /** ĐỊNH MỨC của kho, ba chế độ (27/12): FULL = công thức có số lượng · QA_QTY = công thức cho danh sách mã, QA lập mẻ và NHẬP SỐ từng mã (số
  *  phải cấp đúng) · LIST = chỉ danh sách mã, không số. Mẻ nhớ chế độ lúc lập: no_norm (LIST) / qa_qty (QA_QTY). */
 export type NormMode = 'FULL' | 'QA_QTY' | 'LIST'
@@ -29,12 +29,12 @@ export function useProductionWarehouses() {
   const user = useAuthStore(s => s.user)
   const q = useWarehouses(true)
   const data = useMemo(() => {
-    const all = (q.data ?? []) as { id: string; code: string; name: string; parent_warehouse_id: string | null; mes_norm_mode?: NormMode | null }[]
+    const all = (q.data ?? []) as { id: string; code: string; name: string; parent_warehouse_id: string | null; mes_norm_mode?: NormMode | null; mes_own_keys?: MesSettingKey[] | null }[]
     const national = user?.warehouse_scope === 'NATIONAL'
     const ids = new Set(user?.warehouse_ids?.length ? user.warehouse_ids : user?.warehouse_id ? [user.warehouse_id] : [])
     const nameOf = new Map(all.map(w => [w.id, w.name]))
     const kids = all.filter(w => !!w.parent_warehouse_id && (national || ids.size === 0 || ids.has(w.id) || ids.has(w.parent_warehouse_id!)))
-      .map(w => ({ id: w.id, code: w.code, name: w.name, parent_warehouse_id: w.parent_warehouse_id, parent_name: nameOf.get(w.parent_warehouse_id!) ?? null, mes_norm_mode: w.mes_norm_mode ?? 'FULL' as const }))
+      .map(w => ({ id: w.id, code: w.code, name: w.name, parent_warehouse_id: w.parent_warehouse_id, parent_name: nameOf.get(w.parent_warehouse_id!) ?? null, mes_norm_mode: w.mes_norm_mode ?? 'FULL' as const, mes_own_keys: w.mes_own_keys ?? [] }))
       .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
     const parentIds = new Set(kids.map(k => k.parent_warehouse_id))
     // chỉ kho nhà máy người dùng được giao (BE inScope kho cha = kho cha phải nằm trong phạm vi) — không thì lọc theo nó ra 403
@@ -415,34 +415,42 @@ function useProdMutation<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>)
 const post = async <T,>(url: string, body: unknown = {}) => (await apiClient.post(url, body)).data.data as T
 const patch = async <T,>(url: string, body: unknown) => (await apiClient.patch(url, body)).data.data as T
 
-// ── Cài đặt MES (14/11 tối): công tắc rút bồn còn lô chờ QA (Kho + Loại kho) · hạn lưu bồn theo mã ──
-export interface ProductionSettings {
-  warehouse_id: string
+// ── Cài đặt MES: bảy ô Vận hành hai tầng CHUNG → KHO (28/12) · công tắc theo Loại kho của một kho · hạn lưu bồn theo mã (dùng chung) ──
+export interface MesSettings {
   production_qa_gate: string
   /** luồng chặt (17/11): chưa duyệt đủ thì chưa cấp NVL · chưa đủ điều kiện thì chưa nạp bồn */
   mes_flow_gate: boolean
-  /** chế độ định mức của kho · 27/12: phiếu mẻ đóng quá số giờ này thì ẩn với người không có quyền "Xem phiếu mẻ đã đóng" */
+  /** chế độ định mức · 27/12: phiếu mẻ đóng quá số giờ này thì ẩn với người không có quyền "Xem phiếu mẻ đã đóng" */
   mes_norm_mode: NormMode; mes_closed_hide_hours: number
   /** 25/11: chặn huỷ cấp NVL của ca đã chốt */
   mes_block_reverse_closed: boolean
   /** 22/11 — mục tiêu của dashboard Báo cáo NVL (null = mặc định 0,5 % / 95 %) */
   mes_dev_target_pct: number | null
   mes_pass_target_pct: number | null
+}
+export type MesSettingKey = keyof MesSettings
+/** warehouse_id null = bản CHUNG. Của kho: giá trị đang áp, `own` = ô kho khai riêng, `common` = bản chung để in "Theo chung: X". */
+export interface ProductionSettings extends MesSettings {
+  warehouse_id: string | null
+  own: MesSettingKey[]
+  common: MesSettings | null
   types: { type_code: string; production_qa_gate: string | null }[]
   hold_hours: { id: string; material_code: string; short_name: string | null; category: string | null; base_unit: string | null; tank_hold_hours: number | null }[]
 }
-export function useProductionSettings(warehouseId: string | undefined) {
+/** warehouseId trống = bản chung mọi kho chế biến */
+export function useProductionSettings(warehouseId: string) {
   return useQuery({
-    queryKey: ['prod-settings', warehouseId], enabled: !!warehouseId, staleTime: 10_000,
-    queryFn: async () => (await apiClient.get('/wms/production/settings', { params: { warehouse_id: warehouseId } })).data.data as ProductionSettings,
+    queryKey: ['prod-settings', warehouseId], staleTime: 10_000,
+    queryFn: async () => (await apiClient.get('/wms/production/settings', { params: { warehouse_id: warehouseId || undefined } })).data.data as ProductionSettings,
   })
 }
+export interface ProductionSettingsInput extends Partial<MesSettings> { warehouse_id: string | null; /** ô trả về theo bản chung */ inherit?: MesSettingKey[]
+  types?: { type_code: string; production_qa_gate: string | null }[]; hold_hours?: { material_id: string; tank_hold_hours: number | null }[] }
 export function useSaveProductionSettings() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (b: { warehouse_id: string; production_qa_gate?: string; mes_flow_gate?: boolean; mes_norm_mode?: NormMode; mes_closed_hide_hours?: number; mes_block_reverse_closed?: boolean; mes_dev_target_pct?: number | null; mes_pass_target_pct?: number | null; types?: { type_code: string; production_qa_gate: string | null }[]; hold_hours?: { material_id: string; tank_hold_hours: number | null }[] }) =>
-      (await apiClient.put('/wms/production/settings', b)).data.data as ProductionSettings,
-    onSuccess: (data, v) => { qc.setQueryData(['prod-settings', v.warehouse_id], data); void qc.invalidateQueries({ queryKey: ['prod-dash'] }) },
+    mutationFn: async (b: ProductionSettingsInput) => (await apiClient.put('/wms/production/settings', b)).data.data as ProductionSettings,
+    onSuccess: (data, v) => { qc.setQueryData(['prod-settings', v.warehouse_id ?? ''], data); void qc.invalidateQueries({ queryKey: ['prod-dash'] }) },
     onSettled: () => {
       for (const k of [['prod-settings'], ['materials'], ['materials-paged'], K.batch, K.batches, K.tanks, ['prod-cycle'], ['warehouses'], ['wh-type-configs']]) void qc.invalidateQueries({ queryKey: k })
     },
@@ -541,28 +549,32 @@ export function useRecipe(id: string | undefined) {
 }
 // ── 28/12 CẶP TỶ LỆ NGUYÊN LIỆU (Cài đặt MES → Cặp tỷ lệ; form lập mẻ "QA nhập số" tự tính) ──
 export interface RatioMat { id: string; material_code: string; short_name: string | null; base_unit: string | null }
-export interface RatioRow { id: string; btp_id: string | null; source_id: string; target_id: string; source_qty: number; target_qty: number; target_whole: boolean
+/** warehouse_id null = bản chung mọi kho chế biến; một mã gốc ra nhiều mã đích = nhiều dòng (utils/mesRatio ratioGroups) */
+export interface RatioRow { id: string; warehouse_id: string | null; btp_id: string | null; source_id: string; target_id: string; source_qty: number; target_qty: number; target_whole: boolean
   btp: RatioMat | null; source: RatioMat | null; target: RatioMat | null; updated_by_name: string | null; updated_at: string }
 /** mảng rỗng DÙNG CHUNG (đứng yên giữa các lần vẽ) cho nơi chưa có / không dùng cặp tỷ lệ */
 export const NO_RATIOS: RatioRow[] = []
 /** Tỷ lệ cũng là công thức: chỉ người lập mẻ (QA duyệt) / xem công thức / khai định mức đọc được — server chốt cùng luật */
 export const canSeeRatios = (perms: ModulePermissions | null) => (['view_recipe', 'manage_recipe', 'approve_qa'] as const).some(a => can(perms, 'production', a))
+/** warehouseId có = bản chung + phần kho đó khai riêng; '' = chỉ bản chung; undefined = chưa biết kho, không tải */
 export function useMaterialRatios(warehouseId: string | undefined, enabled = true) {
   const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
   return useQuery({
-    queryKey: ['prod-ratios', warehouseId], enabled: enabled && !!warehouseId && canSeeRatios(perms), staleTime: 30_000,
-    queryFn: async () => (await apiClient.get('/wms/production/material-ratios', { params: { warehouse_id: warehouseId } })).data.data as RatioRow[],
+    queryKey: ['prod-ratios', warehouseId], enabled: enabled && warehouseId !== undefined && canSeeRatios(perms), staleTime: 30_000,
+    queryFn: async () => (await apiClient.get('/wms/production/material-ratios', { params: { warehouse_id: warehouseId || undefined } })).data.data as RatioRow[],
   })
 }
-function useRatioMutation<TVars>(fn: (v: TVars) => Promise<{ id: string }>) {
+function useRatioMutation<TVars>(fn: (v: TVars) => Promise<{ count: number }>) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: fn, onSettled: () => { void qc.invalidateQueries({ queryKey: ['prod-ratios'] }) } })
 }
-export interface RatioInput { id?: string; warehouse_id: string; btp_id: string | null; source_id: string; target_id: string; source_qty: number; target_qty: number }
-export const useSaveRatio = () => useRatioMutation(({ id, ...b }: RatioInput) =>
-  (id ? apiClient.put(`/wms/production/material-ratios/${id}`, b) : apiClient.post('/wms/production/material-ratios', b)).then(r => r.data.data as { id: string }))
-export const useDeleteRatio = () => useRatioMutation(({ id, warehouse_id }: { id: string; warehouse_id: string }) =>
-  apiClient.delete(`/wms/production/material-ratios/${id}`, { params: { warehouse_id } }).then(r => r.data.data as { id: string }))
+/** Một nhóm: mã gốc ⇒ các mã đích. `ids` = các dòng của nhóm lúc mở form (trống = nhóm mới). */
+export interface RatioInput { ids: string[]; warehouse_id: string | null; btp_id: string | null; source_id: string; source_qty: number; targets: { target_id: string; target_qty: number }[] }
+export const useSaveRatio = () => useRatioMutation(({ ids, ...b }: RatioInput) =>
+  (ids.length ? apiClient.put('/wms/production/material-ratios', { ...b, ids }) : apiClient.post('/wms/production/material-ratios', b)).then(r => r.data.data as { count: number }))
+/** Xóa cả nhóm mà dòng `id` thuộc về */
+export const useDeleteRatio = () => useRatioMutation(({ id, warehouse_id }: { id: string; warehouse_id: string | null }) =>
+  apiClient.delete(`/wms/production/material-ratios/${id}`, { params: { warehouse_id: warehouse_id || undefined } }).then(r => r.data.data as { count: number }))
 export interface RecipeInput {
   id?: string; material_id: string; name: string; base_qty: number | null; note: string | null; is_active: boolean; is_default: boolean
   lines: { material_id: string; qty: number | null; tol_pct: number | null }[]

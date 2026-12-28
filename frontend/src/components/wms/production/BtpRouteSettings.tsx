@@ -57,7 +57,7 @@ export function BtpRoutePicker({ routes, picked, onPicked, def, onDef, disabled 
         ? <div data-testid="btp-route-add"><SingleSelect value="" onChange={add} searchable={rest.length > 6} searchPlaceholder="Tìm quy trình…" triggerClassName="h-8 w-full text-xs"
             placeholder={!rest.length ? 'Đã chọn hết các quy trình đang dùng' : picked.length ? 'Thêm quy trình khác…' : 'Chọn quy trình bồn…'} disabled={!rest.length}
             options={rest.map(r => ({ value: r.id, label: r.name, sub: info(r) }))} /></div>
-        : <p className="text-[11px] text-amber-700">Chưa có quy trình nào — vẽ ở Cài đặt MES → Quy trình bồn.</p>)}
+        : <p className="text-[11px] text-amber-700">Chưa có quy trình nào — vẽ ở Bồn → Quy trình bồn.</p>)}
     </div>
   )
 }

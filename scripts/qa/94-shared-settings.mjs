@@ -70,13 +70,22 @@ try {
   const ok1 = await cook.call('/wms/production/settings', 'PUT', hold(36)), ok2 = await cook.call(`/wms/production/btp/${mid}/mes`, 'PUT', { liters_per_kg: 0.95 }), v1 = await mat()
   check('[6] Đơn vị chỉ có các kho chế biến người này giữ: lưu hạn lưu bồn và quy đổi lít được', ok1.s === 200 && ok2.s === 200 && v1.startsWith('36/0.95/'), `${ok1.s} ${ok2.s} ${ok2.msg ?? ''} ${v1}`)
 
+  // Bản CHUNG của Cài đặt MES và của Cặp tỷ lệ: một cửa cho cả bản chung lẫn bản kho nên lớp chặn nằm trong controller. Lưu lại đúng giá trị đang có, không đổi gì.
+  const cm0 = (await api('/wms/production/settings')).j.data, noop = { warehouse_id: null, mes_closed_hide_hours: cm0.mes_closed_hide_hours }, RP = '/wms/production/material-ratios'
+  const common = async who => { const a = [await who.call('/wms/production/settings', 'PUT', noop), await who.call(RP, 'POST', { source_id: mid, source_qty: 1, targets: [{ target_id: mid, target_qty: 1 }] }),
+    await who.call(RP, 'PUT', { ids: [none], source_id: mid, source_qty: 1, targets: [{ target_id: mid, target_qty: 1 }] }), await who.call(`${RP}/${none}`, 'DELETE')]; return a }
+  const cOne = await common(one), cBoss = await common(boss), cCook = await common(cook)   // cặp thử cố ý sai (mã gốc = mã đích, id không có thật): qua lớp chặn thì 422 / 409 / 404
+  const passed = l => l.map(r => r.s).join() === '200,422,422,404'
+  check('[6b] Bản Chung của Cài đặt MES và Cặp tỷ lệ: người một kho ⇒ 403 SCOPE_LIMITED cả bốn cửa; người Toàn quốc và người giữ đủ kho chế biến ⇒ qua', cOne.every(locked) && passed(cBoss) && passed(cCook), `${cOne.map(r => r.s)} / ${cBoss.map(r => r.s)} / ${cCook.map(r => r.s)}`)
+
   await addWh(WK, 'Kho chế biến thử thứ hai', WP)
   const d = (await hit(cook, K)).filter(x => !locked(x.r))
-  check('[7] Mở thêm một kho chế biến: người chỉ giữ các kho cũ bị chặn ở mọi cửa của Sản xuất', !d.length, show(d))
+  check('[7] Mở thêm một kho chế biến: người chỉ giữ các kho cũ bị chặn ở mọi cửa của Sản xuất', !d.length && (await common(cook)).every(locked), show(d))
   const x1 = await cook.call('/wms/production/settings', 'PUT', hold(48)), x2 = await cook.call(`/masterdata/materials/${mid}`, 'PUT', { tank_hold_hours: 48 }), x3 = await cook.call(`/masterdata/materials/${mid}`, 'PUT', { liters_per_kg: 0.5 })
   check('[8] Hạn lưu bồn (Cài đặt MES và form Mã hàng), quy đổi lít: 403 và số không đổi', [x1, x2, x3].every(locked) && await mat() === v1, `${x1.s} ${x2.s} ${x3.s} ${await mat()}`)
-  const [w0] = await restAll('Warehouse', `select=mes_closed_hide_hours&id=eq.${kid}`)
+  const [w0] = await restAll('Warehouse', `select=mes_closed_hide_hours,mes_own_keys&id=eq.${kid}`)
   const own = await cook.call('/wms/production/settings', 'PUT', { warehouse_id: kid, mes_closed_hide_hours: w0.mes_closed_hide_hours ?? 12 })
+  if (!w0.mes_own_keys.includes('mes_closed_hide_hours')) await api('/wms/production/settings', 'PUT', { warehouse_id: kid, inherit: ['mes_closed_hide_hours'] })   // kho thật: trả ô về theo Chung như cũ
   const name = await cook.call(`/masterdata/materials/${mid}`, 'PUT', { material_description: 'BTP thử đổi tên' })
   check('[9] Phần riêng của kho mình vẫn lưu được; sửa ô thường của mã hàng vẫn được', own.s === 200 && name.s === 200 && (await mat()).endsWith('/BTP thử đổi tên'), `${own.s} ${own.msg ?? ''} / ${name.s} ${name.msg ?? ''}`)
 

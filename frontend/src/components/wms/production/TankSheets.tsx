@@ -81,7 +81,7 @@ export function TankFormSheet({ open, onClose, tank, defaultWarehouseId }: { ope
         <div><Label className="text-xs">Loại bồn <span className="text-red-500">*</span></Label>
           <SingleSelect value={type} onChange={setType} searchable={false} placeholder="Chọn loại bồn" triggerClassName="h-9 sm:h-8 text-xs mt-0.5"
             options={types.filter(t => t.is_active || t.code === type).map(t => ({ value: t.code, label: t.name }))} />
-          <TipNote className="mt-0.5" label="Bắt buộc" tip="Mẻ của mã có quy trình bồn chỉ chọn được bồn đúng loại ở từng chặng (Trộn → Đệm → Asep…). Thêm loại ở Cài đặt MES → Quy trình bồn." /></div>
+          <TipNote className="mt-0.5" label="Bắt buộc" tip="Mẻ của mã có quy trình bồn chỉ chọn được bồn đúng loại ở từng chặng (Trộn → Đệm → Asep…). Thêm loại ở tab Quy trình bồn." /></div>
         <div><Label className="text-xs">Ghi chú</Label>
           <Input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder="Tùy chọn" className="h-8 text-xs mt-0.5" /></div>
         {tank && (

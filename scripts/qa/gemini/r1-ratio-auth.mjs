@@ -76,14 +76,14 @@ try {
   const uView = await mkUser(U_VIEW, JT_VIEW, 'GEMR1V', ['view'], [WC1])
 
   // 1. Category scope on GET / POST / PUT / DELETE
-  const bRow1 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M1, target_id: M2, source_qty: 1000, target_qty: 900 })
-  const bId1 = bRow1.j?.data?.id
-  const bRow2 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M3, target_id: M4, source_qty: 100, target_qty: 50 })
-  const bId2 = bRow2.j?.data?.id
+  const bRow1 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M1, source_qty: 1000, targets: [{ target_id: M2, target_qty: 900 }] })
+  const bId1 = bRow1.j?.data?.ids?.[0]
+  const bRow2 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M3, source_qty: 100, targets: [{ target_id: M4, target_qty: 50 }] })
+  const bId2 = bRow2.j?.data?.ids?.[0]
 
   const listCatA = await uCatA(`${RP}?warehouse_id=${WC1}`)
-  const postCatB = await uCatA(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M2, target_id: M3, source_qty: 10, target_qty: 5 })
-  const putCatBtoA = await uCatA(`${RP}/${bId1}`, 'PUT', { warehouse_id: WC1, btp_id: BTP_A, source_id: M1, target_id: M2, source_qty: 1000, target_qty: 900 })
+  const postCatB = await uCatA(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M2, source_qty: 10, targets: [{ target_id: M3, target_qty: 5 }] })
+  const putCatBtoA = await uCatA(RP, 'PUT', { ids: [bId1], warehouse_id: WC1, btp_id: BTP_A, source_id: M1, source_qty: 1000, targets: [{ target_id: M2, target_qty: 900 }] })
   const delCatB = await uCatA(`${RP}/${bId2}?warehouse_id=${WC1}`, 'DELETE')
 
   const dbAfterCat = await restAll('production_material_ratio', `select=id,btp_id&id=in.(${bId1},${bId2})`)
@@ -103,9 +103,9 @@ try {
 
   // 3. source_id = btp_id loop check
   await restWrite('production_material_ratio', 'DELETE', `warehouse_id=eq.${WC1}`)
-  const s1 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M1, target_id: BTP_A, source_qty: 10, target_qty: 5 })
-  const s2 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_A, source_id: BTP_A, target_id: M1, source_qty: 10, target_qty: 5 })
-  const s3 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: BTP_A, target_id: M1, source_qty: 10, target_qty: 5 })
+  const s1 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M1, source_qty: 10, targets: [{ target_id: BTP_A, target_qty: 5 }] })
+  const s2 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_A, source_id: BTP_A, source_qty: 10, targets: [{ target_id: M1, target_qty: 5 }] })
+  const s3 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: BTP_A, source_qty: 10, targets: [{ target_id: M1, target_qty: 5 }] })
   check('3. source_id = btp_id: riêng BTP_A (BTP_A→M1) + chung (M1→BTP_A) cho phép (201), chung (BTP_A→M1) + chung (M1→BTP_A) bị chặn vòng (422)',
     s1.s === 201 && s2.s === 201 && s3.s === 422,
     `s1=${s1.s} s2=${s2.s} s3=${s3.s}`)

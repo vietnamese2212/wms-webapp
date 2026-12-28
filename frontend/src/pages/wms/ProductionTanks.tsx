@@ -8,8 +8,9 @@
 // 18/11 g: SƠ ĐỒ 2D ĐẦY ĐỦ (TankMap2D — user: "zoom in zoom out, scroll … chế độ fit bấm nút thì xem được bao quát"): bản vẽ lớn thu phóng / rê,
 // Vừa màn · 100% · bản đồ thu nhỏ · toàn màn hình; ba tầng chi tiết theo tỉ lệ; dòng chảy mẻ → bồn → máy đóng gói; người có quyền Quản lý bồn
 // bấm "Sắp xếp" rồi kéo bồn tới đúng chỗ ngoài xưởng (lưu cho mọi người).
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+// 28/12: hai tab — Bồn · Quy trình bồn (sơ đồ đường đi của dịch + loại bồn, trước nằm ở Cài đặt MES).
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { AxiosError } from 'axios'
 import { Plus, ArrowLeftRight, Pencil, Layers, MoreVertical, ShieldCheck, LayoutGrid, Table2, FileBarChart, ExternalLink, Move } from 'lucide-react'
 import { DetailSheet } from '@/components/shared/DetailSheet'
@@ -26,6 +27,11 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { TankFormSheet, nfQty } from '@/components/wms/production/TankSheets'
 import { useTankOps, TankActButtons, type TankAct } from '@/components/wms/production/TankOps'
+import { TankRouteSettings } from '@/components/wms/production/TankRouteSettings'
+import { ScopeLead } from '@/components/shared/ScopeBadge'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
+import { useSharedEdit } from '@/hooks/useSharedEdit'
+import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { TankMimic } from '@/components/wms/production/TankMimic'
 import { TankMap2D, boardBatchesOf, type TankQuick } from '@/components/wms/production/TankMap2D'
 import { StageBadge, StageSymbol } from '@/components/wms/production/BatchStage'
@@ -48,7 +54,44 @@ const COLS: RtColDef[] = [
 ]
 const pctTone = (p: number) => (p >= 95 ? 'text-red-600' : p >= 80 ? 'text-amber-600' : p > 0 ? 'text-green-700' : 'text-slate-400')
 
+type TabKey = 'tanks' | 'routes'
+const TABS: { key: TabKey; label: string }[] = [{ key: 'tanks', label: 'Bồn' }, { key: 'routes', label: 'Quy trình bồn' }]
+
 export default function ProductionTanks() {
+  const asked = (useLocation().state as { tab?: string } | null)?.tab
+  const [tab, setTab] = useState<TabKey>(TABS.find(t => t.key === asked)?.key ?? 'tanks')
+  const tabs = useMobileTabs('/wms/production/tanks', TABS, tab, setTab)
+  const perms = useAuthStore(s => s.user)?.module_permissions as ModulePermissions | null ?? null
+  const sharedOk = useSharedEdit()   // quy trình bồn + loại bồn dùng chung mọi kho chế biến: Toàn quốc hoặc giữ đủ các kho chế biến mới sửa
+  const drawing = useRef(false)
+  async function pick(k: TabKey) {
+    if (k === tab) return
+    if (drawing.current && (await confirmDialog({ title: 'Bỏ thay đổi chưa lưu?', body: 'Sơ đồ quy trình đang sửa chưa lưu sẽ mất.', confirmLabel: 'Bỏ thay đổi', danger: true })) === null) return
+    drawing.current = false; setTab(k)
+  }
+  const tabBar = tabs.length > 1 ? (
+    <div className="flex shrink-0 rounded-lg border border-slate-200 overflow-hidden text-xs font-medium" role="tablist" aria-label="Bồn">
+      {tabs.map((t, i) => (
+        <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} data-tab={t.key} onClick={() => void pick(t.key)}
+          className={`h-9 sm:h-7 px-3 whitespace-nowrap ${i > 0 ? 'border-l border-slate-200 ' : ''}${tab === t.key ? 'bg-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
+      ))}
+    </div>
+  ) : null
+  if (tab === 'tanks') return <TankBoard tabBar={tabBar} />
+  return (
+    <div className="flex flex-col h-full sm:p-3">
+      <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
+        <div className="border-b bg-white px-3 py-1.5 sm:py-2 shrink-0 sm:rounded-t-xl flex items-center">{tabBar}</div>
+        <div className="border-b bg-white px-3 py-1.5 shrink-0 flex items-center"><ScopeLead of="mes.routes" /></div>
+        <div className="flex-1 min-h-0 overflow-auto bg-slate-50 p-3 pb-20 lg:pb-4">
+          <TankRouteSettings canConfigure={can(perms, 'production', 'configure') && sharedOk('mes.routes')} onDirty={d => { drawing.current = d }} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function TankBoard({ tabBar }: { tabBar: ReactNode }) {
   const navigate = useNavigate()
   const canSeePath = useCanSeePath()
   const f = useWmsFilterStore(s => s.productionTanks)
@@ -138,7 +181,7 @@ export default function ProductionTanks() {
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
         <div className="border-b bg-white px-3 py-1.5 space-y-1 sm:py-2 sm:space-y-1.5 shrink-0 sm:rounded-t-xl">
           <div className="flex items-center gap-1.5 flex-wrap xl:flex-nowrap">
-            <span className="hidden sm:inline text-sm font-semibold text-slate-700 shrink-0">Bồn</span>
+            {tabBar ?? <span className="hidden sm:inline text-sm font-semibold text-slate-700 shrink-0">Bồn</span>}
             <div className="hidden sm:flex flex-1 min-w-0"><FilterBar defs={defs} /></div>
             <FilterSheetButton defs={defs} className="sm:hidden" />
             <label htmlFor="tank-inactive" className="flex items-center gap-1.5 text-[11px] text-slate-600 shrink-0 cursor-pointer">

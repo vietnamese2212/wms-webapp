@@ -476,7 +476,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
           </F>
         )}
         {!!dichFor && <p className="text-[11px] text-amber-800 -mt-1.5">Mẻ dịch này gắn vào mẻ BTP <b className="font-mono">{dichFor.batch_code}</b>; số mẻ và mã lô của mẻ dịch là riêng.</p>}
-        {noDichBranch && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="no-dich-branch">Mã BTP cha có quy trình bồn nhưng chưa quy trình nào vẽ nhánh Dịch — thêm nhánh Dịch ở Cài đặt MES → Quy trình bồn rồi mở mẻ dịch.</p>}
+        {noDichBranch && <p className="text-[11px] text-red-600 -mt-1.5" data-testid="no-dich-branch">Mã BTP cha có quy trình bồn nhưng chưa quy trình nào vẽ nhánh Dịch — thêm nhánh Dịch ở Bồn → Quy trình bồn rồi mở mẻ dịch.</p>}
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {!!mat && (routes.length > 0 || !!routeName) && (

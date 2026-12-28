@@ -1,21 +1,37 @@
 // MES — CẶP TỶ LỆ NGUYÊN LIỆU: phép tính của form mẻ "QA nhập số" (28/12). Khai ở Cài đặt MES → Cặp tỷ lệ; bảng production_material_ratio.
 // User chốt 28/12, mỗi ý là một nhóm ca trong backend/tests/unit/mesRatio.test.ts:
-//   1. CHUNG + RIÊNG — mã BTP có dòng riêng cho mã đích nào thì mã đích đó bỏ hết dòng chung.
+//   1. CHUNG + RIÊNG — mã đích nào có dòng riêng thì mã đích đó bỏ hết dòng chung. "Riêng" có hai chiều: riêng kho và riêng mã BTP (bản chung mọi
+//      kho thêm sau, cùng ngày): kho + mã BTP → kho + mọi mã → chung + mã BTP → chung + mọi mã. Hàm DB mes_ratio_loop xét vòng theo cùng thứ tự.
 //   2. MỘT CHIỀU — sửa mã đích thì mã gốc đứng yên.
 //   3. CỘNG TỪ NHIỀU MÃ — nhiều dòng cùng mã đích thì cộng các phần; mã gốc không có trong phiếu hoặc chưa có số thì phần đó bằng 0.
 //   4. ĐÃ SỬA TAY THÌ GIỮ — ô đích QA gõ khác số tính là "sửa tay": đổi mã gốc không ghi đè, form nhắc số theo tỷ lệ để lấy lại.
 // Không tự thêm mã vào phiếu. Mã gốc là chính mã BTP của mẻ ⇒ lấy lượng mẻ. Mã đích lại là gốc của mã khác ⇒ tính tiếp từ số ĐANG Ở Ô.
 import { parseVnNumber, vnNumberInput } from './vnNumber'
 
-export interface RatioRule { btp_id: string | null; source_id: string; target_id: string; source_qty: number; target_qty: number; target_whole?: boolean }
+export interface RatioRule { /** trống = bản chung mọi kho */ warehouse_id?: string | null; btp_id: string | null; source_id: string; target_id: string; source_qty: number; target_qty: number; target_whole?: boolean }
 /** Một dòng nguyên liệu của phiếu. `manual` = QA đã sửa tay ô này, tỷ lệ không ghi đè nữa. */
 export interface RatioLine { material_id: string; qty: string; manual?: boolean }
 
-/** Bộ cặp áp cho mẻ của một mã: dòng riêng của mã + dòng chung của các mã đích mà mã không khai riêng. */
+const level = (r: RatioRule) => (r.warehouse_id ? 2 : 0) + (r.btp_id ? 1 : 0)
+/** Bộ cặp áp cho mẻ của một mã, THẮNG THEO TỪNG MÃ ĐÍCH: mỗi mã đích chỉ giữ các dòng ở cấp cao nhất đang có. `rules` = bản chung + phần khai riêng
+ *  của ĐÚNG kho đó (API trả sẵn như vậy). */
 export function rulesFor<R extends RatioRule>(rules: R[], btpId: string): R[] {
-  const own = rules.filter(r => r.btp_id === btpId)
-  const over = new Set(own.map(r => r.target_id))
-  return [...own, ...rules.filter(r => r.btp_id == null && !over.has(r.target_id))]
+  const mine = rules.filter(r => !r.btp_id || r.btp_id === btpId)
+  const top = new Map<string, number>()
+  for (const r of mine) top.set(r.target_id, Math.max(top.get(r.target_id) ?? 0, level(r)))
+  return mine.filter(r => level(r) === top.get(r.target_id))
+}
+
+/** Màn khai của MỘT KHO: dòng chung này không còn áp cho kho vì kho đã khai riêng mã đích đó (cho mọi mã, hoặc cho đúng mã BTP của dòng chung). */
+export function overriddenAtWarehouse(rule: RatioRule, rules: RatioRule[]): boolean {
+  return !rule.warehouse_id && rules.some(r => !!r.warehouse_id && r.target_id === rule.target_id && (!r.btp_id || r.btp_id === rule.btp_id))
+}
+
+/** Gom các dòng thành NHÓM một mã gốc ra nhiều mã đích (cùng bản, cùng phạm vi mã BTP), giữ thứ tự dòng máy chủ trả về */
+export function ratioGroups<R extends RatioRule>(rules: R[]): R[][] {
+  const out = new Map<string, R[]>()
+  for (const r of rules) { const k = [r.warehouse_id ?? '', r.btp_id ?? '', r.source_id].join('|'); const g = out.get(k); if (g) g.push(r); else out.set(k, [r]) }
+  return [...out.values()]
 }
 
 /**

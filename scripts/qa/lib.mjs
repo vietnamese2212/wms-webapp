@@ -186,7 +186,16 @@ export async function restAll(table, filter, maxRows = 50_000) {
   return out
 }
 // Ghi thẳng PostgREST (chỉ dùng để DỰNG/DỌN fixture test, không dùng cho logic nghiệp vụ)
+/**
+ * Kho phụ dựng cho bộ kiểm: 7 ô Cài đặt MES ghi ra SAO thì chạy VẬY. Từ 28/12 ô nào kho không khai riêng (`mes_own_keys`) thì trigger
+ * `trg_mes_wh_inherit` chép giá trị bản Chung của site vào ⇒ thiếu dòng này gói QA đỏ hay xanh theo cấu hình đang lưu ở DB, không theo code.
+ * Gói nào muốn thử đúng cảnh "theo Chung" thì tự ghi `mes_own_keys: []`.
+ */
+export const MES_KEYS = ['production_qa_gate', 'mes_flow_gate', 'mes_norm_mode', 'mes_closed_hide_hours', 'mes_block_reverse_closed', 'mes_dev_target_pct', 'mes_pass_target_pct']
+const ownMes = (r) => (r && r.parent_warehouse_id && r.mes_own_keys === undefined ? { ...r, mes_own_keys: MES_KEYS } : r)
+
 export async function restWrite(table, method, filter, body) {
+  if (table === 'Warehouse' && body && method !== 'DELETE') body = Array.isArray(body) ? body.map(ownMes) : ownMes(body)
   const r = await fetchNetRetry(`${ENV.SUPABASE_URL}/rest/v1/${table}${filter ? "?" + filter : ""}`, {
     method,
     headers: {

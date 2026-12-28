@@ -70,7 +70,7 @@ export function batchOpenBlockers(f: BatchOpenFacts): string[] {
   const out: string[] = []
   if (!f.hasWarehouse) out.push('Chọn kho chế biến')
   if (!f.hasMaterial) out.push('Chọn mã')
-  if (f.noDichBranch) out.push('Mã BTP cha chưa có quy trình nào vẽ nhánh Dịch — thêm ở Cài đặt MES → Quy trình bồn')
+  if (f.noDichBranch) out.push('Mã BTP cha chưa có quy trình nào vẽ nhánh Dịch — thêm ở Bồn → Quy trình bồn')
   if (!f.hasShift) out.push('Chọn ca')
   if (!f.cycleOk) out.push('Nhập chu kỳ (tối đa 6 ký tự)')
   if (!f.batchNoOk) out.push('Nhập số mẻ')

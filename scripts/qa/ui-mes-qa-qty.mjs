@@ -129,10 +129,13 @@ try {
 
   // ── [10] Cài đặt MES + bảng quyền ──
   await boss.go('/wms/production/settings'); await boss.p.waitForTimeout(500)
-  const modes = await boss.p.getByTestId('norm-mode').locator('button').allInnerTexts(), cur = await boss.p.getByTestId('norm-mode').locator('[aria-checked=true]').innerText(), hrs = boss.p.getByTestId('closed-hide-hours'), h0 = await hrs.inputValue()
+  // một kho chế biến, không sửa được bản Chung ⇒ vào thẳng bản của kho: ô chọn có dòng đầu "Theo chung (…)" (28/12)
+  const normBox = boss.p.getByTestId('level-mes_norm_mode').locator('button').first(), cur = (await normBox.innerText()).trim(); await normBox.click(); await boss.p.waitForTimeout(300)
+  const shown = await boss.p.locator('body').innerText(), modes = ['Có số lượng', 'QA nhập số', 'Chỉ danh sách mã'].filter(t => shown.includes(t)), inheritRow = /Theo chung \((Có số lượng|QA nhập số|Chỉ danh sách mã)\)/.test(shown); await boss.p.getByText('QA nhập số', { exact: true }).last().click(); await boss.p.waitForTimeout(250)   // chọn lại chính giá trị đang có
+  const hrs = boss.p.getByTestId('closed-hide-hours'), h0 = await hrs.inputValue()
   await hrs.fill('24'); await boss.p.waitForTimeout(150); await boss.shot('10-cai-dat-mes'); await boss.p.getByRole('button', { name: /^Lưu/ }).first().click(); await boss.p.waitForTimeout(1000)
   const [wh] = await restAll('Warehouse', `select=mes_closed_hide_hours,mes_norm_mode&id=eq.${WC}`)
-  check('[10] Phó phòng QA ở Cài đặt MES: ba lựa chọn, đang ở "QA nhập số", số giờ mặc định 12, đổi 24 lưu được', modes.join('|') === 'Có số lượng|QA nhập số|Chỉ danh sách mã' && cur === 'QA nhập số' && h0 === '12' && num(wh.mes_closed_hide_hours) === 24 && wh.mes_norm_mode === 'QA_QTY', `${modes.join('|')} · ${cur} · ${h0} → ${wh.mes_closed_hide_hours}`)
+  check('[10] Phó phòng QA ở Cài đặt MES: ba lựa chọn + dòng "Theo chung (…)", đang ở "QA nhập số", số giờ mặc định 12, đổi 24 lưu được', inheritRow && modes.join('|') === 'Có số lượng|QA nhập số|Chỉ danh sách mã' && cur === 'QA nhập số' && h0 === '12' && num(wh.mes_closed_hide_hours) === 24 && wh.mes_norm_mode === 'QA_QTY', `${modes.join('|')} · ${cur} · ${h0} → ${wh.mes_closed_hide_hours}`)
   await mix.go(url); await mix.shot('11-tron-sau-khi-doi-24h')
   check('[11] Đổi thành 24 giờ ⇒ phiếu đóng 13 giờ trước mở lại được, vẫn không thấy nguyên liệu', await blind(mix), '')
   check('[12] Không lỗi trình duyệt', errs.length === 0, errs.slice(0, 4).join(' | '))

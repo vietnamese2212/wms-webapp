@@ -25,8 +25,14 @@ const DOORS: Record<string, RegExp | { inController: [file: string, text: string
   'wms.system': /PUT \/wms\/settings\//, 'alerts.thresholds': /PUT \/wms\/settings\//,
   'mes.forms': /PUT \/wms\/production\/process-forms\//, 'mes.routes': / \/wms\/production\/(routes|tank-types)/,
   'mes.btp': / \/wms\/production\/(btp-routes|btp|dich-codes)\//, 'mes.recipes': / \/wms\/production\/recipes/,
+  'mes.common': { inController: [['controllers/wms/productionController.ts', 'if ((!wh || holds.length) && !(await canEditKitchenShared(req))) return fail(res, 403']] },
+  'mes.ratio': { inController: [
+    ['controllers/wms/productionRatioController.ts', "if (wh) return whOk(req, res, wh)\n  if (!(await canEditKitchenShared(req))) { fail(res, 403"],
+    ['controllers/wms/productionRatioController.ts', 'if (!(await writeOk(req, res, wh))) return res\n    if (ids.length'],
+    ['controllers/wms/productionRatioController.ts', 'if (!(await writeOk(req, res, wh)) || !(await rowsOk('],
+  ] },
   'mes.hold': { inController: [
-    ['controllers/wms/productionController.ts', 'if (holds.length && !(await canEditKitchenShared(req))) return fail(res, 403'],
+    ['controllers/wms/productionController.ts', 'if ((!wh || holds.length) && !(await canEditKitchenShared(req))) return fail(res, 403'],
     ['controllers/masterdata/materialController.ts', '(dich || hold) && !(await canEditKitchenShared(req))'],
     ['controllers/masterdata/materialController.ts', 'else if (mesTouched && !(await canEditKitchenShared(req))) errors.push('],
   ] },
@@ -61,7 +67,7 @@ describe('quyền chỉ dành cho mục dùng chung: không route ghi nào lọt
     expect(doors.length).toBeGreaterThan(0)
     expect(doors.filter(r => !guardOf(r.line)).map(r => r.door)).toEqual([])
   })
-  it("Sản xuất: cửa ghi quyền manage_recipe / manage_dich / configure — chỉ Cặp tỷ lệ và Lưu cài đặt của một kho đứng ngoài", () => {
+  it("Sản xuất: cửa ghi quyền manage_recipe / manage_dich / configure — chỉ Cặp tỷ lệ và Lưu cài đặt đứng ngoài (một cửa cho cả bản chung lẫn bản kho, chặn trong controller)", () => {
     const out = ROUTES.filter(r => /P\('(manage_recipe|manage_dich|configure)'\)/.test(r.line) && guardOf(r.line) !== 'kitchens').map(r => r.door)
     expect(out.filter(d => !/\/production\/(material-ratios|settings)/.test(d))).toEqual([])
   })
@@ -113,9 +119,11 @@ describe('màn hình hỏi phạm vi trước khi cho sửa', () => {
       .map(p => p.slice(SRC.length + 1).replace(/\\/g, '/'))
     expect(bad.filter(p => p !== 'pages/hr/HrRules.tsx')).toEqual([])   // HrRules: chỉ ghi quy định; phần loại quy định nằm ở RuleCategoriesSheet
   })
-  it('ba khối của Cài đặt MES nhận quyền sửa đã xét phạm vi từ trang cha', () => {
+  it('các khối dùng chung của Sản xuất nhận quyền sửa đã xét phạm vi từ trang cha', () => {
+    for (const [page, comp, key] of [['ProductionSettings', 'ProcessFormSettings', 'mes.forms'], ['ProductionTanks', 'TankRouteSettings', 'mes.routes'], ['ProductionSettings', 'BtpRouteSettings', 'mes.btp']])
+      expect(readFileSync(join(SRC, `pages/wms/${page}.tsx`), 'utf8')).toMatch(new RegExp(`<${comp} canConfigure=\\{(canConfigure|can\\(perms, 'production', 'configure'\\)) && sharedOk\\('${key.replace('.', '\\.')}'\\)\\}`))
     const s = readFileSync(join(SRC, 'pages/wms/ProductionSettings.tsx'), 'utf8')
-    for (const [comp, key] of [['ProcessFormSettings', 'mes.forms'], ['TankRouteSettings', 'mes.routes'], ['BtpRouteSettings', 'mes.btp']])
-      expect(s).toMatch(new RegExp(`<${comp} canConfigure=\\{canConfigure && sharedOk\\('${key.replace('.', '\\.')}'\\)\\}`))
+    expect(s).toMatch(/const canEdit = canConfigure && \(!!wh \|\| sharedOk\('mes\.common'\)\)/)
+    expect(s).toMatch(/canEdit=\{can\(perms, 'production', 'manage_recipe'\) && \(!!wh \|\| sharedOk\('mes\.ratio'\)\)\}/)
   })
 })

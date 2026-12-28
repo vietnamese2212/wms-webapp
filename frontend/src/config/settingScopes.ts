@@ -28,12 +28,14 @@ export const SETTING_SCOPES = {
   'wms.machines':       { scope: 'warehouse', table: 'warehouse_machines' },
   'wms.system':         { scope: 'shared',    table: 'SystemSetting' },
   // Cài đặt MES — khóa = 'mes.' + khóa tab
-  'mes.general':        { scope: 'warehouse', table: 'Warehouse' },
-  'mes.hold':           { scope: 'shared',    table: 'Material', edit: 'kitchens' }, // hạn lưu bồn theo mã, nằm trong tab Vận hành
+  'mes.common':         { scope: 'shared',    table: 'SystemSetting', edit: 'kitchens' }, // Vận hành, bản chung (mes_common)
+  'mes.general':        { scope: 'warehouse', table: 'Warehouse' },                       // Vận hành, phần kho khai riêng
+  'mes.hold':           { scope: 'shared',    table: 'Material', edit: 'kitchens' }, // hạn lưu bồn theo mã, nằm trong bản chung của tab Vận hành
   'mes.forms':          { scope: 'shared',    table: 'production_process_form', edit: 'kitchens' },
   'mes.routes':         { scope: 'shared',    table: 'production_route', edit: 'kitchens' },
   'mes.btp':            { scope: 'shared',    table: 'production_material_route', edit: 'kitchens' },
-  'mes.ratio':          { scope: 'warehouse', table: 'production_material_ratio' },
+  'mes.ratio':          { scope: 'shared',    table: 'production_material_ratio', edit: 'kitchens' },
+  'mes.ratioWh':        { scope: 'warehouse', table: 'production_material_ratio' },       // cùng bảng, dòng có warehouse_id
   'mes.recipes':        { scope: 'shared',    table: 'production_recipe', edit: 'kitchens' },
   // Cài đặt TMS — khóa = 'tms.' + khóa tab
   'tms.vehicle-types':  { scope: 'shared',    table: 'VehicleType' },

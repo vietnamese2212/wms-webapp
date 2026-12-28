@@ -1103,6 +1103,13 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 28/12/2026 (b) — MES: cài đặt hai tầng Chung → kho, tỷ lệ một ra nhiều mã (`20261228b_mes_common_settings.sql`)
+
+- `Warehouse.mes_own_keys` (text[], ô kho khai riêng) + trigger `trg_mes_wh_inherit`; bản Chung ở `SystemSetting` khóa `mes_common`. Hàm mới `mes_common_settings`, `mes_settings_save`.
+- `production_material_ratio.warehouse_id` cho phép trống (= chung mọi kho). `mes_material_ratio_save` / `_delete` **bị bỏ**, thay bằng `mes_material_ratio_group_save` / `_group_delete`; `mes_ratio_loop` xét đủ bốn cấp.
+- Lúc áp: DB có đúng một kho chế biến đang dùng thì bản Chung chép giá trị của kho đó; có từ hai kho thì bản Chung là mặc định gốc và ô nào khác được đánh dấu khai riêng ⇒ cách chạy của từng kho không đổi.
+- **Áp rồi deploy code NGAY:** bản code cũ không lưu được Cặp tỷ lệ sau khi áp (hai hàm cũ đã bỏ); các màn khác vẫn chạy.
+
 ## 28/12/2026 — MES: cặp tỷ lệ nguyên liệu (`20261228_mes_material_ratio.sql`)
 
 - Bảng mới `production_material_ratio` (kho · mã BTP hoặc trống = chung · mã gốc + số · mã đích + số), khóa duy nhất NULLS NOT DISTINCT, tối đa 500 cặp / kho; RLS bật, chỉ service_role.

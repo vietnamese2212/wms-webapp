@@ -1,4 +1,4 @@
-// CÀI ĐẶT MES → tab "Quy trình bồn" (29/11): danh sách quy trình (sơ đồ có tên) + sơ đồ kéo thả + danh mục LOẠI BỒN.
+// TRANG BỒN → tab "Quy trình bồn" (29/11; 28/12 chuyển từ Cài đặt MES sang — user: "chuyển quy trình bồn sang module bồn, tạo 1 tab riêng"): danh sách quy trình (sơ đồ có tên) + sơ đồ kéo thả + danh mục LOẠI BỒN.
 // 30/11 (user): các nút tạo (Quy trình mới · mẫu) nằm TRÊN; khoang dưới chỉ giữ các quy trình ĐÃ LƯU — thấy khoảng 10 quy trình rồi mới cuộn,
 // nhiều hơn thì có ô tìm.
 // Lưu sơ đồ: backend kiểm (thiếu Rót · ô lẻ · vòng lặp · bồn ghim sai loại · lệch với mã đang gán) — ô sai tô đỏ ngay trên sơ đồ.
@@ -39,7 +39,7 @@ function TankTypeBox({ canConfigure }: { canConfigure: boolean }) {
     try { await update.mutateAsync({ code: t.code, ...p }); setEdit(s => { const { [t.code]: _x, ...rest } = s; return rest }) } catch (e) { setErr(apiMsg(e)) }
   }
   return (
-    <SettingsGroup title="Loại bồn" tip={<>Mỗi bồn chọn một loại ở trang Bồn. Mỗi ô của sơ đồ quy trình là một loại bồn — chặng đó chỉ nhận bồn đúng loại.</>}>
+    <SettingsGroup title="Loại bồn" tip={<>Mỗi bồn chọn một loại ở tab Bồn (Sửa bồn). Mỗi ô của sơ đồ quy trình là một loại bồn — chặng đó chỉ nhận bồn đúng loại.</>}>
       <div className="py-1.5 space-y-1" data-testid="tank-types">
         {isLoading && <p className="text-[11px] text-slate-400">Đang tải…</p>}
         {types.map(t => {
@@ -68,7 +68,7 @@ function TankTypeBox({ canConfigure }: { canConfigure: boolean }) {
   )
 }
 
-export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
+export function TankRouteSettings({ canConfigure, onDirty }: { canConfigure: boolean; /** đang vẽ dở hay không — trang hỏi trước khi đổi tab */ onDirty?: (dirty: boolean) => void }) {
   const { data: types = [] } = useTankTypes()
   const { data: routes = [], isLoading, isError, error } = useTankRoutes()
   const { data: allTanks = [] } = useProductionTanks(undefined, false)
@@ -80,6 +80,7 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
   const [graph, setGraph] = useState<RouteGraph>(EMPTY)
   const [dirty, setDirty] = useState(false)
   usePageDraft(dirty)
+  useEffect(() => { onDirty?.(dirty) }, [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
   const [err, setErr] = useState(''); const [bad, setBad] = useState<Set<string>>(new Set())
   const cur = routes.find(r => r.id === selId)
   const [find, setFind] = useState('')
@@ -119,7 +120,7 @@ export function TankRouteSettings({ canConfigure }: { canConfigure: boolean }) {
     <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] gap-3 items-start">
       {dialog}
       <div className={`space-y-3 ${editing ? 'hidden lg:block' : ''}`}>
-        <SettingsGroup title="Quy trình bồn" tip={<>Mỗi quy trình là một sơ đồ đường đi của dịch qua các loại bồn tới máy rót. Gán cho mã bán thành phẩm ở tab "Quy trình theo mã".</>}>
+        <SettingsGroup title="Quy trình bồn" tip={<>Mỗi quy trình là một sơ đồ đường đi của dịch qua các loại bồn tới máy rót. Gán cho mã bán thành phẩm ở Cài đặt MES → Quy trình theo mã.</>}>
           {canConfigure && (
             <div className="flex flex-wrap gap-1.5 pt-1.5" data-testid="route-new">
               <Button type="button" size="sm" className="h-9 sm:h-7 text-xs" onClick={() => void pick(NEW, null)}><Plus className="h-3.5 w-3.5 mr-1" />Quy trình mới</Button>

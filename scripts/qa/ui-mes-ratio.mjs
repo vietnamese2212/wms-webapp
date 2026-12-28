@@ -1,5 +1,5 @@
 // MES — CẶP TỶ LỆ NGUYÊN LIỆU trên trình duyệt thật, bằng CHỨC DANH THẬT (28/12/2026; user: "sữa nền nhập 1000 thì sữa bột gầy ra 900 luôn").
-// Phó phòng QA khai cặp ở Cài đặt MES (1280) · QA chế biến lập mẻ: số đích tự ra, sửa tay thì giữ + nhắc, lấy lại được (1280 và 390) · "Sửa số
+// Phó phòng QA phạm vi Toàn quốc khai bản CHUNG ở Cài đặt MES, một mã gốc ra NHIỀU mã đích (1280 và 360) · Phó phòng QA của một kho khai RIÊNG cho kho mình · QA chế biến lập mẻ: số đích tự ra, sửa tay thì giữ + nhắc, lấy lại được (1280 và 390) · "Sửa số
 // lượng NVL" của mẻ cũ không tự đổi số khi cặp tỷ lệ đã sửa · Công nhân trộn không thấy tab. Tự dựng kho chế biến riêng, dọn 0 sót.
 // Chạy: node scripts/localdb/qa.mjs ui-mes-ratio.mjs (cần backend + frontend tại máy). SHOTS=<thư mục> để lưu ảnh.
 import { createRequire } from 'module'
@@ -12,8 +12,8 @@ if (process.env.QA_LOCALDB !== '1') { console.log('⏭  chỉ chạy tại máy 
 const { chromium } = createRequire(join(process.env.PLAYWRIGHT_DIR || 'E:/All App/CLAUDECODE/bravo-misa-sync', 'x.js'))('playwright')
 const bcrypt = await import('../../backend/node_modules/bcrypt/bcrypt.js').then(m => m.default ?? m)
 const SHOTS = process.env.SHOTS, ts = () => new Date().toISOString(), num = v => Number(v ?? 0)
-const WP = 'QAUIR_P', WC = 'QAUIR_C', MB = 'QAUIR_BTP', NEN = 'QAUIR_NEN', GAY = 'QAUIR_GAY', DUONG = 'QAUIR_DUONG'
-const CB = '80000201', CN = '80000202', CG = '90000201', CD = '90000202', mail = n => `qauir${n}@test.local`
+const WP = 'QAUIR_P', WC = 'QAUIR_C', MB = 'QAUIR_BTP', NEN = 'QAUIR_NEN', GAY = 'QAUIR_GAY', DUONG = 'QAUIR_DUONG', MUOI = 'QAUIR_MUOI'
+const CB = '80000201', CN = '80000202', CG = '90000201', CD = '90000202', CS = '90000203', mail = n => `qauir${n}@test.local`
 
 async function cleanup() {
   const ids = async t => (await restAll(t, `select=id&warehouse_id=in.(${WP},${WC})`)).map(r => r.id)
@@ -24,10 +24,10 @@ async function cleanup() {
     for (const x of ['batch_process_log', 'batch_requirement']) await restWrite(x, 'DELETE', `batch_id=in.(${b.join(',')})`)
     await restWrite('production_batch', 'DELETE', `id=in.(${b.join(',')})`)
   }
-  await restWrite('production_material_ratio', 'DELETE', `warehouse_id=in.(${WP},${WC})`)
+  await restWrite('production_material_ratio', 'DELETE', `source_id=in.(${NEN},${GAY},${DUONG},${MUOI})`)   // cả dòng của bản Chung
   await restWrite('production_recipe', 'DELETE', `material_id=in.(${MB},${NEN})`)
   if (t.length) await restWrite('production_tank', 'DELETE', `id=in.(${t.join(',')})`)
-  await restWrite('Material', 'DELETE', `id=in.(${MB},${NEN},${GAY},${DUONG})`)
+  await restWrite('Material', 'DELETE', `id=in.(${MB},${NEN},${GAY},${DUONG},${MUOI})`)
   await restWrite('Warehouse', 'DELETE', `id=eq.${WC}`); await restWrite('Warehouse', 'DELETE', `id=eq.${WP}`)
 }
 
@@ -38,17 +38,17 @@ try {
   await restWrite('Warehouse', 'POST', null, { id: WP, code: 'QAUIRP', name: 'Nhà máy thử tỷ lệ', warehouse_type: 'CENTRAL', inventory_mode: 'QR', nmsx_code: 'Y', updated_at: ts() })
   await restWrite('Warehouse', 'POST', null, { id: WC, code: 'QAUIRC', name: 'Kho chế biến thử tỷ lệ', warehouse_type: 'CENTRAL', inventory_mode: 'QR', parent_warehouse_id: WP, mes_norm_mode: 'QA_QTY', updated_at: ts() })
   const M = (id, code, name, btp) => ({ id, material_code: code, material_description: name, short_name: name, base_unit: 'KG', is_semi_finished: btp, liters_per_kg: btp ? 1 : null, updated_at: ts() })
-  await restWrite('Material', 'POST', null, [M(MB, CB, 'BTP sữa chua uống có đường', true), M(NEN, CN, 'BTP sữa nền', true), M(GAY, CG, 'Sữa bột gầy (SMP-MH)', false), M(DUONG, CD, 'Đường tinh luyện', false)])
+  await restWrite('Material', 'POST', null, [M(MB, CB, 'BTP sữa chua uống có đường', true), M(NEN, CN, 'BTP sữa nền', true), M(GAY, CG, 'Sữa bột gầy (SMP-MH)', false), M(DUONG, CD, 'Đường tinh luyện', false), M(MUOI, CS, 'Muối tinh', false)])
   for (const c of ['T01', 'T02', 'T03']) await api('/wms/production/tanks', 'POST', { warehouse_id: WC, code: c, capacity: 20000, unit: 'L', tank_type: 'ASEP' })
-  const r1 = await api('/wms/production/recipes', 'POST', { material_id: MB, name: 'Vị cam', lines: [{ material_id: NEN }, { material_id: GAY }, { material_id: DUONG }] })
+  const r1 = await api('/wms/production/recipes', 'POST', { material_id: MB, name: 'Vị cam', lines: [{ material_id: NEN }, { material_id: GAY }, { material_id: DUONG }, { material_id: MUOI }] })
   const r2 = await api('/wms/production/recipes', 'POST', { material_id: NEN, name: 'Sữa nền chuẩn', lines: [{ material_id: GAY }] })
   check('[0] Dựng kho chế biến, bồn, hai công thức chỉ danh sách mã', r1.s === 201 && r2.s === 201, `${r1.s}/${r2.s} ${r1.j?.error?.message ?? ''}`)
 
   const pw = 'Qa' + randomUUID().slice(0, 10) + '!'   // dùng một lần, không in
-  const person = async (n, title, name, w) => {
+  const person = async (n, title, name, w, scope = 'ASSIGNED') => {
     const [jt] = await restAll('JobTitle', `select=id&name=eq.${encodeURIComponent(title)}`); if (!jt) throw new Error(`DB tại máy thiếu chức danh ${title}`)
     const id = randomUUID()
-    await restWrite('Employee', 'POST', '', { id, employee_code: `QAUIR${n}`, name, email: mail(n), password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jt.id, warehouse_id: WC, warehouse_scope: 'ASSIGNED', updated_at: ts() })
+    await restWrite('Employee', 'POST', '', { id, employee_code: `QAUIR${n}`, name, email: mail(n), password: await bcrypt.hash(pw, 10), is_active: true, job_title_id: jt.id, warehouse_id: WC, warehouse_scope: scope, updated_at: ts() })
     await restWrite('UserWarehouseAccess', 'POST', '', { id: randomUUID(), employee_id: id, warehouse_id: WC })
     const token = (await (await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: mail(n), password: pw }) })).json()).data.token
     const user = (await (await fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })).json()).data.user
@@ -61,25 +61,39 @@ try {
       choose: async (box, term, opt) => { await box.click(); await p.locator('input[placeholder^="Tìm"]:visible').last().fill(term); await p.waitForTimeout(700); await p.getByText(opt, { exact: false }).last().click(); await p.waitForTimeout(250) },
       qty: code => dlg.getByLabel(`Số lượng ${code}`), hint: code => dlg.locator(`[data-ratio="${code}"]`) }
   }
-  const [boss, qa, qaM, mix] = await Promise.all([person(1, 'Phó phòng QA', 'Vũ Lan', 1280), person(2, 'QA chế biến', 'Lê Thu Hà', 1280), person(3, 'QA chế biến', 'Trần Mai', 390), person(4, 'Công nhân trộn', 'Phạm Văn Đức', 390)])
+  const [chief, chiefM, boss, qa, qaM, mix] = await Promise.all([person(5, 'Phó phòng QA', 'Ngô Bích Thủy', 1280, 'NATIONAL'), person(6, 'Phó phòng QA', 'Đinh Hạnh', 360, 'NATIONAL'), person(1, 'Phó phòng QA', 'Vũ Lan', 1280), person(2, 'QA chế biến', 'Lê Thu Hà', 1280), person(3, 'QA chế biến', 'Trần Mai', 390), person(4, 'Công nhân trộn', 'Phạm Văn Đức', 390)])
 
-  // ── [1] Phó phòng QA khai cặp ở Cài đặt MES ──
-  await boss.go('/wms/production/settings'); await boss.p.getByRole('button', { name: 'Cặp tỷ lệ', exact: true }).click(); await boss.p.waitForTimeout(600)
-  const empty = await boss.p.getByText('Chưa khai cặp tỷ lệ nào').count(), warn0 = await boss.p.getByTestId('ratio-mode-warn').count()
-  await boss.p.getByRole('button', { name: /Thêm cặp tỷ lệ/ }).click(); await boss.p.waitForTimeout(400)
-  const pick = i => boss.dlg.locator('button', { hasText: 'Tìm mã hoặc tên' }).nth(i)
-  const saveBtn = boss.dlg.getByRole('button', { name: 'Lưu', exact: true }), lock0 = await saveBtn.isDisabled()
-  const sq0 = await boss.dlg.getByLabel('Số lượng mã gốc').inputValue()   // điền sẵn 1 ⇒ gõ thẳng tỷ lệ vào ô mã đích
-  await boss.choose(pick(0), CN, 'BTP sữa nền')
-  await boss.choose(pick(0), CG, 'Sữa bột gầy'); await boss.dlg.getByLabel('Số lượng mã đích').fill('0,9'); await boss.p.waitForTimeout(200)
-  const sampleOf = async () => (await boss.dlg.getByTestId('ratio-sample').innerText()).replace(/\s+/g, ' '), say = /1 KG 80000202 → 0,9 KG 90000201.*gõ 1\.000 KG thì ra 900 KG.*gõ 2\.000 KG thì ra 1\.800 KG/
-  const sample1 = await sampleOf(); await boss.shot('1a-khai-ty-le')
-  await boss.dlg.getByLabel('Số lượng mã gốc').fill('1000'); await boss.dlg.getByLabel('Số lượng mã đích').fill('900'); await boss.p.waitForTimeout(200)
-  const sample = await sampleOf()
-  await saveBtn.click(); await boss.p.waitForTimeout(1000); await boss.shot('1b-danh-sach-cap')
-  const rowTxt = (await boss.p.locator(`[data-ratio-row="ALL:${CN}:${CG}"]`).innerText().catch(() => '')).replace(/\s+/g, ' ')
-  check('[1] Phó phòng QA: Cài đặt MES → Cặp tỷ lệ → khai 1 → 0,9 hay 1000 → 900 đều hiện cùng tỷ lệ, thử "1.000 ra 900, 2.000 ra 1.800"; bảng ghi tỷ lệ, số đã khai, tên người khai', empty === 1 && warn0 === 0 && lock0
-    && sq0 === '1' && say.test(sample1) && sample === sample1 && /1 KG → 0,9 KG/.test(rowTxt) && /khai 1\.000 → 900/.test(rowTxt) && /Vũ Lan/.test(rowTxt), `trống=${empty} sẵn=${sq0} mẫu="${sample1}" / "${sample}" dòng="${rowTxt}"`)
+  // ── [1] Phó phòng QA khai cặp ở bản Chung ──
+  const toRatio = async w => { await w.go('/wms/production/settings'); await w.p.getByRole('button', { name: 'Cặp tỷ lệ', exact: true }).click(); await w.p.waitForTimeout(600) }
+  const line = (w, k) => w.p.locator(`[data-ratio-row="${k}"]`), txt = async l => (await l.innerText().catch(() => '')).replace(/\s+/g, ' '), lvOf = w => w.p.getByTestId('mes-scope').getAttribute('data-level')
+  const pick = (w, i) => w.dlg.locator('button', { hasText: 'Tìm mã hoặc tên' }).nth(i), saveBtn = w => w.dlg.getByRole('button', { name: 'Lưu', exact: true })
+  const shared0 = (await restAll('production_material_ratio', 'select=id&warehouse_id=is.null')).length   // bản chung đang có sẵn trong DB (nếu có)
+  await toRatio(chief); const lv0 = await lvOf(chief), n0 = await chief.p.locator('[data-ratio-row]').count(), warn0 = await chief.p.getByTestId('ratio-mode-warn').count()
+  await chief.p.getByRole('button', { name: /Thêm cặp tỷ lệ/ }).click(); await chief.p.waitForTimeout(400)
+  const lock0 = await saveBtn(chief).isDisabled(), sq0 = await chief.dlg.getByLabel('Số lượng mã gốc').inputValue()   // điền sẵn 1 ⇒ gõ thẳng tỷ lệ vào ô mã đích
+  await chief.choose(pick(chief, 0), CN, 'BTP sữa nền')
+  await chief.choose(pick(chief, 0), CG, 'Sữa bột gầy'); await chief.dlg.getByLabel('Số lượng mã đích').fill('0,9'); await chief.p.waitForTimeout(200)
+  const sampleOf = async w => (await w.dlg.getByTestId('ratio-sample').innerText()).replace(/\s+/g, ' ')
+  const say = /Gõ 80000202 1 KG 1\.000 KG 2\.000 KG ra 90000201 0,9 KG 900 KG 1\.800 KG/
+  const sample1 = await sampleOf(chief); await chief.shot('1a-khai-ty-le')
+  await chief.dlg.getByLabel('Số lượng mã gốc').fill('1000'); await chief.dlg.getByLabel('Số lượng mã đích').fill('900'); await chief.p.waitForTimeout(200)
+  const sample = await sampleOf(chief)
+  await saveBtn(chief).click(); await chief.p.waitForTimeout(1000); await chief.shot('1b-danh-sach-cap')
+  const rowTxt = await txt(line(chief, `ALL:${CN}:${CG}`))
+  check('[1] Phó phòng QA Toàn quốc: Cài đặt MES → Cặp tỷ lệ mở ở bản Chung → khai 1 → 0,9 hay 1000 → 900 đều hiện cùng tỷ lệ, thử "1.000 ra 900, 2.000 ra 1.800"; bảng ghi tỷ lệ, số đã khai, tên người khai', lv0 === 'common' && n0 === shared0 && warn0 === 0 && lock0
+    && sq0 === '1' && say.test(sample1) && sample === sample1 && /1 KG → 0,9 KG/.test(rowTxt) && /khai 1\.000 → 900/.test(rowTxt) && /Ngô Bích Thủy/.test(rowTxt), `mở=${lv0} dòng=${n0}/${shared0} sẵn=${sq0} mẫu="${sample1}" / "${sample}" dòng="${rowTxt}"`)
+
+  // một mã gốc ra nhiều mã đích: sửa nhóm trên điện thoại 360, thêm mã đích thứ hai và thứ ba, bỏ mã thứ ba
+  await toRatio(chiefM); await chiefM.p.getByRole('button', { name: `Sửa cặp ${CN} → ${CG}` }).click(); await chiefM.p.waitForTimeout(500)
+  const one = await chiefM.dlg.getByRole('button', { name: /^Bỏ mã đích/ }).count(), add = chiefM.dlg.getByRole('button', { name: 'Thêm mã đích' })
+  await add.click(); await chiefM.choose(pick(chiefM, 0), CD, 'Đường tinh luyện'); await chiefM.dlg.getByLabel('Số lượng mã đích 2').fill('20')
+  await add.click(); await chiefM.p.waitForTimeout(150); const half = await saveBtn(chiefM).isDisabled(); await chiefM.choose(pick(chiefM, 0), CS, 'Muối tinh'); await chiefM.dlg.getByLabel('Số lượng mã đích 3').fill('5'); await chiefM.p.waitForTimeout(200)
+  await chiefM.shot('1c-nhieu-ma-dich-360'); await chiefM.dlg.getByTestId('ratio-sample').scrollIntoViewIfNeeded(); await chiefM.shot('1d-nhieu-ma-dich-360-mau')
+  const fit = await chiefM.dlg.evaluate(e => [...e.querySelectorAll('*')].every(x => x.getBoundingClientRect().right <= innerWidth + 1 || getComputedStyle(x).position === 'fixed') && (g => g.scrollWidth <= g.clientWidth + 1)(e.querySelector('[data-testid=ratio-sample]'))), s3 = await sampleOf(chiefM)
+  await chiefM.dlg.getByRole('button', { name: 'Bỏ mã đích 3' }).click(); await saveBtn(chiefM).click(); await chiefM.p.waitForTimeout(1100); await chief.p.waitForTimeout(300); await toRatio(chief); await chief.shot('1e-mot-ra-nhieu')
+  const rowD = await txt(line(chief, `ALL:${CN}:${CD}`)), n2 = await chief.p.locator('[data-ratio-row]').count(), btns = await chief.p.getByRole('button', { name: `Sửa cặp ${CN} → ${CG}, ${CD}` }).count()
+  check('[1b] Một mã gốc ra nhiều mã đích (điện thoại 360): thêm mã đích thứ hai, thứ ba; còn ô trống thì nút Lưu khoá; bảng thử có đủ các mã; bỏ một mã rồi lưu ⇒ bảng ghi một mã gốc, hai mã đích, một cụm nút',
+    one === 0 && half && fit && /90000202 0,02 KG 20 KG 40 KG/.test(s3) && /90000203 0,005 KG 5 KG 10 KG/.test(s3) && /1 KG → 0,02 KG/.test(rowD) && !rowD.includes(CN) && n2 === shared0 + 2 && btns === 1, `bỏ=${one} khoá=${half} vừa=${fit} mẫu="${s3}" dòng="${rowD}" ${n2} ${btns}`)
 
   // ── [2] QA chế biến lập mẻ: số đích tự ra ──
   const openForm = async (w, code, name, tank, planned) => {
@@ -92,8 +106,8 @@ try {
   await openForm(qa, CB, 'BTP sữa chua uống', 'T01', '8000')
   const val = async (w, c) => await w.qty(c).inputValue(), type = async (w, c, v) => { await w.qty(c).fill(v); await w.p.waitForTimeout(150) }
   const g0 = await val(qa, CG); await type(qa, CN, '1000'); const g1 = await val(qa, CG); await qa.qty(CN).scrollIntoViewIfNeeded(); await qa.shot('2a-go-1000')
-  await type(qa, CN, '2000'); const g2 = await val(qa, CG), d2 = await val(qa, CD)
-  check('[2] QA chế biến gõ sữa nền 1000 ⇒ sữa bột gầy tự ra 900; gõ 2000 ⇒ 1800; mã không có cặp để trống', g0 === '' && g1 === '900' && g2 === '1800' && d2 === '', `trước="${g0}" 1000→${g1} 2000→${g2} đường="${d2}"`)
+  await type(qa, CN, '2000'); const g2 = await val(qa, CG), d2 = await val(qa, CD), m2 = await val(qa, CS)
+  check('[2] QA chế biến gõ sữa nền 1000 ⇒ sữa bột gầy tự ra 900; gõ 2000 ⇒ 1800; mã đích thứ hai (đường) cùng ra 40; mã không có cặp để trống', g0 === '' && g1 === '900' && g2 === '1800' && d2 === '40' && m2 === '', `trước="${g0}" 1000→${g1} 2000→${g2} đường="${d2}" muối="${m2}"`)
 
   await type(qa, CG, '880'); const nen = await val(qa, CN), h1 = (await qa.hint(CG).innerText()).trim()
   await type(qa, CN, '3000'); const g3 = await val(qa, CG), h2 = (await qa.hint(CG).innerText()).trim(); await qa.shot('2b-sua-tay-880')
@@ -102,10 +116,10 @@ try {
   check('[3] Sửa tay 880: sữa nền đứng yên; đổi sữa nền 3000 ⇒ vẫn 880, nhắc 2.700; bấm số nhắc ⇒ 2700 rồi lại tự chạy theo (3100 ⇒ 2790)',
     nen === '2000' && h1 === '1.800' && g3 === '880' && h2 === '2.700' && g4 === '2700' && btnLeft === 0 && g5 === '2790', `nền=${nen} nhắc=${h1}/${h2} giữ=${g3} lấy lại=${g4} tiếp=${g5}`)
 
-  await type(qa, CD, '50'); await qa.dlg.getByRole('button', { name: 'Lập mẻ', exact: true }).click(); await qa.p.waitForTimeout(1500)
+  await type(qa, CS, '7'); await qa.dlg.getByRole('button', { name: 'Lập mẻ', exact: true }).click(); await qa.p.waitForTimeout(1500)
   const reqOf = async id => Object.fromEntries((await restAll('batch_requirement', `select=material_id,qty_required&batch_id=eq.${id}`)).map(r => [r.material_id, num(r.qty_required)]))
   const [b] = await restAll('production_batch', `select=id&warehouse_id=eq.${WC}`), q1 = b ? await reqOf(b.id) : {}
-  check('[4] Lưu mẻ: phiếu mang đúng số đang ở ô (3000 · 2700 · 50)', q1[NEN] === 3000 && q1[GAY] === 2700 && q1[DUONG] === 50, JSON.stringify(q1))
+  check('[4] Lưu mẻ: phiếu mang đúng số đang ở ô (3000 · 2700 · 60 · 7)', q1[NEN] === 3000 && q1[GAY] === 2700 && q1[DUONG] === 60 && q1[MUOI] === 7, JSON.stringify(q1))
 
   // ── [5] Sửa số lượng NVL của mẻ đã lập ──
   const openEdit = async () => {
@@ -119,13 +133,23 @@ try {
   await qa.dlg.getByRole('button', { name: 'Lưu số lượng' }).click(); await qa.p.waitForTimeout(1200); const q2 = await reqOf(b.id)
   check('[5] "Sửa số lượng NVL": mở ra đúng số đã lưu; đổi sữa nền 1000 ⇒ sữa bột gầy 900, lưu được', e0.join() === '3000,2700' && e1 === '900' && q2[NEN] === 1000 && q2[GAY] === 900, `mở=${e0} đổi=${e1} lưu=${JSON.stringify(q2)}`)
 
-  const [pair] = await restAll('production_material_ratio', `select=id&warehouse_id=eq.${WC}`)
-  await api(`/wms/production/material-ratios/${pair.id}`, 'PUT', { warehouse_id: WC, source_id: NEN, target_id: GAY, source_qty: 1000, target_qty: 950 })
+  const pair = await restAll('production_material_ratio', `select=id&warehouse_id=is.null&source_id=eq.${NEN}`)
+  await api('/wms/production/material-ratios', 'PUT', { ids: pair.map(x => x.id), source_id: NEN, source_qty: 1000, targets: [{ target_id: GAY, target_qty: 950 }, { target_id: DUONG, target_qty: 20 }] })
   await openEdit(); const o = [await val(qa, CN), await val(qa, CG)], oh = (await qa.hint(CG).innerText()).trim(), oLock = await qa.dlg.getByRole('button', { name: 'Lưu số lượng' }).isDisabled(); await qa.shot('5b-me-cu-cap-da-doi')
   check('[6] Sửa cặp thành 950 ⇒ mẻ cũ GIỮ 900 (chỉ nhắc 950), chưa sửa gì thì nút Lưu khoá', o.join() === '1000,900' && oh === '950' && oLock, `số=${o} nhắc=${oh} khoá=${oLock}`)
 
+  // ── [6b] khai RIÊNG cho kho: Phó phòng QA của một kho vào thẳng kho mình, thấy dòng chung, khai riêng từ dòng đó ──
+  await toRatio(boss); const lvB = await lvOf(boss), sharedRow = await txt(line(boss, `ALL:${CN}:${CG}`)), noEdit = await boss.p.getByRole('button', { name: new RegExp(`^(Sửa|Xóa) cặp ${CN}`) }).count()
+  await boss.p.getByRole('button', { name: `Khai riêng cặp ${CN} → ${CG}, ${CD}` }).click(); await boss.p.waitForTimeout(500)
+  const pre = [await boss.dlg.getByLabel('Số lượng mã đích 1').inputValue(), await boss.dlg.getByLabel('Số lượng mã đích 2').inputValue()], dlgTxt = await boss.dlg.innerText()
+  await boss.dlg.getByRole('button', { name: 'Bỏ mã đích 2' }).click(); await boss.dlg.getByLabel('Số lượng mã đích').fill('800'); await boss.shot('6a-khai-rieng'); await saveBtn(boss).click(); await boss.p.waitForTimeout(1100); await boss.shot('6b-kho-co-dong-rieng')
+  const lines = await boss.p.locator('[data-ratio-row]').evaluateAll(l => l.map(e => `${e.dataset.ratioLevel}:${e.dataset.ratioRow}:${e.dataset.overridden ?? ''}`)), mineRows = lines.filter(x => x.includes(`:${CN}:`))
+  await openForm(qa, CB, 'BTP sữa chua uống', 'T02', '8000'); await type(qa, CN, '1000'); const kho = [await val(qa, CG), await val(qa, CD)]; await qa.p.keyboard.press('Escape'); await qa.p.waitForTimeout(300); await qa.p.getByRole('button', { name: /Bỏ|Đóng form|Không lưu/ }).last().click().catch(() => {}); await qa.p.waitForTimeout(300)
+  check('[6b] Khai riêng cho kho: người của kho thấy dòng chung (không sửa, không xóa được), bấm "Khai riêng" thì form điền sẵn số chung; lưu 800 cho một mã đích ⇒ dòng chung của mã đó gạch mờ, mã đích kia vẫn theo chung; mẻ của kho ra 800 và 20',
+    lvB === WC && /0,95 KG/.test(sharedRow) && /Dùng chung/.test(sharedRow) && noEdit === 0 && pre.join() === '950,20' && dlgTxt.includes('Riêng: Kho chế biến thử tỷ lệ') && mineRows.join(' ') === `warehouse:ALL:${CN}:${CG}: shared:ALL:${CN}:${CG}:true shared:ALL:${CN}:${CD}:` && kho.join() === '800,20', `${lvB} "${sharedRow}" ${noEdit} ${pre} ${mineRows.join(' ')} mẻ=${kho}`)
+
   // ── [7] riêng một mã thắng chung · mẻ của chính mã gốc (điện thoại) ──
-  await api('/wms/production/material-ratios', 'POST', { warehouse_id: WC, btp_id: MB, source_id: NEN, target_id: GAY, source_qty: 1000, target_qty: 850 })
+  await api('/wms/production/material-ratios', 'POST', { warehouse_id: WC, btp_id: MB, source_id: NEN, source_qty: 1000, targets: [{ target_id: GAY, target_qty: 850 }] })
   await Promise.all([openForm(qa, CB, 'BTP sữa chua uống', 'T02', '8000'), openForm(qaM, CN, 'BTP sữa nền', 'T03', '1000')])
   await type(qa, CN, '1000'); const own = await val(qa, CG); await qa.shot('7a-rieng-mot-ma')
   const selfQ = await val(qaM, CG); await qaM.dlg.getByLabel('Lượng kế hoạch').fill('2000'); await qaM.p.waitForTimeout(200); const selfQ2 = await val(qaM, CG)
@@ -138,19 +162,20 @@ try {
   }); await qaM.shot('7c-dien-thoai-cuon-ngang')
   check('[7b] Điện thoại cuộn ngang tới ô Số lượng: cột mã đứng yên ở mép trái, không bị cắt', pin.moved > 0 && pin.left >= 0 && pin.left <= 2 && !pin.cut, JSON.stringify(pin))
   const selfH = (await qaM.hint(CG).innerText()).trim(), wide = await qaM.p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-  check('[7] Mã có dòng RIÊNG 850 ⇒ ra 850 (bỏ dòng chung 950); mẻ của chính sữa nền ⇒ lấy lượng mẻ (1000 ⇒ 950, 2000 ⇒ 1900) trên điện thoại 390, trang không tràn ngang',
-    own === '850' && selfQ === '950' && selfQ2 === '1900' && selfH === '1.900' && wide <= 0, `riêng=${own} chính nó=${selfQ}/${selfQ2} nhắc=${selfH} tràn=${wide}`)
+  check('[7] Mã có dòng RIÊNG 850 ⇒ ra 850 (thắng dòng riêng kho 800 và dòng chung 950); mẻ của chính sữa nền ⇒ lấy lượng mẻ (1000 ⇒ 800, 2000 ⇒ 1600) trên điện thoại 390, trang không tràn ngang',
+    own === '850' && selfQ === '800' && selfQ2 === '1600' && selfH === '1.600' && wide <= 0, `riêng=${own} chính nó=${selfQ}/${selfQ2} nhắc=${selfH} tràn=${wide}`)
 
   // ── [8] người khác · chế độ kho khác ──
   await Promise.all([mix.go('/wms/production/settings'), restWrite('Warehouse', 'PATCH', `id=eq.${WC}`, { mes_norm_mode: 'LIST', updated_at: ts() })]); await mix.p.waitForTimeout(400); await mix.shot('8a-tron-cai-dat')
   const mixTab = await mix.p.getByRole('button', { name: 'Cặp tỷ lệ', exact: true }).count(), mixIn = await mix.p.getByRole('button', { name: 'Quy trình theo mã', exact: true }).count()
-  await boss.go('/wms/production/settings'); await boss.p.getByRole('button', { name: 'Cặp tỷ lệ', exact: true }).click(); await boss.p.waitForTimeout(600); await boss.shot('8b-kho-chua-dung')
-  const warn1 = await boss.p.getByTestId('ratio-mode-warn').count(), rows = await boss.p.locator('[data-ratio-row]').count()
+  await toRatio(boss); await boss.shot('8b-kho-chua-dung')
+  const warn1 = await boss.p.getByTestId('ratio-mode-warn').count(), ownRows = () => boss.p.locator('[data-ratio-row][data-ratio-level=warehouse]').count(), rows = await ownRows()
   check('[8] Công nhân trộn không có tab Cặp tỷ lệ; kho không ở "QA nhập số" ⇒ màn khai nói rõ chưa dùng tới', mixTab === 0 && mixIn === 1 && warn1 === 1 && rows === 2, `trộn=${mixTab}/${mixIn} nhắc=${warn1} dòng=${rows}`)
-  await boss.p.getByRole('button', { name: `Xóa cặp ${CN} → ${CG}` }).first().click(); await boss.p.waitForTimeout(300); await boss.p.getByRole('button', { name: 'Xóa', exact: true }).last().click(); await boss.p.waitForTimeout(900)
-  check('[9] Xóa một cặp: hỏi lại rồi mới xóa, bảng còn một dòng', await boss.p.locator('[data-ratio-row]').count() === 1, '')
+  await boss.p.getByRole('button', { name: `Xóa cặp ${CN} → ${CG}`, exact: true }).first().click(); await boss.p.waitForTimeout(300); await boss.p.getByRole('button', { name: 'Xóa', exact: true }).last().click(); await boss.p.waitForTimeout(900)
+  const back = await line(boss, `ALL:${CN}:${CG}`).evaluateAll(l => l.map(e => `${e.dataset.ratioLevel}:${e.dataset.overridden ?? ''}`))
+  check('[9] Xóa dòng riêng của kho: hỏi lại rồi mới xóa, dòng chung áp trở lại (hết gạch mờ), dòng riêng mã BTP còn nguyên', await ownRows() === 1 && back.join() === 'shared:', back.join())
   check('[10] Không lỗi trình duyệt', errs.length === 0, errs.slice(0, 4).join(' | '))
 } finally { await browser.close(); await cleanup() }
-const left = (await restAll('Warehouse', `select=id&id=in.(${WP},${WC})`)).length + (await restAll('Employee', 'select=id&email=like.qauir*')).length + (await restAll('Material', `select=id&id=in.(${MB},${NEN},${GAY},${DUONG})`)).length + (await restAll('production_material_ratio', `select=id&warehouse_id=eq.${WC}`)).length
+const left = (await restAll('Warehouse', `select=id&id=in.(${WP},${WC})`)).length + (await restAll('Employee', 'select=id&email=like.qauir*')).length + (await restAll('Material', `select=id&id=in.(${MB},${NEN},${GAY},${DUONG},${MUOI})`)).length + (await restAll('production_material_ratio', `select=id&source_id=in.(${NEN},${GAY},${DUONG},${MUOI})`)).length
 check('[11] Dọn 0 sót', left === 0, String(left))
 finish('UI-MES-RATIO')

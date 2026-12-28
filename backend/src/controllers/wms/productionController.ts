@@ -1860,77 +1860,109 @@ export async function pourScan(req: Request, res: Response) {
 }
 
 // ─── CÀI ĐẶT MES (14/11 tối — user: "setting nào liên quan thì chuyển sang Cài đặt MES") ─────────────────────────
-// Hai thứ, MỘT cửa đọc + MỘT cửa ghi:
-//   • công tắc "rút bồn còn lô CHỜ QA" — 2 tầng Kho chế biến + Loại kho (cột production_qa_gate ở Warehouse /
-//     warehouse_type_configs; trước nằm ở Cài đặt WMS). Lô QA LOẠI luôn chặn, không có công tắc.
-//   • hạn lưu bồn (giờ) của mã bán thành phẩm (Material.tank_hold_hours; trước nằm ở form Mã hàng).
+// MỘT cửa đọc + MỘT cửa ghi cho ba phần:
+//   • bảy ô VẬN HÀNH, hai tầng CHUNG → KHO CHẾ BIẾN (28/12 — user: "Chung trước, rồi mới tới kho… muốn theo từng kho thì filter mà setting"):
+//     không gửi warehouse_id = bản Chung (SystemSetting mes_common, mục dùng chung của Sản xuất); có = kho đó, khai riêng TỪNG Ô, ô không khai đi theo
+//     Chung. Cột trên Warehouse luôn là giá trị ĐANG ÁP (trigger mes_wh_inherit), nên mọi nơi khác đọc như cũ. Ghi đi qua hàm DB mes_settings_save.
+//   • công tắc "rút bồn còn lô CHỜ QA" theo Loại kho của một kho (warehouse_type_configs.production_qa_gate). Lô QA LOẠI luôn chặn, không có công tắc.
+//   • hạn lưu bồn (giờ) của mã bán thành phẩm (Material.tank_hold_hours) — dùng chung mọi kho.
 const zGate = z.enum(PRODUCTION_QA_GATES)
-export const zSettingsQuery = z.object({ warehouse_id: zText(1, 64) })
-export const zSettingsPut = z.object({
-  warehouse_id: zText(1, 64),
-  production_qa_gate: zGate.optional(),
-  mes_flow_gate: z.boolean().optional(),   // 17/11: chưa duyệt đủ thì chưa cấp NVL · chưa đủ điều kiện thì chưa nạp bồn (mặc định tắt = như cũ)
+const zMesSettings = z.object({
+  production_qa_gate: zGate,
+  mes_flow_gate: z.boolean(),   // 17/11: chưa duyệt đủ thì chưa cấp NVL · chưa đủ điều kiện thì chưa nạp bồn (mặc định tắt = như cũ)
   // 27/12: FULL công thức có số lượng (mặc định, như cũ) · QA_QTY công thức cho mã, QA nhập số khi lập mẻ · LIST chỉ danh sách mã (27/11)
-  mes_norm_mode: z.enum(NORM_MODES).optional(),
-  mes_closed_hide_hours: z.number().int().min(0).max(8760).optional(),   // phiếu mẻ đóng quá số giờ này ⇒ ẩn với người không có quyền view_closed
-  mes_block_reverse_closed: z.boolean().optional(),   // 25/11: chặn huỷ cấp NVL của ca đã chốt (NVL thường đã mất) — mặc định tắt = như cũ
-  // 22/11 — mục tiêu của dashboard Báo cáo NVL (user: "mục tiêu để dạng config tự đặt"); null = về mặc định 0,5 % / 95 %
-  mes_dev_target_pct: z.number().positive().max(50).nullable().optional(),
-  mes_pass_target_pct: z.number().positive().max(100).nullable().optional(),
+  mes_norm_mode: z.enum(NORM_MODES),
+  mes_closed_hide_hours: z.number().int().min(0).max(8760),   // phiếu mẻ đóng quá số giờ này ⇒ ẩn với người không có quyền view_closed
+  mes_block_reverse_closed: z.boolean(),   // 25/11: chặn huỷ cấp NVL của ca đã chốt (NVL thường đã mất) — mặc định tắt = như cũ
+  // 22/11 — mục tiêu của dashboard Báo cáo NVL (user: "mục tiêu để dạng config tự đặt"); null = mặc định 0,5 % / 95 % (bản Chung) · theo Chung (bản kho)
+  mes_dev_target_pct: z.number().positive().max(50).nullable(),
+  mes_pass_target_pct: z.number().positive().max(100).nullable(),
+})
+type MesSettings = z.infer<typeof zMesSettings>
+type MesKey = keyof MesSettings
+const MES_KEYS = Object.keys(zMesSettings.shape) as [MesKey, ...MesKey[]]
+export const zSettingsQuery = z.object({ warehouse_id: zText(1, 64).optional() })
+export const zSettingsPut = zMesSettings.partial().extend({
+  warehouse_id: zText(1, 64).nullable().optional(),
+  /** ô thôi khai riêng, trả về theo bản Chung (chỉ với kho) */
+  inherit: z.array(z.enum(MES_KEYS)).max(MES_KEYS.length).optional(),
   types: z.array(z.object({ type_code: zText(1, 64), production_qa_gate: zGate.nullable() })).max(200).optional(),
   hold_hours: z.array(z.object({ material_id: zText(1, 64), tank_hold_hours: z.number().int().min(1).max(8760).nullable() })).max(300).optional(),
 })
+const pctOf = (v: unknown) => (v == null ? null : Number(v))
+/** Bảy ô từ một dòng Warehouse hoặc từ bản Chung */
+function mesSettingsOf(s: Partial<Record<MesKey, unknown>> | null): MesSettings {
+  return {
+    production_qa_gate: PRODUCTION_QA_GATES.find(g => g === s?.production_qa_gate) ?? 'WARN',
+    mes_flow_gate: s?.mes_flow_gate === true,
+    mes_norm_mode: normModeOf(s?.mes_norm_mode),
+    mes_closed_hide_hours: hideHoursOf(s),
+    mes_block_reverse_closed: s?.mes_block_reverse_closed === true,
+    mes_dev_target_pct: pctOf(s?.mes_dev_target_pct),
+    mes_pass_target_pct: pctOf(s?.mes_pass_target_pct),
+  }
+}
 
-async function settingsOf(req: Request, whId: string) {
+/** whId trống = bản Chung. Của kho: giá trị đang áp + `own` (ô khai riêng) + `common` (để màn in "Theo chung: X"). */
+async function settingsOf(req: Request, whId: string | null) {
   const scope = scopeCategoriesOf(req)
   let mq = db.from('Material').select('id, material_code, short_name, category, base_unit, tank_hold_hours')
     .not('tank_hold_hours', 'is', null).order('material_code').limit(500)
   if (scope) mq = mq.or(`category.is.null,category.in.(${scope.map(c => `"${c.replace(/"/g, '')}"`).join(',')})`)
-  const [{ data: wh }, { data: types }, { data: mats }] = await Promise.all([
-    db.from('Warehouse').select('id, code, name, production_qa_gate, mes_flow_gate, mes_norm_mode, mes_closed_hide_hours, mes_block_reverse_closed, mes_dev_target_pct, mes_pass_target_pct').eq('id', whId).maybeSingle(),
-    db.from('warehouse_type_configs').select('type_code, production_qa_gate, sort_order').eq('warehouse_id', whId)
-      .order('sort_order', { ascending: true, nullsFirst: false }).order('type_code').limit(200),
+  const [common, wh, types, mats] = await Promise.all([
+    db.rpc('mes_common_settings'),
+    whId ? db.from('Warehouse').select(`id, mes_own_keys, ${MES_KEYS.join(', ')}` as 'id, mes_own_keys, production_qa_gate').eq('id', whId).maybeSingle() : null,
+    whId ? db.from('warehouse_type_configs').select('type_code, production_qa_gate, sort_order').eq('warehouse_id', whId)
+      .order('sort_order', { ascending: true, nullsFirst: false }).order('type_code').limit(200) : null,
     mq,
   ])
+  const error = common.error ?? wh?.error ?? types?.error ?? mats.error
+  if (error) throw error   // lỗi đọc không được biến thành giá trị mặc định — bấm Lưu là ghi đè cài đặt thật
+  const shared = mesSettingsOf(common.data as Partial<Record<MesKey, unknown>>)
   return {
     warehouse_id: whId,
-    production_qa_gate: wh?.production_qa_gate ?? 'WARN',
-    mes_flow_gate: wh?.mes_flow_gate === true,
-    mes_norm_mode: normModeOf(wh?.mes_norm_mode),
-    mes_closed_hide_hours: hideHoursOf(wh),
-    mes_block_reverse_closed: wh?.mes_block_reverse_closed === true,
-    mes_dev_target_pct: wh?.mes_dev_target_pct == null ? null : Number(wh.mes_dev_target_pct),
-    mes_pass_target_pct: wh?.mes_pass_target_pct == null ? null : Number(wh.mes_pass_target_pct),
-    types: (types ?? []).filter(t => categoryAllowed(req, t.type_code)).map(t => ({ type_code: t.type_code, production_qa_gate: t.production_qa_gate })),
-    hold_hours: mats ?? [],
+    ...(whId ? mesSettingsOf(wh?.data ?? null) : shared),
+    own: whId ? wh?.data?.mes_own_keys ?? [] : [],
+    common: whId ? shared : null,
+    types: (types?.data ?? []).filter(t => categoryAllowed(req, t.type_code)).map(t => ({ type_code: t.type_code, production_qa_gate: t.production_qa_gate })),
+    hold_hours: mats.data ?? [],
   }
 }
 
 export async function getSettings(req: Request, res: Response) {
   try {
     const { warehouse_id } = req.query as unknown as z.infer<typeof zSettingsQuery>
-    if (!(await inScope(req, warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const whErr = await productionWhError(warehouse_id)
-    if (whErr) return fail(res, 422, 'NOT_PRODUCTION_WAREHOUSE', whErr)
-    return ok(res, await settingsOf(req, warehouse_id))
+    if (warehouse_id) {
+      if (!(await inScope(req, warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+      const whErr = await productionWhError(warehouse_id)
+      if (whErr) return fail(res, 422, 'NOT_PRODUCTION_WAREHOUSE', whErr)
+    }
+    return ok(res, await settingsOf(req, warehouse_id ?? null))
   } catch (e) { return failAny(res, e) }
 }
 
 export async function putSettings(req: Request, res: Response) {
   try {
     const body = req.body as z.infer<typeof zSettingsPut>
-    if (!(await inScope(req, body.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const whErr = await productionWhError(body.warehouse_id)
-    if (whErr) return fail(res, 422, 'NOT_PRODUCTION_WAREHOUSE', whErr)
+    const wh = body.warehouse_id ?? null
+    const types = body.types ?? [], holds = body.hold_hours ?? []
+    const set = Object.fromEntries(MES_KEYS.filter(k => body[k] !== undefined).map(k => [k, body[k]])) as Partial<MesSettings>
+    const inherit = new Set<MesKey>(body.inherit ?? [])
+    if (wh) {
+      if (!(await inScope(req, wh))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
+      const whErr = await productionWhError(wh)
+      if (whErr) return fail(res, 422, 'NOT_PRODUCTION_WAREHOUSE', whErr)
+      // hai mục tiêu bỏ trống ở kho = theo bản Chung
+      for (const k of ['mes_dev_target_pct', 'mes_pass_target_pct'] as const) if (set[k] === null) { delete set[k]; inherit.add(k) }
+      if (Object.keys(set).some(k => inherit.has(k as MesKey))) return fail(res, 422, 'INVALID_INPUT', 'Một ô không thể vừa khai riêng vừa theo chung')
+    } else if (types.length || inherit.size) return fail(res, 422, 'INVALID_INPUT', 'Khai theo Loại kho hoặc trả về theo chung thì phải chọn kho')
     const now = new Date().toISOString()
     const who = req.user?.name || null
     // kiểm hết rồi mới ghi — không ghi dở một nửa
-    const types = body.types ?? []
+    // bản Chung và hạn lưu bồn là mục DÙNG CHUNG mọi kho chế biến; cùng một cửa lưu với bản của MỘT kho nên xét ở đây (28/12)
+    if ((!wh || holds.length) && !(await canEditKitchenShared(req))) return fail(res, 403, 'SCOPE_LIMITED', SHARED_KITCHENS_MSG)
     if (types.some(t => !categoryAllowed(req, t.type_code))) return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
     if (new Set(types.map(t => t.type_code)).size !== types.length) return fail(res, 422, 'DUPLICATE', 'Loại kho bị khai trùng')
-    const holds = body.hold_hours ?? []
-    // hạn lưu bồn là mục DÙNG CHUNG mọi kho nằm trong cửa lưu của MỘT kho ⇒ xét riêng phần này (28/12)
-    if (holds.length && !(await canEditKitchenShared(req))) return fail(res, 403, 'SCOPE_LIMITED', SHARED_KITCHENS_MSG)
     if (new Set(holds.map(h => h.material_id)).size !== holds.length) return fail(res, 422, 'DUPLICATE', 'Mã hàng bị khai trùng')
     if (holds.length) {
       const { data: mats } = await db.from('Material').select('id, material_code, category, base_unit, is_semi_finished').in('id', holds.map(h => h.material_id)).limit(300)   // ≤300: zod chặn
@@ -1943,41 +1975,27 @@ export async function putSettings(req: Request, res: Response) {
         if (e) return fail(res, 422, e.code, e.message)
       }
     }
-    if (types.length) {
-      const { data: cur } = await db.from('warehouse_type_configs').select('type_code').eq('warehouse_id', body.warehouse_id).limit(500)
+    if (wh && types.length) {
+      const { data: cur } = await db.from('warehouse_type_configs').select('type_code').eq('warehouse_id', wh).limit(500)
       const known = new Set((cur ?? []).map(r => r.type_code))
       const miss = types.find(t => !known.has(t.type_code))
       if (miss) return fail(res, 422, 'UNKNOWN_TYPE', `Kho này chưa có Loại kho "${miss.type_code.slice(0, 30)}"`)
     }
 
-    if (body.production_qa_gate !== undefined || body.mes_flow_gate !== undefined || body.mes_norm_mode !== undefined || body.mes_closed_hide_hours !== undefined || body.mes_block_reverse_closed !== undefined || body.mes_dev_target_pct !== undefined || body.mes_pass_target_pct !== undefined) {
-      const { data, error } = await db.from('Warehouse').update({
-        ...(body.production_qa_gate !== undefined ? { production_qa_gate: body.production_qa_gate } : {}),
-        ...(body.mes_flow_gate !== undefined ? { mes_flow_gate: body.mes_flow_gate } : {}),
-        ...(body.mes_norm_mode !== undefined ? { mes_norm_mode: body.mes_norm_mode } : {}),
-        ...(body.mes_closed_hide_hours !== undefined ? { mes_closed_hide_hours: body.mes_closed_hide_hours } : {}),
-        ...(body.mes_block_reverse_closed !== undefined ? { mes_block_reverse_closed: body.mes_block_reverse_closed } : {}),
-        ...(body.mes_dev_target_pct !== undefined ? { mes_dev_target_pct: body.mes_dev_target_pct } : {}),
-        ...(body.mes_pass_target_pct !== undefined ? { mes_pass_target_pct: body.mes_pass_target_pct } : {}), updated_at: now, updated_by: who })
-        .eq('id', body.warehouse_id).select('id')
-      if (error) return fail(res, error)
-      if (!data?.length) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy kho')
-    }
     // số dòng = số Loại kho của MỘT kho / số mã đổi trong MỘT lần lưu (cấu hình, ≤ vài chục) — gom theo GIÁ TRỊ để ghi theo lô
     const byGate = new Map<string, string[]>()
     for (const t of types) { const k = t.production_qa_gate ?? ''; byGate.set(k, [...(byGate.get(k) ?? []), t.type_code]) }
-    for (const [k, codes] of byGate) for (let i = 0; i < codes.length; i += 300) {
+    if (wh) for (const [k, codes] of byGate) for (let i = 0; i < codes.length; i += 300) {
       const chunk = codes.slice(i, i + 300)
       const { error } = await db.from('warehouse_type_configs').update({ production_qa_gate: k || null, updated_at: now, updated_by: who })
-        .eq('warehouse_id', body.warehouse_id).in('type_code', chunk)
+        .eq('warehouse_id', wh).in('type_code', chunk)
       if (error) return fail(res, error)
     }
-    // 25/11 (F11 rà soát MES): bảng warehouse_type_configs không phát tín hiệu realtime ⇒ đổi công tắc theo LOẠI KHO mà không đổi
-    // gì trên Kho thì máy khác không biết. Chạm Warehouse.updated_at để tín hiệu của Kho kéo trang Cài đặt MES / mẻ / bồn làm mới.
-    if (types.length && body.production_qa_gate === undefined && body.mes_flow_gate === undefined && body.mes_norm_mode === undefined && body.mes_closed_hide_hours === undefined && body.mes_block_reverse_closed === undefined
-        && body.mes_dev_target_pct === undefined && body.mes_pass_target_pct === undefined) {
-      const { error } = await db.from('Warehouse').update({ updated_at: now }).eq('id', body.warehouse_id)
-      if (error) return fail(res, error)
+    // 25/11 (F11 rà soát MES): warehouse_type_configs không phát tín hiệu realtime ⇒ đổi công tắc theo LOẠI KHO cũng đi qua hàm này (chạm dòng Kho), SAU khi đã
+    // ghi Loại kho để máy khác tải lại là thấy số mới
+    if (Object.keys(set).length || inherit.size || types.length) {
+      const { error } = await db.rpc('mes_settings_save', { p_wh: wh, p_set: set, p_common: [...inherit], p_who: who })
+      if (error) return mesFail(res, error)
     }
     const byHours = new Map<string, string[]>()
     for (const h of holds) { const k = h.tank_hold_hours == null ? '' : String(h.tank_hold_hours); byHours.set(k, [...(byHours.get(k) ?? []), h.material_id]) }
@@ -1987,8 +2005,8 @@ export async function putSettings(req: Request, res: Response) {
         .in('id', chunk)
       if (error) return fail(res, error)
     }
-    invalidatePutawayConfig(body.warehouse_id)
-    return ok(res, await settingsOf(req, body.warehouse_id))
+    if (wh) invalidatePutawayConfig(wh)
+    return ok(res, await settingsOf(req, wh))
   } catch (e) { return failAny(res, e) }
 }
 

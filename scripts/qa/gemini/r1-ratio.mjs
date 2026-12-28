@@ -73,14 +73,14 @@ try {
   const uView = await mkUser(U_VIEW, JT_VIEW, 'GEMR1V', ['view'], [WC1])
 
   // 2. Test category scope on GET / POST / PUT / DELETE
-  const bRow1 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M1, target_id: M2, source_qty: 1000, target_qty: 900 })
-  const bId1 = bRow1.j?.data?.id
-  const bRow2 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M3, target_id: M4, source_qty: 100, target_qty: 50 })
-  const bId2 = bRow2.j?.data?.id
+  const bRow1 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M1, source_qty: 1000, targets: [{ target_id: M2, target_qty: 900 }] })
+  const bId1 = bRow1.j?.data?.ids?.[0]
+  const bRow2 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M3, source_qty: 100, targets: [{ target_id: M4, target_qty: 50 }] })
+  const bId2 = bRow2.j?.data?.ids?.[0]
 
   const listCatA = await uCatA(`${RP}?warehouse_id=${WC1}`)
-  const postCatB = await uCatA(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M2, target_id: M3, source_qty: 10, target_qty: 5 })
-  const putCatBtoA = await uCatA(`${RP}/${bId1}`, 'PUT', { warehouse_id: WC1, btp_id: BTP_A, source_id: M1, target_id: M2, source_qty: 1000, target_qty: 900 })
+  const postCatB = await uCatA(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_B, source_id: M2, source_qty: 10, targets: [{ target_id: M3, target_qty: 5 }] })
+  const putCatBtoA = await uCatA(RP, 'PUT', { ids: [bId1], warehouse_id: WC1, btp_id: BTP_A, source_id: M1, source_qty: 1000, targets: [{ target_id: M2, target_qty: 900 }] })
   const delCatB = await uCatA(`${RP}/${bId2}?warehouse_id=${WC1}`, 'DELETE')
 
   const dbAfterCat = await restAll('production_material_ratio', `select=id,btp_id&id=in.(${bId1},${bId2})`)
@@ -102,34 +102,34 @@ try {
     `viewGet=${vGet.s} sett=${vSett.s} outScope=${outScope.s}`)
 
   // 4. Cross-warehouse PUT / DELETE
-  const rW1 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M1, target_id: M2, source_qty: 10, target_qty: 5 })
-  const rW1Id = rW1.j?.data?.id
-  const putWrongWh = await api(`${RP}/${rW1Id}`, 'PUT', { warehouse_id: WC2, btp_id: null, source_id: M1, target_id: M2, source_qty: 10, target_qty: 6 })
+  const rW1 = await api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M1, source_qty: 10, targets: [{ target_id: M2, target_qty: 5 }] })
+  const rW1Id = rW1.j?.data?.ids?.[0]
+  const putWrongWh = await api(RP, 'PUT', { ids: [rW1Id], warehouse_id: WC2, btp_id: null, source_id: M1, source_qty: 10, targets: [{ target_id: M2, target_qty: 6 }] })
   const delWrongWh = await api(`${RP}/${rW1Id}?warehouse_id=${WC2}`, 'DELETE')
   const dbW1 = await restAll('production_material_ratio', `select=id,target_qty&id=eq.${rW1Id}`)
-  check('3. Chéo kho: PUT/DELETE id của WC1 với warehouse_id=WC2 phải 404 và không đổi DB',
-    putWrongWh.s === 404 && delWrongWh.s === 404 && dbW1.length === 1 && Number(dbW1[0].target_qty) === 5,
+  check('3. Chéo kho: PUT id của WC1 với warehouse_id=WC2 phải 409 (nhóm không khớp), DELETE phải 404, không đổi DB',
+    putWrongWh.s === 409 && delWrongWh.s === 404 && dbW1.length === 1 && Number(dbW1[0].target_qty) === 5,
     `putWrongWh=${putWrongWh.s} delWrongWh=${delWrongWh.s} db=${JSON.stringify(dbW1)}`)
 
   // 5. Loop detection: 3-node cross-scope + delete/put override exposing loop
   // rW1 is M1 -> M2 (common). Add BTP_A: M4 -> M2 (overrides M2) and BTP_A: M2 -> M1 (safe while M4 -> M2 exists).
-  const rOvr = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_A, source_id: M4, target_id: M2, source_qty: 10, target_qty: 5 })
-  const rRev = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_A, source_id: M2, target_id: M1, source_qty: 10, target_qty: 5 })
-  const delOvrLoop = await api(`${RP}/${rOvr.j?.data?.id}?warehouse_id=${WC1}`, 'DELETE')
-  const putOvrLoop = await api(`${RP}/${rOvr.j?.data?.id}`, 'PUT', { warehouse_id: WC1, btp_id: BTP_A, source_id: M4, target_id: M3, source_qty: 10, target_qty: 5 })
-  const dbOvr = await restAll('production_material_ratio', `select=id,target_id&id=eq.${rOvr.j?.data?.id}`)
+  const rOvr = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_A, source_id: M4, source_qty: 10, targets: [{ target_id: M2, target_qty: 5 }] })
+  const rRev = await api(RP, 'POST', { warehouse_id: WC1, btp_id: BTP_A, source_id: M2, source_qty: 10, targets: [{ target_id: M1, target_qty: 5 }] })
+  const delOvrLoop = await api(`${RP}/${rOvr.j?.data?.ids?.[0]}?warehouse_id=${WC1}`, 'DELETE')
+  const putOvrLoop = await api(RP, 'PUT', { ids: [rOvr.j?.data?.ids?.[0]], warehouse_id: WC1, btp_id: BTP_A, source_id: M4, source_qty: 10, targets: [{ target_id: M3, target_qty: 5 }] })
+  const dbOvr = await restAll('production_material_ratio', `select=id,target_id&id=eq.${rOvr.j?.data?.ids?.[0]}`)
   check('4. Xóa hoặc sửa dòng riêng làm lộ vòng với dòng chung ⇒ 422 và dữ liệu DB giữ nguyên',
     rOvr.s === 201 && rRev.s === 201 && delOvrLoop.s === 422 && putOvrLoop.s === 422 && dbOvr.length === 1 && dbOvr[0].target_id === M2,
     `ovr=${rOvr.s} rev=${rRev.s} del=${delOvrLoop.s} put=${putOvrLoop.s} db=${JSON.stringify(dbOvr)}`)
 
   // 6. Concurrent 3-node cycle
   await restWrite('production_material_ratio', 'DELETE', `warehouse_id=eq.${WC1}`)
-  await api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M1, target_id: M2, source_qty: 10, target_qty: 5 })
+  await api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M1, source_qty: 10, targets: [{ target_id: M2, target_qty: 5 }] })
   const conc = await Promise.all([
-    api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M2, target_id: M3, source_qty: 10, target_qty: 5 }),
-    api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M3, target_id: M1, source_qty: 10, target_qty: 5 }),
-    api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M2, target_id: M3, source_qty: 10, target_qty: 5 }),
-    api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M3, target_id: M1, source_qty: 10, target_qty: 5 }),
+    api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M2, source_qty: 10, targets: [{ target_id: M3, target_qty: 5 }] }),
+    api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M3, source_qty: 10, targets: [{ target_id: M1, target_qty: 5 }] }),
+    api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M2, source_qty: 10, targets: [{ target_id: M3, target_qty: 5 }] }),
+    api(RP, 'POST', { warehouse_id: WC1, btp_id: null, source_id: M3, source_qty: 10, targets: [{ target_id: M1, target_qty: 5 }] }),
   ])
   const dbConc = await restAll('production_material_ratio', `select=source_id,target_id&warehouse_id=eq.${WC1}`)
   const hasM2M3 = dbConc.some(r => r.source_id === M2 && r.target_id === M3)

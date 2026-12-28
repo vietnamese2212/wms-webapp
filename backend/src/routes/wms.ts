@@ -576,7 +576,7 @@ router.put('/production/dich-codes/:id',              P('manage_dich'), sharedKi
 const SEE_RATIO = requireAnyPerm(['production', 'view_recipe'], ['production', 'manage_recipe'], ['production', 'approve_qa'])
 router.get('/production/material-ratios',             SEE_RATIO,          validate({ query: prodRatio.zRatioListQuery }), prodRatio.listRatios)
 router.post('/production/material-ratios',            P('manage_recipe'), validate({ body: prodRatio.zRatioSave }), prodRatio.createRatio)
-router.put('/production/material-ratios/:id',         P('manage_recipe'), validate({ params: prodRatio.zRatioParams, body: prodRatio.zRatioSave }), prodRatio.putRatio)
+router.put('/production/material-ratios',             P('manage_recipe'), validate({ body: prodRatio.zRatioPut }), prodRatio.putRatio)
 router.delete('/production/material-ratios/:id',      P('manage_recipe'), validate({ params: prodRatio.zRatioParams, query: prodRatio.zRatioListQuery }), prodRatio.deleteRatio)
 // cửa đọc dùng chung với Sổ đóng gói (chọn bồn khi mở trang sổ) và Truy xuất lô
 router.get('/production/settings',                 P('view'),       validate({ query: production.zSettingsQuery }), production.getSettings)

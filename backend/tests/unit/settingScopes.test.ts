@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'fs'
 import { join } from 'path'
 import { SETTING_SCOPES, type ScopeKey } from '../../../frontend/src/config/settingScopes'
-import { settingsWarehouse } from '../../../frontend/src/utils/settingsWarehouse'
+import { levelFromTopBar, settingsLevel, settingsWarehouse } from '../../../frontend/src/utils/settingsWarehouse'
 
 const SRC = join(__dirname, '../../../frontend/src')
 const read = (p: string) => readFileSync(join(SRC, p), 'utf8').replace(/\r/g, '')
@@ -29,6 +29,7 @@ describe('phạm vi khai khớp bảng thật', () => {
     expect(col, `không thấy bảng ${d.table} trong kiểu sinh từ DB`).not.toBeUndefined()
     if (d.table === 'Warehouse') expect(d.scope).toBe('warehouse')            // cột nằm ngay trên dòng của kho
     else if (key === 'kpi.targetsWh') expect(read('components/wms/DashboardKpi.tsx')).toMatch(/by_warehouse/)
+    else if (key === 'mes.ratioWh') expect(col).toBe('optional')               // cùng bảng với bản chung: dòng có kho = phần kho khai riêng
     else if (col === 'optional') expect(d.scope).toBe('shared')               // để trống kho = áp mọi kho
     else expect(d.scope).toBe(col === 'warehouse' ? 'warehouse' : 'shared')
   })
@@ -38,7 +39,7 @@ describe('mọi tab của ba trang Cài đặt đều khai phạm vi', () => {
   const tabs = (file: string, re: RegExp) => [...read(file).matchAll(re)].map(m => m[1])
   it.each([
     ['wms', 'pages/wms/WMSSettings.tsx', /canManage\w+\s+&& \{ key: '(\w+)',\s+label:/g, 10],
-    ['mes', 'pages/wms/ProductionSettings.tsx', /\{ key: '(general|\w+)', label: '/g, 5],
+    ['mes', 'pages/wms/ProductionSettings.tsx', /\{ key: '(\w+)', label: '[^']+' \}/g, 4],
     ['tms', 'pages/tms/TMSSettings.tsx', /&& \{ key: '([\w-]+)' as const,/g, 5],
     ['freight', 'pages/tms/Freight.tsx', /\{ key: '(\w+)', label: '[^']+', icon: \w+ \},\n/g, 3],
   ] as const)('%s', (prefix, file, re, atLeast) => {
@@ -64,8 +65,36 @@ describe('chưa chọn kho thì bắt chọn', () => {
   })
   it('màn cài đặt không tự lấy kho đầu danh sách', () => {
     expect(read('pages/wms/WMSSettings.tsx')).not.toMatch(/Wh\w*\[0\]\?\.id/)
-    expect(read('pages/wms/ProductionSettings.tsx')).toMatch(/defaultKitchen\([^\n]+, true\)/)
     expect(read('pages/wms/Slotting.tsx')).toMatch(/<ConfigTab warehouseId=\{configWhId\}/)
+  })
+})
+
+describe('màn hai tầng Chung → kho (28/12, user: "Chung trước, rồi mới tới kho")', () => {
+  const A = { id: 'a' }, B = { id: 'b' }
+  it('mở ra là bản Chung, kể cả khi chỉ có một kho; chọn kho nào thì ra kho đó; kho ngoài danh sách ⇒ bản Chung', () => {
+    expect(settingsLevel([A, B], null, true)).toBe('')
+    expect(settingsLevel([A], null, true)).toBe('')
+    expect(settingsLevel([A, B], 'b', true)).toBe('b')
+    expect(settingsLevel([A, B], '', false)).toBe('')
+    expect(settingsLevel([A], 'khac', true)).toBe('')
+  })
+  it('người không sửa được bản Chung: giữ một kho thì vào thẳng kho đó, giữ nhiều kho thì xem bản Chung trước', () => {
+    expect(settingsLevel([A], null, false)).toBe('a')
+    expect(settingsLevel([A, B], null, false)).toBe('')
+  })
+  it('đổi kho ở thanh trên thì đổi theo; thanh trên tự chọn kho duy nhất của người dùng thì KHÔNG tính là đổi kho', () => {
+    const list = [{ id: 'a', parent_warehouse_id: 'p' }, { id: 'b', parent_warehouse_id: 'q' }, { id: 'c', parent_warehouse_id: 'q' }]
+    expect(levelFromTopBar(list, 'a', 5)).toBe('a')
+    expect(levelFromTopBar(list, 'p', 5)).toBe('a')
+    expect(levelFromTopBar(list, 'q', 5)).toBe('')
+    expect(levelFromTopBar(list, '', 5)).toBe('')
+    expect(levelFromTopBar(list.slice(0, 1), 'a', 1)).toBeNull()
+    expect(read('pages/wms/ProductionSettings.tsx')).toMatch(/levelFromTopBar\(kitchens, globalWh, topChoices\)/)
+  })
+  it('Cài đặt MES đi theo luật này và chọn kho bằng ô lọc "Cấu hình" như Dòng xe', () => {
+    const mes = read('pages/wms/ProductionSettings.tsx'), tms = read('components/tms/VehicleModelsPanel.tsx')
+    expect(mes).toMatch(/settingsLevel\(/); expect(mes).not.toMatch(/defaultKitchen|kitchens\[0\]/)
+    for (const s of [mes, tms]) expect(s).toMatch(/key: 'wh', label: 'Cấu hình', type: 'single', pinned: true, allLabel: 'Dùng chung mọi kho'/)
   })
 })
 

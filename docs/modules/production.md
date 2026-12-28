@@ -345,7 +345,7 @@ Ba câu user chọn 29/11: mã lô mẻ nhiều bồn = mã bồn trộn Base Đ
 | 18 | QA bồn | Bấm ở bồn: ghi `tank_lot.qa_status` của lô TRONG BỒN ĐÓ. Chặng có ô "cần QA" mà lô chưa đạt ⇒ không chuyển tiếp (409 `MES_QA_STEP`); lô tới chặng cần QA về "chờ QA". Mặc định mẫu sơ đồ: chỉ chặng đầu cần QA |
 | 19 | Truy xuất | Tra phiếu nào cũng ra CẢ mẻ (Base + Dịch); mỗi phiếu kèm `tank_path` (nạp · chuyển, bồn, chặng, máy, ngoài quy trình) |
 
-**Màn hình:** Cài đặt MES → tab **Quy trình bồn** (`TankRouteSettings` + `RouteDesigner`: kéo ô để xếp · kéo chấm tròn bên phải ô sang ô khác để nối — điện thoại: chạm chấm tròn rồi chạm ô đích · hai sơ đồ mẫu · danh mục Loại bồn) và tab **Quy trình theo mã** (`BtpRouteSettings`). Form Mã hàng: tích "Bán thành phẩm" ⇒ hiện ngay phần khai quy trình (mã MỚI thành BTP phải chọn quy trình hoặc "Mã dịch kèm theo của mã khác" — chặn ở FORM; nạp Excel / API không chặn, mã hiện đỏ ở Quy trình theo mã). Form Mở mẻ (`BatchFormSheet`): chọn quy trình · ô Bồn nhiều bồn (`TankPicker`, chỉ bồn đúng chặng đầu, in phần chia đều) · khối "Phiếu Dịch". Trang mẻ: dải "Phiếu Base | Phiếu Dịch", cột Chặng + QA ở bồn của bảng Ra bồn. Trang Bồn: cột "Loại · chặng", nút "Chuyển sang chặng kế" (việc tới lượt khi dịch đã QA đạt mà chưa ở chặng cuối), form chuyển chỉ liệt kê bồn của chặng kế + ô máy + công tắc "Chuyển ngoài quy trình" (chỉ người có quyền).
+**Màn hình:** trang Bồn → tab **Quy trình bồn** (chuyển từ Cài đặt MES sang 28/12; `TankRouteSettings` + `RouteDesigner`: kéo ô để xếp · kéo chấm tròn bên phải ô sang ô khác để nối — điện thoại: chạm chấm tròn rồi chạm ô đích · hai sơ đồ mẫu · danh mục Loại bồn) và Cài đặt MES → tab **Quy trình theo mã** (`BtpRouteSettings`). Form Mã hàng: tích "Bán thành phẩm" ⇒ hiện ngay phần khai quy trình (mã MỚI thành BTP phải chọn quy trình hoặc "Mã dịch kèm theo của mã khác" — chặn ở FORM; nạp Excel / API không chặn, mã hiện đỏ ở Quy trình theo mã). Form Mở mẻ (`BatchFormSheet`): chọn quy trình · ô Bồn nhiều bồn (`TankPicker`, chỉ bồn đúng chặng đầu, in phần chia đều) · khối "Phiếu Dịch". Trang mẻ: dải "Phiếu Base | Phiếu Dịch", cột Chặng + QA ở bồn của bảng Ra bồn. Trang Bồn: cột "Loại · chặng", nút "Chuyển sang chặng kế" (việc tới lượt khi dịch đã QA đạt mà chưa ở chặng cuối), form chuyển chỉ liệt kê bồn của chặng kế + ô máy + công tắc "Chuyển ngoài quy trình" (chỉ người có quyền).
 
 **Bẫy:** số mẻ của chu kỳ nay duy nhất theo (kho, chu kỳ, số mẻ, **part**). Danh sách mẻ / báo cáo đếm theo PHIẾU (mẻ có dịch = 2 dòng, dòng Dịch có nhãn). Huỷ phiếu Base khi phiếu Dịch còn mở ⇒ 409 `MES_HAS_DICH`. Hạn lưu bồn giữ như cũ (từ lúc nạp, đi theo dịch).
 
@@ -386,7 +386,7 @@ Luồng: **trưởng ca** tạo mẻ + duyệt → **QA** duyệt → **công nh
 
 | Tình huống | Kết quả |
 |---|---|
-| Cài đặt MES → Luồng làm việc của mẻ → **Định mức** | `Warehouse.mes_norm_mode`: `FULL` *Có số lượng* (mặc định) / `QA_QTY` *QA nhập số* (27/12, mục dưới) / `LIST` *Chỉ danh sách mã*. `mes_no_norm` nay là cột SINH TỰ ĐỘNG (= LIST), chỉ đọc. Quyền `configure`. Chỉ ở tầng KHO (như mọi công tắc MES — không phải chiến thuật theo loại hàng) |
+| Cài đặt MES → Luồng làm việc của mẻ → **Định mức** | `Warehouse.mes_norm_mode`: `FULL` *Có số lượng* (mặc định) / `QA_QTY` *QA nhập số* (27/12, mục dưới) / `LIST` *Chỉ danh sách mã*. `mes_no_norm` nay là cột SINH TỰ ĐỘNG (= LIST), chỉ đọc. Quyền `configure`. Hai tầng Chung → kho chế biến (mục "28/12 — Cài đặt MES"); không có tầng Loại kho |
 | Công thức chỉ danh sách mã | Trang Định mức tắt "Có số lượng": `base_qty` + mọi `qty` = NULL. Có số ở một dòng thì mọi dòng + cỡ mẻ phải có (`mes_recipe_save` + nạp Excel cùng luật — `planRecipeImport`) |
 | Lập mẻ ở kho không định mức | Quyền `approve_qa` (lập = lần duyệt của QA; trưởng ca `open_batch` không lập được). Lượng mẻ bắt buộc. `items` = danh sách mã QA đối chiếu (thay danh sách công thức); trống ⇒ MESERR:EMPTY_SHEET. `production_batch.no_norm = true`, dòng phiếu `qty_required` NULL (trigger `mes_req_qty_guard`) |
 | Duyệt / bỏ duyệt mẻ không định mức | 409 `MES_NO_NORM`. Tình trạng không có wait_lead / wait_qa; dải bước "Lập mẻ (QA) · Mở phiếu · Cấp NVL · In tem · Check · Nạp · QA bồn · Đóng phiếu" |
@@ -426,7 +426,7 @@ Một chỗ cho mỗi luật: mã lạ = `mes_no_norm_code_check` · số lượ
 - Giới hạn đã biết: tổng theo mã của ca vẫn suy được tỷ lệ khi cả ca chỉ làm một loại BTP; sổ pallet vẫn suy được từ tồn còn lại.
 - Lưới: gói 63 [25a]–[25s] · `ui-mes-qa-qty.mjs` (năm chức danh thật trên trình duyệt) · `batchSecrecy.test.ts`.
 
-**CẶP TỶ LỆ NGUYÊN LIỆU (28/12 — user chốt; migration `20261228`, bảng `production_material_ratio`).** User: "mã 410000001 nhập vào là 1000 thì mã 210000281 ra 900 luôn… config trong MES cài đặt theo kiểu cặp tỷ lệ, và có thể chỉnh tự do theo phiếu". Khai ở Cài đặt MES → Cặp tỷ lệ, chỉ dùng cho kho *QA nhập số*. Phép tính nằm ở MỘT hàm `frontend/src/utils/mesRatio.ts` (form lập mẻ và form sửa số đều gọi); máy chủ chỉ giữ cặp, mẻ lưu số thật.
+**CẶP TỶ LỆ NGUYÊN LIỆU (28/12 — user chốt; migration `20261228`, bảng `production_material_ratio`).** User: "mã 410000001 nhập vào là 1000 thì mã 210000281 ra 900 luôn… config trong MES cài đặt theo kiểu cặp tỷ lệ, và có thể chỉnh tự do theo phiếu". Khai ở Cài đặt MES → Cặp tỷ lệ, chỉ dùng cho kho *QA nhập số*. **28/12 (`20261228b`):** một mã gốc ra một hoặc nhiều mã đích trong cùng một lần khai (user: "Tỷ lệ có thể từ 1 ra 1 hoặc nhiều mã"), và có bản Chung mọi kho cộng bản riêng từng kho. Phép tính nằm ở MỘT hàm `frontend/src/utils/mesRatio.ts` (form lập mẻ và form sửa số đều gọi); máy chủ chỉ giữ cặp, mẻ lưu số thật.
 
 | Tình huống | Kết quả |
 |---|---|
@@ -434,15 +434,16 @@ Một chỗ cho mỗi luật: mã lạ = `mes_no_norm_code_check` · số lượ
 | Khai 1 → 0,9 · 100 → 90 · 1000 → 900 | Cùng một tỷ lệ. Màn khai hiện TỶ LỆ "1 KG → 0,9 KG" (`ratioText`), số đã khai chỉ là dòng phụ; form thêm điền sẵn 1 ở mã gốc (user 28/12: nhìn "1.000 → 900" tưởng cặp số cố định) |
 | QA gõ thẳng ô đích 880 | Giữ 880, cột *Theo tỷ lệ* nhắc 900 kèm nút lấy lại; đổi mã gốc không ghi đè; mã gốc không đổi theo (một chiều) |
 | Nhiều cặp cùng mã đích | Cộng các phần. Mã gốc không có trong phiếu hoặc chưa có số ⇒ phần đó bằng 0 |
-| Cặp chung + cặp riêng của mã BTP | Riêng thắng theo TỪNG mã đích: mã đích có dòng riêng thì bỏ hết dòng chung của mã đích đó |
+| Một mã gốc ra 3 mã đích | Khai một form, lưu trọn hoặc không lưu gì (`mes_material_ratio_group_save`). Hai người sửa cùng nhóm: người sau nhận lỗi, không ghi đè (422 / 409) |
+| Nhiều cấp cùng khai một mã đích | Chỉ cấp cụ thể nhất được dùng, xét theo TỪNG mã đích: kho + riêng mã BTP → kho + mọi mã → chung + riêng mã BTP → chung + mọi mã. Kho khai riêng một mã đích thì các mã đích khác của cùng mã gốc vẫn theo Chung |
 | Mã gốc chính là mã BTP của mẻ | Lấy lượng mẻ làm số gốc |
 | Phiếu không có mã đích | Không tự thêm mã |
 | Mã đích đếm theo hộp / chai… | Làm tròn số nguyên (cùng luật `qtyIntegerError`) |
-| Khai thành vòng (A → B → A), trùng cặp, "áp cho" mã không phải BTP | Hàm DB chặn, khóa theo kho nên hai người khai cùng lúc cũng không lọt |
+| Khai thành vòng (A → B → A), trùng cặp, "áp cho" mã không phải BTP | Hàm DB chặn dưới một khóa chung cả bảng; đổi bản Chung thì xét lại vòng ở mọi kho có khai riêng |
 | Sửa / xóa cặp tỷ lệ | Chỉ áp cho mẻ lập sau. Mở lại phiếu cũ không tự đổi số nào |
 
 - Quyền: khai = `manage_recipe`; đọc = `view_recipe` / `manage_recipe` / `approve_qa` (người lập mẻ). Tỷ lệ cũng là công thức nên không đi chung `GET /production/settings`.
-- Lưới: `mesRatio.test.ts` (phép tính) · gói 63 [25t]–[25x] (quyền, phạm vi kho và loại hàng, vòng, đua) · `ui-mes-ratio.mjs` (bốn chức danh thật trên trình duyệt).
+- Lưới: `mesRatio.test.ts` (phép tính) · gói 63 [25t]–[25x] và gói 95 (quyền, phạm vi kho và loại hàng, bốn cấp, nhóm nhiều mã, vòng, đua) · `ui-mes-ratio.mjs` (bốn chức danh thật trên trình duyệt).
 
 **PHIẾU THEO DÕI: MỞ TRƯỚC KHI CẤP NVL · ĐÓNG SAU QA BỒN (26/11 — user chốt; migration `20261126g`).** User: "Bắt buộc phải mở phiếu mới có thể cấp NVL được, để lấy được thời gian bắt đầu, còn đóng phiếu thì sau QA bồn"; ô bắt buộc thôi chặn nạp bồn, thành điều kiện đóng phiếu; phiếu vẫn ghi suốt quá trình; QA bồn đạt mà phiếu chưa đóng ⇒ "Chờ đóng phiếu". Áp cho kho bật cờ chặn theo bước.
 
@@ -777,7 +778,7 @@ User 16–17/11: "mẻ chọn SC CĐ Long Thành ⇒ ra NVL và định mức th
 - **Bồn** `/wms/production/tanks`: mỗi dòng một bồn (% đầy là con số có màu, mẻ trong bồn bấm mở mẻ, hạn lưu, QA); thao tác gom một nút ⋮ (Nạp · Chuyển · Điều chỉnh · Xả · Sổ bồn · Sửa).
 - **Sổ đóng gói:** form Mở trang sổ có ô "Rút bán thành phẩm từ bồn" (chỉ hiện khi kho có bồn); Giờ kết thúc có ô "Lượng đã rút từ bồn"; chi tiết trang hiện bồn + lượng rút theo mẻ.
 - **Truy xuất lô:** nút "Sản xuất" → `GenealogySheet` (tem thành phẩm / tem NVL / mã lô BTP); bấm tem thành phẩm ⇒ điền bộ lọc Xuôi để truy tiếp tới khách / xe.
-- **Cài đặt MES** `/wms/production/settings` (`ProductionSettings.tsx`, 14/11 tối — user: "setting nào liên quan thì chuyển sang Cài đặt MES"): chọn kho chế biến, MỘT nút Lưu cho cả trang. Nhóm "Đóng gói rút bán thành phẩm khỏi bồn" = công tắc lô CHỜ QA tầng Kho + khai riêng từng Loại kho (nhãn "Theo kho (giá trị đang áp)") + dòng nói rõ lô QA LOẠI luôn chặn. Nhóm "Hạn lưu bồn theo mã bán thành phẩm" = bảng mã đã khai giờ + ô thêm mã (tìm trên server, chỉ mã L / KG), để trống = gỡ hạn; áp cho mọi kho. Cửa `GET / PUT /wms/production/settings` (PUT quyền `configure`, kiểm hết rồi mới ghi). Cột vẫn nằm ở `Warehouse` / `warehouse_type_configs` / `Material` — hai cửa cũ đã thôi ghi: `applyPutawayBody` bỏ nhận `production_qa_gate`, `putWarehouseTypeConfigs` không đụng cột này (trước đó mỗi lần lưu Loại kho ở Cài đặt WMS sẽ ghi NULL đè — gói 63 [6w]), form Mã hàng bỏ ô nhập (pane chi tiết vẫn hiện). Danh mục bồn vẫn ở trang Bồn. **Thêm cấu hình MES mới ⇒ đặt ở trang này, không quay lại Cài đặt WMS.** **Sổ pallet:** nhãn "Rút vào mẻ chế biến" / "Huỷ rút vào mẻ".
+- **Cài đặt MES** `/wms/production/settings` (`ProductionSettings.tsx`, 14/11 tối — user: "setting nào liên quan thì chuyển sang Cài đặt MES"): mở ra là bản Chung, chọn kho ở ô lọc *Cấu hình* để khai riêng (28/12, mục cuối file), MỘT nút Lưu cho tab Vận hành. Nhóm "Đóng gói rút bán thành phẩm khỏi bồn" = công tắc lô CHỜ QA tầng Kho + khai riêng từng Loại kho (nhãn "Theo kho (giá trị đang áp)") + dòng nói rõ lô QA LOẠI luôn chặn. Nhóm "Hạn lưu bồn theo mã bán thành phẩm" = bảng mã đã khai giờ + ô thêm mã (tìm trên server, chỉ mã L / KG), để trống = gỡ hạn; áp cho mọi kho. Cửa `GET / PUT /wms/production/settings` (PUT quyền `configure`, kiểm hết rồi mới ghi). Cột vẫn nằm ở `Warehouse` / `warehouse_type_configs` / `Material` — hai cửa cũ đã thôi ghi: `applyPutawayBody` bỏ nhận `production_qa_gate`, `putWarehouseTypeConfigs` không đụng cột này (trước đó mỗi lần lưu Loại kho ở Cài đặt WMS sẽ ghi NULL đè — gói 63 [6w]), form Mã hàng bỏ ô nhập (pane chi tiết vẫn hiện). Danh mục bồn vẫn ở trang Bồn. **Thêm cấu hình MES mới ⇒ đặt ở trang này, không quay lại Cài đặt WMS.** **Sổ pallet:** nhãn "Rút vào mẻ chế biến" / "Huỷ rút vào mẻ".
 - **Phạm vi module:** kho được giao HOẶC kho cha của nó được giao (kho chế biến là tổ nội bộ của nhà máy) — `inScope` async trong controller, FE `useProductionWarehouses` cùng luật.
 - **Thao tác nhanh (rà 14/11):** mở mẻ xong vào thẳng form Rút NVL · form Cấp: dòng chỉ có hàng không tem thì vào thẳng "Không có tem", còn lại bắt đầu bằng quét; nút "Lấy hết"; Enter ở ô lượng = Xác nhận cấp; súng PDA nghe cả khi đang hiện một tem (bắn tem khác là thay); lượng điền sẵn của mã tính theo bao / thùng làm tròn lên số nguyên; tem QA giữ hiện lý do và không cho xác nhận (16/11) · Nạp bồn là nút có chữ, chọn sẵn bồn đang chứa mẻ / bồn duy nhất, điền sẵn lượng = kế hoạch − đã nạp, chỉ hiện bồn nhận được (cùng đơn vị, trống hoặc cùng mã) · thao tác bồn báo vượt chỗ / vượt lượng ngay tại ô nhập, nút "Hết bồn", Enter = xác nhận · "Mở mẻ giống" (cùng kho · mã · máy · ca · kế hoạch) · sửa mẻ xoá được máy / ca / ghi chú · ô nhập điền sẵn số qua `vnNumberInput` (C112).
 - Đã đo 1280 / 390 / 360: console 0 lỗi, `<main>` không tràn ngang (chi tiết mẻ từng tràn 4 px do ⓘ ở ô cuối dải tổng — vá ở `SummaryBand`, C4 LẶP 14/11).
@@ -803,16 +804,31 @@ view · **configure** = sửa Cài đặt MES (cấp theo năng lực: `wms_sett
 - Lối ra: xả hết bồn không đạt, rồi QA kết luận lại ở bồn còn dịch.
 - Danh sách bồn trả `batch_rejected` (khoá nút) và `can_undo_transfer` (chỉ hiện "Hủy chuyển" khi còn huỷ được). Lưới: gói 70 [4b], gói 82 [06b].
 
-## 28/12 — Cài đặt MES: chung hay riêng từng kho
+## 28/12 — Cài đặt MES: bản Chung trước, kho khai riêng sau
+
+User: "Chung trước, rồi mới tới kho sau chứ — nếu muốn theo từng kho thì filter mà setting chứ?" ⇒ cùng cách với Dòng xe (Cài đặt TMS). Migration `20261228b`.
+
 | Phần | Phạm vi |
 |---|---|
-| Tab **Vận hành** (tên cũ "Chung"): đóng gói rút bồn · luồng mẻ / định mức · bảo mật phiếu · mục tiêu Báo cáo NVL | Riêng từng kho chế biến |
-| Tab **Vận hành** → Hạn lưu bồn theo mã (`Material.tank_hold_hours`) | Dùng chung mọi kho |
-| Tab **Cặp tỷ lệ** (`production_material_ratio`) | Riêng từng kho chế biến |
-| Mẫu phiếu theo dõi · Quy trình bồn · Quy trình theo mã · trang Định mức | Dùng chung mọi kho |
+| Cài đặt MES → **Vận hành**: đóng gói rút bồn · luồng mẻ / định mức · bảo mật phiếu · mục tiêu Báo cáo NVL | Chung → từng kho chế biến, theo TỪNG Ô |
+| Vận hành → Hạn lưu bồn theo mã (`Material.tank_hold_hours`) | Dùng chung mọi kho, chỉ hiện ở bản Chung |
+| Vận hành → Bồn chờ QA theo Loại kho | Chỉ hiện ở bản của kho (Loại kho ← Kho ← Chung) |
+| Cài đặt MES → **Cặp tỷ lệ** (`production_material_ratio`, `warehouse_id` trống = chung) | Chung → từng kho, theo từng mã đích |
+| Mẫu phiếu theo dõi · Quy trình theo mã · trang Định mức · trang Bồn → **Quy trình bồn** (kèm Loại bồn) | Dùng chung mọi kho |
 
-- Từ hai kho chế biến trở lên mà thanh trên để "Tất cả kho" ⇒ bắt chọn kho; một kho ⇒ vào thẳng, nhãn ghi tên kho. Chọn kho ở một tab thì tab kia giữ nguyên kho đó. Tab Vận hành đang sửa dở mà đổi kho (ở trang hoặc thanh trên) thì app hỏi trước.
-- Chế biến Bàu Bàng khi tạo sẽ có bản Vận hành + Cặp tỷ lệ riêng (mặc định: định mức có số lượng, không chặn theo bước), dùng chung công thức, quy trình bồn, mẫu phiếu với Ba Vì.
+| Tình huống | Kết quả |
+|---|---|
+| Mở Cài đặt MES, chưa lọc kho | Bản Chung; có dòng cho biết bao nhiêu kho đang khai riêng |
+| Chọn kho ở ô lọc *Cấu hình*, hoặc ở thanh trên | Bản của kho: ô chưa khai hiện "Theo chung (giá trị)", ô khai riêng có nhãn "riêng" và ghi giá trị Chung bên cạnh |
+| Sửa một ô ở bản Chung | Mọi kho không khai riêng ô đó đổi theo ngay trong cùng giao dịch; kho có khai riêng giữ nguyên |
+| Khai riêng trùng giá trị Chung | Vẫn là khai riêng: sau này Chung đổi thì kho đó không đổi theo |
+| Trả ô về "Theo chung" | Kho nhận ngay giá trị Chung |
+| Tạo kho chế biến mới (vd Bàu Bàng) | Tự theo bản Chung, không phải khai gì |
+| Đang sửa dở mà đổi kho | Hỏi trước, Hủy thì ở lại |
+| Người chỉ được giao một kho, không sửa được bản Chung | Vào thẳng bản của kho mình; vẫn mở được bản Chung để xem |
+
+- **Lưu ở đâu:** bản Chung ở `SystemSetting.mes_common`; cột trên `Warehouse` vẫn là giá trị ĐANG ÁP nên mọi hàm MES đọc như cũ; `Warehouse.mes_own_keys` = các ô kho khai riêng. Trigger `trg_mes_wh_inherit` giữ ô không khai riêng luôn bằng Chung. Cửa ghi duy nhất: `mes_settings_save`. Ghi thẳng cột bằng giá trị khác Chung thì trigger hiểu là khai riêng.
+- **Bản Chung ban đầu** lấy đúng giá trị đang chạy của Chế biến Ba Vì (kho chế biến duy nhất), nên cách chạy không đổi.
 - **Ai sửa phần dùng chung:** người Toàn quốc, hoặc người được giao đủ mọi kho chế biến. Hiện chỉ có Chế biến Ba Vì nên Phó phòng QA vẫn sửa được; tạo Chế biến Bàu Bàng thì phải giao QA cả hai kho. Bảng đầy đủ: [rbac.md](../rules/rbac.md) mục 28/12.
 - Phiếu mẻ đã đóng ẩn hẳn sau 12 giờ: user xác nhận giữ nguyên 28/12.
-- Luật chung của app: skill `wms-ui-standard` mục 5.3. Kiểm: `ui-settings-scope.mjs`, gói 94.
+- Luật chung của app: skill `wms-ui-standard` mục 5.3. Kiểm: gói 95 (hai tầng, đua), gói 94 (ai sửa được), `ui-settings-scope.mjs`, `ui-mes-ratio.mjs`, `mesSettingsDraft.test.ts`.

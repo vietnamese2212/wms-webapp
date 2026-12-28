@@ -1,6 +1,6 @@
 // CẶP TỶ LỆ NGUYÊN LIỆU (28/12) — bảng "tình huống → kết quả" user chốt, mỗi dòng một ca. Hàm thuần của form lập mẻ "QA nhập số".
 import { describe, it, expect } from 'vitest'
-import { applyRatios, isManualQty, markSaved, ratioHint, ratioText, rulesFor, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
+import { applyRatios, isManualQty, markSaved, overriddenAtWarehouse, ratioGroups, ratioHint, ratioText, rulesFor, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
 
 const NEN = '410000001', GAY = '210000281', KHAC = '210000300', CUOI = '210000400', BTP = '410000072'
 const R = (source_id: string, target_id: string, source_qty: number, target_qty: number, btp_id: string | null = null, target_whole = false): RatioRule =>
@@ -89,6 +89,43 @@ describe('chung + riêng', () => {
     const r = applyRatios([L(NEN, '1000'), L(KHAC, '100'), L(GAY)], rules, '410000099', null).lines
     expect(q(r, GAY)).toBe('1000')
     expect(rulesFor(rules, '410000099').every(x => x.btp_id == null)).toBe(true)
+  })
+})
+
+describe('Chung mọi kho → riêng kho (28/12, user: "Chung trước, rồi mới tới kho")', () => {
+  const W = (r: RatioRule): RatioRule => ({ ...r, warehouse_id: 'k1' })
+  const out = (rules: RatioRule[]) => q(applyRatios([L(NEN, '1000'), L(GAY), L(CUOI)], rules, BTP, null).lines, GAY)
+  const chung = R(NEN, GAY, 1000, 900), chungBtp = R(NEN, GAY, 1000, 850, BTP), kho = W(R(NEN, GAY, 1000, 800)), khoBtp = W(R(NEN, GAY, 1000, 750, BTP))
+  it('thứ tự thắng: kho + mã BTP → kho → chung + mã BTP → chung', () => {
+    expect(out([chung])).toBe('900')
+    expect(out([chung, chungBtp])).toBe('850')
+    expect(out([chung, chungBtp, kho])).toBe('800')
+    expect(out([khoBtp, kho, chung, chungBtp])).toBe('750')
+  })
+  it('kho khai riêng một mã đích ⇒ chỉ mã đó tách khỏi bản chung, mã đích khác vẫn theo chung', () => {
+    const r = applyRatios([L(NEN, '1000'), L(GAY), L(CUOI)], [chung, R(NEN, CUOI, 1000, 10), kho], BTP, null).lines
+    expect(q(r, GAY)).toBe('800'); expect(q(r, CUOI)).toBe('10')
+  })
+  it('màn của kho gạch mờ đúng dòng chung bị thay: khai riêng cho mọi mã thay cả hai, khai riêng cho một mã BTP chỉ thay dòng của mã đó', () => {
+    expect([chung, chungBtp].map(r => overriddenAtWarehouse(r, [chung, chungBtp, kho]))).toEqual([true, true])
+    expect([chung, chungBtp].map(r => overriddenAtWarehouse(r, [chung, chungBtp, khoBtp]))).toEqual([false, true])
+    expect(overriddenAtWarehouse(kho, [chung, kho, khoBtp])).toBe(false)
+  })
+})
+
+describe('một mã gốc ra NHIỀU mã đích (28/12, user: "tỷ lệ có thể từ 1 ra 1 hoặc nhiều mã")', () => {
+  it('gõ một số ⇒ mọi mã đích cùng ra; đổi mã gốc ⇒ cùng đổi', () => {
+    const three = [R(NEN, GAY, 1, 0.9), R(NEN, KHAC, 1, 0.05), R(NEN, CUOI, 1, 0.012)]
+    const at = (n: string) => applyRatios([L(NEN, n), L(GAY), L(KHAC), L(CUOI)], three, BTP, null).lines.slice(1).map(l => l.qty)
+    expect(at('1000')).toEqual(['900', '50', '12']); expect(at('2000')).toEqual(['1800', '100', '24'])
+  })
+  it('sửa tay một mã đích ⇒ các mã đích khác vẫn đi theo tỷ lệ', () => {
+    const r = applyRatios([L(NEN, '2000'), L(GAY, '880', true), L(KHAC)], [R(NEN, GAY, 1, 0.9), R(NEN, KHAC, 1, 0.05)], BTP, null).lines
+    expect(r.map(l => l.qty)).toEqual(['2000', '880', '100'])
+  })
+  it('màn khai gom theo mã gốc, tách riêng theo mã BTP và theo bản chung / riêng kho', () => {
+    const rows = [R(NEN, GAY, 1, 0.9), R(NEN, KHAC, 1, 0.05), R(KHAC, GAY, 1, 1), R(NEN, GAY, 1, 0.8, BTP), { ...R(NEN, GAY, 1, 0.7), warehouse_id: 'k1' }]
+    expect(ratioGroups(rows).map(g => g.map(r => r.target_id))).toEqual([[GAY, KHAC], [GAY], [GAY], [GAY]])
   })
 })
 

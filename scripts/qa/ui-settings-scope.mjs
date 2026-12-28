@@ -1,7 +1,7 @@
 // NHÃN PHẠM VI ở mọi màn cài đặt (28/12/2026; user: "phải làm rõ cái nào là chung, cái nào là riêng… đồng bộ 1 cách làm").
 // Quản lý kho toàn quốc (thấy nhiều kho, Kho = Tất cả) mở từng tab cài đặt ở 1280 và 360: có đúng MỘT nhãn, đứng đầu thanh công cụ, đúng loại,
-// không tràn ngang · màn khai riêng từng kho thì bắt chọn kho, không tự lấy kho đầu danh sách · tab Vận hành của MES (trộn) mỗi nhóm một nhãn ·
-// Phó phòng QA chỉ có một kho chế biến thì vào thẳng kho đó · quản lý chỉ được giao MỘT nhà máy (cùng chức danh): mục dùng chung còn xem, nhãn thêm "· chỉ xem", không còn nút sửa. Tự dựng hai kho chế biến, dọn 0 sót.
+// không tràn ngang · màn khai riêng từng kho thì bắt chọn kho, không tự lấy kho đầu danh sách · Cài đặt MES hai tầng: mở ra là bản Chung, chọn kho ở ô lọc
+// "Cấu hình" thì khai riêng từng ô, ô không khai ghi "Theo chung (giá trị)" · Phó phòng QA chỉ có một kho chế biến, không sửa được bản Chung thì vào thẳng kho đó · quản lý chỉ được giao MỘT nhà máy (cùng chức danh): mục dùng chung còn xem, nhãn thêm "· chỉ xem", không còn nút sửa. Tự dựng hai kho chế biến, dọn 0 sót.
 // Chạy: node scripts/localdb/qa.mjs ui-settings-scope.mjs (cần backend + frontend tại máy). SHOTS=<thư mục> để lưu ảnh.
 import { createRequire } from 'module'
 import { join } from 'path'
@@ -25,8 +25,8 @@ const S = 'shared', W = 'warehouse'
 const SCREENS = [
   ['/wms/settings', 'Kho', W], ['/wms/settings', 'Loại kho', W, true], ['/wms/settings', 'ĐK bảo quản', S], ['/wms/settings', 'Lý do trả hàng', S], ['/wms/settings', 'Đơn vị tính', S],
   ['/wms/settings', 'Khu vực', W, true], ['/wms/settings', 'Ca nhập', S], ['/wms/settings', 'QA', S], ['/wms/settings', 'Máy', W], ['/wms/settings', 'Hệ thống', S],
-  ['/wms/production/settings', 'Vận hành', W, true], ['/wms/production/settings', 'Mẫu phiếu theo dõi', S], ['/wms/production/settings', 'Quy trình bồn', S], ['/wms/production/settings', 'Quy trình theo mã', S],
-  ['/wms/production/settings', 'Cặp tỷ lệ', W, true], ['/wms/production/recipes', null, S],
+  ['/wms/production/settings', 'Vận hành', S], ['/wms/production/settings', 'Mẫu phiếu theo dõi', S], ['/wms/production/settings', 'Quy trình theo mã', S],
+  ['/wms/production/settings', 'Cặp tỷ lệ', S], ['/wms/production/tanks', 'Quy trình bồn', S], ['/wms/production/recipes', null, S],
   ['/tms/settings', 'Loại xe', S], ['/tms/settings', 'Mã dòng xe', S], ['/tms/settings', 'Khung giờ', W, true], ['/tms/settings', 'ĐVVT / NCC', S], ['/tms/settings', 'Xe', S],
   ['/tms/freight', 'Bảng cước', W], ['/tms/freight', 'Phụ phí', W], ['/tms/freight', 'Phân tuyến ĐVVT', W],
   ['/hr/assignments', 'Layout', W, true], ['/hr/assignments', 'Quy tắc ca', S], ['/wms/slotting', 'Cài đặt', W, true], ['/wms/alerts', 'Cài đặt ngưỡng', S], ['/masterdata/customers', 'Kênh', S],
@@ -140,35 +140,60 @@ try {
   check('[2d] Form Loại kho của người một nhà máy: nửa "Dùng chung" khoá; nửa riêng lưu được (1280 và 360), không gọi cửa sửa danh mục chung',
     form.every(f => f.lock && !f.tip && f.res === 200 && f.closed && f.text[0]?.includes('chỉ xem') && !f.puts.some(u => /lookup/.test(u))) && ['K', 'M'].includes(cfg[0]?.batch_char), JSON.stringify({ form, cfg }))
 
-  const [p, q] = await Promise.all([boss(1280), qa(1280)])
+  // ── Cài đặt MES hai tầng ──
+  const NAME_D = 'Chế biến thử nhãn B', p = await boss(1280), scope = pg => pg.getByTestId('mes-scope'), level = pg => scope(pg).getAttribute('data-level')
+  const pickWh = async (pg, name) => { await scope(pg).locator('button[title^="Cấu hình"]').click(); await pg.waitForTimeout(250); await pg.getByText(name, { exact: true }).last().click(); await pg.waitForTimeout(900) }
+  const db = async (id, cols) => (await restAll('Warehouse', `select=${cols}&id=eq.${id}`))[0]
+  await restWrite('Warehouse', 'PATCH', `id=in.(${WC},${WD})`, { mes_own_keys: [] })   // hai kho thử theo bản Chung của DB
+  const cm = await db(WC, 'mes_norm_mode,mes_closed_hide_hours,mes_flow_gate'), NORM = { FULL: 'Có số lượng', QA_QTY: 'QA nhập số', LIST: 'Chỉ danh sách mã' }
   await openTab(p, '/wms/production/settings', 'Vận hành')
-  const save0 = await p.getByRole('button', { name: 'Lưu', exact: true }).isDisabled()
-  await p.getByTestId('mes-scope').getByRole('button').first().click(); await p.locator('input[placeholder^="Tìm"]:visible').last().fill('nhãn A'); await p.waitForTimeout(300); await p.getByText(NAME_C).last().click(); await p.waitForTimeout(1100)
-  const groups = await p.evaluate(() => [...document.querySelectorAll('main [data-scope]')].slice(1).map(e => e.textContent)); await shot(p, 'mes-van-hanh-da-chon')
-  check('[3] MES Vận hành: chưa chọn kho thì nút Lưu khoá; chọn kho rồi thì mỗi nhóm ghi "Riêng: <tên kho>", riêng Hạn lưu bồn ghi "Dùng chung mọi kho"',
-    save0 && groups.length === 5 && groups.slice(0, 4).every(t => t === `Riêng: ${NAME_C}`) && groups[4] === TEXT.shared, `khoá=${save0} ${JSON.stringify(groups)}`)
-  // Đang sửa dở mà đổi kho (ô trên trang, rồi ô ở thanh trên): phải hỏi; Hủy thì còn nguyên kho và phần đang sửa, Bỏ thì sang kho kia, không mang phần đang sửa theo
-  const flow = p.getByRole('switch').first(), kho = p.getByTestId('mes-scope').getByRole('button').first(), ask = p.getByText('Bỏ thay đổi chưa lưu?'), st = async () => `${await kho.innerText()}/${await flow.getAttribute('aria-checked')}`
-  await flow.click(); const s0 = await st()
-  await kho.click(); await p.locator('input[placeholder^="Tìm"]:visible').last().fill('nhãn B'); await p.waitForTimeout(300); await p.getByText('Chế biến thử nhãn B').last().click(); await p.waitForTimeout(900)
-  const a1 = await ask.count(); if (a1) { await p.getByRole('button', { name: 'Hủy', exact: true }).last().click(); await p.waitForTimeout(400) }
+  const at0 = { lv: await level(p), radio: await p.getByTestId('norm-mode').count(), hold: await p.getByText('Hạn lưu bồn theo mã bán thành phẩm').count(), save: await p.getByRole('button', { name: 'Lưu', exact: true }).isDisabled() }; await shot(p, 'mes-chung')
+  await pickWh(p, NAME_C); const lab = await look(p)
+  const at1 = { lv: await level(p), norm: (await p.getByTestId('level-mes_norm_mode').innerText()).trim(), flow: (await p.getByTestId('level-mes_flow_gate').innerText()).trim(), ph: await p.getByTestId('closed-hide-hours').getAttribute('placeholder'), val: await p.getByTestId('closed-hide-hours').inputValue(), hold: await p.getByText('Hạn lưu bồn theo mã bán thành phẩm').count(), own: await p.locator('main').getByText('riêng', { exact: true }).count() }; await shot(p, 'mes-kho-theo-chung')
+  check('[3] Cài đặt MES mở ra là bản Chung (đủ công tắc, có Hạn lưu bồn, nút Lưu khoá); chọn kho ở ô "Cấu hình" ⇒ nhãn "Riêng: <tên kho>", từng ô ghi "Theo chung (giá trị đang theo)", ô số in mờ "Chung: …", chưa ô nào khai riêng',
+    at0.lv === 'common' && at0.radio === 1 && at0.hold === 1 && at0.save && lab.text === `Riêng: ${NAME_C}` && at1.lv === WC && at1.norm === `Theo chung (${NORM[cm.mes_norm_mode]})` && at1.flow === `Theo chung (${cm.mes_flow_gate ? 'Bật' : 'Tắt'})` && at1.ph === `Chung: ${cm.mes_closed_hide_hours}` && at1.val === '' && !at1.hold && !at1.own, JSON.stringify({ at0, at1, nhãn: lab.text }))
+
+  // khai riêng hai ô, lưu; quay về bản Chung thấy "1 kho riêng"; trả lại theo chung
+  const other = Object.keys(NORM).find(k => k !== cm.mes_norm_mode), chooseNorm = async t => { await p.getByTestId('level-mes_norm_mode').locator('button').first().click(); await p.waitForTimeout(250); await p.getByText(t, { exact: true }).last().click(); await p.waitForTimeout(250) }
+  const save = async () => { await p.getByRole('button', { name: 'Lưu', exact: true }).click(); await p.waitForTimeout(1200) }
+  await chooseNorm(NORM[other]); await p.getByTestId('closed-hide-hours').fill('3'); await p.waitForTimeout(200); await save(); await shot(p, 'mes-kho-khai-rieng')
+  const [w1, wB] = await Promise.all([db(WC, 'mes_own_keys,mes_norm_mode,mes_closed_hide_hours'), db(WD, 'mes_own_keys,mes_norm_mode')]), chips = await p.locator('main').getByText('riêng', { exact: true }).count()
+  await pickWh(p, 'Dùng chung mọi kho'); const by = await p.locator('main [data-own-by]').evaluateAll(l => l.map(e => `${e.dataset.ownBy}:${e.textContent}:${e.title}`)); await shot(p, 'mes-chung-co-kho-rieng')
+  await pickWh(p, NAME_C); await chooseNorm(`Theo chung (${NORM[cm.mes_norm_mode]})`); await p.getByTestId('closed-hide-hours').fill(''); await p.waitForTimeout(200); await save()
+  const w2 = await db(WC, 'mes_own_keys,mes_norm_mode,mes_closed_hide_hours')
+  check('[3a] Khai riêng Định mức + số giờ cho một kho: lưu đúng hai ô của kho đó, kho kia không đổi, ô riêng có dấu "riêng"; bản Chung ghi "1 kho riêng" kèm tên kho; chọn lại "Theo chung" và xóa trống ⇒ về đúng giá trị Chung',
+    [...w1.mes_own_keys].sort().join() === 'mes_closed_hide_hours,mes_norm_mode' && w1.mes_norm_mode === other && w1.mes_closed_hide_hours === 3 && !wB.mes_own_keys.length && wB.mes_norm_mode === cm.mes_norm_mode && chips === 2
+      && by.length === 2 && by.every(t => t.includes('1 kho riêng') && t.includes(NAME_C)) && !w2.mes_own_keys.length && w2.mes_norm_mode === cm.mes_norm_mode && w2.mes_closed_hide_hours === cm.mes_closed_hide_hours, JSON.stringify({ w1, wB, chips, by, w2 }))
+
+  // Đang sửa dở mà đổi kho (ô lọc trên trang, rồi ô ở thanh trên): phải hỏi; Hủy thì còn nguyên kho và phần đang sửa, Bỏ thì sang kho kia, không mang phần đang sửa theo
+  const hrs = p.getByTestId('closed-hide-hours'), ask = p.getByText('Bỏ thay đổi chưa lưu?'), st = async () => `${await level(p)}/${await hrs.inputValue()}`
+  await hrs.fill('9'); const s0 = await st()
+  await pickWh(p, NAME_D); const a1 = await ask.count(); if (a1) { await p.getByRole('button', { name: 'Hủy', exact: true }).last().click(); await p.waitForTimeout(400) }
   const s1 = await st()
-  await p.locator('header button').filter({ hasText: 'Tất cả kho' }).first().click(); await p.waitForTimeout(400); await p.getByText('Chế biến thử nhãn B').last().click(); await p.waitForTimeout(900)
+  await p.locator('header button').filter({ hasText: 'Tất cả kho' }).first().click(); await p.waitForTimeout(400); await p.getByText(NAME_D).last().click(); await p.waitForTimeout(900)
   // bảng chọn kho ở thanh trên nằm TRÊN hộp thoại nên phải tự đóng (elementFromPoint không dùng được: hộp thoại tắt pointer-events của bảng)
   const onTop = async pg => await pg.getByText('Bỏ thay đổi chưa lưu?').isVisible() && await pg.getByText('Bối cảnh làm việc').count() === 0
   const a2 = await ask.count(), top1 = await onTop(p); await shot(p, 'mes-doi-kho-dang-sua'); if (a2) { await p.getByRole('button', { name: 'Bỏ thay đổi', exact: true }).click(); await p.waitForTimeout(900) }
   const s2 = await st()
-  check('[3b] MES Vận hành đang sửa dở mà đổi kho: hỏi trước; Hủy thì giữ kho + phần đang sửa; Bỏ thì sang kho kia, không mang theo', a1 === 1 && s1 === s0 && s0.endsWith('/true') && a2 === 1 && s2 === 'Chế biến thử nhãn B/false', JSON.stringify({ a1, s0, s1, a2, s2 }))
-  const ph = await boss(360); await openTab(ph, '/wms/production/settings', 'Vận hành')
+  check('[3b] Đang sửa dở mà đổi kho: hỏi trước; Hủy thì giữ kho + phần đang sửa; Bỏ thì sang kho kia, không mang theo', s0 === `${WC}/9` && a1 === 1 && s1 === s0 && a2 === 1 && s2 === `${WD}/`, JSON.stringify({ a1, s0, s1, a2, s2 }))
+  const ph = await boss(360); await openTab(ph, '/wms/production/settings', 'Vận hành'); const lv360 = await level(ph)
   const bar = async name => { await ph.locator('button').filter({ hasText: /· Tất cả loại/ }).first().click(); await ph.waitForTimeout(400); await ph.getByText(name).last().click(); await ph.waitForTimeout(900) }
-  await bar(NAME_C); await ph.getByRole('button', { name: 'Đóng', exact: true }).last().click(); await ph.waitForTimeout(400); await ph.getByRole('switch').first().click(); await bar('Chế biến thử nhãn B')
+  await bar(NAME_C); await ph.getByRole('button', { name: 'Đóng', exact: true }).last().click(); await ph.waitForTimeout(400); await shot(ph, 'mes-kho-360'); const lv360b = await level(ph); await ph.getByTestId('closed-hide-hours').fill('9'); await bar(NAME_D)
   const top2 = await onTop(ph); await shot(ph, 'mes-doi-kho-360'); await ph.context().close()
-  check('[3c] Đổi kho ở thanh trên: câu hỏi và hai nút không bị bảng chọn kho che (1280 và 360)', top1 && top2, `1280=${top1} 360=${top2}`)
-  await p.getByRole('button', { name: 'Cặp tỷ lệ', exact: true }).click(); await p.waitForTimeout(500)
-  check('[4] Sang tab Cặp tỷ lệ vẫn đúng kho vừa chọn, thêm được cặp', await p.getByTestId('pick-warehouse').count() === 0 && await p.getByRole('button', { name: /Thêm cặp tỷ lệ/ }).isEnabled(), '')
+  check('[3c] Đổi kho ở thanh trên: câu hỏi và hai nút không bị bảng chọn kho che (1280 và 360); điện thoại cũng mở ở bản Chung', top1 && top2 && lv360 === 'common' && lv360b === WC, `1280=${top1} 360=${top2} ${lv360}/${lv360b}`)
+  await p.getByRole('button', { name: 'Cặp tỷ lệ', exact: true }).click(); await p.waitForTimeout(500); const kl = await level(p)
+  await p.getByRole('button', { name: 'Quy trình theo mã', exact: true }).click(); await p.waitForTimeout(400); const mid = await scope(p).getAttribute('data-level'), fb = await scope(p).locator('button[title^="Cấu hình"]').count()
+  check('[4] Sang tab Cặp tỷ lệ vẫn đúng kho vừa chọn; tab chỉ có bản chung (Quy trình theo mã) không có ô chọn kho', kl === WD && mid === null && fb === 0, `${kl} ${mid} ${fb}`)
 
-  await openTab(q, '/wms/production/settings', 'Vận hành'); const one = await look(q); await shot(q, 'mes-mot-kho')
-  check('[5] Phó phòng QA chỉ có một kho chế biến: vào thẳng, nhãn ghi tên kho, không hỏi chọn', one.text === `Riêng: ${NAME_C}` && !one.pick, JSON.stringify(one))
+  // hai người còn lại: người giữ một kho chế biến vào thẳng kho đó; người giữ cả hai kho nhưng không giữ đủ kho chế biến của đơn vị thì thấy bản Chung ở chế độ chỉ xem (đã xét ở [2c])
+  const q = await qa(1280); await openTab(q, '/wms/production/settings', 'Vận hành'); const one = await look(q), oneLv = await level(q); await shot(q, 'mes-mot-kho')
+  await pickWh(q, 'Dùng chung mọi kho'); const viewLab = (await look(q)).text, viewSave = await q.getByRole('button', { name: 'Lưu', exact: true }).count(), offNorm = await q.getByTestId('norm-mode').locator('button').first().isDisabled(); await shot(q, 'mes-chung-chi-xem')
+  check('[5] Phó phòng QA chỉ có một kho chế biến: vào thẳng kho đó, sửa được; xem bản Chung thì "chỉ xem", không có nút Lưu', one.text === `Riêng: ${NAME_C}` && oneLv === WC && viewLab === `${TEXT.shared} · chỉ xem` && viewSave === 0 && offNorm, JSON.stringify({ one: one.text, oneLv, viewLab, viewSave, offNorm }))
+
+  // Bồn: tab Quy trình bồn nằm trong trang Bồn, Cài đặt MES không còn
+  await openTab(p, '/wms/production/tanks', 'Quy trình bồn'); await p.waitForTimeout(500); const tk = await p.locator('[role=tab]').allInnerTexts(), sel = await p.locator('[role=tab][aria-selected=true]').innerText(); await shot(p, 'bon-quy-trinh')
+  await openTab(p, '/wms/production/settings', 'Vận hành'); const gone = await p.locator('main button').filter({ hasText: /^\s*Quy trình bồn\s*$/ }).count()
+  check('[5b] Quy trình bồn là một tab của trang Bồn, không còn ở Cài đặt MES', tk.join() === 'Bồn,Quy trình bồn' && sel === 'Quy trình bồn' && gone === 0, `${tk} ${sel} ${gone}`)
 
   // Khu vực: chọn kho xong mới gọi dữ liệu; Slotting: tab xem vẫn mở kho đầu, tab Cài đặt không ăn theo
   await p.context().close(); const p6 = await boss(1280)

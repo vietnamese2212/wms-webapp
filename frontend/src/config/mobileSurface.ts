@@ -23,7 +23,8 @@ export interface MobilePageDef {
 
 /** Tab TĨNH của từng trang — key = đúng giá trị tab mà trang dùng (store / useState / route con). */
 export const PAGE_TABS: Record<string, MobileTabDef[]> = {
-  '/wms/production/settings': [{ key: 'general', label: 'Vận hành' }, { key: 'forms', label: 'Mẫu phiếu theo dõi' }, { key: 'routes', label: 'Quy trình bồn' }, { key: 'btp', label: 'Quy trình theo mã' }, { key: 'ratio', label: 'Cặp tỷ lệ' }],
+  '/wms/production/tanks':    [{ key: 'tanks', label: 'Bồn' }, { key: 'routes', label: 'Quy trình bồn' }],
+  '/wms/production/settings': [{ key: 'general', label: 'Vận hành' }, { key: 'forms', label: 'Mẫu phiếu theo dõi' }, { key: 'btp', label: 'Quy trình theo mã' }, { key: 'ratio', label: 'Cặp tỷ lệ' }],
   '/wms/production/usage-report': [{ key: 'dash', label: 'Tổng quan' }, { key: 'cycle', label: 'Theo chu kỳ' }, { key: 'raw', label: 'Dữ liệu thô' }, { key: 'shift', label: 'Đếm tồn theo ca' }, { key: 'variance', label: 'Chênh lệch tồn' }],
   '/': [
     { key: 'all', label: 'Tổng quan' }, { key: 'in', label: 'Nhập' }, { key: 'out', label: 'Xuất' },

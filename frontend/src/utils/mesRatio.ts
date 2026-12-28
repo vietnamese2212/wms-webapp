@@ -91,9 +91,9 @@ export function followsRatio(qty: string, calc: number | null | undefined): bool
   const n = numOf(qty)
   return calc != null && n != null && Math.abs(n - calc) <= EPS
 }
-/** Ô đang trống hoặc khác số theo tỷ lệ ⇒ số để gợi ý (kèm nút "Số tỷ lệ"); null = không cần nhắc. */
+/** Ô đang trống hoặc khác số theo tỷ lệ ⇒ số để gợi ý (kèm nút "Số tỷ lệ"); null = không cần nhắc (số tỷ lệ làm tròn ra 0 cũng không nhắc: phiếu không nhận số 0). */
 export function ratioHint(line: RatioLine, calc: number | null | undefined): number | null {
-  return calc != null && !followsRatio(line.qty, calc) ? calc : null
+  return calc != null && calc > 0 && !followsRatio(line.qty, calc) ? calc : null
 }
 
 /** Các mã đang KHÁC số theo tỷ lệ (28/12, user lập phiếu B12310001B67: số lệch mà không chỗ nào nói). `now` null = ô đang trống. */
@@ -118,6 +118,27 @@ export function savedRatio<L extends { material_id: string }>(rows: L[], qtyOf: 
   const lines = rows.map(r => ({ row: r, material_id: r.material_id, qty: vnNumberInput(qtyOf(r)) }))
   const { calc } = applyRatios(lines, rules, btpId, planned)
   return { calc, diffs: ratioDiffs(lines, calc), missing: ratioMissing(lines, rules, btpId, planned) }
+}
+
+/**
+ * TRANG PHIẾU bấm "Số tỷ lệ" rồi xác nhận là GHI LUÔN (user 28/12 tối: "ok là sửa luôn k mở detail nữa"): tính cả phiếu sẽ gửi đi.
+ * `only` = đúng một mã (kể cả mã đích phiếu chưa có ⇒ thêm vào); bỏ trống = mọi mã đang lệch. Mã đang đúng tỷ lệ mà tính từ mã vừa đổi thì đổi theo, như ở form.
+ * Mã đã cấp nhiều hơn số theo tỷ lệ thì GIỮ (`kept`): máy chủ không nhận số cần thấp hơn phần đã cấp, gửi đi là hỏng cả lượt.
+ */
+export function takePlan<L extends { material_id: string }>(rows: L[], qtyOf: (r: L) => number, issuedOf: (r: L) => number, rules: RatioRule[], btpId: string, planned: number | null, only?: string) {
+  const old = new Map(rows.map(r => [r.material_id, qtyOf(r)])), issued = new Map(rows.map(r => [r.material_id, issuedOf(r)]))
+  const base = markSaved(rows.map((r): RatioLine => ({ material_id: r.material_id, qty: vnNumberInput(qtyOf(r)) })), rules, btpId, planned)
+  if (only && !old.has(only)) base.push({ material_id: only, qty: '' })
+  const picked = new Set(only ? [only] : ratioDiffs(base, applyRatios(base, rules, btpId, planned).calc).map(d => d.line.material_id))
+  const kept = new Map<string, { material_id: string; issued: number; want: number }>()
+  for (;;) {
+    const { lines, calc } = applyRatios(base.map(l => ({ ...l, follow: !kept.has(l.material_id) && (l.follow || (picked.has(l.material_id))) })), rules, btpId, planned)
+    const items = lines.flatMap(l => { const was = old.get(l.material_id), to = numOf(l.qty) ?? was; return to == null ? [] : [{ material_id: l.material_id, qty: was != null && Math.abs(to - was) <= EPS ? was : to }] })
+    const changes = items.filter(i => old.get(i.material_id) !== i.qty).map(i => ({ material_id: i.material_id, from: old.get(i.material_id) ?? null, to: i.qty }))
+    const low = changes.filter(c => c.to < (issued.get(c.material_id) ?? 0) - EPS)
+    if (!low.length) return { items, changes, kept: [...kept.values()].map(k => ({ ...k, want: calc.get(k.material_id) ?? k.want })) }
+    for (const c of low) kept.set(c.material_id, { material_id: c.material_id, issued: issued.get(c.material_id) ?? 0, want: c.to })
+  }
 }
 
 /** Mọi thay đổi so với phiếu đang lưu đều là LẤY SỐ THEO TỶ LỆ (kể cả thêm mã đích còn thiếu) ⇒ form tự điền lý do sửa, QA khỏi gõ.

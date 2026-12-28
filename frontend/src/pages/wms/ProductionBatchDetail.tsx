@@ -42,9 +42,9 @@ import { NoProcessFormNotice } from '@/components/wms/production/NoProcessFormNo
 import { FlowStrip, BatchLabelSheet, PourSheet, type FlowStep } from '@/components/wms/production/BatchFlow'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { BatchFillSheet, nfQty } from '@/components/wms/production/TankSheets'
-import { useSetDichRequired, useLinkDichParent, useDichParents, useProductionTanks, useMaterialRatios, NO_RATIOS } from '@/api/productionHooks'
-import { TakeBtn, AddBtn, MISSING_TEXT, missingNotes, type RatioNote } from '@/components/wms/production/RatioNotes'
-import { savedRatio } from '@/utils/mesRatio'
+import { useSetDichRequired, useLinkDichParent, useDichParents, useProductionTanks, useMaterialRatios, useSetRequirements, NO_RATIOS } from '@/api/productionHooks'
+import { TakeBtn, AddBtn, OffQty, RatioChanges, BY_RATIO, MISSING_TEXT, missingNotes } from '@/components/wms/production/RatioNotes'
+import { savedRatio, takePlan } from '@/utils/mesRatio'
 import { actionsOfStep } from '@/utils/mesStepAction'
 import { MobileNumHead, MobileNumRow, type NumCol } from '@/components/wms/production/MobileNumGrid'
 import { MesQty } from '@/components/wms/production/MesQty'
@@ -132,7 +132,7 @@ function ProductionBatchDetail() {
   // bàn không nghe sổ tồn của cả app (quá nhiều sự kiện) ⇒ dòng "kho hết" vẫn bấm được: tải lại bàn rồi mở form — form tra tồn sống
   const openConsume = (materialId: string, stale: boolean) => { if (stale) void q.refetch(); setFocusId(materialId); setConsumeOpen(true) }
   const [reqOpen, setReqOpen] = useState(false)
-  const [reqTake, setReqTake] = useState<RatioNote | null>(null)   // mã vừa bấm "Số tỷ lệ" / "Thêm" trên bảng
+  const setReqs = useSetRequirements()   // nút "Số tỷ lệ" / "Thêm" trên bảng: xác nhận là ghi luôn
   const [offOnly, setOffOnly] = useState(false)   // bảng chỉ hiện mã lệch tỷ lệ (nút đếm ở dòng tiêu đề)
   const [logForm, setLogForm] = useState<string | null>(null)
   const { data: processForms = [], isSuccess: formsLoaded } = useProcessForms()
@@ -428,7 +428,7 @@ function ProductionBatchDetail() {
   if (canEditBatch && b.status !== 'CANCELLED')
     actions.push({ key: 'edit', icon: Pencil, label: 'Sửa mẻ', tip: 'Sửa ngày / máy / ca / kế hoạch; đổi chu kỳ · số mẻ khi chưa nạp bồn. Bồn: nút "Gắn bồn"', admin: true, onClick: () => setEditOpen(true) })
   if (!hid && (byQa ? open && !hasFill && (P('edit_requirement') || P('approve_qa')) : open && !b.qa_ok_at && can(perms, 'production', 'edit_requirement')))
-    actions.push({ key: 'req', icon: ListChecks, label: nn ? 'Sửa danh sách NVL' : byQa ? 'Sửa số lượng NVL' : 'Sửa định mức', admin: true, onClick: () => { setReqTake(null); setReqOpen(true) },
+    actions.push({ key: 'req', icon: ListChecks, label: nn ? 'Sửa danh sách NVL' : byQa ? 'Sửa số lượng NVL' : 'Sửa định mức', admin: true, onClick: () => setReqOpen(true),
       tip: nn ? 'Thêm / bỏ mã cho khớp phiếu chế biến giấy (bắt buộc lý do). Mã đã cấp không bỏ được' : byQa ? 'Sửa số QA đã nhập, thêm / bỏ mã (bắt buộc lý do) — tới khi mẻ nạp bồn; số không thấp hơn phần đã cấp' : 'Sửa định mức của riêng mẻ này: sửa số · thêm · bỏ · đổi mã · đổi công thức (bắt buộc lý do, giữ định mức gốc)' })
   if (open && !byQa && !!b.lead_ok_at && !b.qa_ok_at && P('approve_lead'))
     actions.push({ key: 'no-lead', icon: RotateCcw, label: 'Bỏ duyệt', tip: 'Trưởng ca bỏ duyệt để sửa phiếu của mẻ', admin: true, onClick: () => void doApprove('lead', false), disabled: busy })
@@ -457,8 +457,23 @@ function ProductionBatchDetail() {
       tip: needRev ? 'Mẻ đã cấp nguyên liệu — hủy mẻ cần thêm quyền "Hủy dòng cấp"' : live.length ? 'Hủy mẻ chưa nạp bồn: hoàn từng dòng NVL về đúng tem / lô, phần không tái dùng được thì chặn (kèm lý do)' : 'Hủy mẻ mở nhầm (chưa cấp, chưa nạp)' })
   }
   const editReq = actions.find(a => a.key === 'req')
-  const noteOf = (r: (typeof board)[number]): RatioNote => ({ material_id: r.material_id, code: r.material_code, name: r.material_name, unit: r.base_unit ?? null, want: tl.calc.get(r.material_id) ?? 0 })
-  const takeRatio = editReq && ((n: RatioNote) => { setReqTake(n); setReqOpen(true) })   // mở form với số đã thay sẵn: cùng một cửa lưu, cùng luật của máy chủ
+  // SỐ TỶ LỆ ở trang phiếu (user 28/12 tối: "xác nhận lấy số tỷ lệ -> ok là sửa luôn k mở detail nữa"): `only` = một mã, bỏ trống = mọi mã đang lệch.
+  // Cùng cửa lưu với form (ghi cả danh sách một lần) ⇒ xác nhận xong đọc lại phiếu, khác lúc hỏi thì dừng, không đè số người khác vừa sửa.
+  async function doTake(only?: string) {
+    const planOf = (d: BatchDetail) => takePlan(d.board.filter(r => !r.removed && r.required != null), r => Number(r.required), r => Number(r.consumed), ratioRules, d.material_id, d.planned_qty == null ? null : Number(d.planned_qty), only)
+    const info = (id: string) => { const r = board.find(x => x.material_id === id), n = ratioMiss.find(x => x.material_id === id); return { code: r?.material_code ?? n?.code ?? id, name: r?.material_name ?? n?.name ?? null, unit: r?.base_unit ?? n?.unit ?? null } }
+    const plan = planOf(b!), adding = !!only && ratioMiss.some(n => n.material_id === only), one = only ? info(only).code : ''
+    const body = <RatioChanges changes={plan.changes.map(c => ({ ...info(c.material_id), from: c.from, to: c.to }))} kept={plan.kept.map(k => ({ ...info(k.material_id), issued: k.issued, want: k.want }))} />
+    if (!plan.changes.length) { await ask({ title: 'Chưa đổi sang số tỷ lệ được', body, cancelLabel: null }); return }
+    if (await ask({ title: adding ? `Thêm ${one} vào phiếu theo số tỷ lệ?` : only ? `Đổi ${one} sang số tỷ lệ?` : `Đổi ${plan.changes.length} mã sang số tỷ lệ?`, body, confirmLabel: adding ? 'Thêm' : 'Đổi' }) === null) return
+    await run(async () => {
+      const now = await q.refetch()
+      if (now.error) throw now.error
+      if (!now.data || JSON.stringify(planOf(now.data).items) !== JSON.stringify(plan.items)) { setErr('Phiếu vừa được người khác sửa nên chưa đổi số nào. Xem lại số mới rồi bấm lại.'); return }
+      await setReqs.mutateAsync({ batchId: b!.id, items: plan.items, reason: BY_RATIO })
+    })
+  }
+  const takeRatio = editReq && ((id?: string) => void doTake(id))
   // BƯỚC ĐANG SÁNG BẤM ĐƯỢC (28/12): chạy đúng nút của bước ở trên. Nút đang khóa thì bấm bước nói lý do; thiếu bồn thì mở luôn "Gắn bồn"
   const flowSteps: FlowStep[] = steps.map(s => {
     if (s.state !== 'now' || s.mine === false) return s
@@ -660,8 +675,14 @@ function ProductionBatchDetail() {
             {offTotal > 0 && (
               <button type="button" onClick={() => setOffOnly(v => !v)} aria-pressed={offOnly} data-testid="ratio-off" data-off={ratioOff.size} data-missing={ratioMiss.length}
                 title={[ratioOff.size ? `${ratioOff.size} mã khác số theo tỷ lệ` : '', ratioMiss.length ? `${ratioMiss.length} mã theo tỷ lệ ${MISSING_TEXT}` : ''].filter(Boolean).join(' · ')}
-                className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold ${offOnly ? 'border-amber-500 bg-amber-100 text-amber-900' : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'}`}>
+                className={`${takeRatio && ratioOff.size && !offOnly ? 'hidden sm:inline-flex' : 'inline-flex'} h-7 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold ${offOnly ? 'border-amber-500 bg-amber-100 text-amber-900' : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'}`}>
                 {offOnly ? <>Xem đủ {board.length} mã</> : <>{offTotal}<span className="hidden sm:inline"> mã</span> lệch<span className="hidden sm:inline"> tỷ lệ</span></>}
+              </button>
+            )}
+            {takeRatio && ratioOff.size > 0 && (
+              <button type="button" onClick={() => takeRatio()} disabled={setReqs.isPending} data-testid="ratio-take-all" title="Đổi mọi mã đang lệch sang số theo tỷ lệ (hỏi xác nhận trước khi ghi)"
+                className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-amber-400 bg-amber-200 px-2 text-[11px] font-semibold text-amber-950 hover:bg-amber-300 disabled:opacity-50">
+                {setReqs.isPending ? 'Đang lưu…' : <>Lấy hết <span className="hidden sm:inline">số </span>tỷ lệ ({ratioOff.size})</>}
               </button>
             )}
             {/* như "Xem pallet" của Xuất kho: mở / thu MỌI dòng đã cấp — nút ở ngay thanh của khối, không nằm trong ⋮ (user 18/11) */}
@@ -678,7 +699,7 @@ function ProductionBatchDetail() {
               <button type="button" onClick={() => setOverviewOpen(true)} data-testid="batch-overview-open"
                 title="Mở rộng — xem toàn cảnh mẻ: thông số cơ bản, mã và số đã cấp (đối chiếu phiếu chế biến giấy)"
                 className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800">
-                <Maximize2 className="h-3.5 w-3.5" />Mở rộng
+                <Maximize2 className="h-3.5 w-3.5" /><span className={takeRatio && ratioOff.size > 0 && consByMat.size > 0 ? 'hidden sm:inline' : ''}>Mở rộng</span>
               </button>
             )}
             </div>
@@ -710,7 +731,7 @@ function ProductionBatchDetail() {
                       {r.removed && <span className="shrink-0"><StatusBadge tone="slate" title={changeTip(r)}>Đã bỏ{r.replaced_by_code ? ` → ${r.replaced_by_code}` : ''}</StatusBadge></span>}
                       {!nn && st.state === 'extra' && <span className="shrink-0"><StatusBadge tone="slate">Ngoài phiếu</StatusBadge></span>}
                       {ratioOff.has(r.material_id) && <span className="shrink-0 text-[10px] font-semibold text-amber-700" data-board-ratio={r.material_code}>{takeRatio
-                        ? <TakeBtn code={r.material_code} want={tl.calc.get(r.material_id)!} withNumber onClick={() => takeRatio(noteOf(r))} /> : <>tỷ lệ {nfq(tl.calc.get(r.material_id)!)}</>}</span>}
+                        ? <TakeBtn code={r.material_code} want={tl.calc.get(r.material_id)!} withNumber disabled={setReqs.isPending} onClick={() => takeRatio(r.material_id)} /> : <>tỷ lệ {nfq(tl.calc.get(r.material_id)!)}</>}</span>}
                       {nn && !r.removed && !r.listed && <span className="shrink-0"><StatusBadge tone="red">Ngoài danh sách</StatusBadge></span>}
                       {!nn && !outside && r.standard == null && <span className="shrink-0 text-[10px] text-blue-700" title={changeTip(r)}>{r.replaces_code ? `thay ${r.replaces_code}` : 'thêm'}</span>}
                       {consRows.length > 0 && (
@@ -729,7 +750,7 @@ function ProductionBatchDetail() {
                     ] : [
                       r.removed ? <s className="font-normal text-slate-400">{r.standard != null ? qtyNum(Number(r.standard), r) : '—'}</s>
                         : st.state === 'extra' ? dash
-                        : <>{qtyNum(Number(r.required), r)}{changed && <span className="ml-1 text-[10px] font-normal text-amber-700" title={changeTip(r)}>gốc {qtyNum(Number(r.standard), r)}</span>}<QtyPackHintLine qty={Number(r.required)} mat={r} /></>,
+                        : <>{ratioOff.has(r.material_id) ? <OffQty want={tl.calc.get(r.material_id)!}>{qtyNum(Number(r.required), r)}</OffQty> : qtyNum(Number(r.required), r)}{changed && <span className="ml-1 text-[10px] font-normal text-amber-700" title={changeTip(r)}>gốc {qtyNum(Number(r.standard), r)}</span>}<QtyPackHintLine qty={Number(r.required)} mat={r} /></>,
                       Number(r.consumed) > 0 ? <span className={st.outOfTol ? 'text-red-600' : done ? 'text-green-700' : ''}><MesQty qty={Number(r.consumed)} mat={r} /></span> : dash,
                       outside ? dash
                         : st.state === 'ok' ? <Check className="inline h-3.5 w-3.5 text-green-600" aria-label="Đủ" />
@@ -755,7 +776,7 @@ function ProductionBatchDetail() {
                     <div className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 font-mono font-semibold">{n.code}</span><span className="truncate">{n.name ?? ''}</span><span className="ml-auto shrink-0 font-mono text-[10px] text-slate-400">{unitCode(n.unit)}</span></div>
                     <div className="text-[11px] text-amber-700">{MISSING_TEXT} · tỷ lệ <b className="tabular-nums">{nfq(n.want)}</b></div>
                   </div>
-                  {takeRatio && <AddBtn code={n.code} want={n.want} onClick={() => takeRatio(n)} className="w-16 text-xs" />}
+                  {takeRatio && <AddBtn code={n.code} want={n.want} disabled={setReqs.isPending} onClick={() => takeRatio(n.material_id)} className="w-16 text-xs" />}
                 </div>
               ))}
             </div>
@@ -791,11 +812,11 @@ function ProductionBatchDetail() {
                       )}
                     </TableCell>
                     <TableCell className={`${TD} font-mono text-slate-500`}>{matUnitCode(r)}</TableCell>
-                    {!nn && <TableCell className={NUM} title={changeTip(r)}>{r.removed ? reqNote(r) : extra ? <span className="text-slate-300 font-normal">—</span> : <>{qtyNum(Number(r.required), r)}{reqNote(r)}<QtyPackHintLine qty={Number(r.required)} mat={r} /></>}</TableCell>}
+                    {!nn && <TableCell className={NUM} title={changeTip(r)}>{r.removed ? reqNote(r) : extra ? <span className="text-slate-300 font-normal">—</span> : <>{ratioOff.has(r.material_id) ? <OffQty want={tl.calc.get(r.material_id)!}>{qtyNum(Number(r.required), r)}</OffQty> : qtyNum(Number(r.required), r)}{reqNote(r)}<QtyPackHintLine qty={Number(r.required)} mat={r} /></>}</TableCell>}
                     {withRatio && !nn && (() => { const v = r.removed ? null : tl.calc.get(r.material_id), offR = ratioOff.has(r.material_id); return (
                       <TableCell className={`${NUM} ${offR ? 'text-amber-700' : 'font-normal text-slate-500'}`} data-board-ratio={r.material_code} title={offR ? 'Số trên phiếu đang khác số theo cặp tỷ lệ' : undefined}>
                         <span className="inline-flex items-center justify-end gap-1.5">{v == null ? <span className="font-normal text-slate-300">—</span> : qtyNum(v, r)}
-                          {offR && v != null && takeRatio && <TakeBtn code={r.material_code} want={v} onClick={() => takeRatio(noteOf(r))} />}</span></TableCell>) })()}
+                          {offR && v != null && takeRatio && <TakeBtn code={r.material_code} want={v} disabled={setReqs.isPending} onClick={() => takeRatio(r.material_id)} />}</span></TableCell>) })()}
                     <TableCell className={`${NUM} ${st.outOfTol ? 'text-red-600' : ''}`}>{started ? <MesQty qty={Number(r.consumed)} mat={r} /> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
                     {!nn && <TableCell className={`${NUM} ${need > 0 ? 'text-amber-700' : ''}`}>{need > 0 ? <MesQty qty={need} mat={r} /> : <span className="text-slate-300 font-normal">—</span>}</TableCell>}
                     <TableCell className={`${NUM} ${!done && need > Number(r.available) ? 'text-red-600' : ''}`} title={!done && need > Number(r.available) ? 'Tồn ở kho chế biến không đủ phần còn thiếu — chuyển thêm hàng sang kho chế biến' : undefined}>
@@ -832,7 +853,7 @@ function ProductionBatchDetail() {
                   <TableCell className={`${TD} sticky left-0 z-10 bg-white truncate`} title={n.name ?? ''}><span className="font-mono font-semibold">{n.code}</span> {n.name ?? ''}</TableCell>
                   <TableCell className={`${TD} font-mono`}>{unitCode(n.unit)}</TableCell>
                   <TableCell className={`${NUM} text-slate-300`}>—</TableCell>
-                  <TableCell className={`${NUM} text-amber-700`}><span className="inline-flex items-center justify-end gap-1.5">{nfq(n.want)}{takeRatio && <AddBtn code={n.code} want={n.want} onClick={() => takeRatio(n)} />}</span></TableCell>
+                  <TableCell className={`${NUM} text-amber-700`}><span className="inline-flex items-center justify-end gap-1.5">{nfq(n.want)}{takeRatio && <AddBtn code={n.code} want={n.want} disabled={setReqs.isPending} onClick={() => takeRatio(n.material_id)} />}</span></TableCell>
                   <TableCell colSpan={boardCols.length - 4} className={`${TD} text-amber-700`}>{MISSING_TEXT}</TableCell>
                 </TableRow>
               ))}
@@ -1001,7 +1022,7 @@ function ProductionBatchDetail() {
         return <MesStockDialog batchId={b.id} materialId={stockMat} mat={r ?? null}
           title={`${r?.material_code ?? ''} · ${r?.material_name ?? ''}`} onClose={() => setStockMat(null)} />
       })()}
-      {open && <RequirementSheet open={reqOpen} onClose={() => setReqOpen(false)} batch={b} take={reqTake} />}
+      {open && <RequirementSheet open={reqOpen} onClose={() => setReqOpen(false)} batch={b} />}
       {logForm && processForms.some(d => d.code === logForm) && <ProcessLogSheet open onClose={() => setLogForm(null)} batch={b} def={processForms.find(d => d.code === logForm)!}
         canWrite={can(perms, 'production', 'process_log')} canConfirm={can(perms, 'production', 'qa_release')} canExport={can(perms, 'production', 'export')} />}
       <BatchFillSheet open={fillOpen} onClose={() => setFillOpen(false)} batchId={b.id} batchCode={b.batch_code} warehouseId={b.warehouse_id} unit="L"

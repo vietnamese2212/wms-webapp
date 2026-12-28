@@ -1,6 +1,6 @@
 // CẶP TỶ LỆ NGUYÊN LIỆU (28/12) — bảng "tình huống → kết quả" user chốt, mỗi dòng một ca. Hàm thuần của form lập mẻ "QA nhập số".
 import { describe, it, expect } from 'vitest'
-import { applyRatios, followsRatio, markSaved, onlyTookRatio, overriddenAtWarehouse, ratioDiffs, ratioGroups, ratioHint, ratioMissing, ratioText, rulesFor, savedRatio, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
+import { applyRatios, followsRatio, markSaved, onlyTookRatio, overriddenAtWarehouse, ratioDiffs, ratioGroups, ratioHint, ratioMissing, ratioText, rulesFor, savedRatio, takePlan, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
 
 const NEN = '410000001', GAY = '210000281', KHAC = '210000300', CUOI = '210000400', BTP = '410000072'
 const R = (source_id: string, target_id: string, source_qty: number, target_qty: number, btp_id: string | null = null, target_whole = false): RatioRule =>
@@ -228,7 +228,7 @@ describe('cảnh báo khác tỷ lệ — phiếu B12310001B67 (28/12, user: "ko
 describe('nút "Số tỷ lệ" (28/12, user: "nếu số đã nhập, thì thêm nút Số tỷ lệ, bấm vào có thể thay thế")', () => {
   const WHEY = '210000343', TUOI = '210000260', HAI = [R(NEN, TUOI, 1, 1.2), R(NEN, WHEY, 1, 0.95)]
   const saved = [L(NEN, '1458'), L(WHEY, '1233'), L(KHAC, '7')]
-  // trang phiếu bấm nút ⇒ form mở, cho đúng mã đó đi theo tỷ lệ rồi tính (RequirementSheet)
+  // bấm nút trong form ⇒ cho đúng mã đó đi theo tỷ lệ rồi tính
   const open = (id: string) => { const m = markSaved(saved, HAI, BTP, 2500); return applyRatios(m.some(l => l.material_id === id) ? m.map(l => (l.material_id === id ? { ...l, follow: true } : l)) : [...m, F(id)], HAI, BTP, 2500) }
   const by = (after: RatioLine[]) => onlyTookRatio(saved, after, applyRatios(after.map(l => ({ ...l, follow: false })), HAI, BTP, 2500).calc)
   it('bấm ở mã đang 1.233 ⇒ ra 1385,1, mã khác giữ nguyên; bấm Thêm ở mã còn thiếu ⇒ dòng mới có sẵn 1749,6', () => {
@@ -241,4 +241,40 @@ describe('nút "Số tỷ lệ" (28/12, user: "nếu số đã nhập, thì thê
     expect(by(saved)).toBe(false); expect(by(took.map(l => (l.material_id === KHAC ? { ...l, qty: '8' } : l)))).toBe(false)
     expect(by([saved[0], L(WHEY, '1300'), saved[2]])).toBe(false); expect(by(took.filter(l => l.material_id !== KHAC))).toBe(false)
   })
+})
+
+describe('trang phiếu: xác nhận là ghi luôn (28/12 tối, user: "ok là sửa luôn k mở detail nữa" · "1 action bấm vào thì tất cả đổi sang số tỷ lệ")', () => {
+  const WHEY = '210000343', TUOI = '210000260', HAI = [R(NEN, TUOI, 1, 1.2), R(NEN, WHEY, 1, 0.95), R(NEN, GAY, 1, 0.5)]
+  type Row = { material_id: string; required: number; consumed?: number }
+  const rows: Row[] = [{ material_id: NEN, required: 1458 }, { material_id: WHEY, required: 1233 }, { material_id: GAY, required: 700 }, { material_id: KHAC, required: 7 }]
+  const plan = (only?: string, rs = rows, rules = HAI) => takePlan(rs, r => r.required, r => r.consumed ?? 0, rules, BTP, 2500, only)
+  it('một mã ⇒ chỉ mã đó đổi, danh sách gửi đi vẫn đủ mọi mã với số cũ, đúng thứ tự', () => {
+    expect(plan(WHEY).changes).toEqual([{ material_id: WHEY, from: 1233, to: 1385.1 }])
+    expect(plan(WHEY).items).toEqual([{ material_id: NEN, qty: 1458 }, { material_id: WHEY, qty: 1385.1 }, { material_id: GAY, qty: 700 }, { material_id: KHAC, qty: 7 }])
+  })
+  it('bấm hết ⇒ mọi mã đang lệch cùng đổi; mã không có cặp và mã phiếu chưa có thì không đụng', () => {
+    const p = plan(); expect(p.changes.map(c => [c.material_id, c.to])).toEqual([[WHEY, 1385.1], [GAY, 729]])
+    expect(p.items.some(i => i.material_id === TUOI)).toBe(false); expect(p.items.find(i => i.material_id === KHAC)?.qty).toBe(7)
+  })
+  it('Thêm mã còn thiếu ⇒ thêm đúng mã đó ở cuối, mã đang lệch giữ nguyên', () => {
+    const p = plan(TUOI); expect(p.changes).toEqual([{ material_id: TUOI, from: null, to: 1749.6 }])
+    expect(p.items.at(-1)).toEqual({ material_id: TUOI, qty: 1749.6 }); expect(p.items.find(i => i.material_id === WHEY)?.qty).toBe(1233)
+  })
+  it('đã cấp nhiều hơn số tỷ lệ ⇒ giữ mã đó, các mã khác vẫn đổi; chỉ có mã đó thì không đổi gì', () => {
+    const got = rows.map(r => (r.material_id === GAY ? { ...r, required: 900, consumed: 800 } : r))
+    expect(plan(undefined, got).changes.map(c => c.material_id)).toEqual([WHEY]); expect(plan(undefined, got).kept).toEqual([{ material_id: GAY, issued: 800, want: 729 }])
+    expect(plan(GAY, got)).toMatchObject({ changes: [], kept: [{ material_id: GAY }] })
+    expect(plan(GAY, rows.map(r => (r.material_id === GAY ? { ...r, consumed: 729 } : r))).changes).toHaveLength(1)   // cấp vừa đúng số tỷ lệ thì đổi được
+  })
+  it('mã đang đúng tỷ lệ mà tính từ mã vừa đổi ⇒ đổi theo và phải nằm trong danh sách hỏi xác nhận', () => {
+    const chain = [R(NEN, GAY, 1, 0.9), R(GAY, CUOI, 10, 1)], rs = [{ material_id: NEN, required: 1000 }, { material_id: GAY, required: 880 }, { material_id: CUOI, required: 88 }]
+    expect(plan(GAY, rs, chain).changes).toEqual([{ material_id: GAY, from: 880, to: 900 }, { material_id: CUOI, from: 88, to: 90 }])
+  })
+  it('số tỷ lệ làm tròn ra 0 (mã đếm theo hộp, mẻ quá nhỏ) ⇒ không gợi ý, và bấm hết không được làm rơi mã đó khỏi phiếu', () => {
+    const hop = [...HAI, { ...R(NEN, KHAC, 10000, 1), target_whole: true }]
+    expect(savedRatio(rows, r => r.required, hop, BTP, 2500).diffs.map(d => d.line.material_id)).toEqual([WHEY, GAY])
+    expect(plan(undefined, rows, hop).items.map(i => [i.material_id, i.qty])).toEqual([[NEN, 1458], [WHEY, 1385.1], [GAY, 729], [KHAC, 7]])
+    expect(plan(KHAC, rows, hop)).toMatchObject({ changes: [], items: [{ material_id: NEN }, { material_id: WHEY }, { material_id: GAY }, { material_id: KHAC, qty: 7 }] })
+  })
+  it('đúng tỷ lệ hết rồi ⇒ không có gì để đổi', () => expect(plan(undefined, [rows[0], { material_id: WHEY, required: 1385.1 }]).changes).toEqual([]))
 })

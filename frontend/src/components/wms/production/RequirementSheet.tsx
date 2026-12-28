@@ -6,7 +6,7 @@
 // 27/12 — MẺ QA NHẬP SỐ: sửa số / thêm / bỏ mã tới khi nạp bồn; số không thấp hơn phần đã cấp (server chặn). Không có công thức để chép lại.
 // 28/12 — CẶP TỶ LỆ: mở form không đổi số nào của mẻ (cặp tỷ lệ có thể đã sửa sau khi lập). Dòng đang đúng tỷ lệ thì đổi mã gốc là đổi theo;
 // dòng QA đã gõ khác thì giữ, chỉ nhắc số theo tỷ lệ; mã mới thêm vào thì ô trống + gợi ý. Cặp tỷ lệ CHỤP một lần lúc mở form: người khác sửa cặp giữa chừng không đổi số đang xem.
-// 28/12 — NÚT "Số tỷ lệ" / "Thêm" ở trang phiếu mở form này với đúng mã đó đã thay số sẵn (`take`). Chỉ đổi theo tỷ lệ thì lý do tự điền, vẫn sửa được.
+// Chỉ đổi theo tỷ lệ thì lý do tự điền, vẫn sửa được. Nút "Số tỷ lệ" ở trang phiếu KHÔNG qua form này: xác nhận là ghi luôn (28/12 tối).
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
 import { RotateCcw, Undo2 } from 'lucide-react'
@@ -16,20 +16,17 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { MatLinesEditor, toMatLine, noteLine, matLineError, matLinesPayload, codeLinesPayload, type MatLine } from './MatLinesEditor'
+import { MatLinesEditor, toMatLine, matLineError, matLinesPayload, codeLinesPayload, type MatLine } from './MatLinesEditor'
 import { useSetRequirements, useApplyRecipe, useRecipes, useMaterialRatios, NO_RATIOS, recipeListOnly, type BatchDetail, type RatioRow } from '@/api/productionHooks'
 import { markSaved, onlyTookRatio } from '@/utils/mesRatio'
 import { useRatioLines } from './useRatioLines'
-import type { RatioNote } from './RatioNotes'
+import { BY_RATIO } from './RatioNotes'
 import { unitCode } from '@/utils/unitCode'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const nf = (n: number) => Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 3 })
 
-const BY_RATIO = 'Lấy số theo tỷ lệ'
-
-export function RequirementSheet({ open, onClose, batch, take }: { open: boolean; onClose: () => void; batch: BatchDetail
-  /** mã vừa bấm "Số tỷ lệ" / "Thêm" ở trang phiếu */ take?: RatioNote | null }) {
+export function RequirementSheet({ open, onClose, batch }: { open: boolean; onClose: () => void; batch: BatchDetail }) {
   const [raw, setLines] = useState<MatLine[]>([])   // đọc qua `lines` (đã tính theo cặp tỷ lệ)
   const [reason, setReason] = useState('')
   const [recipeId, setRecipeId] = useState('')
@@ -61,9 +58,7 @@ export function RequirementSheet({ open, onClose, batch, take }: { open: boolean
     if (!open) { setRules(null); return }
     if (rules || !ratioQ.data) return
     const got = ratioQ.data
-    // `take`: cho mã đó đi theo tỷ lệ (hoặc thêm dòng đang đi theo tỷ lệ) ⇒ phép tính tỷ lệ điền số, cùng đường với bấm gợi ý lúc lập mẻ
-    setRules(got); setLines(ls => { const m = markSaved(ls, got, batch.material_id, planned)
-      return !take ? m : m.some(l => l.material_id === take.material_id) ? m.map(l => (l.material_id === take.material_id ? { ...l, follow: true } : l)) : [...m, noteLine(take)] })
+    setRules(got); setLines(ls => markSaved(ls, got, batch.material_id, planned))
   }, [open, ratioQ.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const payloadOf = (ls: MatLine[]) => (nn ? codeLinesPayload(ls).map(({ material_id }) => ({ material_id, qty: null })) : matLinesPayload(ls))

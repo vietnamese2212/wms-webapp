@@ -44,7 +44,10 @@ async function mkUser(email, jtId, code, actions, whIds, allowedCats = null) {
   const r = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: pw }) })
   const tok = (await r.json().catch(() => null))?.data?.token ?? null
   if (!tok) throw new Error(`Login fail for ${email}`)
-  return (path, method = 'GET', body) => api(path, method, body, tok)
+  return async (path, method = 'GET', body) => {   // không dùng api(): hàm đó luôn gửi vé của tài khoản quản trị
+    const x = await fetch(`${BASE}/api${path}`, { method, headers: { Authorization: `Bearer ${tok}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    return { s: x.status, j: await x.json().catch(() => null) }
+  }
 }
 
 await cleanup()

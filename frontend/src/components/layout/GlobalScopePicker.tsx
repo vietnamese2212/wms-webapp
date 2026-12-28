@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom'
 import { Check, ChevronDown, MapPinned, X } from 'lucide-react'
 import { useScopedWarehouses, useScopedWhTypes } from '@/hooks/useUserScope'
 import { useGlobalScopeStore, sweepGlobalScope } from '@/stores/globalScopeStore'
+import { CONFIRM_OPEN } from '@/components/shared/ConfirmDialog'
 
 interface WhRow { id: string; code?: string; name: string }
 
@@ -78,11 +79,14 @@ export function GlobalScopePicker({ variant = 'inline' }: { variant?: 'inline' |
       setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const onConfirm = () => setOpen(false)   // đổi kho mà trang hỏi "bỏ thay đổi?" ⇒ nhường chỗ cho hộp hỏi (28/12)
     window.addEventListener('resize', place)
+    window.addEventListener(CONFIRM_OPEN, onConfirm)
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('resize', place)
+      window.removeEventListener(CONFIRM_OPEN, onConfirm)
       document.removeEventListener('pointerdown', onDown)
       document.removeEventListener('keydown', onKey)
     }

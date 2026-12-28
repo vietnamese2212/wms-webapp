@@ -9,7 +9,7 @@
 //     nhãn phạm vi + ô chọn kho; từ hai kho chế biến mà chưa chọn thì bắt chọn, không tự lấy kho đầu danh sách.
 //   • Tab "Cặp tỷ lệ" (28/12): gõ số mã gốc thì mã đích tự ra số lúc lập mẻ "QA nhập số". Chỉ hiện với người xem được công thức.
 // Danh mục bồn vẫn ở trang Bồn (đó là danh mục, không phải cấu hình).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { AxiosError } from 'axios'
 import { Save, X, Plus } from 'lucide-react'
@@ -19,6 +19,7 @@ import { SingleSelect } from '@/components/shared/SingleSelect'
 import { Switch } from '@/components/ui/switch'
 import { SettingsGroup, SettingRow } from '@/components/shared/SettingRow'
 import { OwnChip, PickWarehouse, ScopeLead } from '@/components/shared/ScopeBadge'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import type { ScopeKey } from '@/config/settingScopes'
 import { useAuthStore } from '@/stores/authStore'
 import { useGlobalScopeStore } from '@/stores/globalScopeStore'
@@ -57,7 +58,16 @@ export default function ProductionSettings() {
   // 25/11 (F4 rà soát MES): kho chế biến đang làm việc = bộ lọc chung của MES (Báo cáo NVL dùng cùng) — đổi Kho toàn cục cũng theo
   const fr = useWmsFilterStore(s => s.productionReport)
   const setFr = useWmsFilterStore(s => s.setProductionReport)
-  const wh = kitchens.some(k => k.id === fr.warehouseId) ? fr.warehouseId : defaultKitchen(kitchens, fr.warehouseId || useGlobalScopeStore.getState().warehouseId, true)
+  const picked = kitchens.some(k => k.id === fr.warehouseId) ? fr.warehouseId : defaultKitchen(kitchens, fr.warehouseId || useGlobalScopeStore.getState().warehouseId, true)
+  // kho ĐANG MỞ trên form: đổi kho (ô ở trang hoặc thanh trên) lúc đang sửa dở thì hỏi trước, Hủy thì trả ô chọn về kho cũ
+  const [wh, setWh] = useState(picked)
+  const dirtyRef = useRef(false)
+  useLayoutEffect(() => {
+    if (picked === wh) return
+    if (!dirtyRef.current) { setWh(picked); return }
+    void confirmDialog({ title: 'Bỏ thay đổi chưa lưu?', body: `Cài đặt của ${kitchens.find(k => k.id === wh)?.name ?? 'kho đang mở'} có thay đổi chưa lưu. Đổi kho thì phần đó sẽ mất.`, confirmLabel: 'Bỏ thay đổi', danger: true })
+      .then(ok => { if (ok === null) setFr({ warehouseId: wh }); else setWh(picked) })
+  }, [picked])   // eslint-disable-line react-hooks/exhaustive-deps
   const q = useProductionSettings(wh || undefined)
   const save = useSaveProductionSettings()
   const [err, setErr] = useState('')
@@ -89,7 +99,6 @@ export default function ProductionSettings() {
   // 25/11 (F8 rà soát MES): realtime làm mới (người khác sửa mã BTP / lưu cài đặt) mà mình đang sửa dở CÙNG kho ⇒ GIỮ bản nháp;
   // đổi kho hoặc vừa lưu xong ⇒ nạp lại từ server
   const appliedWh = useRef('')
-  const dirtyRef = useRef(false)
   const forceApply = useRef(false)
   useEffect(() => {
     if (!server) return

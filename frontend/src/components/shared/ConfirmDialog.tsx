@@ -83,8 +83,12 @@ export function useConfirmDialog() {
 type GlobalAskFn = (o: ConfirmOptions) => Promise<string | null>
 let globalAsk: GlobalAskFn | null = null
 
+/** Bảng nổi nằm TRÊN hộp thoại (chọn kho ở thanh trên) nghe tín hiệu này để tự đóng, không che câu hỏi */
+export const CONFIRM_OPEN = 'wms:confirm-open'
+
 export function confirmDialog(opts: ConfirmOptions): Promise<string | null> {
   if (!globalAsk) return Promise.resolve(null)
+  window.dispatchEvent(new Event(CONFIRM_OPEN))
   return globalAsk(opts)
 }
 

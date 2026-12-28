@@ -577,7 +577,7 @@ function PlanCreateSheet({ open, onClose, warehouseId, categories, days, level, 
 // Hạng nhặt (1 = gần cửa xuất nhất) + Luồng cửa. Loại kho của khu/mã quản ở chỗ cũ
 // (Cài đặt WMS / Mã hàng) — khu SCA = tạo Loại kho riêng rồi gán khu + mã (user chốt v3).
 function ConfigTab({ warehouseId, whName }: { warehouseId: string; whName?: string }) {
-  const { data: zones = [], isLoading } = useWarehouseZones(warehouseId || undefined)
+  const { data: zones = [], isLoading } = useWarehouseZones(warehouseId || undefined, { enabled: !!warehouseId })
   const { mutate: updateCfg, isPending } = useUpdateSlottingZoneConfig()
   const [err, setErr] = useState('')
   const [draftRank, setDraftRank] = useState<Record<string, string>>({})

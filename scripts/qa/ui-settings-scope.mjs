@@ -99,6 +99,23 @@ try {
   const groups = await p.evaluate(() => [...document.querySelectorAll('main [data-scope]')].slice(1).map(e => e.textContent)); await shot(p, 'mes-van-hanh-da-chon')
   check('[3] MES Vận hành: chưa chọn kho thì nút Lưu khoá; chọn kho rồi thì mỗi nhóm ghi "Riêng: <tên kho>", riêng Hạn lưu bồn ghi "Dùng chung mọi kho"',
     save0 && groups.length === 5 && groups.slice(0, 4).every(t => t === `Riêng: ${NAME_C}`) && groups[4] === TEXT.shared, `khoá=${save0} ${JSON.stringify(groups)}`)
+  // Đang sửa dở mà đổi kho (ô trên trang, rồi ô ở thanh trên): phải hỏi; Hủy thì còn nguyên kho và phần đang sửa, Bỏ thì sang kho kia, không mang phần đang sửa theo
+  const flow = p.getByRole('switch').first(), kho = p.getByTestId('mes-scope').getByRole('button').first(), ask = p.getByText('Bỏ thay đổi chưa lưu?'), st = async () => `${await kho.innerText()}/${await flow.getAttribute('aria-checked')}`
+  await flow.click(); const s0 = await st()
+  await kho.click(); await p.locator('input[placeholder^="Tìm"]:visible').last().fill('nhãn B'); await p.waitForTimeout(300); await p.getByText('Chế biến thử nhãn B').last().click(); await p.waitForTimeout(900)
+  const a1 = await ask.count(); if (a1) { await p.getByRole('button', { name: 'Hủy', exact: true }).last().click(); await p.waitForTimeout(400) }
+  const s1 = await st()
+  await p.locator('header button').filter({ hasText: 'Tất cả kho' }).first().click(); await p.waitForTimeout(400); await p.getByText('Chế biến thử nhãn B').last().click(); await p.waitForTimeout(900)
+  // bảng chọn kho ở thanh trên nằm TRÊN hộp thoại nên phải tự đóng (elementFromPoint không dùng được: hộp thoại tắt pointer-events của bảng)
+  const onTop = async pg => await pg.getByText('Bỏ thay đổi chưa lưu?').isVisible() && await pg.getByText('Bối cảnh làm việc').count() === 0
+  const a2 = await ask.count(), top1 = await onTop(p); await shot(p, 'mes-doi-kho-dang-sua'); if (a2) { await p.getByRole('button', { name: 'Bỏ thay đổi', exact: true }).click(); await p.waitForTimeout(900) }
+  const s2 = await st()
+  check('[3b] MES Vận hành đang sửa dở mà đổi kho: hỏi trước; Hủy thì giữ kho + phần đang sửa; Bỏ thì sang kho kia, không mang theo', a1 === 1 && s1 === s0 && s0.endsWith('/true') && a2 === 1 && s2 === 'Chế biến thử nhãn B/false', JSON.stringify({ a1, s0, s1, a2, s2 }))
+  const ph = await boss(360); await openTab(ph, '/wms/production/settings', 'Vận hành')
+  const bar = async name => { await ph.locator('button').filter({ hasText: /· Tất cả loại/ }).first().click(); await ph.waitForTimeout(400); await ph.getByText(name).last().click(); await ph.waitForTimeout(900) }
+  await bar(NAME_C); await ph.getByRole('button', { name: 'Đóng', exact: true }).last().click(); await ph.waitForTimeout(400); await ph.getByRole('switch').first().click(); await bar('Chế biến thử nhãn B')
+  const top2 = await onTop(ph); await shot(ph, 'mes-doi-kho-360'); await ph.context().close()
+  check('[3c] Đổi kho ở thanh trên: câu hỏi và hai nút không bị bảng chọn kho che (1280 và 360)', top1 && top2, `1280=${top1} 360=${top2}`)
   await p.getByRole('button', { name: 'Cặp tỷ lệ', exact: true }).click(); await p.waitForTimeout(500)
   check('[4] Sang tab Cặp tỷ lệ vẫn đúng kho vừa chọn, thêm được cặp', await p.getByTestId('pick-warehouse').count() === 0 && await p.getByRole('button', { name: /Thêm cặp tỷ lệ/ }).isEnabled(), '')
 
@@ -106,12 +123,13 @@ try {
   check('[5] Phó phòng QA chỉ có một kho chế biến: vào thẳng, nhãn ghi tên kho, không hỏi chọn', one.text === `Riêng: ${NAME_C}` && !one.pick, JSON.stringify(one))
 
   // Khu vực: chọn kho xong mới gọi dữ liệu; Slotting: tab xem vẫn mở kho đầu, tab Cài đặt không ăn theo
-  const calls = []; p.on('request', r => { if (/\/wms\/zones/.test(r.url())) calls.push(r.url().replace(BASE, '')) })
-  await openTab(p, '/wms/settings', 'Khu vực'); const zp = await p.getByTestId('pick-warehouse').count(), foot = await p.getByText(/\d+ khu vực$/).count(), add = await p.getByRole('button', { name: 'Thêm khu vực' }).count()
+  await p.context().close(); const p6 = await boss(1280)
+  const calls = []; p6.on('request', r => { if (/\/wms\/zones/.test(r.url())) calls.push(r.url().replace(BASE, '')) })
+  await openTab(p6, '/wms/settings', 'Khu vực'); const zp = await p6.getByTestId('pick-warehouse').count(), foot = await p6.getByText(/\d+ khu vực$/).count(), add = await p6.getByRole('button', { name: 'Thêm khu vực' }).count()
   check('[6] Cài đặt WMS → Khu vực, chưa chọn kho: không tải khu vực của kho nào, chân bảng không đếm, chưa có nút Thêm', zp === 1 && !calls.length && !foot && !add, `hỏi=${zp} chân=${foot} thêm=${add} gọi=${calls.join(' ')}`)
-  await p.goto(`${BASE}/wms/slotting`, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1500); const seen = await p.getByText('Chọn kho để phân tích').count()
-  await openTab(p, '/wms/slotting', 'Cài đặt'); const sp = await p.getByTestId('pick-warehouse').count()
-  check('[7] Tối ưu vị trí: tab Phân tích vẫn tự mở kho đầu; tab Cài đặt thì bắt chọn kho', seen === 0 && sp === 1, `phân tích trống=${seen} hỏi=${sp}`)
+  await p6.goto(`${BASE}/wms/slotting`, { waitUntil: 'domcontentloaded' }); await p6.waitForTimeout(1500); const seen = await p6.getByText('Chọn kho để phân tích').count()
+  await openTab(p6, '/wms/slotting', 'Cài đặt'); const sp = await p6.getByTestId('pick-warehouse').count(), all = calls.filter(u => !/warehouse_id=/.test(u)).length
+  check('[7] Tối ưu vị trí: tab Phân tích vẫn tự mở kho đầu; tab Cài đặt thì bắt chọn kho, không tải khu vực của mọi kho', seen === 0 && sp === 1 && !all, `phân tích trống=${seen} hỏi=${sp} tải mọi kho=${all}`)
   check('[8] Không lỗi trình duyệt', errs.length === 0, errs.slice(0, 4).join(' | '))
 } finally { await browser.close(); await cleanup() }
 const left = (await restAll('Warehouse', `select=id&id=in.(${WP},${WC},${WD})`)).length + (await restAll('Employee', 'select=id&email=like.qauis*')).length

@@ -138,6 +138,7 @@ Người sửa phải thấy ngay "sửa ở đây thì kho nào đổi theo". C
 - **Khai phạm vi ở `config/settingScopes.ts`** (khoá → loại + bảng DB), màn chỉ truyền khoá. `settingScopes.test.ts` đối chiếu với cột kho của bảng thật, và đỏ khi tab cài đặt mới chưa khai.
 - **Chỗ đứng:** `<ScopeLead of="…" />` là phần tử đầu tiên của thanh công cụ trong tab (điện thoại: một dòng mỏng riêng). Tab trộn cả hai loại thì mỗi nhóm một nhãn qua `<SettingsGroup scope="…" scopeName={…}>`.
 - **Mục riêng từng kho mà chưa chọn kho:** hiện `<PickWarehouse>`; không tải, không đếm, không có nút Thêm, nút Lưu khoá. Lấy kho qua `settingsWarehouse(list, chosen)`: chỉ có một kho thì vào thẳng, nhiều kho thì bắt chọn. Không lấy kho đầu danh sách (màn xem / phân tích thì được).
+- **Đang sửa dở mà đổi kho** (ô trên trang hoặc thanh trên): hỏi bằng `confirmDialog` trước, Hủy thì trả ô chọn về kho đang sửa (mẫu `ProductionSettings.tsx`).
 - **Ô khai khác mặc định cấp trên** (Loại kho ← Kho): `<OwnChip />`. Không đặt tên tab là "Chung" (dễ đọc thành "dùng chung mọi kho"): cài đặt chạy hằng ngày của một kho gọi là `Vận hành`.
 - Đổi màn cài đặt thì chạy `ui-settings-scope.mjs`.
 

@@ -811,6 +811,6 @@ view · **configure** = sửa Cài đặt MES (cấp theo năng lực: `wms_sett
 | Tab **Cặp tỷ lệ** (`production_material_ratio`) | Riêng từng kho chế biến |
 | Mẫu phiếu theo dõi · Quy trình bồn · Quy trình theo mã · trang Định mức | Dùng chung mọi kho |
 
-- Từ hai kho chế biến trở lên mà thanh trên để "Tất cả kho" ⇒ bắt chọn kho; một kho ⇒ vào thẳng, nhãn ghi tên kho. Chọn kho ở một tab thì tab kia giữ nguyên kho đó.
+- Từ hai kho chế biến trở lên mà thanh trên để "Tất cả kho" ⇒ bắt chọn kho; một kho ⇒ vào thẳng, nhãn ghi tên kho. Chọn kho ở một tab thì tab kia giữ nguyên kho đó. Tab Vận hành đang sửa dở mà đổi kho (ở trang hoặc thanh trên) thì app hỏi trước.
 - Chế biến Bàu Bàng khi tạo sẽ có bản Vận hành + Cặp tỷ lệ riêng (mặc định: định mức có số lượng, không chặn theo bước), dùng chung công thức, quy trình bồn, mẫu phiếu với Ba Vì.
 - Luật chung của app: skill `wms-ui-standard` mục 5.3. Kiểm: `ui-settings-scope.mjs`.

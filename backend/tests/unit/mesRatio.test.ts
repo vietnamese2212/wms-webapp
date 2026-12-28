@@ -1,6 +1,6 @@
 // CẶP TỶ LỆ NGUYÊN LIỆU (28/12) — bảng "tình huống → kết quả" user chốt, mỗi dòng một ca. Hàm thuần của form lập mẻ "QA nhập số".
 import { describe, it, expect } from 'vitest'
-import { applyRatios, isManualQty, markSaved, overriddenAtWarehouse, ratioDiffs, ratioGroups, ratioHint, ratioMissing, ratioText, rulesFor, savedRatio, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
+import { applyRatios, isManualQty, markSaved, onlyTookRatio, overriddenAtWarehouse, ratioDiffs, ratioGroups, ratioHint, ratioMissing, ratioText, rulesFor, savedRatio, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
 
 const NEN = '410000001', GAY = '210000281', KHAC = '210000300', CUOI = '210000400', BTP = '410000072'
 const R = (source_id: string, target_id: string, source_qty: number, target_qty: number, btp_id: string | null = null, target_whole = false): RatioRule =>
@@ -200,5 +200,23 @@ describe('cảnh báo khác tỷ lệ — phiếu B12310001B67 (28/12, user: "ko
   it('riêng thắng chung: cảnh báo so với bản riêng của kho', () => {
     const r = saved(rows, [...HAI, { ...R(NEN, WHEY, 1, 0.8), warehouse_id: 'K1' }])
     expect(r.diffs.map(d => d.want)).toEqual([1166.4])
+  })
+})
+
+describe('nút "Số tỷ lệ" (28/12, user: "nếu số đã nhập, thì thêm nút Số tỷ lệ, bấm vào có thể thay thế")', () => {
+  const WHEY = '210000343', TUOI = '210000260', HAI = [R(NEN, TUOI, 1, 1.2), R(NEN, WHEY, 1, 0.95)]
+  const saved = [L(NEN, '1458'), L(WHEY, '1233'), L(KHAC, '7')]
+  // trang phiếu bấm nút ⇒ form mở, bỏ cờ sửa tay của đúng mã đó rồi tính (RequirementSheet)
+  const open = (id: string) => { const m = markSaved(saved, HAI, BTP, 2500); return applyRatios(m.some(l => l.material_id === id) ? m.map(l => (l.material_id === id ? { ...l, manual: false } : l)) : [...m, L(id)], HAI, BTP, 2500) }
+  const by = (after: RatioLine[]) => onlyTookRatio(saved, after, applyRatios(after.map(l => ({ ...l, manual: true })), HAI, BTP, 2500).calc)
+  it('bấm ở mã đang 1.233 ⇒ ra 1385,1, mã khác giữ nguyên; bấm Thêm ở mã còn thiếu ⇒ dòng mới có sẵn 1749,6', () => {
+    const a = open(WHEY).lines; expect(q(a, WHEY)).toBe('1385,1'); expect([q(a, NEN), q(a, KHAC)]).toEqual(['1458', '7'])
+    const b = open(TUOI).lines; expect(q(b, TUOI)).toBe('1749,6'); expect(q(b, WHEY)).toBe('1233')
+  })
+  it('chỉ đổi theo tỷ lệ (thay số, thêm mã đích) ⇒ lý do tự điền được', () => { expect(by(open(WHEY).lines)).toBe(true); expect(by(open(TUOI).lines)).toBe(true) })
+  it('chưa đổi gì · sửa thêm mã khác · số gõ tay khác tỷ lệ · bỏ mã ⇒ lý do phải tự gõ', () => {
+    const took = open(WHEY).lines
+    expect(by(saved)).toBe(false); expect(by(took.map(l => (l.material_id === KHAC ? { ...l, qty: '8' } : l)))).toBe(false)
+    expect(by([saved[0], L(WHEY, '1300'), saved[2]])).toBe(false); expect(by(took.filter(l => l.material_id !== KHAC))).toBe(false)
   })
 })

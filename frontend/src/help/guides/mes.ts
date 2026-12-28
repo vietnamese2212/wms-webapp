@@ -173,8 +173,8 @@ export const MES_GUIDE: Guide = {
           text: [
             'Kho đặt **Định mức: QA nhập số** (Cài đặt MES): QA lập mẻ trong app và gõ luôn số lượng phải cấp. Không có hai bước duyệt.',
             '- Bấm **Lập mẻ**: chọn mã BTP + công thức, điền ca · chu kỳ · bồn · lượng mẻ. Bảng **Nguyên liệu + số lượng phải cấp** hiện sẵn các mã, ô số để trống — gõ số cho từng mã. Còn mã chưa có số thì chưa lưu được.',
-            '- Mã có khai **Cặp tỷ lệ** (Cài đặt MES) thì app tự điền: gõ mã gốc 2.000 là mã đích ra 1.800. Vẫn sửa thẳng được ô đó; app giữ số vừa sửa và ghi số theo tỷ lệ ở cột bên cạnh, bấm vào để lấy lại.',
-            '- Số khác tỷ lệ thì có **khung vàng** ghi rõ mã nào, đang bao nhiêu, theo tỷ lệ bao nhiêu: hiện ở form và ở trang mẻ. Khung cũng nhắc mã có trong cặp tỷ lệ mà phiếu chưa có, bấm **Thêm** nếu cần. App chỉ nhắc, vẫn lưu được.',
+            '- Mã có khai **Cặp tỷ lệ** (Cài đặt MES) thì app tự điền: gõ mã gốc 2.000 là mã đích ra 1.800. Vẫn sửa thẳng được ô đó; app giữ số vừa sửa và ghi số theo tỷ lệ ở cột bên cạnh, bấm **Số tỷ lệ** để thay.',
+            '- Số khác tỷ lệ thì có **khung vàng** ghi rõ mã nào, đang bao nhiêu, theo tỷ lệ bao nhiêu: hiện ở form và ở trang mẻ. Khung cũng nhắc mã có trong cặp tỷ lệ mà phiếu chưa có. Ở trang mẻ bấm **Số tỷ lệ** (hoặc **Thêm**) thì form sửa mở ra với số đã thay sẵn, xem lại rồi bấm **Lưu số lượng**. App chỉ nhắc, vẫn lưu được.',
             '- Số QA gõ là số **phải cấp đúng**: người cấp quét vượt là app chặn ngay; cấp chưa đủ thì chưa nạp bồn được.',
             '- Cần đổi số: QA vào **⋮ → Sửa số lượng NVL**, ghi lý do. Không giảm thấp hơn phần đã cấp.',
           ],

@@ -120,6 +120,15 @@ export function savedRatio<L extends { material_id: string }>(rows: L[], qtyOf: 
   return { calc, diffs: ratioDiffs(lines, calc), missing: ratioMissing(lines, rules, btpId, planned) }
 }
 
+/** Mọi thay đổi so với phiếu đang lưu đều là LẤY SỐ THEO TỶ LỆ (kể cả thêm mã đích còn thiếu) ⇒ form tự điền lý do sửa, QA khỏi gõ.
+ *  Bỏ mã, hoặc có một dòng đổi sang số khác ⇒ false, lý do phải tự gõ. */
+export function onlyTookRatio(before: RatioLine[], after: RatioLine[], calc: Map<string, number | null>): boolean {
+  const old = new Map(before.map(l => [l.material_id, numOf(l.qty)])), now = new Set(after.map(l => l.material_id))
+  if (before.some(l => !now.has(l.material_id))) return false
+  const changed = after.filter(l => { const a = old.get(l.material_id), b = numOf(l.qty); return a == null || b == null || Math.abs(a - b) > EPS })
+  return changed.length > 0 && changed.every(l => { const c = calc.get(l.material_id); return c != null && !isManualQty(l.qty, c) })
+}
+
 /** Mở lại phiếu đã lưu: dòng nào đang bằng số tính ra thì coi là đi theo tỷ lệ, khác thì là số QA đã sửa. Không đổi số nào. */
 export function markSaved<L extends RatioLine>(lines: L[], rules: RatioRule[], btpId: string, planned: number | null): L[] {
   const { calc } = applyRatios(lines.map(l => ({ ...l, manual: true })), rules, btpId, planned)

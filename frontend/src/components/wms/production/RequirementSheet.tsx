@@ -6,6 +6,7 @@
 // 27/12 — MẺ QA NHẬP SỐ: sửa số / thêm / bỏ mã tới khi nạp bồn; số không thấp hơn phần đã cấp (server chặn). Không có công thức để chép lại.
 // 28/12 — CẶP TỶ LỆ: mở form không đổi số nào của mẻ (cặp tỷ lệ có thể đã sửa sau khi lập). Dòng đang đúng tỷ lệ thì đổi mã gốc là đổi theo;
 // dòng QA đã sửa khác thì giữ, cột "Theo tỷ lệ" nhắc số. Cặp tỷ lệ CHỤP một lần lúc mở form: người khác sửa cặp giữa chừng không đổi số đang xem.
+// 28/12 — NÚT "Số tỷ lệ" / "Thêm" ở trang phiếu mở form này với đúng mã đó đã thay số sẵn (`take`). Chỉ đổi theo tỷ lệ thì lý do tự điền, vẫn sửa được.
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
 import { RotateCcw, Undo2 } from 'lucide-react'
@@ -15,16 +16,20 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { MatLinesEditor, toMatLine, matLineError, matLinesPayload, codeLinesPayload, type MatLine } from './MatLinesEditor'
+import { MatLinesEditor, toMatLine, noteLine, matLineError, matLinesPayload, codeLinesPayload, type MatLine } from './MatLinesEditor'
 import { useSetRequirements, useApplyRecipe, useRecipes, useMaterialRatios, NO_RATIOS, recipeListOnly, type BatchDetail, type RatioRow } from '@/api/productionHooks'
-import { markSaved } from '@/utils/mesRatio'
+import { markSaved, onlyTookRatio } from '@/utils/mesRatio'
 import { useRatioLines } from './useRatioLines'
+import type { RatioNote } from './RatioNotice'
 import { unitCode } from '@/utils/unitCode'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const nf = (n: number) => Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 3 })
 
-export function RequirementSheet({ open, onClose, batch }: { open: boolean; onClose: () => void; batch: BatchDetail }) {
+const BY_RATIO = 'Lấy số theo tỷ lệ'
+
+export function RequirementSheet({ open, onClose, batch, take }: { open: boolean; onClose: () => void; batch: BatchDetail
+  /** mã vừa bấm "Số tỷ lệ" / "Thêm" ở trang phiếu */ take?: RatioNote | null }) {
   const [raw, setLines] = useState<MatLine[]>([])   // đọc qua `lines` (đã tính theo cặp tỷ lệ)
   const [reason, setReason] = useState('')
   const [recipeId, setRecipeId] = useState('')
@@ -56,17 +61,20 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
     if (!open) { setRules(null); return }
     if (rules || !ratioQ.data) return
     const got = ratioQ.data
-    setRules(got); setLines(ls => markSaved(ls, got, batch.material_id, planned))
+    // `take`: bỏ cờ "sửa tay" của mã đó (hoặc thêm dòng trống) ⇒ phép tính tỷ lệ tự điền số, cùng đường với lúc lập mẻ
+    setRules(got); setLines(ls => { const m = markSaved(ls, got, batch.material_id, planned)
+      return !take ? m : m.some(l => l.material_id === take.material_id) ? m.map(l => (l.material_id === take.material_id ? { ...l, manual: false } : l)) : [...m, noteLine(take)] })
   }, [open, ratioQ.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const payloadOf = (ls: MatLine[]) => (nn ? codeLinesPayload(ls).map(({ material_id }) => ({ material_id, qty: null })) : matLinesPayload(ls))
   const bad = !nn && lines.some(l => matLineError(l))
   const dirty = JSON.stringify(payloadOf(lines)) !== JSON.stringify(payloadOf(initial))
-  const needReason = dirty && !reason.trim()
+  const why = reason || (qaQty && dirty && onlyTookRatio(initial, lines, calc) ? BY_RATIO : '')
+  const needReason = dirty && !why.trim()
   const busy = save.isPending || apply.isPending
   async function doSave() {
     setErr('')
-    try { await save.mutateAsync({ batchId: batch.id, items: payloadOf(lines), reason: reason.trim() || undefined }); onClose() }
+    try { await save.mutateAsync({ batchId: batch.id, items: payloadOf(lines), reason: why.trim() || undefined }); onClose() }
     catch (e) { setErr(apiMsg(e)) }
   }
   async function doApply() {
@@ -115,7 +123,7 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
         )}
         <div>
           <Label className="text-xs">Lý do sửa {dirty && <span className="text-red-500">*</span>}</Label>
-          <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={200} placeholder={nn || qaQty ? 'VD: Phiếu chế biến có thêm mã PSB 1250' : 'VD: Đường ẩm, bù thêm · hết SMP-MH, đổi sang SMP-LH'}
+          <Input value={why} onChange={e => setReason(e.target.value)} maxLength={200} placeholder={nn || qaQty ? 'VD: Phiếu chế biến có thêm mã PSB 1250' : 'VD: Đường ẩm, bù thêm · hết SMP-MH, đổi sang SMP-LH'}
             className={`h-9 sm:h-8 text-xs mt-0.5 ${needReason ? 'border-red-300' : ''}`} />
           {needReason && <p className="text-[11px] text-red-600 mt-0.5">Có thay đổi so với phiếu hiện tại — nhập lý do để lưu.</p>}
         </div>

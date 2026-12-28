@@ -43,7 +43,7 @@ import { FlowStrip, BatchLabelSheet, PourSheet, type FlowStep } from '@/componen
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { BatchFillSheet, nfQty } from '@/components/wms/production/TankSheets'
 import { useSetDichRequired, useLinkDichParent, useDichParents, useProductionTanks, useMaterialRatios, NO_RATIOS } from '@/api/productionHooks'
-import { RatioNotice, diffNotes, missingNotes } from '@/components/wms/production/RatioNotice'
+import { RatioNotice, diffNotes, missingNotes, type RatioNote } from '@/components/wms/production/RatioNotice'
 import { savedRatio } from '@/utils/mesRatio'
 import { actionsOfStep } from '@/utils/mesStepAction'
 import { MobileNumHead, MobileNumRow, type NumCol } from '@/components/wms/production/MobileNumGrid'
@@ -132,6 +132,7 @@ function ProductionBatchDetail() {
   // bàn không nghe sổ tồn của cả app (quá nhiều sự kiện) ⇒ dòng "kho hết" vẫn bấm được: tải lại bàn rồi mở form — form tra tồn sống
   const openConsume = (materialId: string, stale: boolean) => { if (stale) void q.refetch(); setFocusId(materialId); setConsumeOpen(true) }
   const [reqOpen, setReqOpen] = useState(false)
+  const [reqTake, setReqTake] = useState<RatioNote | null>(null)   // mã vừa bấm "Số tỷ lệ" / "Thêm" ở khung nhắc
   const [logForm, setLogForm] = useState<string | null>(null)
   const { data: processForms = [], isSuccess: formsLoaded } = useProcessForms()
   const [fillOpen, setFillOpen] = useState(false)
@@ -423,7 +424,7 @@ function ProductionBatchDetail() {
   if (canEditBatch && b.status !== 'CANCELLED')
     actions.push({ key: 'edit', icon: Pencil, label: 'Sửa mẻ', tip: 'Sửa ngày / máy / ca / kế hoạch; đổi chu kỳ · số mẻ khi chưa nạp bồn. Bồn: nút "Gắn bồn"', admin: true, onClick: () => setEditOpen(true) })
   if (!hid && (byQa ? open && !hasFill && (P('edit_requirement') || P('approve_qa')) : open && !b.qa_ok_at && can(perms, 'production', 'edit_requirement')))
-    actions.push({ key: 'req', icon: ListChecks, label: nn ? 'Sửa danh sách NVL' : byQa ? 'Sửa số lượng NVL' : 'Sửa định mức', admin: true, onClick: () => setReqOpen(true),
+    actions.push({ key: 'req', icon: ListChecks, label: nn ? 'Sửa danh sách NVL' : byQa ? 'Sửa số lượng NVL' : 'Sửa định mức', admin: true, onClick: () => { setReqTake(null); setReqOpen(true) },
       tip: nn ? 'Thêm / bỏ mã cho khớp phiếu chế biến giấy (bắt buộc lý do). Mã đã cấp không bỏ được' : byQa ? 'Sửa số QA đã nhập, thêm / bỏ mã (bắt buộc lý do) — tới khi mẻ nạp bồn; số không thấp hơn phần đã cấp' : 'Sửa định mức của riêng mẻ này: sửa số · thêm · bỏ · đổi mã · đổi công thức (bắt buộc lý do, giữ định mức gốc)' })
   if (open && !byQa && !!b.lead_ok_at && !b.qa_ok_at && P('approve_lead'))
     actions.push({ key: 'no-lead', icon: RotateCcw, label: 'Bỏ duyệt', tip: 'Trưởng ca bỏ duyệt để sửa phiếu của mẻ', admin: true, onClick: () => void doApprove('lead', false), disabled: busy })
@@ -452,6 +453,7 @@ function ProductionBatchDetail() {
       tip: needRev ? 'Mẻ đã cấp nguyên liệu — hủy mẻ cần thêm quyền "Hủy dòng cấp"' : live.length ? 'Hủy mẻ chưa nạp bồn: hoàn từng dòng NVL về đúng tem / lô, phần không tái dùng được thì chặn (kèm lý do)' : 'Hủy mẻ mở nhầm (chưa cấp, chưa nạp)' })
   }
   const editReq = actions.find(a => a.key === 'req')
+  const takeRatio = editReq && ((n: RatioNote) => { setReqTake(n); setReqOpen(true) })   // mở form với số đã thay sẵn: cùng một cửa lưu, cùng luật của máy chủ
   // BƯỚC ĐANG SÁNG BẤM ĐƯỢC (28/12): chạy đúng nút của bước ở trên. Nút đang khóa thì bấm bước nói lý do; thiếu bồn thì mở luôn "Gắn bồn"
   const flowSteps: FlowStep[] = steps.map(s => {
     if (s.state !== 'now' || s.mine === false) return s
@@ -668,7 +670,7 @@ function ProductionBatchDetail() {
             )}
             </div>
           </div>
-          <RatioNotice notes={ratioNotes} className="border-b sm:px-4" action={editReq && (
+          <RatioNotice notes={ratioNotes} className="border-b sm:px-4" onTake={takeRatio} onAdd={takeRatio} action={editReq && (
             <button type="button" onClick={editReq.onClick} data-testid="ratio-edit"
               className="touch-target inline-flex shrink-0 items-center whitespace-nowrap rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100">Sửa số lượng</button>)} />
           <ExpiryApprovalsBlock b={b} canDecide={open && !hasFill && can(perms, 'production', 'approve_expired')} />
@@ -969,7 +971,7 @@ function ProductionBatchDetail() {
         return <MesStockDialog batchId={b.id} materialId={stockMat} mat={r ?? null}
           title={`${r?.material_code ?? ''} · ${r?.material_name ?? ''}`} onClose={() => setStockMat(null)} />
       })()}
-      {open && <RequirementSheet open={reqOpen} onClose={() => setReqOpen(false)} batch={b} />}
+      {open && <RequirementSheet open={reqOpen} onClose={() => setReqOpen(false)} batch={b} take={reqTake} />}
       {logForm && processForms.some(d => d.code === logForm) && <ProcessLogSheet open onClose={() => setLogForm(null)} batch={b} def={processForms.find(d => d.code === logForm)!}
         canWrite={can(perms, 'production', 'process_log')} canConfirm={can(perms, 'production', 'qa_release')} canExport={can(perms, 'production', 'export')} />}
       <BatchFillSheet open={fillOpen} onClose={() => setFillOpen(false)} batchId={b.id} batchCode={b.batch_code} warehouseId={b.warehouse_id} unit="L"

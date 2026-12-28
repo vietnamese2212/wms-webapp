@@ -432,13 +432,14 @@ Một chỗ cho mỗi luật: mã lạ = `mes_no_norm_code_check` · số lượ
 |---|---|
 | Khai 1000 → 900, QA gõ mã gốc 2000 | Ô mã đích ra 1800; đổi số gốc thì số đích đổi theo |
 | Khai 1 → 0,9 · 100 → 90 · 1000 → 900 | Cùng một tỷ lệ. Màn khai hiện TỶ LỆ "1 KG → 0,9 KG" (`ratioText`), số đã khai chỉ là dòng phụ; form thêm điền sẵn 1 ở mã gốc (user 28/12: nhìn "1.000 → 900" tưởng cặp số cố định) |
-| QA gõ thẳng ô đích 880 | Giữ 880, cột *Theo tỷ lệ* nhắc 900 kèm nút lấy lại; đổi mã gốc không ghi đè; mã gốc không đổi theo (một chiều) |
+| QA gõ thẳng ô đích 880 | Giữ 880, cột *Theo tỷ lệ* nhắc 900 kèm nút "Số tỷ lệ" để thay; đổi mã gốc không ghi đè; mã gốc không đổi theo (một chiều) |
 | Nhiều cặp cùng mã đích | Cộng các phần. Mã gốc không có trong phiếu hoặc chưa có số ⇒ phần đó bằng 0 |
 | Một mã gốc ra 3 mã đích | Khai một form, lưu trọn hoặc không lưu gì (`mes_material_ratio_group_save`). Hai người sửa cùng nhóm: người sau nhận lỗi, không ghi đè (422 / 409) |
 | Nhiều cấp cùng khai một mã đích | Chỉ cấp cụ thể nhất được dùng, xét theo TỪNG mã đích: kho + riêng mã BTP → kho + mọi mã → chung + riêng mã BTP → chung + mọi mã. Kho khai riêng một mã đích thì các mã đích khác của cùng mã gốc vẫn theo Chung |
 | Mã gốc chính là mã BTP của mẻ | Lấy lượng mẻ làm số gốc |
-| Phiếu không có mã đích | Không tự thêm mã. Form và trang phiếu nói ra: "chưa có trong phiếu, theo tỷ lệ 20 KG"; form có nút Thêm (dòng mới có sẵn số). Muốn cặp chỉ áp cho vài mã BTP thì khai "Áp cho" đúng mã đó |
-| Số trên phiếu khác số theo tỷ lệ | Khung vàng `RatioNotice` dưới bảng của form lập mẻ và "Sửa số lượng NVL" (mã nào, đang bao nhiêu, theo tỷ lệ bao nhiêu, nút "Lấy theo tỷ lệ") và trên bảng nguyên liệu của trang mẻ, kèm cột *Theo tỷ lệ*. Chỉ nhắc, không chặn lưu |
+| Phiếu không có mã đích | Không tự thêm mã. Form và trang phiếu nói ra: "chưa có trong phiếu, theo tỷ lệ 20 KG"; form và trang phiếu có nút Thêm (dòng mới có sẵn số). Muốn cặp chỉ áp cho vài mã BTP thì khai "Áp cho" đúng mã đó |
+| Số trên phiếu khác số theo tỷ lệ | Khung vàng `RatioNotice` dưới bảng của form lập mẻ và "Sửa số lượng NVL" (mã nào, đang bao nhiêu, theo tỷ lệ bao nhiêu) và trên bảng nguyên liệu của trang mẻ, kèm cột *Theo tỷ lệ*. Chỉ nhắc, không chặn lưu |
+| Bấm "Số tỷ lệ" ở mã đã có số | Trong form: thay số của đúng mã đó (lệch từ hai mã thì có thêm "Lấy hết số tỷ lệ"). Ở trang phiếu: mở "Sửa số lượng NVL" với số đã thay sẵn, chưa ghi gì tới khi bấm Lưu. Chỉ đổi theo tỷ lệ thì lý do tự điền "Lấy số theo tỷ lệ" (`onlyTookRatio`); đổi thêm thứ khác thì phải tự gõ lý do |
 | Mã đích đếm theo hộp / chai… | Làm tròn số nguyên (cùng luật `qtyIntegerError`) |
 | Khai thành vòng (A → B → A), trùng cặp, "áp cho" mã không phải BTP | Hàm DB chặn dưới một khóa chung cả bảng; đổi bản Chung thì xét lại vòng ở mọi kho có khai riêng |
 | Sửa / xóa cặp tỷ lệ | Chỉ áp cho mẻ lập sau. Mở lại phiếu cũ không tự đổi số nào; mẻ đang mở, chưa nạp bồn thì được nhắc theo cặp ĐANG khai |

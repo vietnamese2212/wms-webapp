@@ -153,9 +153,9 @@ export default function ProductionSettings() {
   /** bản Chung: kho nào đang khai riêng ô này (sửa Chung không đổi kho đó) */
   const ownBy = (k: MesSettingKey) => {
     const by = wh ? [] : kitchens.filter(x => x.mes_own_keys.includes(k))
-    return by.length ? <span className="ml-1 rounded bg-sky-50 px-1 text-[10px] font-medium text-sky-700" title={`Khai riêng, không đổi theo bản chung: ${by.map(x => x.name).join(', ')}`} data-own-by={k}>{by.length} kho riêng</span> : null
+    return by.length ? <span className="ml-1 inline-block whitespace-nowrap rounded bg-sky-50 px-1 text-[10px] font-medium text-sky-700" title={`Khai riêng, không đổi theo bản chung: ${by.map(x => x.name).join(', ')}`} data-own-by={k}>{by.length} kho riêng</span> : null
   }
-  const mark = (k: MesSettingKey, text: string) => <>{text}{own(k)}{ownBy(k)}</>
+  const mark = (k: MesSettingKey, text: string) => <span className="min-w-0">{text}{own(k)}{ownBy(k)}</span>   // một khối chữ: nhãn chảy theo dòng, không ép tên thành cột hẹp ở 360
   /** ô chọn của bản KHO: dòng đầu là "Theo chung (đang là gì)" */
   const levelSelect = (k: MesSettingKey, opts: SingleSelectOption[]) => (
     <div className="w-44 sm:w-56" data-testid={`level-${k}`}>

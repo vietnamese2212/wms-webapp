@@ -130,6 +130,13 @@ try {
   await type(qa, CN, '1000'); const own = await val(qa, CG); await qa.shot('7a-rieng-mot-ma')
   const selfQ = await val(qaM, CG); await qaM.dlg.getByLabel('Lượng kế hoạch').fill('2000'); await qaM.p.waitForTimeout(200); const selfQ2 = await val(qaM, CG)
   await type(qaM, CG, '1700'); await qaM.hint(CG).scrollIntoViewIfNeeded(); await qaM.p.waitForTimeout(200); await qaM.shot('7b-dien-thoai')
+  // điện thoại: cuộn ngang hết cỡ thì MÃ vẫn đứng trong khung (28/12 — trước chỉ ghim STT, mã trôi mất, dễ gõ nhầm dòng)
+  const pin = await qaM.dlg.getByTestId('mat-code').first().evaluate(td => {
+    const box = td.closest('.overflow-x-auto'), sc = [box, ...box.querySelectorAll('*')].find(e => e.scrollWidth > e.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(e).overflowX)) ?? box
+    sc.scrollLeft = 9999; const a = td.getBoundingClientRect(), b = box.getBoundingClientRect()
+    return { moved: Math.round(sc.scrollLeft), left: Math.round(a.left - b.left), cut: td.scrollWidth > td.clientWidth + 1 }
+  }); await qaM.shot('7c-dien-thoai-cuon-ngang')
+  check('[7b] Điện thoại cuộn ngang tới ô Số lượng: cột mã đứng yên ở mép trái, không bị cắt', pin.moved > 0 && pin.left >= 0 && pin.left <= 2 && !pin.cut, JSON.stringify(pin))
   const selfH = (await qaM.hint(CG).innerText()).trim(), wide = await qaM.p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   check('[7] Mã có dòng RIÊNG 850 ⇒ ra 850 (bỏ dòng chung 950); mẻ của chính sữa nền ⇒ lấy lượng mẻ (1000 ⇒ 950, 2000 ⇒ 1900) trên điện thoại 390, trang không tràn ngang',
     own === '850' && selfQ === '950' && selfQ2 === '1900' && selfH === '1.900' && wide <= 0, `riêng=${own} chính nó=${selfQ}/${selfQ2} nhắc=${selfH} tràn=${wide}`)

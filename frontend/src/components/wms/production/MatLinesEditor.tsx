@@ -2,6 +2,7 @@
 // Dạng BẢNG theo chuẩn bảng của app (user 17/11: "định mức, công thức làm dạng bảng — đồng bộ UI/UX của app"), giống phiếu chế biến
 // giấy: STT · Mã · Nguyên liệu · (Gốc) · Số lượng · ĐVT · (± %) · thao tác — ResizableTable (luật C40) trong khung `overflow-x-auto`
 // (điện thoại cuộn ngang, không ẩn cột). Thêm mã bằng ô tìm trên server dưới bảng.
+//   • STT nằm chung ô với Mã và ô đó GHIM mép trái (28/12): trước chỉ ghim STT, điện thoại cuộn tới ô Số lượng thì mã trôi khỏi màn, dễ gõ nhầm dòng.
 //   • withTol (công thức): cột "± %" = mức lệch cho phép của dòng (trống = không kiểm).
 //   • allowSwap (phiếu của mẻ): cột "Gốc" (định mức gốc theo công thức) + nút ⇄ "Đổi mã" — giữ số lượng, đổi sang mã khác, ghi "thay cho".
 //   • codesOnly (27/11 — kho KHÔNG định mức): chỉ danh sách mã — không cột Số lượng / ± % / Gốc.
@@ -94,7 +95,7 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
   // bộ cột theo chế độ (công thức: ± % · phiếu của mẻ: Gốc) — mỗi bộ một khóa lưu độ rộng
   const withRatio = !codesOnly && !!ratio?.size
   const cols: RtColDef[] = [
-    { id: 'stt', label: 'STT', w: 44, align: 'right' }, { id: 'code', label: 'Mã', w: 104 }, { id: 'name', label: 'Nguyên liệu', w: withRatio ? 150 : 220 },
+    { id: 'code', label: 'STT · Mã', w: 112 }, { id: 'name', label: 'Nguyên liệu', w: withRatio ? 150 : 220 },
     ...(allowSwap && !codesOnly ? [{ id: 'std', label: 'Gốc', w: 84, align: 'right' as const }] : []),
     ...(codesOnly ? [] : [{ id: 'qty', label: 'Số lượng', w: 112, align: 'right' as const }]),
     ...(withRatio ? [{ id: 'ratio', label: 'Theo tỷ lệ', w: 92, align: 'right' as const }] : []), { id: 'unit', label: 'ĐVT', w: 64 },
@@ -115,10 +116,10 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
               const off = l.standard != null && q != null && Math.abs(q - Number(l.standard)) > 0.0005
               return (
                 <TableRow key={`${l.material_id}-${i}`}>
-                  <TableCell className={`${TD} sticky left-0 z-10 bg-white text-right tabular-nums text-slate-400`}>{i + 1}</TableCell>
                   {swapIdx === i ? (
                     <TableCell colSpan={2} className={TD}>
                       <div className="flex items-center gap-1 min-w-[240px]">
+                        <span className="w-4 shrink-0 text-right tabular-nums text-slate-400">{i + 1}</span>
                         <div className="flex-1 min-w-0">
                           <SingleSelect value="" onChange={id => swap(i, id)} serverSearch onSearchChange={setTerm} loading={isFetching} selectedLabel={undefined}
                             triggerClassName="h-8 sm:h-7 text-[11px]" placeholder={`Đổi ${l.material_code} sang mã…`} options={opts} />
@@ -127,7 +128,9 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
                       </div>
                     </TableCell>
                   ) : (<>
-                    <TableCell className={`${TD} font-mono font-semibold`}>{l.material_code}</TableCell>
+                    <TableCell className={`${TD} sticky left-0 z-10 bg-white`} title={l.material_code} data-testid="mat-code">
+                      <span className="mr-1.5 inline-block w-4 text-right tabular-nums text-slate-400">{i + 1}</span><span className="font-mono font-semibold">{l.material_code}</span>
+                    </TableCell>
                     <TableCell className={`${TD} truncate`} title={l.material_name ?? ''}>
                       {l.material_name ?? ''}
                       {l.replacesCode && <span className="ml-1 text-[10px] text-blue-700">thay cho {l.replacesCode}</span>}

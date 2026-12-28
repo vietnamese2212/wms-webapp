@@ -1,6 +1,6 @@
 // CÀI ĐẶT MES → tab "Cặp tỷ lệ" (28/12 — user: "mã BTP sữa nền nhập 1000 thì mã sữa bột gầy ra 900 luôn, config trong MES cài đặt theo kiểu
 // cặp tỷ lệ, chỉnh tự do theo phiếu" · "tỷ lệ có thể từ 1 ra 1 hoặc nhiều mã"). Một NHÓM = một mã gốc + số ⇒ một hay nhiều mã đích + số.
-// Form lập mẻ "QA nhập số" tự tính theo đây.
+// Form lập mẻ "QA nhập số" gợi ý số theo đây, QA bấm thì mới dùng.
 //   • Màn hiện TỶ LỆ ("1 KG → 0,9 KG"), số đã khai chỉ là dòng phụ. Khai 1 → 0,9 hay chép thẳng công thức 1.000 → 900 đều như nhau.
 //   • Hai tầng CHUNG → KHO như tab Vận hành: `warehouseId` trống = bản chung mọi kho; có = kho đó, thấy cả dòng chung đang theo và phần khai riêng.
 //     Mỗi tầng lại có "mọi mã bán thành phẩm" hoặc "riêng một mã". Thắng THEO TỪNG MÃ ĐÍCH, luật tính ở utils/mesRatio.

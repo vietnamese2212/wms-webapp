@@ -5,7 +5,7 @@
 // (server chặn); sửa được tới khi mẻ nạp bồn.
 // 27/12 — MẺ QA NHẬP SỐ: sửa số / thêm / bỏ mã tới khi nạp bồn; số không thấp hơn phần đã cấp (server chặn). Không có công thức để chép lại.
 // 28/12 — CẶP TỶ LỆ: mở form không đổi số nào của mẻ (cặp tỷ lệ có thể đã sửa sau khi lập). Dòng đang đúng tỷ lệ thì đổi mã gốc là đổi theo;
-// dòng QA đã sửa khác thì giữ, cột "Theo tỷ lệ" nhắc số. Cặp tỷ lệ CHỤP một lần lúc mở form: người khác sửa cặp giữa chừng không đổi số đang xem.
+// dòng QA đã gõ khác thì giữ, chỉ nhắc số theo tỷ lệ; mã mới thêm vào thì ô trống + gợi ý. Cặp tỷ lệ CHỤP một lần lúc mở form: người khác sửa cặp giữa chừng không đổi số đang xem.
 // 28/12 — NÚT "Số tỷ lệ" / "Thêm" ở trang phiếu mở form này với đúng mã đó đã thay số sẵn (`take`). Chỉ đổi theo tỷ lệ thì lý do tự điền, vẫn sửa được.
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
@@ -20,7 +20,7 @@ import { MatLinesEditor, toMatLine, noteLine, matLineError, matLinesPayload, cod
 import { useSetRequirements, useApplyRecipe, useRecipes, useMaterialRatios, NO_RATIOS, recipeListOnly, type BatchDetail, type RatioRow } from '@/api/productionHooks'
 import { markSaved, onlyTookRatio } from '@/utils/mesRatio'
 import { useRatioLines } from './useRatioLines'
-import type { RatioNote } from './RatioNotice'
+import type { RatioNote } from './RatioNotes'
 import { unitCode } from '@/utils/unitCode'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
@@ -61,9 +61,9 @@ export function RequirementSheet({ open, onClose, batch, take }: { open: boolean
     if (!open) { setRules(null); return }
     if (rules || !ratioQ.data) return
     const got = ratioQ.data
-    // `take`: bỏ cờ "sửa tay" của mã đó (hoặc thêm dòng trống) ⇒ phép tính tỷ lệ tự điền số, cùng đường với lúc lập mẻ
+    // `take`: cho mã đó đi theo tỷ lệ (hoặc thêm dòng đang đi theo tỷ lệ) ⇒ phép tính tỷ lệ điền số, cùng đường với bấm gợi ý lúc lập mẻ
     setRules(got); setLines(ls => { const m = markSaved(ls, got, batch.material_id, planned)
-      return !take ? m : m.some(l => l.material_id === take.material_id) ? m.map(l => (l.material_id === take.material_id ? { ...l, manual: false } : l)) : [...m, noteLine(take)] })
+      return !take ? m : m.some(l => l.material_id === take.material_id) ? m.map(l => (l.material_id === take.material_id ? { ...l, follow: true } : l)) : [...m, noteLine(take)] })
   }, [open, ratioQ.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const payloadOf = (ls: MatLine[]) => (nn ? codeLinesPayload(ls).map(({ material_id }) => ({ material_id, qty: null })) : matLinesPayload(ls))

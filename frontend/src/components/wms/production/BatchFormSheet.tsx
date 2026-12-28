@@ -2,7 +2,7 @@
 // <chữ nhà máy><chu kỳ><số mẻ><mã bồn> (vd B300001BD62). Đổi bồn trước khi nạp ⇒ mã lô đổi theo, tem đã in phải in lại.
 // 27/11 — kho chạy KHÔNG ĐỊNH MỨC: QA "Lập mẻ" theo phiếu chế biến giấy — lượng mẻ bắt buộc, danh sách mã không số lượng, không hai bước duyệt.
 // 27/12 — kho "QA NHẬP SỐ": như trên nhưng QA gõ SỐ LƯỢNG từng mã (app liệt kê mã theo công thức, để trống số) — đó là số phải cấp.
-// 28/12 — CẶP TỶ LỆ (kho "QA nhập số"): mã đích tự ra số theo mã gốc QA vừa gõ (Cài đặt MES → Cặp tỷ lệ), sửa tay thì giữ.
+// 28/12 — CẶP TỶ LỆ (kho "QA nhập số"): ô mã đích để trống, app gợi ý số theo mã gốc QA vừa gõ (Cài đặt MES → Cặp tỷ lệ); bấm gợi ý thì dùng, không thì tự gõ.
 // 29/11 — QUY TRÌNH BỒN: mã có quy trình ⇒ bồn chỉ hiện bồn đúng CHẶNG ĐẦU của nhánh; một mẻ khai NHIỀU bồn (lượng chia đều, bồn đầu nuôi mã lô).
 // 30/11 (user xem màn rồi chốt lại):
 //   • Chọn ngay đầu form: MẺ BTP hay MẺ DỊCH. Mã dịch là mã CON của mã BTP (khai ở Mã hàng); mẻ dịch ĐỨNG RIÊNG (số mẻ + mã lô riêng, thêm
@@ -551,7 +551,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
         {!editing && qaMade && !!mat && (
           <div data-testid="batch-codes">
             <Label className="text-xs">{qaQty ? 'Nguyên liệu + số lượng phải cấp' : 'Danh sách nguyên liệu theo phiếu chế biến'} <span className="text-red-500">*</span></Label>
-            <TipNote className="ml-1.5" tip={qaQty ? 'App liệt kê mã theo công thức; QA nhập số từng mã, bỏ / thêm mã cho khớp phiếu. Mã có cặp tỷ lệ (Cài đặt MES) tự ra số theo mã gốc; gõ đè thì giữ số đã gõ, bấm số ở cột "Theo tỷ lệ" để lấy lại. Cấp vượt số này bị chặn, cấp thiếu thì chưa nạp bồn được.' : 'Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách.'} />
+            <TipNote className="ml-1.5" tip={qaQty ? 'App liệt kê mã theo công thức; QA nhập số từng mã, bỏ / thêm mã cho khớp phiếu. Mã có cặp tỷ lệ (Cài đặt MES) thì app gợi ý số theo mã gốc: bấm "Số tỷ lệ" để dùng, không thì tự gõ số. Cấp vượt số này bị chặn, cấp thiếu thì chưa nạp bồn được.' : 'Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách.'} />
             <div className="mt-1"><MatLinesEditor lines={codes} onChange={onCodes} ratio={ratioCalc} missing={ratioMiss} excludeId={mat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
             {qaQty && ratioQ.isError && <p className="mt-1 text-[11px] text-amber-700">Chưa tải được cặp tỷ lệ — số các mã đang phải gõ tay.</p>}
           </div>

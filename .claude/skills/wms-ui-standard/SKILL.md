@@ -96,6 +96,8 @@ description: Nguồn sự thật về chuẩn UI/UX toàn app WMS (Hiến pháp 
   - `ActionCluster` với cờ `ops` / `admin` (mục 6) và `mobilePrimaryOnly` khi cần.
   - `PinnedTabsBar` / `PinnedTab` (`components/shared/PinnedTabs.tsx`): cho luồng làm nhiều bản ghi song song (không tự vẽ dải "Đang làm").
   - `CollapseSection defaultOpen={false}`: cho khối phụ dưới bảng chính (tiêu đề có số tóm tắt); bảng dòng hàng chính **luôn mở**, tuyệt đối không gập từng row theo chiều dọc.
+  - **Nhắc lệch / thiếu của TỪNG DÒNG nằm ngay trên dòng đó** (số gợi ý + nút xử lý trong ô, bản ghi còn thiếu là một dòng mờ cuối bảng) cộng một nút đếm trên dòng tiêu đề bảng, bấm thì lọc còn các dòng đó. Không dựng khung nhắc riêng trên bảng: ở điện thoại nó ăn mất gần ba dòng dữ liệu (mẫu: cặp tỷ lệ ở `ProductionBatchDetail.tsx`, `RatioNotes.tsx`).
+  - **Số app tính hộ thì gợi ý, không tự điền:** ô để trống + nút lấy số cạnh ô, người dùng bấm mới ghi.
   - Sửa dữ liệu ở header detail = **nút mở `FormSheet`**, không nhét select/input inline vào header.
 - **Panel xem chi tiết trượt phải = `<DetailSheet>` (`components/shared/DetailSheet.tsx`):** bắt buộc dùng thay cho `<SheetContent>` thô hay `<Dialog>` cho mọi detail xem nhanh (danh mục, lượt xe, dòng SAP, bồn, hồ sơ truy xuất, việc cần làm). Chỉ đúng **3 bậc rộng khớp `FormSheet`**: `size="sm"` (`512px`) · `size="md"` (`672px`, có bảng mini) · `size="lg"` (`896px`, nhiều bảng như Truy xuất lô). Cùng header cố định, nút `✕` `40×40/32×32`, và nhịp trượt `200ms/150ms`. Ratchet `raw_detail_sheet` (baseline 0).
 

@@ -4,13 +4,14 @@
 //      kho thêm sau, cùng ngày): kho + mã BTP → kho + mọi mã → chung + mã BTP → chung + mọi mã. Hàm DB mes_ratio_loop xét vòng theo cùng thứ tự.
 //   2. MỘT CHIỀU — sửa mã đích thì mã gốc đứng yên.
 //   3. CỘNG TỪ NHIỀU MÃ — nhiều dòng cùng mã đích thì cộng các phần; mã gốc không có trong phiếu hoặc chưa có số thì phần đó bằng 0.
-//   4. ĐÃ SỬA TAY THÌ GIỮ — ô đích QA gõ khác số tính là "sửa tay": đổi mã gốc không ghi đè, form nhắc số theo tỷ lệ để lấy lại.
+//   4. APP KHÔNG TỰ ĐIỀN — ô mã đích để trống, app chỉ GỢI Ý số; QA bấm gợi ý thì mới dùng, không bấm thì phải tự gõ (user chốt lại chiều 28/12,
+//      thay luật "tự ra số" buổi sáng). Ô đang đúng số tỷ lệ (bấm, hoặc gõ đúng bằng) thì ĐI THEO tỷ lệ: đổi mã gốc là đổi theo. Ô gõ khác thì giữ, chỉ nhắc.
 // Không tự thêm mã vào phiếu. Mã gốc là chính mã BTP của mẻ ⇒ lấy lượng mẻ. Mã đích lại là gốc của mã khác ⇒ tính tiếp từ số ĐANG Ở Ô.
 import { parseVnNumber, vnNumberInput } from './vnNumber'
 
 export interface RatioRule { /** trống = bản chung mọi kho */ warehouse_id?: string | null; btp_id: string | null; source_id: string; target_id: string; source_qty: number; target_qty: number; target_whole?: boolean }
-/** Một dòng nguyên liệu của phiếu. `manual` = QA đã sửa tay ô này, tỷ lệ không ghi đè nữa. */
-export interface RatioLine { material_id: string; qty: string; manual?: boolean }
+/** Một dòng nguyên liệu của phiếu. `follow` = QA đã chọn số theo tỷ lệ cho ô này ⇒ đổi mã gốc là đổi theo. Không có cờ ⇒ app không động vào ô. */
+export interface RatioLine { material_id: string; qty: string; follow?: boolean }
 
 const level = (r: RatioRule) => (r.warehouse_id ? 2 : 0) + (r.btp_id ? 1 : 0)
 /** Bộ cặp áp cho mẻ của một mã, THẮNG THEO TỪNG MÃ ĐÍCH: mỗi mã đích chỉ giữ các dòng ở cấp cao nhất đang có. `rules` = bản chung + phần khai riêng
@@ -49,7 +50,7 @@ const numOf = (s: string): number | null => { const n = s.trim() ? parseVnNumber
 export interface RatioResult<L> { lines: L[]; /** mã đích ⇒ số theo tỷ lệ (null = chưa mã gốc nào có số). Chỉ gồm mã đích đang có trong phiếu. */ calc: Map<string, number | null> }
 
 /**
- * Tính lại các dòng: dòng đích chưa sửa tay nhận số theo tỷ lệ, dòng đã sửa tay giữ nguyên. Trả đúng mảng cũ khi không dòng nào đổi
+ * Tính số theo tỷ lệ của mọi mã đích (`calc`, để gợi ý) và đổi số ở các dòng đang đi theo tỷ lệ; dòng khác giữ nguyên, kể cả đang trống. Trả đúng mảng cũ khi không dòng nào đổi
  * (React không vẽ lại vô ích, useEffect không lặp).
  */
 export function applyRatios<L extends RatioLine>(lines: L[], rules: RatioRule[], btpId: string, planned: number | null): RatioResult<L> {
@@ -75,7 +76,7 @@ export function applyRatios<L extends RatioLine>(lines: L[], rules: RatioRule[],
     doing.delete(target)
     const v = any ? (mine.some(r => r.target_whole) ? Math.round(sum) : r3(sum)) : null
     calc.set(target, v)
-    if (out[i].manual) return
+    if (!out[i].follow) return
     const now = numOf(out[i].qty)
     const text = vnNumberInput(v)
     if (out[i].qty !== text && (v == null || now == null || Math.abs(now - v) > EPS)) { out[i] = { ...out[i], qty: text }; changed = true }
@@ -84,16 +85,15 @@ export function applyRatios<L extends RatioLine>(lines: L[], rules: RatioRule[],
   return { lines: changed ? out : lines, calc }
 }
 
-/** QA vừa gõ ô số của một dòng: bằng đúng số theo tỷ lệ ⇒ vẫn đi theo tỷ lệ; khác (kể cả xóa trống) ⇒ sửa tay. Chưa có số tính để so (mã gốc
- *  chưa có số, hoặc cặp tỷ lệ chưa tải xong) mà đã gõ ⇒ sửa tay: số người gõ không bao giờ bị ghi đè. */
-export function isManualQty(qty: string, calc: number | null | undefined): boolean {
-  if (calc == null) return qty.trim() !== ''
+/** Số đang ở ô có đúng bằng số theo tỷ lệ không ⇒ ô đi theo tỷ lệ. Ô trống, số khác, hoặc chưa có số tính để so (mã gốc chưa có số, cặp tỷ lệ chưa
+ *  tải xong) ⇒ không: số người gõ không bao giờ bị ghi đè, ô trống không tự có số. */
+export function followsRatio(qty: string, calc: number | null | undefined): boolean {
   const n = numOf(qty)
-  return n == null || Math.abs(n - calc) > EPS
+  return calc != null && n != null && Math.abs(n - calc) <= EPS
 }
-/** Ô đang khác số theo tỷ lệ ⇒ số cần nhắc (kèm nút lấy lại); null = không cần nhắc. */
+/** Ô đang trống hoặc khác số theo tỷ lệ ⇒ số để gợi ý (kèm nút "Số tỷ lệ"); null = không cần nhắc. */
 export function ratioHint(line: RatioLine, calc: number | null | undefined): number | null {
-  return calc != null && isManualQty(line.qty, calc) ? calc : null
+  return calc != null && !followsRatio(line.qty, calc) ? calc : null
 }
 
 /** Các mã đang KHÁC số theo tỷ lệ (28/12, user lập phiếu B12310001B67: số lệch mà không chỗ nào nói). `now` null = ô đang trống. */
@@ -105,7 +105,7 @@ export function ratioDiffs<L extends RatioLine>(lines: L[], calc: Map<string, nu
  *  có số trong phiếu (hoặc lượng mẻ); mã thiếu này không suy tiếp ra mã thiếu khác. */
 export function ratioMissing(lines: RatioLine[], rules: RatioRule[], btpId: string, planned: number | null): { target_id: string; want: number }[] {
   const have = new Set(lines.map(l => l.material_id))
-  const held: RatioLine[] = lines.map(l => ({ material_id: l.material_id, qty: l.qty, manual: true }))
+  const held: RatioLine[] = lines.map(l => ({ material_id: l.material_id, qty: l.qty }))
   const targets = [...new Set(rulesFor(rules, btpId).map(r => r.target_id))].filter(t => t !== btpId && !have.has(t))
   return targets.flatMap(t => {
     const want = applyRatios([...held, { material_id: t, qty: '' }], rules, btpId, planned).calc.get(t)
@@ -115,7 +115,7 @@ export function ratioMissing(lines: RatioLine[], rules: RatioRule[], btpId: stri
 
 /** Phiếu ĐÃ LƯU của một mẻ (trang mẻ, chỉ để xem): số theo tỷ lệ của từng mã + mã nào lệch. Cùng phép tính với form, không đổi số nào. */
 export function savedRatio<L extends { material_id: string }>(rows: L[], qtyOf: (r: L) => number | null, rules: RatioRule[], btpId: string, planned: number | null) {
-  const lines = rows.map(r => ({ row: r, material_id: r.material_id, qty: vnNumberInput(qtyOf(r)), manual: true }))
+  const lines = rows.map(r => ({ row: r, material_id: r.material_id, qty: vnNumberInput(qtyOf(r)) }))
   const { calc } = applyRatios(lines, rules, btpId, planned)
   return { calc, diffs: ratioDiffs(lines, calc), missing: ratioMissing(lines, rules, btpId, planned) }
 }
@@ -126,11 +126,11 @@ export function onlyTookRatio(before: RatioLine[], after: RatioLine[], calc: Map
   const old = new Map(before.map(l => [l.material_id, numOf(l.qty)])), now = new Set(after.map(l => l.material_id))
   if (before.some(l => !now.has(l.material_id))) return false
   const changed = after.filter(l => { const a = old.get(l.material_id), b = numOf(l.qty); return a == null || b == null || Math.abs(a - b) > EPS })
-  return changed.length > 0 && changed.every(l => { const c = calc.get(l.material_id); return c != null && !isManualQty(l.qty, c) })
+  return changed.length > 0 && changed.every(l => { const c = calc.get(l.material_id); return followsRatio(l.qty, c) })
 }
 
-/** Mở lại phiếu đã lưu: dòng nào đang bằng số tính ra thì coi là đi theo tỷ lệ, khác thì là số QA đã sửa. Không đổi số nào. */
+/** Mở lại phiếu đã lưu: dòng nào đang bằng số tính ra thì coi là đi theo tỷ lệ, khác thì là số QA tự gõ. Không đổi số nào. */
 export function markSaved<L extends RatioLine>(lines: L[], rules: RatioRule[], btpId: string, planned: number | null): L[] {
-  const { calc } = applyRatios(lines.map(l => ({ ...l, manual: true })), rules, btpId, planned)
-  return lines.map(l => (calc.has(l.material_id) ? { ...l, manual: isManualQty(l.qty, calc.get(l.material_id)) } : l))
+  const { calc } = applyRatios(lines.map(l => ({ ...l, follow: false })), rules, btpId, planned)
+  return lines.map(l => (calc.has(l.material_id) ? { ...l, follow: followsRatio(l.qty, calc.get(l.material_id)) } : l))
 }

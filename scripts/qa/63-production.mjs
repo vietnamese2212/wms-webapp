@@ -2287,7 +2287,7 @@ try {
     for (const x of (await api(RQ)).j?.data ?? []) await api(`${RP}/${x.id}?warehouse_id=${WC4}`, 'DELETE')
     const both = await Promise.all(Array.from({ length: 6 }, (_, i) => api(RP, 'POST', i % 2 ? PAIR() : PAIR({ source_id: M_RM2, target_id: M_RM }))))
     const rows3 = await restAll('production_material_ratio', `select=id,source_id&warehouse_id=eq.${WC4}`)
-    const delOk = await api(`${RP}/${rows3[0]?.id}?warehouse_id=${WC4}`, 'DELETE'), del2 = await api(`${RP}/${rows3[0]?.id}?warehouse_id=${WC4}`, 'DELETE')
+    const delOk = await api(`/wms/production/material-ratios/${rows3[0]?.id}?warehouse_id=${WC4}`, 'DELETE'), del2 = await api(`${RP}/${rows3[0]?.id}?warehouse_id=${WC4}`, 'DELETE')
     check('25w. 12 người khai cùng một cặp cùng lúc ⇒ đúng một dòng; hai chiều ngược nhau cùng lúc ⇒ chỉ một chiều còn (không thành vòng); xóa ⇒ 200, xóa lần hai ⇒ 404',
       same.filter(x => x.s === 201).length === 1 && same.every(x => [201, 422].includes(x.s)) && both.filter(x => x.s === 201).length === 1 && rows3.length === 1 && delOk.s === 200 && del2.s === 404,
       `cùng cặp=${same.map(x => x.s).join(',')} ngược=${both.map(x => x.s).join(',')} còn=${rows3.length} xóa=${delOk.s}/${del2.s}`)

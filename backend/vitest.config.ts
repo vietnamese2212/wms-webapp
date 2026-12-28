@@ -20,6 +20,9 @@ export default defineConfig({
     // chạy song song). Đỏ kiểu này lên CI là email báo lỗi OAN, đúng lớp C18/C22.
     // Nới trần, KHÔNG giảm N: số input ngẫu nhiên chính là giá trị của phép kiểm.
     testTimeout: 30_000,
+    // Bước chuẩn bị (beforeEach) có trần RIÊNG, mặc định 10 giây. Đo trên laptop 28/12: dựng ba kho git tạm của syncDev
+    // vượt 10 giây khi chạy trọn bộ ⇒ đỏ oan, mỗi lượt một bài khác nhau, chặn mọi lần đẩy.
+    hookTimeout: 60_000,
   },
   resolve: {
     alias: { '@': path.resolve(__dirname, '../frontend/src') },

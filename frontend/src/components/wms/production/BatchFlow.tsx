@@ -3,7 +3,8 @@
 // → QA kết luận ở BỒN. File này: dải bước + form in tem + form đổ bồn + form QA bồn.
 import { useEffect, useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
-import { Check, Printer, AlertTriangle, ShieldCheck, ShieldX, ShieldAlert, Hourglass } from 'lucide-react'
+import { Check, Printer, AlertTriangle, ShieldCheck, ShieldX, ShieldAlert, Hourglass, ChevronRight } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { FormSheet } from '@/components/shared/FormSheet'
 import { QRScanDialog } from '@/components/shared/QRScanDialog'
 import { ScanIcon } from '@/components/shared/ScanIcon'
@@ -32,10 +33,13 @@ export type FlowState = 'done' | 'now' | 'todo' | 'bad'
 const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s)
 export interface FlowStep { key: string; label: string; state: FlowState; detail?: string
   /** bước này là VIỆC CỦA NGƯỜI ĐANG XEM (chức danh có quyền làm) — false ⇒ bước đang tới in "chờ" (user 18/11) */
-  mine?: boolean }
+  mine?: boolean
+  /** 28/12: việc làm được khi bấm vào bước ĐANG SÁNG (utils/mesStepAction) — trống ⇒ chỉ để xem. Hơn một (dịch ở nhiều bồn) ⇒ bấm thì chọn */
+  acts?: { key: string; label: string; onClick: () => void }[] }
 /** Một hàng: bước xong ✓ xanh · bước đang tới nền xanh đậm (luôn in tên) · bước sau xám. Điện thoại chỉ in tên bước đang tới.
  *  Bước đang tới KHÔNG phải việc của mình (thiếu quyền) ⇒ nền nhạt + đồng hồ cát + "chờ": người xem biết đang đợi người khác,
- *  không đi tìm nút. Dải chỉ để XEM — mọi thao tác nằm ở nút đầu trang, nút chỉ hiện cho người có quyền. */
+ *  không đi tìm nút. 28/12 (user: "tương tác vào đó thì hành động được luôn, áp dụng cho cái nào đang sáng thôi"): bước đang tới của mình là
+ *  NÚT, chạy đúng nút tương ứng ở đầu trang; bước đã xong, bước sau và bước chờ người khác vẫn chỉ để xem. */
 export function FlowStrip({ steps }: { steps: FlowStep[] }) {
   const long = steps.length > 9
   return (
@@ -43,8 +47,33 @@ export function FlowStrip({ steps }: { steps: FlowStep[] }) {
       {steps.map((s, i) => {
         const now = s.state === 'now'
         const wait = now && s.mine === false
+        const acts = now && !wait ? s.acts ?? [] : []
+        const li = { 'data-step': s.key, 'data-state': s.state, 'data-mine': s.mine === undefined ? undefined : s.mine ? '1' : '0' }
+        const text = `${s.label}${s.detail && (now || s.state === 'bad') ? ` · ${s.detail}` : ''}`
+        if (acts.length) {
+          const btn = (
+            <button type="button" onClick={acts.length === 1 ? acts[0].onClick : undefined} aria-label={`Làm bước ${i + 1}: ${text}`}
+              title={acts.length === 1 ? `Bấm để làm bước này: ${acts[0].label}` : 'Bấm để chọn bồn làm bước này'}
+              className="relative flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-blue-500 bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white transition-transform duration-150 hover:bg-blue-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 max-sm:min-h-[26px] max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 max-sm:after:content-['']">
+              <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center tabular-nums">{i + 1}</span>
+              <span className="truncate leading-[1.4]">{text}</span><ChevronRight className="h-3 w-3 shrink-0" />
+            </button>
+          )
+          return (
+            <li key={s.key} {...li} data-clickable="1" className="flex min-w-0 max-w-full">
+              {acts.length === 1 ? btn : (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>{btn}</DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-64">
+                    {acts.map(a => <DropdownMenuItem key={a.key} onSelect={a.onClick} className="py-2">{a.label}</DropdownMenuItem>)}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </li>
+          )
+        }
         return (
-          <li key={s.key} data-step={s.key} data-state={s.state} data-mine={s.mine === undefined ? undefined : s.mine ? '1' : '0'}
+          <li key={s.key} {...li}
             title={`${i + 1}. ${s.label}${s.detail ? ` — ${s.detail}` : ''}${wait ? ' — đang chờ người phụ trách bước này (không phải việc của bạn)' : ''}`}
             className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] leading-none whitespace-nowrap ${now ? 'min-w-0 max-w-full' : 'shrink-0'} ${
               s.state === 'done' ? 'border-green-200 bg-green-50 text-green-700' : s.state === 'bad' ? 'border-red-200 bg-red-50 text-red-700'
@@ -54,7 +83,7 @@ export function FlowStrip({ steps }: { steps: FlowStep[] }) {
               {s.state === 'done' ? <Check className="h-3 w-3" /> : s.state === 'bad' ? <AlertTriangle className="h-3 w-3" /> : wait ? <Hourglass className="h-3 w-3" /> : i + 1}
             </span>
             {/* đang chờ người khác: chữ "Chờ" đứng ĐẦU ("Chờ in tem pallet") — điện thoại cắt đuôi nhãn, chữ quan trọng không được nằm cuối */}
-            <span className={`truncate ${now ? '' : long && s.state === 'done' ? 'hidden 2xl:inline' : 'hidden lg:inline'}`}>{wait ? `Chờ ${lowerFirst(s.label)}` : s.label}{s.detail && (now || s.state === 'bad') ? ` · ${s.detail}` : ''}</span>
+            <span className={`truncate leading-[1.4] ${now ? '' : long && s.state === 'done' ? 'hidden 2xl:inline' : 'hidden lg:inline'}`}>{wait ? `Chờ ${lowerFirst(text)}` : text}</span>
           </li>
         )
       })}

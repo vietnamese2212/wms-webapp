@@ -6,7 +6,8 @@
 //   • withTol (công thức): cột "± %" = mức lệch cho phép của dòng (trống = không kiểm).
 //   • allowSwap (phiếu của mẻ): cột "Gốc" (định mức gốc theo công thức) + nút ⇄ "Đổi mã" — giữ số lượng, đổi sang mã khác, ghi "thay cho".
 //   • codesOnly (27/11 — kho KHÔNG định mức): chỉ danh sách mã — không cột Số lượng / ± % / Gốc.
-//   • ratio (28/12 — cặp tỷ lệ): cột "Theo tỷ lệ" cho mã đích của cặp; ô QA đã sửa khác thì số ấy thành nút bấm để lấy lại.
+//   • ratio (28/12 — cặp tỷ lệ): cột "Theo tỷ lệ" cho mã đích của cặp; ô QA đã sửa khác thì số ấy thành nút bấm để lấy lại, và dưới bảng có khung
+//     vàng nói rõ mã nào lệch bao nhiêu (RatioNotice). Khung nằm DƯỚI bảng: hiện ra lúc đang gõ mà đẩy ô đang gõ chạy chỗ thì gõ nhầm dòng.
 import { useState } from 'react'
 import { X, ArrowLeftRight, RotateCcw } from 'lucide-react'
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
@@ -17,7 +18,8 @@ import { SingleSelect } from '@/components/shared/SingleSelect'
 import { useMaterials } from '@/api/hooks'
 import { unitCode } from '@/utils/unitCode'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
-import { ratioHint } from '@/utils/mesRatio'
+import { ratioDiffs, ratioHint } from '@/utils/mesRatio'
+import { RatioNotice, diffNotes, type RatioNote } from './RatioNotice'
 
 export interface MatLine {
   material_id: string; material_code: string; material_name: string | null; base_unit: string | null; qty: string
@@ -56,7 +58,7 @@ const nf = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 3 }
 const TD = 'px-2 py-1 text-[10px] whitespace-nowrap align-middle'
 const INP = 'h-8 sm:h-7 text-[11px] text-right tabular-nums'
 
-export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText, withTol, allowSwap, codesOnly, ratio }: {
+export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText, withTol, allowSwap, codesOnly, ratio, missing }: {
   lines: MatLine[]; onChange: (l: MatLine[]) => void
   /** mã không được chọn (chính mã bán thành phẩm) */
   excludeId?: string
@@ -68,6 +70,8 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
   codesOnly?: boolean
   /** số theo CẶP TỶ LỆ của từng mã đích đang có trong bảng (28/12, useRatioLines) — trống ⇒ không có cột */
   ratio?: Map<string, number | null>
+  /** mã đích của cặp tỷ lệ mà bảng chưa có (useRatioLines) — nhắc kèm nút Thêm */
+  missing?: RatioNote[]
 }) {
   const [term, setTerm] = useState('')
   const [swapIdx, setSwapIdx] = useState<number | null>(null)
@@ -94,6 +98,7 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
   const errs = codesOnly ? [] : lines.map((l, i) => ({ i, e: l.qty.trim() || l.tol?.trim() ? matLineError(l) : '' })).filter(x => x.e)
   // bộ cột theo chế độ (công thức: ± % · phiếu của mẻ: Gốc) — mỗi bộ một khóa lưu độ rộng
   const withRatio = !codesOnly && !!ratio?.size
+  const notes = codesOnly || !ratio ? [] : [...diffNotes(ratioDiffs(lines, ratio)), ...(missing ?? [])]
   const cols: RtColDef[] = [
     { id: 'code', label: 'STT · Mã', w: 112 }, { id: 'name', label: 'Nguyên liệu', w: withRatio ? 150 : 220 },
     ...(allowSwap && !codesOnly ? [{ id: 'std', label: 'Gốc', w: 84, align: 'right' as const }] : []),
@@ -113,6 +118,7 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
             {lines.map((l, i) => {
               const e = !codesOnly && (l.qty.trim() || l.tol?.trim()) ? matLineError(l) : ''
               const q = l.qty.trim() ? parseVnNumber(l.qty) : null
+              const offRatio = withRatio && ratioHint(l, ratio?.get(l.material_id)) != null
               const off = l.standard != null && q != null && Math.abs(q - Number(l.standard)) > 0.0005
               return (
                 <TableRow key={`${l.material_id}-${i}`}>
@@ -145,7 +151,7 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
                   <TableCell className={`${TD} text-right`}>
                     <Input value={l.qty} disabled={disabled} inputMode="decimal" placeholder="0" aria-label={`Số lượng ${l.material_code}`} title={e || undefined}
                       onChange={ev => set(i, { qty: ev.target.value })}
-                      className={`${INP} w-full ${e ? 'border-red-400' : off ? 'border-amber-400' : ''}`} />
+                      className={`${INP} w-full ${e ? 'border-red-400' : off || offRatio ? 'border-amber-400' : ''}`} />
                   </TableCell>
                   )}
                   {withRatio && (() => {
@@ -186,6 +192,9 @@ export function MatLinesEditor({ lines, onChange, excludeId, disabled, emptyText
         </ResizableTable>
       </div>
       {errs.length > 0 && <p className="text-[11px] text-red-600">{errs.map(x => `Dòng ${x.i + 1}: ${x.e}`).join(' · ')}</p>}
+      <RatioNotice notes={notes}
+        onTakeAll={disabled ? undefined : () => onChange(lines.map(l => { const h = ratioHint(l, ratio?.get(l.material_id)); return h == null ? l : { ...l, qty: vnNumberInput(h) } }))}
+        onAdd={disabled ? undefined : n => onChange([...lines, { material_id: n.material_id, material_code: n.code, material_name: n.name, base_unit: n.unit, qty: '' }])} />
       {!disabled && (
         <SingleSelect value="" onChange={add} serverSearch onSearchChange={setTerm} loading={isFetching} selectedLabel={undefined}
           placeholder="+ Thêm nguyên liệu — tìm mã hoặc tên" options={opts} />

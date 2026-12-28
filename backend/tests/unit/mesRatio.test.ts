@@ -1,6 +1,6 @@
 // CẶP TỶ LỆ NGUYÊN LIỆU (28/12) — bảng "tình huống → kết quả" user chốt, mỗi dòng một ca. Hàm thuần của form lập mẻ "QA nhập số".
 import { describe, it, expect } from 'vitest'
-import { applyRatios, isManualQty, markSaved, overriddenAtWarehouse, ratioGroups, ratioHint, ratioText, rulesFor, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
+import { applyRatios, isManualQty, markSaved, overriddenAtWarehouse, ratioDiffs, ratioGroups, ratioHint, ratioMissing, ratioText, rulesFor, savedRatio, type RatioRule, type RatioLine } from '../../../frontend/src/utils/mesRatio'
 
 const NEN = '410000001', GAY = '210000281', KHAC = '210000300', CUOI = '210000400', BTP = '410000072'
 const R = (source_id: string, target_id: string, source_qty: number, target_qty: number, btp_id: string | null = null, target_whole = false): RatioRule =>
@@ -165,4 +165,40 @@ describe('mở lại phiếu đã lưu', () => {
     expect(q(applyRatios([{ ...saved[0], qty: '1200' }, saved[1]], RULE, BTP, null).lines, GAY)).toBe('1080')
   })
   it('mã không có tỷ lệ ⇒ để nguyên, không gắn cờ', () => expect(markSaved([L(KHAC, '5')], RULE, BTP, null)[0].manual).toBeUndefined())
+})
+
+describe('cảnh báo khác tỷ lệ — phiếu B12310001B67 (28/12, user: "ko thấy phần theo tỷ lệ đâu hoặc cảnh báo ở đâu")', () => {
+  const WHEY = '210000343', TUOI = '210000260'
+  const HAI = [R(NEN, TUOI, 1, 1.2), R(NEN, WHEY, 1, 0.95)]
+  const rows = [{ material_id: NEN, required: 1458 }, { material_id: WHEY, required: 1233 }, { material_id: KHAC, required: 7 }]
+  const saved = (rs = rows, rules = HAI, btp = BTP, planned: number | null = 2500) => savedRatio(rs, r => r.required, rules, btp, planned)
+  it('sữa nền 1.458, whey 1.233 mà cặp là 1 → 0,95 ⇒ báo whey đang 1.233, theo tỷ lệ 1.385,1; mã không có cặp không bị nhắc', () => {
+    const r = saved()
+    expect(r.diffs.map(d => [d.line.material_id, d.now, d.want])).toEqual([[WHEY, 1233, 1385.1]])
+    expect(r.calc.has(KHAC)).toBe(false)
+  })
+  it('mã đích của cặp mà phiếu không có ⇒ nói ra kèm số theo tỷ lệ, không tự thêm', () =>
+    expect(saved().missing).toEqual([{ target_id: TUOI, want: 1749.6 }]))
+  it('đúng tỷ lệ ⇒ không báo gì; không có cặp nào ⇒ không báo gì', () => {
+    expect(saved([rows[0], { material_id: WHEY, required: 1385.1 }]).diffs).toEqual([])
+    const none = saved(rows, []); expect(none.diffs).toEqual([]); expect(none.missing).toEqual([]); expect(none.calc.size).toBe(0)
+  })
+  it('phiếu không có mã gốc ⇒ không nhắc mã đích; mã gốc chưa có số ⇒ chưa nhắc', () => {
+    expect(saved([rows[1], rows[2]]).missing).toEqual([]); expect(saved([rows[1], rows[2]]).diffs).toEqual([])
+    expect(ratioMissing([L(NEN)], HAI, BTP, 2500)).toEqual([])
+  })
+  it('mẻ của chính mã gốc ⇒ tính theo lượng mẻ; mã BTP của mẻ không bao giờ bị nhắc "chưa có trong phiếu"', () => {
+    expect(ratioMissing([L(KHAC, '5')], HAI, NEN, 1000).map(m => [m.target_id, m.want])).toEqual([[TUOI, 1200], [WHEY, 950]])
+    expect(ratioMissing([L(NEN, '10')], [R(NEN, BTP, 1, 2)], BTP, 1000)).toEqual([])
+  })
+  it('mã thiếu không suy tiếp ra mã thiếu khác', () =>
+    expect(ratioMissing([L(NEN, '100')], [R(NEN, GAY, 1, 0.9), R(GAY, CUOI, 1, 2)], BTP, null).map(m => m.target_id)).toEqual([GAY]))
+  it('form: ô đích xóa trống ⇒ báo "đang trống"', () => {
+    const { lines, calc } = applyRatios([L(NEN, '1000'), L(GAY, '', true)], RULE, BTP, null)
+    expect(ratioDiffs(lines, calc).map(d => [d.line.material_id, d.now, d.want])).toEqual([[GAY, null, 900]])
+  })
+  it('riêng thắng chung: cảnh báo so với bản riêng của kho', () => {
+    const r = saved(rows, [...HAI, { ...R(NEN, WHEY, 1, 0.8), warehouse_id: 'K1' }])
+    expect(r.diffs.map(d => d.want)).toEqual([1166.4])
+  })
 })

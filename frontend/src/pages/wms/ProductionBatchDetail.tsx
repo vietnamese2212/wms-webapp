@@ -42,7 +42,10 @@ import { NoProcessFormNotice } from '@/components/wms/production/NoProcessFormNo
 import { FlowStrip, BatchLabelSheet, PourSheet, type FlowStep } from '@/components/wms/production/BatchFlow'
 import { ScanIcon } from '@/components/shared/ScanIcon'
 import { BatchFillSheet, nfQty } from '@/components/wms/production/TankSheets'
-import { useSetDichRequired, useLinkDichParent, useDichParents, useProductionTanks } from '@/api/productionHooks'
+import { useSetDichRequired, useLinkDichParent, useDichParents, useProductionTanks, useMaterialRatios, NO_RATIOS } from '@/api/productionHooks'
+import { RatioNotice, diffNotes, missingNotes } from '@/components/wms/production/RatioNotice'
+import { savedRatio } from '@/utils/mesRatio'
+import { actionsOfStep } from '@/utils/mesStepAction'
 import { MobileNumHead, MobileNumRow, type NumCol } from '@/components/wms/production/MobileNumGrid'
 import { MesQty } from '@/components/wms/production/MesQty'
 import { BatchOverviewSheet } from '@/components/wms/production/BatchOverviewSheet'
@@ -73,6 +76,9 @@ const BOARD_COLS: RtColDef[] = [
   { id: 'stock', label: 'Tồn kho', w: 100, align: 'right' }, { id: 'how', label: 'Cách cấp', w: 100 }, { id: 'st', label: 'Tình trạng', w: 100 },
   { id: 'act', label: '', w: 76, stickyRight: true },
 ]
+// 28/12 mẻ "QA nhập số" có cặp tỷ lệ: thêm cột số theo tỷ lệ cạnh "Cần" (điện thoại: chữ vàng ở dòng mã, chỉ khi lệch)
+const RATIO_W: Record<string, number> = { mat: 196, req: 100, how: 92 }   // bớt chỗ cho cột thêm: màn 1280 không phải cuộn ngang
+const RATIO_BOARD_COLS: RtColDef[] = BOARD_COLS.map(c => ({ ...c, w: RATIO_W[c.id] ?? c.w })).flatMap(c => (c.id === 'req' ? [c, { id: 'ratio', label: 'Theo tỷ lệ', w: 92, align: 'right' as const }] : [c]))
 // điện thoại: cùng bốn cột số, nhãn in một lần ở đầu danh sách
 // cột "Cần" rộng hơn: số + "gốc …" CÙNG HÀNG (user 18/11: "các số cùng 1 hàng — gốc không cho xuống hàng")
 const MOBILE_BOARD_TPL = 'minmax(0, 1.6fr) repeat(3, minmax(0, 1fr))'
@@ -167,6 +173,9 @@ function ProductionBatchDetail() {
   const tanksQ = useProductionTanks(b?.warehouse_id, false, !!b && b.movements.length > 0)
   const tankOps = useTankOps(tanksQ.data ?? [])
   const [backOpen, setBackOpen] = useState(false)
+  // 28/12 CẶP TỶ LỆ trên phiếu (user, mẻ B12310001B67: số lệch tỷ lệ mà trang mẻ không nói gì). Chỉ khi số còn sửa được: mẻ "QA nhập số" đang mở,
+  // chưa nạp bồn. So với cặp ĐANG khai, như form "Sửa số lượng NVL"; người không được xem tỷ lệ thì hook không tải (máy chủ cũng chặn).
+  const ratioRules = useMaterialRatios(b?.warehouse_id, !!b?.qa_qty && b.status === 'OPEN' && !b.nvl_hidden && !b.movements.some(m => m.kind === 'FILL')).data ?? NO_RATIOS
 
   if (q.isLoading) return <div className="p-6 text-sm text-slate-500">Đang tải mẻ…</div>
   if (q.isError || !b) return (
@@ -352,6 +361,11 @@ function ProductionBatchDetail() {
     const mine = t.lots.filter(l => l.batch_id === b.id)
     return mine.length ? [{ tank: t, mine: mine.reduce((s2, l) => s2 + Number(l.qty_remaining), 0), step: mine[0].step ?? null, acts: tankOps.actsFor(t) }] : []
   }).sort((x, y) => (x.tank.stage_rank ?? 99) - (y.tank.stage_rank ?? 99) || x.tank.code.localeCompare(y.tank.code))
+  const tl = savedRatio(reqRows, r => Number(r.required), b.qa_qty && open && !hid && !hasFill ? ratioRules : NO_RATIOS, b.material_id, b.planned_qty == null ? null : Number(b.planned_qty))
+  const ratioNotes = [...diffNotes(tl.diffs.map(d => ({ ...d, line: d.line.row }))), ...missingNotes(tl.missing, ratioRules)]
+  const ratioOff = new Set(tl.diffs.map(d => d.line.material_id))
+  const withRatio = [...tl.calc.values()].some(v => v != null)
+  const boardCols = nn ? NN_BOARD_COLS : withRatio ? RATIO_BOARD_COLS : BOARD_COLS
   const actions: ActionItem[] = []
   if (open && !byQa && !b.lead_ok_at && P('approve_lead'))
     actions.push({ key: 'ok-lead', icon: ShieldCheck, label: 'Duyệt phiếu', tip: 'Trưởng ca duyệt phiếu nguyên liệu của mẻ (duyệt 1)', ...opsOf('lead'), onClick: () => void doApprove('lead', true), disabled: busy })
@@ -437,6 +451,18 @@ function ProductionBatchDetail() {
     if (b.status !== 'CANCELLED') actions.push({ key: 'cancel', icon: XCircle, label: 'Hủy mẻ', admin: true, danger: true, onClick: () => void doCancel(), disabled: busy || needRev,
       tip: needRev ? 'Mẻ đã cấp nguyên liệu — hủy mẻ cần thêm quyền "Hủy dòng cấp"' : live.length ? 'Hủy mẻ chưa nạp bồn: hoàn từng dòng NVL về đúng tem / lô, phần không tái dùng được thì chặn (kèm lý do)' : 'Hủy mẻ mở nhầm (chưa cấp, chưa nạp)' })
   }
+  const editReq = actions.find(a => a.key === 'req')
+  // BƯỚC ĐANG SÁNG BẤM ĐƯỢC (28/12): chạy đúng nút của bước ở trên. Nút đang khóa thì bấm bước nói lý do; thiếu bồn thì mở luôn "Gắn bồn"
+  const flowSteps: FlowStep[] = steps.map(s => {
+    if (s.state !== 'now' || s.mine === false) return s
+    const from = s.key.startsWith('stage-') ? routeSteps[Number(s.key.slice(6)) - 1] : s.key === 'draw' ? routeSteps[routeSteps.length - 1] : undefined
+    const all = actionsOfStep(s.key, actions, from ? new Set(liquidRows.filter(r => r.step === from).map(r => r.tank.id)) : undefined)
+    if (s.key === 'label' && open && (stageMiss.length > 0 || !b.tank_id)) return { ...s, acts: [{ key: 'tanks', label: 'Gắn bồn (chưa chọn đủ bồn thì chưa in tem được)', onClick: () => setStageOpen(true) }] }
+    const ready = all.filter(a => !a.disabled && !a.busy)
+    if (ready.length) return { ...s, acts: ready.map(a => ({ key: a.key, label: a.label, onClick: () => { setErr(''); a.onClick() } })) }
+    const why = all.find(a => !a.busy && a.tip)
+    return why ? { ...s, acts: [{ key: why.key, label: why.label, onClick: () => setErr(why.tip!) }] } : s
+  })
   // XEM TEM ĐÃ CẤP của CẢ MẺ — nút ở thanh "Nguyên liệu của mẻ", không nằm trong ⋮ (user 18/11: "cho nút mở rộng này ra khỏi ba chấm")
   const anyOpen = [...openMats].some(m => consByMat.has(m))
   const dichLine = isDichBatch ? (
@@ -519,7 +545,8 @@ function ProductionBatchDetail() {
     <div className="flex flex-col h-full sm:p-3">
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
         <div className="border-b bg-white px-3 pt-1 pb-1 space-y-0.5 sm:px-4 sm:pt-2 sm:pb-2 sm:space-y-1.5 shrink-0 sm:rounded-t-xl">
-          <div className="flex items-center justify-between gap-x-2 gap-y-1.5 flex-nowrap sm:flex-wrap xl:flex-nowrap">
+          {/* điện thoại: thường một hàng (mã mẻ + nút tới lượt); dịch ở nhiều bồn thì có vài nút tới lượt ⇒ nút xuống hàng dưới, không ép mã mẻ thành cột chữ */}
+          <div className={`flex items-center justify-between gap-x-2 gap-y-1.5 ${actions.filter(a => a.primary && !a.admin).length > 1 ? 'flex-wrap' : 'flex-nowrap sm:flex-wrap'} xl:flex-nowrap`}>
             <div className="flex items-center gap-1 sm:gap-2 min-w-0">
               <button type="button" onClick={() => navigate('/wms/production')} className="p-1 rounded hover:bg-slate-100 text-slate-500 shrink-0 transition-colors" title="Về danh sách mẻ">
                 <ArrowLeft className="h-4 w-4" />
@@ -569,7 +596,7 @@ function ProductionBatchDetail() {
             )}
           </div>
           <div className="2xl:hidden empty:hidden" data-testid="batch-dich-row">{dichLine}</div>
-          {strict && b.status !== 'CANCELLED' && <FlowStrip steps={steps} />}
+          {strict && b.status !== 'CANCELLED' && <FlowStrip steps={flowSteps} />}
           {open && b.label_ver > 0 && !b.label_at && (
             <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-800 flex items-center gap-1.5 flex-wrap">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" /><span>Mã lô đã đổi — tem pallet in trước đó mất hiệu lực.</span>
@@ -641,6 +668,9 @@ function ProductionBatchDetail() {
             )}
             </div>
           </div>
+          <RatioNotice notes={ratioNotes} className="border-b sm:px-4" action={editReq && (
+            <button type="button" onClick={editReq.onClick} data-testid="ratio-edit"
+              className="touch-target inline-flex shrink-0 items-center whitespace-nowrap rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100">Sửa số lượng</button>)} />
           <ExpiryApprovalsBlock b={b} canDecide={open && !hasFill && can(perms, 'production', 'approve_expired')} />
           {/* ĐIỆN THOẠI: bảng thu nhỏ — nhãn cột in một lần, mỗi dòng mã · tên · ĐVT rồi chỉ CON SỐ (user 17/11 "hạn chế văn viết");
               nút Cấp thấy ngay, không phải cuộn ngang. Trạng thái bằng màu số: thiếu cam · đủ ✓ xanh · ngoài mức lệch đỏ. */}
@@ -667,6 +697,7 @@ function ProductionBatchDetail() {
                       <span className={`truncate text-slate-600 ${r.removed ? 'line-through' : ''}`} title={r.change_reason ?? undefined}>{r.material_name ?? ''}</span>
                       {r.removed && <span className="shrink-0"><StatusBadge tone="slate" title={changeTip(r)}>Đã bỏ{r.replaced_by_code ? ` → ${r.replaced_by_code}` : ''}</StatusBadge></span>}
                       {!nn && st.state === 'extra' && <span className="shrink-0"><StatusBadge tone="slate">Ngoài phiếu</StatusBadge></span>}
+                      {ratioOff.has(r.material_id) && <span className="shrink-0 text-[10px] font-semibold text-amber-700" data-board-ratio={r.material_code}>tỷ lệ {nfq(tl.calc.get(r.material_id)!)}</span>}
                       {nn && !r.removed && !r.listed && <span className="shrink-0"><StatusBadge tone="red">Ngoài danh sách</StatusBadge></span>}
                       {!nn && !outside && r.standard == null && <span className="shrink-0 text-[10px] text-blue-700" title={changeTip(r)}>{r.replaces_code ? `thay ${r.replaces_code}` : 'thêm'}</span>}
                       {consRows.length > 0 && (
@@ -708,10 +739,10 @@ function ProductionBatchDetail() {
             </div>
           </div>
           <div className="hidden sm:block">
-          <ResizableTable key={nn ? 'nn' : 'norm'} storageKey={nn ? 'production_batch_board_nn_cols_v1' : 'production_batch_board_cols_v2'} cols={nn ? NN_BOARD_COLS : BOARD_COLS}>
+          <ResizableTable key={nn ? 'nn' : withRatio ? 'ratio' : 'norm'} storageKey={nn ? 'production_batch_board_nn_cols_v1' : withRatio ? 'production_batch_board_ratio_cols_v1' : 'production_batch_board_cols_v2'} cols={boardCols}>
             <TableBody>
               {!board.length && (
-                <TableEmptyRow colSpan={(nn ? NN_BOARD_COLS : BOARD_COLS).length}>
+                <TableEmptyRow colSpan={boardCols.length}>
                   {open && nn ? 'Chưa có mã nào — ⋮ → "Sửa danh sách NVL".' : open ? 'Chưa có nguyên liệu — ⋮ → "Sửa định mức".' : 'Mẻ không có nguyên liệu nào.'}
                 </TableEmptyRow>
               )}
@@ -739,6 +770,9 @@ function ProductionBatchDetail() {
                     </TableCell>
                     <TableCell className={`${TD} font-mono text-slate-500`}>{matUnitCode(r)}</TableCell>
                     {!nn && <TableCell className={NUM} title={changeTip(r)}>{r.removed ? reqNote(r) : extra ? <span className="text-slate-300 font-normal">—</span> : <>{qtyNum(Number(r.required), r)}{reqNote(r)}<QtyPackHintLine qty={Number(r.required)} mat={r} /></>}</TableCell>}
+                    {withRatio && !nn && (() => { const v = r.removed ? null : tl.calc.get(r.material_id), offR = ratioOff.has(r.material_id); return (
+                      <TableCell className={`${NUM} ${offR ? 'text-amber-700' : 'font-normal text-slate-500'}`} data-board-ratio={r.material_code} title={offR ? 'Số trên phiếu đang khác số theo cặp tỷ lệ' : undefined}>
+                        {v == null ? <span className="font-normal text-slate-300">—</span> : qtyNum(v, r)}</TableCell>) })()}
                     <TableCell className={`${NUM} ${st.outOfTol ? 'text-red-600' : ''}`}>{started ? <MesQty qty={Number(r.consumed)} mat={r} /> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
                     {!nn && <TableCell className={`${NUM} ${need > 0 ? 'text-amber-700' : ''}`}>{need > 0 ? <MesQty qty={need} mat={r} /> : <span className="text-slate-300 font-normal">—</span>}</TableCell>}
                     <TableCell className={`${NUM} ${!done && need > Number(r.available) ? 'text-red-600' : ''}`} title={!done && need > Number(r.available) ? 'Tồn ở kho chế biến không đủ phần còn thiếu — chuyển thêm hàng sang kho chế biến' : undefined}>
@@ -762,7 +796,7 @@ function ProductionBatchDetail() {
                   </TableRow>
                   {exp && (
                     <TableRow className="hover:bg-transparent" data-board-expand={r.material_id}>
-                      <TableCell colSpan={(nn ? NN_BOARD_COLS : BOARD_COLS).length} className="p-0 border-b border-slate-100">
+                      <TableCell colSpan={boardCols.length} className="p-0 border-b border-slate-100">
                         <div className="sticky left-0 w-fit ml-4 my-1 pl-3 pr-3 py-1 border-l-2 border-sky-300"><ConsumedTems rows={consRows} mat={r} bands={bands} /></div>
                       </TableCell>
                     </TableRow>

@@ -38,7 +38,7 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
   const ratioQ = useMaterialRatios(batch.warehouse_id, open && qaQty)
   const [rules, setRules] = useState<RatioRow[] | null>(null)
   const planned = batch.planned_qty == null ? null : Number(batch.planned_qty)
-  const { lines, calc, onChange } = useRatioLines(raw, setLines, rules ?? NO_RATIOS, batch.material_id, planned)
+  const { lines, calc, missing, onChange } = useRatioLines(raw, setLines, rules ?? NO_RATIOS, batch.material_id, planned)
   // mẻ không định mức: dòng của danh sách = cờ listed (required luôn null)
   const current = batch.board.filter(r => !r.removed && (nn ? r.listed === true : r.required != null))
   const removed = batch.board.filter(r => r.removed)
@@ -97,7 +97,7 @@ export function RequirementSheet({ open, onClose, batch }: { open: boolean; onCl
       </>}>
       <div className="space-y-3">
         {err && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{err}</div>}
-        <MatLinesEditor lines={lines} onChange={onChange} ratio={calc} excludeId={batch.material_id} allowSwap={!nn && !qaQty} codesOnly={nn}
+        <MatLinesEditor lines={lines} onChange={onChange} ratio={calc} missing={missing} excludeId={batch.material_id} allowSwap={!nn && !qaQty} codesOnly={nn}
           emptyText={nn || qaQty ? 'Danh sách trống — thêm các mã có trên phiếu chế biến.' : 'Phiếu chưa có nguyên liệu nào — thêm bên dưới, hoặc chép công thức.'} />
         {!nn && !qaQty && removed.length > 0 && (
           <div className="rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5">

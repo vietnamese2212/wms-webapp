@@ -96,6 +96,30 @@ export function ratioHint(line: RatioLine, calc: number | null | undefined): num
   return calc != null && isManualQty(line.qty, calc) ? calc : null
 }
 
+/** Các mã đang KHÁC số theo tỷ lệ (28/12, user lập phiếu B12310001B67: số lệch mà không chỗ nào nói). `now` null = ô đang trống. */
+export function ratioDiffs<L extends RatioLine>(lines: L[], calc: Map<string, number | null>): { line: L; now: number | null; want: number }[] {
+  return lines.flatMap(l => { const want = ratioHint(l, calc.get(l.material_id)); return want == null ? [] : [{ line: l, now: numOf(l.qty), want }] })
+}
+
+/** Mã đích của cặp tỷ lệ mà PHIẾU CHƯA CÓ, kèm số theo tỷ lệ. App không tự thêm mã vào phiếu, nên phải nói ra cho QA quyết. Chỉ tính từ mã gốc đang
+ *  có số trong phiếu (hoặc lượng mẻ); mã thiếu này không suy tiếp ra mã thiếu khác. */
+export function ratioMissing(lines: RatioLine[], rules: RatioRule[], btpId: string, planned: number | null): { target_id: string; want: number }[] {
+  const have = new Set(lines.map(l => l.material_id))
+  const held: RatioLine[] = lines.map(l => ({ material_id: l.material_id, qty: l.qty, manual: true }))
+  const targets = [...new Set(rulesFor(rules, btpId).map(r => r.target_id))].filter(t => t !== btpId && !have.has(t))
+  return targets.flatMap(t => {
+    const want = applyRatios([...held, { material_id: t, qty: '' }], rules, btpId, planned).calc.get(t)
+    return want != null && want > 0 ? [{ target_id: t, want }] : []
+  })
+}
+
+/** Phiếu ĐÃ LƯU của một mẻ (trang mẻ, chỉ để xem): số theo tỷ lệ của từng mã + mã nào lệch. Cùng phép tính với form, không đổi số nào. */
+export function savedRatio<L extends { material_id: string }>(rows: L[], qtyOf: (r: L) => number | null, rules: RatioRule[], btpId: string, planned: number | null) {
+  const lines = rows.map(r => ({ row: r, material_id: r.material_id, qty: vnNumberInput(qtyOf(r)), manual: true }))
+  const { calc } = applyRatios(lines, rules, btpId, planned)
+  return { calc, diffs: ratioDiffs(lines, calc), missing: ratioMissing(lines, rules, btpId, planned) }
+}
+
 /** Mở lại phiếu đã lưu: dòng nào đang bằng số tính ra thì coi là đi theo tỷ lệ, khác thì là số QA đã sửa. Không đổi số nào. */
 export function markSaved<L extends RatioLine>(lines: L[], rules: RatioRule[], btpId: string, planned: number | null): L[] {
   const { calc } = applyRatios(lines.map(l => ({ ...l, manual: true })), rules, btpId, planned)

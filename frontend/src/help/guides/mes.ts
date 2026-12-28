@@ -174,6 +174,7 @@ export const MES_GUIDE: Guide = {
             'Kho đặt **Định mức: QA nhập số** (Cài đặt MES): QA lập mẻ trong app và gõ luôn số lượng phải cấp. Không có hai bước duyệt.',
             '- Bấm **Lập mẻ**: chọn mã BTP + công thức, điền ca · chu kỳ · bồn · lượng mẻ. Bảng **Nguyên liệu + số lượng phải cấp** hiện sẵn các mã, ô số để trống — gõ số cho từng mã. Còn mã chưa có số thì chưa lưu được.',
             '- Mã có khai **Cặp tỷ lệ** (Cài đặt MES) thì app tự điền: gõ mã gốc 2.000 là mã đích ra 1.800. Vẫn sửa thẳng được ô đó; app giữ số vừa sửa và ghi số theo tỷ lệ ở cột bên cạnh, bấm vào để lấy lại.',
+            '- Số khác tỷ lệ thì có **khung vàng** ghi rõ mã nào, đang bao nhiêu, theo tỷ lệ bao nhiêu: hiện ở form và ở trang mẻ. Khung cũng nhắc mã có trong cặp tỷ lệ mà phiếu chưa có, bấm **Thêm** nếu cần. App chỉ nhắc, vẫn lưu được.',
             '- Số QA gõ là số **phải cấp đúng**: người cấp quét vượt là app chặn ngay; cấp chưa đủ thì chưa nạp bồn được.',
             '- Cần đổi số: QA vào **⋮ → Sửa số lượng NVL**, ghi lý do. Không giảm thấp hơn phần đã cấp.',
           ],
@@ -181,7 +182,7 @@ export const MES_GUIDE: Guide = {
         {
           title: 'B3. Trang của mẻ',
           text: [
-            'Đầu trang: mã lô, tình trạng, thông tin mẻ và **dải 8 bước** — bước xanh đã xong, bước đậm là bước đang tới. Bước chờ người khác hiện "Chờ …".',
+            'Đầu trang: mã lô, tình trạng, thông tin mẻ và **dải 8 bước** — bước xanh đã xong, bước đậm là bước đang tới: **bấm vào bước đậm là làm luôn** (giống nút chính ở góc phải). Bước chờ người khác hiện "Chờ …" và không bấm được.',
             '**Nút chính ở góc phải là việc tiếp theo** của mẻ (Duyệt phiếu → QA duyệt → Quét cấp NVL → …). Việc quản trị (Sửa mẻ, Sửa định mức, Bỏ duyệt, Mở mẻ giống, Huỷ mẻ) nằm trong nút **⋮**. Trên **điện thoại** chỉ nút của bước đang tới nằm ngoài, các nút khác (Bắt đầu phiếu, In tem…) nằm trong **⋮** để bảng có nhiều chỗ hơn.',
             'Bảng **Nguyên liệu của mẻ**: Cần · Đã cấp · Thiếu · Tồn kho của từng nguyên liệu (tính từ định mức × kế hoạch). Nguyên liệu tính theo kg có quy cách bao (vd đường 1 bao = 20 kg) thì dưới mỗi số có dòng nhỏ **số bao** ("2 bao + 5 kg") để đối chiếu với định mức.',
           ],

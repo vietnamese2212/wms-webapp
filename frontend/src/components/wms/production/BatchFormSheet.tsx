@@ -219,8 +219,8 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   // 28/12 CẶP TỶ LỆ: mẻ BTP và mẻ dịch mở kèm cùng một bộ cặp của kho, mỗi mẻ tính theo mã + lượng mẻ của nó
   const ratioQ = useMaterialRatios(wh || undefined, open && !editing && qaQty)
   const ratioRules = qaQty && !editing ? ratioQ.data ?? NO_RATIOS : NO_RATIOS
-  const { lines: codes, calc: ratioCalc, onChange: onCodes } = useRatioLines(codesRaw, setCodes, ratioRules, mat, numOf(planned))
-  const { lines: dCodes, calc: dRatioCalc, onChange: onDCodes } = useRatioLines(dCodesRaw, setDCodes, ratioRules, dMat, numOf(dPlanned))
+  const { lines: codes, calc: ratioCalc, missing: ratioMiss, onChange: onCodes } = useRatioLines(codesRaw, setCodes, ratioRules, mat, numOf(planned))
+  const { lines: dCodes, calc: dRatioCalc, missing: dRatioMiss, onChange: onDCodes } = useRatioLines(dCodesRaw, setDCodes, ratioRules, dMat, numOf(dPlanned))
   // kho CÓ định mức + công thức chỉ danh sách mã ⇒ không lập được (user chốt 27/11: chặn — điền số lượng ở Định mức trước)
   const recipeNoQty = !editing && !qaMade && !!selRecipe && recipeListOnly(selRecipe)
   // kho mà QA lập mẻ: chép danh sách mã của công thức đang chọn vào ô đối chiếu (đổi công thức ⇒ chép lại, số QA đã gõ bỏ theo)
@@ -552,7 +552,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
           <div data-testid="batch-codes">
             <Label className="text-xs">{qaQty ? 'Nguyên liệu + số lượng phải cấp' : 'Danh sách nguyên liệu theo phiếu chế biến'} <span className="text-red-500">*</span></Label>
             <TipNote className="ml-1.5" tip={qaQty ? 'App liệt kê mã theo công thức; QA nhập số từng mã, bỏ / thêm mã cho khớp phiếu. Mã có cặp tỷ lệ (Cài đặt MES) tự ra số theo mã gốc; gõ đè thì giữ số đã gõ, bấm số ở cột "Theo tỷ lệ" để lấy lại. Cấp vượt số này bị chặn, cấp thiếu thì chưa nạp bồn được.' : 'Đối chiếu từng mã với phiếu giấy, bỏ / thêm cho khớp. Không số lượng — lúc cấp, app chỉ chặn mã ngoài danh sách.'} />
-            <div className="mt-1"><MatLinesEditor lines={codes} onChange={onCodes} ratio={ratioCalc} excludeId={mat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
+            <div className="mt-1"><MatLinesEditor lines={codes} onChange={onCodes} ratio={ratioCalc} missing={ratioMiss} excludeId={mat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến." /></div>
             {qaQty && ratioQ.isError && <p className="mt-1 text-[11px] text-amber-700">Chưa tải được cặp tỷ lệ — số các mã đang phải gõ tay.</p>}
           </div>
         )}
@@ -592,7 +592,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
             {qaMade && !!dMat && (
               <div data-testid="batch-dich-codes">
                 <Label className="text-xs">{qaQty ? 'Nguyên liệu + số lượng phải cấp của mẻ dịch' : 'Danh sách nguyên liệu của mẻ dịch'} <span className="text-red-500">*</span></Label>
-                <div className="mt-1"><MatLinesEditor lines={dCodes} onChange={onDCodes} ratio={dRatioCalc} excludeId={dMat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến dịch." /></div>
+                <div className="mt-1"><MatLinesEditor lines={dCodes} onChange={onDCodes} ratio={dRatioCalc} missing={dRatioMiss} excludeId={dMat} codesOnly={!qaQty} emptyText="Chưa có mã nào — thêm các mã có trên phiếu chế biến dịch." /></div>
               </div>
             )}
           </div>

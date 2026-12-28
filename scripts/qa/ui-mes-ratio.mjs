@@ -1,6 +1,6 @@
 // MES — CẶP TỶ LỆ NGUYÊN LIỆU trên trình duyệt thật, bằng CHỨC DANH THẬT (28/12/2026; user: "sữa nền nhập 1000 thì sữa bột gầy ra 900 luôn").
 // Phó phòng QA phạm vi Toàn quốc khai bản CHUNG ở Cài đặt MES, một mã gốc ra NHIỀU mã đích (1280 và 360) · Phó phòng QA của một kho khai RIÊNG cho kho mình · QA chế biến lập mẻ: số đích tự ra, sửa tay thì giữ + nhắc, lấy lại được (1280 và 390) · "Sửa số
-// lượng NVL" của mẻ cũ không tự đổi số khi cặp tỷ lệ đã sửa · Công nhân trộn không thấy tab. Tự dựng kho chế biến riêng, dọn 0 sót.
+// lượng NVL" của mẻ cũ không tự đổi số khi cặp tỷ lệ đã sửa · số lệch tỷ lệ thì form VÀ trang phiếu đều nói ra, kèm mã đích mà phiếu chưa có · Công nhân trộn không thấy tab. Tự dựng kho chế biến riêng, dọn 0 sót.
 // Chạy: node scripts/localdb/qa.mjs ui-mes-ratio.mjs (cần backend + frontend tại máy). SHOTS=<thư mục> để lưu ảnh.
 import { createRequire } from 'module'
 import { join } from 'path'
@@ -137,6 +137,25 @@ try {
   await api('/wms/production/material-ratios', 'PUT', { ids: pair.map(x => x.id), source_id: NEN, source_qty: 1000, targets: [{ target_id: GAY, target_qty: 950 }, { target_id: DUONG, target_qty: 20 }] })
   await openEdit(); const o = [await val(qa, CN), await val(qa, CG)], oh = (await qa.hint(CG).innerText()).trim(), oLock = await qa.dlg.getByRole('button', { name: 'Lưu số lượng' }).isDisabled(); await qa.shot('5b-me-cu-cap-da-doi')
   check('[6] Sửa cặp thành 950 ⇒ mẻ cũ GIỮ 900 (chỉ nhắc 950), chưa sửa gì thì nút Lưu khoá', o.join() === '1000,900' && oh === '950' && oLock, `số=${o} nhắc=${oh} khoá=${oLock}`)
+
+  // ── [6a] CẢNH BÁO (28/12, phiếu B12310001B67: số lệch mà không chỗ nào nói): khung vàng trong form · trang phiếu 1280 và 360 · người không được xem tỷ lệ ──
+  const nt = w => w.locator('[data-testid=ratio-notice]'), ntxt = async l => (await l.innerText().catch(() => '')).replace(/\s+/g, ' ')
+  const f1 = await ntxt(nt(qa.dlg)); await nt(qa.dlg).getByRole('button', { name: 'Lấy theo tỷ lệ' }).click(); await qa.p.waitForTimeout(200); const f2 = [await val(qa, CG), await nt(qa.dlg).count()]
+  await qa.dlg.getByRole('button', { name: `Bỏ ${CD}` }).click(); await qa.p.waitForTimeout(200); const f3 = await ntxt(nt(qa.dlg)); await qa.shot('5c-form-ma-chua-co')
+  await nt(qa.dlg).getByRole('button', { name: `Thêm ${CD} vào phiếu` }).click(); await qa.p.waitForTimeout(200); const f4 = [await val(qa, CD), await nt(qa.dlg).count()]
+  check('[6a] Form: khung vàng nói rõ mã nào đang bao nhiêu, theo tỷ lệ bao nhiêu; "Lấy theo tỷ lệ" đưa về 950 thì khung mất; bỏ một mã đích ⇒ nhắc "chưa có trong phiếu" 20 KG, bấm Thêm ⇒ dòng có sẵn 20',
+    /1 mã khác tỷ lệ/.test(f1) && f1.includes(`${CG} Sữa bột gầy (SMP-MH): đang 900, theo tỷ lệ 950 KG`) && f2.join() === '950,0' && /1 mã theo tỷ lệ chưa có trong phiếu/.test(f3) && /chưa có trong phiếu, theo tỷ lệ 20 KG/.test(f3) && f4.join() === '20,0', `"${f1}" → ${f2} · "${f3}" → ${f4}`)
+  await restWrite('batch_requirement', 'DELETE', `batch_id=eq.${b.id}&material_id=eq.${DUONG}`)   // phiếu cũ không có mã đích thứ hai
+  await Promise.all([qa.go(`/wms/production/${b.id}`), chiefM.go(`/wms/production/${b.id}`), mix.go(`/wms/production/${b.id}`)]); await Promise.all([qa.shot('5d-trang-phieu'), chiefM.shot('5e-trang-phieu-360'), mix.shot('5f-tron-khong-thay')])
+  const cell = w => w.p.locator(`[data-board-ratio="${CG}"]:visible`), pg = [await ntxt(nt(qa.p)), await ntxt(nt(chiefM.p))], cl = [await cell(qa).innerText(), await cell(chiefM).innerText()], over = await chiefM.p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  const tblOver = await qa.p.locator('table:visible').first().evaluate(t => { let e = t; while (e && !/auto|scroll/.test(getComputedStyle(e).overflowX)) e = e.parentElement; return e ? e.scrollWidth - e.clientWidth : 0 })   // thêm cột mà bảng vẫn vừa màn 1280
+  const blindMix = [await nt(mix.p).count(), await mix.p.locator('[data-board-ratio]').count(), (await mix.p.locator('body').innerText()).includes('Theo tỷ lệ')]
+  await nt(qa.p).getByTestId('ratio-edit').click(); await qa.p.waitForTimeout(700); const opened = await val(qa, CG)
+  check('[6d] Trang phiếu: cột "Theo tỷ lệ" + khung báo 900 so với 950 và mã chưa có trong phiếu (1280 và 360, không tràn); bấm "Sửa số lượng" mở form; Công nhân trộn không thấy tỷ lệ',
+    pg.every(t => /1 mã khác tỷ lệ · 1 mã theo tỷ lệ chưa có trong phiếu/.test(t) && t.includes('đang 900, theo tỷ lệ 950 KG') && t.includes(CD)) && cl[0].trim() === '950' && cl[1].trim() === 'tỷ lệ 950' && over <= 0 && tblOver <= 0 && opened === '900' && blindMix.join() === '0,0,false', `"${pg[0]}" ô=${cl} tràn=${over}/${tblOver} form=${opened} trộn=${blindMix}`)
+  await api(`/wms/production/batches/${b.id}/requirements`, 'PUT', { items: [{ material_id: NEN, qty: 1000 }, { material_id: GAY, qty: 950 }, { material_id: DUONG, qty: 20 }, { material_id: MUOI, qty: 7 }], reason: 'Theo tỷ lệ' })
+  await qa.go(`/wms/production/${b.id}`); const calm = [await nt(qa.p).count(), (await cell(qa).innerText()).trim()]
+  check('[6e] Sửa phiếu về đúng tỷ lệ ⇒ khung cảnh báo mất, cột "Theo tỷ lệ" vẫn hiện 950', calm.join() === '0,950', calm.join())
 
   // ── [6b] khai RIÊNG cho kho: Phó phòng QA của một kho vào thẳng kho mình, thấy dòng chung, khai riêng từ dòng đó ──
   await toRatio(boss); const lvB = await lvOf(boss), sharedRow = await txt(line(boss, `ALL:${CN}:${CG}`)), noEdit = await boss.p.getByRole('button', { name: new RegExp(`^(Sửa|Xóa) cặp ${CN}`) }).count()

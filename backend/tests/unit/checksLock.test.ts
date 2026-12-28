@@ -61,7 +61,8 @@ describe('khoá phép kiểm', () => {
     git('checkout', '-q', '-f', base)
     put(P, "check('1. tồn đúng', true)\n"); put('scripts/qa/checks-lock.mjs', "console.log('GOI', process.argv.slice(2).join('..')); process.exit(1)\n")
     git('add', '-A'); git('commit', '-q', '-m', 'sửa'); const head = git('rev-parse', 'HEAD')
-    const sh = process.platform === 'win32' ? 'C:/Program Files/Git/bin/sh.exe' : 'sh'
+    // Git có máy cài chung, có máy cài riêng cho người dùng (laptop) ⇒ hỏi git đang nằm ở đâu, không ghi cứng thư mục.
+    const sh = process.platform === 'win32' ? path.resolve(git('--exec-path'), '../../../bin/sh.exe') : 'sh'
     const r = spawnSync(sh, [path.resolve(__dirname, '../../../.githooks/pre-push')], { cwd: dir, encoding: 'utf8', input: `refs/heads/dev ${head} refs/heads/dev ${base}\n`, env: { ...process.env, QA_SKIP_PREPUSH: '' } })
     expect(r.stdout).toContain(`GOI ${base}..${head}`)
     expect(r.stdout).toContain('ĐỎ ở bước: khoá phép kiểm')

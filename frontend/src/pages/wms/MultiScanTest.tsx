@@ -21,8 +21,10 @@ import { addHits, shotRate, type CognexPass } from '@/utils/cognexPasses'
 
 // 2/12: tab thử "Camera xe nâng" (camera gắn trên xe tự bắt tem pallet + nhãn vị trí) — nạp riêng, chỉ khi mở tab
 const ForkliftCamTest = lazy(() => import('@/components/wms/ForkliftCamTest'))
+// 29/12: "Máy quấn" — camera cố định trên bàn quấn màng, cầu nối ghi từng pallet đi qua; tab này chỉ xem và cài đặt
+const WrapStationTest = lazy(() => import('@/components/wms/WrapStationTest'))
 // key khớp PAGE_TABS['/wms/multi-scan'] (config/mobileSurface.ts)
-const PAGE_TAB_DEFS = [{ key: 'batch', label: 'Quét loạt' }, { key: 'forklift', label: 'Camera xe nâng' }] as const
+const PAGE_TAB_DEFS = [{ key: 'batch', label: 'Quét loạt' }, { key: 'forklift', label: 'Camera xe nâng' }, { key: 'wrap', label: 'Máy quấn' }] as const
 type PageTab = typeof PAGE_TAB_DEFS[number]['key']
 
 // ── BarcodeDetector chưa có trong lib.dom của TS — khai báo tối thiểu ──────────
@@ -836,6 +838,6 @@ export default function MultiScanTest() {
       ))}
     </div>
   )
-  if (tab === 'forklift') return <Suspense fallback={<div className="p-6 text-xs text-slate-400">Đang tải…</div>}><ForkliftCamTest tabs={tabs} /></Suspense>
+  if (tab !== 'batch') return <Suspense fallback={<div className="p-6 text-xs text-slate-400">Đang tải…</div>}>{tab === 'forklift' ? <ForkliftCamTest tabs={tabs} /> : <WrapStationTest tabs={tabs} />}</Suspense>
   return <BatchScanTab tabs={tabs} />
 }

@@ -1,0 +1,65 @@
+// Trạm "Đọc pallet trên máy quấn": đọc sổ và trạng thái từ cầu nối Sentech trên CÙNG máy tính (scripts/sentech/wrap-station.mjs).
+// Không gọi máy chủ của app, không ghi database — mọi thứ nằm trên máy cắm camera.
+import { LINKED_CAMS } from './cognexCam'
+import { isValidTem } from './qr'
+
+const URL_BASE = LINKED_CAMS.sentech.url
+export type WrapRegion = [number, number, number, number]
+export interface WrapConfig { on: boolean; region: WrapRegion; rotate: 0 | 90 | 180 | 270; fill: number; maxMs: number }
+export interface WrapCode { text: string; first: number; last: number; reads: number }
+export interface WrapPhoto { n: number; t: number; tag: string; text?: string }
+export interface WrapPass { type: 'pass'; id: string; start: number; end: number; spin: number; codes: WrapCode[]; others: WrapCode[]; photos: WrapPhoto[]; again?: Record<string, number>; cut?: boolean }
+export interface WrapGap { type: 'gap'; from: number; to: number; why: string }
+export type WrapRow = WrapPass | WrapGap
+export interface WrapState {
+  cfg: WrapConfig; dir: string; camera: string; today: string; now: number; hasEmpty: boolean; stale: boolean; presence: number; moving: boolean; decoding: boolean
+  light: { exposure: number; gain: number }; alarm: { seq: number; start: number }; seen: { text: string; t: number; p: [number, number][]; inside: boolean }[]; pass: Omit<WrapPass, 'end' | 'type'> | null
+}
+
+async function ask<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
+  let r: Response
+  try { r = await fetch(URL_BASE + path, { method, cache: 'no-store' }) } catch { throw new Error(LINKED_CAMS.sentech.noBridge) }
+  if (r.status === 404) throw new Error('Cầu nối đang chạy là bản cũ, chưa có trạm máy quấn. Đóng cửa sổ cầu nối rồi mở lại.')
+  if (!r.ok) throw new Error(LINKED_CAMS.sentech.noDevice)
+  return await r.json()
+}
+export const wrapState = () => ask<WrapState>('/wrap/state')
+export const wrapDay = async (day: string) => (await ask<{ rows: WrapRow[] }>(`/wrap/day?day=${day}`)).rows
+export const wrapFind = async (q: string) => (await ask<{ rows: WrapPass[] }>(`/wrap/find?q=${encodeURIComponent(q)}`)).rows
+export const wrapEmpty = () => ask<object>('/wrap/empty', 'POST')
+export const wrapSet = (v: Partial<WrapConfig>) => ask<{ cfg: WrapConfig }>('/wrap/set?' + Object.entries(v).map(([k, x]) => `${k}=${typeof x === 'boolean' ? (x ? 1 : 0) : String(x)}`).join('&'), 'POST')
+/** Hình đang nhìn thấy (null khi trạm tắt / mất camera). */
+export async function wrapView(): Promise<Blob | null> {
+  try { const r = await fetch(`${URL_BASE}/wrap/view`, { cache: 'no-store' }); return r.ok ? await r.blob() : null } catch { return null }
+}
+const VN_DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
+export const wrapPhotoUrl = (p: Pick<WrapPass, 'id' | 'start'>, n: number) => `${URL_BASE}/wrap/photo?day=${VN_DAY.format(p.start)}&id=${p.id}&n=${n}`
+
+export type WrapResult = 'ok' | 'none' | 'multi' | 'again'
+/** Kết quả một lượt: không mã · quấn lại (mã nào đó đã qua bàn trước đây ⇒ không đếm thêm) · nhiều mã · đọc được. */
+export function wrapResult(p: Pick<WrapPass, 'codes' | 'again'>): WrapResult {
+  if (!p.codes.length) return 'none'
+  if (p.again && Object.keys(p.again).length) return 'again'
+  return p.codes.length > 1 ? 'multi' : 'ok'
+}
+export const WRAP_RESULT = {
+  ok: { label: 'Đọc được', tone: 'green' }, none: { label: 'Không có mã', tone: 'red' }, multi: { label: 'Nhiều mã', tone: 'amber' }, again: { label: 'Quấn lại', tone: 'purple' },
+} as const
+/** Số của một ngày. `pallets` = pallet có tem, mỗi pallet đếm một lần; lượt không mã đếm riêng vì không biết là pallet nào. */
+export function wrapTotals(rows: WrapRow[]) {
+  const t = { turns: 0, pallets: 0, none: 0, multi: 0, again: 0, blindMs: 0, odd: 0 }
+  for (const r of rows) {
+    if (r.type === 'gap') { t.blindMs += r.to - r.from; continue }
+    const k = wrapResult(r)
+    t.turns++
+    if (k === 'none') t.none++; else if (k === 'again') t.again++; else t.pallets++
+    if (r.codes.length > 1) t.multi++
+    if (r.codes.some(c => !isValidTem(c.text))) t.odd++
+  }
+  return t
+}
+/** 75 → "1 phút 15 giây". */
+export function wrapSpan(ms: number): string {
+  const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60)
+  return h ? `${h} giờ ${m} phút` : m ? `${m} phút ${s % 60} giây` : `${s} giây`
+}

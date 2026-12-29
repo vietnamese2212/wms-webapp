@@ -1,0 +1,251 @@
+// Tab THỬ "Máy quấn" (29/12): camera cố định nhìn bàn quấn màng co, mỗi pallet lên bàn là một lượt ⇒ bằng chứng pallet có thật, thay việc đi đếm.
+// Việc theo dõi chạy trong cầu nối trên máy cắm camera (24/7, đóng tab vẫn ghi); tab này để cài đặt, xem trực tiếp, tra sổ và ảnh. Luật: docs/plans/WRAP_STATION_PLAN.md.
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import * as XLSX from 'xlsx'
+import { Download, Play, RotateCw, Square } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { CollapseSection } from '@/components/shared/CollapseSection'
+import { DetailSheet } from '@/components/shared/DetailSheet'
+import { InfoTip } from '@/components/shared/InfoTip'
+import { SearchInput } from '@/components/shared/SearchInput'
+import { StatusBadge } from '@/components/shared/StatusBadge'
+import { SummaryBand } from '@/components/shared/SummaryBand'
+import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
+import { WindowedRows } from '@/components/shared/WindowedRows'
+import { scanTime } from '@/components/wms/ScanResultTables'
+import { playBeep, unlockAudio } from '@/utils/audio'
+import { sanitizeRows } from '@/utils/excelSafe'
+import { isValidTem } from '@/utils/qr'
+import { saveWorkbook } from '@/utils/saveExcel'
+import {
+  WRAP_RESULT, wrapDay, wrapEmpty, wrapFind, wrapPhotoUrl, wrapResult, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
+  type WrapConfig, type WrapPass, type WrapRegion, type WrapRow, type WrapState,
+} from '@/utils/wrapCam'
+
+const TH = 'whitespace-nowrap font-medium py-1 px-1.5 bg-slate-50 sticky top-0 z-10'
+const TD = 'whitespace-nowrap py-1 px-1.5'
+const dmy = (day: string) => day.split('-').reverse().join('/')
+const dayMs = (t: number) => new Date(t).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
+
+export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
+  const [st, setSt] = useState<WrapState | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [img, setImg] = useState<string | null>(null)
+  const [day, setDay] = useState('')               // rỗng = hôm nay (tự sang ngày mới)
+  const [q, setQ] = useState('')
+  const [rows, setRows] = useState<WrapRow[]>([])
+  const [open, setOpen] = useState<WrapPass | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [drawing, setDrawing] = useState(false)
+  const [drag, setDrag] = useState<WrapRegion | null>(null)
+  const alarmRef = useRef<number | null>(null), scrollRef = useRef<HTMLDivElement>(null)
+  const shown = day || st?.today || '', running = !!st?.cfg.on, live = running && !st?.stale
+
+  // trạng thái nửa giây một lần; pallet không có mã thì kêu
+  useEffect(() => {
+    let stop = false, timer = 0
+    const tick = async () => {
+      try {
+        const s = await wrapState()
+        if (stop) return
+        if (alarmRef.current != null && s.alarm.seq > alarmRef.current) { playBeep(300, 0.4); window.setTimeout(() => playBeep(300, 0.4), 500) }
+        alarmRef.current = s.alarm.seq
+        setSt(s); setError(null)
+      } catch (e) { if (!stop) { setSt(null); setError(e instanceof Error ? e.message : 'Không nối được camera.') } }
+      if (!stop) timer = window.setTimeout(tick, document.hidden ? 2000 : 500)
+    }
+    void tick()
+    return () => { stop = true; window.clearTimeout(timer) }
+  }, [])
+  // hình trực tiếp
+  useEffect(() => {
+    if (!running) { setImg(null); return }
+    let stop = false, timer = 0, last: string | null = null
+    const tick = async () => {
+      const b = document.hidden ? null : await wrapView()
+      if (stop) return
+      if (b) { const u = URL.createObjectURL(b), old = last; last = u; setImg(u); if (old) window.setTimeout(() => URL.revokeObjectURL(old), 1000) }
+      timer = window.setTimeout(tick, b ? 250 : 1000)
+    }
+    void tick()
+    return () => { stop = true; window.clearTimeout(timer); if (last) URL.revokeObjectURL(last) }
+  }, [running])
+  // sổ: nạp lại khi có lượt mới chốt, đổi ngày, đổi ô tìm
+  const passId = st?.pass?.id ?? '', ready = !!st
+  const load = useCallback(async () => {
+    if (!ready || !shown) return
+    try { setRows((q.trim() ? await wrapFind(q) : (await wrapDay(shown)).reverse())) } catch { /* vòng hỏi trạng thái sẽ báo lỗi */ }
+  }, [ready, shown, q])
+  useEffect(() => { const t = window.setTimeout(load, q ? 250 : 0); return () => window.clearTimeout(t) }, [load, passId, st?.stale, q])
+
+  async function act(f: () => Promise<unknown>) {
+    unlockAudio(); setBusy(true); setError(null)
+    try { await f(); setSt(await wrapState()) } catch (e) { setError(e instanceof Error ? e.message : 'Không làm được.') } finally { setBusy(false) }
+  }
+  const set = (v: Partial<WrapConfig>) => act(() => wrapSet(v))
+  const at = (e: PointerEvent<HTMLDivElement>): [number, number] => {
+    const b = e.currentTarget.getBoundingClientRect(), c = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000
+    return [c((e.clientX - b.left) / b.width), c((e.clientY - b.top) / b.height)]
+  }
+  const endDrag = () => {
+    if (!drag) return
+    const r: WrapRegion = [Math.min(drag[0], drag[2]), Math.min(drag[1], drag[3]), Math.max(drag[0], drag[2]), Math.max(drag[1], drag[3])]
+    setDrag(null)
+    if (r[2] - r[0] >= 0.1 && r[3] - r[1] >= 0.1) { setDrawing(false); void set({ region: r }) }
+  }
+  const exportXlsx = () => {
+    const out = rows.map(r => r.type === 'gap'
+      ? { Ngày: dayMs(r.from), 'Giờ vào': scanTime(r.from), 'Giờ ra': scanTime(r.to), 'Kết quả': 'Không theo dõi', 'Mã tem': '', 'Số mã': '', 'Lần đọc': '', 'Trên bàn (giây)': Math.round((r.to - r.from) / 1000), 'Quay (giây)': '', 'Ghi chú': r.why }
+      : { Ngày: dayMs(r.start), 'Giờ vào': scanTime(r.start), 'Giờ ra': scanTime(r.end), 'Kết quả': WRAP_RESULT[wrapResult(r)].label, 'Mã tem': r.codes.map(c => c.text).join(' + '), 'Số mã': r.codes.length, 'Lần đọc': r.codes.reduce((n, c) => n + c.reads, 0),
+        'Trên bàn (giây)': Math.round((r.end - r.start) / 1000), 'Quay (giây)': Math.round(r.spin / 1000), 'Ghi chú': r.cut ? 'Mất hình giữa chừng' : '' })
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sanitizeRows(out)), 'Máy quấn')
+    void saveWorkbook(wb, `may_quan_${q.trim() ? 'tim' : shown}.xlsx`)
+  }
+
+  const box = drag ?? st?.cfg.region ?? null, t = wrapTotals(rows), pass = st?.pass ?? null
+  const phase = !running ? ['slate', 'Đang tắt'] as const : !live ? ['red', 'Mất hình'] as const : !st?.hasEmpty ? ['amber', 'Cần chụp bàn trống'] as const
+    : pass ? (st.decoding ? ['green', 'Có pallet, đang đọc'] as const : ['blue', 'Có pallet, đứng yên']  as const) : ['slate', 'Bàn trống, đang nghỉ'] as const
+  const pct = Math.round((st?.presence ?? 0) * 100), need = Math.round((st?.cfg.fill ?? 0) * 100)
+  const step = (label: string, value: string, tip: string, down: () => void, up: () => void) => (
+    <div className="flex items-center gap-2 text-xs text-slate-700">
+      <span>{label}</span><InfoTip tip={tip} />
+      <span className="ml-auto inline-flex items-center gap-1">
+        <Button size="sm" variant="outline" className="h-9 w-9 sm:h-7 sm:w-7 p-0 !min-h-0" disabled={busy} aria-label={`Giảm ${label}`} onClick={down}>−</Button>
+        <b className="w-14 text-center tabular-nums">{value}</b>
+        <Button size="sm" variant="outline" className="h-9 w-9 sm:h-7 sm:w-7 p-0 !min-h-0" disabled={busy} aria-label={`Tăng ${label}`} onClick={up}>+</Button>
+      </span>
+    </div>
+  )
+
+  return (
+    <div className="flex flex-col h-full sm:p-3" data-testid="wrap-station">
+      <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
+        <div className="border-b bg-white px-3 py-2 shrink-0 sm:rounded-t-xl flex items-center gap-2 flex-wrap">
+          <h1 className="text-sm font-semibold text-slate-800">Đọc pallet trên máy quấn (thử nghiệm)</h1>
+          {tabs}
+          <div className="ml-auto flex items-center gap-1.5">
+            <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={!rows.length} onClick={exportXlsx}><Download className="h-3.5 w-3.5 mr-1" />Xuất Excel</Button>
+            {st && (running
+              ? <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0 text-red-600" disabled={busy} onClick={() => set({ on: false })} data-testid="wrap-off"><Square className="h-3.5 w-3.5 mr-1" />Tắt theo dõi</Button>
+              : <Button size="sm" className="h-9 sm:h-7 px-3 text-xs !min-h-0" disabled={busy} onClick={() => set({ on: true })} data-testid="wrap-on"><Play className="h-3.5 w-3.5 mr-1" />Bắt đầu theo dõi</Button>)}
+          </div>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-auto lg:overflow-hidden">
+          <div className="flex flex-col lg:flex-row gap-3 p-2 sm:p-3 lg:h-full">
+            <div className="lg:w-[40%] shrink-0 lg:overflow-auto">
+              {error && <p className="mb-2 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-700" data-testid="wrap-error">{error}</p>}
+              <div className="mb-1.5 flex items-center gap-2 text-xs text-slate-600">
+                <StatusBadge tone={phase[0]}>{phase[1]}</StatusBadge>
+                <InfoTip tip={<div className="space-y-1 text-xs"><p>Bàn trống hoặc pallet đứng yên thì máy nghỉ giải mã, có chuyển động là đọc lại ngay.</p><p>Việc theo dõi chạy trên máy cắm camera. Đóng trang này vẫn ghi, miễn là cửa sổ cầu nối còn mở và máy không ngủ.</p><p>Đang bật thì StViewer không mở được camera.</p></div>} />
+                {live && st?.hasEmpty && <span className="ml-auto tabular-nums whitespace-nowrap">Vật trên bàn {pct}% · cần {need}%</span>}
+              </div>
+              <div className={`relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900 ${drawing ? 'cursor-crosshair touch-none' : ''}`} data-testid="wrap-view"
+                onPointerDown={e => { if (!drawing) return; e.currentTarget.setPointerCapture(e.pointerId); const [x, y] = at(e); setDrag([x, y, x, y]) }}
+                onPointerMove={e => { if (!drag) return; const [x, y] = at(e); setDrag([drag[0], drag[1], x, y]) }} onPointerUp={endDrag}>
+                {img ? <img src={img} alt="Hình camera máy quấn" draggable={false} className="block w-full select-none" /> : (
+                  <div className="flex aspect-[6/5] items-center justify-center p-4 text-center text-xs text-slate-400">{running ? 'Đang chờ hình camera…' : 'Bấm "Bắt đầu theo dõi" để mở camera'}</div>)}
+                {img && box && (
+                  <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
+                    <rect x={Math.min(box[0], box[2])} y={Math.min(box[1], box[3])} width={Math.abs(box[2] - box[0])} height={Math.abs(box[3] - box[1])} fill="none" stroke="#38bdf8" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+                    {st?.seen.map(s => <polygon key={s.text} points={s.p.map(c => c.join(',')).join(' ')} fill="none" stroke={s.inside ? '#22c55e' : '#f59e0b'} strokeWidth={3} vectorEffect="non-scaling-stroke" />)}
+                  </svg>)}
+                {drawing && <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-900/75 px-2 py-1 text-center text-xs text-white">Kéo một khung ôm trọn pallet khi nằm trên bàn</p>}
+              </div>
+
+              {pass && (
+                <div className={`mt-2 rounded-lg border px-2 py-1.5 text-xs ${pass.codes.length ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50'}`} data-testid="wrap-live">
+                  <p className="text-slate-600">Pallet lên bàn lúc <b className="tabular-nums">{scanTime(pass.start)}</b> · đã quay {wrapSpan(pass.spin)}</p>
+                  {pass.codes.map(c => <p key={c.text} className="break-all font-mono font-semibold text-slate-800">{c.text} <span className="font-sans font-normal text-slate-500">{c.reads} lần đọc{pass.again?.[c.text] ? ' · đã qua bàn trước đó' : ''}</span></p>)}
+                  {!pass.codes.length && <p className="font-semibold text-amber-700">Chưa đọc được tem</p>}
+                </div>)}
+
+              {running && (
+                <CollapseSection key={String(st?.hasEmpty)} title="Cài đặt bàn quấn" className="mt-2" defaultOpen={!st?.hasEmpty} testid="wrap-setup">
+                  <div className="space-y-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={busy || !live} onClick={() => setDrawing(v => !v)} data-testid="wrap-draw">{drawing ? 'Hủy' : '1. Vẽ vùng bàn'}</Button>
+                      <Button size="sm" variant={st?.hasEmpty ? 'outline' : 'default'} className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={busy || !live} onClick={() => act(wrapEmpty)} data-testid="wrap-empty">2. Chụp bàn trống</Button>
+                      <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={busy || !live} onClick={() => set({ rotate: ((((st?.cfg.rotate ?? 0) + 90) % 360) as WrapConfig['rotate']) })} data-testid="wrap-rotate"><RotateCw className="h-3.5 w-3.5 mr-1" />Xoay hình</Button>
+                      <InfoTip tip="Chụp bàn trống khi trên bàn không có pallet và không có người. Dời camera, xoay hình hoặc dời đồ quanh bàn thì chụp lại." />
+                    </div>
+                    {st && step('Vật chiếm bao nhiêu thì là pallet', `${need}%`, 'Đặt pallet lên bàn, xem số "Vật trên bàn", rồi để mức này khoảng một nửa số đó.', () => set({ fill: st.cfg.fill - 0.05 }), () => set({ fill: st.cfg.fill + 0.05 }))}
+                    {st && step('Phơi sáng tối đa', `${st.cfg.maxMs.toLocaleString('vi-VN')} ms`, `Hình tối thì tăng, tem nhòe khi quay thì giảm. Đang dùng ${(st.light.exposure / 1000).toLocaleString('vi-VN')} ms, khuếch đại ${st.light.gain.toLocaleString('vi-VN')}×; khuếch đại gần 11× là thiếu sáng, nên thêm đèn.`, () => set({ maxMs: Math.max(0.5, st.cfg.maxMs - 0.5) }), () => set({ maxMs: st.cfg.maxMs + 0.5 }))}
+                    {st && <p className="break-all text-xs text-slate-500">Sổ và ảnh lưu ở {st.dir}</p>}
+                  </div>
+                </CollapseSection>)}
+            </div>
+
+            <div className="flex-1 min-w-0 flex flex-col lg:min-h-0">
+              <SummaryBand compact className="rounded-lg" tiles={[
+                { label: 'Pallet có tem', value: t.pallets, accent: true, tip: 'Mỗi pallet đếm một lần, không tính lượt quấn lại' },
+                { label: 'Không có mã', value: t.none, danger: t.none > 0, tip: 'Pallet có quay trên bàn mà không đọc được tem nào' },
+                { label: 'Quấn lại', value: t.again, tip: 'Tem đã qua bàn trước đó' },
+                { label: 'Nhiều mã', value: t.multi, tip: 'Một pallet đọc được hai mã khác nhau trở lên, sổ ghi đủ các mã' },
+                { label: 'Gián đoạn', value: t.blindMs ? wrapSpan(t.blindMs) : '0', danger: t.blindMs > 60_000, tip: 'Thời gian mất camera, tắt cầu nối hoặc tắt theo dõi; pallet qua lúc đó không được ghi' },
+              ]} />
+              <div className="my-2 flex items-center gap-1.5">
+                <Input type="date" value={shown} max={st?.today} disabled={!!q.trim() || !st} onChange={e => setDay(e.target.value === st?.today ? '' : e.target.value)} className="h-9 sm:h-7 w-36 text-xs" aria-label="Ngày" />
+                <SearchInput value={q} onChange={setQ} placeholder="Tìm mã tem ở mọi ngày…" className="flex-1 min-w-0" noScan />
+              </div>
+              <div ref={scrollRef} className="max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 overflow-auto rounded-lg border border-slate-200">
+                <table className="w-full text-[11px]" data-testid="wrap-rows">
+                  <thead><tr className="text-left text-[10px] text-slate-500">
+                    {q.trim() && <th className={TH}>Ngày</th>}<th className={TH}>Giờ vào</th><th className={TH}>Mã tem</th><th className={TH}>Kết quả</th>
+                    <th className={`${TH} text-right`}>Lần đọc</th><th className={`${TH} text-right`}>Quay</th><th className={`${TH} text-right`}>Trên bàn</th><th className={`${TH} text-right`}>Ảnh</th>
+                  </tr></thead>
+                  <tbody>
+                    {!rows.length ? <TableEmptyRow colSpan={8}>{!st ? 'Chưa nối được camera' : q.trim() ? 'Không có lượt nào mang mã này' : `Chưa có pallet nào ngày ${dmy(shown)}`}</TableEmptyRow>
+                      : <WindowedRows scrollRef={scrollRef} count={rows.length} colSpan={8} row={i => {
+                        const r = rows[i]
+                        if (r.type === 'gap') return (
+                          <tr key={`g${r.from}`} className="border-t border-slate-100 bg-amber-50 text-amber-800">
+                            <td className={`${TD} tabular-nums`}>{scanTime(r.from)}</td><td className={TD} colSpan={6}>Không theo dõi {wrapSpan(r.to - r.from)} · {r.why}</td>
+                          </tr>)
+                        const k = WRAP_RESULT[wrapResult(r)]
+                        return (
+                          <tr key={r.id} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50" onClick={() => setOpen(r)}>
+                            {q.trim() && <td className={`${TD} tabular-nums`}>{dayMs(r.start)}</td>}
+                            <td className={`${TD} tabular-nums text-slate-600`}>{scanTime(r.start)}</td>
+                            <td className={`${TD} font-mono`}>{r.codes.length ? r.codes.map((c, j) => <span key={c.text} className={isValidTem(c.text) ? 'text-slate-800' : 'text-red-600'}>{j ? ' + ' : ''}{c.text}</span>) : <span className="text-slate-400">—</span>}</td>
+                            <td className={TD}><StatusBadge tone={k.tone}>{k.label}</StatusBadge></td>
+                            <td className={`${TD} text-right tabular-nums`}>{r.codes.reduce((n, c) => n + c.reads, 0)}</td>
+                            <td className={`${TD} text-right tabular-nums`}>{wrapSpan(r.spin)}</td>
+                            <td className={`${TD} text-right tabular-nums`}>{wrapSpan(r.end - r.start)}</td>
+                            <td className={`${TD} text-right tabular-nums`}>{r.photos.length}</td>
+                          </tr>)
+                      }} />}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <DetailSheet open={!!open} onClose={() => setOpen(null)} size="md" data-testid="wrap-detail"
+        title={open && (open.codes.length ? open.codes.map(c => <div key={c.text} className="break-all font-mono">{c.text}</div>) : 'Pallet không đọc được mã')}
+        description={open && `${dayMs(open.start)} · ${scanTime(open.start)} – ${scanTime(open.end)} · quay ${wrapSpan(open.spin)}${open.cut ? ' · mất hình giữa chừng' : ''}`}
+        headerRight={open && <StatusBadge tone={WRAP_RESULT[wrapResult(open)].tone}>{WRAP_RESULT[wrapResult(open)].label}</StatusBadge>}>
+        {open && (
+          <div className="space-y-3">
+            {open.codes.map(c => (
+              <p key={c.text} className="text-xs text-slate-600"><span className="break-all font-mono font-semibold text-slate-800">{c.text}</span>: {c.reads} lần đọc, từ {scanTime(c.first)} tới {scanTime(c.last)}
+                {open.again?.[c.text] ? ` · lần trước qua bàn ${dayMs(open.again[c.text])} ${scanTime(open.again[c.text])}` : ''}</p>))}
+            {!!open.others.length && <p className="break-all text-xs text-slate-500">Mã khác trên thùng: {open.others.map(o => o.text).join(' · ')}</p>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {open.photos.map(p => (
+                <figure key={p.n}>
+                  <a href={wrapPhotoUrl(open, p.n)} target="_blank" rel="noreferrer">
+                    <img crossOrigin="anonymous" src={wrapPhotoUrl(open, p.n)} alt={`Ảnh ${p.n}`} loading="lazy" className="w-full rounded border border-slate-200 bg-slate-100" />
+                  </a>
+                  <figcaption className="text-xs text-slate-500">{scanTime(p.t)} · {p.tag}</figcaption>
+                </figure>))}
+            </div>
+          </div>)}
+      </DetailSheet>
+    </div>
+  )
+}

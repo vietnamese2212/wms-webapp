@@ -1,0 +1,144 @@
+// Trạm "Đọc pallet trên máy quấn" (scripts/sentech/wrap-*.mjs) — bảng tình huống người dùng chốt 29/12: docs/plans/WRAP_STATION_PLAN.md.
+import { describe, it, expect, afterAll } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const file = (f: string) => pathToFileURL(path.resolve(__dirname, '../../../scripts/sentech', f)).href
+interface Code { text: string; first: number; last: number; reads: number }
+interface Pass { type: 'pass'; id: string; start: number; end: number; spin: number; codes: Code[]; photos: { n: number; tag: string }[]; again?: Record<string, number>; cut?: boolean }
+interface Gap { type: 'gap'; from: number; to: number; why: string }
+interface Station { on(): boolean; decodes(t: number): boolean; onHalf(px: Uint8Array, w: number, h: number, t: number): void; onCode(text: string, t: number, p: number[][]): void
+  handle(req: object, url: URL, res: object, json: (code: number, body: unknown) => void): Promise<boolean>; prune(): number }
+const W = 480, H = 400, A = '191226_510000488_5_P_109_D', B = '191226_510000488_5_P_113_D', T0 = Date.UTC(2026, 11, 29, 3)
+const dirs: string[] = []
+afterAll(() => dirs.forEach(d => fs.rmSync(d, { recursive: true, force: true })))
+
+/** Bàn quấn giả: con lăn sọc ngang; pallet = khối thùng có vân dọc trượt theo góc quay. `lamp` = độ sáng của xưởng. */
+const drawn = new Map<string, Uint8Array>()
+function scene({ pallet = false, angle = 0, person = false, lamp = 1 }) {
+  const turn = angle % 40, key = [pallet, turn, person, lamp].join()   // cùng cảnh thì dùng lại hình đã vẽ
+  const old = drawn.get(key) ?? draw(pallet, turn, person, lamp)
+  drawn.set(key, old)
+  return old.slice()
+}
+function draw(pallet: boolean, angle: number, person: boolean, lamp: number) {
+  const px = new Uint8Array(W * H)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 60 + (y % 24 < 12 ? 50 : 0) + (x % 80 < 6 ? -30 : 0)
+    if (pallet && x > 90 && x < 390 && y > 40 && y < 370) v = 90 + (((x + angle * 7) % 60) < 8 ? -60 : 0) + (y % 40 < 5 ? -50 : 0) + ((((x + angle * 7) / 60 | 0) * 37 + (y / 40 | 0) * 53) % 40)
+    if (person && x > 200 && x < 260 && y > 100 && y < 370) v = 30 + (((x + angle) * 7 + y * 3) % 23)
+    px[y * W + x] = Math.min(255, Math.max(0, 4 + v * lamp + ((x * 31 + y * 17 + angle) % 5) - 2))
+  }
+  return px
+}
+async function open(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrap-'))) {
+  dirs.push(dir)
+  const { createWrapStation }: { createWrapStation(o: object): Station } = await import(file('wrap-station.mjs'))
+  const bridge = { want: { exposure: 1000, gain: 1 }, state: 'READY', shots: 0 }, st = createWrapStation({ dir, bridge })
+  const call = async <R>(method: string, url: string): Promise<R> => { let out: unknown; await st.handle({ method }, new URL(url, 'http://x'), {}, (_c, b) => { out = b }); return out as R }
+  let t = T0
+  const c = {
+    dir, st, bridge, call, get t() { return t }, set t(v: number) { t = v }, awake: 0, looks: 0,
+    /** Chạy `sec` giây, 4 hình mỗi giây; `code` = mã đọc được mỗi nửa giây khi trạm đang giải mã. */
+    run(sec: number, o: { pallet?: boolean; spin?: boolean; person?: boolean; lamp?: number; code?: string; at?: number }) {
+      for (let i = 0; i < sec * 4; i++) {
+        t += 250
+        st.onHalf(scene({ pallet: o.pallet, person: o.person, lamp: o.lamp, angle: o.spin ? t / 250 : 0 }), W, H, t)
+        c.looks++; if (st.decodes(t)) { c.awake++; if (o.code && i % 2) { const x = o.at ?? 0.5; st.onCode(o.code, t, [[x, .5], [x + .03, .5], [x + .03, .54], [x, .54]]) } }
+      }
+    },
+    async start() { await call('POST', '/wrap/set?on=1&region=0.15,0.05,0.85,0.95'); const got = call('POST', '/wrap/empty'); c.run(1, {}); await got },
+    rows: async () => (await call<{ rows: (Pass | Gap)[] }>('GET', '/wrap/day?day=2026-12-29')).rows,
+    passes: async () => (await c.rows()).filter((r): r is Pass => r.type === 'pass'),
+  }
+  return c
+}
+
+describe('máy quấn: bảng tình huống', () => {
+  it('một tem đọc nhiều vòng, có lúc bàn dừng ⇒ một pallet, có ảnh; pallet sau là lượt khác', async () => {
+    const c = await open(); await c.start()
+    c.run(12, { pallet: true, spin: true, code: A }); c.run(20, { pallet: true }); c.run(6, { pallet: true, spin: true, code: A }); c.run(5, {})
+    c.run(12, { pallet: true, spin: true, code: B }); c.run(5, {})
+    const p = await c.passes()
+    expect(p.map(x => x.codes.map(k => k.text))).toEqual([[A], [B]])
+    expect(p[0].codes[0].reads).toBeGreaterThan(20); expect(p[0].end - p[0].start).toBeGreaterThan(37_000); expect(p[0].end - p[0].start).toBeLessThan(39_000)
+    expect(p[0].photos.map(x => x.tag)).toContain('tem')
+    expect(fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29')).length).toBe(p[0].photos.length + p[1].photos.length)
+  })
+  it('không đọc được tem ⇒ báo khi pallet còn trên bàn và vẫn ghi một lượt không mã', async () => {
+    const c = await open(); await c.start(); c.run(24, { pallet: true, spin: true })
+    expect((await c.call<{ alarm: { seq: number } }>('GET', '/wrap/state')).alarm.seq).toBe(1)
+    c.run(5, {}); const p = await c.passes(); expect(p).toHaveLength(1); expect(p[0].codes).toEqual([])
+  })
+  it('hai tem khác mã trên một pallet ⇒ một lượt, ghi cả hai mã, tìm mã nào cũng ra', async () => {
+    const c = await open(); await c.start(); c.run(6, { pallet: true, spin: true, code: A }); c.run(6, { pallet: true, spin: true, code: B }); c.run(5, {})
+    expect((await c.passes()).map(x => x.codes.map(k => k.text))).toEqual([[A, B]])
+    expect((await c.call<{ rows: Pass[] }>('GET', '/wrap/find?q=p_113')).rows).toHaveLength(1)
+  })
+  it('mã đã qua bàn trước đó ⇒ đánh dấu quấn lại, kể cả sau khi khởi động lại cầu nối', async () => {
+    const c = await open(); await c.start(); c.run(10, { pallet: true, spin: true, code: A }); c.run(5, {})
+    const d = await open(c.dir); d.t = c.t + 1000; d.run(10, { pallet: true, spin: true, code: A }); d.run(5, {})
+    const p = await d.passes(); expect(p).toHaveLength(2); expect(p[0].again).toBeUndefined(); expect(p[1].again?.[A]).toBe(p[0].end)
+  })
+  it('người đi qua, đứng làm việc cạnh bàn ⇒ không ghi gì', async () => {
+    const c = await open(); await c.start(); c.run(30, { person: true, spin: true }); c.run(5, {}); expect(await c.rows()).toEqual([])
+  })
+  it('xe nâng đưa pallet lên rồi lấy đi ngay, không quay, không mã ⇒ không ghi, không để lại ảnh', async () => {
+    const c = await open(); await c.start(); c.run(5, { pallet: true, spin: true }); c.run(10, { pallet: true }); c.run(5, {})
+    expect(await c.rows()).toEqual([]); expect(fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29'))).toEqual([])
+  })
+  it('tem của pallet xếp ngoài vùng bàn ⇒ không tính', async () => {
+    const c = await open(); await c.start(); c.run(12, { pallet: true, spin: true, code: B, at: 0.92 }); c.run(5, {})
+    expect((await c.passes())[0].codes).toEqual([])
+  })
+  it('bàn trống hoặc pallet đứng yên ⇒ nghỉ giải mã; quay lại là giải tiếp', async () => {
+    const c = await open(); await c.start(); c.awake = c.looks = 0
+    c.run(60, {}); expect(c.awake).toBe(0)
+    c.run(8, { pallet: true, spin: true }); c.awake = 0; c.run(60, { pallet: true }); expect(c.awake).toBeLessThan(16)
+    c.awake = 0; c.run(5, { pallet: true, spin: true }); expect(c.awake).toBeGreaterThan(16)
+  })
+  it('đèn xưởng sáng thêm hoặc tối còn một nửa ⇒ bàn trống vẫn là trống', async () => {
+    const c = await open(); await c.start(); c.run(10, { lamp: 0.5 }); c.run(10, { lamp: 1.4 }); c.run(10, { lamp: 0.45 }); expect(await c.rows()).toEqual([])
+    c.run(10, { pallet: true, spin: true, lamp: 0.5, code: A }); c.run(5, { lamp: 0.5 }); expect(await c.passes()).toHaveLength(1)
+  })
+  it('mất camera giữa lượt ⇒ chốt lượt dở, ghi khoảng không theo dõi; người tắt thì ghi đúng lý do', async () => {
+    const c = await open(); await c.start(); c.run(10, { pallet: true, spin: true, code: A })
+    const lost = c.t; c.t += 60_000; c.run(3, {})
+    const r = await c.rows(); expect(r.map(x => x.type)).toEqual(['pass', 'gap'])
+    expect((r[0] as Pass).cut).toBe(true); expect((r[1] as Gap).from).toBe(lost); expect((r[1] as Gap).to - lost).toBeGreaterThan(60_000)
+    await c.call('POST', '/wrap/set?on=0'); c.t += 60_000; await c.call('POST', '/wrap/set?on=1'); c.run(1, {})
+    expect(((await c.rows()).at(-1) as Gap).why).toContain('tắt')
+  })
+  it('máy tắt ngang giữa lượt ⇒ mở lại vẫn còn lượt đó và khoảng trống', async () => {
+    const c = await open(); await c.start(); c.run(12, { pallet: true, spin: true, code: A })
+    fs.appendFileSync(path.join(c.dir, 'so', '2026-12-29.jsonl'), '{"type":"pa')   // dòng viết dở lúc mất điện
+    const d = await open(c.dir); d.t = c.t + 300_000; d.run(2, {})
+    const r = await d.rows(); expect(r.map(x => x.type)).toEqual(['pass', 'gap']); expect((r[0] as Pass).codes[0].text).toBe(A)
+  })
+  it('camera lắp xoay 90° ⇒ vùng bàn và vị trí tem tính trên hình đã xoay', async () => {
+    const { rotate, rotatePoint }: { rotate(p: Uint8Array, w: number, h: number, d: number): { px: Uint8Array; w: number; h: number }; rotatePoint(p: number[], d: number): number[] } = await import(file('wrap-logic.mjs'))
+    const w = 4, h = 3, src = new Uint8Array(12); src[1 * w + 3] = 9
+    for (const d of [0, 90, 180, 270]) { const r = rotate(src, w, h, d), i = r.px.indexOf(9), [x, y] = rotatePoint([3.5 / w, 1.5 / h], d); expect([i % r.w + .5, (i / r.w | 0) + .5]).toEqual([Math.round(x * r.w * 2) / 2, Math.round(y * r.h * 2) / 2]) }
+  })
+})
+
+describe('máy quấn: ảnh trên đĩa', () => {
+  it('file sổ đang bị chương trình khác giữ ⇒ không sập, không mất dòng, nhả ra là ghi bù', async () => {
+    const { openStore }: { openStore(d: string): { add(r: object, t: number): void; flush(): boolean; read(d: string): object[] } } = await import(file('wrap-store.mjs'))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrap-')); dirs.push(dir)
+    const s = openStore(dir), f = path.join(dir, 'so', '2026-12-29.jsonl')
+    fs.mkdirSync(f); s.add({ type: 'gap', from: 1 }, T0); s.add({ type: 'gap', from: 2 }, T0); expect(s.flush()).toBe(false)
+    fs.rmdirSync(f); expect(s.flush()).toBe(true); expect(s.read('2026-12-29')).toHaveLength(2)
+  })
+  it('quá hạn hoặc quá dung lượng thì xoá ngày cũ trước, không đụng ảnh hôm nay và không đụng sổ', async () => {
+    const { openStore }: { openStore(d: string, o: object): { addPhoto(id: string, n: number, t: number, b: Buffer): void; add(r: object, t: number): void; prune(now: number): number; photo(d: string, i: string, n: string): Buffer | null } } = await import(file('wrap-store.mjs'))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrap-')); dirs.push(dir)
+    const s = openStore(dir, { photoDays: 30, photoGb: 0.000002 }), day = 86400000
+    for (const back of [40, 2, 1, 0]) { s.addPhoto('20261229-100000', 1, T0 - back * day, Buffer.alloc(900)); s.add({ type: 'gap' }, T0 - back * day) }
+    s.prune(T0)
+    expect(fs.readdirSync(path.join(dir, 'anh'))).toEqual(['2026-12-28', '2026-12-29']); expect(fs.readdirSync(path.join(dir, 'so'))).toHaveLength(4)
+    expect(s.photo('2026-12-29', '../../cai-dat', '1')).toBeNull(); expect(s.photo('..', '20261229-100000', '1')).toBeNull()
+  })
+})

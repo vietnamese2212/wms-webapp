@@ -13,6 +13,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { startBridge, sleep, log } from '../cognex/bridge-server.mjs'
+import { createWrapStation } from './wrap-station.mjs'
 import { halve } from './enhance.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -26,7 +27,8 @@ const WORKERS = Number(process.env.SENTECH_WORKERS || Math.min(6, Math.max(1, Ma
 const GAIN_MAX = 208                                              // nấc khuếch đại của camera: 0–208, mỗi nấc 0,1 dB
 
 const stop = msg => { console.error(msg); process.exit(1) }
-if (!fs.existsSync(BIN)) stop('Chưa cài Sentech SDK (x64) v2 — tải ở https://sentech.co.jp/en/software-download, cài cả driver USB3 Vision.')
+const FAKE = process.env.SENTECH_GRAB_SCRIPT                        // camera giả (fake-wrap.mjs): thử không cần camera
+if (!FAKE && !fs.existsSync(BIN)) stop('Chưa cài Sentech SDK (x64) v2 — tải ở https://sentech.co.jp/en/software-download, cài cả driver USB3 Vision.')
 if (!fs.existsSync(ZXING)) stop('Chưa cài thư viện của app — chạy "npm install" trong thư mục frontend.')
 
 /** Biên dịch SentechGrab.cs khi chưa có hoặc file nguồn đã đổi. */
@@ -40,7 +42,7 @@ function buildGrabber() {
   execFileSync(csc, ['/nologo', '/optimize', '/platform:x64', `/r:${BIN}\\StApiDotNet48_v2_0.dll`, `/r:${BIN}\\GenApiDotNet48_v3_5.dll`, `/out:${exe}`, src], { stdio: 'inherit' })
   return exe
 }
-const EXE = buildGrabber()
+const EXE = FAKE ? process.execPath : buildGrabber()
 
 /** Ảnh xám 8 bit → BMP (hàng trên trước) để trình duyệt đọc thẳng. */
 function toBmp(gray, w, h) {
@@ -55,16 +57,22 @@ function toBmp(gray, w, h) {
 }
 
 const bridge = startBridge({ name: `Sentech (${WORKERS} luồng giải mã)`, port: Number(process.env.SENTECH_BRIDGE_PORT || 8363), want: { exposure: 1000, gain: 4 }, halves: true, connectWaitMs: 12000 })
+// Trạm máy quấn (tab "Máy quấn" của màn Quét loạt): bật thì cầu nối theo dõi bàn quấn 24/7, kể cả khi không mở trình duyệt.
+const station = createWrapStation({ dir: process.env.SENTECH_WRAP_DIR || path.join(os.homedir(), 'WMS-may-quan'), bridge, log })
+bridge.attach(station)
+const inUse = () => bridge.wanted() || station.on()
+const STATION_MS = 240                                            // nhịp hình khi chỉ có trạm máy quấn dùng
 let grab = null                                                   // tiến trình lấy hình đang chạy
 let asked = 0                                                     // số hình đã xin mà chưa về
 const askImage = () => { if (grab) { asked++; grab.stdin.write('N\n') } }
-const imgEvery = () => (bridge.previewWanted() ? PREVIEW_MS : IMG_EVERY_MS)
+const imgEvery = () => (bridge.previewWanted() ? PREVIEW_MS : bridge.fullWanted() || !station.on() ? IMG_EVERY_MS : STATION_MS)
+const decodes = () => !station.on() || bridge.codesWanted() || station.decodes(Date.now())   // trạm máy quấn: bàn trống / pallet đứng yên thì nghỉ giải mã
 const idle = []
 for (let i = 0; i < WORKERS; i++) {
   const w = new Worker(new URL('./decode-worker.mjs', import.meta.url), { workerData: { zxing: ZXING } })
   w.on('message', m => {
-    if (!m.ready) { bridge.shots++; m.codes.forEach(c => bridge.pushCode(c.text, m.t, c.p)) }
-    idle.push(w); askImage()                                      // luồng rảnh mới xin hình kế ⇒ luôn giải hình mới nhất
+    if (!m.ready) { bridge.shots++; m.codes.forEach(c => { bridge.pushCode(c.text, m.t, c.p); station.onCode(c.text, m.t, c.p) }) }
+    idle.push(w); if (m.ready || decodes()) askImage()                                      // luồng rảnh mới xin hình kế ⇒ luôn giải hình mới nhất
   })
   w.on('error', e => stop('Luồng giải mã hỏng: ' + e.message))
 }
@@ -72,7 +80,7 @@ for (let i = 0; i < WORKERS; i++) {
 /** Một phiên mở camera: chạy tới khi không ai xin hình, hoặc camera lỗi. Trả mã thoát của chương trình lấy hình. */
 function session() {
   return new Promise(resolve => {
-    const child = spawn(EXE, [BIN], { windowsHide: true, env: { ...process.env, GENICAM_GENTL64_PATH: SDK + '\\GenTL\\', PATH: `${SDK}\\GenICam\\v3_5\\x64\\bin;${BIN};${process.env.PATH}` } })
+    const child = spawn(EXE, [FAKE || BIN], { windowsHide: true, env: { ...process.env, GENICAM_GENTL64_PATH: SDK + '\\GenTL\\', PATH: `${SDK}\\GenICam\\v3_5\\x64\\bin;${BIN};${process.env.PATH}` } })
     grab = child; asked = 0
     let head = Buffer.alloc(0), img = null, got = 0, w = 0, h = 0, lastImg = 0, lastFull = 0, error = '', cur = {}
     const settings = () => {
@@ -86,12 +94,14 @@ function session() {
       bridge.state = 'READY'; asked = Math.max(0, asked - 1)
       if (t - lastImg >= imgEvery()) {
         lastImg = t
-        const full = (bridge.fullWanted() || !bridge.previewWanted()) && t - lastFull >= IMG_EVERY_MS
+        const full = (bridge.fullWanted() || !bridge.previewWanted()) && (bridge.fullWanted() || !station.on()) && t - lastFull >= IMG_EVERY_MS
         if (full) lastFull = t
-        bridge.pushFrame(full ? toBmp(img, w, h) : null, bridge.previewWanted() ? toBmp(halve(img, w, h), w >> 1, h >> 1) : null)
+        const small = bridge.previewWanted() || station.on() ? halve(img, w, h) : null
+        if (small) try { station.onHalf(small, w >> 1, h >> 1, t) } catch (e) { log('trạm máy quấn lỗi: ' + e.message) }
+        if (full || bridge.previewWanted()) bridge.pushFrame(full ? toBmp(img, w, h) : null, bridge.previewWanted() ? toBmp(small, w >> 1, h >> 1) : null)
       }
-      const worker = idle.shift()
-      if (worker) worker.postMessage({ gray: img.buffer, width: w, height: h, t }, [img.buffer])
+      const worker = decodes() ? idle.shift() : null
+      if (worker) { worker.postMessage({ gray: img.buffer, width: w, height: h, t }, [img.buffer]); if (asked < idle.length) askImage() }   // vừa thức dậy: gọi dần các luồng còn rảnh
       img = null
     }
     child.stdout.on('data', d => {
@@ -113,7 +123,7 @@ function session() {
     settings()
     idle.forEach(askImage)
     const timer = setInterval(() => {
-      if (!bridge.wanted()) { child.stdin.end(); return }
+      if (!inUse()) { child.stdin.end(); return }
       settings()
       if (!asked && Date.now() - lastImg >= imgEvery()) askImage()   // mọi luồng giải đang bận: vẫn lấy hình để xem, không chờ giải xong
     }, 20)
@@ -123,9 +133,11 @@ function session() {
 }
 
 process.on('exit', () => grab?.kill())
+const prune = () => { try { station.prune() } catch (e) { log('không dọn được ảnh cũ: ' + e.message) } }
+prune(); setInterval(prune, 3600_000)
 let told = ''
 for (;;) {
-  if (!bridge.wanted()) { await sleep(60); continue }
+  if (!inUse()) { await sleep(60); continue }
   const { code, error } = await session()
   bridge.clearFrame()
   if (code === 0) { bridge.state = 'CONNECTING'; told = ''; log('không màn nào dùng — đã nhả camera'); continue }

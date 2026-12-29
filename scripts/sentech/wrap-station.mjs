@@ -1,0 +1,138 @@
+// Trạm "Đọc pallet trên máy quấn": nối luật (wrap-logic) với hình của cầu nối, sổ trên đĩa (wrap-store) và các đường /wrap/* cho màn hình của app.
+// Chạy TRONG cầu nối nên đóng trình duyệt vẫn theo dõi; đang bật thì giữ camera 24/7 (StViewer không mở được) và tự chỉnh sáng, màn khác không đổi được.
+import { halve } from './enhance.mjs'
+import { jpegGray } from './jpeg.mjs'
+import { openStore, dayOf } from './wrap-store.mjs'
+import { WRAP_DEFAULTS, WRAP_RULES, MOVE_AT, brightOf, closePass, motionOf, newWrapState, nextExposure, presenceOf, rotate, rotatePoint, thumbOf, wantsDecode, wrapCode, wrapStep } from './wrap-logic.mjs'
+
+const LOOK_MS = 240                                   // nhịp so hình (chuyển động, có / không có pallet)
+const pad = n => String(n).padStart(2, '0')
+const idOf = t => { const d = new Date(t); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` }
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+
+export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RULES, photoDays, photoGb }) {
+  const store = openStore(dir, { photoDays, photoGb })
+  let cfg = { ...WRAP_DEFAULTS, ...store.json('cai-dat.json', {}) }
+  const loadEmpty = () => { const e = store.json('ban-trong.json', null); return e && { ...e, v: Float32Array.from(e.v) } }
+  let empty = loadEmpty(), st = newWrapState(), prev = null, now = null            // now: { half, w, h, t, thumb } đã xoay
+  let lastLook = 0, lightAt = 0, skipUntil = 0, alarm = { seq: 0, start: 0 }, seenNow = [], view = null, beatAt = 0, wantEmpty = []
+  // Lần trước dừng lúc nào, có lượt nào đang mở không
+  const before = store.json('dang-chay.json', null)
+  let lastFrame = before?.t ?? 0, why = before?.why ?? ''
+  if (before?.pass) { const p = closePass({ ...newWrapState(), pass: before.pass }, before.t, { type: 'pass', cut: true }, rules); if (p) store.add(p, p.start) }
+  const saveEmpty = () => store.save('ban-trong.json', { ...empty, v: [...empty.v].map(x => Math.round(x * 1000) / 1000) })
+  const beat = () => { store.save('dang-chay.json', { t: lastFrame, why, pass: st.pass }); store.flush(); beatAt = lastFrame }
+
+  function shoot(pass, tag, text) {
+    if (!now) return
+    const t = brightOf(now.thumb, cfg.region, 0.99), k = clamp(235 / Math.max(10, t - 4), 1, 12), lut = Uint8Array.from({ length: 256 }, (_, i) => clamp((i - 4) * k, 0, 255))
+    const n = pass.photos.length + 1
+    try { store.addPhoto(pass.id, n, pass.start, jpegGray(now.half, now.w, now.h, 72, lut)); pass.photos.push({ n, t: now.t, tag, ...(text ? { text } : {}) }) } catch (e) { log('không lưu được ảnh: ' + e.message) }
+  }
+  function finish(p) {
+    const again = p.codes.map(c => [c.text, store.lastSeen(c.text)]).filter(([, t]) => t)
+    store.add({ type: 'pass', ...p, ...(again.length ? { again: Object.fromEntries(again) } : {}) }, p.start)
+    log(`lượt ${p.id}: ${p.codes.map(c => c.text).join(' + ') || 'KHÔNG CÓ MÃ'}`)
+  }
+  /** Mất hình lâu (rút dây, tắt cầu nối, người tắt trạm): chốt lượt dở ở hình cuối, ghi khoảng không theo dõi. */
+  function resume(t) {
+    if (lastFrame && t - lastFrame > rules.gapMs) {
+      if (st.pass) { const p = closePass(st, lastFrame, { cut: true }, rules); if (p) finish(p) }
+      store.add({ type: 'gap', from: lastFrame, to: t, why: why || 'Mất camera hoặc tắt cầu nối' }, lastFrame)
+      st = newWrapState(); prev = null
+    }
+    why = ''
+  }
+  function light(t, thumb) {
+    if (t - lightAt < 1500) return
+    lightAt = t
+    const next = nextExposure(bridge.want, brightOf(thumb, cfg.region), cfg.maxMs)
+    if (Math.abs(next.exposure * next.gain - bridge.want.exposure * bridge.want.gain) < 0.12 * bridge.want.exposure * bridge.want.gain && next.exposure <= cfg.maxMs * 1000) return
+    bridge.want = next; skipUntil = t + 500            // vài hình tới còn chụp bằng mức cũ
+  }
+
+  const station = {
+    dir: store.dir,
+    on: () => cfg.on,
+    /** Có cần giải mã hình này không. */
+    decodes: t => cfg.on && wantsDecode(st, t, cfg, rules),
+    /** Hình cỡ nửa mới (chưa xoay). */
+    onHalf(px, w, h, t) {
+      if (!cfg.on || t - lastLook < LOOK_MS) return
+      lastLook = t
+      resume(t); lastFrame = t
+      const r = rotate(px, w, h, cfg.rotate), thumb = thumbOf(r.px, r.w, r.h, (bridge.want.exposure / 1000) * bridge.want.gain)
+      now = { half: r.px, w: r.w, h: r.h, t, thumb }
+      if (t < skipUntil) return
+      light(t, thumb)
+      if (wantEmpty.length) {
+        empty = { ...thumb, v: thumb.v.slice() }; st = newWrapState(); saveEmpty()
+        wantEmpty.forEach(f => f(true)); wantEmpty = []
+      }
+      const presence = presenceOf(thumb, empty, cfg.region), move = motionOf(thumb, prev, cfg.region)
+      prev = thumb
+      if (presence === null) return                    // chưa chụp bàn trống: chưa theo dõi được
+      for (const e of wrapStep(st, { t, presence, moving: move >= MOVE_AT }, cfg, rules)) {
+        if (e.type === 'open') { Object.assign(e.pass, { id: idOf(e.pass.start), photos: [] }); shoot(e.pass, 'vào') }
+        else if (e.type === 'nocode') { alarm = { seq: alarm.seq + 1, start: e.pass.start }; shoot(e.pass, 'chưa có mã') }
+        else if (e.type === 'close') finish(e.pass)
+        else if (e.type === 'skip') store.dropPhotos(e.pass.id, e.pass.start, e.pass.photos.length)
+        if (e.type !== 'nocode') beat()
+      }
+      const p = st.pass, angles = p ? p.photos.filter(x => x.tag === 'góc') : []
+      if (p && st.moving && angles.length < rules.maxAngles && t - p.photos[p.photos.length - 1].t >= rules.photoEveryMs) shoot(p, 'góc')
+      if (t - beatAt >= 5000) beat()
+      // Bàn trống và đứng yên: nhích dần hình mẫu theo ánh sáng / vết bẩn, để chạy nhiều ngày không lệch
+      if (!p && !st.moving && presence < emptyAtHalf(cfg.fill)) for (let i = 0; i < empty.v.length; i++) empty.v[i] += (thumb.v[i] - empty.v[i]) * 0.002
+    },
+    /** Mã vừa giải (góc theo tỉ lệ của hình CHƯA xoay). Chỉ nhận mã có tâm nằm trong vùng bàn — tem của pallet xếp bên cạnh không tính. */
+    onCode(text, t, corners) {
+      if (!cfg.on) return
+      const p = (corners ?? []).map(c => rotatePoint(c, cfg.rotate)), x = p.reduce((n, c) => n + c[0], 0) / (p.length || 1), y = p.reduce((n, c) => n + c[1], 0) / (p.length || 1)
+      const inside = p.length > 0 && x >= cfg.region[0] && x <= cfg.region[2] && y >= cfg.region[1] && y <= cfg.region[3]
+      seenNow = [...seenNow.filter(s => t - s.t < 800 && s.text !== text), { text, t, p, inside }]
+      if (!inside) return
+      const fresh = wrapCode(st, { text, t }), p1 = st.pass, tems = p1?.photos.filter(x => x.tag === 'tem') ?? []
+      // mỗi mã một ảnh lúc tem đang quay về phía camera (kể cả mã đọc được từ lúc pallet còn đang vào bàn)
+      if (p1?.codes.some(c => c.text === text) && tems.length < 4 && !tems.some(x => x.text === text)) shoot(p1, 'tem', text)
+      if (fresh) beat()
+    },
+    async handle(req, url, res, json) {
+      const q = url.searchParams
+      if (req.method === 'GET' && url.pathname === '/wrap/state') {
+        const t = Date.now(), p = st.pass
+        json(200, { cfg, dir: store.dir, camera: bridge.state, today: dayOf(t), now: t, hasEmpty: !!empty, stale: !lastFrame || t - lastFrame > 3000, presence: st.presence, moving: st.moving,
+          decoding: station.decodes(t), shots: bridge.shots, light: bridge.want, alarm, seen: seenNow.filter(s => t - s.t < 800),
+          pass: p && { ...p, again: Object.fromEntries(p.codes.map(c => [c.text, store.lastSeen(c.text)]).filter(([, x]) => x)) } })
+      } else if (req.method === 'GET' && url.pathname === '/wrap/view') {
+        if (!cfg.on || !now) { json(503, { state: bridge.state }); return true }
+        if (view?.t !== now.t) { const s = halve(now.half, now.w, now.h), top = brightOf(now.thumb, [0, 0, 1, 1], 0.98), k = clamp(225 / Math.max(10, top - 4), 1, 12); view = { t: now.t, jpg: jpegGray(s, now.w >> 1, now.h >> 1, 70, Uint8Array.from({ length: 256 }, (_, i) => clamp((i - 4) * k, 0, 255))) } }
+        res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(view.jpg)
+      } else if (req.method === 'GET' && url.pathname === '/wrap/day') json(200, { rows: /^\d{4}-\d{2}-\d{2}$/.test(q.get('day') ?? '') ? store.read(q.get('day')) : [] })
+      else if (req.method === 'GET' && url.pathname === '/wrap/find') json(200, { rows: store.find(q.get('q') ?? '') })
+      else if (req.method === 'GET' && url.pathname === '/wrap/photo') {
+        const b = store.photo(q.get('day') ?? '', q.get('id') ?? '', q.get('n') ?? '')
+        if (b) res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(b); else json(404, {})
+      } else if (req.method === 'POST' && url.pathname === '/wrap/empty') {
+        const ok = cfg.on && await new Promise(done => { wantEmpty.push(done); setTimeout(() => { wantEmpty = wantEmpty.filter(f => f !== done); done(false) }, 4000) })
+        json(ok ? 200 : 503, {})
+      } else if (req.method === 'POST' && url.pathname === '/wrap/set') {
+        const next = { ...cfg }, num = (k, lo, hi) => { const v = Number(q.get(k)); if (q.has(k) && Number.isFinite(v)) next[k] = clamp(v, lo, hi) }
+        num('fill', 0.1, 0.95); num('maxMs', 0.2, 10)
+        if (['0', '90', '180', '270'].includes(q.get('rotate') ?? '')) next.rotate = Number(q.get('rotate'))
+        const r = (q.get('region') ?? '').split(',').map(Number)
+        if (r.length === 4 && r.every(v => v >= 0 && v <= 1) && r[2] - r[0] >= 0.1 && r[3] - r[1] >= 0.1) next.region = r
+        if (q.has('on')) next.on = q.get('on') === '1'
+        if (next.rotate !== cfg.rotate) { empty = null; store.save('ban-trong.json', null); prev = null; st = newWrapState() }   // hình mẫu chụp ở hướng cũ
+        if (cfg.on && !next.on) { why = 'Người dùng tắt theo dõi'; if (st.pass) { const p = closePass(st, lastFrame, { cut: true }, rules); if (p) finish(p) } beat(); now = view = null }
+        cfg = next; store.save('cai-dat.json', cfg)
+        json(200, { cfg })
+      } else return false
+      return true
+    },
+    /** Mỗi giờ: dọn ảnh cũ, cất hình mẫu đã nhích theo ánh sáng. */
+    prune() { if (empty) saveEmpty(); return store.prune() },
+  }
+  return station
+}
+const emptyAtHalf = fill => fill * 0.3                // chỉ học khi gần như giống hẳn hình mẫu

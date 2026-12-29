@@ -21,7 +21,8 @@ const BIN = SDK + '\\StApi\\v2_0\\x64\\bin'
 const ZXING = path.join(HERE, '../../frontend/node_modules/zxing-wasm/dist').replace(/\\/g, '/')
 const IMG_EVERY_MS = Number(process.env.SENTECH_IMG_MS || 180)
 const PREVIEW_MS = 50
-const WORKERS = Number(process.env.SENTECH_WORKERS || Math.min(4, Math.max(1, Math.floor(os.cpus().length / 3))))
+// Đo 29/12 trên laptop i7-1355U (12 luồng), camera thật: 4 luồng 9,1 · 6 luồng 12,6 · 8 luồng 11,8 lần giải/giây.
+const WORKERS = Number(process.env.SENTECH_WORKERS || Math.min(6, Math.max(1, Math.floor(os.cpus().length / 2))))
 const GAIN_MAX = 208                                              // nấc khuếch đại của camera: 0–208, mỗi nấc 0,1 dB
 
 const stop = msg => { console.error(msg); process.exit(1) }

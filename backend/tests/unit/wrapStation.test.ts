@@ -125,18 +125,20 @@ describe('máy quấn: bảng tình huống', () => {
 })
 
 describe('máy quấn: ghi mẫu để chỉnh máy', () => {
-  interface Sampler { state(): { on: boolean; passes: number; bytes: number }; set(v: boolean): boolean; clear(): void; begin(p: object, r: number[], d: number): void; end(p: object, l: object): void; drop(): void
+  interface Sampler { idle(): boolean; state(): { on: boolean; passes: number; bytes: number }; set(v: boolean): boolean; clear(): void; begin(p: object, r: number[], d: number): void; end(p: object, l: object): void; drop(): void
     onFull(i: Uint8Array, w: number, h: number, t: number, s: { moving: boolean; empty: boolean }): void }
-  const w = 320, h = 256, img = Uint8Array.from({ length: w * h }, (_, i) => (i * 7919) % 251), rest = (ms: number) => new Promise(r => setTimeout(r, ms))
+  const w = 320, h = 256, img = Uint8Array.from({ length: w * h }, (_, i) => (i * 7919) % 251)
+  /** Chờ tới khi tấm vừa gửi ghi xong (không chờ theo giờ cố định: máy đang nặng thì luồng nén khởi động mất cả giây). */
+  const written = async (s: Sampler) => { do await new Promise(r => setTimeout(r, 5)); while (!s.idle()) }
   async function record(limits: object, passes: number, shots: number) {
     const { createSampler }: { createSampler(d: string, o: object): Sampler } = await import(file('wrap-sample.mjs'))
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrap-')); dirs.push(dir)
     const s = createSampler(dir, { limits }); let t = T0
-    s.set(true); s.onFull(img, w, h, t += 1000, { moving: false, empty: true }); await rest(300)
+    s.set(true); s.onFull(img, w, h, t += 1000, { moving: false, empty: true }); await written(s)
     for (let p = 0; p < passes; p++) {
       const pass = { id: `20261229-1000${String(p).padStart(2, '0')}`, start: t, end: t + 9, codes: [] }
       s.begin(pass, [0.25, 0.25, 0.75, 0.75], 90)
-      for (let i = 0; i < shots; i++) { s.onFull(img, w, h, t += 400, { moving: true, empty: false }); await rest(40) }
+      for (let i = 0; i < shots; i++) { s.onFull(img, w, h, t += 400, { moving: true, empty: false }); await written(s) }
       s.end(pass, {})
     }
     let real = 0; const add = (d: string) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const q = path.join(d, f.name); if (f.isDirectory()) add(q); else real += fs.statSync(q).size } }
@@ -160,7 +162,7 @@ describe('máy quấn: ghi mẫu để chỉnh máy', () => {
   })
   it('người đi qua (lượt bị bỏ) ⇒ bỏ luôn mẫu của lượt đó', async () => {
     const { s } = await record({ bytes: 9e6, passes: 4, shots: 9, everyMs: 300, quality: 80 }, 1, 2), one = s.state().bytes
-    s.begin({ id: '20261229-110000', start: T0 }, [0, 0, 1, 1], 0); s.onFull(img, w, h, T0 + 1e6, { moving: true, empty: false }); await rest(60); s.drop()
+    s.begin({ id: '20261229-110000', start: T0 }, [0, 0, 1, 1], 0); s.onFull(img, w, h, T0 + 1e6, { moving: true, empty: false }); await written(s); s.drop()
     expect(s.state()).toMatchObject({ passes: 1, bytes: one })
   })
 })
@@ -181,5 +183,30 @@ describe('máy quấn: ảnh trên đĩa', () => {
     s.prune(T0)
     expect(fs.readdirSync(path.join(dir, 'anh'))).toEqual(['2026-12-28', '2026-12-29']); expect(fs.readdirSync(path.join(dir, 'so'))).toHaveLength(4)
     expect(s.photo('2026-12-29', '../../cai-dat', '1')).toBeNull(); expect(s.photo('..', '20261229-100000', '1')).toBeNull()
+  })
+})
+
+describe('máy quấn: hình xem trực tiếp', () => {
+  it('đang xem mà đưa tem vào thì đọc và hiện ngay dù chưa chụp bàn trống; không ghi sổ, không dính vào pallet lên sau', async () => {
+    const c = await open(); await c.call('POST', '/wrap/set?on=1&region=0.15,0.05,0.85,0.95')
+    const wave = () => { for (let i = 0; i < 4; i++) { c.t += 250; c.st.onHalf(scene({ pallet: true, angle: i * 3 }), W, H, c.t) } }
+    wave(); expect(c.st.decodes(c.t)).toBe(false)                    // không ai xem: nghỉ
+    void c.st.handle({ method: 'GET' }, new URL('/wrap/view', 'http://x'), { writeHead() { return this }, end() {} }, () => {})
+    wave(); expect(c.st.decodes(c.t)).toBe(true); expect(c.st.decodes(c.t + 60_000)).toBe(false)      // hết chuyển động lại nghỉ
+    c.st.onCode(A, Date.now(), [[.5, .5], [.53, .5], [.53, .54], [.5, .54]])
+    expect((await c.call<{ glimpse: { text: string } | null }>('GET', '/wrap/state')).glimpse?.text).toBe(A)
+    await c.start(); c.run(1, {}); c.st.onCode(A, c.t, [[.5, .5], [.53, .5], [.53, .54], [.5, .54]])
+    c.run(12, { pallet: true, spin: true, code: B }); c.run(5, {})
+    expect((await c.passes()).map(p => p.codes.map(k => k.text))).toEqual([[B]])
+  })
+  it('có người xem thì mỗi hình về là một hình mới cho màn; không ai xem thì không dựng hình', async () => {
+    const c = await open(), S = c.st as Station & { watched(): boolean }; await c.start()
+    expect(S.watched()).toBe(false)
+    const got: { id: number; size: number }[] = []
+    const view = async (after: number) => { let id = 0; await c.st.handle({ method: 'GET' }, new URL('/wrap/view?after=' + after, 'http://x'), { writeHead(_c: number, h: Record<string, string>) { id = Number(h['X-Frame-Id']); return this }, end(b: Buffer) { got.push({ id, size: b.length }) } }, () => {}); return id }
+    const t = Date.now(); let after = 0
+    for (let i = 1; i <= 5; i++) { const p = view(after); expect(S.watched()).toBe(true); c.st.onHalf(scene({}), W, H, t + i * 50); after = await p }     // 50 ms một hình, dày hơn nhịp so hình 240 ms
+    expect(got.map(x => x.id - t)).toEqual([50, 100, 150, 200, 250])
+    expect(got[0].size).toBe(54 + 1024 + (W / 2) * (H / 2))
   })
 })

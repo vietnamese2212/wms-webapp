@@ -15,7 +15,7 @@ export interface WrapSample { on: boolean; passes: number; bytes: number; maxByt
 export type WrapRow = WrapPass | WrapGap
 export interface WrapState {
   cfg: WrapConfig; dir: string; camera: string; today: string; now: number; hasEmpty: boolean; stale: boolean; presence: number; moving: boolean; decoding: boolean
-  light: { exposure: number; gain: number }; alarm: { seq: number; start: number }; sample: WrapSample; seen: { text: string; t: number; p: [number, number][]; inside: boolean }[]; pass: Omit<WrapPass, 'end' | 'type'> | null
+  light: { exposure: number; gain: number }; alarm: { seq: number; start: number }; sample: WrapSample; seen: { text: string; t: number; p: [number, number][]; inside: boolean }[]; glimpse?: { text: string; t: number; inside: boolean } | null; pass: Omit<WrapPass, 'end' | 'type'> | null
 }
 
 async function ask<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
@@ -31,9 +31,9 @@ export const wrapFind = async (q: string) => (await ask<{ rows: WrapPass[] }>(`/
 export const wrapEmpty = () => ask<object>('/wrap/empty', 'POST')
 export const wrapSample = (v: 'on' | 'off' | 'clear') => ask<WrapSample>(`/wrap/sample?${v === 'clear' ? 'clear=1' : `on=${v === 'on' ? 1 : 0}`}`, 'POST')
 export const wrapSet = (v: Partial<WrapConfig>) => ask<{ cfg: WrapConfig }>('/wrap/set?' + Object.entries(v).map(([k, x]) => `${k}=${typeof x === 'boolean' ? (x ? 1 : 0) : String(x)}`).join('&'), 'POST')
-/** Hình đang nhìn thấy (null khi trạm tắt / mất camera). */
-export async function wrapView(): Promise<Blob | null> {
-  try { const r = await fetch(`${URL_BASE}/wrap/view`, { cache: 'no-store' }); return r.ok ? await r.blob() : null } catch { return null }
+/** Hình mới hơn hình `after` (cầu nối giữ lời gọi tới khi có); null khi trạm tắt / mất camera. */
+export async function wrapView(after: number): Promise<{ id: number; blob: Blob } | null> {
+  try { const r = await fetch(`${URL_BASE}/wrap/view?after=${after}`, { cache: 'no-store' }); return r.ok ? { id: Number(r.headers.get('X-Frame-Id')) || 0, blob: await r.blob() } : null } catch { return null }
 }
 const VN_DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
 export const wrapPhotoUrl = (p: Pick<WrapPass, 'id' | 'start'>, n: number) => `${URL_BASE}/wrap/photo?day=${VN_DAY.format(p.start)}&id=${p.id}&n=${n}`

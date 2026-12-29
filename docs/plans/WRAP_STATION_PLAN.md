@@ -30,7 +30,18 @@ Camera Sentech cố định nhìn bàn quấn màng co. Gần như mọi pallet 
 | Bàn trống, pallet đứng yên | Nghỉ giải mã; có chuyển động là đọc lại |
 | Mất camera, tắt cầu nối, người tắt | Chốt lượt dở, ghi khoảng "Không theo dõi" kèm lý do |
 
+| Đang mở tab mà đưa tem vào, chưa có pallet hoặc chưa chụp bàn trống | Đọc và hiện mã để thử máy, không ghi sổ |
+
 Test: `backend/tests/unit/wrapStation.test.ts`.
+
+Hình trực tiếp: có người mở tab thì cầu nối lấy hình nhanh (đo 16 hình/giây trên camera thật), đóng tab thì về 4 hình/giây.
+
+## Lắp thật lần đầu (29/12/2026, chiều)
+- Camera lắp nghiêng, app xoay **270°** thì chữ trên thùng đọc xuôi. Phơi sáng tối đa đặt 2 ms.
+- Chu trình thấy trên hình: pallet quấn xong đi ra bên phải theo con lăn, bàn trống khoảng 15 giây, pallet sau (chờ sẵn bên trái, tem ở góc trên) đi vào. Có khoảng trống nên hai pallet không dính nhau.
+- Pallet chờ bên trái có tem nhìn thấy được, nên mép trái vùng bàn phải chừa nó ra.
+- Đọc được tem thật khi pallet đang đi vào. Đếm tay trên hình pallet KUN Thạch: ít nhất 15 lớp, trong khi danh mục ghi 14 lớp × 10 thùng = 140. Cần hỏi lại kho trước khi dùng số danh mục để báo thiếu.
+- Camera dịch hướng thì phải vẽ lại vùng bàn và chụp lại bàn trống.
 
 ## Ghi mẫu (để chỉnh máy khi không đứng ở máy quấn)
 - Nút **Ghi mẫu** trong khối cài đặt của tab, bấm được sau khi đã chụp bàn trống. Mỗi lần có pallet lên bàn, máy lưu hình cỡ gốc của vùng bàn: 15 giây quay, 3 hình mỗi giây. Đủ 20 pallet hoặc 500 MB thì tự dừng (người dùng chốt: luôn dưới 1 GB). Số giới hạn ở `SAMPLE_LIMITS` trong `scripts/sentech/wrap-sample.mjs`.

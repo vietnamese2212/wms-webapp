@@ -49,6 +49,8 @@ export function createSampler(root, { limits = SAMPLE_LIMITS, log = () => {} } =
     try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, jpg); bytes += jpg.length; return jpg.length } catch (e) { stop(e.message); return 0 }
   }
   return {
+    /** Không còn tấm nào đang nén / chờ ghi. */
+    idle: () => !busy,
     state: () => ({ on, passes, bytes, maxBytes: limits.bytes, maxPasses: limits.passes, full: full() }),
     set(v) { ({ bytes, passes } = scan()); on = v && !full(); return on },
     clear() { on = false; cur = null; jobs.clear(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); ({ bytes, passes } = scan()) },

@@ -15,6 +15,7 @@ import { Worker } from 'node:worker_threads'
 import { startBridge, sleep, log } from '../cognex/bridge-server.mjs'
 import { createWrapStation } from './wrap-station.mjs'
 import { halve } from './enhance.mjs'
+import { toBmp } from './jpeg.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SDK = 'C:\\Program Files\\Common Files\\OMRON_SENTECH'
@@ -22,6 +23,7 @@ const BIN = SDK + '\\StApi\\v2_0\\x64\\bin'
 const ZXING = path.join(HERE, '../../frontend/node_modules/zxing-wasm/dist').replace(/\\/g, '/')
 const IMG_EVERY_MS = Number(process.env.SENTECH_IMG_MS || 180)
 const PREVIEW_MS = 50
+const ASK_LEAD_MS = 30                                            // hình về sau khi xin chừng này: xin sớm để không hụt nhịp
 // Đo 29/12 trên laptop i7-1355U (12 luồng), camera thật: 4 luồng 9,1 · 6 luồng 12,6 · 8 luồng 11,8 lần giải/giây.
 const WORKERS = Number(process.env.SENTECH_WORKERS || Math.min(6, Math.max(1, Math.floor(os.cpus().length / 2))))
 const GAIN_MAX = 208                                              // nấc khuếch đại của camera: 0–208, mỗi nấc 0,1 dB
@@ -44,18 +46,6 @@ function buildGrabber() {
 }
 const EXE = FAKE ? process.execPath : buildGrabber()
 
-/** Ảnh xám 8 bit → BMP (hàng trên trước) để trình duyệt đọc thẳng. */
-function toBmp(gray, w, h) {
-  const stride = Math.ceil(w / 4) * 4, off = 54 + 1024, b = Buffer.alloc(off + stride * h)
-  b.write('BM', 0); b.writeUInt32LE(b.length, 2); b.writeUInt32LE(off, 10)
-  b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(-h, 22); b.writeUInt16LE(1, 26); b.writeUInt16LE(8, 28)
-  b.writeUInt32LE(stride * h, 34); b.writeUInt32LE(256, 46)
-  for (let i = 0; i < 256; i++) b.writeUInt32LE(i | (i << 8) | (i << 16), 54 + i * 4)
-  if (stride === w) b.set(gray, off)
-  else for (let y = 0; y < h; y++) b.set(gray.subarray(y * w, y * w + w), off + y * stride)
-  return b
-}
-
 const bridge = startBridge({ name: `Sentech (${WORKERS} luồng giải mã)`, port: Number(process.env.SENTECH_BRIDGE_PORT || 8363), want: { exposure: 1000, gain: 4 }, halves: true, connectWaitMs: 12000 })
 // Trạm máy quấn (tab "Máy quấn" của màn Quét loạt): bật thì cầu nối theo dõi bàn quấn 24/7, kể cả khi không mở trình duyệt.
 const station = createWrapStation({ dir: process.env.SENTECH_WRAP_DIR || path.join(os.homedir(), 'WMS-may-quan'), bridge, log })
@@ -65,7 +55,7 @@ const STATION_MS = 240                                            // nhịp hìn
 let grab = null                                                   // tiến trình lấy hình đang chạy
 let asked = 0                                                     // số hình đã xin mà chưa về
 const askImage = () => { if (grab) { asked++; grab.stdin.write('N\n') } }
-const imgEvery = () => (bridge.previewWanted() ? PREVIEW_MS : bridge.fullWanted() || !station.on() ? IMG_EVERY_MS : STATION_MS)
+const imgEvery = () => (bridge.previewWanted() || station.watched() ? PREVIEW_MS : bridge.fullWanted() || !station.on() ? IMG_EVERY_MS : STATION_MS)
 const decodes = () => !station.on() || bridge.codesWanted() || station.decodes(Date.now())   // trạm máy quấn: bàn trống / pallet đứng yên thì nghỉ giải mã
 const idle = []
 for (let i = 0; i < WORKERS; i++) {
@@ -126,7 +116,7 @@ function session() {
     const timer = setInterval(() => {
       if (!inUse()) { child.stdin.end(); return }
       settings()
-      if (!asked && Date.now() - lastImg >= imgEvery()) askImage()   // mọi luồng giải đang bận: vẫn lấy hình để xem, không chờ giải xong
+      if (!asked && Date.now() - lastImg >= imgEvery() - ASK_LEAD_MS) askImage()   // mọi luồng giải đang bận: vẫn lấy hình để xem, không chờ giải xong
     }, 20)
     child.on('error', e => { error = e.message })
     child.on('close', code => { clearInterval(timer); grab = null; resolve({ code, error }) })

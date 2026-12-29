@@ -82,3 +82,15 @@ export function readJpegGray(b) {
   }
   return { px: out, w, h }
 }
+
+/** Ảnh xám 8 bit → BMP (hàng trên trước) để trình duyệt đọc thẳng. */
+export function toBmp(gray, w, h, lut = null) {
+  const stride = Math.ceil(w / 4) * 4, off = 54 + 1024, b = Buffer.alloc(off + stride * h)
+  b.write('BM', 0); b.writeUInt32LE(b.length, 2); b.writeUInt32LE(off, 10)
+  b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(-h, 22); b.writeUInt16LE(1, 26); b.writeUInt16LE(8, 28)
+  b.writeUInt32LE(stride * h, 34); b.writeUInt32LE(256, 46)
+  for (let i = 0; i < 256; i++) { const v = lut ? lut[i] : i; b.writeUInt32LE(v | (v << 8) | (v << 16), 54 + i * 4) }
+  if (stride === w) b.set(gray, off)
+  else for (let y = 0; y < h; y++) b.set(gray.subarray(y * w, y * w + w), off + y * stride)
+  return b
+}

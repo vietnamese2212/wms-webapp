@@ -32,7 +32,7 @@ const dayMs = (t: number) => new Date(t).toLocaleDateString('vi-VN', { day: '2-d
 export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const [st, setSt] = useState<WrapState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [img, setImg] = useState<string | null>(null)
+  const [img, setImg] = useState(false)           // đã có hình trực tiếp chưa
   const [day, setDay] = useState('')               // rỗng = hôm nay (tự sang ngày mới)
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<WrapRow[]>([])
@@ -40,7 +40,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [drawing, setDrawing] = useState(false)
   const [drag, setDrag] = useState<WrapRegion | null>(null)
-  const alarmRef = useRef<number | null>(null), scrollRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<HTMLCanvasElement>(null), alarmRef = useRef<number | null>(null), scrollRef = useRef<HTMLDivElement>(null)
   const shown = day || st?.today || '', running = !!st?.cfg.on, live = running && !st?.stale
 
   // trạng thái nửa giây một lần; pallet không có mã thì kêu
@@ -61,16 +61,21 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   }, [])
   // hình trực tiếp
   useEffect(() => {
-    if (!running) { setImg(null); return }
-    let stop = false, timer = 0, last: string | null = null
-    const tick = async () => {
-      const b = document.hidden ? null : await wrapView()
-      if (stop) return
-      if (b) { const u = URL.createObjectURL(b), old = last; last = u; setImg(u); if (old) window.setTimeout(() => URL.revokeObjectURL(old), 1000) }
-      timer = window.setTimeout(tick, b ? 250 : 1000)
-    }
-    void tick()
-    return () => { stop = true; window.clearTimeout(timer); if (last) URL.revokeObjectURL(last) }
+    setImg(false)
+    if (!running) return
+    let stop = false
+    void (async () => {
+      for (let after = 0; !stop;) {
+        const f = document.hidden ? null : await wrapView(after)
+        const bmp = f && await createImageBitmap(f.blob).catch(() => null), c = viewRef.current
+        if (stop) { bmp?.close(); return }
+        if (!f || !bmp || !c) { bmp?.close(); await new Promise(r => window.setTimeout(r, 500)); continue }
+        after = f.id
+        if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height }
+        c.getContext('2d')?.drawImage(bmp, 0, 0); bmp.close(); setImg(true)      // vẽ thẳng lên canvas, không dựng lại cả màn theo từng hình
+      }
+    })()
+    return () => { stop = true }
   }, [running])
   // sổ: nạp lại khi có lượt mới chốt, đổi ngày, đổi ô tìm
   const passId = st?.pass?.id ?? '', ready = !!st
@@ -146,7 +151,8 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
               <div className={`relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900 ${drawing ? 'cursor-crosshair touch-none' : ''}`} data-testid="wrap-view"
                 onPointerDown={e => { if (!drawing) return; e.currentTarget.setPointerCapture(e.pointerId); const [x, y] = at(e); setDrag([x, y, x, y]) }}
                 onPointerMove={e => { if (!drag) return; const [x, y] = at(e); setDrag([drag[0], drag[1], x, y]) }} onPointerUp={endDrag}>
-                {img ? <img src={img} alt="Hình camera máy quấn" draggable={false} className="block w-full select-none" /> : (
+                <canvas ref={viewRef} role="img" aria-label="Hình camera máy quấn" className={img ? 'block w-full select-none' : 'hidden'} />
+                {!img && (
                   <div className="flex aspect-[6/5] items-center justify-center p-4 text-center text-xs text-slate-400">{running ? 'Đang chờ hình camera…' : 'Bấm "Bắt đầu theo dõi" để mở camera'}</div>)}
                 {img && box && (
                   <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
@@ -156,6 +162,12 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                 {drawing && <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-900/75 px-2 py-1 text-center text-xs text-white">Kéo một khung ôm trọn pallet khi nằm trên bàn</p>}
               </div>
 
+              {live && !st.hasEmpty && <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800" data-testid="wrap-need-empty">Chưa ghi sổ. Để bàn trống, không có người, rồi bấm <b>2. Chụp bàn trống</b>.</p>}
+              {live && st.glimpse && !pass && (
+                <div className="mt-2 rounded-lg border border-green-200 bg-green-50 px-2 py-1.5 text-xs" data-testid="wrap-glimpse">
+                  <p className="text-slate-600">Đọc được tem lúc <b className="tabular-nums">{scanTime(st.glimpse.t)}</b> · {!st.glimpse.inside ? 'tem nằm ngoài vùng bàn' : 'chưa có pallet trên bàn nên không ghi sổ'}</p>
+                  <p className="break-all font-mono font-semibold text-slate-800">{st.glimpse.text}</p>
+                </div>)}
               {pass && (
                 <div className={`mt-2 rounded-lg border px-2 py-1.5 text-xs ${pass.codes.length ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50'}`} data-testid="wrap-live">
                   <p className="text-slate-600">Pallet lên bàn lúc <b className="tabular-nums">{scanTime(pass.start)}</b> · đã quay {wrapSpan(pass.spin)}</p>

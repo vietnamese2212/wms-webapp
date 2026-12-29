@@ -16,6 +16,8 @@ import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { openCognexCam, LINKED_CAMS, LINKED_CAM_KEYS, type CognexCam, type LinkedCam } from '@/utils/cognexCam'
 import CognexInfoBar from '@/components/wms/CognexInfoBar'
 import CognexSpeedPanel from '@/components/wms/CognexSpeedPanel'
+import { CodeTable, PassTable } from '@/components/wms/ScanResultTables'
+import { addHits, shotRate, type CognexPass } from '@/utils/cognexPasses'
 
 // 2/12: tab thử "Camera xe nâng" (camera gắn trên xe tự bắt tem pallet + nhãn vị trí) — nạp riêng, chỉ khi mở tab
 const ForkliftCamTest = lazy(() => import('@/components/wms/ForkliftCamTest'))
@@ -98,9 +100,13 @@ interface SavedSession {
   decode_ms: number
   device: string
   codes: ScannedCode[]
+  /** Quét bằng camera nối máy tính: nguồn + từng lượt tem qua (phiên lưu trước 29/12 không có). */
+  source?: LinkedCam
+  passes?: CognexPass[]
 }
 const SESSIONS_KEY = 'multi_scan_sessions_v1'
 const SESSIONS_MAX = 20
+const SESSION_PASSES = 200   // 20 phiên × 200 lượt vẫn dưới nửa mức nhớ của trình duyệt
 function loadSessions(): SavedSession[] {
   try {
     const arr = JSON.parse(localStorage.getItem(SESSIONS_KEY) ?? '[]')
@@ -138,6 +144,10 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   const boxesRef    = useRef<Map<string, FrameBox & { at: number }>>(new Map())   // khung màu đang hiện, theo mã
   const beepAtRef   = useRef(0)
   const listAtRef   = useRef(0)
+  const listDirtyRef = useRef(false)   // có lần đọc chưa lên màn (bảng vẽ lại tối đa 4 lần / giây)
+  const passesRef   = useRef<CognexPass[]>([])   // từng lượt tem qua — chỉ camera nối máy tính
+  const shotsRef    = useRef<{ now: number; shots: number }[]>([])
+  const [linked, setLinked] = useState<LinkedCam | null>(null)   // camera nối máy tính của phiên đang quét
   const decodeEmaRef = useRef(0)
   const decodeMsAtRef = useRef(0)   // lần cập nhật state decodeMs gần nhất (throttle re-render)
 
@@ -209,13 +219,18 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
     }))
   }
 
-  function processResults(found: { text: string; points: { x: number; y: number }[] }[]) {
+  function flushList() {
+    if (!listDirtyRef.current || Date.now() - listAtRef.current < LIST_REFRESH_MS) return
+    listAtRef.current = Date.now(); listDirtyRef.current = false; setVersion(v => v + 1)
+  }
+  function processResults(found: { text: string; points: { x: number; y: number }[]; t?: number }[]) {
     let caught = false, fresh = false
     const now = Date.now()
     // Gom mã: khóa chuẩn hóa (1 tem không thành 2 dòng) — CHỈ gom + đếm, KHÔNG tự xóa dòng nào
     // (đã thử đoán bản-đọc-sai theo vị trí và làm MẤT MÃ THẬT 2 lần — xem đầu utils/scanDedupe).
     // Logic thuần nằm ở utils/scanDedupe (gói QA 30 kiểm bằng chuỗi khung mô phỏng).
-    const entries = found.map(f => registerHit(codesRef.current, { text: f.text, points: f.points, now }))
+    const entries = found.map(f => registerHit(codesRef.current, { text: f.text, points: f.points, now: f.t ?? now }))
+    if (found.length) listDirtyRef.current = true
 
     for (const [i, f] of found.entries()) {
       const { key, entry } = entries[i]
@@ -232,7 +247,8 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       if (soundRef.current) playBeep()
       if (fresh) try { navigator.vibrate?.(40) } catch {}
     }
-    if (fresh || now - listAtRef.current >= LIST_REFRESH_MS) { listAtRef.current = now; setVersion(v => v + 1) }   // số lần đọc trên danh sách chạy theo
+    if (fresh) listAtRef.current = 0   // mã mới hiện ngay, còn lại theo nhịp
+    flushList()
   }
 
   // Vẽ khung lên overlay — map tọa độ video → element (video dùng object-contain: hiện TRỌN khung)
@@ -274,6 +290,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       setTimeout(loop, 150)
       return
     }
+    flushList()   // lần đọc cuối cùng của một tem cũng phải lên màn
     if (cognexRef.current?.previewOnly) { drawOverlay(); setTimeout(loop, 50); return }   // mã đến từ cầu nối (onHits) — ở đây chỉ xoá khung đã hết hạn
     if (cognexRef.current && !cognexRef.current.hasNewFrame(video)) { setTimeout(loop, 15); return }
     const t0 = performance.now()
@@ -335,10 +352,18 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
         const cam = await openCognexCam(source, { viaHits: true })
         cognexRef.current = cam
         // Mã giải ngoài app (tem chạy qua nhanh) vào CÙNG sổ mã với mã tìm trong hình . Cognex không gửi toạ độ nên không vẽ khung.
-        cam.onHits(({ hits }) => {
-          const video = videoRef.current
+        setLinked(source); passesRef.current = []; shotsRef.current = []
+        const spec = LINKED_CAMS[source]
+        cam.onHits(({ hits, shots, now }) => {
+          const video = videoRef.current, s = shotsRef.current
+          if (shots != null) {
+            if (s.length && shots < s[s.length - 1].shots) s.length = 0   // cầu nối khởi động lại
+            s.push({ now, shots }); while (s.length > 40) s.shift()
+            listDirtyRef.current = true
+          }
           if (!video || !hits.length || pausedRef.current || stoppedRef.current) return
-          processResults(hits.map(h => ({ text: h.text, points: (h.p ?? []).map(([x, y]) => ({ x: x * video.videoWidth, y: y * video.videoHeight })) })))
+          passesRef.current = addHits(passesRef.current, hits, undefined, undefined, { rate: shotRate(s), aspect: spec.sensorH / spec.sensorW })
+          processResults(hits.map(h => ({ text: h.text, t: h.t, points: (h.p ?? []).map(([x, y]) => ({ x: x * video.videoWidth, y: y * video.videoHeight })) })))
           drawOverlay()
         })
       }
@@ -442,7 +467,9 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       decode_ms: Math.round(decodeEmaRef.current),
       device: navigator.userAgent,
       codes,
+      ...(cognexRef.current ? { source: cognexRef.current.kind, passes: passesRef.current.slice(-SESSION_PASSES) } : {}),
     }
+    setOpenSession(s.id)   // vừa dừng thì mở luôn phiên này: kết quả không biến mất khỏi màn
     const next = [s, ...loadSessions()].slice(0, SESSIONS_MAX)
     persistSessions(next)
     setSessions(next)
@@ -454,6 +481,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   function stop() {
     endSession()                        // Dừng = LƯU phiên vào lịch sử…
     boxesRef.current.clear()
+    passesRef.current = []; setLinked(null)
     codesRef.current.clear()            // …rồi XÓA dữ liệu lần quét này (sẵn sàng pallet kế tiếp)
     decodeEmaRef.current = 0
     setVersion(v => v + 1)
@@ -520,12 +548,14 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   const validCount = codes.filter(c => c.valid).length
   const invalidCount = codes.length - validCount
 
+  // bảng từng lượt có 8 cột: camera nối máy tính (đang quét hoặc phiên đang mở) thì nhường chỗ cho kết quả
+  const wideResults = linked != null || sessions.some(x => x.id === openSession && x.source)
   function removeCode(text: string) {
     codesRef.current.delete(text)
     setVersion(v => v + 1)
   }
   function clearAll() {
-    codesRef.current.clear()
+    codesRef.current.clear(); passesRef.current = []
     setVersion(v => v + 1)
   }
   function copyAll() {
@@ -587,7 +617,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
         <div className="flex-1 min-h-0 overflow-auto">
           <div className="flex flex-col lg:flex-row gap-3 p-2 sm:p-3">
             {/* Camera + overlay */}
-            <div className="lg:w-[55%] shrink-0">
+            <div className={`${wideResults ? 'lg:w-[42%]' : 'lg:w-[55%]'} shrink-0`}>
               {/* mobile: cao tối đa 48vh (khỏi chiếm hết màn) · sm+: khung 4/3 · lg: dọc 3/4 */}
               <div ref={wrapRef} className={`relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 h-[48vh] sm:h-auto ${running && cognexRef.current ? 'sm:aspect-[5/4]' : 'sm:aspect-[4/3] lg:aspect-[3/4]'}`}>
                 <video ref={videoRef} className="absolute inset-0 w-full h-full object-contain" playsInline muted />
@@ -645,7 +675,6 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
               </div>
 
               {running && cognexRef.current && <CognexInfoBar cam={cognexRef.current} />}
-              {running && cognexRef.current && <CognexSpeedPanel cam={cognexRef.current} />}
               {/* Thông số đo — để so sánh giữa các máy */}
               <div className="mt-2 flex items-center gap-2 flex-wrap text-[10px] text-slate-500">
                 {running && cognexRef.current?.previewOnly && (
@@ -715,10 +744,14 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
               </p>
             </div>
 
-            {/* Danh sách mã đã quét */}
+            {/* Kết quả: từng lượt tem qua (camera nối máy tính) rồi cộng dồn theo tem */}
             <div className="flex-1 min-w-0">
+              {running && linked && (
+                <CognexSpeedPanel cam={linked} passes={passesRef.current} rate={shotRate(shotsRef.current)}
+                  onReset={() => { passesRef.current = []; setVersion(v => v + 1) }} />
+              )}
               <div className="flex items-center gap-2 mb-1.5">
-                <p className="text-xs font-semibold text-slate-700">Đã quét ({codes.length})</p>
+                <p className="text-xs font-semibold text-slate-700">Theo tem ({codes.length})</p>
                 <div className="ml-auto flex gap-1.5">
                   <Button size="sm" variant="outline" className="h-6 px-2 text-[10px] !min-h-0" onClick={copyAll} disabled={validCount === 0}>
                     <Copy className="h-3 w-3 mr-1" />Copy mã hợp lệ
@@ -733,27 +766,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
                   Chưa có mã nào — mở camera và đưa vào vùng có QR
                 </p>
               ) : (
-                <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-[40vh] sm:max-h-[60vh] overflow-auto">
-                  {codes.map(c => (
-                    <div key={c.text} className="flex items-center gap-2 px-2 py-1">
-                      <span className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${c.valid ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                        {c.valid ? '✓' : '✗'}
-                      </span>
-                      <span className="font-mono text-[10px] font-semibold text-slate-700 truncate">{c.text}</span>
-                      {/* Dòng 1D còn ÍT lần thấy = chưa chắc (có thể là bản đọc sai chưa bị dọn) →
-                          hiện vàng để soi ngay lúc quét, khỏi phải chờ tới lúc lưu mới biết. */}
-                      {!c.valid && c.hits < WEAK_HITS && (
-                        <span className="shrink-0 text-[10px] px-1 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold">chưa chắc</span>
-                      )}
-                      <span className={`ml-auto shrink-0 text-[10px] tabular-nums ${!c.valid && c.hits < WEAK_HITS ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}>
-                        {new Date(c.at).toLocaleTimeString('vi-VN')} · {c.hits}×
-                      </span>
-                      <button onClick={() => removeCode(c.text)} className="shrink-0 text-slate-400 hover:text-red-600 p-0.5">
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                <CodeTable codes={codes} passes={linked ? passesRef.current : undefined} weakHits={WEAK_HITS} onRemove={removeCode} className={linked ? 'max-h-[30vh]' : 'max-h-[40vh] sm:max-h-[60vh]'} />
               )}
 
               {/* Lịch sử phiên quét — lưu trên máy này (localStorage), chốt khi Dừng camera / rời trang */}
@@ -778,10 +791,10 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
                               className="text-[10px] font-semibold text-sky-700 hover:underline shrink-0">
                               {new Date(s.started_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                             </button>
-                            <span className="text-[10px] text-slate-500">{durS}s · {s.engine === 'native' ? 'Native' : `WASM ${s.wasm_width}p`} · {s.video_res}</span>
+                            <span className="text-[10px] text-slate-500">{durS}s · {s.source ? LINKED_CAMS[s.source].label : `${s.engine === 'native' ? 'Native' : `WASM ${s.wasm_width}p`} · ${s.video_res}`}</span>
                             <span className="text-[10px] font-semibold text-green-700 tabular-nums">{valid} ✓</span>
                             {invalid > 0 && <span className="text-[10px] font-semibold text-red-600 tabular-nums">{invalid} ✗</span>}
-                            <span className="text-[10px] text-slate-500">{sessionSpeed(s)} · decode {s.decode_ms}ms</span>
+                            <span className="text-[10px] text-slate-500">{s.source ? `${s.passes?.length ?? 0} lượt tem qua` : `${sessionSpeed(s)} · decode ${s.decode_ms}ms`}</span>
                             <div className="ml-auto flex gap-1 shrink-0">
                               <Button size="sm" variant="outline" className="h-5 px-1.5 text-[10px] !min-h-0" onClick={() => copySessionJson(s)}>
                                 <Copy className="h-2.5 w-2.5 mr-0.5" />JSON
@@ -792,18 +805,9 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
                             </div>
                           </div>
                           {isOpen && (
-                            <div className="px-2 pb-1.5 max-h-48 overflow-auto">
-                              {[...s.codes].sort((a, b) => a.at - b.at).map(c => (
-                                <div key={c.text} className="flex items-center gap-2 py-0.5">
-                                  <span className={`shrink-0 text-[10px] px-1 rounded-full font-semibold ${c.valid ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                                    {c.valid ? '✓' : '✗'}
-                                  </span>
-                                  <span className="font-mono text-[10px] text-slate-600 truncate">{c.text}</span>
-                                  <span className="ml-auto shrink-0 text-[10px] text-slate-400 tabular-nums">
-                                    {new Date(c.at).toLocaleTimeString('vi-VN')} · {c.hits}×
-                                  </span>
-                                </div>
-                              ))}
+                            <div className="px-2 pb-2 space-y-1.5">
+                              <CodeTable codes={[...s.codes].sort((a, b) => a.at - b.at)} passes={s.passes} weakHits={WEAK_HITS} className="max-h-48" />
+                              {s.source && s.passes && s.passes.length > 0 && <PassTable passes={s.passes} cam={s.source} className="max-h-72" />}
                             </div>
                           )}
                         </div>

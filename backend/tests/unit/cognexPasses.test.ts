@@ -1,6 +1,6 @@
 // Khung "Đo tốc độ" Cognex (frontend/src/utils/cognexPasses.ts): gom lần đọc thành lượt tem đi qua, ước tính tốc độ, lần chụp / giây.
 import { describe, it, expect } from 'vitest'
-import { addHits, estimateKmh, shotRate } from '../../../frontend/src/utils/cognexPasses'
+import { addHits, estimateKmh, passKmh, passReadPct, shotRate } from '../../../frontend/src/utils/cognexPasses'
 
 const A = 'TEST-MAT-001;QA;LOT001;01/12/2026;01/12/2027'
 const B = 'TEST-MAT-002;QA;LOT002;01/12/2026;01/12/2027'
@@ -40,5 +40,29 @@ describe('shotRate', () => {
   it('tính lần chụp / giây trên vài giây gần nhất', () => {
     expect(shotRate([{ now: 0, shots: 0 }, { now: 1000, shots: 13 }, { now: 2000, shots: 26 }])).toBe(13)
     expect(shotRate([{ now: 0, shots: 0 }])).toBe(0)
+  })
+})
+
+describe('tốc độ và tỉ lệ đọc theo vị trí tem trong hình (Sentech)', () => {
+  const W = 2448, H = 2048, S = 80   // khung 5 MP, tem 80 px
+  const at = (x: number, y: number): [number, number][] => [[x, y], [x + S, y], [x + S, y + S], [x, y + S]].map(([a, b]) => [a / W, b / H])
+  const go = (hits: { text: string; t: number; p?: [number, number][] }[]) => addHits([], hits, 700, 500, { rate: 10, aspect: H / W })[0]
+  it('tem giơ đứng yên 4 giây ⇒ gần 0 km/h (cách cũ: 1,4 km/h vì coi như chạy hết khung)', () => {
+    const p = go(Array.from({ length: 41 }, (_, i) => ({ text: A, t: i * 100, p: at(1000 + (i % 2), 900) })))
+    expect(passKmh(p, 1.58)).toBeLessThan(0.1); expect(estimateKmh(p, 10, 1.58)).toBeGreaterThan(1.3)
+    expect(passReadPct(p)).toBe(100); expect((p.size ?? 0) * W).toBeCloseTo(S, 3)
+  })
+  it('tem chạy 1.224 px trong 0,5 giây trên khung 1,58 m ⇒ 5,7 km/h, chạy ngang hay dọc đều vậy', () => {
+    const run = (dx: number, dy: number) => go(Array.from({ length: 6 }, (_, i) => ({ text: A, t: i * 100, p: at(200 + dx * i, 200 + dy * i) })))
+    expect(passKmh(run(244.8, 0), 1.58)).toBeCloseTo(5.7, 1); expect(passKmh(run(0, 244.8), 1.58)).toBeCloseTo(5.7, 1)
+  })
+  it('hình giải xong trễ, lệch thứ tự không làm quãng đường dài thêm', () => {
+    let p = addHits([], [{ text: A, t: 0, p: at(0, 0) }, { text: A, t: 200, p: at(200, 0) }], 700, 500, { rate: 10, aspect: H / W })
+    p = addHits(p, [{ text: A, t: 100, p: at(100, 0) }], 700, 500, { rate: 10, aspect: H / W })
+    expect(p[0].reads).toBe(3); expect((p[0].path ?? 0) * W).toBeCloseTo(200, 3)
+  })
+  it('đọc một lần ⇒ chưa có tốc độ, chưa có tỉ lệ; camera không gửi góc ⇒ ước theo thời gian trong khung', () => {
+    expect(passKmh(go([{ text: A, t: 0, p: at(0, 0) }]), 1.58)).toBeNull(); expect(passReadPct(go([{ text: A, t: 0 }]))).toBeNull()
+    const blind = go([{ text: A, t: 0 }, { text: A, t: 154 }]); expect(passKmh(blind, 0.41)).toBe(estimateKmh(blind, 10, 0.41))
   })
 })

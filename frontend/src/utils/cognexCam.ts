@@ -16,6 +16,8 @@ interface LinkedCamSpec {
   bridgeDecodes: boolean
   /** Bề ngang khung nhìn ở chỗ tem chạy qua (m) + cách lắp tương ứng — khung Đo tốc độ. */
   fieldM: number; fieldNote: string
+  /** Cầu nối có gửi 4 góc mã không, và cỡ hình của cảm biến — để ra cỡ tem và quãng tem đi thật. */
+  sendsCorners: boolean; sensorW: number; sensorH: number
   noBridge: string; noDevice: string
 }
 // Cognex phóng 2× trước khi tìm mã. Đo 16/12 trên khung rộng 1,2 m (tem pallet 33 ô ≈ 2,8 px/ô, ảnh hơi nhòe): để nguyên đọc 1/12, phóng 2× đọc 12/12, ~50 ms/khung.
@@ -23,13 +25,13 @@ interface LinkedCamSpec {
 export const LINKED_CAMS: Record<LinkedCam, LinkedCamSpec> = {
   cognex: {
     label: 'Cognex', title: 'Lấy hình từ đầu đọc Cognex nối vào máy tính này', url: 'http://localhost:8362',
-    maxGain: 31, baseMs: 1, maxMs: 100, maxDigital: 1, upscale: 2, bridgeDecodes: false, fieldM: 0.41, fieldNote: 'ống 25 mm, cách 1,5 m',
+    maxGain: 31, baseMs: 1, maxMs: 100, maxDigital: 1, upscale: 2, bridgeDecodes: false, fieldM: 0.41, fieldNote: 'ống 25 mm, cách 1,5 m', sendsCorners: false, sensorW: 1280, sensorH: 1024,
     noBridge: 'Chưa chạy cầu nối Cognex trên máy tính này. Mở file scripts/cognex/noi-cognex.cmd rồi thử lại.',
     noDevice: 'Không thấy đầu đọc Cognex — kiểm tra nguồn và dây mạng.',
   },
   sentech: {
     label: 'Sentech', title: 'Lấy hình từ camera Sentech cắm USB vào máy tính này', url: 'http://localhost:8363',
-    maxGain: 10.9, baseMs: 0.5, maxMs: 1, maxDigital: 14, upscale: 1, bridgeDecodes: true, fieldM: 1.58, fieldNote: 'ống 8 mm, cách 1,5 m',
+    maxGain: 10.9, baseMs: 0.5, maxMs: 1, maxDigital: 14, upscale: 1, bridgeDecodes: true, fieldM: 1.58, fieldNote: 'ống 8 mm, cách 1,5 m', sendsCorners: true, sensorW: 2448, sensorH: 2048,
     noBridge: 'Chưa chạy cầu nối Sentech trên máy tính này. Mở file scripts/sentech/noi-sentech.cmd rồi thử lại.',
     noDevice: 'Không lấy được hình từ camera Sentech — kiểm tra dây USB và đóng StViewer nếu đang mở.',
   },

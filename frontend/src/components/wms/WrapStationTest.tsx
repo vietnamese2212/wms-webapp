@@ -46,10 +46,10 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const [open, setOpen] = useState<WrapPass | null>(null)
   const [busy, setBusy] = useState(false)
   const [compare, setCompare] = useState(false)    // đang xem phần đối chiếu với Sổ đóng gói và Nhập kho
-  const viewRef = useRef<HTMLCanvasElement>(null), lockRef = useRef<HTMLCanvasElement>(null), alarmRef = useRef<number | null>(null), scrollRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<HTMLCanvasElement>(null), lockRef = useRef<HTMLCanvasElement>(null), alarmRef = useRef<number | null>(null), readRef = useRef<{ id: string; n: number } | null>(null), scrollRef = useRef<HTMLDivElement>(null)
   const shown = day || st?.today || '', running = !!st?.cfg.on, live = running && !st?.stale
 
-  // trạng thái nửa giây một lần; pallet không có mã thì kêu
+  // trạng thái nửa giây một lần; đọc được một mã mới thì bíp ngắn, pallet không có mã thì kêu trầm hai tiếng
   useEffect(() => {
     let stop = false, timer = 0
     const tick = async () => {
@@ -58,12 +58,16 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
         if (stop) return
         if (alarmRef.current != null && s.alarm.seq > alarmRef.current) { playBeep(300, 0.4); window.setTimeout(() => playBeep(300, 0.4), 500) }
         alarmRef.current = s.alarm.seq
+        const seen = { id: s.pass?.id ?? '', n: s.pass?.codes.length ?? 0 }, had = readRef.current
+        if (had && seen.n > (seen.id === had.id ? had.n : 0)) playBeep()
+        readRef.current = seen
         setSt(s); setError(null)
       } catch (e) { if (!stop) { setSt(null); setError(e instanceof Error ? e.message : 'Không nối được camera.') } }
       if (!stop) timer = window.setTimeout(tick, document.hidden ? 2000 : 500)
     }
     void tick()
-    return () => { stop = true; window.clearTimeout(timer) }
+    window.addEventListener('pointerdown', unlockAudio)                      // trình duyệt chỉ cho phát tiếng sau khi người dùng chạm vào trang
+    return () => { stop = true; window.clearTimeout(timer); window.removeEventListener('pointerdown', unlockAudio) }
   }, [])
   // hình trực tiếp
   useEffect(() => {

@@ -166,10 +166,34 @@ describe('máy quấn: bảng tình huống', () => {
     expect(p.map(wrapResult)).toEqual(['ok', 'again'])
     expect(fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29')).sort()).toEqual(p.flatMap(x => x.photos.map(f => `${x.id}-${f.n}.jpg`)).sort())
   })
-  it('thợ dừng, nhích bàn sang góc khác rồi quấn tiếp ⇒ ghi cả hai lần quấn, lần sau là "Trùng mã" nên không lẫn vào số "Đọc được"', async () => {
+  it('mới bật máy, chưa thấy bàn trống lần nào sau một pallet: nhích bàn sang góc khác rồi quấn tiếp ⇒ ghi cả hai lần quấn, lần sau là "Trùng mã" nên không lẫn vào số "Đọc được"', async () => {
     const c = await open(); await c.start()
     c.run(10, { pallet: true, spin: true, code: A }); c.run(6, { pallet: true }); c.run(20, { pallet: true, look: 1 }); c.run(10, { pallet: true, spin: true, code: A }); c.run(6, {})
     expect(wrapTotals(await c.passes() as WrapRow[])).toMatchObject({ turns: 2, ok: 1, again: 1 })
+  })
+  /** Hai pallet đầu ngày: máy tự học bàn trống trông thế nào. */
+  const learnt = async (shift = 0) => { const c = await open(); await c.start(); c.run(10, { shift }); c.run(20, { pallet: true, spin: true, code: A, shift }); c.run(10, { shift }); return c }
+  const codesOf = (p: Pass[]) => p.map(x => x.codes.map(k => k.text))
+  it('từ lúc vào tới lúc ra là một pallet: nhích bàn sang góc khác nhiều lần rồi quấn tiếp vẫn một dòng', async () => {
+    const c = await learnt()
+    for (const look of [0, 1, 2]) { c.run(12, { pallet: true, spin: true, look, code: B }); c.run(20, { pallet: true, look }) }
+    c.run(10, {})
+    const p = await c.passes(); expect(codesOf(p)).toEqual([[A], [B]]); expect((p[1].end - p[1].start) / 1000).toBeGreaterThan(90)
+  })
+  it('tem thứ hai chỉ hiện ra ở lần quấn sau, khi pallet chưa ra ⇒ là hai tem trên một pallet', async () => {
+    const c = await learnt()
+    c.run(40, { pallet: true, spin: true, code: B }); c.run(15, { pallet: true }); c.run(40, { pallet: true, spin: true, look: 1, code: '291226_510000219_73_U_48_B' }); c.run(10, {})
+    expect(codesOf(await c.passes())).toEqual([[A], [B, '291226_510000219_73_U_48_B']])
+  })
+  it('hai pallet trùng mã, pallet nào cũng nhích bàn ⇒ đúng hai dòng, không thừa không thiếu', async () => {
+    const c = await learnt()
+    for (const look of [0, 5]) { c.run(12, { pallet: true, spin: true, look, code: B }); c.run(10, { pallet: true, look: look + 1 }); c.run(12, { pallet: true, spin: true, look, code: B }); c.run(8, {}) }
+    expect(codesOf(await c.passes())).toEqual([[A], [B], [B]])
+  })
+  it('camera bị xê dịch nhiều khi pallet đang trên bàn và có nhích bàn ⇒ không dính hai pallet làm một', async () => {
+    const c = await learnt()
+    for (const [i, code] of [B, '291226_510000219_73_U_48_B', '291226_510000219_73_U_49_B'].entries()) { const shift = 60 + i * 5; c.run(30, { pallet: true, spin: true, shift, code }); c.run(8, { pallet: true, shift }); c.run(12, { shift }) }
+    expect(codesOf(await c.passes())).toEqual([[A], [B], ['291226_510000219_73_U_48_B'], ['291226_510000219_73_U_49_B']])
   })
   it('ảnh nén ở luồng riêng: lượt bị bỏ khi ảnh còn đang nén ⇒ ảnh đúng tên, không sót ảnh thừa', async () => {
     const c = await open(undefined, false); await c.start(); const pics = () => fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29')).sort()

@@ -17,20 +17,28 @@ Camera Sentech cố định nhìn bàn quấn màng co. Gần như mọi pallet 
 
 ## Máy nhận ra pallet bằng cách nào
 Người dùng chốt 29/12: không được phụ thuộc hình bàn trống, vì ở xưởng không giữ camera và khung cố định tuyệt đối được. Cách cũ (so với hình bàn trống) đã bỏ hẳn.
+- **Một pallet = từ lúc vào tới lúc ra** (người dùng chốt 29/12). Mọi tem thấy trong khoảng đó là tem trên pallet đó, kể cả khi bàn dừng, nhích góc, quấn tiếp nhiều lần.
+- **Máy tự học bàn trống trông thế nào**, không ai phải chụp: sau mỗi lần quấn, cảnh yên khác hẳn pallet vừa đứng đó mà lặp lại ở hai lần nghỉ của hai pallet khác nhau là bàn trống. Mỗi lần gặp lại thì nhớ hình mới nhất, nên trời tối dần, đồ đạc đổi chỗ vẫn theo kịp. Bàn trống 0,7 giây ⇒ pallet đã ra.
+- **Camera bị xê dịch:** máy dò phần nền lúc nào cũng thấy (ống gió, cột) đang nằm ở đâu rồi dời hình bàn trống theo (tới khoảng 1/7 khung). Lệch quá xa thì sau 20 giây máy quên và học lại; trong lúc đó dùng cách nhìn chuyển động bên dưới. Lỡ dính hai pallet làm một mà sau đó máy nhận ra bàn trống thì tách lại thành hai dòng.
+- Bốn ý dưới là **cách nhìn chuyển động**: dùng để mở lượt, và để chốt lượt khi chưa học được bàn trống (thường chỉ pallet đầu tiên sau khi bật máy).
 - **Pallet là thứ quay.** Phần lớn khung hình đổi hoa văn liên tục từ 4 giây ⇒ mở lượt. Người, xe nâng chỉ làm đổi một phần, trong chốc lát.
 - **Bàn vừa dừng** ⇒ nhớ hình pallet của chính lượt đó. Hình yên mà khác hẳn từ 2,5 giây ⇒ pallet đã đi, chốt lượt. Quay tiếp từ đúng hình đó ⇒ vẫn lượt cũ.
-- **Không tự gộp** (người dùng chốt 29/12): bàn dừng rồi nhích sang góc khác mà quấn tiếp thì thành dòng thứ hai "Trùng mã". Bản trước nối hai lần quấn cùng mã trong 2 phút, nên hai pallet in trùng mã đi liền nhau bị mất một dòng.
+- **Không gộp theo mã** (người dùng chốt 29/12). Khi chưa học được bàn trống mà nhích sang góc khác rồi quấn tiếp thì thành dòng thứ hai "Trùng mã". Bản trước nối hai lần quấn cùng mã trong 2 phút, nên hai pallet in trùng mã đi liền nhau bị mất một dòng.
 - **Chỗ quay** tự tính lại mỗi lần bắt đầu quay; tem chỉ tính khi nằm ở chỗ quay (sát mép thì phải thấy nó chạy theo).
 - So hoa văn từng ô, không so sáng tối: đèn xưởng nhấp nháy theo điện lưới làm cách so sáng tối báo có chuyển động cả khi đứng yên, máy không nghỉ được.
 - Luôn so với hình cách đó khoảng 0,6 giây, không so với hình liền trước: hai hình liền nhau (60 ms) chỉ đổi 0,31, nên nhìn càng dày số càng tụt.
 - Đo trên hình thật, hai hình cách nhau 0,5–0,7 giây: đứng yên 0,02–0,15 · người đi qua tới 0,4 trong 1–2 giây · pallet quay thường 0,41–0,57. Ngưỡng ở `WRAP_RULES`, `scripts/sentech/wrap-logic.mjs`.
+
+Đã thử trên 21 ca dựng từ hình thật của 9 pallet (29/12): đúng hết 17 ca, gồm nhích bàn, hai tem, trùng mã, không tem, camera lệch, đèn đổi, pallet sau lên sau 1,5 giây. Bốn ca còn sai đều cần pallet đi trong vòng 1 giây sau khi bàn dừng **ngay từ lúc mới bật máy**, hoặc kèm bàn trống chỉ 1,5 giây; ở xưởng bàn trống khoảng 20 giây. Hình thật chỉ có một đoạn pallet ra và vào trọn vẹn, nên vẫn phải thử tại máy.
 
 ## Bảng luật (người dùng chốt 29/12)
 Nguyên tắc: **máy chỉ ghi nhận cái nó thấy, người đối chiếu mới kết luận.** Mỗi lần quấn một dòng, mang đúng một trong bốn kết quả: Đọc được, Không có mã, Trùng mã, Nhiều mã; bốn ô cộng lại bằng "Lượt quấn".
 
 | Tình huống | Kết quả |
 |---|---|
-| Một tem đọc nhiều vòng, có lúc bàn dừng | Một pallet |
+| Một tem đọc nhiều vòng, có lúc bàn dừng, nhích bàn sang góc khác rồi quấn tiếp | Một pallet, tới khi máy thấy bàn trống |
+| Tem thứ hai chỉ hiện ở lần quấn sau, pallet chưa rời bàn | Hai tem trên một pallet ("Nhiều mã") |
+| Đọc được một mã mới (khi tab đang mở) | Bíp ngắn một tiếng |
 | Không đọc được tem | Quay từ 15 giây là vẫn ghi lượt "Không có mã" kèm ảnh; đủ 20 giây quay mà chưa có mã thì kêu (khi tab đang mở) |
 | Hai tem giống nhau | Một pallet |
 | Hai tem khác mã | "Nhiều mã": một lượt, **ghi đủ cả hai mã**, mã nào đã qua bàn thì kèm giờ lần trước; không bắt ai xử lý vì máy chạy 24/7; tìm mã nào cũng ra lượt đó |
@@ -39,7 +47,7 @@ Nguyên tắc: **máy chỉ ghi nhận cái nó thấy, người đối chiếu 
 | Người, xe nâng đi qua; pallet đặt lên lấy đi ngay không quay, không mã | Không ghi |
 | Tem của pallet xếp chờ bên cạnh, không quay | Không tính |
 | Camera bị xê dịch giữa các lượt hoặc ngay lúc đang quấn, đồ đạc đổi chỗ, đèn nhấp nháy | Không ảnh hưởng |
-| Pallet sau lên ngay, máy không kịp thấy bàn trống | Vẫn là hai pallet; bàn không dừng lần nào thì tách khi mã cũ đã quay 25 giây không thấy |
+| Pallet sau lên ngay, máy không kịp thấy bàn trống | Vẫn là hai pallet; chưa học được bàn trống mà bàn không dừng lần nào thì tách khi mã cũ đã quay 25 giây không thấy |
 | Dừng lâu để vá màng, có người đứng trước pallet, rồi quấn tiếp | Vẫn một pallet |
 | Bàn trống, pallet đứng yên | Nghỉ giải mã; có chuyển động là đọc lại |
 | Mất camera, tắt cầu nối, người tắt | Chốt lượt dở, ghi khoảng "Không theo dõi" kèm lý do |
@@ -98,7 +106,13 @@ Nút **Đối chiếu** cạnh ô ngày. Mỗi mã tem một dòng, ba cột gi�
 
 ## Chưa làm
 - **Đếm lớp, đếm thùng.** Người dùng: sẽ dễ hơn khi có hình thật, vì vạch giữa các thùng thấy rõ. Ảnh mỗi lượt đã lưu (lúc vào bàn, lúc thấy tem, tối đa 6 góc quay) để làm bước này. So với số thùng/pallet và số lớp của mã hàng; 29/12 staging mới 315/2.757 mã đủ ba số (thùng/pallet, số lớp, chiều cao thùng).
-- Tự mở cầu nối khi bật máy.
+- Tự mở cầu nối khi bật máy: người dùng bảo chưa làm.
+- So số thùng: chưa làm. Người dùng: ra được dữ liệu thô để nhìn đã, vì Sổ đóng gói và Nhập kho chưa chạy thật.
+- YOLOX: chưa thử, laptop không có card NVIDIA.
+- Đèn rọi vào mặt pallet: chưa có.
+
+## Buổi thử 30/12
+Chạy khoảng 1 giờ ở máy quấn, có người đếm tay số pallet. Cắm sạc, đóng Zalo và UltraViewer. Bật theo dõi lúc bàn đang trống hoặc đang quấn đều được. So số "Lượt quấn" với số đếm tay, rồi xem các dòng "Trùng mã" và "Nhiều mã" có đúng với hiện trường không.
 
 ## Thử không cần camera
 `scripts/sentech/fake-wrap.mjs`: vẽ bàn quấn, pallet 14 lớp, tem QR thật quay 8 vòng/phút, chạy qua đúng cầu nối thật.

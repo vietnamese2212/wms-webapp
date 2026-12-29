@@ -31,6 +31,8 @@ export const wrapDay = async (day: string) => (await ask<{ rows: WrapRow[] }>(`/
 export const wrapFind = async (q: string) => (await ask<{ rows: WrapPass[] }>(`/wrap/find?q=${encodeURIComponent(q)}`)).rows
 export const wrapEmpty = () => ask<object>('/wrap/empty', 'POST')
 export const wrapSample = (v: 'on' | 'off' | 'clear') => ask<WrapSample>(`/wrap/sample?${v === 'clear' ? 'clear=1' : `on=${v === 'on' ? 1 : 0}`}`, 'POST')
+/** Xóa sổ và ảnh của mọi ngày để đếm lại từ đầu; cài đặt bàn và mẫu giữ nguyên. */
+export async function wrapClear() { if (!(await ask<{ ok: boolean }>('/wrap/clear', 'POST')).ok) throw new Error('Chưa xóa được vì có file đang mở. Đóng ảnh hoặc thư mục đang xem rồi bấm lại.') }
 export const wrapSet = (v: Partial<WrapConfig>) => ask<{ cfg: WrapConfig }>('/wrap/set?' + Object.entries(v).map(([k, x]) => `${k}=${typeof x === 'boolean' ? (x ? 1 : 0) : String(x)}`).join('&'), 'POST')
 /** Khung của các mã trên đúng hình đó (cầu nối bám sẵn). Cầu nối bản cũ không gửi ⇒ không có khung. */
 function marksOf(r: Response): QrMark[] { try { return JSON.parse(decodeURIComponent(r.headers.get('X-Marks') ?? '[]')) as QrMark[] } catch { return [] } }

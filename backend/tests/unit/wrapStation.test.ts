@@ -198,6 +198,25 @@ describe('máy quấn: ảnh trên đĩa', () => {
   })
 })
 
+describe('máy quấn: xóa dữ liệu để đếm lại', () => {
+  it('sổ, ảnh, dấu "quấn lại" về không; cài đặt bàn giữ nguyên; pallet đang trên bàn vẫn được ghi; bản xóa còn cất lại', async () => {
+    const c = await open(); await c.start()
+    c.run(12, { pallet: true, spin: true, code: A }); c.run(5, {}); expect(await c.passes()).toHaveLength(1)
+    c.run(5, { pallet: true, spin: true, code: B })
+    expect(await c.call('POST', '/wrap/clear')).toEqual({ ok: true })
+    expect(await c.rows()).toEqual([])
+    c.run(8, { pallet: true, spin: true, code: B }); c.run(5, {}); c.run(12, { pallet: true, spin: true, code: A }); c.run(5, {})
+    const p = await c.passes(); expect(p.map(x => x.codes.map(k => k.text))).toEqual([[B], [A]]); expect(p.every(x => !x.again && x.photos.length > 0)).toBe(true)
+    expect(fs.readdirSync(path.join(c.dir, 'da-xoa', 'so'))).toEqual(['2026-12-29.jsonl'])
+  })
+  it('xóa lúc đang tắt ⇒ bật lại không đẻ dòng "Không theo dõi" cho quãng trước khi xóa', async () => {
+    const c = await open(); await c.start(); c.run(12, { pallet: true, spin: true, code: A }); c.run(5, {})
+    await c.call('POST', '/wrap/set?on=0'); await c.call('POST', '/wrap/clear'); await c.call('POST', '/wrap/clear')      // bấm hai lần liền
+    c.t += 3 * 3600_000; await c.call('POST', '/wrap/set?on=1'); c.run(2, {}); c.run(12, { pallet: true, spin: true, code: B }); c.run(5, {})
+    expect((await c.rows()).map(r => r.type)).toEqual(['pass'])
+  })
+})
+
 describe('máy quấn: hình xem trực tiếp', () => {
   it('đang xem mà đưa tem vào thì đọc và hiện ngay dù chưa chụp bàn trống; không ghi sổ, không dính vào pallet lên sau', async () => {
     const c = await open(); await c.call('POST', '/wrap/set?on=1&region=0.15,0.05,0.85,0.95')

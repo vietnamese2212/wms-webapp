@@ -162,6 +162,14 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       } else if (req.method === 'POST' && url.pathname === '/wrap/sample') {
         if (q.get('clear') === '1') sampler.clear(); else sampler.set(q.get('on') === '1' && cfg.on)
         json(200, sampler.state())
+      } else if (req.method === 'POST' && url.pathname === '/wrap/clear') {
+        const ok = store.clear()
+        if (ok) {                                      // pallet đang trên bàn được mở thành lượt mới; đang tắt thì khoảng tắt trước đó cũng không tính
+          if (st.pass) sampler.drop()
+          st = newWrapState(); glimpse = null; if (!cfg.on) lastFrame = 0
+          beat(); log('đã xóa sổ và ảnh (bản cất ở thư mục da-xoa)')
+        }
+        json(200, { ok })
       } else if (req.method === 'POST' && url.pathname === '/wrap/set') {
         const next = { ...cfg }, num = (k, lo, hi) => { const v = Number(q.get(k)); if (q.has(k) && Number.isFinite(v)) next[k] = clamp(v, lo, hi) }
         num('fill', 0.1, 0.95); num('maxMs', 0.2, 10)

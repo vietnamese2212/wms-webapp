@@ -2,7 +2,7 @@
 // Việc theo dõi chạy trong cầu nối trên máy cắm camera (24/7, đóng tab vẫn ghi); tab này để cài đặt, xem trực tiếp, tra sổ và ảnh. Luật: docs/plans/WRAP_STATION_PLAN.md.
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import * as XLSX from 'xlsx'
-import { Download, Play, RotateCw, Square } from 'lucide-react'
+import { Download, Play, RotateCw, Square, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { confirmDialog } from '@/components/shared/ConfirmDialog'
@@ -21,7 +21,7 @@ import { isValidTem } from '@/utils/qr'
 import { createQrLock } from '@/utils/qrLock'
 import { saveWorkbook } from '@/utils/saveExcel'
 import {
-  WRAP_RESULT, wrapDay, wrapEmpty, wrapFind, wrapPhotoUrl, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
+  WRAP_RESULT, wrapClear, wrapDay, wrapEmpty, wrapFind, wrapPhotoUrl, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
   type WrapConfig, type WrapPass, type WrapRegion, type WrapRow, type WrapState,
 } from '@/utils/wrapCam'
 
@@ -91,6 +91,10 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
     unlockAudio(); setBusy(true); setError(null)
     try { await f(); setSt(await wrapState()) } catch (e) { setError(e instanceof Error ? e.message : 'Không làm được.') } finally { setBusy(false) }
   }
+  async function clearAll() {
+    if (await confirmDialog({ title: 'Xóa hết kết quả đã ghi?', body: 'Sổ và ảnh của mọi ngày bị xóa, đếm lại từ đầu. Vùng bàn, hình bàn trống và mẫu để chỉnh máy giữ nguyên. Lần xóa gần nhất còn cất trong thư mục da-xoa trên máy này.', confirmLabel: 'Xóa', danger: true }) === null) return
+    await act(wrapClear); setOpen(null); setDay(''); setQ(''); await load()
+  }
   const set = (v: Partial<WrapConfig>) => act(() => wrapSet(v))
   const at = (e: PointerEvent<HTMLDivElement>): [number, number] => {
     const b = e.currentTarget.getBoundingClientRect(), c = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000
@@ -135,6 +139,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
           {tabs}
           <div className="ml-auto flex items-center gap-1.5">
             <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={!rows.length} onClick={exportXlsx}><Download className="h-3.5 w-3.5 mr-1" />Xuất Excel</Button>
+            {st && <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0 text-red-600" disabled={busy} onClick={() => void clearAll()} data-testid="wrap-clear"><Trash2 className="h-3.5 w-3.5 mr-1" />Xóa dữ liệu</Button>}
             {st && (running
               ? <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0 text-red-600" disabled={busy} onClick={() => set({ on: false })} data-testid="wrap-off"><Square className="h-3.5 w-3.5 mr-1" />Tắt theo dõi</Button>
               : <Button size="sm" className="h-9 sm:h-7 px-3 text-xs !min-h-0" disabled={busy} onClick={() => set({ on: true })} data-testid="wrap-on"><Play className="h-3.5 w-3.5 mr-1" />Bắt đầu theo dõi</Button>)}

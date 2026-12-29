@@ -72,6 +72,21 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
       if (!isDay(day) || !/^\d{8}-\d{6}$/.test(id) || !/^\d{1,2}$/.test(n)) return null
       try { return fs.readFileSync(path.join(pics, day, `${id}-${n}.jpg`)) } catch { return null }
     },
+    /** Làm lại từ đầu: cất sổ và ảnh của mọi ngày vào `da-xoa` (chỉ giữ lần xóa gần nhất, phòng bấm nhầm). Trả false khi Windows đang giữ file, lúc đó sổ còn nguyên. */
+    clear() {
+      const bin = path.join(dir, 'da-xoa'), old = bin + '-cu'
+      try {
+        fs.rmSync(old, { recursive: true, force: true, maxRetries: 5 })
+        if (fs.existsSync(bin)) fs.renameSync(bin, old)
+        fs.mkdirSync(bin)
+        fs.renameSync(pics, path.join(bin, 'anh'))
+        try { fs.renameSync(book, path.join(bin, 'so')) } catch (e) { fs.renameSync(path.join(bin, 'anh'), pics); throw e }
+      } catch { fs.mkdirSync(pics, { recursive: true }); return false }
+      fs.mkdirSync(book, { recursive: true }); fs.mkdirSync(pics, { recursive: true })
+      queue = []; seen.clear()
+      try { fs.rmSync(old, { recursive: true, force: true, maxRetries: 5 }) } catch { /* lần xóa sau dọn */ }
+      return true
+    },
     /** Xoá ảnh quá hạn / quá dung lượng (chỉ thư mục ảnh theo ngày do trạm tạo; không bao giờ xoá ảnh hôm nay). */
     prune(now = Date.now()) {
       const today = dayOf(now), oldest = dayOf(now - photoDays * 86400000)

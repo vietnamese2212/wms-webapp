@@ -19,21 +19,23 @@ Camera Sentech cố định nhìn bàn quấn màng co. Gần như mọi pallet 
 Người dùng chốt 29/12: không được phụ thuộc hình bàn trống, vì ở xưởng không giữ camera và khung cố định tuyệt đối được. Cách cũ (so với hình bàn trống) đã bỏ hẳn.
 - **Pallet là thứ quay.** Phần lớn khung hình đổi hoa văn liên tục từ 4 giây ⇒ mở lượt. Người, xe nâng chỉ làm đổi một phần, trong chốc lát.
 - **Bàn vừa dừng** ⇒ nhớ hình pallet của chính lượt đó. Hình yên mà khác hẳn từ 2,5 giây ⇒ pallet đã đi, chốt lượt. Quay tiếp từ đúng hình đó ⇒ vẫn lượt cũ.
-- **Nối lượt:** mã vừa chốt hiện lại trong 2 phút, chưa có pallet khác xen vào ⇒ chính pallet đó, nối vào dòng cũ, gom cả ảnh (thợ hay dừng rồi nhích bàn sang góc khác). Sổ ghi thêm một dòng cùng `id`, đọc lên lấy dòng sau cùng.
+- **Không tự gộp** (người dùng chốt 29/12): bàn dừng rồi nhích sang góc khác mà quấn tiếp thì thành dòng thứ hai "Trùng mã". Bản trước nối hai lần quấn cùng mã trong 2 phút, nên hai pallet in trùng mã đi liền nhau bị mất một dòng.
 - **Chỗ quay** tự tính lại mỗi lần bắt đầu quay; tem chỉ tính khi nằm ở chỗ quay (sát mép thì phải thấy nó chạy theo).
 - So hoa văn từng ô, không so sáng tối: đèn xưởng nhấp nháy theo điện lưới làm cách so sáng tối báo có chuyển động cả khi đứng yên, máy không nghỉ được.
 - Luôn so với hình cách đó khoảng 0,6 giây, không so với hình liền trước: hai hình liền nhau (60 ms) chỉ đổi 0,31, nên nhìn càng dày số càng tụt.
 - Đo trên hình thật, hai hình cách nhau 0,5–0,7 giây: đứng yên 0,02–0,15 · người đi qua tới 0,4 trong 1–2 giây · pallet quay thường 0,41–0,57. Ngưỡng ở `WRAP_RULES`, `scripts/sentech/wrap-logic.mjs`.
 
 ## Bảng luật (người dùng chốt 29/12)
+Nguyên tắc: **máy chỉ ghi nhận cái nó thấy, người đối chiếu mới kết luận.** Mỗi lần quấn một dòng, mang đúng một trong bốn kết quả: Đọc được, Không có mã, Trùng mã, Nhiều mã; bốn ô cộng lại bằng "Lượt quấn".
 
 | Tình huống | Kết quả |
 |---|---|
 | Một tem đọc nhiều vòng, có lúc bàn dừng | Một pallet |
 | Không đọc được tem | Quay từ 15 giây là vẫn ghi lượt "Không có mã" kèm ảnh; đủ 20 giây quay mà chưa có mã thì kêu (khi tab đang mở) |
 | Hai tem giống nhau | Một pallet |
-| Hai tem khác mã | Một lượt, **ghi đủ cả hai mã**, không bắt ai xử lý vì máy chạy 24/7; tìm mã nào cũng ra lượt đó |
-| Mã đã qua bàn trước đó | "Quấn lại", không đếm thêm |
+| Hai tem khác mã | "Nhiều mã": một lượt, **ghi đủ cả hai mã**, mã nào đã qua bàn thì kèm giờ lần trước; không bắt ai xử lý vì máy chạy 24/7; tìm mã nào cũng ra lượt đó |
+| Pallet A mà trên đó còn dính tem B | Vẫn là **pallet A**. Tem cùng lô (ngày SX, mã hàng, chu kỳ, máy) với 30 pallet gần nhất là tem của pallet, tem kia ghi "Tem khác trên pallet". Không đủ căn cứ (pallet đầu tiên của lô, hai tem cùng lô, tem cùng lô đã qua bàn còn tem kia chưa) thì ghi "Chưa rõ tem nào đúng" |
+| Mã đã qua bàn trước đó (quấn lại, hoặc hai pallet in trùng mã) | Dòng riêng "Trùng mã" kèm ảnh và giờ lần trước; đếm ở ô riêng, không lẫn vào "Đọc được" |
 | Người, xe nâng đi qua; pallet đặt lên lấy đi ngay không quay, không mã | Không ghi |
 | Tem của pallet xếp chờ bên cạnh, không quay | Không tính |
 | Camera bị xê dịch giữa các lượt hoặc ngay lúc đang quấn, đồ đạc đổi chỗ, đèn nhấp nháy | Không ảnh hưởng |
@@ -73,9 +75,21 @@ Vì sao trước đó giật: xin từng hình một, chung hàng đợi với v
 - Tem QR 7 × 7 cm. Cách 2 m thì khung rộng 2,1 × 1,8 m, ô QR khoảng 80 điểm ảnh (mức đọc được khoảng 79% mỗi hình khi thử tay); cách 2,5 m còn khoảng 65 điểm. Bàn quay nên có nhiều hình, vẫn nên đứng gần nhất có thể.
 - Pallet cao hơn 1,5 m thì lắp camera xoay dọc.
 
+## Dữ liệu thô để đối chiếu
+- Nút **Xuất Excel** ra hai bảng: "Máy quấn" (mỗi pallet một dòng, để đọc) và "Dữ liệu thô" (mỗi mã một dòng, để lọc và dò mã). Cột: số lượt, giờ vào / ra đủ ngày, kết quả, mã tem, vai trò tem (của pallet / tem khác / chưa rõ), mã hàng, đúng mẫu tem, số mã của lượt, lần đọc, lần trước qua bàn, giây quay, giây trên bàn, số ảnh, ghi chú.
+- Sổ gốc trên máy: `so/<ngày>.jsonl`, mỗi dòng một lượt.
+
 ## Chưa làm
+- **Đối chiếu ngay trên app** với số của nhập kho hoặc sản xuất: chờ người dùng chốt so với sổ nào.
 - **Đếm lớp, đếm thùng.** Người dùng: sẽ dễ hơn khi có hình thật, vì vạch giữa các thùng thấy rõ. Ảnh mỗi lượt đã lưu (lúc vào bàn, lúc thấy tem, tối đa 6 góc quay) để làm bước này. So với số thùng/pallet và số lớp của mã hàng; 29/12 staging mới 315/2.757 mã đủ ba số (thùng/pallet, số lớp, chiều cao thùng).
 - Tự mở cầu nối khi bật máy.
 
 ## Thử không cần camera
 `scripts/sentech/fake-wrap.mjs`: vẽ bàn quấn, pallet 14 lớp, tem QR thật quay 8 vòng/phút, chạy qua đúng cầu nối thật.
+
+## Cách các hệ thống băng chuyền phân biệt vật (tra 29/12, người dùng gợi ý)
+- Khuôn chung trên GitHub: mô hình nhận vật (YOLO…) khoanh từng vật trên mỗi hình → bộ bám (ByteTrack) giữ một số cho vật đó khi nó di chuyển → vật qua vạch thì đếm. Số chỉ có nghĩa **khi vật còn trong khung hình**; đi khỏi rồi quay lại là số mới.
+- Trạm này đã có phần tương đương (một lần lên bàn = một pallet) nhờ pallet quay. YOLO + bám giúp thêm: thấy pallet từ lúc đang vào tới lúc rời bàn, hai pallet sát nhau vẫn là hai khung, tem gắn đúng khung pallet, đếm lớp / thùng.
+- YOLO **không** cho biết tem nào đúng, cũng không nhận ra pallet cũ quay lại (thùng cùng mã trông như nhau): vẫn cần mã tem và lô.
+- Mô hình pallet có sẵn chưa dùng ngay được (một bản công khai tự ghi mAP@0,5 khoảng 0,57): phải tự dạy bằng hình ở máy quấn. Giấy phép: Ultralytics YOLO là AGPL-3.0 (phải công khai mã nguồn hoặc mua bản quyền); YOLOX và RF-DETR cỡ Nano–Large là Apache 2.0, nên chọn nhóm này.
+- Cần hình **cả khung** lúc pallet vào và ra, nhiều loại hàng. Mẫu đang có (10 pallet) chỉ cắt quanh chỗ quay nên chưa đủ.

@@ -20,7 +20,6 @@ export const WRAP_RULES = {
   same: 0.35, goneMs: 2500,          // hình lúc yên khác hình đã nhớ quá mức này, lâu chừng này ⇒ pallet đã đi
   spinMs: 15000, alarmSpinMs: 20000, // không có mã: quay đủ chừng này thì vẫn ghi "Không có mã" · thì kêu
   staleSpinMs: 25000,                // mã mới hiện ra khi mã cũ đã quay chừng này không thấy ⇒ pallet khác
-  joinMs: 120000,                    // mã vừa chốt hiện lại trong chừng này, chưa có pallet khác xen vào ⇒ chính pallet đó, nối vào dòng cũ
   photoEveryMs: 2500, maxAngles: 6, gapMs: 10000,
 }
 
@@ -136,12 +135,16 @@ export function closePass(s, end, extra = {}, rules = WRAP_RULES) {
   if (!p || (!p.codes.length && p.spin < rules.spinMs)) return null
   return { ...p, end: Math.max(end, p.start), ...extra }
 }
-/** Lượt `p` có phải vẫn là pallet của lượt vừa chốt không (thợ nhích bàn sang góc khác, xe nâng che mất một lúc rồi quấn tiếp). */
-export const sameAsLast = (last, p, rules = WRAP_RULES) => !!last && !last.cut && p.start - last.end < rules.joinMs && p.codes.some(c => last.codes.some(k => k.text === c.text))
-/** Nối lượt `p` vào lượt `last`. */
-export function joinPass(last, p) {
-  const sum = (a, b) => { const out = a.map(c => ({ ...c })); for (const c of b) { const o = out.find(x => x.text === c.text); if (o) { o.reads += c.reads; o.last = Math.max(o.last, c.last) } else out.push({ ...c }) } return out }
-  return { ...last, ...(p.cut ? { cut: true } : {}), end: p.end, spin: last.spin + p.spin, codes: sum(last.codes, p.codes), others: sum(last.others, p.others) }
+/** Lô của một tem = phần chung của các pallet cùng đợt: tem `_` là ngày SX + mã hàng + chu kỳ + máy; tem `;` là mã hàng + mã lô bỏ ba số thứ tự. */
+export const lotOf = s => { if (s.includes(';')) { const p = s.split(';').map(x => x.trim()); return p[0] + ';' + (p[2] ?? '').replace(/\d{3}(\.\d+)?$/, '') } return s.split('_').slice(0, 4).join('_') }
+/**
+ * Pallet có từ hai tem khác mã: tem nào là CỦA pallet, tem nào là tem khác còn dính trên đó. Trả mã của pallet, hoặc null khi không đủ căn cứ (không đoán bừa).
+ * Căn cứ: hàng ra theo đợt, nên tem của pallet cùng lô với các pallet vừa quấn (`lots`), tem sót thì không. Mã đã qua bàn mà trên pallet còn mã chưa từng qua ⇒ không nhận nó là tem của pallet.
+ */
+export function mainCode(codes, lots, wasSeen = () => false) {
+  if (codes.length < 2) return codes[0]?.text ?? null
+  const fit = codes.filter(c => lots.includes(lotOf(c.text)))
+  return fit.length === 1 && (!wasSeen(fit[0].text) || codes.every(c => wasSeen(c.text))) ? fit[0].text : null
 }
 /** Một hình mới. Trả các việc xảy ra: { type: 'open' | 'nocode' | 'close' | 'skip', pass }. */
 export function wrapStep(s, { t, thumb }, rules = WRAP_RULES) {

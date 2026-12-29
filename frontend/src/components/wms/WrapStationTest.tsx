@@ -21,7 +21,7 @@ import { isValidTem } from '@/utils/qr'
 import { createQrLock } from '@/utils/qrLock'
 import { saveWorkbook } from '@/utils/saveExcel'
 import {
-  WRAP_RESULT, drawGrayBmp, wrapClear, wrapDay, wrapFind, wrapPhotoUrl, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
+  WRAP_RESULT, WRAP_ROLE, drawGrayBmp, wrapClear, wrapDay, wrapFind, wrapPhotoUrl, wrapRaw, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTems, wrapTotals, wrapView,
   type WrapConfig, type WrapPass, type WrapRow, type WrapState,
 } from '@/utils/wrapCam'
 
@@ -29,6 +29,10 @@ const TH = 'whitespace-nowrap font-medium py-1 px-1.5 bg-slate-50 sticky top-0 z
 const TD = 'whitespace-nowrap py-1 px-1.5'
 const dmy = (day: string) => day.split('-').reverse().join('/')
 const dayMs = (t: number) => new Date(t).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
+
+/** Các tem của một pallet trên một dòng: tem của pallet trước, tem khác còn dính trên đó sau (màu vàng). */
+const Tems = ({ p, bold }: { p: Pick<WrapPass, 'codes' | 'main'>; bold?: boolean }) => <>{wrapTems(p).map((c, j) => (
+  <span key={c.text} title={WRAP_ROLE[c.role]} className={!isValidTem(c.text) ? 'text-red-600' : c.role === 'other' ? 'text-amber-700' : bold ? 'font-semibold text-slate-800' : 'text-slate-800'}>{j ? (c.role === 'other' ? ' · dính thêm ' : ' + ') : ''}{c.text}</span>))}</>
 
 export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const [st, setSt] = useState<WrapState | null>(null)
@@ -94,11 +98,12 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const set = (v: Partial<WrapConfig>) => act(() => wrapSet(v))
   const exportXlsx = () => {
     const out = rows.map(r => r.type === 'gap'
-      ? { Ngày: dayMs(r.from), 'Giờ vào': scanTime(r.from), 'Giờ ra': scanTime(r.to), 'Kết quả': 'Không theo dõi', 'Mã tem': '', 'Số mã': '', 'Lần đọc': '', 'Trên bàn (giây)': Math.round((r.to - r.from) / 1000), 'Quay (giây)': '', 'Ghi chú': r.why }
-      : { Ngày: dayMs(r.start), 'Giờ vào': scanTime(r.start), 'Giờ ra': scanTime(r.end), 'Kết quả': WRAP_RESULT[wrapResult(r)].label, 'Mã tem': r.codes.map(c => c.text).join(' + '), 'Số mã': r.codes.length, 'Lần đọc': r.codes.reduce((n, c) => n + c.reads, 0),
+      ? { Ngày: dayMs(r.from), 'Giờ vào': scanTime(r.from), 'Giờ ra': scanTime(r.to), 'Kết quả': 'Không theo dõi', 'Tem của pallet': '', 'Tem khác / chưa rõ': '', 'Số mã': '', 'Lần đọc': '', 'Trên bàn (giây)': Math.round((r.to - r.from) / 1000), 'Quay (giây)': '', 'Ghi chú': r.why }
+      : { Ngày: dayMs(r.start), 'Giờ vào': scanTime(r.start), 'Giờ ra': scanTime(r.end), 'Kết quả': WRAP_RESULT[wrapResult(r)].label, 'Tem của pallet': wrapTems(r).filter(c => c.role === 'own').map(c => c.text).join(), 'Tem khác / chưa rõ': wrapTems(r).filter(c => c.role !== 'own').map(c => c.text).join(' + '), 'Số mã': r.codes.length, 'Lần đọc': r.codes.reduce((n, c) => n + c.reads, 0),
         'Trên bàn (giây)': Math.round((r.end - r.start) / 1000), 'Quay (giây)': Math.round(r.spin / 1000), 'Ghi chú': r.cut ? 'Mất hình giữa chừng' : '' })
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sanitizeRows(out)), 'Máy quấn')
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sanitizeRows(wrapRaw(rows))), 'Dữ liệu thô')
     void saveWorkbook(wb, `may_quan_${q.trim() ? 'tim' : shown}.xlsx`)
   }
 
@@ -154,7 +159,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
               {pass && (
                 <div className={`mt-2 rounded-lg border px-2 py-1.5 text-xs ${pass.codes.length ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50'}`} data-testid="wrap-live">
                   <p className="text-slate-600">Pallet lên bàn lúc <b className="tabular-nums">{scanTime(pass.start)}</b> · đã quay {wrapSpan(pass.spin)}</p>
-                  {pass.codes.map(c => <p key={c.text} className="break-all font-mono font-semibold text-slate-800">{c.text} <span className="font-sans font-normal text-slate-500">{c.reads} lần đọc{pass.again?.[c.text] ? ' · đã qua bàn trước đó' : ''}</span></p>)}
+                  {wrapTems(pass).map(c => <p key={c.text} className={`break-all font-mono font-semibold ${c.role === 'other' ? 'text-amber-700' : 'text-slate-800'}`}>{c.text} <span className="font-sans font-normal text-slate-500">{pass.codes.length > 1 ? `${WRAP_ROLE[c.role]} · ` : ''}{c.reads} lần đọc{pass.again?.[c.text] ? ' · đã qua bàn trước đó' : ''}</span></p>)}
                   {!pass.codes.length && <p className="font-semibold text-amber-700">Chưa đọc được tem</p>}
                 </div>)}
 
@@ -185,11 +190,12 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
 
             <div className="flex-1 min-w-0 flex flex-col lg:min-h-0">
               <SummaryBand compact className="rounded-lg" tiles={[
-                { label: 'Pallet có tem', value: t.pallets, accent: true, tip: 'Mỗi pallet đếm một lần, không tính lượt quấn lại' },
-                { label: 'Không có mã', value: t.none, danger: t.none > 0, tip: 'Pallet có quay trên bàn mà không đọc được tem nào' },
-                { label: 'Quấn lại', value: t.again, tip: 'Tem đã qua bàn trước đó' },
-                { label: 'Nhiều mã', value: t.multi, tip: 'Một pallet đọc được hai mã khác nhau trở lên, sổ ghi đủ các mã' },
-                { label: 'Gián đoạn', value: t.blindMs ? wrapSpan(t.blindMs) : '0', danger: t.blindMs > 60_000, tip: 'Thời gian mất camera, tắt cầu nối hoặc tắt theo dõi; pallet qua lúc đó không được ghi' },
+                { label: 'Lượt quấn', value: t.turns, accent: true, tip: 'Mỗi lần quấn là một dòng, bằng tổng bốn ô bên cạnh. Máy chỉ ghi nhận, không tự gộp hay bỏ bớt' },
+                { label: 'Đọc được', value: t.ok, tip: 'Một mã tem, lần đầu máy thấy' },
+                { label: 'Không mã', value: t.none, danger: t.none > 0, tip: 'Pallet có quay trên bàn mà không đọc được tem nào' },
+                { label: 'Trùng mã', value: t.again, tip: 'Mã tem đã qua bàn trước đó: quấn lại, hoặc hai pallet in trùng tem. Mở dòng để xem ảnh và giờ lần trước' },
+                { label: 'Nhiều mã', value: t.multi, tip: 'Một pallet có từ hai tem khác mã. Máy lấy tem cùng lô với các pallet vừa quấn làm tem của pallet, tem còn lại ghi là dính thêm; không đủ căn cứ thì để chưa rõ' },
+                { label: 'Gián đoạn', value: t.blindMs < 3600_000 ? `${Math.ceil(t.blindMs / 60_000)} phút` : `${(t.blindMs / 3600_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giờ`, danger: t.blindMs > 60_000, tip: 'Thời gian mất camera, tắt cầu nối hoặc tắt theo dõi; pallet qua lúc đó không được ghi' },
               ]} />
               <div className="my-2 flex items-center gap-1.5">
                 <Input type="date" value={shown} max={st?.today} disabled={!!q.trim() || !st} onChange={e => setDay(e.target.value === st?.today ? '' : e.target.value)} className="h-9 sm:h-7 w-36 text-xs" aria-label="Ngày" />
@@ -205,7 +211,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                     {onTable && (
                       <tr className={onTable.codes.length ? 'bg-green-50' : 'bg-amber-50'} data-testid="wrap-row-live">
                         <td className={`${TD} tabular-nums text-slate-600`}>{scanTime(onTable.start)}</td>
-                        <td className={`${TD} font-mono`}>{onTable.codes.length ? onTable.codes.map((x, j) => <span key={x.text} className={isValidTem(x.text) ? 'font-semibold text-slate-800' : 'text-red-600'}>{j ? ' + ' : ''}{x.text}</span>) : <span className="font-sans text-amber-700">Đang tìm tem…</span>}</td>
+                        <td className={`${TD} font-mono`}>{onTable.codes.length ? <Tems p={onTable} bold /> : <span className="font-sans text-amber-700">Đang tìm tem…</span>}</td>
                         <td className={TD}><StatusBadge tone={onTable.codes.length ? 'green' : 'amber'}>{onTable.codes.length ? 'Đã đọc, đang quấn' : 'Đang quấn'}</StatusBadge></td>
                         <td className={`${TD} text-right tabular-nums`}>{onTable.codes.reduce((n, x) => n + x.reads, 0)}</td>
                         <td className={`${TD} text-right tabular-nums`}>{wrapSpan(onTable.spin)}</td>
@@ -224,7 +230,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                           <tr key={r.id} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50" onClick={() => setOpen(r)}>
                             {q.trim() && <td className={`${TD} tabular-nums`}>{dayMs(r.start)}</td>}
                             <td className={`${TD} tabular-nums text-slate-600`}>{scanTime(r.start)}</td>
-                            <td className={`${TD} font-mono`}>{r.codes.length ? r.codes.map((c, j) => <span key={c.text} className={isValidTem(c.text) ? 'text-slate-800' : 'text-red-600'}>{j ? ' + ' : ''}{c.text}</span>) : <span className="text-slate-400">—</span>}</td>
+                            <td className={`${TD} font-mono`}>{r.codes.length ? <Tems p={r} /> : <span className="text-slate-400">—</span>}</td>
                             <td className={TD}><StatusBadge tone={k.tone}>{k.label}</StatusBadge></td>
                             <td className={`${TD} text-right tabular-nums`}>{r.codes.reduce((n, c) => n + c.reads, 0)}</td>
                             <td className={`${TD} text-right tabular-nums`}>{wrapSpan(r.spin)}</td>
@@ -241,13 +247,13 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
       </div>
 
       <DetailSheet open={!!open} onClose={() => setOpen(null)} size="md" data-testid="wrap-detail"
-        title={open && (open.codes.length ? open.codes.map(c => <div key={c.text} className="break-all font-mono">{c.text}</div>) : 'Pallet không đọc được mã')}
+        title={open && (open.codes.length ? wrapTems(open).filter((c, _i, all) => c.role !== 'other' || all.length === 1).map(c => <div key={c.text} className="break-all font-mono">{c.text}</div>) : 'Pallet không đọc được mã')}
         description={open && `${dayMs(open.start)} · ${scanTime(open.start)} – ${scanTime(open.end)} · quay ${wrapSpan(open.spin)}${open.cut ? ' · mất hình giữa chừng' : ''}`}
         headerRight={open && <StatusBadge tone={WRAP_RESULT[wrapResult(open)].tone}>{WRAP_RESULT[wrapResult(open)].label}</StatusBadge>}>
         {open && (
           <div className="space-y-3">
-            {open.codes.map(c => (
-              <p key={c.text} className="text-xs text-slate-600"><span className="break-all font-mono font-semibold text-slate-800">{c.text}</span>: {c.reads} lần đọc, từ {scanTime(c.first)} tới {scanTime(c.last)}
+            {wrapTems(open).map(c => (
+              <p key={c.text} className="text-xs text-slate-600"><span className="break-all font-mono font-semibold text-slate-800">{c.text}</span>: {open.codes.length > 1 && <b className={c.role === 'own' ? 'text-slate-800' : 'text-amber-700'}>{WRAP_ROLE[c.role]} · </b>}{c.reads} lần đọc, từ {scanTime(c.first)} tới {scanTime(c.last)}
                 {open.again?.[c.text] ? ` · lần trước qua bàn ${dayMs(open.again[c.text])} ${scanTime(open.again[c.text])}` : ''}</p>))}
             {!!open.others.length && <p className="break-all text-xs text-slate-500">Mã khác trên thùng: {open.others.map(o => o.text).join(' · ')}</p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

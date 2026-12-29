@@ -13,7 +13,7 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
   const book = path.join(dir, 'so'), pics = path.join(dir, 'anh')
   fs.mkdirSync(book, { recursive: true }); fs.mkdirSync(pics, { recursive: true })
   const file = day => path.join(book, day + '.jsonl')
-  /** Một lượt có thể ghi nhiều lần (nối thêm vào): dòng sau cùng của `id` là đúng, đứng ở chỗ dòng đầu. */
+  /** Sổ của bản trước 30/12 có lượt ghi nhiều lần: dòng sau cùng của `id` là đúng, đứng ở chỗ dòng đầu. */
   const read = day => [...raw(day).reduce((m, r, i) => m.set(r.type === 'pass' ? r.id : i, r), new Map()).values()]
   const raw = day => {
     let text = ''
@@ -21,7 +21,7 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
     return text.split('\n').flatMap(l => { if (!l) return []; try { return [JSON.parse(l)] } catch { return [] } })   // dòng viết dở lúc mất điện: bỏ
   }
   const days = () => fs.readdirSync(book).filter(f => f.endsWith('.jsonl')).map(f => f.slice(0, -6)).filter(isDay).sort()
-  const seen = new Map()                                     // mã → { days, last }: tìm lại lượt cũ, biết "quấn lại"
+  const seen = new Map()                                     // mã → { days, last }: tìm lại lượt cũ, biết mã đã qua bàn
   const index = (r, day) => { if (r.type === 'pass') for (const c of r.codes) { const e = seen.get(c.text) ?? { days: new Set(), last: 0 }; e.days.add(day); e.last = Math.max(e.last, r.end); seen.set(c.text, e) } }
   for (const d of days()) read(d).forEach(r => index(r, d))
   const json = (name, fallback) => {
@@ -70,11 +70,6 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
     },
     addPhoto(id, n, t, jpg) { const d = path.join(pics, dayOf(t)); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `${id}-${n}.jpg`), jpg) },
     dropPhotos(id, t, n) { for (let i = 1; i <= n; i++) try { fs.rmSync(path.join(pics, dayOf(t), `${id}-${i}.jpg`), { force: true }) } catch { /* đang bị giữ: hết hạn ảnh sẽ dọn */ } },
-    /** Chuyển ảnh của lượt `p` sang tên lượt `to` (cùng ngày), đánh số tiếp. Trả danh sách ảnh đã chuyển được. */
-    movePhotos(p, to, pending = () => false) {
-      const d = path.join(pics, dayOf(p.start)), from = to.photos.reduce((m, x) => Math.max(m, x.n), 0)
-      return p.photos.flatMap((x, i) => { const n = from + 1 + i; if (n > 60) return []; if (pending(p.id, x.n, { id: to.id, n, start: to.start })) return [{ ...x, n }]; try { fs.renameSync(path.join(d, `${p.id}-${x.n}.jpg`), path.join(d, `${to.id}-${n}.jpg`)); return [{ ...x, n }] } catch { return [] } })
-    },
     photo(day, id, n) {
       if (!isDay(day) || !/^\d{8}-\d{6}$/.test(id) || !/^\d{1,2}$/.test(n)) return null
       try { return fs.readFileSync(path.join(pics, day, `${id}-${n}.jpg`)) } catch { return null }

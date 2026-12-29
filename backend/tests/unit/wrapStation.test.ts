@@ -4,10 +4,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { wrapRaw, wrapResult, wrapTems, wrapTotals, type WrapRow } from '../../../frontend/src/utils/wrapCam'
 
 const file = (f: string) => pathToFileURL(path.resolve(__dirname, '../../../scripts/sentech', f)).href
 interface Code { text: string; first: number; last: number; reads: number }
-interface Pass { type: 'pass'; id: string; start: number; end: number; spin: number; codes: Code[]; photos: { n: number; tag: string }[]; again?: Record<string, number>; cut?: boolean }
+interface Pass { type: 'pass'; id: string; start: number; end: number; spin: number; codes: Code[]; photos: { n: number; tag: string }[]; again?: Record<string, number>; main?: string; cut?: boolean }
 interface Gap { type: 'gap'; from: number; to: number; why: string }
 interface Station { on(): boolean; decodes(t: number): boolean; onHalf(px: Uint8Array, w: number, h: number, t: number): void; onCode(text: string, t: number, p: number[][]): void
   handle(req: object, url: URL, res: object, json: (code: number, body: unknown) => void): Promise<boolean>; prune(): number }
@@ -84,7 +85,7 @@ describe('máy quấn: bảng tình huống', () => {
     expect((await c.passes()).map(x => x.codes.map(k => k.text))).toEqual([[A, B]])
     expect((await c.call<{ rows: Pass[] }>('GET', '/wrap/find?q=p_113')).rows).toHaveLength(1)
   })
-  it('mã đã qua bàn trước đó ⇒ đánh dấu quấn lại, kể cả sau khi khởi động lại cầu nối', async () => {
+  it('mã đã qua bàn trước đó ⇒ kèm giờ lần trước, kể cả sau khi khởi động lại cầu nối', async () => {
     const c = await open(); await c.start(); c.run(10, { pallet: true, spin: true, code: A }); c.run(5, {})
     const d = await open(c.dir); d.t = c.t + 1000; d.run(10, { pallet: true, spin: true, code: A }); d.run(5, {})
     const p = await d.passes(); expect(p).toHaveLength(2); expect(p[0].again).toBeUndefined(); expect(p[1].again?.[A]).toBe(p[0].end)
@@ -143,20 +144,38 @@ describe('máy quấn: bảng tình huống', () => {
     c.run(8, { pallet: true, look: 1 }); c.run(40, { pallet: true, spin: true, look: 1 }); c.run(6, { pallet: true, look: 1 }); c.run(6, {})
     expect((await c.passes()).map(p => p.codes.map(k => k.text))).toEqual([[A], []])
   })
-  it('thợ dừng, nhích bàn sang góc khác, một lúc sau mới quấn tiếp ⇒ một dòng, ảnh gom đủ; pallet khác xen vào thì mới là quấn lại', async () => {
+  it('pallet A còn dính tem cũ B ⇒ một pallet, tem của pallet là A (cùng lô với pallet vừa quấn), B là tem khác — dù đọc được B trước, dù khởi động lại cầu nối', async () => {
+    const OLD = '011126_510000219_73_R_41_B', LOT = (n: number) => `191226_510000488_5_P_${n}_D`
+    const c = await open(); await c.start(); c.run(10, { pallet: true, spin: true, code: LOT(107) }); c.run(6, {})
+    c.run(6, { pallet: true, spin: true, code: OLD }); c.run(6, { pallet: true, spin: true, code: LOT(108) })
+    expect((await c.call<{ pass: Pass }>('GET', '/wrap/state')).pass.main).toBe(LOT(108)); c.run(6, {})      // thấy ngay khi pallet còn trên bàn
+    const p = await c.passes(); expect(p).toHaveLength(2); expect(p[1].main).toBe(LOT(108)); expect(wrapResult(p[1])).toBe('multi')
+    expect(wrapTems(p[1] as never).map(x => [x.text, x.role])).toEqual([[LOT(108), 'own'], [OLD, 'other']])
+  })
+  it('không đủ căn cứ thì để "chưa rõ", không đoán: chưa có pallet nào trước đó · hai tem cùng một lô · tem cùng lô đã qua bàn còn tem kia chưa', async () => {
+    const { mainCode, lotOf }: { mainCode(c: { text: string }[], lots: string[], seen?: (s: string) => boolean): string | null; lotOf(s: string): string } = await import(file('wrap-logic.mjs'))
+    const X = '011126_510000219_73_R_41_B', c = (...s: string[]) => s.map(text => ({ text })), lots = [lotOf(A)]
+    expect(mainCode(c(A, X), [])).toBeNull(); expect(mainCode(c(A, B), lots)).toBeNull(); expect(mainCode(c(A, X), lots, s => s === A)).toBeNull()
+    expect(mainCode(c(X, A), lots)).toBe(A); expect(mainCode(c(X, A), lots, () => true)).toBe(A); expect(mainCode(c(X), lots)).toBe(X)
+    expect(lotOf('510000488;1;TA260705A018;05/07/2026;05/07/2027;1;10:20')).toBe(lotOf('510000488;1;TA260705A019.2;05/07/2026;05/07/2027;1;10:25'))
+  })
+  it('hai pallet khác nhau in trùng mã, đi liền nhau ⇒ hai dòng, dòng sau kèm giờ lần trước (không gộp làm mất một pallet)', async () => {
+    const c = await open(); await c.start()
+    c.run(20, { pallet: true, spin: true, code: A }); c.run(8, {}); c.run(20, { pallet: true, spin: true, look: 1, code: A }); c.run(6, {})
+    const p = await c.passes(); expect(p.map(x => x.codes.map(k => k.text))).toEqual([[A], [A]]); expect(p[0].again).toBeUndefined(); expect(p[1].again?.[A]).toBe(p[0].end)
+    expect(p.map(wrapResult)).toEqual(['ok', 'again'])
+    expect(fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29')).sort()).toEqual(p.flatMap(x => x.photos.map(f => `${x.id}-${f.n}.jpg`)).sort())
+  })
+  it('thợ dừng, nhích bàn sang góc khác rồi quấn tiếp ⇒ ghi cả hai lần quấn, lần sau là "Trùng mã" nên không lẫn vào số "Đọc được"', async () => {
     const c = await open(); await c.start()
     c.run(10, { pallet: true, spin: true, code: A }); c.run(6, { pallet: true }); c.run(20, { pallet: true, look: 1 }); c.run(10, { pallet: true, spin: true, code: A }); c.run(6, {})
-    const p = await c.passes(); expect(p.map(x => x.codes.map(k => k.text))).toEqual([[A]]); expect(p[0].again).toBeUndefined(); expect(p[0].spin).toBeGreaterThan(15_000)
-    expect(p[0].photos.filter(x => x.tag === 'vào')).toHaveLength(2)        // hai lần bắt đầu quay: đúng là đã nối
-    expect(fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29')).sort()).toEqual(p[0].photos.map(x => `${p[0].id}-${x.n}.jpg`).sort())
-    c.run(10, { pallet: true, spin: true, code: B }); c.run(6, {}); c.run(10, { pallet: true, spin: true, code: A }); c.run(6, {})
-    expect((await c.passes()).map(x => !!x.again)).toEqual([false, false, true])
+    expect(wrapTotals(await c.passes() as WrapRow[])).toMatchObject({ turns: 2, ok: 1, again: 1 })
   })
-  it('ảnh nén ở luồng riêng: lượt nối vào dòng cũ hoặc bị bỏ khi ảnh còn đang nén ⇒ ảnh vẫn đúng tên, không sót ảnh thừa', async () => {
+  it('ảnh nén ở luồng riêng: lượt bị bỏ khi ảnh còn đang nén ⇒ ảnh đúng tên, không sót ảnh thừa', async () => {
     const c = await open(undefined, false); await c.start(); const pics = () => fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29')).sort()
-    c.run(10, { pallet: true, spin: true, code: A }); c.run(6, { pallet: true }); c.run(10, { pallet: true, look: 1 }); c.run(10, { pallet: true, spin: true, code: A }); c.run(6, {})
+    c.run(10, { pallet: true, spin: true, code: A }); c.run(6, {})
     c.run(5, { pallet: true, spin: true }); c.run(6, {})                    // không mã, quay ít: bỏ
-    const p = await c.passes(), want = p[0].photos.map(x => `${p[0].id}-${x.n}.jpg`).sort(); expect(p).toHaveLength(1); expect(want.length).toBeGreaterThan(4)
+    const p = await c.passes(), want = p[0].photos.map(x => `${p[0].id}-${x.n}.jpg`).sort(); expect(p).toHaveLength(1); expect(want.length).toBeGreaterThan(2)
     await expect.poll(() => { try { return pics().length } catch { return 0 } }, { timeout: 15_000 }).toBeGreaterThanOrEqual(want.length)
     await new Promise(r => setTimeout(r, 300)); expect(pics()).toEqual(want)
   }, 20_000)
@@ -188,6 +207,23 @@ describe('máy quấn: bảng tình huống', () => {
     const { rotate, rotatePoint }: { rotate(p: Uint8Array, w: number, h: number, d: number): { px: Uint8Array; w: number; h: number }; rotatePoint(p: number[], d: number): number[] } = await import(file('wrap-logic.mjs'))
     const w = 4, h = 3, src = new Uint8Array(12); src[1 * w + 3] = 9
     for (const d of [0, 90, 180, 270]) { const r = rotate(src, w, h, d), i = r.px.indexOf(9), [x, y] = rotatePoint([3.5 / w, 1.5 / h], d); expect([i % r.w + .5, (i / r.w | 0) + .5]).toEqual([Math.round(x * r.w * 2) / 2, Math.round(y * r.h * 2) / 2]) }
+  })
+})
+
+describe('máy quấn: báo cáo và dữ liệu thô (máy chỉ ghi nhận, người đối chiếu kết luận)', () => {
+  const code = (text: string) => ({ text, first: T0, last: T0, reads: 3 })
+  const pass = (n: number, codes: string[], again?: Record<string, number>): WrapRow => ({ type: 'pass', id: 'L' + n, start: T0 + n * 60_000, end: T0 + n * 60_000 + 40_000, spin: 30_000, codes: codes.map(code), others: [], photos: [], again })
+  const rows: WrapRow[] = [pass(1, [A]), pass(2, []), pass(3, [A], { [A]: T0 }), pass(4, [A, B], { [A]: T0 }), pass(5, [A, B], { [A]: T0, [B]: T0 }), { type: 'gap', from: T0, to: T0 + 5000, why: 'Mất camera' }]
+  it('pallet nhiều mã luôn là "Nhiều mã", kể cả khi có mã đã qua bàn; bốn ô cộng lại đúng bằng số lượt quấn', () => {
+    expect(rows.flatMap(r => r.type === 'pass' ? [wrapResult(r)] : [])).toEqual(['ok', 'none', 'again', 'multi', 'multi'])
+    const t = wrapTotals(rows); expect(t).toEqual({ turns: 5, ok: 1, none: 1, again: 1, multi: 2, blindMs: 5000 }); expect(t.ok + t.none + t.again + t.multi).toBe(t.turns)
+  })
+  it('dữ liệu thô: mỗi mã một dòng, không mã vẫn có dòng, đủ ngày giờ Việt Nam và giờ lần trước', () => {
+    const raw = wrapRaw(rows)
+    expect(raw.map(r => [r['Số lượt'], r['Mã tem']])).toEqual([['L1', A], ['L2', ''], ['L3', A], ['L4', A], ['L4', B], ['L5', A], ['L5', B], ['', '']])
+    expect(raw[0]).toMatchObject({ 'Giờ vào': '2026-12-29 10:01:00', 'Vai trò tem': 'Tem của pallet', 'Mã hàng': '510000488', 'Kết quả': 'Đọc được', 'Lần trước qua bàn': '' })
+    expect(raw[3]['Vai trò tem']).toBe('Chưa rõ tem nào đúng'); expect(raw[3]['Lần trước qua bàn']).toBe('2026-12-29 10:00:00'); expect(raw[4]['Lần trước qua bàn']).toBe(''); expect(raw[7]['Ghi chú']).toBe('Mất camera')
+    expect(new Set(raw.map(r => Object.keys(r).join())).size).toBe(1)
   })
 })
 
@@ -266,7 +302,7 @@ describe('máy quấn: ảnh trên đĩa', () => {
 })
 
 describe('máy quấn: xóa dữ liệu để đếm lại', () => {
-  it('sổ, ảnh, dấu "quấn lại" về không; cài đặt giữ nguyên; pallet đang trên bàn vẫn được ghi; bản xóa còn cất lại', async () => {
+  it('sổ, ảnh, dấu "trùng mã" về không; cài đặt giữ nguyên; pallet đang trên bàn vẫn được ghi; bản xóa còn cất lại', async () => {
     const c = await open(); await c.start()
     c.run(12, { pallet: true, spin: true, code: A }); c.run(5, {}); expect(await c.passes()).toHaveLength(1)
     c.run(5, { pallet: true, spin: true, code: B })

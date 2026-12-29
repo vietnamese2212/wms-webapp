@@ -1,7 +1,7 @@
 // Camera GIẢ nhìn bàn quấn màng, để thử trạm máy quấn khi không có camera / không có pallet (29/12/2026). Chạy đúng cầu nối thật, chỉ thay phần lấy hình:
 //   set SENTECH_GRAB_SCRIPT=scripts/sentech/fake-wrap.mjs · SENTECH_BRIDGE_PORT=8399 · SENTECH_WRAP_DIR=<thư mục thử> rồi chạy node scripts/sentech/bridge.mjs
 // Cảnh vẽ theo thông số thật: ống 8 mm, cách trục bàn 2,6 m, pallet 1,2 × 1,0 m cao 14 lớp × 10 cm, tem QR 7 × 7 cm dán một mặt, bàn quay FAKE_RPM vòng/phút (mặc định 8), có hạt nhiễu.
-// Lịch 44 giây một pallet: 10 s bàn trống · 3 s đứng · 22 s quay · 4 s đứng · đi. Lần lượt: một tem · không tem · hai tem khác mã · quấn lại pallet đầu · người đứng cạnh bàn.
+// Lịch 44 giây một pallet: 10 s bàn trống · 3 s đứng · 22 s quay · 4 s đứng · đi. Lần lượt: một tem · không tem · hai tem khác mã · pallet đầu lên lại (trùng mã) · người đứng cạnh bàn.
 import { createRequire } from 'node:module'
 const QR = createRequire(new URL('../../frontend/package.json', import.meta.url))('qrcode')
 

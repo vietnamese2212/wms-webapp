@@ -7,7 +7,7 @@ import { jpegGray, toBmp } from './jpeg.mjs'
 import { createTracker, tagPatch } from './track.mjs'
 import { createSampler } from './wrap-sample.mjs'
 import { openStore, dayOf } from './wrap-store.mjs'
-import { WRAP_DEFAULTS, WRAP_RULES, brightOf, closePass, joinPass, newWrapState, nextExposure, onTurn, rotate, rotatePoint, sameAsLast, thumbOf, turnBox, wantsDecode, wrapCode, wrapStep } from './wrap-logic.mjs'
+import { WRAP_DEFAULTS, WRAP_RULES, brightOf, closePass, lotOf, mainCode, newWrapState, nextExposure, onTurn, rotate, rotatePoint, thumbOf, turnBox, wantsDecode, wrapCode, wrapStep } from './wrap-logic.mjs'
 
 const LOOK_MS = 240                                   // nhịp so hình (chuyển động, có / không có pallet)
 const pad = n => String(n).padStart(2, '0')
@@ -21,7 +21,9 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
   delete cfg.fill
   let st = newWrapState(), now = null                  // now: { half, w, h, t, thumb } đã xoay
   let lastLook = 0, lightAt = 0, skipUntil = 0, alarm = { seq: 0, start: 0 }, view = null, beatAt = 0
-  let done = null                                      // lượt vừa ghi sổ
+  const lastLots = () => [dayOf(Date.now() - 86400000), dayOf(Date.now())].flatMap(d => store.read(d)).flatMap(r => r.type === 'pass' ? (r.main ? [r.main] : r.codes.length === 1 ? [r.codes[0].text] : []) : []).map(lotOf).slice(-30)
+  let lots = lastLots()                                // lô của 30 pallet gần nhất đã rõ tem: biết tem nào là của pallet khi trên đó có nhiều tem
+  const mainOf = p => p.codes.length > 1 ? mainCode(p.codes, lots, x => !!store.lastSeen(x)) : null
   let glimpse = null                                   // đưa tem vào khi chưa có pallet quay: chỉ hiện để thử máy, không ghi sổ
   let watchedAt = 0, viewers = [], gain = 0, tracking = false
   const tracker = createTracker()                      // khung bám tem trên hình xem trực tiếp, chỉ để vẽ
@@ -32,7 +34,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
   if (before?.pass) { const p = closePass({ ...newWrapState(), pass: before.pass }, before.t, { type: 'pass', cut: true }, rules); if (p) store.add(p, p.start) }
   const beat = () => { store.save('dang-chay.json', { t: lastFrame, why, pass: st.pass }); store.flush(); beatAt = lastFrame }
 
-  // Nén ảnh ở luồng riêng: nén ngay tại đây thì mỗi ảnh làm hình trực tiếp khựng 60–400 ms. Ảnh chưa nén xong mà lượt bị bỏ / nối vào lượt khác thì đổi theo.
+  // Nén ảnh ở luồng riêng: nén ngay tại đây thì mỗi ảnh làm hình trực tiếp khựng 60–400 ms. Ảnh chưa nén xong mà lượt bị bỏ thì thôi, không ghi ra đĩa.
   let press = null, jobNo = 0
   const jobs = new Map()                               // số việc → { id, n, start }
   function savePhoto(job, px, w, h, lut) {
@@ -46,8 +48,6 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
     jobs.set(++jobNo, job); press.postMessage({ id: jobNo, px: copy.buffer, w, h, quality: 72, lut }, [copy.buffer])
   }
   const forget = id => { for (const [k, j] of jobs) if (id === undefined || j.id === id) jobs.delete(k) }
-  /** Ảnh `n` của lượt `id` còn đang nén thì cho nó mang tên mới. */
-  const retarget = (id, n, to) => { for (const j of jobs.values()) if (j.id === id && j.n === n) { Object.assign(j, to); return true } return false }
   function shoot(pass, tag, text) {
     if (!now) return
     const t = brightOf(now.thumb, cfg.region, 0.99), k = clamp(235 / Math.max(10, t - 4), 1, 12), lut = Uint8Array.from({ length: 256 }, (_, i) => clamp((i - 4) * k, 0, 255))
@@ -63,12 +63,11 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
     Object.assign(p, { id: idOf(p.start), photos: [] }); sampler.begin(p, cfg.region, cfg.rotate); shoot(p, 'vào') }
   function finish(p) {
     sampler.end(p, bridge.want)
-    const old = sameAsLast(done, p, rules) && dayOf(done.start) === dayOf(p.start) ? done : null
-    if (old) p = { ...joinPass(old, p), photos: [...old.photos, ...store.movePhotos(p, old, retarget)] }
-    const again = p.codes.map(c => [c.text, old?.codes.some(k => k.text === c.text) ? old.again?.[c.text] : store.lastSeen(c.text)]).filter(([, t]) => t)
-    done = { type: 'pass', ...p }
-    if (again.length) done.again = Object.fromEntries(again); else delete done.again
-    store.add(done, p.start)
+    // Máy chỉ GHI NHẬN: mỗi lần quấn là một dòng, mã đã thấy trước đó thì kèm giờ lần trước. Không tự gộp, không tự kết luận là quấn lại hay hai pallet in trùng mã — người đối chiếu mới biết.
+    const again = p.codes.map(c => [c.text, store.lastSeen(c.text)]).filter(([, t]) => t)
+    const main = mainOf(p), own = main ?? (p.codes.length === 1 ? p.codes[0].text : null)
+    if (own) lots = [...lots, lotOf(own)].slice(-30)
+    store.add({ type: 'pass', ...p, ...(main ? { main } : {}), ...(again.length ? { again: Object.fromEntries(again) } : {}) }, p.start)
     log(`lượt ${p.id}: ${p.codes.map(c => c.text).join(' + ') || 'KHÔNG CÓ MÃ'}`)
   }
   /** Mất hình lâu (rút dây, tắt cầu nối, người tắt trạm): chốt lượt dở ở hình cuối, ghi khoảng không theo dõi. */
@@ -158,7 +157,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
         json(200, { cfg: { fill: WRAP_RULES.turn, ...cfg }, dir: store.dir, camera: bridge.state, today: dayOf(t), now: t, hasEmpty: true, turning: st.turning, stale: !lastFrame || t - lastFrame > 3000, presence: st.level, moving: st.moving,
           decoding: station.decodes(t), shots: bridge.shots, light: bridge.want, alarm, sample: sampler.state(), seen: view && t - view.t < 800 ? view.marks : [],   // `seen`: app bản trước 29/12 chiều vẫn đọc, thiếu là trắng trang
           glimpse: glimpse && !p && t - glimpse.t < 15_000 ? glimpse : null,
-          pass: p && { ...p, again: Object.fromEntries((sameAsLast(done, p, rules) ? [] : p.codes).map(c => [c.text, store.lastSeen(c.text)]).filter(([, x]) => x)) } })
+          pass: p && { ...p, main: mainOf(p) ?? undefined, again: Object.fromEntries(p.codes.map(c => [c.text, store.lastSeen(c.text)]).filter(([, x]) => x)) } })
       } else if (req.method === 'GET' && url.pathname === '/wrap/view') {
         // `after` = hình màn đang có: chờ tới khi có hình mới hơn, nên màn hỏi liên tục mà không hỏi thừa
         const after = Number(q.get('after')) || 0, newer = () => view && view.t > after && Date.now() - view.t < 3000
@@ -179,7 +178,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
         const ok = store.clear()
         if (ok) {                                      // pallet đang trên bàn được mở thành lượt mới; đang tắt thì khoảng tắt trước đó cũng không tính
           forget(); if (st.pass) sampler.drop()
-          st = newWrapState(); glimpse = done = null; if (!cfg.on) lastFrame = 0
+          st = newWrapState(); glimpse = null; lots = []; if (!cfg.on) lastFrame = 0
           beat(); log('đã xóa sổ và ảnh (bản cất ở thư mục da-xoa)')
         }
         json(200, { ok })

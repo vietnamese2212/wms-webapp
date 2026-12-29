@@ -15,8 +15,11 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
   const sampler = createSampler(dir, { limits: sampleLimits, log })
   const store = openStore(dir, { photoDays, photoGb })
   let cfg = { ...WRAP_DEFAULTS, ...store.json('cai-dat.json', {}) }
-  const loadEmpty = () => { const e = store.json('ban-trong.json', null); return e && { ...e, v: Float32Array.from(e.v) } }
-  let empty = loadEmpty(), st = newWrapState(), prev = null, now = null            // now: { half, w, h, t, thumb } đã xoay
+  // Hình mẫu bàn trống: vài tấm (giá màng đỗ bên trái / bên phải, camera lệch nhẹ), giống tấm nào nhất thì tính theo tấm đó.
+  const loadEmpty = () => { const e = store.json('ban-trong.json', null), l = e?.list ?? (e ? [e] : []); return l.map(x => ({ ...x, v: Float32Array.from(x.v) })) }
+  const compare = t => empties.reduce((b, e) => { const p = presenceOf(t, e, cfg.region); return p !== null && (!b || p < b.p) ? { p, e } : b }, null)
+  let empties = loadEmpty(), spare = null,             // spare: hình lúc bàn vơi nhất kể từ lần đọc mã gần nhất
+     st = newWrapState(), prev = null, now = null            // now: { half, w, h, t, thumb } đã xoay
   let lastLook = 0, lightAt = 0, skipUntil = 0, alarm = { seq: 0, start: 0 }, seenNow = [], view = null, beatAt = 0, wantEmpty = []
   let movedAt = 0, glimpse = null                      // có người đang xem thì đưa tem vào là đọc để thử máy, dù chưa chụp bàn trống; chỉ hiện, không ghi sổ
   let watchedAt = 0, viewers = [], gain = 0            // hình xem trực tiếp: chỉ dựng khi có người đang xem, theo mọi hình về (không theo nhịp so hình)
@@ -24,7 +27,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
   const before = store.json('dang-chay.json', null)
   let lastFrame = before?.t ?? 0, why = before?.why ?? ''
   if (before?.pass) { const p = closePass({ ...newWrapState(), pass: before.pass }, before.t, { type: 'pass', cut: true }, rules); if (p) store.add(p, p.start) }
-  const saveEmpty = () => store.save('ban-trong.json', { ...empty, v: [...empty.v].map(x => Math.round(x * 1000) / 1000) })
+  const saveEmpty = () => store.save('ban-trong.json', { list: empties.map(e => ({ ...e, v: [...e.v].map(x => Math.round(x * 1000) / 1000) })) })
   const beat = () => { store.save('dang-chay.json', { t: lastFrame, why, pass: st.pass }); store.flush(); beatAt = lastFrame }
 
   function shoot(pass, tag, text) {
@@ -33,6 +36,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
     const n = pass.photos.length + 1
     try { store.addPhoto(pass.id, n, pass.start, jpegGray(now.half, now.w, now.h, 72, lut)); pass.photos.push({ n, t: now.t, tag, ...(text ? { text } : {}) }) } catch (e) { log('không lưu được ảnh: ' + e.message) }
   }
+  function begin(p) { Object.assign(p, { id: idOf(p.start), photos: [] }); sampler.begin(p, cfg.region, cfg.rotate); shoot(p, 'vào') }
   function finish(p) {
     sampler.end(p, bridge.want)
     const again = p.codes.map(c => [c.text, store.lastSeen(c.text)]).filter(([, t]) => t)
@@ -83,15 +87,16 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       if (t < skipUntil) return
       light(t, thumb)
       if (wantEmpty.length) {
-        empty = { ...thumb, v: thumb.v.slice() }; st = newWrapState(); saveEmpty()
+        empties = [{ ...thumb, v: thumb.v.slice() }]; spare = null; st = newWrapState(); saveEmpty()
         wantEmpty.forEach(f => f(true)); wantEmpty = []
       }
-      const presence = presenceOf(thumb, empty, cfg.region), move = motionOf(thumb, prev, cfg.region)
+      const best = compare(thumb), presence = best ? best.p : null, move = motionOf(thumb, prev, cfg.region)
       prev = thumb
       if (move >= MOVE_AT) movedAt = t
       if (presence === null) { if (t - beatAt >= 5000) beat(); return }      // chưa chụp bàn trống: chưa theo dõi được (vẫn ghi giờ, kẻo mỗi lần mở lại đẻ thêm một khoảng "Không theo dõi")
       for (const e of wrapStep(st, { t, presence, moving: move >= MOVE_AT }, cfg, rules)) {
-        if (e.type === 'open') { Object.assign(e.pass, { id: idOf(e.pass.start), photos: [] }); sampler.begin(e.pass, cfg.region, cfg.rotate); shoot(e.pass, 'vào') }
+        if (e.type === 'low') { spare = { ...thumb, v: thumb.v.slice() }; continue }
+        if (e.type === 'open') begin(e.pass)
         else if (e.type === 'nocode') { alarm = { seq: alarm.seq + 1, start: e.pass.start }; shoot(e.pass, 'chưa có mã') }
         else if (e.type === 'close') finish(e.pass)
         else if (e.type === 'skip') sampler.drop(), store.dropPhotos(e.pass.id, e.pass.start, e.pass.photos.length)
@@ -101,10 +106,10 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       if (p && st.moving && angles.length < rules.maxAngles && t - p.photos[p.photos.length - 1].t >= rules.photoEveryMs) shoot(p, 'góc')
       if (t - beatAt >= 5000) beat()
       // Bàn trống và đứng yên: nhích dần hình mẫu theo ánh sáng / vết bẩn, để chạy nhiều ngày không lệch
-      if (!p && !st.moving && presence < emptyAtHalf(cfg.fill)) for (let i = 0; i < empty.v.length; i++) empty.v[i] += (thumb.v[i] - empty.v[i]) * 0.002
+      if (!p && !st.moving && presence < emptyAtHalf(cfg.fill)) for (let i = 0, v = best.e.v; i < v.length; i++) v[i] += (thumb.v[i] - v[i]) * 0.002
     },
     /** Hình gốc cả khung, chỉ để ghi mẫu. */
-    onFull(img, w, h, t) { if (cfg.on && t >= skipUntil) sampler.onFull(img, w, h, t, { moving: st.moving, empty: !!empty && !st.pass && !st.moving && st.presence < emptyAtHalf(cfg.fill) }) },
+    onFull(img, w, h, t) { if (cfg.on && t >= skipUntil) sampler.onFull(img, w, h, t, { moving: st.moving, empty: empties.length > 0 && !st.pass && !st.moving && st.presence < emptyAtHalf(cfg.fill) }) },
     /** Mã vừa giải (góc theo tỉ lệ của hình CHƯA xoay). Chỉ nhận mã có tâm nằm trong vùng bàn — tem của pallet xếp bên cạnh không tính. */
     onCode(text, t, corners) {
       if (!cfg.on) return
@@ -113,7 +118,14 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       seenNow = [...seenNow.filter(s => t - s.t < 800 && s.text !== text), { text, t, p, inside }]
       if (!st.pass) glimpse = { text, t, inside }
       if (!inside || !st.pass && st.presence < emptyAt(cfg.fill)) return      // chưa có pallet: tem cầm tay đưa thử không dính vào pallet lên sau đó
-      const fresh = wrapCode(st, { text, t }), p1 = st.pass, tems = p1?.photos.filter(x => x.tag === 'tem') ?? []
+      const fresh = wrapCode(st, { text, t }, rules)
+      if (fresh?.done !== undefined) {                 // pallet khác đã thay lên mà máy không thấy bàn trống ở giữa ⇒ hình mẫu đã cũ: chốt lượt cũ, học thêm hình lúc bàn vơi nhất
+        if (fresh.done) finish(fresh.done); else { sampler.drop(); store.dropPhotos(fresh.old.id, fresh.old.start, fresh.old.photos.length) }
+        if (spare) { empties = [...empties, spare].slice(-4); saveEmpty(); log('camera hoặc đồ đạc đã đổi chỗ: học thêm một hình bàn trống') }
+        begin(st.pass)
+      }
+      if (!st.low) spare = null
+      const p1 = st.pass, tems = p1?.photos.filter(x => x.tag === 'tem') ?? []
       // mỗi mã một ảnh lúc tem đang quay về phía camera (kể cả mã đọc được từ lúc pallet còn đang vào bàn)
       if (p1?.codes.some(c => c.text === text) && tems.length < 4 && !tems.some(x => x.text === text)) shoot(p1, 'tem', text)
       if (fresh) beat()
@@ -122,7 +134,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       const q = url.searchParams
       if (req.method === 'GET' && url.pathname === '/wrap/state') {
         const t = Date.now(), p = st.pass
-        json(200, { cfg, dir: store.dir, camera: bridge.state, today: dayOf(t), now: t, hasEmpty: !!empty, stale: !lastFrame || t - lastFrame > 3000, presence: st.presence, moving: st.moving,
+        json(200, { cfg, dir: store.dir, camera: bridge.state, today: dayOf(t), now: t, hasEmpty: empties.length > 0, stale: !lastFrame || t - lastFrame > 3000, presence: st.presence, moving: st.moving,
           decoding: station.decodes(t), shots: bridge.shots, light: bridge.want, alarm, sample: sampler.state(), seen: seenNow.filter(s => t - s.t < 800), glimpse: glimpse && !p && t - glimpse.t < 15_000 ? glimpse : null,
           pass: p && { ...p, again: Object.fromEntries(p.codes.map(c => [c.text, store.lastSeen(c.text)]).filter(([, x]) => x)) } })
       } else if (req.method === 'GET' && url.pathname === '/wrap/view') {
@@ -149,7 +161,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
         const r = (q.get('region') ?? '').split(',').map(Number)
         if (r.length === 4 && r.every(v => v >= 0 && v <= 1) && r[2] - r[0] >= 0.1 && r[3] - r[1] >= 0.1) next.region = r
         if (q.has('on')) next.on = q.get('on') === '1'
-        if (next.rotate !== cfg.rotate) { empty = null; store.save('ban-trong.json', null); prev = null; st = newWrapState() }   // hình mẫu chụp ở hướng cũ
+        if (next.rotate !== cfg.rotate) { empties = []; store.save('ban-trong.json', null); prev = null; st = newWrapState() }   // hình mẫu chụp ở hướng cũ
         if (cfg.on && !next.on) { why = 'Người dùng tắt theo dõi'; sampler.set(false); if (st.pass) { const p = closePass(st, lastFrame, { cut: true }, rules); if (p) finish(p); else sampler.drop() } beat(); now = view = null; gain = 0 }
         cfg = next; store.save('cai-dat.json', cfg)
         json(200, { cfg })
@@ -157,7 +169,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       return true
     },
     /** Mỗi giờ: dọn ảnh cũ, cất hình mẫu đã nhích theo ánh sáng. */
-    prune() { if (empty) saveEmpty(); return store.prune() },
+    prune() { if (empties.length) saveEmpty(); return store.prune() },
   }
   return station
 }

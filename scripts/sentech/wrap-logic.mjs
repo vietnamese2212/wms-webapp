@@ -2,16 +2,18 @@
 // Camera đứng yên nhìn bàn quấn 24/7. Một pallet lên bàn tới lúc rời bàn = MỘT LƯỢT. Bảng luật: docs/plans/WRAP_STATION_PLAN.md.
 //   Bàn trống → so với hình mẫu "bàn trống"; có vật che đủ `fill` ô của vùng bàn trong `enterMs` ⇒ mở lượt.
 //   Trong lượt: vật còn quay thì giải mã, đứng yên quá `restMs` thì nghỉ (vẫn giữ lượt). Vùng bàn trống lại `leaveMs` ⇒ chốt lượt.
+//   Mã mới xuất hiện sau khi vùng bàn vừa vơi đi, hoặc sau khi mã cũ đã quay lâu không thấy ⇒ đó là pallet KHÁC: chốt lượt cũ, mở lượt mới. Lưới này không dựa vào
+//   hình bàn trống, nên camera lệch / đồ đạc đổi chỗ thì các pallet vẫn không dính vào nhau (29/12: 5 pallet gộp một dòng vì camera lệch vài điểm ảnh).
 //   Lượt không có mã mà quay chưa đủ `spinMs` ⇒ người / xe nâng đi qua, bỏ.
 
 export const WRAP_DEFAULTS = {
   on: false,
   region: [0.1, 0.05, 0.9, 0.95],   // vùng bàn trên hình đã xoay: trái, trên, phải, dưới (tỉ lệ 0–1)
   rotate: 0,                        // camera lắp xoay: 0 / 90 / 180 / 270 độ theo chiều kim đồng hồ
-  fill: 0.35,                       // tỉ lệ ô khác bàn trống để coi là có pallet
+  fill: 0.5,                       // tỉ lệ ô khác bàn trống để coi là có pallet
   maxMs: 1,                         // phơi tối đa (ms): bàn quay chậm thì tăng cho sáng, nhanh quá thì tem nhòe
 }
-export const WRAP_RULES = { enterMs: 1000, leaveMs: 2500, restMs: 3000, spinMs: 8000, alarmSpinMs: 20000, photoEveryMs: 2500, maxAngles: 6, gapMs: 10000 }
+export const WRAP_RULES = { enterMs: 1000, leaveMs: 2500, restMs: 3000, spinMs: 8000, alarmSpinMs: 20000, photoEveryMs: 2500, maxAngles: 6, gapMs: 10000, dip: 0.78, dipMs: 1200, staleSpinMs: 25000 }
 /** Trống trở lại khi xuống dưới 60% ngưỡng có hàng — khoảng đệm để không chập chờn quanh một ngưỡng. */
 export const emptyAt = fill => fill * 0.6
 /** Tỉ lệ ô đổi giữa hai hình liền nhau (~250 ms) từ mức này là đang chuyển động. */
@@ -81,7 +83,7 @@ export function motionOf(t, prev, region) {
 /** Mã trông như tem pallet (`_` hoặc `;`) — chỉ để biết pallet đã có tem hay chưa; màn hình soi kỹ lại bằng isValidTem. */
 export const looksLikeTem = s => s.split(';').length >= 5 || s.split('_').length >= 6
 
-export const newWrapState = () => ({ pass: null, above: 0, below: 0, last: 0, lastMove: 0, pending: [], presence: 0, moving: false })
+export const newWrapState = () => ({ pass: null, above: 0, below: 0, last: 0, lastMove: 0, pending: [], presence: 0, moving: false, peak: 0, dipAt: 0, low: null, readSpin: 0 })
 /** Có cần giải mã lúc này không: trong lượt thì khi còn chuyển động (và vài giây đầu); ngoài lượt thì khi có vật đang vào bàn. */
 export function wantsDecode(s, t, { fill }, rules = WRAP_RULES) {
   if (s.pass) return t - s.lastMove < rules.restMs || t - s.pass.start < 5000
@@ -93,10 +95,23 @@ function addCode(list, { text, t }) {
   list.push({ text, first: t, last: t, reads: 1 })
   return true
 }
-/** Một lần đọc mã trong vùng bàn. Trả true khi là mã MỚI của lượt đang mở. */
-export function wrapCode(s, hit) {
+/** Quên các dấu hiệu "đang đổi pallet" của lượt trước. */
+const settle = s => { s.peak = s.presence; s.dipAt = 0; s.low = null; s.readSpin = s.pass?.spin ?? 0 }
+/** Một lần đọc mã trong vùng bàn. Trả true khi là mã MỚI của lượt đang mở; { done } khi mã đó là của pallet khác vừa thay lên bàn (`done` = lượt cũ, null nếu không đáng ghi). */
+export function wrapCode(s, hit, rules = WRAP_RULES) {
   if (!s.pass) { s.pending = s.pending.filter(h => hit.t - h.t < 5000); s.pending.push(hit); return false }
-  if (looksLikeTem(hit.text)) return addCode(s.pass.codes, hit)
+  if (looksLikeTem(hit.text)) {
+    const old = s.pass, known = old.codes.some(c => c.text === hit.text)
+    if (!known && (s.low || old.codes.length && old.spin - s.readSpin >= rules.staleSpinMs)) {
+      const at = s.low?.t ?? hit.t, spin = s.low?.spin ?? s.readSpin
+      s.pass = { start: at, spin: old.spin - spin, codes: [], others: [] }; s.below = 0
+      addCode(s.pass.codes, hit); settle(s)
+      return { done: old.codes.length || spin >= rules.spinMs ? { ...old, spin, end: Math.max(at, old.start) } : null, old }
+    }
+    if (known && !s.low || !old.codes.length) settle(s)
+    else if (known && hit.t - s.low.t > 1000) settle(s)          // vơi đi rồi lại thấy đúng mã cũ: vẫn là pallet đó
+    return addCode(old.codes, hit)
+  }
   if (s.pass.others.length < 10 || s.pass.others.some(o => o.text === hit.text)) addCode(s.pass.others, hit)
   return false
 }
@@ -117,7 +132,7 @@ export function wrapStep(s, { t, presence, moving }, cfg, rules = WRAP_RULES) {
     if (!s.above) s.above = t
     if (t - s.above < rules.enterMs) return out
     s.pass = { start: s.above, spin: 0, codes: [], others: [] }
-    s.below = 0
+    s.below = 0; settle(s)
     const early = s.pending; s.pending = []
     early.filter(h => t - h.t < 5000).forEach(h => wrapCode(s, h))   // tem đọc được lúc pallet đang vào bàn
     out.push({ type: 'open', pass: s.pass })
@@ -125,6 +140,10 @@ export function wrapStep(s, { t, presence, moving }, cfg, rules = WRAP_RULES) {
   }
   const p = s.pass
   if (moving && presence >= emptyAt(cfg.fill)) p.spin += dt
+  s.peak = Math.max(s.peak, presence)
+  if (presence >= s.peak * rules.dip) s.dipAt = 0
+  else if (!s.dipAt) s.dipAt = t
+  else if (t - s.dipAt >= rules.dipMs && (!s.low || presence < s.low.presence)) { s.low = { t, presence, spin: p.spin }; out.push({ type: 'low', pass: p }) }
   if (!p.alarmed && !p.codes.length && p.spin >= rules.alarmSpinMs) { p.alarmed = true; out.push({ type: 'nocode', pass: p }) }
   if (presence >= emptyAt(cfg.fill)) { s.below = 0; return out }
   if (!s.below) s.below = t

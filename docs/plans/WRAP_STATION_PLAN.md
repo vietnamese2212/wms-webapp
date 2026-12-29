@@ -27,6 +27,7 @@ Camera Sentech cố định nhìn bàn quấn màng co. Gần như mọi pallet 
 | Mã đã qua bàn trước đó | "Quấn lại", không đếm thêm |
 | Người, xe nâng đi qua; pallet đặt lên lấy đi ngay không quay, không mã | Không ghi |
 | Tem của pallet xếp ngoài vùng bàn | Không tính |
+| Camera lệch, đồ đạc đổi chỗ sau khi chụp bàn trống | Pallet vẫn tách riêng: mã mới xuất hiện sau khi vùng bàn vừa vơi đi (hoặc mã cũ quay 25 giây không thấy) là pallet khác. Máy tự học thêm hình bàn trống, giữ tối đa 4 hình |
 | Bàn trống, pallet đứng yên | Nghỉ giải mã; có chuyển động là đọc lại |
 | Mất camera, tắt cầu nối, người tắt | Chốt lượt dở, ghi khoảng "Không theo dõi" kèm lý do |
 
@@ -41,7 +42,9 @@ Hình trực tiếp: có người mở tab thì cầu nối lấy hình nhanh (�
 - Chu trình thấy trên hình: pallet quấn xong đi ra bên phải theo con lăn, bàn trống khoảng 15 giây, pallet sau (chờ sẵn bên trái, tem ở góc trên) đi vào. Có khoảng trống nên hai pallet không dính nhau.
 - Pallet chờ bên trái có tem nhìn thấy được, nên mép trái vùng bàn phải chừa nó ra.
 - Đọc được tem thật khi pallet đang đi vào. Đếm tay trên hình pallet KUN Thạch: ít nhất 15 lớp, trong khi danh mục ghi 14 lớp × 10 thùng = 140. Cần hỏi lại kho trước khi dùng số danh mục để báo thiếu.
-- Camera dịch hướng thì phải vẽ lại vùng bàn và chụp lại bàn trống.
+- Camera dịch hướng nhiều thì phải vẽ lại vùng bàn và chụp lại bàn trống; lệch nhẹ thì máy tự học.
+- Đọc tem lúc quay: một vòng khoảng 8,5 giây, tem quay về camera được khoảng 2 giây, một phần bị màng lóa. Trên 45 hình gốc (hai vòng), khoảng 10 hình thấy được tem: giải một bước ra 4, giải hai bước (`zoomTag`) ra 5. Phần còn lại do hình tối, nhiều hạt (khuếch đại đã kịch trần). Muốn đọc tốt hơn hẳn thì thêm đèn rọi vào mặt pallet.
+- Chưa đo xong: pallet đứng yên thì máy có nghỉ giải mã đúng không (nghi đèn xưởng nhấp nháy làm máy tưởng có chuyển động).
 
 ## Ghi mẫu (để chỉnh máy khi không đứng ở máy quấn)
 - Nút **Ghi mẫu** trong khối cài đặt của tab, bấm được sau khi đã chụp bàn trống. Mỗi lần có pallet lên bàn, máy lưu hình cỡ gốc của vùng bàn: 15 giây quay, 3 hình mỗi giây. Đủ 20 pallet hoặc 500 MB thì tự dừng (người dùng chốt: luôn dưới 1 GB). Số giới hạn ở `SAMPLE_LIMITS` trong `scripts/sentech/wrap-sample.mjs`.

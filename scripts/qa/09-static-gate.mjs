@@ -634,6 +634,12 @@ const RULES = [
     },
   },
   {
+    key: 'raw_get_user_media',
+    label: 'gọi getUserMedia thẳng — dùng openCameraStream (utils/cameraStream.ts), kẻo đổi tab lúc camera đang mở thì đèn webcam sáng mãi',
+    count: (s) => countMatches(['frontend/src'], ['.ts', '.tsx'],
+      (line, f) => !/cameraStream\.ts$/.test(f) && !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line) && /\.getUserMedia\(/.test(line), s),
+  },
+  {
     key: 'native_browser_dialog',
     label: 'gọi confirm()/alert()/prompt() của TRÌNH DUYỆT — dùng useConfirmDialog (components/shared/ConfirmDialog.tsx)',
     // Khung xám không theo giao diện app, PWA điện thoại kèm tên miền, và trình duyệt cho tích "chặn hộp

@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Flashlight, FlashlightOff, Minus, Plus } from 'lucide-react'
 import { isValidTem } from '@/utils/qr'
 import { createScanEngine, drawBoxes, type Box, type ScanEngine, type ScanHit, type ExtCapabilities, type ScanCodeTypes } from '@/utils/scanEngine'
+import { BACK_CAMERA, openCameraStream } from '@/utils/cameraStream'
 
 interface QRScannerProps {
   onScan: (value: string) => void
@@ -159,10 +160,8 @@ export const QRScanner = forwardRef<QRScannerHandle, QRScannerProps>(
           if (destroyed) return
           engineRef.current = engine
 
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } },
-          })
-          if (destroyed) { stream.getTracks().forEach(t => t.stop()); return }
+          const stream = await openCameraStream(BACK_CAMERA, () => !destroyed)
+          if (!stream) return
           streamRef.current = stream
           video.srcObject = stream
           await new Promise<void>(resolve => {

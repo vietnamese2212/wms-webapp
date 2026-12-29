@@ -18,6 +18,7 @@ import CognexInfoBar from '@/components/wms/CognexInfoBar'
 import CognexSpeedPanel from '@/components/wms/CognexSpeedPanel'
 import { CodeTable, PassTable } from '@/components/wms/ScanResultTables'
 import { addHits, shotRate, type CognexPass } from '@/utils/cognexPasses'
+import { BACK_CAMERA, openCameraStream } from '@/utils/cameraStream'
 
 // 2/12: tab thử "Camera xe nâng" (camera gắn trên xe tự bắt tem pallet + nhãn vị trí) — nạp riêng, chỉ khi mở tab
 const ForkliftCamTest = lazy(() => import('@/components/wms/ForkliftCamTest'))
@@ -315,7 +316,9 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   }
 
   // ── Mở / đóng camera ─────────────────────────────────────────────────────────
+  const openSeq = useRef(0)               // tăng khi mở / dừng / rời tab: camera mở xong mà số đã khác thì không còn ai cần nữa
   async function start(source: 'cam' | LinkedCam = 'cam') {
+    const my = ++openSeq.current, wanted = () => openSeq.current === my
     setError(null)
     unlockAudio()
     try {
@@ -352,6 +355,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
 
       if (source !== 'cam') {
         const cam = await openCognexCam(source, { viaHits: true })
+        if (!wanted()) { cam.stop(); return }
         cognexRef.current = cam
         // Mã giải ngoài app (tem chạy qua nhanh) vào CÙNG sổ mã với mã tìm trong hình . Cognex không gửi toạ độ nên không vẽ khung.
         setLinked(source); passesRef.current = []; shotsRef.current = []
@@ -369,10 +373,10 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
           drawOverlay()
         })
       }
-      const stream = cognexRef.current?.stream ?? await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } },
-      })
+      const stream = cognexRef.current?.stream ?? await openCameraStream(BACK_CAMERA, wanted)
+      if (!stream) return
       await attachStream(stream)
+      if (!wanted()) return
       if (!sessionStartRef.current) sessionStartRef.current = Date.now()
       setLens('wide')
 
@@ -430,8 +434,9 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       streamRef.current?.getTracks().forEach(t => t.stop())
       const video: MediaTrackConstraints = target === 'ultra' && uid
         ? { deviceId: { exact: uid }, width: { ideal: 3840 }, height: { ideal: 2160 } }
-        : { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } }
-      const stream = await navigator.mediaDevices.getUserMedia({ video })
+        : BACK_CAMERA
+      const my = openSeq.current, stream = await openCameraStream(video, () => openSeq.current === my)
+      if (!stream) return
       await attachStream(stream)
       setLens(target)
       saveSettings({ lens: target })
@@ -491,6 +496,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
     setRunning(false)
     setPaused(false)
     setTorchOn(false)
+    openSeq.current++
     streamRef.current?.getTracks().forEach(t => t.stop())
     streamRef.current = null
     cognexRef.current?.stop(); cognexRef.current = null
@@ -501,6 +507,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
   }
 
   useEffect(() => () => {
+    openSeq.current++
     endSessionRef.current()   // rời trang khi đang quét → vẫn chốt phiên
     stoppedRef.current = true
     streamRef.current?.getTracks().forEach(t => t.stop())

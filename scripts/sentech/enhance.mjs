@@ -42,3 +42,22 @@ export function enhance(src, w, h, maxGain = MAX_GAIN) {
   }
   return out
 }
+
+const cubic = t => { t = Math.abs(t); return t < 1 ? 1.5 * t ** 3 - 2.5 * t * t + 1 : t < 2 ? -0.5 * t ** 3 + 2.5 * t * t - 4 * t + 2 : 0 }
+const TAPS = [0.75, 0.25].map(f => [-1, 0, 1, 2].map(j => cubic(f - j)))       // điểm chẵn nằm ở 3/4, điểm lẻ ở 1/4 giữa hai điểm gốc
+/** Cắt ô (x, y, W, H) quanh một tem, làm mịn hạt (`soft`), phóng gấp đôi và kéo sáng riêng cho ô đó. */
+export function zoomTag(src, w, x, y, W, H, soft) {
+  let c = new Float32Array(W * H)
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) c[j * W + i] = src[(y + j) * w + x + i]
+  if (soft) {
+    const a = new Float32Array(W * H), b = new Float32Array(W * H), S = 0.21, M = 0.58
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const p = j * W + i; a[p] = c[p] * M + S * (c[i ? p - 1 : p] + c[i < W - 1 ? p + 1 : p]) }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const p = j * W + i; b[p] = a[p] * M + S * (a[j ? p - W : p] + a[j < H - 1 ? p + W : p]) }
+    c = b
+  }
+  const sorted = Float32Array.from(c).sort(), lo = sorted[Math.floor(sorted.length * 0.02)], k = 255 / Math.max(4, sorted[Math.floor(sorted.length * 0.9)] - lo)
+  const W2 = W * 2, H2 = H * 2, a = new Float32Array(W2 * H), out = new Uint8ClampedArray(W2 * H2), at = v => [Math.floor((v + 0.5) / 2 - 0.5), TAPS[v & 1]]
+  for (let i = 0; i < W2; i++) { const [m, t] = at(i), n = [0, 1, 2, 3].map(q => Math.min(W - 1, Math.max(0, m - 1 + q))); for (let j = 0; j < H; j++) { const r = j * W; a[j * W2 + i] = t[0] * c[r + n[0]] + t[1] * c[r + n[1]] + t[2] * c[r + n[2]] + t[3] * c[r + n[3]] } }
+  for (let j = 0; j < H2; j++) { const [m, t] = at(j), n = [0, 1, 2, 3].map(q => Math.min(H - 1, Math.max(0, m - 1 + q)) * W2); for (let i = 0; i < W2; i++) out[j * W2 + i] = (t[0] * a[n[0] + i] + t[1] * a[n[1] + i] + t[2] * a[n[2] + i] + t[3] * a[n[3] + i] - lo) * k }
+  return { px: out, w: W2, h: H2 }
+}

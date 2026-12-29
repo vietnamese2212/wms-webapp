@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { createScanEngine, drawBoxes, type ScanEngine, type Box, type ExtCapabilities, type ScanCodeTypes } from '@/utils/scanEngine'
 import { unlockAudio, playBeep } from '@/utils/audio'
 import { isValidTem, materialCodeOf } from '@/utils/qr'
+import { BACK_CAMERA, openCameraStream } from '@/utils/cameraStream'
 
 export interface CartonScan { code: string; match: boolean; at: number }
 
@@ -57,14 +58,15 @@ export function CartonScanSheet({ open, palletCode, expectedMaterialCode, initia
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
+  const openSeq = useRef(0)               // tăng khi mở / đóng: camera mở xong mà số đã khác thì form không còn cần nữa
   async function start() {
+    const my = ++openSeq.current
     setError(null)
     unlockAudio()
     try {
       engineRef.current = await createScanEngine(codeTypes)
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } },
-      })
+      const stream = await openCameraStream(BACK_CAMERA, () => openSeq.current === my)
+      if (!stream) return
       streamRef.current = stream
       const video = videoRef.current
       if (!video) return
@@ -84,6 +86,7 @@ export function CartonScanSheet({ open, palletCode, expectedMaterialCode, initia
   }
 
   function stop() {
+    openSeq.current++
     stoppedRef.current = true
     streamRef.current?.getTracks().forEach(t => t.stop())
     streamRef.current = null

@@ -10,6 +10,7 @@ import { createScanEngine, drawBoxes, type Box, type ScanEngine } from '@/utils/
 import ForkliftCamSim from '@/components/wms/ForkliftCamSim'
 import CognexInfoBar from '@/components/wms/CognexInfoBar'
 import { openCognexCam, LINKED_CAMS, LINKED_CAM_KEYS, type CognexCam, type LinkedCam } from '@/utils/cognexCam'
+import { BACK_CAMERA, openCameraStream } from '@/utils/cameraStream'
 import {
   camStep, camFlush, camChooseLoc, camKindOf, newCamState, CAM_DEFAULTS, CAM_EVENT_LABEL, UNKNOWN_PALLET, type CamConfig, type CamEvent, type CamState,
   blurLoadStep, frameSharpness, boxLuma, newBlurState, BLUR_DEFAULTS, BLUR_FRAME_HEIGHT, BLUR_BOX, type BlurState,
@@ -104,15 +105,22 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
     if (!stoppedRef.current) setTimeout(loop, 30)
   }
 
+  const openSeq = useRef(0)               // tăng khi mở / dừng / rời tab: camera mở xong mà số đã khác thì không còn ai cần nữa
   async function begin(kind: 'cam' | 'clip', file?: File, linked?: LinkedCam) {
     setError(null); unlockAudio(); stop(true)
+    const my = ++openSeq.current, wanted = () => openSeq.current === my
     const video = videoRef.current
     if (!video) return
     try {
       engineRef.current = engineRef.current ?? await createScanEngine('QR')
       if (kind === 'cam') {
-        if (linked) cognexRef.current = await openCognexCam(linked)
-        const stream = cognexRef.current?.stream ?? await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } } })
+        if (linked) {
+          const cam = await openCognexCam(linked)
+          if (!wanted()) { cam.stop(); return }
+          cognexRef.current = cam
+        }
+        const stream = cognexRef.current?.stream ?? await openCameraStream(BACK_CAMERA, wanted)
+        if (!stream) return
         streamRef.current = stream; video.srcObject = stream; video.loop = false
       } else if (file) {
         clipUrlRef.current = URL.createObjectURL(file); video.srcObject = null; video.src = clipUrlRef.current
@@ -130,6 +138,7 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
     }
   }
   function stop(clear: boolean) {
+    openSeq.current++
     if (!stoppedRef.current && srcRef.current) react(camFlush(stateRef.current, cfgRef.current))   // đang quay mà dừng: chốt lượt đặt đang gom nhãn
     stoppedRef.current = true
     streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null
@@ -139,7 +148,7 @@ export default function ForkliftCamTest({ tabs }: { tabs: ReactNode }) {
     if (clear && clipUrlRef.current) { URL.revokeObjectURL(clipUrlRef.current); clipUrlRef.current = null }
     srcRef.current = null; setSource(null)
   }
-  useEffect(() => () => { stoppedRef.current = true; cognexRef.current?.stop(); streamRef.current?.getTracks().forEach(t => t.stop()); if (clipUrlRef.current) URL.revokeObjectURL(clipUrlRef.current); try { window.speechSynthesis?.cancel() } catch { /* bỏ qua */ } }, [])
+  useEffect(() => () => { openSeq.current++; stoppedRef.current = true; cognexRef.current?.stop(); streamRef.current?.getTracks().forEach(t => t.stop()); if (clipUrlRef.current) URL.revokeObjectURL(clipUrlRef.current); try { window.speechSynthesis?.cancel() } catch { /* bỏ qua */ } }, [])
 
   const s = stateRef.current
   const blur = blurRef.current

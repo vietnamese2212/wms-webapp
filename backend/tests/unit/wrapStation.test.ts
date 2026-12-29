@@ -15,21 +15,22 @@ const W = 480, H = 400, A = '191226_510000488_5_P_109_D', B = '191226_510000488_
 const dirs: string[] = []
 afterAll(() => dirs.forEach(d => fs.rmSync(d, { recursive: true, force: true })))
 
-/** Bàn quấn giả: con lăn sọc ngang; pallet = khối thùng có vân dọc trượt theo góc quay. `lamp` = độ sáng của xưởng. */
+/** Bàn quấn giả: con lăn sọc ngang; pallet = khối thùng có vân dọc trượt theo góc quay. `lamp` = độ sáng xưởng, `shift` = camera bị xê dịch (điểm ảnh), `look` = pallet khác thì vân khác. */
 const drawn = new Map<string, Uint8Array>()
-function scene({ pallet = false, angle = 0, person = false, lamp = 1, shift = 0 }) {
-  const turn = angle % 40, key = [pallet, turn, person, lamp, shift].join()   // cùng cảnh thì dùng lại hình đã vẽ
-  const old = drawn.get(key) ?? draw(pallet, turn, person, lamp, shift)
+function scene({ pallet = false, angle = 0, person = false, lamp = 1, shift = 0, look = 0, slide = 0 }) {
+  const turn = angle % 30, key = [pallet, turn, person, lamp, shift, look, slide].join()   // cùng cảnh thì dùng lại hình đã vẽ
+  const old = drawn.get(key) ?? draw(pallet, turn, person, lamp, shift, look * 23 + slide)
   drawn.set(key, old)
   return old.slice()
 }
-function draw(pallet: boolean, angle: number, person: boolean, lamp: number, shift = 0) {
+function draw(pallet: boolean, angle: number, person: boolean, lamp: number, shift: number, slide: number) {
   const px = new Uint8Array(W * H)
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let v = 60 + ((y + (y > 200 ? shift : 0)) % 24 < 12 ? 50 : 0) + (x % 80 < 6 ? -30 : 0)
-    if (pallet && x > 90 && x < 390 && y > 40 && y < 370) v = 90 + (((x + angle * 7) % 60) < 8 ? -60 : 0) + (y % 40 < 5 ? -50 : 0) + ((((x + angle * 7) / 60 | 0) * 37 + (y / 40 | 0) * 53) % 40)
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    const x = X + shift, y = Y + shift, u = x + angle * 26 + slide
+    let v = 60 + (y % 24 < 12 ? 50 : 0) + (x % 80 < 6 ? -30 : 0)
+    if (pallet && x > 90 && x < 390 && y > 40 && y < 370) v = 90 + (u % 60 < 8 ? -60 : 0) + (y % 40 < 5 ? -50 : 0) + (((u / 60 | 0) * 37 + (y / 40 | 0) * 53) % 40)
     if (person && x > 200 && x < 260 && y > 100 && y < 370) v = 30 + (((x + angle) * 7 + y * 3) % 23)
-    px[y * W + x] = Math.min(255, Math.max(0, 4 + v * lamp + ((x * 31 + y * 17 + angle) % 5) - 2))
+    px[Y * W + X] = Math.min(255, Math.max(0, 4 + v * lamp + ((x * 31 + y * 17 + angle) % 5) - 2))
   }
   return px
 }
@@ -38,18 +39,20 @@ async function open(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrap-'))) {
   const { createWrapStation }: { createWrapStation(o: object): Station } = await import(file('wrap-station.mjs'))
   const bridge = { want: { exposure: 1000, gain: 1 }, state: 'READY', shots: 0 }, st = createWrapStation({ dir, bridge })
   const call = async <R>(method: string, url: string): Promise<R> => { let out: unknown; await st.handle({ method }, new URL(url, 'http://x'), {}, (_c, b) => { out = b }); return out as R }
-  let t = T0
+  let t = T0, held: Uint8Array | null = null
   const c = {
     dir, st, bridge, call, get t() { return t }, set t(v: number) { t = v }, awake: 0, looks: 0,
     /** Chạy `sec` giây, 4 hình mỗi giây; `code` = mã đọc được mỗi nửa giây khi trạm đang giải mã. */
-    run(sec: number, o: { pallet?: boolean; spin?: boolean; person?: boolean; lamp?: number; code?: string; at?: number; shift?: number }) {
+    run(sec: number, o: { pallet?: boolean; spin?: boolean; person?: boolean; lamp?: number; code?: string; at?: number; shift?: number; look?: number; flicker?: boolean }) {
+      if (held && !o.pallet) for (let i = 0; i < 8; i++) { t += 250; st.onHalf(held.slice(), W, H, t) }      // pallet không biến mất khi đang quay: bàn dừng 2 giây rồi mới đi
+      held = null
       for (let i = 0; i < sec * 4; i++) {
-        t += 250
-        st.onHalf(scene({ pallet: o.pallet, person: o.person, lamp: o.lamp, shift: o.shift, angle: o.spin ? t / 250 : 0 }), W, H, t)
+        t += 250; const px = scene({ pallet: o.pallet, person: o.person, lamp: o.flicker ? [0.75, 1.3, 1, 1.2, 0.8][i % 5] : o.lamp, shift: o.shift, look: o.look, angle: o.spin ? t / 250 : 0 })
+        st.onHalf(px, W, H, t); if (o.pallet) held = px
         c.looks++; if (st.decodes(t)) { c.awake++; if (o.code && i % 2) { const x = o.at ?? 0.5; st.onCode(o.code, t, [[x, .5], [x + .03, .5], [x + .03, .54], [x, .54]]) } }
       }
     },
-    async start() { await call('POST', '/wrap/set?on=1&region=0.15,0.05,0.85,0.95'); const got = call('POST', '/wrap/empty'); c.run(1, {}); await got },
+    async start() { await call('POST', '/wrap/set?on=1'); c.run(1, {}) },
     rows: async () => (await call<{ rows: (Pass | Gap)[] }>('GET', '/wrap/day?day=2026-12-29')).rows,
     passes: async () => (await c.rows()).filter((r): r is Pass => r.type === 'pass'),
   }
@@ -63,14 +66,18 @@ describe('máy quấn: bảng tình huống', () => {
     c.run(12, { pallet: true, spin: true, code: B }); c.run(5, {})
     const p = await c.passes()
     expect(p.map(x => x.codes.map(k => k.text))).toEqual([[A], [B]])
-    expect(p[0].codes[0].reads).toBeGreaterThan(20); expect(p[0].end - p[0].start).toBeGreaterThan(37_000); expect(p[0].end - p[0].start).toBeLessThan(39_000)
+    expect(p[0].codes[0].reads).toBeGreaterThan(20); expect(p[0].end - p[0].start).toBeGreaterThan(37_000); expect(p[0].end - p[0].start).toBeLessThan(41_000)
     expect(p[0].photos.map(x => x.tag)).toContain('tem')
     expect(fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29')).length).toBe(p[0].photos.length + p[1].photos.length)
   })
   it('không đọc được tem ⇒ báo khi pallet còn trên bàn và vẫn ghi một lượt không mã', async () => {
-    const c = await open(); await c.start(); c.run(24, { pallet: true, spin: true })
+    const c = await open(); await c.start(); c.run(34, { pallet: true, spin: true })
     expect((await c.call<{ alarm: { seq: number } }>('GET', '/wrap/state')).alarm.seq).toBe(1)
     c.run(5, {}); const p = await c.passes(); expect(p).toHaveLength(1); expect(p[0].codes).toEqual([])
+  })
+  it('quấn nhanh dưới nửa phút mà không đọc được tem ⇒ vẫn có một dòng "Không có mã", không lặng lẽ bỏ qua', async () => {
+    const c = await open(); await c.start(); c.run(18, { pallet: true, spin: true }); c.run(5, {})
+    expect((await c.passes()).map(p => p.codes)).toEqual([[]])
   })
   it('hai tem khác mã trên một pallet ⇒ một lượt, ghi cả hai mã, tìm mã nào cũng ra', async () => {
     const c = await open(); await c.start(); c.run(6, { pallet: true, spin: true, code: A }); c.run(6, { pallet: true, spin: true, code: B }); c.run(5, {})
@@ -89,8 +96,8 @@ describe('máy quấn: bảng tình huống', () => {
     const c = await open(); await c.start(); c.run(5, { pallet: true, spin: true }); c.run(10, { pallet: true }); c.run(5, {})
     expect(await c.rows()).toEqual([]); expect(fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29'))).toEqual([])
   })
-  it('tem của pallet xếp ngoài vùng bàn ⇒ không tính', async () => {
-    const c = await open(); await c.start(); c.run(12, { pallet: true, spin: true, code: B, at: 0.92 }); c.run(5, {})
+  it('tem của pallet xếp chờ bên cạnh (không quay) ⇒ không tính', async () => {
+    const c = await open(); await c.start(); c.run(36, { pallet: true, spin: true, code: B, at: 0.92 }); c.run(5, {})
     expect((await c.passes())[0].codes).toEqual([])
   })
   it('bàn trống hoặc pallet đứng yên ⇒ nghỉ giải mã; quay lại là giải tiếp', async () => {
@@ -99,8 +106,8 @@ describe('máy quấn: bảng tình huống', () => {
     c.run(8, { pallet: true, spin: true }); c.awake = 0; c.run(60, { pallet: true }); expect(c.awake).toBeLessThan(16)
     c.awake = 0; c.run(5, { pallet: true, spin: true }); expect(c.awake).toBeGreaterThan(16)
   })
-  it('đèn xưởng sáng thêm hoặc tối còn một nửa ⇒ bàn trống vẫn là trống', async () => {
-    const c = await open(); await c.start(); c.run(10, { lamp: 0.5 }); c.run(10, { lamp: 1.4 }); c.run(10, { lamp: 0.45 }); expect(await c.rows()).toEqual([])
+  it('đèn xưởng sáng thêm, tối còn một nửa hoặc nhấp nháy ⇒ không tưởng là pallet, vẫn nghỉ giải mã được', async () => {
+    const c = await open(); await c.start(); c.run(10, { lamp: 0.5 }); c.run(10, { lamp: 1.4 }); c.run(10, { lamp: 0.45 }); c.awake = 0; c.run(20, { flicker: true }); expect(c.awake).toBeLessThan(16); expect(await c.rows()).toEqual([])
     c.run(10, { pallet: true, spin: true, lamp: 0.5, code: A }); c.run(5, { lamp: 0.5 }); expect(await c.passes()).toHaveLength(1)
   })
   it('mất camera giữa lượt ⇒ chốt lượt dở, ghi khoảng không theo dõi; người tắt thì ghi đúng lý do', async () => {
@@ -117,22 +124,74 @@ describe('máy quấn: bảng tình huống', () => {
     const d = await open(c.dir); d.t = c.t + 300_000; d.run(2, {})
     const r = await d.rows(); expect(r.map(x => x.type)).toEqual(['pass', 'gap']); expect((r[0] as Pass).codes[0].text).toBe(A)
   })
-  it('camera bị lệch sau khi chụp bàn trống ⇒ các pallet vẫn tách riêng, và máy tự học lại hình bàn trống', async () => {
-    const c = await open(); await c.start(); const C = '291226_510000219_73_U_48_B', shift = 12      // con lăn lệch nửa sọc: bàn trống mà máy vẫn thấy "có vật"
-    for (const code of [A, B, C]) { c.run(3, { pallet: true, spin: true, shift }); c.run(20, { pallet: true, spin: true, shift, code }); c.run(4, { pallet: true, shift }); c.run(8, { shift }) }
-    const p = await c.passes(); expect(p.map(x => x.codes.map(k => k.text))).toEqual([[A], [B], [C]])
+  it('camera bị xê dịch giữa các lượt, và ngay lúc đang quấn ⇒ vẫn đúng từng pallet', async () => {
+    const c = await open(); await c.start(); const codes = [A, B, '291226_510000219_73_U_48_B']
+    for (const [i, code] of codes.entries()) {
+      const shift = i * 17
+      c.run(12, { pallet: true, spin: true, shift, code }); c.run(20, { pallet: true, spin: true, shift: shift + 9, code }); c.run(6, { pallet: true, shift: shift + 9 }); c.run(10, { shift: shift + 9 })
+    }
+    const p = await c.passes(); expect(p.map(x => x.codes.map(k => k.text))).toEqual(codes.map(x => [x]))
     for (let i = 1; i < p.length; i++) expect(p[i].start).toBeGreaterThanOrEqual(p[i - 1].end)
-    expect((await c.call<{ presence: number }>('GET', '/wrap/state')).presence).toBeLessThan(0.2)
+  })
+  it('bật máy khi pallet đang quấn dở ⇒ ghi ngay, hiện mã khi pallet còn trên bàn', async () => {
+    const c = await open(); await c.call('POST', '/wrap/set?on=1'); c.run(8, { pallet: true, spin: true, code: A })
+    expect((await c.call<{ pass: { codes: Code[] } | null }>('GET', '/wrap/state')).pass?.codes[0].text).toBe(A)
+  })
+  it('pallet sau lên ngay, máy không kịp thấy bàn trống ⇒ vẫn là hai pallet, kể cả khi pallet sau không có tem', async () => {
+    const c = await open(); await c.start()
+    c.run(40, { pallet: true, spin: true, code: A }); c.run(6, { pallet: true }); c.run(2, { person: true, spin: true, pallet: true })
+    c.run(8, { pallet: true, look: 1 }); c.run(40, { pallet: true, spin: true, look: 1 }); c.run(6, { pallet: true, look: 1 }); c.run(6, {})
+    expect((await c.passes()).map(p => p.codes.map(k => k.text))).toEqual([[A], []])
+  })
+  it('thợ dừng, nhích bàn sang góc khác, một lúc sau mới quấn tiếp ⇒ một dòng, ảnh gom đủ; pallet khác xen vào thì mới là quấn lại', async () => {
+    const c = await open(); await c.start()
+    c.run(10, { pallet: true, spin: true, code: A }); c.run(6, { pallet: true }); c.run(20, { pallet: true, look: 1 }); c.run(10, { pallet: true, spin: true, code: A }); c.run(6, {})
+    const p = await c.passes(); expect(p.map(x => x.codes.map(k => k.text))).toEqual([[A]]); expect(p[0].again).toBeUndefined(); expect(p[0].spin).toBeGreaterThan(15_000)
+    expect(p[0].photos.filter(x => x.tag === 'vào')).toHaveLength(2)        // hai lần bắt đầu quay: đúng là đã nối
+    expect(fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29')).sort()).toEqual(p[0].photos.map(x => `${p[0].id}-${x.n}.jpg`).sort())
+    c.run(10, { pallet: true, spin: true, code: B }); c.run(6, {}); c.run(10, { pallet: true, spin: true, code: A }); c.run(6, {})
+    expect((await c.passes()).map(x => !!x.again)).toEqual([false, false, true])
+  })
+  it('bàn chậm dần rồi mới dừng hẳn, dừng nhiều lần ⇒ vẫn một pallet, không cắt vụn', async () => {
+    const c = await open(); await c.start()
+    for (let k = 0; k < 4; k++) {
+      c.run(8, { pallet: true, spin: true, code: A })
+      for (let i = 1; i <= 16; i++) { c.t += 250; c.st.onHalf(scene({ pallet: true, slide: Math.round(30 * (1 - (1 - i / 16) ** 2)) }), W, H, c.t) }     // bốn giây chậm dần, mỗi hình chỉ nhích vài điểm
+      for (let i = 0; i < 40; i++) { c.t += 250; c.st.onHalf(scene({ pallet: true, slide: 30 }), W, H, c.t) }
+    }
+    c.run(6, {}); expect((await c.passes()).map(p => p.codes.map(k => k.text))).toEqual([[A]])
+  })
+  it('hai pallet nối nhau mà bàn không dừng lần nào ⇒ tách theo mã khi mã cũ đã lâu không thấy', async () => {
+    const c = await open(); await c.start()
+    c.run(20, { pallet: true, spin: true, code: A }); c.run(30, { pallet: true, spin: true }); c.run(20, { pallet: true, spin: true, code: B }); c.run(6, {})
+    expect((await c.passes()).map(p => p.codes.map(k => k.text))).toEqual([[A], [B]])
+  })
+  it('dừng năm phút vá màng, có người đứng trước pallet, rồi quấn tiếp ⇒ vẫn một pallet', async () => {
+    const c = await open(); await c.start()
+    c.run(15, { pallet: true, spin: true, code: A }); c.run(120, { pallet: true }); c.run(60, { pallet: true, person: true }); c.run(120, { pallet: true }); c.run(15, { pallet: true, spin: true, code: A }); c.run(6, {})
+    expect((await c.passes()).map(p => p.codes.map(k => k.text))).toEqual([[A]])
   })
   it('hai tem khác mã thay nhau hiện ra theo vòng quay ⇒ vẫn là một pallet', async () => {
     const c = await open(); await c.start()
     for (let i = 0; i < 6; i++) { c.run(4, { pallet: true, spin: true, code: i % 2 ? B : A }); c.run(4, { pallet: true, spin: true }) }
     c.run(5, {}); expect((await c.passes()).map(p => p.codes.length)).toEqual([2])
   })
-  it('camera lắp xoay 90° ⇒ vùng bàn và vị trí tem tính trên hình đã xoay', async () => {
+  it('camera lắp xoay 90° ⇒ vị trí tem tính trên hình đã xoay', async () => {
     const { rotate, rotatePoint }: { rotate(p: Uint8Array, w: number, h: number, d: number): { px: Uint8Array; w: number; h: number }; rotatePoint(p: number[], d: number): number[] } = await import(file('wrap-logic.mjs'))
     const w = 4, h = 3, src = new Uint8Array(12); src[1 * w + 3] = 9
     for (const d of [0, 90, 180, 270]) { const r = rotate(src, w, h, d), i = r.px.indexOf(9), [x, y] = rotatePoint([3.5 / w, 1.5 / h], d); expect([i % r.w + .5, (i / r.w | 0) + .5]).toEqual([Math.round(x * r.w * 2) / 2, Math.round(y * r.h * 2) / 2]) }
+  })
+})
+
+describe('gói cầu nối cho máy khác', () => {
+  it('chép đủ mọi file mà cầu nối nạp (thiếu một file là mở lên sập ngay)', () => {
+    const dir = path.resolve(__dirname, '../../../scripts/sentech'), seen = new Set<string>(), walk = (f: string) => {
+      if (seen.has(f)) return; seen.add(f)
+      for (const m of fs.readFileSync(f, 'utf8').matchAll(/['"](\.{1,2}\/[\w./-]+\.mjs)['"]/g)) { const q = path.resolve(path.dirname(f), m[1]); if (fs.existsSync(q)) walk(q) }
+    }
+    walk(path.join(dir, 'bridge.mjs')); const pack = fs.readFileSync(path.join(dir, 'pack.mjs'), 'utf8')
+    expect(seen.size).toBeGreaterThan(8)
+    expect([...seen].map(f => path.basename(f)).filter(f => !pack.includes('/' + f + "'"))).toEqual([])
   })
 })
 
@@ -199,7 +258,7 @@ describe('máy quấn: ảnh trên đĩa', () => {
 })
 
 describe('máy quấn: xóa dữ liệu để đếm lại', () => {
-  it('sổ, ảnh, dấu "quấn lại" về không; cài đặt bàn giữ nguyên; pallet đang trên bàn vẫn được ghi; bản xóa còn cất lại', async () => {
+  it('sổ, ảnh, dấu "quấn lại" về không; cài đặt giữ nguyên; pallet đang trên bàn vẫn được ghi; bản xóa còn cất lại', async () => {
     const c = await open(); await c.start()
     c.run(12, { pallet: true, spin: true, code: A }); c.run(5, {}); expect(await c.passes()).toHaveLength(1)
     c.run(5, { pallet: true, spin: true, code: B })
@@ -218,15 +277,15 @@ describe('máy quấn: xóa dữ liệu để đếm lại', () => {
 })
 
 describe('máy quấn: hình xem trực tiếp', () => {
-  it('đang xem mà đưa tem vào thì đọc và hiện ngay dù chưa chụp bàn trống; không ghi sổ, không dính vào pallet lên sau', async () => {
-    const c = await open(); await c.call('POST', '/wrap/set?on=1&region=0.15,0.05,0.85,0.95')
+  it('đang xem mà đưa tem vào thì đọc và hiện ngay; không ghi sổ, không dính vào pallet lên sau', async () => {
+    const c = await open(); await c.call('POST', '/wrap/set?on=1')
     const wave = () => { for (let i = 0; i < 4; i++) { c.t += 250; c.st.onHalf(scene({ pallet: true, angle: i * 3 }), W, H, c.t) } }
-    wave(); expect(c.st.decodes(c.t)).toBe(false)                    // không ai xem: nghỉ
+    wave(); expect(c.st.decodes(c.t)).toBe(true)                     // có chuyển động là đọc, kể cả khi không ai xem
     void c.st.handle({ method: 'GET' }, new URL('/wrap/view', 'http://x'), { writeHead() { return this }, end() {} }, () => {})
     wave(); expect(c.st.decodes(c.t)).toBe(true); expect(c.st.decodes(c.t + 60_000)).toBe(false)      // hết chuyển động lại nghỉ
     c.st.onCode(A, Date.now(), [[.5, .5], [.53, .5], [.53, .54], [.5, .54]])
     expect((await c.call<{ glimpse: { text: string } | null }>('GET', '/wrap/state')).glimpse?.text).toBe(A)
-    await c.start(); c.run(1, {}); c.st.onCode(A, c.t, [[.5, .5], [.53, .5], [.53, .54], [.5, .54]])
+    await c.start(); c.run(1, {}); c.st.onCode(A, c.t, [[.5, .5], [.53, .5], [.53, .54], [.5, .54]]); c.run(5, {})
     c.run(12, { pallet: true, spin: true, code: B }); c.run(5, {})
     expect((await c.passes()).map(p => p.codes.map(k => k.text))).toEqual([[B]])
   })
@@ -234,7 +293,8 @@ describe('máy quấn: hình xem trực tiếp', () => {
     const c = await open(); await c.start(); c.run(2, { pallet: true, spin: true, code: A })
     const s = await c.call<Record<string, unknown>>('GET', '/wrap/state')
     for (const k of ['cfg', 'dir', 'camera', 'today', 'now', 'hasEmpty', 'stale', 'presence', 'moving', 'decoding', 'light', 'alarm', 'sample', 'seen', 'pass']) expect(s, k).toHaveProperty(k)
-    expect(Array.isArray(s.seen)).toBe(true)
+    expect(Array.isArray(s.seen)).toBe(true); expect(s.hasEmpty).toBe(true); expect(s.cfg).toMatchObject({ region: expect.any(Array), fill: expect.any(Number) })      // bản app cũ còn mở vẫn chạy
+    expect(await c.call('POST', '/wrap/empty')).toMatchObject({ ok: true })
   })
   it('có người xem thì mỗi hình về là một hình mới cho màn; không ai xem thì không dựng hình', async () => {
     const c = await open(), S = c.st as Station & { watched(): boolean }; await c.start()

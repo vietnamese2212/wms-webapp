@@ -1,4 +1,4 @@
-// "Ghi mẫu" của trạm máy quấn: chuỗi hình CỠ GỐC của vùng bàn khi có pallet, để chỉnh cách đọc tem và làm phần đếm lớp mà không phải ra máy quấn
+// "Ghi mẫu" của trạm máy quấn: chuỗi hình CỠ GỐC của chỗ pallet quay, để chỉnh cách đọc tem và làm phần đếm lớp mà không phải ra máy quấn
 // (người dùng chốt 29/12: càng nhẹ càng tốt, không bao giờ quá 1 GB; chỉ nằm trên máy cắm camera). Phát lại: SENTECH_GRAB_SCRIPT=scripts/sentech/replay-wrap.mjs.
 //   <thư mục>/mau/nen.jpg             cả khung lúc bàn trống
 //   <thư mục>/mau/<mã lượt>/<ms>.jpg  vùng bàn (chưa xoay), <ms> tính từ lúc pallet lên bàn · tin.json: vị trí vùng, mức sáng, kết quả đọc
@@ -8,8 +8,8 @@ import { Worker } from 'node:worker_threads'
 import { rotatePoint } from './wrap-logic.mjs'
 
 export const SAMPLE_LIMITS = { bytes: 500_000_000, passes: 20, shots: 45, everyMs: 333, quality: 82 }   // 45 tấm = 15 giây quay, hơn một vòng
-const PAD = 0.04                                      // chừa mép quanh vùng bàn
-/** Vùng bàn (trên hình đã xoay) → ô chữ nhật trên hình gốc của camera, chẵn 8 điểm ảnh. */
+const PAD = 0.04                                      // chừa mép quanh chỗ quay
+/** Chỗ quay (trên hình đã xoay) → ô chữ nhật trên hình gốc của camera, chẵn 8 điểm ảnh. */
 export function cropOf([x0, y0, x1, y1], deg, w, h) {
   const a = rotatePoint([Math.max(0, x0 - PAD), Math.max(0, y0 - PAD)], (360 - deg) % 360), b = rotatePoint([Math.min(1, x1 + PAD), Math.min(1, y1 + PAD)], (360 - deg) % 360)
   const lo = (p, q, n) => Math.floor(Math.min(p, q) * n / 8) * 8, hi = (p, q, n) => Math.min(n, Math.ceil(Math.max(p, q) * n / 8) * 8)

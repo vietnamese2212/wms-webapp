@@ -1,7 +1,7 @@
 // Sổ của trạm máy quấn, nằm trên máy tính cắm camera (user 29/12: chạy 24/7, không ghi lên database, không qua Vercel).
 //   <thư mục>/so/2026-12-29.jsonl   mỗi dòng một lượt (`type: pass`) hoặc một khoảng không theo dõi (`type: gap`) — giữ mãi, rất nhẹ
 //   <thư mục>/anh/2026-12-29/<id>-<n>.jpg   ảnh — giữ `photoDays` ngày và không quá `photoGb` GB, cũ nhất xoá trước
-//   <thư mục>/cai-dat.json · ban-trong.json · dang-chay.json (lượt đang mở + giờ hình cuối, để máy tắt ngang không mất dấu)
+//   <thư mục>/cai-dat.json · dang-chay.json (lượt đang mở + giờ hình cuối, để máy tắt ngang không mất dấu)
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -13,7 +13,9 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
   const book = path.join(dir, 'so'), pics = path.join(dir, 'anh')
   fs.mkdirSync(book, { recursive: true }); fs.mkdirSync(pics, { recursive: true })
   const file = day => path.join(book, day + '.jsonl')
-  const read = day => {
+  /** Một lượt có thể ghi nhiều lần (nối thêm vào): dòng sau cùng của `id` là đúng, đứng ở chỗ dòng đầu. */
+  const read = day => [...raw(day).reduce((m, r, i) => m.set(r.type === 'pass' ? r.id : i, r), new Map()).values()]
+  const raw = day => {
     let text = ''
     try { text = fs.readFileSync(file(day), 'utf8') } catch { return [] }
     return text.split('\n').flatMap(l => { if (!l) return []; try { return [JSON.parse(l)] } catch { return [] } })   // dòng viết dở lúc mất điện: bỏ
@@ -68,6 +70,11 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
     },
     addPhoto(id, n, t, jpg) { const d = path.join(pics, dayOf(t)); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `${id}-${n}.jpg`), jpg) },
     dropPhotos(id, t, n) { for (let i = 1; i <= n; i++) try { fs.rmSync(path.join(pics, dayOf(t), `${id}-${i}.jpg`), { force: true }) } catch { /* đang bị giữ: hết hạn ảnh sẽ dọn */ } },
+    /** Chuyển ảnh của lượt `p` sang tên lượt `to` (cùng ngày), đánh số tiếp. Trả danh sách ảnh đã chuyển được. */
+    movePhotos(p, to) {
+      const d = path.join(pics, dayOf(p.start)), from = to.photos.reduce((m, x) => Math.max(m, x.n), 0)
+      return p.photos.flatMap((x, i) => { const n = from + 1 + i; if (n > 60) return []; try { fs.renameSync(path.join(d, `${p.id}-${x.n}.jpg`), path.join(d, `${to.id}-${n}.jpg`)); return [{ ...x, n }] } catch { return [] } })
+    },
     photo(day, id, n) {
       if (!isDay(day) || !/^\d{8}-\d{6}$/.test(id) || !/^\d{1,2}$/.test(n)) return null
       try { return fs.readFileSync(path.join(pics, day, `${id}-${n}.jpg`)) } catch { return null }

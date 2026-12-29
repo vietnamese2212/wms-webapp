@@ -14,8 +14,9 @@ for (const id of fs.readdirSync(DIR).filter(f => /^\d{8}-\d{6}$/.test(f) && (!on
   if (!fs.existsSync(path.join(d, 'tin.json'))) continue
   const { crop } = JSON.parse(fs.readFileSync(path.join(d, 'tin.json'), 'utf8')), shots = fs.readdirSync(d).filter(f => f.endsWith('.jpg')).sort()
   clock += GAP
-  shots.forEach(f => list.push({ at: clock + parseInt(f, 10), file: path.join(d, f), crop }))
-  clock = list[list.length - 1].at + 400
+  let from = 0                                 // mẫu có chỗ cách nhau hàng chục giây (lúc ghi máy bận): dồn lại, không thì phát ra như pallet đứng yên
+  for (const f of shots) { const ms = parseInt(f, 10); clock += Math.min(750, ms - from); from = ms; list.push({ at: clock, file: path.join(d, f), crop }) }
+  clock = list[list.length - 1].at + 2500        // bàn dừng một lát rồi pallet mới đi, như thật
   list.push({ at: clock, file: null })
 }
 if (!list.length) { process.stderr.write('ERR chưa có mẫu nào trong ' + DIR + '\n'); process.exit(3) }

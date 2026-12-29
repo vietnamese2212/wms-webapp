@@ -1,6 +1,6 @@
 // Tab THỬ "Máy quấn" (29/12): camera cố định nhìn bàn quấn màng co, mỗi pallet lên bàn là một lượt ⇒ bằng chứng pallet có thật, thay việc đi đếm.
 // Việc theo dõi chạy trong cầu nối trên máy cắm camera (24/7, đóng tab vẫn ghi); tab này để cài đặt, xem trực tiếp, tra sổ và ảnh. Luật: docs/plans/WRAP_STATION_PLAN.md.
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import * as XLSX from 'xlsx'
 import { Download, Play, RotateCw, Square, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,8 +21,8 @@ import { isValidTem } from '@/utils/qr'
 import { createQrLock } from '@/utils/qrLock'
 import { saveWorkbook } from '@/utils/saveExcel'
 import {
-  WRAP_RESULT, wrapClear, wrapDay, wrapEmpty, wrapFind, wrapPhotoUrl, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
-  type WrapConfig, type WrapPass, type WrapRegion, type WrapRow, type WrapState,
+  WRAP_RESULT, wrapClear, wrapDay, wrapFind, wrapPhotoUrl, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
+  type WrapConfig, type WrapPass, type WrapRow, type WrapState,
 } from '@/utils/wrapCam'
 
 const TH = 'whitespace-nowrap font-medium py-1 px-1.5 bg-slate-50 sticky top-0 z-10'
@@ -39,8 +39,6 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const [rows, setRows] = useState<WrapRow[]>([])
   const [open, setOpen] = useState<WrapPass | null>(null)
   const [busy, setBusy] = useState(false)
-  const [drawing, setDrawing] = useState(false)
-  const [drag, setDrag] = useState<WrapRegion | null>(null)
   const viewRef = useRef<HTMLCanvasElement>(null), lockRef = useRef<HTMLCanvasElement>(null), alarmRef = useRef<number | null>(null), scrollRef = useRef<HTMLDivElement>(null)
   const shown = day || st?.today || '', running = !!st?.cfg.on, live = running && !st?.stale
 
@@ -92,20 +90,10 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
     try { await f(); setSt(await wrapState()) } catch (e) { setError(e instanceof Error ? e.message : 'Không làm được.') } finally { setBusy(false) }
   }
   async function clearAll() {
-    if (await confirmDialog({ title: 'Xóa hết kết quả đã ghi?', body: 'Sổ và ảnh của mọi ngày bị xóa, đếm lại từ đầu. Vùng bàn, hình bàn trống và mẫu để chỉnh máy giữ nguyên. Lần xóa gần nhất còn cất trong thư mục da-xoa trên máy này.', confirmLabel: 'Xóa', danger: true }) === null) return
+    if (await confirmDialog({ title: 'Xóa hết kết quả đã ghi?', body: 'Sổ và ảnh của mọi ngày bị xóa, đếm lại từ đầu. Cài đặt và mẫu để chỉnh máy giữ nguyên. Lần xóa gần nhất còn cất trong thư mục da-xoa trên máy này.', confirmLabel: 'Xóa', danger: true }) === null) return
     await act(wrapClear); setOpen(null); setDay(''); setQ(''); await load()
   }
   const set = (v: Partial<WrapConfig>) => act(() => wrapSet(v))
-  const at = (e: PointerEvent<HTMLDivElement>): [number, number] => {
-    const b = e.currentTarget.getBoundingClientRect(), c = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000
-    return [c((e.clientX - b.left) / b.width), c((e.clientY - b.top) / b.height)]
-  }
-  const endDrag = () => {
-    if (!drag) return
-    const r: WrapRegion = [Math.min(drag[0], drag[2]), Math.min(drag[1], drag[3]), Math.max(drag[0], drag[2]), Math.max(drag[1], drag[3])]
-    setDrag(null)
-    if (r[2] - r[0] >= 0.1 && r[3] - r[1] >= 0.1) { setDrawing(false); void set({ region: r }) }
-  }
   const exportXlsx = () => {
     const out = rows.map(r => r.type === 'gap'
       ? { Ngày: dayMs(r.from), 'Giờ vào': scanTime(r.from), 'Giờ ra': scanTime(r.to), 'Kết quả': 'Không theo dõi', 'Mã tem': '', 'Số mã': '', 'Lần đọc': '', 'Trên bàn (giây)': Math.round((r.to - r.from) / 1000), 'Quay (giây)': '', 'Ghi chú': r.why }
@@ -116,10 +104,9 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
     void saveWorkbook(wb, `may_quan_${q.trim() ? 'tim' : shown}.xlsx`)
   }
 
-  const box = drag ?? st?.cfg.region ?? null, t = wrapTotals(rows), pass = st?.pass ?? null, onTable = live && !q.trim() && shown === st?.today ? pass : null      // pallet còn trên bàn: hiện ngay ở đầu bảng, rời bàn mới thành dòng sổ và mới cộng vào các ô tổng
-  const phase = !running ? ['slate', 'Đang tắt'] as const : !live ? ['red', 'Mất hình'] as const : !st?.hasEmpty ? ['amber', 'Cần chụp bàn trống'] as const
-    : pass ? (st.decoding ? ['green', 'Có pallet, đang đọc'] as const : ['blue', 'Có pallet, đứng yên']  as const) : ['slate', 'Bàn trống, đang nghỉ'] as const
-  const pct = Math.round((st?.presence ?? 0) * 100), need = Math.round((st?.cfg.fill ?? 0) * 100)
+  const t = wrapTotals(rows), pass = st?.pass ?? null, onTable = live && !q.trim() && shown === st?.today ? pass : null      // pallet còn trên bàn: hiện ngay ở đầu bảng, rời bàn mới thành dòng sổ và mới cộng vào các ô tổng
+  const phase = !running ? ['slate', 'Đang tắt'] as const : !live ? ['red', 'Mất hình'] as const
+    : pass ? (st?.decoding ? ['green', 'Có pallet, đang đọc'] as const : ['blue', 'Có pallet, đứng yên'] as const) : ['slate', 'Đang chờ pallet quay'] as const
   const step = (label: string, value: string, tip: string, down: () => void, up: () => void) => (
     <div className="flex items-center gap-2 text-xs text-slate-700">
       <span>{label}</span><InfoTip tip={tip} />
@@ -152,27 +139,18 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
               {error && <p className="mb-2 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-700" data-testid="wrap-error">{error}</p>}
               <div className="mb-1.5 flex items-center gap-2 text-xs text-slate-600">
                 <StatusBadge tone={phase[0]}>{phase[1]}</StatusBadge>
-                <InfoTip tip={<div className="space-y-1 text-xs"><p>Bàn trống hoặc pallet đứng yên thì máy nghỉ giải mã, có chuyển động là đọc lại ngay.</p><p>Việc theo dõi chạy trên máy cắm camera. Đóng trang này vẫn ghi, miễn là cửa sổ cầu nối còn mở và máy không ngủ.</p><p>Đang bật thì StViewer không mở được camera.</p></div>} />
-                {live && st?.hasEmpty && <span className="ml-auto tabular-nums whitespace-nowrap">Vật trên bàn {pct}% · cần {need}%</span>}
+                <InfoTip tip={<div className="space-y-1 text-xs"><p>Máy nhận ra pallet khi thấy nó quay, nên không cần vẽ khung hay chụp bàn trống. Camera bị xê dịch thì cứ để chạy tiếp, miễn là còn thấy trọn pallet.</p><p>Không có gì chuyển động thì máy nghỉ đọc mã, có chuyển động là đọc lại ngay.</p><p>Việc theo dõi chạy trên máy cắm camera. Đóng trang này vẫn ghi, miễn là cửa sổ cầu nối còn mở và máy không ngủ.</p><p>Đang bật thì StViewer không mở được camera.</p></div>} />
               </div>
-              <div className={`relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900 ${drawing ? 'cursor-crosshair touch-none' : ''}`} data-testid="wrap-view"
-                onPointerDown={e => { if (!drawing) return; e.currentTarget.setPointerCapture(e.pointerId); const [x, y] = at(e); setDrag([x, y, x, y]) }}
-                onPointerMove={e => { if (!drag) return; const [x, y] = at(e); setDrag([drag[0], drag[1], x, y]) }} onPointerUp={endDrag}>
+              <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900" data-testid="wrap-view">
                 <canvas ref={viewRef} role="img" aria-label="Hình camera máy quấn" className={img ? 'block w-full select-none' : 'hidden'} />
                 {!img && (
                   <div className="flex aspect-[6/5] items-center justify-center p-4 text-center text-xs text-slate-400">{running ? 'Đang chờ hình camera…' : 'Bấm "Bắt đầu theo dõi" để mở camera'}</div>)}
-                {img && box && (
-                  <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
-                    <rect x={Math.min(box[0], box[2])} y={Math.min(box[1], box[3])} width={Math.abs(box[2] - box[0])} height={Math.abs(box[3] - box[1])} fill="none" stroke="#38bdf8" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
-                  </svg>)}
                 <canvas ref={lockRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" data-testid="wrap-lock" />
-                {drawing && <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-900/75 px-2 py-1 text-center text-xs text-white">Kéo một khung ôm trọn pallet khi nằm trên bàn</p>}
               </div>
 
-              {live && !st.hasEmpty && <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800" data-testid="wrap-need-empty">Chưa ghi sổ. Để bàn trống, không có người, rồi bấm <b>2. Chụp bàn trống</b>.</p>}
               {live && st.glimpse && !pass && (
                 <div className="mt-2 rounded-lg border border-green-200 bg-green-50 px-2 py-1.5 text-xs" data-testid="wrap-glimpse">
-                  <p className="text-slate-600">Đọc được tem lúc <b className="tabular-nums">{scanTime(st.glimpse.t)}</b> · {!st.glimpse.inside ? 'tem nằm ngoài vùng bàn' : 'chưa có pallet trên bàn nên không ghi sổ'}</p>
+                  <p className="text-slate-600">Đọc được tem lúc <b className="tabular-nums">{scanTime(st.glimpse.t)}</b> · chưa có pallet quay trên bàn nên không ghi sổ</p>
                   <p className="break-all font-mono font-semibold text-slate-800">{st.glimpse.text}</p>
                 </div>)}
               {pass && (
@@ -183,25 +161,22 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                 </div>)}
 
               {running && (
-                <CollapseSection key={String(st?.hasEmpty)} title="Cài đặt bàn quấn" className="mt-2" defaultOpen={!st?.hasEmpty} testid="wrap-setup">
+                <CollapseSection title="Cài đặt" className="mt-2" defaultOpen={false} testid="wrap-setup">
                   <div className="space-y-2 pt-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={busy || !live} onClick={() => setDrawing(v => !v)} data-testid="wrap-draw">{drawing ? 'Hủy' : '1. Vẽ vùng bàn'}</Button>
-                      <Button size="sm" variant={st?.hasEmpty ? 'outline' : 'default'} className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={busy || !live} onClick={() => act(wrapEmpty)} data-testid="wrap-empty">2. Chụp bàn trống</Button>
                       <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={busy || !live} onClick={() => set({ rotate: ((((st?.cfg.rotate ?? 0) + 90) % 360) as WrapConfig['rotate']) })} data-testid="wrap-rotate"><RotateCw className="h-3.5 w-3.5 mr-1" />Xoay hình</Button>
-                      <InfoTip tip="Chụp bàn trống khi trên bàn không có pallet và không có người. Dời camera, xoay hình hoặc dời đồ quanh bàn thì chụp lại." />
+                      <InfoTip tip="Xoay cho chữ trên thùng đứng xuôi. Chỉ để dễ xem, không ảnh hưởng việc đọc mã." />
                     </div>
-                    {st && step('Vật chiếm bao nhiêu thì là pallet', `${need}%`, 'Đặt pallet lên bàn, xem số "Vật trên bàn", rồi để mức này khoảng một nửa số đó.', () => set({ fill: st.cfg.fill - 0.05 }), () => set({ fill: st.cfg.fill + 0.05 }))}
                     {st && step('Phơi sáng tối đa', `${st.cfg.maxMs.toLocaleString('vi-VN')} ms`, `Hình tối thì tăng, tem nhòe khi quay thì giảm. Đang dùng ${(st.light.exposure / 1000).toLocaleString('vi-VN')} ms, khuếch đại ${st.light.gain.toLocaleString('vi-VN')}×; khuếch đại gần 11× là thiếu sáng, nên thêm đèn.`, () => set({ maxMs: Math.max(0.5, st.cfg.maxMs - 0.5) }), () => set({ maxMs: st.cfg.maxMs + 0.5 }))}
                     {st?.sample && (
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700" data-testid="wrap-sample">
                         <span>Mẫu để chỉnh máy</span>
-                        <InfoTip tip="Lưu hình gốc của vùng bàn khi có pallet, để chỉnh cách đọc tem và làm phần đếm lớp. Tự dừng khi đủ. Chỉ nằm trên máy cắm camera; có thể dính hình người đi qua nên dùng xong thì xóa." />
+                        <InfoTip tip="Lưu hình gốc của pallet lúc đang quay, để chỉnh cách đọc tem và làm phần đếm lớp. Tự dừng khi đủ. Chỉ nằm trên máy cắm camera; có thể dính hình người đi qua nên dùng xong thì xóa." />
                         <span className="tabular-nums text-slate-500">{st.sample.passes}/{st.sample.maxPasses} pallet · {Math.round(st.sample.bytes / 1e6).toLocaleString('vi-VN')}/{(st.sample.maxBytes / 1e6).toLocaleString('vi-VN')} MB</span>
                         <span className="ml-auto inline-flex gap-1">
                           {st.sample.bytes > 0 && !st.sample.on && <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0 text-red-600" disabled={busy}
                             onClick={async () => { if (await confirmDialog({ title: 'Xóa hết mẫu đã ghi?', body: 'Sổ và ảnh của từng lượt vẫn giữ nguyên.', confirmLabel: 'Xóa', danger: true }) !== null) void act(() => wrapSample('clear')) }}>Xóa mẫu</Button>}
-                          <Button size="sm" variant="outline" className={`h-9 sm:h-7 px-2 text-xs !min-h-0 ${st.sample.on ? 'text-red-600' : ''}`} disabled={busy || !live || !st.hasEmpty || (st.sample.full && !st.sample.on)} data-testid="wrap-sample-btn"
+                          <Button size="sm" variant="outline" className={`h-9 sm:h-7 px-2 text-xs !min-h-0 ${st.sample.on ? 'text-red-600' : ''}`} disabled={busy || !live || (st.sample.full && !st.sample.on)} data-testid="wrap-sample-btn"
                             onClick={() => act(() => wrapSample(st.sample.on ? 'off' : 'on'))}>{st.sample.on ? 'Dừng ghi mẫu' : st.sample.full ? 'Đã đủ mẫu' : 'Ghi mẫu'}</Button>
                         </span>
                       </div>)}

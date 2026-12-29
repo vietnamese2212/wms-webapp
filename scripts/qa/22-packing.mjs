@@ -685,6 +685,14 @@ let runB = null
     Number(r2?.received_count) === 3 && Number(r2?.recv_total) === 3 && Number(r2?.recv_diff_count) === 1,
     `recv=${r2?.received_count}/${r2?.recv_total} diff=${r2?.recv_diff_count}`)
 
+  // Máy quấn ↔ hai sổ (29/12): mã máy đọc được tra ra giờ đóng gói + giờ nhập; mã lạ trả trống; pallet sổ có mà máy không gửi vẫn hiện
+  const cmpBody = { codes: [tems[0], 'khong-co-ma-nay'], warehouse_id: WH, from: new Date(Date.now() - 86400_000).toISOString(), to: new Date(Date.now() + 3600_000).toISOString() }
+  const cmp = await api('/wms/wrap-compare', 'POST', cmpBody), cmpOf = c => (cmp.j?.data?.rows ?? []).find(x => x.code === c)
+  check('[22] Đối chiếu máy quấn: mã có ở cả hai sổ, mã lạ trống, pallet máy không gửi vẫn trả về',
+    !!cmpOf(tems[0])?.packing_at && !!cmpOf(tems[0])?.inbound_at && !!cmpOf('khong-co-ma-nay') && !cmpOf('khong-co-ma-nay').packing_at && !!cmpOf(tems[1])?.packing_at && !!cmpOf(tems[1])?.inbound_at,
+    JSON.stringify((cmp.j?.data?.rows ?? cmp.j?.error ?? []).slice?.(0, 4)))
+  check('[22] Đối chiếu máy quấn: khoảng quá 2 ngày bị chặn', (await api('/wms/wrap-compare', 'POST', { ...cmpBody, to: new Date(Date.now() + 5 * 86400_000).toISOString() })).s === 400)
+
   // pallet HỦY không tính vào mẫu số (khớp aggRuns)
   const rows3 = await restAll('packing_logs', `select=id,pallet_code&pallet_code=like.*${TAG}R*&status=neq.CANCELLED`)
   const cancelTarget = rows3.find(x => x.pallet_code === tems[2])

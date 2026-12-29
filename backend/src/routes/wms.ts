@@ -21,6 +21,7 @@ import * as cycleCount from '../controllers/wms/cycleCountController'
 import * as forklift from '../controllers/wms/forkliftController'
 import * as forkliftCam from '../controllers/wms/forkliftCamController'
 import * as packing from '../controllers/wms/packingController'
+import { wrapCompare, zWrapCompare } from '../controllers/wms/wrapCompareController'
 import * as production from '../controllers/wms/productionController'
 import * as prodRoute from '../controllers/wms/productionRouteController'
 import * as prodRatio from '../controllers/wms/productionRatioController'
@@ -460,6 +461,8 @@ router.post('/packing-logs/open',      requirePerm('packing', 'record'), packing
 router.post('/packing-logs/:id/close', requirePerm('packing', 'record'), packing.closeLog)
 router.patch('/packing-logs/:id',      requirePerm('packing', 'edit'),   packing.updateLog)
 router.post('/packing-logs/:id/cancel',requirePerm('packing', 'cancel'), packing.cancelLog)
+// Máy quấn ↔ Sổ đóng gói ↔ Nhập kho: CHỈ ĐỌC (POST vì danh sách mã dài) — đọc cả hai sổ nên cần quyền xem cả hai
+router.post('/wrap-compare',           requirePerm('packing', 'view'), requirePerm('inbound', 'view'), validate({ body: zWrapCompare }), wrapCompare)
 // Trang sổ (packing_runs) — MỞ TRANG trước mới quét tem; mở/đóng/sửa/hủy = quyền open_run riêng
 router.get('/packing-runs/board',       requirePerm('packing', 'view'),     packing.getRunBoard)
 router.get('/packing-runs',             requirePerm('packing', 'view'),     packing.listRuns)

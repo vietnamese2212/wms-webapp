@@ -79,8 +79,24 @@ Vì sao trước đó giật: xin từng hình một, chung hàng đợi với v
 - Nút **Xuất Excel** ra hai bảng: "Máy quấn" (mỗi pallet một dòng, để đọc) và "Dữ liệu thô" (mỗi mã một dòng, để lọc và dò mã). Cột: số lượt, giờ vào / ra đủ ngày, kết quả, mã tem, vai trò tem (của pallet / tem khác / chưa rõ), mã hàng, đúng mẫu tem, số mã của lượt, lần đọc, lần trước qua bàn, giây quay, giây trên bàn, số ảnh, ghi chú.
 - Sổ gốc trên máy: `so/<ngày>.jsonl`, mỗi dòng một lượt.
 
+## Đối chiếu ba bên (người dùng chốt 29/12: so với cả phiếu nhập kho và Sổ đóng gói)
+Nút **Đối chiếu** cạnh ô ngày. Mỗi mã tem một dòng, ba cột giờ. Sổ máy quấn vẫn nằm trên laptop; app chỉ gửi danh sách mã lên để tra (`POST /wms/wrap-compare`, chỉ đọc, cần quyền xem cả Sổ đóng gói lẫn Nhập kho). Luật: `frontend/src/utils/wrapCompare.ts`, test `wrapCompare.test.ts`.
+
+| Máy quấn | Đóng gói | Nhập kho | Kết quả |
+|---|---|---|---|
+| có | có | có | Khớp cả ba |
+| có | có | — | Chưa nhập kho |
+| có | — | có | Chưa ghi đóng gói |
+| có | — | — | Chưa có ở hai sổ |
+| — | có một trong hai sổ, trong ngày | | Máy không thấy |
+
+- Mã máy đọc được thì tra hai sổ ở **mọi ngày**. Chiều ngược (sổ có, máy không thấy) lấy theo kho chọn ở thanh trên cùng, trong ngày đang xem, chỉ hàng sản xuất (`FACTORY`); chưa chọn kho thì màn nhắc chọn.
+- "Máy không thấy" so với sổ máy của cả ngày trước và ngày sau (đóng gói 23:50, quấn 00:10). Quãng pallet có thể lên bàn mà dính lúc mất camera, tắt máy, hoặc chưa bật thì ghi "Có lúc máy không theo dõi".
+- Tem khác còn dính trên pallet không tra (không phải một pallet). Pallet chưa rõ tem nào đúng thì tra cả hai mã, có ghi chú. Mã quấn nhiều lần: một dòng, ghi số lần.
+- Lượt không đọc được tem không tra được theo mã, màn in riêng số lượt đó.
+- Chưa so số lượng thùng.
+
 ## Chưa làm
-- **Đối chiếu ngay trên app** với số của nhập kho hoặc sản xuất: chờ người dùng chốt so với sổ nào.
 - **Đếm lớp, đếm thùng.** Người dùng: sẽ dễ hơn khi có hình thật, vì vạch giữa các thùng thấy rõ. Ảnh mỗi lượt đã lưu (lúc vào bàn, lúc thấy tem, tối đa 6 góc quay) để làm bước này. So với số thùng/pallet và số lớp của mã hàng; 29/12 staging mới 315/2.757 mã đủ ba số (thùng/pallet, số lớp, chiều cao thùng).
 - Tự mở cầu nối khi bật máy.
 
@@ -91,5 +107,5 @@ Vì sao trước đó giật: xin từng hình một, chung hàng đợi với v
 - Khuôn chung trên GitHub: mô hình nhận vật (YOLO…) khoanh từng vật trên mỗi hình → bộ bám (ByteTrack) giữ một số cho vật đó khi nó di chuyển → vật qua vạch thì đếm. Số chỉ có nghĩa **khi vật còn trong khung hình**; đi khỏi rồi quay lại là số mới.
 - Trạm này đã có phần tương đương (một lần lên bàn = một pallet) nhờ pallet quay. YOLO + bám giúp thêm: thấy pallet từ lúc đang vào tới lúc rời bàn, hai pallet sát nhau vẫn là hai khung, tem gắn đúng khung pallet, đếm lớp / thùng.
 - YOLO **không** cho biết tem nào đúng, cũng không nhận ra pallet cũ quay lại (thùng cùng mã trông như nhau): vẫn cần mã tem và lô.
-- Mô hình pallet có sẵn chưa dùng ngay được (một bản công khai tự ghi mAP@0,5 khoảng 0,57): phải tự dạy bằng hình ở máy quấn. Giấy phép: Ultralytics YOLO là AGPL-3.0 (phải công khai mã nguồn hoặc mua bản quyền); YOLOX và RF-DETR cỡ Nano–Large là Apache 2.0, nên chọn nhóm này.
+- Mô hình pallet có sẵn chưa dùng ngay được (một bản công khai tự ghi mAP@0,5 khoảng 0,57): phải tự dạy bằng hình ở máy quấn. Giấy phép: Ultralytics YOLO là AGPL-3.0 (phải công khai mã nguồn hoặc mua bản quyền); YOLOX và RF-DETR cỡ Nano–Large là Apache 2.0. Người dùng chốt 29/12: không dùng YOLO của Ultralytics. Chọn **YOLOX** cỡ Nano / Tiny (Apache 2.0), xuất ONNX và chạy bằng ONNX Runtime trong cầu nối; bộ bám tự viết, vì trạm chỉ có vài pallet trong khung.
 - Cần hình **cả khung** lúc pallet vào và ra, nhiều loại hàng. Mẫu đang có (10 pallet) chỉ cắt quanh chỗ quay nên chưa đủ.

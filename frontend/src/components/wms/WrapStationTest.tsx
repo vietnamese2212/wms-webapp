@@ -14,7 +14,9 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 import { WindowedRows } from '@/components/shared/WindowedRows'
+import { WrapCompareBand, WrapCompareTable, compareSheet, useWrapCompare } from '@/components/wms/WrapCompare'
 import { scanTime } from '@/components/wms/ScanResultTables'
+import { useGlobalScopeStore } from '@/stores/globalScopeStore'
 import { playBeep, unlockAudio } from '@/utils/audio'
 import { sanitizeRows } from '@/utils/excelSafe'
 import { isValidTem } from '@/utils/qr'
@@ -43,6 +45,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const [rows, setRows] = useState<WrapRow[]>([])
   const [open, setOpen] = useState<WrapPass | null>(null)
   const [busy, setBusy] = useState(false)
+  const [compare, setCompare] = useState(false)    // đang xem phần đối chiếu với Sổ đóng gói và Nhập kho
   const viewRef = useRef<HTMLCanvasElement>(null), lockRef = useRef<HTMLCanvasElement>(null), alarmRef = useRef<number | null>(null), scrollRef = useRef<HTMLDivElement>(null)
   const shown = day || st?.today || '', running = !!st?.cfg.on, live = running && !st?.stale
 
@@ -87,6 +90,8 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   }, [ready, shown, q])
   useEffect(() => { const t = window.setTimeout(load, q ? 250 : 0); return () => window.clearTimeout(t) }, [load, passId, st?.stale, q])
 
+  const warehouseId = useGlobalScopeStore(s => s.warehouseId), comparing = compare && !q.trim(), cmp = useWrapCompare(comparing && ready, shown, rows, warehouseId)
+
   async function act(f: () => Promise<unknown>) {
     unlockAudio(); setBusy(true); setError(null)
     try { await f(); setSt(await wrapState()) } catch (e) { setError(e instanceof Error ? e.message : 'Không làm được.') } finally { setBusy(false) }
@@ -104,6 +109,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sanitizeRows(out)), 'Máy quấn')
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sanitizeRows(wrapRaw(rows))), 'Dữ liệu thô')
+    if (comparing) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sanitizeRows(compareSheet(cmp.list, shown))), 'Đối chiếu')
     void saveWorkbook(wb, `may_quan_${q.trim() ? 'tim' : shown}.xlsx`)
   }
 
@@ -128,7 +134,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
           <h1 className="text-sm font-semibold text-slate-800">Đọc pallet trên máy quấn (thử nghiệm)</h1>
           {tabs}
           <div className="ml-auto flex items-center gap-1.5">
-            <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={!rows.length} onClick={exportXlsx}><Download className="h-3.5 w-3.5 mr-1" />Xuất Excel</Button>
+            <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={!rows.length && !(comparing && cmp.list.length)} onClick={exportXlsx}><Download className="h-3.5 w-3.5 mr-1" />Xuất Excel</Button>
             {st && <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0 text-red-600" disabled={busy} onClick={() => void clearAll()} data-testid="wrap-clear"><Trash2 className="h-3.5 w-3.5 mr-1" />Xóa dữ liệu</Button>}
             {st && (running
               ? <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0 text-red-600" disabled={busy} onClick={() => set({ on: false })} data-testid="wrap-off"><Square className="h-3.5 w-3.5 mr-1" />Tắt theo dõi</Button>
@@ -189,19 +195,25 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
             </div>
 
             <div className="flex-1 min-w-0 flex flex-col lg:min-h-0">
-              <SummaryBand compact className="rounded-lg" tiles={[
+              {comparing ? <WrapCompareBand list={cmp.list} warehouseId={warehouseId} /> : <SummaryBand compact className="rounded-lg" tiles={[
                 { label: 'Lượt quấn', value: t.turns, accent: true, tip: 'Mỗi lần quấn là một dòng, bằng tổng bốn ô bên cạnh. Máy chỉ ghi nhận, không tự gộp hay bỏ bớt' },
                 { label: 'Đọc được', value: t.ok, tip: 'Một mã tem, lần đầu máy thấy' },
                 { label: 'Không mã', value: t.none, danger: t.none > 0, tip: 'Pallet có quay trên bàn mà không đọc được tem nào' },
                 { label: 'Trùng mã', value: t.again, tip: 'Mã tem đã qua bàn trước đó: quấn lại, hoặc hai pallet in trùng tem. Mở dòng để xem ảnh và giờ lần trước' },
                 { label: 'Nhiều mã', value: t.multi, tip: 'Một pallet có từ hai tem khác mã. Máy lấy tem cùng lô với các pallet vừa quấn làm tem của pallet, tem còn lại ghi là dính thêm; không đủ căn cứ thì để chưa rõ' },
                 { label: 'Gián đoạn', value: t.blindMs < 3600_000 ? `${Math.ceil(t.blindMs / 60_000)} phút` : `${(t.blindMs / 3600_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giờ`, danger: t.blindMs > 60_000, tip: 'Thời gian mất camera, tắt cầu nối hoặc tắt theo dõi; pallet qua lúc đó không được ghi' },
-              ]} />
-              <div className="my-2 flex items-center gap-1.5">
-                <Input type="date" value={shown} max={st?.today} disabled={!!q.trim() || !st} onChange={e => setDay(e.target.value === st?.today ? '' : e.target.value)} className="h-9 sm:h-7 w-36 text-xs" aria-label="Ngày" />
-                <SearchInput value={q} onChange={setQ} placeholder="Tìm mã tem ở mọi ngày…" className="flex-1 min-w-0" noScan />
+              ]} />}
+              <div className="my-2 flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                <div className="flex shrink-0 rounded-lg border overflow-hidden text-xs" role="group" aria-label="Phần xem">
+                  {([[false, 'Sổ máy'], [true, 'Đối chiếu']] as const).map(([v, label]) => (
+                    <button key={label} type="button" aria-pressed={compare === v} onClick={() => { setCompare(v); if (v) setQ('') }} data-testid={v ? 'wrap-mode-compare' : 'wrap-mode-book'}
+                      className={`h-9 sm:h-7 px-2.5 whitespace-nowrap ${compare === v ? 'bg-primary text-white' : 'bg-white text-slate-600'}`}>{label}</button>))}
+                </div>
+                <Input type="date" value={shown} max={st?.today} disabled={!!q.trim() || !st} onChange={e => setDay(e.target.value === st?.today ? '' : e.target.value)} className="h-9 sm:h-7 flex-1 sm:flex-none w-36 text-xs" aria-label="Ngày" />
+                <SearchInput value={q} onChange={setQ} placeholder="Tìm mã tem ở mọi ngày…" className="basis-full sm:basis-0 flex-1 min-w-0" noScan />
               </div>
-              <div ref={scrollRef} className="max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 overflow-auto rounded-lg border border-slate-200">
+              {comparing ? <WrapCompareTable {...cmp} day={shown} warehouseId={warehouseId} noTem={t.none} onOpen={setOpen} />
+              : <div ref={scrollRef} className="max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 overflow-auto rounded-lg border border-slate-200">
                 <table className="w-full text-[11px]" data-testid="wrap-rows">
                   <thead><tr className="text-left text-[10px] text-slate-500">
                     {q.trim() && <th className={TH}>Ngày</th>}<th className={TH}>Giờ vào</th><th className={TH}>Mã tem</th><th className={TH}>Kết quả</th>
@@ -240,7 +252,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                       }} />}
                   </tbody>
                 </table>
-              </div>
+              </div>}
             </div>
           </div>
         </div>

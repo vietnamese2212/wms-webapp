@@ -60,3 +60,6 @@ Xong mỗi phần (module / đợt sửa): Claude sửa và tự kiểm → Gemi
 
 - Supabase Free không tự sao lưu. `node scripts/localdb/backup-restore.mjs local` diễn tập tại máy; `staging --toi-da-duyet` tải khoảng 115 MB nên hỏi người dùng trước. Bản sao lưu nằm ở `.localdb/backups/`, có dữ liệu thật: không đưa vào repo (repo công khai).
 - Bản sao lưu không gồm tệp Storage, event trigger `auto_realtime_new_tables`, extension, vai trò: làm tay khi khôi phục lên Supabase.
+
+## Đọc trạng thái Vercel trên GitHub
+Mỗi commit nhận trạng thái từ hai tài khoản Vercel cùng nối kho mã, chung một tên "Vercel – wms-webapp": tài khoản cũ `mal-0a42` luôn báo ngay "Account is blocked", tài khoản đang dùng `mal-6b47` báo xong sau khoảng 3 phút. Chỉ tính dòng có đường dẫn `vercel.com/mal-6b47/…`; đừng kết luận từ trạng thái gộp lúc bản mới chưa dựng xong (29/12 đã báo nhầm người dùng là tài khoản bị khoá).

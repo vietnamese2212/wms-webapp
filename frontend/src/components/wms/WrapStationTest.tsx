@@ -112,7 +112,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
     void saveWorkbook(wb, `may_quan_${q.trim() ? 'tim' : shown}.xlsx`)
   }
 
-  const box = drag ?? st?.cfg.region ?? null, t = wrapTotals(rows), pass = st?.pass ?? null
+  const box = drag ?? st?.cfg.region ?? null, t = wrapTotals(rows), pass = st?.pass ?? null, onTable = live && !q.trim() && shown === st?.today ? pass : null      // pallet còn trên bàn: hiện ngay ở đầu bảng, rời bàn mới thành dòng sổ và mới cộng vào các ô tổng
   const phase = !running ? ['slate', 'Đang tắt'] as const : !live ? ['red', 'Mất hình'] as const : !st?.hasEmpty ? ['amber', 'Cần chụp bàn trống'] as const
     : pass ? (st.decoding ? ['green', 'Có pallet, đang đọc'] as const : ['blue', 'Có pallet, đứng yên']  as const) : ['slate', 'Bàn trống, đang nghỉ'] as const
   const pct = Math.round((st?.presence ?? 0) * 100), need = Math.round((st?.cfg.fill ?? 0) * 100)
@@ -224,7 +224,17 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                     <th className={`${TH} text-right`}>Lần đọc</th><th className={`${TH} text-right`}>Quay</th><th className={`${TH} text-right`}>Trên bàn</th><th className={`${TH} text-right`}>Ảnh</th>
                   </tr></thead>
                   <tbody>
-                    {!rows.length ? <TableEmptyRow colSpan={8}>{!st ? 'Chưa nối được camera' : q.trim() ? 'Không có lượt nào mang mã này' : `Chưa có pallet nào ngày ${dmy(shown)}`}</TableEmptyRow>
+                    {onTable && (
+                      <tr className={onTable.codes.length ? 'bg-green-50' : 'bg-amber-50'} data-testid="wrap-row-live">
+                        <td className={`${TD} tabular-nums text-slate-600`}>{scanTime(onTable.start)}</td>
+                        <td className={`${TD} font-mono`}>{onTable.codes.length ? onTable.codes.map((x, j) => <span key={x.text} className={isValidTem(x.text) ? 'font-semibold text-slate-800' : 'text-red-600'}>{j ? ' + ' : ''}{x.text}</span>) : <span className="font-sans text-amber-700">Đang tìm tem…</span>}</td>
+                        <td className={TD}><StatusBadge tone={onTable.codes.length ? 'green' : 'amber'}>{onTable.codes.length ? 'Đã đọc, đang quấn' : 'Đang quấn'}</StatusBadge></td>
+                        <td className={`${TD} text-right tabular-nums`}>{onTable.codes.reduce((n, x) => n + x.reads, 0)}</td>
+                        <td className={`${TD} text-right tabular-nums`}>{wrapSpan(onTable.spin)}</td>
+                        <td className={`${TD} text-right tabular-nums`}>{wrapSpan((st?.now ?? onTable.start) - onTable.start)}</td>
+                        <td className={`${TD} text-right tabular-nums`}>{onTable.photos.length}</td>
+                      </tr>)}
+                    {!rows.length ? !onTable && <TableEmptyRow colSpan={8}>{!st ? 'Chưa nối được camera' : q.trim() ? 'Không có lượt nào mang mã này' : `Chưa có pallet nào ngày ${dmy(shown)}`}</TableEmptyRow>
                       : <WindowedRows scrollRef={scrollRef} count={rows.length} colSpan={8} row={i => {
                         const r = rows[i]
                         if (r.type === 'gap') return (

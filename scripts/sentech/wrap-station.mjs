@@ -1,6 +1,7 @@
 // Trạm "Đọc pallet trên máy quấn": nối luật (wrap-logic) với hình của cầu nối, sổ trên đĩa (wrap-store) và các đường /wrap/* cho màn hình của app.
 // Chạy TRONG cầu nối nên đóng trình duyệt vẫn theo dõi; đang bật thì giữ camera 24/7 (StViewer không mở được) và tự chỉnh sáng, màn khác không đổi được.
 import fs from 'node:fs'
+import { Worker } from 'node:worker_threads'
 import { halve } from './enhance.mjs'
 import { jpegGray, toBmp } from './jpeg.mjs'
 import { createTracker, tagPatch } from './track.mjs'
@@ -13,7 +14,7 @@ const pad = n => String(n).padStart(2, '0')
 const idOf = t => { const d = new Date(t); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
-export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RULES, photoDays, photoGb, sampleLimits }) {
+export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RULES, photoDays, photoGb, sampleLimits, photoNow = false }) {
   const sampler = createSampler(dir, { limits: sampleLimits, log })
   const store = openStore(dir, { photoDays, photoGb })
   let cfg = { ...WRAP_DEFAULTS, ...store.json('cai-dat.json', {}) }
@@ -31,11 +32,27 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
   if (before?.pass) { const p = closePass({ ...newWrapState(), pass: before.pass }, before.t, { type: 'pass', cut: true }, rules); if (p) store.add(p, p.start) }
   const beat = () => { store.save('dang-chay.json', { t: lastFrame, why, pass: st.pass }); store.flush(); beatAt = lastFrame }
 
+  // Nén ảnh ở luồng riêng: nén ngay tại đây thì mỗi ảnh làm hình trực tiếp khựng 60–400 ms. Ảnh chưa nén xong mà lượt bị bỏ / nối vào lượt khác thì đổi theo.
+  let press = null, jobNo = 0
+  const jobs = new Map()                               // số việc → { id, n, start }
+  function savePhoto(job, px, w, h, lut) {
+    if (photoNow) { store.addPhoto(job.id, job.n, job.start, jpegGray(px, w, h, 72, lut)); return }
+    if (!press) {
+      press = new Worker(new URL('./sample-worker.mjs', import.meta.url)); press.unref()
+      press.on('message', m => { const j = jobs.get(m.id); jobs.delete(m.id); if (j) try { store.addPhoto(j.id, j.n, j.start, Buffer.from(m.jpg)) } catch (e) { log('không lưu được ảnh: ' + e.message) } })
+      press.on('error', e => { press = null; jobs.clear(); log('luồng nén ảnh hỏng: ' + e.message) })
+    }
+    const copy = px.slice()
+    jobs.set(++jobNo, job); press.postMessage({ id: jobNo, px: copy.buffer, w, h, quality: 72, lut }, [copy.buffer])
+  }
+  const forget = id => { for (const [k, j] of jobs) if (id === undefined || j.id === id) jobs.delete(k) }
+  /** Ảnh `n` của lượt `id` còn đang nén thì cho nó mang tên mới. */
+  const retarget = (id, n, to) => { for (const j of jobs.values()) if (j.id === id && j.n === n) { Object.assign(j, to); return true } return false }
   function shoot(pass, tag, text) {
     if (!now) return
     const t = brightOf(now.thumb, cfg.region, 0.99), k = clamp(235 / Math.max(10, t - 4), 1, 12), lut = Uint8Array.from({ length: 256 }, (_, i) => clamp((i - 4) * k, 0, 255))
     const n = pass.photos.length + 1
-    try { store.addPhoto(pass.id, n, pass.start, jpegGray(now.half, now.w, now.h, 72, lut)); pass.photos.push({ n, t: now.t, tag, ...(text ? { text } : {}) }) } catch (e) { log('không lưu được ảnh: ' + e.message) }
+    try { savePhoto({ id: pass.id, n, start: pass.start }, now.half, now.w, now.h, lut); pass.photos.push({ n, t: now.t, tag, ...(text ? { text } : {}) }) } catch (e) { log('không lưu được ảnh: ' + e.message) }
   }
   // WRAP_TRACE=<file>: ghi nhịp của máy (hình thu nhỏ 8 lần + mọi lần đọc mã) để dựng và thử lại luật tách lượt; tự dừng ở 600 MB
   const trace = process.env.WRAP_TRACE
@@ -47,7 +64,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
   function finish(p) {
     sampler.end(p, bridge.want)
     const old = sameAsLast(done, p, rules) && dayOf(done.start) === dayOf(p.start) ? done : null
-    if (old) p = { ...joinPass(old, p), photos: [...old.photos, ...store.movePhotos(p, old)] }
+    if (old) p = { ...joinPass(old, p), photos: [...old.photos, ...store.movePhotos(p, old, retarget)] }
     const again = p.codes.map(c => [c.text, old?.codes.some(k => k.text === c.text) ? old.again?.[c.text] : store.lastSeen(c.text)]).filter(([, t]) => t)
     done = { type: 'pass', ...p }
     if (again.length) done.again = Object.fromEntries(again); else delete done.again
@@ -110,7 +127,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
         if (e.type === 'open') begin(e.pass)
         else if (e.type === 'nocode') { alarm = { seq: alarm.seq + 1, start: e.pass.start }; shoot(e.pass, 'chưa có mã') }
         else if (e.type === 'close') finish(e.pass)
-        else if (e.type === 'skip') sampler.drop(), store.dropPhotos(e.pass.id, e.pass.start, e.pass.photos.length)
+        else if (e.type === 'skip') sampler.drop(), forget(e.pass.id), store.dropPhotos(e.pass.id, e.pass.start, e.pass.photos.length)
         if (e.type !== 'nocode') beat()
       }
       angleShot(t)
@@ -161,7 +178,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       } else if (req.method === 'POST' && url.pathname === '/wrap/clear') {
         const ok = store.clear()
         if (ok) {                                      // pallet đang trên bàn được mở thành lượt mới; đang tắt thì khoảng tắt trước đó cũng không tính
-          if (st.pass) sampler.drop()
+          forget(); if (st.pass) sampler.drop()
           st = newWrapState(); glimpse = done = null; if (!cfg.on) lastFrame = 0
           beat(); log('đã xóa sổ và ảnh (bản cất ở thư mục da-xoa)')
         }

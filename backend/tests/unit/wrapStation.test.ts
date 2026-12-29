@@ -34,10 +34,10 @@ function draw(pallet: boolean, angle: number, person: boolean, lamp: number, shi
   }
   return px
 }
-async function open(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrap-'))) {
+async function open(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrap-')), photoNow = true) {
   dirs.push(dir)
   const { createWrapStation }: { createWrapStation(o: object): Station } = await import(file('wrap-station.mjs'))
-  const bridge = { want: { exposure: 1000, gain: 1 }, state: 'READY', shots: 0 }, st = createWrapStation({ dir, bridge })
+  const bridge = { want: { exposure: 1000, gain: 1 }, state: 'READY', shots: 0 }, st = createWrapStation({ dir, bridge, photoNow })
   const call = async <R>(method: string, url: string): Promise<R> => { let out: unknown; await st.handle({ method }, new URL(url, 'http://x'), {}, (_c, b) => { out = b }); return out as R }
   let t = T0, held: Uint8Array | null = null
   const c = {
@@ -152,6 +152,14 @@ describe('máy quấn: bảng tình huống', () => {
     c.run(10, { pallet: true, spin: true, code: B }); c.run(6, {}); c.run(10, { pallet: true, spin: true, code: A }); c.run(6, {})
     expect((await c.passes()).map(x => !!x.again)).toEqual([false, false, true])
   })
+  it('ảnh nén ở luồng riêng: lượt nối vào dòng cũ hoặc bị bỏ khi ảnh còn đang nén ⇒ ảnh vẫn đúng tên, không sót ảnh thừa', async () => {
+    const c = await open(undefined, false); await c.start(); const pics = () => fs.readdirSync(path.join(c.dir, 'anh', '2026-12-29')).sort()
+    c.run(10, { pallet: true, spin: true, code: A }); c.run(6, { pallet: true }); c.run(10, { pallet: true, look: 1 }); c.run(10, { pallet: true, spin: true, code: A }); c.run(6, {})
+    c.run(5, { pallet: true, spin: true }); c.run(6, {})                    // không mã, quay ít: bỏ
+    const p = await c.passes(), want = p[0].photos.map(x => `${p[0].id}-${x.n}.jpg`).sort(); expect(p).toHaveLength(1); expect(want.length).toBeGreaterThan(4)
+    await expect.poll(() => { try { return pics().length } catch { return 0 } }, { timeout: 15_000 }).toBeGreaterThanOrEqual(want.length)
+    await new Promise(r => setTimeout(r, 300)); expect(pics()).toEqual(want)
+  }, 20_000)
   it('bàn chậm dần rồi mới dừng hẳn, dừng nhiều lần ⇒ vẫn một pallet, không cắt vụn', async () => {
     const c = await open(); await c.start()
     for (let k = 0; k < 4; k++) {

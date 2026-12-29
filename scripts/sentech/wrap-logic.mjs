@@ -203,8 +203,8 @@ export function nextExposure({ exposure, gain }, bright, maxMs, maxGain = 10.9) 
 }
 /** Mức xám của `q` phần sáng nhất trong vùng (hình thu nhỏ, mức xám của cảm biến). */
 export function brightOf(t, region, q = 0.97) {
-  const a = []
-  for (let y = Math.floor(region[1] * t.h); y < Math.floor(region[3] * t.h); y++) for (let x = Math.floor(region[0] * t.w); x < Math.floor(region[2] * t.w); x++) a.push(t.v[y * t.w + x])
-  a.sort((m, n) => m - n)
-  return a.length ? a[Math.floor((a.length - 1) * q)] * t.light + BLACK : 0
+  const a = new Float32Array(t.w * t.h)
+  let n = 0
+  for (let y = Math.floor(region[1] * t.h); y < Math.floor(region[3] * t.h); y++) for (let x = Math.floor(region[0] * t.w); x < Math.floor(region[2] * t.w); x++) a[n++] = t.v[y * t.w + x]
+  return n ? a.subarray(0, n).sort()[Math.floor((n - 1) * q)] * t.light + BLACK : 0
 }

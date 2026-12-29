@@ -21,7 +21,7 @@ import { isValidTem } from '@/utils/qr'
 import { createQrLock } from '@/utils/qrLock'
 import { saveWorkbook } from '@/utils/saveExcel'
 import {
-  WRAP_RESULT, wrapClear, wrapDay, wrapFind, wrapPhotoUrl, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
+  WRAP_RESULT, drawGrayBmp, wrapClear, wrapDay, wrapFind, wrapPhotoUrl, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
   type WrapConfig, type WrapPass, type WrapRow, type WrapState,
 } from '@/utils/wrapCam'
 
@@ -63,16 +63,14 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
     setImg(false)
     if (!running || !lockRef.current) return
     let stop = false
-    const lock = createQrLock(lockRef.current)
+    const lock = createQrLock(lockRef.current), keep: { image?: ImageData } = {}
     void (async () => {
-      for (let after = 0; !stop;) {
-        const f = document.hidden ? null : await wrapView(after)
-        const bmp = f && await createImageBitmap(f.blob).catch(() => null), c = viewRef.current
-        if (stop) { bmp?.close(); return }
-        if (!f || !bmp || !c) { bmp?.close(); lock.update([]); await new Promise(r => window.setTimeout(r, 500)); continue }
-        after = f.id
-        if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height }
-        c.getContext('2d')?.drawImage(bmp, 0, 0); bmp.close(); lock.update(f.marks); setImg(true)      // vẽ thẳng lên canvas, không dựng lại cả màn theo từng hình
+      for (let next: ReturnType<typeof wrapView> | null = null; !stop;) {
+        const f: Awaited<ReturnType<typeof wrapView>> = document.hidden ? null : await (next ?? wrapView(0))
+        next = f && !stop ? wrapView(f.id) : null                       // xin hình kế ngay trong lúc vẽ hình này: hình về đều, không giật
+        if (stop) return
+        if (!f || !viewRef.current || !drawGrayBmp(viewRef.current, f.bmp, keep)) { lock.update([]); await new Promise(r => window.setTimeout(r, 500)); continue }
+        lock.update(f.marks); setImg(true)      // vẽ thẳng lên canvas, không dựng lại cả màn theo từng hình
       }
     })()
     return () => { stop = true; lock.stop() }

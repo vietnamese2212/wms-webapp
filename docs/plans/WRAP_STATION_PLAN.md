@@ -45,7 +45,13 @@ Người dùng chốt 29/12: không được phụ thuộc hình bàn trống, v
 
 Test: `backend/tests/unit/wrapStation.test.ts`.
 
-Hình trực tiếp: có người mở tab thì cầu nối lấy hình nhanh (đo 16 hình/giây trên camera thật), đóng tab thì về 4 hình/giây.
+Hình trực tiếp: có người mở tab thì cầu nối lấy hình nhanh (xin gối đầu, đo 26 hình/giây trên màn với camera giả 30 hình/giây; chưa đo lại trên camera thật), đóng tab thì về 4 hình/giây.
+
+Vì sao trước đó giật: xin từng hình một, chung hàng đợi với việc giải mã (12 hình/giây khi đang đọc) · nén ảnh chụp ngay trên luồng chính (khựng tới 450 ms) · trình duyệt bọc mỗi hình thành Blob nên bộ nhớ tăng ~30 MB/giây rồi sập trang. Đang có người xem thì giải mã bớt 2 luồng.
+
+## Máy cần dùng (một camera)
+- Đo trên laptop i7-1355U cắm sạc: khoảng 12 lần giải/giây, đủ để thử. Chạy pin và mở nhiều phần mềm thì tụt còn vài lần/giây.
+- Chạy 24/7: máy riêng, luôn cắm điện, Core i5-13400 hoặc tương đương trở lên, RAM 16 GB, SSD còn 30 GB, USB 3.0 cắm thẳng (ước theo số đo trên, chưa thử). Card đồ họa chỉ cần khi làm phần đếm thùng bằng YOLO.
 
 ## Lắp thật lần đầu (29/12/2026, chiều)
 - Camera lắp nghiêng, app xoay **270°** thì chữ trên thùng đọc xuôi. Phơi sáng tối đa đặt 2 ms.

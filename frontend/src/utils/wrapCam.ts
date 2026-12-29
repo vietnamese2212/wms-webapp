@@ -35,8 +35,24 @@ export const wrapSet = (v: Partial<WrapConfig>) => ask<{ cfg: WrapConfig }>('/wr
 /** Khung của các mã trên đúng hình đó (cầu nối bám sẵn). Cầu nối bản cũ không gửi ⇒ không có khung. */
 function marksOf(r: Response): QrMark[] { try { return JSON.parse(decodeURIComponent(r.headers.get('X-Marks') ?? '[]')) as QrMark[] } catch { return [] } }
 /** Hình mới hơn hình `after` (cầu nối giữ lời gọi tới khi có); null khi trạm tắt / mất camera. */
-export async function wrapView(after: number): Promise<{ id: number; blob: Blob; marks: QrMark[] } | null> {
-  try { const r = await fetch(`${URL_BASE}/wrap/view?after=${after}`, { cache: 'no-store' }); return r.ok ? { id: Number(r.headers.get('X-Frame-Id')) || 0, marks: marksOf(r), blob: await r.blob() } : null } catch { return null }
+export async function wrapView(after: number): Promise<{ id: number; bmp: ArrayBuffer; marks: QrMark[] } | null> {
+  try { const r = await fetch(`${URL_BASE}/wrap/view?after=${after}`, { cache: 'no-store' }); return r.ok ? { id: Number(r.headers.get('X-Frame-Id')) || 0, marks: marksOf(r), bmp: await r.arrayBuffer() } : null } catch { return null }
+}
+/**
+ * Vẽ hình xám 8 bit (BMP cầu nối gửi) thẳng lên canvas. Không qua Blob + createImageBitmap: 20 hình mỗi giây thì trình duyệt không kịp dọn,
+ * bộ nhớ tăng ~30 MB mỗi giây rồi sập trang (đo 29/12), mà trang này mở cả ngày. Trả false khi không phải hình hợp lệ.
+ */
+export function drawGrayBmp(canvas: HTMLCanvasElement, bmp: ArrayBuffer, keep: { image?: ImageData }): boolean {
+  if (bmp.byteLength < 54 + 1024) return false
+  const d = new DataView(bmp), w = d.getInt32(18, true), h = Math.abs(d.getInt32(22, true)), off = d.getUint32(10, true), stride = Math.ceil(w / 4) * 4, ctx = canvas.getContext('2d')
+  if (!ctx || d.getUint16(28, true) !== 8 || w <= 0 || off + stride * h > bmp.byteLength) return false
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
+  if (keep.image?.width !== w || keep.image.height !== h) keep.image = ctx.createImageData(w, h)
+  const src = new Uint8Array(bmp), out = new Uint32Array(keep.image.data.buffer), tone = new Uint32Array(256)
+  for (let i = 0; i < 256; i++) tone[i] = 0xff000000 | (d.getUint32(54 + i * 4, true) & 0xffffff)
+  for (let y = 0, o = 0; y < h; y++) for (let x = 0, p = off + y * stride; x < w; x++) out[o++] = tone[src[p + x]]
+  ctx.putImageData(keep.image, 0, 0)
+  return true
 }
 const VN_DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
 export const wrapPhotoUrl = (p: Pick<WrapPass, 'id' | 'start'>, n: number) => `${URL_BASE}/wrap/photo?day=${VN_DAY.format(p.start)}&id=${p.id}&n=${n}`

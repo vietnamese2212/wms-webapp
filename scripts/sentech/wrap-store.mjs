@@ -71,9 +71,9 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
     addPhoto(id, n, t, jpg) { const d = path.join(pics, dayOf(t)); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `${id}-${n}.jpg`), jpg) },
     dropPhotos(id, t, n) { for (let i = 1; i <= n; i++) try { fs.rmSync(path.join(pics, dayOf(t), `${id}-${i}.jpg`), { force: true }) } catch { /* đang bị giữ: hết hạn ảnh sẽ dọn */ } },
     /** Chuyển ảnh của lượt `p` sang tên lượt `to` (cùng ngày), đánh số tiếp. Trả danh sách ảnh đã chuyển được. */
-    movePhotos(p, to) {
+    movePhotos(p, to, pending = () => false) {
       const d = path.join(pics, dayOf(p.start)), from = to.photos.reduce((m, x) => Math.max(m, x.n), 0)
-      return p.photos.flatMap((x, i) => { const n = from + 1 + i; if (n > 60) return []; try { fs.renameSync(path.join(d, `${p.id}-${x.n}.jpg`), path.join(d, `${to.id}-${n}.jpg`)); return [{ ...x, n }] } catch { return [] } })
+      return p.photos.flatMap((x, i) => { const n = from + 1 + i; if (n > 60) return []; if (pending(p.id, x.n, { id: to.id, n, start: to.start })) return [{ ...x, n }]; try { fs.renameSync(path.join(d, `${p.id}-${x.n}.jpg`), path.join(d, `${to.id}-${n}.jpg`)); return [{ ...x, n }] } catch { return [] } })
     },
     photo(day, id, n) {
       if (!isDay(day) || !/^\d{8}-\d{6}$/.test(id) || !/^\d{1,2}$/.test(n)) return null

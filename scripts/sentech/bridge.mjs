@@ -23,9 +23,11 @@ const BIN = SDK + '\\StApi\\v2_0\\x64\\bin'
 const ZXING = path.join(HERE, '../../frontend/node_modules/zxing-wasm/dist').replace(/\\/g, '/')
 const IMG_EVERY_MS = Number(process.env.SENTECH_IMG_MS || 180)
 const PREVIEW_MS = 50
+const WATCH_MS = 36                                               // đang xem trạm máy quấn: xin gối đầu, không chờ hình trước về mới xin hình sau (29/12: 12 → 25+ hình/giây)
 const ASK_LEAD_MS = 30                                            // hình về sau khi xin chừng này: xin sớm để không hụt nhịp
 // Đo 29/12 trên laptop i7-1355U (12 luồng), camera thật: 4 luồng 9,1 · 6 luồng 12,6 · 8 luồng 11,8 lần giải/giây.
 const WORKERS = Number(process.env.SENTECH_WORKERS || Math.min(6, Math.max(1, Math.floor(os.cpus().length / 2))))
+const WATCH_WORKERS = Math.max(1, WORKERS - 2)                     // đang có người xem: bớt luồng giải để máy còn sức cho hình trực tiếp
 const GAIN_MAX = 208                                              // nấc khuếch đại của camera: 0–208, mỗi nấc 0,1 dB
 
 const stop = msg => { console.error(msg); process.exit(1) }
@@ -53,16 +55,17 @@ bridge.attach(station)
 const inUse = () => bridge.wanted() || station.on()
 const STATION_MS = 240                                            // nhịp hình khi chỉ có trạm máy quấn dùng
 let grab = null                                                   // tiến trình lấy hình đang chạy
+let askedAt = 0                                                   // lúc xin hình gần nhất
 let asked = 0                                                     // số hình đã xin mà chưa về
-const askImage = () => { if (grab) { asked++; grab.stdin.write('N\n') } }
-const imgEvery = () => (bridge.previewWanted() || station.watched() ? PREVIEW_MS : bridge.fullWanted() || !station.on() ? IMG_EVERY_MS : STATION_MS)
+const askImage = () => { if (grab) { asked++; askedAt = Date.now(); grab.stdin.write('N\n') } }
+const imgEvery = () => (station.watched() ? WATCH_MS / 2 : bridge.previewWanted() ? PREVIEW_MS : bridge.fullWanted() || !station.on() ? IMG_EVERY_MS : STATION_MS)
 const decodes = () => !station.on() || bridge.codesWanted() || station.decodes(Date.now())   // trạm máy quấn: bàn trống / pallet đứng yên thì nghỉ giải mã
 const idle = []
 for (let i = 0; i < WORKERS; i++) {
   const w = new Worker(new URL('./decode-worker.mjs', import.meta.url), { workerData: { zxing: ZXING } })
   w.on('message', m => {
     if (!m.ready) { bridge.shots++; m.codes.forEach(c => { bridge.pushCode(c.text, m.t, c.p); station.onCode(c.text, m.t, c.p, m) }) }
-    idle.push(w); if (m.ready || decodes()) askImage()                                      // luồng rảnh mới xin hình kế ⇒ luôn giải hình mới nhất
+    idle.push(w); if (m.ready || !station.watched() && decodes()) askImage()                                      // luồng rảnh mới xin hình kế ⇒ luôn giải hình mới nhất
   })
   w.on('error', e => stop('Luồng giải mã hỏng: ' + e.message))
 }
@@ -91,8 +94,8 @@ function session() {
         if (full || bridge.previewWanted()) bridge.pushFrame(full ? toBmp(img, w, h) : null, bridge.previewWanted() ? toBmp(small, w >> 1, h >> 1) : null)
       }
       try { station.onFull(img, w, h, t) } catch (e) { log('không ghi được mẫu: ' + e.message) }
-      const worker = decodes() ? idle.shift() : null
-      if (worker) { worker.postMessage({ gray: img.buffer, width: w, height: h, t }, [img.buffer]); if (asked < idle.length) askImage() }   // vừa thức dậy: gọi dần các luồng còn rảnh
+      const worker = decodes() && (!station.watched() || idle.length > WORKERS - WATCH_WORKERS) ? idle.shift() : null
+      if (worker) { worker.postMessage({ gray: img.buffer, width: w, height: h, t }, [img.buffer]); if (!station.watched() && asked < idle.length) askImage() }   // vừa thức dậy: gọi dần các luồng còn rảnh
       img = null
     }
     child.stdout.on('data', d => {
@@ -116,8 +119,9 @@ function session() {
     const timer = setInterval(() => {
       if (!inUse()) { child.stdin.end(); return }
       settings()
+      if (station.watched()) { if (asked < 2 && Date.now() - askedAt >= WATCH_MS - 6 || Date.now() - askedAt > 1000) askImage(); return }
       if (!asked && Date.now() - lastImg >= imgEvery() - ASK_LEAD_MS) askImage()   // mọi luồng giải đang bận: vẫn lấy hình để xem, không chờ giải xong
-    }, 20)
+    }, 10)
     child.on('error', e => { error = e.message })
     child.on('close', code => { clearInterval(timer); grab = null; resolve({ code, error }) })
   })

@@ -32,6 +32,12 @@ Camera Sentech cố định nhìn bàn quấn màng co. Gần như mọi pallet 
 
 Test: `backend/tests/unit/wrapStation.test.ts`.
 
+## Ghi mẫu (để chỉnh máy khi không đứng ở máy quấn)
+- Nút **Ghi mẫu** trong khối cài đặt của tab, bấm được sau khi đã chụp bàn trống. Mỗi lần có pallet lên bàn, máy lưu hình cỡ gốc của vùng bàn: 15 giây quay, 3 hình mỗi giây. Đủ 20 pallet hoặc 500 MB thì tự dừng (người dùng chốt: luôn dưới 1 GB). Số giới hạn ở `SAMPLE_LIMITS` trong `scripts/sentech/wrap-sample.mjs`.
+- Lưu ở `<thư mục sổ>\mau`: `nen.jpg` là bàn trống, mỗi pallet một thư mục hình kèm `tin.json`.
+- Phát lại qua đúng cầu nối thật: `SENTECH_GRAB_SCRIPT=scripts/sentech/replay-wrap.mjs`, `SENTECH_SAMPLE=<thư mục mau>`, `SENTECH_BRIDGE_PORT=8399`, `SENTECH_WRAP_DIR=<thư mục tạm>`, chạy `node scripts/sentech/bridge.mjs`, bật trạm rồi chụp bàn trống như thường. `REPLAY_ONLY=<mã lượt>` chỉ phát một pallet.
+- Hình có thể dính người đi qua: dùng xong bấm **Xóa mẫu**, không commit.
+
 ## Quang học (ống 8 mm)
 - Tem QR 7 × 7 cm. Cách 2 m thì khung rộng 2,1 × 1,8 m, ô QR khoảng 80 điểm ảnh (mức đọc được khoảng 79% mỗi hình khi thử tay); cách 2,5 m còn khoảng 65 điểm. Bàn quay nên có nhiều hình, vẫn nên đứng gần nhất có thể.
 - Pallet cao hơn 1,5 m thì lắp camera xoay dọc.

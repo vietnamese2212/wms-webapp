@@ -10,10 +10,12 @@ export interface WrapCode { text: string; first: number; last: number; reads: nu
 export interface WrapPhoto { n: number; t: number; tag: string; text?: string }
 export interface WrapPass { type: 'pass'; id: string; start: number; end: number; spin: number; codes: WrapCode[]; others: WrapCode[]; photos: WrapPhoto[]; again?: Record<string, number>; cut?: boolean }
 export interface WrapGap { type: 'gap'; from: number; to: number; why: string }
+/** Đợt ghi mẫu hình gốc để chỉnh đọc tem / đếm lớp (trần cứng ở cầu nối). */
+export interface WrapSample { on: boolean; passes: number; bytes: number; maxBytes: number; maxPasses: number; full: boolean }
 export type WrapRow = WrapPass | WrapGap
 export interface WrapState {
   cfg: WrapConfig; dir: string; camera: string; today: string; now: number; hasEmpty: boolean; stale: boolean; presence: number; moving: boolean; decoding: boolean
-  light: { exposure: number; gain: number }; alarm: { seq: number; start: number }; seen: { text: string; t: number; p: [number, number][]; inside: boolean }[]; pass: Omit<WrapPass, 'end' | 'type'> | null
+  light: { exposure: number; gain: number }; alarm: { seq: number; start: number }; sample: WrapSample; seen: { text: string; t: number; p: [number, number][]; inside: boolean }[]; pass: Omit<WrapPass, 'end' | 'type'> | null
 }
 
 async function ask<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
@@ -27,6 +29,7 @@ export const wrapState = () => ask<WrapState>('/wrap/state')
 export const wrapDay = async (day: string) => (await ask<{ rows: WrapRow[] }>(`/wrap/day?day=${day}`)).rows
 export const wrapFind = async (q: string) => (await ask<{ rows: WrapPass[] }>(`/wrap/find?q=${encodeURIComponent(q)}`)).rows
 export const wrapEmpty = () => ask<object>('/wrap/empty', 'POST')
+export const wrapSample = (v: 'on' | 'off' | 'clear') => ask<WrapSample>(`/wrap/sample?${v === 'clear' ? 'clear=1' : `on=${v === 'on' ? 1 : 0}`}`, 'POST')
 export const wrapSet = (v: Partial<WrapConfig>) => ask<{ cfg: WrapConfig }>('/wrap/set?' + Object.entries(v).map(([k, x]) => `${k}=${typeof x === 'boolean' ? (x ? 1 : 0) : String(x)}`).join('&'), 'POST')
 /** Hình đang nhìn thấy (null khi trạm tắt / mất camera). */
 export async function wrapView(): Promise<Blob | null> {

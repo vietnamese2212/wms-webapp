@@ -100,6 +100,7 @@ function session() {
         if (small) try { station.onHalf(small, w >> 1, h >> 1, t) } catch (e) { log('trạm máy quấn lỗi: ' + e.message) }
         if (full || bridge.previewWanted()) bridge.pushFrame(full ? toBmp(img, w, h) : null, bridge.previewWanted() ? toBmp(small, w >> 1, h >> 1) : null)
       }
+      try { station.onFull(img, w, h, t) } catch (e) { log('không ghi được mẫu: ' + e.message) }
       const worker = decodes() ? idle.shift() : null
       if (worker) { worker.postMessage({ gray: img.buffer, width: w, height: h, t }, [img.buffer]); if (asked < idle.length) askImage() }   // vừa thức dậy: gọi dần các luồng còn rảnh
       img = null

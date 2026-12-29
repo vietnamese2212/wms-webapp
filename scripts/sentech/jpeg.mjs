@@ -54,3 +54,31 @@ export function jpegGray(px, w, h, quality = 75, lut = null) {
   put(0xff, 0xd9)
   return out.subarray(0, n)
 }
+
+/** Đọc lại ảnh do `jpegGray` nén (chỉ đúng loại đó: xám, một thành phần, bảng mã ở trên) — để phát lại mẫu. */
+export function readJpegGray(b) {
+  const q = new Int32Array(64)
+  let i = 2, w = 0, h = 0
+  for (;;) {
+    const m = b[i + 1], len = b[i + 2] << 8 | b[i + 3], d = i + 4
+    if (b[i] !== 0xff) throw new Error('ảnh mẫu hỏng')
+    if (m === 0xdb) for (let k = 0; k < 64; k++) q[ZZ[k]] = b[d + 1 + k]
+    if (m === 0xc0) { h = b[d + 1] << 8 | b[d + 2]; w = b[d + 3] << 8 | b[d + 4] }
+    i += 2 + len
+    if (m === 0xda) break
+  }
+  const look = t => { const m = new Int16Array(65536).fill(-1); for (let s = 0; s < 256; s++) if (t.len[s]) m.fill(s, t.code[s] << (16 - t.len[s]), (t.code[s] + 1) << (16 - t.len[s])); return m }
+  const dcL = look(DC), acL = look(AC), out = new Uint8Array(w * h), z = new Float32Array(64), tmp = new Float32Array(64)
+  let acc = 0, have = 0, dc = 0
+  const fill = n => { while (have < n) { const v = i < b.length ? b[i++] : 0; if (v === 255) { if (b[i] === 0) i++; else i-- } acc = (acc << 8 | v) & 0xffffff; have += 8 } }
+  const sym = (map, t) => { fill(16); const s = map[(acc >> (have - 16)) & 0xffff]; if (s < 0) throw new Error('ảnh mẫu hỏng'); have -= t.len[s]; return s }
+  const take = n => { if (!n) return 0; fill(n); const v = (acc >> (have - n)) & ((1 << n) - 1); have -= n; return v < 1 << (n - 1) ? v - (1 << n) + 1 : v }
+  for (let by = 0; by < h; by += 8) for (let bx = 0; bx < w; bx += 8) {
+    z.fill(0)
+    dc += take(sym(dcL, DC)); z[0] = dc * q[0]
+    for (let k = 1; k < 64; k++) { const s = sym(acL, AC); if (!s) break; k += s >> 4; const v = take(s & 15); if (k < 64) z[ZZ[k]] = v * q[ZZ[k]] }
+    for (let v = 0; v < 8; v++) for (let x = 0; x < 8; x++) { let a = 0; for (let u = 0; u < 8; u++) a += z[v * 8 + u] * COS[u * 8 + x]; tmp[v * 8 + x] = a }
+    for (let y = 0; y < 8 && by + y < h; y++) for (let x = 0; x < 8 && bx + x < w; x++) { let a = 128.5; for (let v = 0; v < 8; v++) a += tmp[v * 8 + x] * COS[v * 8 + y]; out[(by + y) * w + bx + x] = a < 0 ? 0 : a > 255 ? 255 : a }
+  }
+  return { px: out, w, h }
+}

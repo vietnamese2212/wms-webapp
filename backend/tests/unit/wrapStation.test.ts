@@ -124,6 +124,47 @@ describe('máy quấn: bảng tình huống', () => {
   })
 })
 
+describe('máy quấn: ghi mẫu để chỉnh máy', () => {
+  interface Sampler { state(): { on: boolean; passes: number; bytes: number }; set(v: boolean): boolean; clear(): void; begin(p: object, r: number[], d: number): void; end(p: object, l: object): void; drop(): void
+    onFull(i: Uint8Array, w: number, h: number, t: number, s: { moving: boolean; empty: boolean }): void }
+  const w = 320, h = 256, img = Uint8Array.from({ length: w * h }, (_, i) => (i * 7919) % 251), rest = (ms: number) => new Promise(r => setTimeout(r, ms))
+  async function record(limits: object, passes: number, shots: number) {
+    const { createSampler }: { createSampler(d: string, o: object): Sampler } = await import(file('wrap-sample.mjs'))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrap-')); dirs.push(dir)
+    const s = createSampler(dir, { limits }); let t = T0
+    s.set(true); s.onFull(img, w, h, t += 1000, { moving: false, empty: true }); await rest(300)
+    for (let p = 0; p < passes; p++) {
+      const pass = { id: `20261229-1000${String(p).padStart(2, '0')}`, start: t, end: t + 9, codes: [] }
+      s.begin(pass, [0.25, 0.25, 0.75, 0.75], 90)
+      for (let i = 0; i < shots; i++) { s.onFull(img, w, h, t += 400, { moving: true, empty: false }); await rest(40) }
+      s.end(pass, {})
+    }
+    let real = 0; const add = (d: string) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const q = path.join(d, f.name); if (f.isDirectory()) add(q); else real += fs.statSync(q).size } }
+    add(path.join(dir, 'mau'))
+    return { s, dir, real }
+  }
+  it('không bao giờ vượt trần dung lượng, tự dừng khi đủ; bật lại khi đã đủ thì không ghi thêm', async () => {
+    const { s, real } = await record({ bytes: 600_000, passes: 4, shots: 99, everyMs: 300, quality: 90 }, 6, 8)
+    expect(real).toBeLessThanOrEqual(600_000); expect(real).toBeGreaterThan(200_000); expect(s.state().bytes).toBe(real)
+    expect(s.state().passes).toBeLessThanOrEqual(4); expect(s.state().on).toBe(false); expect(s.set(true)).toBe(false)
+    s.clear(); expect(s.state()).toMatchObject({ passes: 0, bytes: 0 }); expect(s.set(true)).toBe(true)
+  })
+  it('đủ số tấm của một pallet thì thôi; mẫu đọc lại đúng vùng của hình gốc dù camera lắp xoay', async () => {
+    const { dir } = await record({ bytes: 9e6, passes: 4, shots: 3, everyMs: 300, quality: 95 }, 1, 8), d = path.join(dir, 'mau', '20261229-100000')
+    const shots = fs.readdirSync(d).filter(f => f.endsWith('.jpg')); expect(shots).toHaveLength(3)
+    const { readJpegGray }: { readJpegGray(b: Buffer): { px: Uint8Array; w: number; h: number } } = await import(file('jpeg.mjs'))
+    const a = readJpegGray(fs.readFileSync(path.join(d, shots[0]))), { crop } = JSON.parse(fs.readFileSync(path.join(d, 'tin.json'), 'utf8'))
+    expect([a.w, a.h]).toEqual([crop.w, crop.h]); let off = 0
+    for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) off += Math.abs(a.px[y * a.w + x] - img[(crop.y + y) * w + crop.x + x])
+    expect(off / a.px.length).toBeLessThan(6)
+  })
+  it('người đi qua (lượt bị bỏ) ⇒ bỏ luôn mẫu của lượt đó', async () => {
+    const { s } = await record({ bytes: 9e6, passes: 4, shots: 9, everyMs: 300, quality: 80 }, 1, 2), one = s.state().bytes
+    s.begin({ id: '20261229-110000', start: T0 }, [0, 0, 1, 1], 0); s.onFull(img, w, h, T0 + 1e6, { moving: true, empty: false }); await rest(60); s.drop()
+    expect(s.state()).toMatchObject({ passes: 1, bytes: one })
+  })
+})
+
 describe('máy quấn: ảnh trên đĩa', () => {
   it('file sổ đang bị chương trình khác giữ ⇒ không sập, không mất dòng, nhả ra là ghi bù', async () => {
     const { openStore }: { openStore(d: string): { add(r: object, t: number): void; flush(): boolean; read(d: string): object[] } } = await import(file('wrap-store.mjs'))

@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx'
 import { Download, Play, RotateCw, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { CollapseSection } from '@/components/shared/CollapseSection'
 import { DetailSheet } from '@/components/shared/DetailSheet'
 import { InfoTip } from '@/components/shared/InfoTip'
@@ -19,7 +20,7 @@ import { sanitizeRows } from '@/utils/excelSafe'
 import { isValidTem } from '@/utils/qr'
 import { saveWorkbook } from '@/utils/saveExcel'
 import {
-  WRAP_RESULT, wrapDay, wrapEmpty, wrapFind, wrapPhotoUrl, wrapResult, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
+  WRAP_RESULT, wrapDay, wrapEmpty, wrapFind, wrapPhotoUrl, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
   type WrapConfig, type WrapPass, type WrapRegion, type WrapRow, type WrapState,
 } from '@/utils/wrapCam'
 
@@ -173,6 +174,18 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                     </div>
                     {st && step('Vật chiếm bao nhiêu thì là pallet', `${need}%`, 'Đặt pallet lên bàn, xem số "Vật trên bàn", rồi để mức này khoảng một nửa số đó.', () => set({ fill: st.cfg.fill - 0.05 }), () => set({ fill: st.cfg.fill + 0.05 }))}
                     {st && step('Phơi sáng tối đa', `${st.cfg.maxMs.toLocaleString('vi-VN')} ms`, `Hình tối thì tăng, tem nhòe khi quay thì giảm. Đang dùng ${(st.light.exposure / 1000).toLocaleString('vi-VN')} ms, khuếch đại ${st.light.gain.toLocaleString('vi-VN')}×; khuếch đại gần 11× là thiếu sáng, nên thêm đèn.`, () => set({ maxMs: Math.max(0.5, st.cfg.maxMs - 0.5) }), () => set({ maxMs: st.cfg.maxMs + 0.5 }))}
+                    {st?.sample && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700" data-testid="wrap-sample">
+                        <span>Mẫu để chỉnh máy</span>
+                        <InfoTip tip="Lưu hình gốc của vùng bàn khi có pallet, để chỉnh cách đọc tem và làm phần đếm lớp. Tự dừng khi đủ. Chỉ nằm trên máy cắm camera; có thể dính hình người đi qua nên dùng xong thì xóa." />
+                        <span className="tabular-nums text-slate-500">{st.sample.passes}/{st.sample.maxPasses} pallet · {Math.round(st.sample.bytes / 1e6).toLocaleString('vi-VN')}/{(st.sample.maxBytes / 1e6).toLocaleString('vi-VN')} MB</span>
+                        <span className="ml-auto inline-flex gap-1">
+                          {st.sample.bytes > 0 && !st.sample.on && <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0 text-red-600" disabled={busy}
+                            onClick={async () => { if (await confirmDialog({ title: 'Xóa hết mẫu đã ghi?', body: 'Sổ và ảnh của từng lượt vẫn giữ nguyên.', confirmLabel: 'Xóa', danger: true }) !== null) void act(() => wrapSample('clear')) }}>Xóa mẫu</Button>}
+                          <Button size="sm" variant="outline" className={`h-9 sm:h-7 px-2 text-xs !min-h-0 ${st.sample.on ? 'text-red-600' : ''}`} disabled={busy || !live || !st.hasEmpty || (st.sample.full && !st.sample.on)} data-testid="wrap-sample-btn"
+                            onClick={() => act(() => wrapSample(st.sample.on ? 'off' : 'on'))}>{st.sample.on ? 'Dừng ghi mẫu' : st.sample.full ? 'Đã đủ mẫu' : 'Ghi mẫu'}</Button>
+                        </span>
+                      </div>)}
                     {st && <p className="break-all text-xs text-slate-500">Sổ và ảnh lưu ở {st.dir}</p>}
                   </div>
                 </CollapseSection>)}

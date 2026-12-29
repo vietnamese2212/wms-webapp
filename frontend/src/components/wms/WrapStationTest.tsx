@@ -18,6 +18,7 @@ import { scanTime } from '@/components/wms/ScanResultTables'
 import { playBeep, unlockAudio } from '@/utils/audio'
 import { sanitizeRows } from '@/utils/excelSafe'
 import { isValidTem } from '@/utils/qr'
+import { createQrLock } from '@/utils/qrLock'
 import { saveWorkbook } from '@/utils/saveExcel'
 import {
   WRAP_RESULT, wrapDay, wrapEmpty, wrapFind, wrapPhotoUrl, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTotals, wrapView,
@@ -40,7 +41,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [drawing, setDrawing] = useState(false)
   const [drag, setDrag] = useState<WrapRegion | null>(null)
-  const viewRef = useRef<HTMLCanvasElement>(null), alarmRef = useRef<number | null>(null), scrollRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<HTMLCanvasElement>(null), lockRef = useRef<HTMLCanvasElement>(null), alarmRef = useRef<number | null>(null), scrollRef = useRef<HTMLDivElement>(null)
   const shown = day || st?.today || '', running = !!st?.cfg.on, live = running && !st?.stale
 
   // trạng thái nửa giây một lần; pallet không có mã thì kêu
@@ -62,20 +63,21 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   // hình trực tiếp
   useEffect(() => {
     setImg(false)
-    if (!running) return
+    if (!running || !lockRef.current) return
     let stop = false
+    const lock = createQrLock(lockRef.current)
     void (async () => {
       for (let after = 0; !stop;) {
         const f = document.hidden ? null : await wrapView(after)
         const bmp = f && await createImageBitmap(f.blob).catch(() => null), c = viewRef.current
         if (stop) { bmp?.close(); return }
-        if (!f || !bmp || !c) { bmp?.close(); await new Promise(r => window.setTimeout(r, 500)); continue }
+        if (!f || !bmp || !c) { bmp?.close(); lock.update([]); await new Promise(r => window.setTimeout(r, 500)); continue }
         after = f.id
         if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height }
-        c.getContext('2d')?.drawImage(bmp, 0, 0); bmp.close(); setImg(true)      // vẽ thẳng lên canvas, không dựng lại cả màn theo từng hình
+        c.getContext('2d')?.drawImage(bmp, 0, 0); bmp.close(); lock.update(f.marks); setImg(true)      // vẽ thẳng lên canvas, không dựng lại cả màn theo từng hình
       }
     })()
-    return () => { stop = true }
+    return () => { stop = true; lock.stop() }
   }, [running])
   // sổ: nạp lại khi có lượt mới chốt, đổi ngày, đổi ô tìm
   const passId = st?.pass?.id ?? '', ready = !!st
@@ -157,8 +159,8 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                 {img && box && (
                   <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
                     <rect x={Math.min(box[0], box[2])} y={Math.min(box[1], box[3])} width={Math.abs(box[2] - box[0])} height={Math.abs(box[3] - box[1])} fill="none" stroke="#38bdf8" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
-                    {st?.seen.map(s => <polygon key={s.text} points={s.p.map(c => c.join(',')).join(' ')} fill="none" stroke={s.inside ? '#22c55e' : '#f59e0b'} strokeWidth={3} vectorEffect="non-scaling-stroke" />)}
                   </svg>)}
+                <canvas ref={lockRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" data-testid="wrap-lock" />
                 {drawing && <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-900/75 px-2 py-1 text-center text-xs text-white">Kéo một khung ôm trọn pallet khi nằm trên bàn</p>}
               </div>
 

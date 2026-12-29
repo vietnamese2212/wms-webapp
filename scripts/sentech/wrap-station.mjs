@@ -2,6 +2,7 @@
 // Chạy TRONG cầu nối nên đóng trình duyệt vẫn theo dõi; đang bật thì giữ camera 24/7 (StViewer không mở được) và tự chỉnh sáng, màn khác không đổi được.
 import { halve } from './enhance.mjs'
 import { jpegGray, toBmp } from './jpeg.mjs'
+import { createTracker, tagPatch } from './track.mjs'
 import { createSampler } from './wrap-sample.mjs'
 import { openStore, dayOf } from './wrap-store.mjs'
 import { WRAP_DEFAULTS, WRAP_RULES, MOVE_AT, brightOf, closePass, emptyAt, motionOf, newWrapState, nextExposure, presenceOf, rotate, rotatePoint, thumbOf, wantsDecode, wrapCode, wrapStep } from './wrap-logic.mjs'
@@ -20,9 +21,11 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
   const compare = t => empties.reduce((b, e) => { const p = presenceOf(t, e, cfg.region); return p !== null && (!b || p < b.p) ? { p, e } : b }, null)
   let empties = loadEmpty(), spare = null,             // spare: hình lúc bàn vơi nhất kể từ lần đọc mã gần nhất
      st = newWrapState(), prev = null, now = null            // now: { half, w, h, t, thumb } đã xoay
-  let lastLook = 0, lightAt = 0, skipUntil = 0, alarm = { seq: 0, start: 0 }, seenNow = [], view = null, beatAt = 0, wantEmpty = []
+  let lastLook = 0, lightAt = 0, skipUntil = 0, alarm = { seq: 0, start: 0 }, view = null, beatAt = 0, wantEmpty = []
   let movedAt = 0, glimpse = null                      // có người đang xem thì đưa tem vào là đọc để thử máy, dù chưa chụp bàn trống; chỉ hiện, không ghi sổ
-  let watchedAt = 0, viewers = [], gain = 0            // hình xem trực tiếp: chỉ dựng khi có người đang xem, theo mọi hình về (không theo nhịp so hình)
+  let watchedAt = 0, viewers = [], gain = 0, tracking = false
+  const tracker = createTracker()                      // khung bám tem trên hình xem trực tiếp, chỉ để vẽ
+  // hình xem trực tiếp: chỉ dựng khi có người đang xem, theo mọi hình về (không theo nhịp so hình)
   // Lần trước dừng lúc nào, có lượt nào đang mở không
   const before = store.json('dang-chay.json', null)
   let lastFrame = before?.t ?? 0, why = before?.why ?? ''
@@ -60,11 +63,16 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
     bridge.want = next; skipUntil = t + 500            // vài hình tới còn chụp bằng mức cũ
   }
 
-  const answer = res => res.writeHead(200, { 'Content-Type': 'image/bmp', 'X-Frame-Id': String(view.t) }).end(view.bmp)
+  const answer = res => res.writeHead(200, { 'Content-Type': 'image/bmp', 'X-Frame-Id': String(view.t), 'X-Marks': encodeURIComponent(JSON.stringify(view.marks)) }).end(view.bmp)
+  const placeOf = corners => {
+    const p = corners.map(c => rotatePoint(c, cfg.rotate)), x = p.reduce((n, c) => n + c[0], 0) / (p.length || 1), y = p.reduce((n, c) => n + c[1], 0) / (p.length || 1)
+    return { p, inside: p.length > 0 && x >= cfg.region[0] && x <= cfg.region[2] && y >= cfg.region[1] && y <= cfg.region[3] }
+  }
   function show(px, w, h, t) {
-    const s = rotate(halve(px, w, h), w >> 1, h >> 1, cfg.rotate)
+    const small = halve(px, w, h), s = rotate(small, w >> 1, h >> 1, cfg.rotate)
+    tracker.frame(small, w >> 1, h >> 1, t); tracking = true
     if (now) { const k = clamp(225 / Math.max(10, brightOf(now.thumb, [0, 0, 1, 1], 0.98) - 4), 1, 12); gain = gain ? gain + (k - gain) * 0.1 : k }   // nhích dần, hình không nhấp nháy
-    view = { t, bmp: toBmp(s.px, s.w, s.h, Uint8Array.from({ length: 256 }, (_, i) => clamp((i - 4) * (gain || 1), 0, 255))) }
+    view = { t, marks: tracker.marks().map(m => ({ text: m.text, ...placeOf(m.p) })), bmp: toBmp(s.px, s.w, s.h, Uint8Array.from({ length: 256 }, (_, i) => clamp((i - 4) * (gain || 1), 0, 255))) }
     viewers.forEach(f => f()); viewers = []
   }
 
@@ -78,7 +86,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
     /** Hình cỡ nửa mới (chưa xoay). */
     onHalf(px, w, h, t) {
       if (!cfg.on) return
-      if (station.watched()) show(px, w, h, t)
+      if (station.watched()) show(px, w, h, t); else if (tracking) { tracker.clear(); tracking = false }
       if (t - lastLook < LOOK_MS) return
       lastLook = t
       resume(t); lastFrame = t
@@ -111,11 +119,10 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
     /** Hình gốc cả khung, chỉ để ghi mẫu. */
     onFull(img, w, h, t) { if (cfg.on && t >= skipUntil) sampler.onFull(img, w, h, t, { moving: st.moving, empty: empties.length > 0 && !st.pass && !st.moving && st.presence < emptyAtHalf(cfg.fill) }) },
     /** Mã vừa giải (góc theo tỉ lệ của hình CHƯA xoay). Chỉ nhận mã có tâm nằm trong vùng bàn — tem của pallet xếp bên cạnh không tính. */
-    onCode(text, t, corners) {
+    onCode(text, t, corners, full) {
       if (!cfg.on) return
-      const p = (corners ?? []).map(c => rotatePoint(c, cfg.rotate)), x = p.reduce((n, c) => n + c[0], 0) / (p.length || 1), y = p.reduce((n, c) => n + c[1], 0) / (p.length || 1)
-      const inside = p.length > 0 && x >= cfg.region[0] && x <= cfg.region[2] && y >= cfg.region[1] && y <= cfg.region[3]
-      seenNow = [...seenNow.filter(s => t - s.t < 800 && s.text !== text), { text, t, p, inside }]
+      const { inside } = placeOf(corners ?? [])
+      if (tracking && full && corners?.length === 4) tracker.code(text, t, corners, tagPatch(new Uint8Array(full.gray), full.width, full.height, corners))
       if (!st.pass) glimpse = { text, t, inside }
       if (!inside || !st.pass && st.presence < emptyAt(cfg.fill)) return      // chưa có pallet: tem cầm tay đưa thử không dính vào pallet lên sau đó
       const fresh = wrapCode(st, { text, t }, rules)
@@ -135,7 +142,8 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       if (req.method === 'GET' && url.pathname === '/wrap/state') {
         const t = Date.now(), p = st.pass
         json(200, { cfg, dir: store.dir, camera: bridge.state, today: dayOf(t), now: t, hasEmpty: empties.length > 0, stale: !lastFrame || t - lastFrame > 3000, presence: st.presence, moving: st.moving,
-          decoding: station.decodes(t), shots: bridge.shots, light: bridge.want, alarm, sample: sampler.state(), seen: seenNow.filter(s => t - s.t < 800), glimpse: glimpse && !p && t - glimpse.t < 15_000 ? glimpse : null,
+          decoding: station.decodes(t), shots: bridge.shots, light: bridge.want, alarm, sample: sampler.state(), seen: view && t - view.t < 800 ? view.marks : [],   // `seen`: app bản trước 29/12 chiều vẫn đọc, thiếu là trắng trang
+          glimpse: glimpse && !p && t - glimpse.t < 15_000 ? glimpse : null,
           pass: p && { ...p, again: Object.fromEntries(p.codes.map(c => [c.text, store.lastSeen(c.text)]).filter(([, x]) => x)) } })
       } else if (req.method === 'GET' && url.pathname === '/wrap/view') {
         // `after` = hình màn đang có: chờ tới khi có hình mới hơn, nên màn hỏi liên tục mà không hỏi thừa

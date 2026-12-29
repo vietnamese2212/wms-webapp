@@ -211,6 +211,12 @@ describe('máy quấn: hình xem trực tiếp', () => {
     c.run(12, { pallet: true, spin: true, code: B }); c.run(5, {})
     expect((await c.passes()).map(p => p.codes.map(k => k.text))).toEqual([[B]])
   })
+  it('trạng thái giữ đủ các mục mà bản app đang chạy trên mạng đọc: thiếu một mục là trắng trang (29/12)', async () => {
+    const c = await open(); await c.start(); c.run(2, { pallet: true, spin: true, code: A })
+    const s = await c.call<Record<string, unknown>>('GET', '/wrap/state')
+    for (const k of ['cfg', 'dir', 'camera', 'today', 'now', 'hasEmpty', 'stale', 'presence', 'moving', 'decoding', 'light', 'alarm', 'sample', 'seen', 'pass']) expect(s, k).toHaveProperty(k)
+    expect(Array.isArray(s.seen)).toBe(true)
+  })
   it('có người xem thì mỗi hình về là một hình mới cho màn; không ai xem thì không dựng hình', async () => {
     const c = await open(), S = c.st as Station & { watched(): boolean }; await c.start()
     expect(S.watched()).toBe(false)

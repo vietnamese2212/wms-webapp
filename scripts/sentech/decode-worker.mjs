@@ -34,6 +34,6 @@ parentPort.on('message', async ({ gray, width, height, t }) => {
     codes = found.filter(f => f.isValid && f.text).map(f => ({ text: f.text, p: cornersOf(f).map(c => [c.x / width, c.y / height]) }))
     for (const f of found.filter(f => !f.isValid).slice(0, 2)) { const r = await retry(raw, width, height, f); if (r && !codes.some(c => c.text === r.text)) codes.push(r) }
   } catch { /* khung lỗi lẻ — bỏ qua */ }
-  parentPort.postMessage({ codes, t, gray }, [gray])
+  parentPort.postMessage({ codes, t, gray, width, height }, [gray])
 })
 parentPort.postMessage({ ready: true })

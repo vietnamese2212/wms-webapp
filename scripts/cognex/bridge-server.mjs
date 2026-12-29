@@ -46,7 +46,7 @@ export function startBridge({ name, port, want, halves = false, connectWaitMs = 
       res.setHeader('Access-Control-Allow-Origin', origin)
       res.setHeader('Vary', 'Origin')
       res.setHeader('Access-Control-Allow-Private-Network', 'true')
-      res.setHeader('Access-Control-Expose-Headers', 'X-Frame-Id')
+      res.setHeader('Access-Control-Expose-Headers', 'X-Frame-Id, X-Marks')
     }
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Cross-Origin-Resource-Policy', origin ? 'cross-origin' : 'same-origin')

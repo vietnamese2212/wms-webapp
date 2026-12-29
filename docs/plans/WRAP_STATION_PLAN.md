@@ -43,6 +43,8 @@ Hình trực tiếp: có người mở tab thì cầu nối lấy hình nhanh (�
 - Pallet chờ bên trái có tem nhìn thấy được, nên mép trái vùng bàn phải chừa nó ra.
 - Đọc được tem thật khi pallet đang đi vào. Đếm tay trên hình pallet KUN Thạch: ít nhất 15 lớp, trong khi danh mục ghi 14 lớp × 10 thùng = 140. Cần hỏi lại kho trước khi dùng số danh mục để báo thiếu.
 - Camera dịch hướng nhiều thì phải vẽ lại vùng bàn và chụp lại bàn trống; lệch nhẹ thì máy tự học.
+- Khung xanh bám mã kiểu Zalo (người dùng yêu cầu 29/12): cầu nối tự bám tem trên từng hình (`track.mjs`) và gửi khung kèm chính hình đó (`X-Marks`), màn chỉ vẽ (`utils/qrLock.ts`). Đo trên một đoạn hình thật có 50 hình lúc tem đang đọc được: có khung đủ 50, lệch thường 0,6 điểm, nhiều nhất 4 điểm trên tem rộng 25 điểm. Chỉ để vẽ, không dính tới sổ. Mới làm cho tab Máy quấn.
+- Cầu nối chạy ở máy, app chạy trên mạng, hai bên lên bản không cùng lúc: `/wrap/state` chỉ được thêm mục, không bỏ mục bản app cũ còn đọc.
 - Đọc tem lúc quay: một vòng khoảng 8,5 giây, tem quay về camera được khoảng 2 giây, một phần bị màng lóa. Trên 45 hình gốc (hai vòng), khoảng 10 hình thấy được tem: giải một bước ra 4, giải hai bước (`zoomTag`) ra 5. Phần còn lại do hình tối, nhiều hạt (khuếch đại đã kịch trần). Muốn đọc tốt hơn hẳn thì thêm đèn rọi vào mặt pallet.
 - Chưa đo xong: pallet đứng yên thì máy có nghỉ giải mã đúng không (nghi đèn xưởng nhấp nháy làm máy tưởng có chuyển động).
 

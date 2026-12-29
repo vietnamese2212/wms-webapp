@@ -12,6 +12,8 @@ interface LinkedCamSpec {
   /** Kéo sáng bằng số tối đa cho hình trên màn khi phơi đã chạm trần (chỉ để nhìn và tìm mã trong hình). */
   maxDigital: number
   upscale: number
+  /** Cầu nối tự tìm mã trong MỌI hình cỡ đủ ⇒ màn chỉ cần hình để xem thì xin cỡ nửa và không tìm mã lại trong trình duyệt. */
+  bridgeDecodes: boolean
   /** Bề ngang khung nhìn ở chỗ tem chạy qua (m) + cách lắp tương ứng — khung Đo tốc độ. */
   fieldM: number; fieldNote: string
   noBridge: string; noDevice: string
@@ -21,13 +23,13 @@ interface LinkedCamSpec {
 export const LINKED_CAMS: Record<LinkedCam, LinkedCamSpec> = {
   cognex: {
     label: 'Cognex', title: 'Lấy hình từ đầu đọc Cognex nối vào máy tính này', url: 'http://localhost:8362',
-    maxGain: 31, baseMs: 1, maxMs: 100, maxDigital: 1, upscale: 2, fieldM: 0.41, fieldNote: 'ống 25 mm, cách 1,5 m',
+    maxGain: 31, baseMs: 1, maxMs: 100, maxDigital: 1, upscale: 2, bridgeDecodes: false, fieldM: 0.41, fieldNote: 'ống 25 mm, cách 1,5 m',
     noBridge: 'Chưa chạy cầu nối Cognex trên máy tính này. Mở file scripts/cognex/noi-cognex.cmd rồi thử lại.',
     noDevice: 'Không thấy đầu đọc Cognex — kiểm tra nguồn và dây mạng.',
   },
   sentech: {
     label: 'Sentech', title: 'Lấy hình từ camera Sentech cắm USB vào máy tính này', url: 'http://localhost:8363',
-    maxGain: 10.9, baseMs: 0.5, maxMs: 1, maxDigital: 14, upscale: 1, fieldM: 1.58, fieldNote: 'ống 8 mm, cách 1,5 m',
+    maxGain: 10.9, baseMs: 0.5, maxMs: 1, maxDigital: 14, upscale: 1, bridgeDecodes: true, fieldM: 1.58, fieldNote: 'ống 8 mm, cách 1,5 m',
     noBridge: 'Chưa chạy cầu nối Sentech trên máy tính này. Mở file scripts/sentech/noi-sentech.cmd rồi thử lại.',
     noDevice: 'Không lấy được hình từ camera Sentech — kiểm tra dây USB và đóng StViewer nếu đang mở.',
   },
@@ -37,6 +39,8 @@ export const LINKED_CAM_KEYS: LinkedCam[] = ['cognex', 'sentech']
 const GAMMA = 0.6
 /** Số độ nét tối thiểu để đọc được tem pallet khi khung rộng ~1,2 m (tem ở giữa khung). Nhòe 0,6 px → 47 · 1,2 → 39 · 2 → 27 · 3 → 18 · 4,5 → 12. */
 export const FOCUS_OK = 38
+// Đo sáng + độ nét tốn hơn vẽ hình và cần hai lần đo cách nhau đủ lâu để mức phơi mới có tác dụng ⇒ có nhịp riêng, không theo từng hình.
+const MEASURE_MS = 140, MEASURE_PREVIEW_MS = 250
 const LIGHT_MIN = 0.2, LIGHT_MAX = 3100   // ms × khuếch đại
 
 /** Một con số "lượng sáng" → phơi sáng (µs) + khuếch đại. Ưu tiên phơi ngắn (tem di chuyển không nhòe), rồi tới ít nhiễu. */
@@ -59,15 +63,30 @@ export function nextLight(light: number, bright: number, target: number, max = L
   const k = bright >= 250 ? 0.5 : Math.min(3, Math.max(0.4, target / Math.max(4, bright)))
   return Math.min(max, Math.max(LIGHT_MIN, light * k))
 }
+/** Phần tử đứng thứ `k` (từ nhỏ) — chọn thẳng thay vì sắp xếp cả mảng: 150 nghìn điểm mất ~2 ms thay vì ~25 ms. Mảng truyền vào bị đảo chỗ. */
+export function kthSmallest(a: Float64Array, k: number): number {
+  let lo = 0, hi = a.length - 1
+  while (lo < hi) {
+    const pivot = a[(lo + hi) >> 1]
+    let i = lo, j = hi
+    while (i <= j) {
+      while (a[i] < pivot) i++
+      while (a[j] > pivot) j--
+      if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j-- }
+    }
+    if (k <= j) hi = j; else if (k >= i) lo = i; else break
+  }
+  return a[k]
+}
 /** Độ nét vùng giữa khung, 0–100: độ gắt của mép so với khoảng sáng tối trong vùng (không phụ thuộc phơi sáng). Dùng để vặn ống kính.
  * `noise` = phần chênh do hạt nhiễu, trừ đi — không trừ thì khung tối, khuếch đại cao vẫn ra số dù ảnh nhòe. */
 export function focusScore(luma: ArrayLike<number>, w: number, h: number, noise = 0): number {
-  const sorted = Float32Array.from(luma).sort(), at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))]
-  const range = Math.max(25, at(0.995) - at(0.02)), d: number[] = []
+  const all = Float64Array.from(luma), at = (q: number) => kthSmallest(all, Math.min(all.length - 1, Math.floor(all.length * q)))
+  const range = Math.max(25, at(0.995) - at(0.02)), d = new Float64Array(Math.max(0, Math.ceil((h - 2) / 2) * (w - 2)))
+  let n = 0
   const v = (i: number) => luma[i - w] + luma[i] + luma[i + w]   // gộp 3 hàng: điểm chết của cảm biến không giả làm mép nét
-  for (let y = 1; y < h - 1; y += 2) for (let x = 0; x < w - 2; x++) { const i = y * w + x; d.push(Math.abs(v(i + 2) - v(i)) / 3) }
-  d.sort((a, b) => b - a)
-  const top = d[Math.floor(d.length * 0.005)] ?? 0
+  for (let y = 1; y < h - 1; y += 2) for (let x = 0; x < w - 2; x++) { const i = y * w + x; d[n++] = Math.abs(v(i + 2) - v(i)) / 3 }
+  const top = n ? kthSmallest(d, n - 1 - Math.floor(n * 0.005)) : 0
   return Math.min(100, Math.round(100 * Math.sqrt(Math.max(0, top * top - noise * noise)) / range))
 }
 
@@ -77,6 +96,8 @@ export interface CognexHits { hits: CognexHit[]; shots: number | null; now: numb
 export interface CognexInfo { fps: number; exposureMs: number; gain: number; focus: number; focusMax: number; problem: string | null }
 export interface CognexCam {
   kind: LinkedCam
+  /** Hình chỉ để xem, mã lấy hết ở `onHits` — màn quét không phải tìm mã trong hình. */
+  previewOnly: boolean
   stream: MediaStream
   info(): CognexInfo
   /** Gọi lại sau mỗi khung hình và khi mất / có lại kết nối; trả hàm huỷ. */
@@ -92,9 +113,9 @@ export interface CognexCam {
 }
 type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
 
-async function fetchFrame(spec: LinkedCamSpec, after: number, signal: AbortSignal): Promise<{ id: number; bmp: ImageBitmap } | { problem: string }> {
+async function fetchFrame(spec: LinkedCamSpec, after: number, signal: AbortSignal, preview: boolean): Promise<{ id: number; bmp: ImageBitmap } | { problem: string }> {
   let r: Response
-  try { r = await fetch(`${spec.url}/frame?after=${after}`, { signal, cache: 'no-store' }) } catch { return { problem: spec.noBridge } }
+  try { r = await fetch(`${spec.url}/frame?after=${after}${preview ? '&half=1' : ''}`, { signal, cache: 'no-store' }) } catch { return { problem: spec.noBridge } }
   if (!r.ok) {
     const body: { state?: string } = await r.json().catch(() => ({}))
     return { problem: body.state === 'NO_DEVICE' ? spec.noDevice : body.state === 'CONNECTING' ? `Đang nối camera ${spec.label}…` : `Camera ${spec.label} chưa trả hình.` }
@@ -102,11 +123,13 @@ async function fetchFrame(spec: LinkedCamSpec, after: number, signal: AbortSigna
   return { id: Number(r.headers.get('X-Frame-Id')) || after + 1, bmp: await createImageBitmap(await r.blob()) }
 }
 
-/** Mở camera nối máy tính (Cognex / Sentech). Ném lỗi (lời cho người dùng) khi chưa chạy cầu nối hoặc không thấy camera. */
-export async function openCognexCam(kind: LinkedCam = 'cognex'): Promise<CognexCam> {
-  const spec = LINKED_CAMS[kind]
+/** Mở camera nối máy tính (Cognex / Sentech). Ném lỗi (lời cho người dùng) khi chưa chạy cầu nối hoặc không thấy camera.
+ *  `viaHits`: màn lấy mã qua `onHits` ⇒ camera có cầu nối tự giải thì chỉ xin hình cỡ nửa. Đo 29/12 trên laptop (camera giả lập): 2 → ~17 hình/giây.
+ *  Màn tự tìm mã trong hình (Camera xe nâng) để mặc định: cần hình cỡ đủ. */
+export async function openCognexCam(kind: LinkedCam = 'cognex', { viaHits = false }: { viaHits?: boolean } = {}): Promise<CognexCam> {
+  const spec = LINKED_CAMS[kind], preview = viaHits && spec.bridgeDecodes
   const abort = new AbortController()
-  const first = await fetchFrame(spec, 0, abort.signal)
+  const first = await fetchFrame(spec, 0, abort.signal, preview)
   if ('problem' in first) throw new Error(first.problem)
   const canvas = document.createElement('canvas')
   canvas.width = first.bmp.width * spec.upscale; canvas.height = first.bmp.height * spec.upscale
@@ -115,12 +138,13 @@ export async function openCognexCam(kind: LinkedCam = 'cognex'): Promise<CognexC
   const native = document.createElement('canvas'), nctx = native.getContext('2d', { willReadFrequently: true })
   const BLACK = 5   // mức đen của cảm biến — chỉ trừ khi kéo sáng bằng số
   let digital = 1
-  const lutFor = (k: number) => Array.from({ length: 256 }, (_, i) => Math.round(255 * Math.min(1, Math.max(0, k > 1 ? (i - BLACK) * k : i) / 255) ** GAMMA))
+  // Bảng tra ra thẳng một điểm ảnh RGBA (xám, đục) — ghi một lần 4 byte thay vì ba lần 1 byte.
+  const lutFor = (k: number) => Uint32Array.from({ length: 256 }, (_, i) => (Math.round(255 * Math.min(1, Math.max(0, k > 1 ? (i - BLACK) * k : i) / 255) ** GAMMA) * 0x010101 | 0xff000000) >>> 0)
   let LUT = lutFor(1)
   if (!ctx || !sctx || !fctx || !nctx) throw new Error('Trình duyệt không vẽ được hình camera.')
   native.width = first.bmp.width; native.height = first.bmp.height
   small.width = 160; small.height = 128; focusCv.width = 384; focusCv.height = 384
-  let light = Math.min(60, lightCap(spec)), target = 200, steps = 0, prev: Float32Array | null = null, avg: Float32Array | null = null, settle = 0, problem: string | null = null, focusMax = 0, focus = 0, stopped = false
+  let measuredAt = 0, light = Math.min(60, lightCap(spec)), target = 200, steps = 0, prev: Float32Array | null = null, avg: Float32Array | null = null, settle = 0, problem: string | null = null, focusMax = 0, focus = 0, stopped = false
   const times: number[] = [], listeners = new Set<() => void>()
   const notify = () => listeners.forEach(f => f())
   const red = (c: CanvasRenderingContext2D, w: number, h: number) => { const d = c.getImageData(0, 0, w, h).data, o = new Float32Array(w * h); for (let i = 0; i < o.length; i++) o[i] = d[i * 4]; return o }
@@ -131,25 +155,28 @@ export async function openCognexCam(kind: LinkedCam = 'cognex'): Promise<CognexC
   }
   const show = (bmp: ImageBitmap) => {
     nctx.drawImage(bmp, 0, 0)
-    const px = nctx.getImageData(0, 0, bmp.width, bmp.height), d = px.data
-    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = LUT[d[i]]
+    const px = nctx.getImageData(0, 0, bmp.width, bmp.height), d = new Uint32Array(px.data.buffer)
+    for (let i = 0; i < d.length; i++) d[i] = LUT[d[i] & 255]
     nctx.putImageData(px, 0, 0)
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(native, 0, 0, canvas.width, canvas.height)
+    const at = performance.now()
+    times.push(at); if (times.length > 12) times.shift()
+    if (at - measuredAt < (preview ? MEASURE_PREVIEW_MS : MEASURE_MS)) { bmp.close(); return }
+    measuredAt = at
     sctx.drawImage(bmp, 0, 0, 160, 128)
     const g = red(sctx, 160, 128).filter((_, i) => { const x = i % 160, y = Math.floor(i / 160); return x >= 32 && x < 128 && y >= 26 && y < 102 }).sort()
-    const side = Math.min(768, bmp.width, bmp.height)   // cầu nối gửi hình cỡ nửa (640×512) từ 20/12 ⇒ vùng giữa nhỏ hơn
+    const side = Math.min(preview ? 384 : 768, bmp.width, bmp.height)   // hình cỡ nửa: cùng vùng nhìn, cùng thang độ nét · cầu nối gửi hình cỡ nửa (640×512) từ 20/12 ⇒ vùng giữa nhỏ hơn
     fctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 384, 384)
     const cur = red(fctx, 384, 384)
     if (prev && avg && settle === 0) {   // trung bình trượt + đo nhiễu bằng chênh lệch hai khung liền nhau
       const before = prev, mean = avg
-      const mad = cur.map((v, i) => Math.abs(v - before[i])).sort()[cur.length >> 1]
+      const mad = kthSmallest(Float64Array.from(cur, (v, i) => Math.abs(v - before[i])), cur.length >> 1)
       for (let i = 0; i < mean.length; i++) mean[i] = mean[i] * 0.7 + cur[i] * 0.3
       focus = focusScore(digital > 1 ? mean.map(v => (v - BLACK) * digital) : mean, 384, 384, 1.05 * mad * digital); focusMax = Math.max(focusMax, focus)
     } else avg = cur.slice()
     prev = cur
     bmp.close()
-    times.push(performance.now()); if (times.length > 12) times.shift()
     if (settle > 0) { settle--; return }
     const bright = g[Math.floor(g.length * 0.97)], cap = lightCap(spec, steps)
     const next = nextLight(light, bright, target, cap)
@@ -159,12 +186,15 @@ export async function openCognexCam(kind: LinkedCam = 'cognex'): Promise<CognexC
   }
   show(first.bmp); pushLight()
   let last = first.id
+  const ask = () => fetchFrame(spec, last, abort.signal, preview).catch(() => ({ problem: spec.noBridge }))
   void (async () => {
+    let next = ask()
     while (!stopped) {
-      const f = await fetchFrame(spec, last, abort.signal)
+      const f = await next
       if (stopped) return
-      if ('problem' in f) { problem = f.problem; last = 0; notify(); await new Promise(r => setTimeout(r, 1000)); continue }
-      problem = null; last = f.id; show(f.bmp); notify()
+      if ('problem' in f) { problem = f.problem; last = 0; notify(); await new Promise(r => setTimeout(r, 1000)); next = ask(); continue }
+      problem = null; last = f.id; next = ask()   // xin hình kế trong lúc vẽ hình này
+      show(f.bmp); notify()
     }
   })()
 
@@ -189,7 +219,7 @@ export async function openCognexCam(kind: LinkedCam = 'cognex'): Promise<CognexC
 
   let watched: FrameVideo | null = null, fresh = true
   return {
-    kind,
+    kind, previewOnly: preview,
     stream: canvas.captureStream(),
     info: () => {
       const c = lightToCamera(light, spec), span = times.length > 1 ? times[times.length - 1] - times[0] : 0

@@ -2,9 +2,9 @@
 //   Cần: Sentech SDK (x64) v2 đã cài, camera cắm cổng USB 3. Chạy: scripts/sentech/noi-sentech.cmd
 // - SentechGrab.cs lấy hình qua thư viện của hãng (biên dịch một lần bằng csc có sẵn trong Windows, để ở thư mục tạm).
 // - Camera này không tự giải mã: cầu nối giải MỌI hình cỡ đủ 2448×2048 bằng zxing-wasm trên vài luồng rồi đẩy mã qua /codes,
-//   như Cognex tự giải. App chỉ nhận vài hình mỗi giây để xem và vẽ khung màu.
+//   như Cognex tự giải. Hình để xem đi riêng: cỡ nửa ~20 hình/giây (màn Quét loạt), cỡ đủ ~5 hình/giây (màn tự tìm mã trong hình).
 // - Không ai xin hình quá 3 giây thì đóng camera, để StViewer dùng được. Không lưu cấu hình vào camera.
-//   SENTECH_WORKERS (số luồng giải) · SENTECH_IMG_MS (khoảng cách giữa hai hình gửi app)
+//   SENTECH_WORKERS (số luồng giải) · SENTECH_IMG_MS (khoảng cách giữa hai hình cỡ đủ gửi app)
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -13,12 +13,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { startBridge, sleep, log } from '../cognex/bridge-server.mjs'
+import { halve } from './enhance.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SDK = 'C:\\Program Files\\Common Files\\OMRON_SENTECH'
 const BIN = SDK + '\\StApi\\v2_0\\x64\\bin'
 const ZXING = path.join(HERE, '../../frontend/node_modules/zxing-wasm/dist').replace(/\\/g, '/')
 const IMG_EVERY_MS = Number(process.env.SENTECH_IMG_MS || 180)
+const PREVIEW_MS = 50
 const WORKERS = Number(process.env.SENTECH_WORKERS || Math.min(4, Math.max(1, Math.floor(os.cpus().length / 3))))
 const GAIN_MAX = 208                                              // nấc khuếch đại của camera: 0–208, mỗi nấc 0,1 dB
 
@@ -51,9 +53,11 @@ function toBmp(gray, w, h) {
   return b
 }
 
-const bridge = startBridge({ name: `Sentech (${WORKERS} luồng giải mã)`, port: Number(process.env.SENTECH_BRIDGE_PORT || 8363), want: { exposure: 1000, gain: 4 }, connectWaitMs: 12000 })
+const bridge = startBridge({ name: `Sentech (${WORKERS} luồng giải mã)`, port: Number(process.env.SENTECH_BRIDGE_PORT || 8363), want: { exposure: 1000, gain: 4 }, halves: true, connectWaitMs: 12000 })
 let grab = null                                                   // tiến trình lấy hình đang chạy
-const askImage = () => grab?.stdin.write('N\n')
+let asked = 0                                                     // số hình đã xin mà chưa về
+const askImage = () => { if (grab) { asked++; grab.stdin.write('N\n') } }
+const imgEvery = () => (bridge.previewWanted() ? PREVIEW_MS : IMG_EVERY_MS)
 const idle = []
 for (let i = 0; i < WORKERS; i++) {
   const w = new Worker(new URL('./decode-worker.mjs', import.meta.url), { workerData: { zxing: ZXING } })
@@ -68,8 +72,8 @@ for (let i = 0; i < WORKERS; i++) {
 function session() {
   return new Promise(resolve => {
     const child = spawn(EXE, [BIN], { windowsHide: true, env: { ...process.env, GENICAM_GENTL64_PATH: SDK + '\\GenTL\\', PATH: `${SDK}\\GenICam\\v3_5\\x64\\bin;${BIN};${process.env.PATH}` } })
-    grab = child
-    let head = Buffer.alloc(0), img = null, got = 0, w = 0, h = 0, lastImg = 0, error = '', cur = {}
+    grab = child; asked = 0
+    let head = Buffer.alloc(0), img = null, got = 0, w = 0, h = 0, lastImg = 0, lastFull = 0, error = '', cur = {}
     const settings = () => {
       const { exposure, gain } = bridge.want
       if (cur.exposure !== exposure) child.stdin.write(`E ${exposure}\n`)
@@ -78,8 +82,13 @@ function session() {
     }
     const onImage = () => {
       const t = Date.now()
-      bridge.state = 'READY'
-      if (t - lastImg >= IMG_EVERY_MS) { lastImg = t; bridge.pushFrame(toBmp(img, w, h)) }
+      bridge.state = 'READY'; asked = Math.max(0, asked - 1)
+      if (t - lastImg >= imgEvery()) {
+        lastImg = t
+        const full = (bridge.fullWanted() || !bridge.previewWanted()) && t - lastFull >= IMG_EVERY_MS
+        if (full) lastFull = t
+        bridge.pushFrame(full ? toBmp(img, w, h) : null, bridge.previewWanted() ? toBmp(halve(img, w, h), w >> 1, h >> 1) : null)
+      }
       const worker = idle.shift()
       if (worker) worker.postMessage({ gray: img.buffer, width: w, height: h, t }, [img.buffer])
       img = null
@@ -102,7 +111,11 @@ function session() {
     child.stdin.on('error', () => { /* tiến trình đã thoát — xử lý ở 'close' */ })
     settings()
     idle.forEach(askImage)
-    const timer = setInterval(() => { if (bridge.wanted()) settings(); else child.stdin.end() }, 40)
+    const timer = setInterval(() => {
+      if (!bridge.wanted()) { child.stdin.end(); return }
+      settings()
+      if (!asked && Date.now() - lastImg >= imgEvery()) askImage()   // mọi luồng giải đang bận: vẫn lấy hình để xem, không chờ giải xong
+    }, 20)
     child.on('error', e => { error = e.message })
     child.on('close', code => { clearInterval(timer); grab = null; resolve({ code, error }) })
   })

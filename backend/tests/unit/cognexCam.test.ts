@@ -1,6 +1,6 @@
 // Cognex làm camera (frontend/src/utils/cognexCam.ts): phần tính thuần — tự chỉnh sáng và số độ nét để vặn ống kính.
 import { describe, it, expect } from 'vitest'
-import { lightToCamera, lightCap, nextLight, focusScore, LINKED_CAMS, LINKED_CAM_KEYS } from '../../../frontend/src/utils/cognexCam'
+import { lightToCamera, lightCap, nextLight, focusScore, kthSmallest, LINKED_CAMS, LINKED_CAM_KEYS } from '../../../frontend/src/utils/cognexCam'
 
 describe('lightToCamera', () => {
   it('luôn nằm trong giới hạn của DataMan 362 và giữ đúng tích sáng', () => {
@@ -78,4 +78,15 @@ describe('focusScore', () => {
     expect(focusScore(grain, N, N, 2.4 * 5)).toBeLessThan(15)
   })
   it('khung đen không báo nét', () => expect(focusScore(new Array(N * N).fill(8), N, N)).toBe(0))
+})
+
+describe('kthSmallest', () => {
+  it('ra đúng phần tử như khi sắp xếp cả mảng, kể cả nhiều số trùng', () => {
+    let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+    for (let round = 0; round < 200; round++) {
+      const n = 1 + Math.floor(rnd() * 400), span = round % 3 ? 256 : 3
+      const src = Float64Array.from({ length: n }, () => Math.floor(rnd() * span)), sorted = Float64Array.from(src).sort()
+      for (const k of [0, n >> 1, n - 1, Math.floor(rnd() * n)]) expect(kthSmallest(Float64Array.from(src), k)).toBe(sorted[k])
+    }
+  })
 })

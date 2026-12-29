@@ -274,6 +274,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       setTimeout(loop, 150)
       return
     }
+    if (cognexRef.current?.previewOnly) { drawOverlay(); setTimeout(loop, 50); return }   // mã đến từ cầu nối (onHits) — ở đây chỉ xoá khung đã hết hạn
     if (cognexRef.current && !cognexRef.current.hasNewFrame(video)) { setTimeout(loop, 15); return }
     const t0 = performance.now()
     try {
@@ -331,7 +332,7 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
       setEngine(eff)
 
       if (source !== 'cam') {
-        const cam = await openCognexCam(source)
+        const cam = await openCognexCam(source, { viaHits: true })
         cognexRef.current = cam
         // Mã giải ngoài app (tem chạy qua nhanh) vào CÙNG sổ mã với mã tìm trong hình . Cognex không gửi toạ độ nên không vẽ khung.
         cam.onHits(({ hits }) => {
@@ -647,7 +648,10 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
               {running && cognexRef.current && <CognexSpeedPanel cam={cognexRef.current} />}
               {/* Thông số đo — để so sánh giữa các máy */}
               <div className="mt-2 flex items-center gap-2 flex-wrap text-[10px] text-slate-500">
-                {running && (
+                {running && cognexRef.current?.previewOnly && (
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5">Cầu nối đọc mã QR / DataMatrix trên hình cỡ đủ · hình trên màn {videoRes}</span>
+                )}
+                {running && !cognexRef.current?.previewOnly && (
                   <>
                     <span className="rounded bg-slate-100 px-1.5 py-0.5">
                       Engine: <strong>{engine === 'native' ? 'Native (BarcodeDetector)' : 'WASM (zxing)'}</strong>

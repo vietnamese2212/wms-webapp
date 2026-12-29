@@ -4,6 +4,16 @@
 // Kéo theo vùng chứ không theo cả khung: một vệt sáng (đèn, tường) ở chỗ khác không dìm tem đang tối.
 const TILE = 64, BLACK = 4, WHITE = 235, MAX_GAIN = 5   // dò 3–12: 5 tốt nhất khi thiếu sáng (cao hơn thì hạt nhiễu cũng thành ô đen trắng)
 
+/** Thu ảnh xám còn một nửa mỗi chiều (gộp 2×2) — hình để xem trên màn: nhẹ 4 lần, bớt hạt. */
+export function halve(src, w, h) {
+  const W = w >> 1, H = h >> 1, out = new Uint8Array(W * H)
+  for (let y = 0; y < H; y++) {
+    const o = y * W, a = 2 * y * w, b = a + w
+    for (let x = 0; x < W; x++) { const i = 2 * x; out[o + x] = (src[a + i] + src[a + i + 1] + src[b + i] + src[b + i + 1] + 2) >> 2 }
+  }
+  return out
+}
+
 /** @param {Uint8Array} src ảnh xám w×h; trả ảnh mới cùng cỡ. */
 export function enhance(src, w, h, maxGain = MAX_GAIN) {
   const tmp = new Uint16Array(w * h), fine = new Uint16Array(w * h), out = new Uint8ClampedArray(w * h)

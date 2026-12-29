@@ -12,9 +12,9 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms))
 export const log = (...a) => console.log(new Date().toLocaleTimeString('vi-VN'), ...a)
 const num = (v, lo, hi) => { const n = Number(v); return v !== null && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null }
 
-/** Mở cầu nối. `connectWaitMs`: khi camera đang mở (CONNECTING) thì /frame chờ tới chừng này mới báo lỗi. */
-export function startBridge({ name, port, want, connectWaitMs = 2500, onAsk = () => {} }) {
-  let frame = null, frameId = 0, lastAsk = 0
+/** Mở cầu nối. `halves`: cầu nối có gửi hình cỡ nửa. `connectWaitMs`: khi camera đang mở (CONNECTING) thì /frame chờ tới chừng này mới báo lỗi. */
+export function startBridge({ name, port, want, halves = false, connectWaitMs = 2500, onAsk = () => {} }) {
+  let frame = null, half = null, frameId = 0, lastAsk = 0, lastFull = 0, lastHalf = 0
   let waiters = [], codeWaiters = []
   let codes = [], codeSeq = 0                     // mã giải ngoài app: { seq, text, t, p } — t = giờ, p = 4 góc theo tỉ lệ khung (Sentech có, Cognex không)
   const release = list => list.forEach(f => f())
@@ -23,8 +23,11 @@ export function startBridge({ name, port, want, connectWaitMs = 2500, onAsk = ()
     state: 'CONNECTING', shots: 0, want,          // shots: số lần chụp + giải (đo tốc độ)
     /** Còn màn nào đang xin hình / mã không (không ai xin quá 3 giây thì nhả camera cho phần mềm của hãng). */
     wanted: () => Date.now() - lastAsk <= IDLE_MS,
-    pushFrame(buf) { frame = buf; frameId++; b.wake() },
-    clearFrame() { frame = null; b.wake() },
+    /** Ai đang xin hình cỡ đủ / cỡ nửa (`/frame?half=1` — chỉ để xem, nhẹ 4 lần). Cầu nối không gửi cỡ nửa thì mọi lượt xin nhận cỡ đủ. */
+    fullWanted: () => Date.now() - lastFull <= IDLE_MS,
+    previewWanted: () => Date.now() - lastHalf <= IDLE_MS,
+    pushFrame(buf, small = null) { frame = buf; half = small; frameId++; b.wake() },
+    clearFrame() { frame = half = null; b.wake() },
     wake() { const w = waiters; waiters = []; release(w) },
     pushCode(text, t = Date.now(), p) {
       codes.push({ seq: ++codeSeq, text, t, p }); if (codes.length > 300) codes = codes.slice(-200)
@@ -67,14 +70,17 @@ export function startBridge({ name, port, want, connectWaitMs = 2500, onAsk = ()
     }
     if (req.method === 'GET' && url.pathname === '/frame') {       // chờ tới khi có hình mới hơn `after`
       const after = Number(url.searchParams.get('after')) || 0
-      const t0 = Date.now()
-      ask()
-      while (!(frame && frameId > after) && Date.now() - t0 < (b.state === 'CONNECTING' ? connectWaitMs : 2500) && !req.destroyed) {
-        ask()
+      const t0 = Date.now(), wantHalf = halves && url.searchParams.get('half') === '1'
+      const pick = () => (wantHalf ? half : frame)   // không lấy tạm cỡ kia: màn chốt cỡ khung theo hình đầu tiên
+      const asked = () => { if (wantHalf) lastHalf = Date.now(); else lastFull = Date.now(); ask() }
+      asked()
+      while (!(pick() && frameId > after) && Date.now() - t0 < (b.state === 'CONNECTING' ? connectWaitMs : 2500) && !req.destroyed) {
+        asked()
         await Promise.race([new Promise(r => waiters.push(r)), sleep(250)])
       }
-      if (!frame || frameId <= after) { json(503, { state: b.state }); return }
-      res.writeHead(200, { 'Content-Type': 'image/bmp', 'X-Frame-Id': String(frameId) }).end(frame)
+      const out = pick()
+      if (!out || frameId <= after) { json(503, { state: b.state }); return }
+      res.writeHead(200, { 'Content-Type': 'image/bmp', 'X-Frame-Id': String(frameId) }).end(out)
       return
     }
     res.writeHead(404).end()

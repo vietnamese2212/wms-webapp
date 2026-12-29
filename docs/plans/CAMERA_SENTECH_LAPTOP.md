@@ -13,7 +13,10 @@ Dành cho phiên Claude mở trên máy đang cắm camera (máy đó không có
 - Máy bàn (Ryzen 7 7800X3D): giải 14–22 hình/giây, tem giấy thật đọc được tới khoảng 6 km/h (ước tính).
 - App bản trên mạng gọi được cầu nối ở `localhost:8363` sau khi Chrome cho quyền mạng cục bộ (kiểm 25/12).
 
+- 29/12 laptop (i7-1355U): SDK + driver đã cài, cầu nối lấy được hình. Hình trên màn Quét loạt nhẹ đi (cỡ nửa) vì bản cũ chỉ 2 hình/giây.
+
 ## Chưa kiểm
+- Bản cầu nối 29/12 (hình cỡ nửa) mới thử bằng camera giả lập, chưa thử với camera thật.
 - Lấy hình thật bằng cầu nối trên laptop; tốc độ giải trên laptop; tem thật ở 10 km/h.
 
 ## Chạy trên laptop

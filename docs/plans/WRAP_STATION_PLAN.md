@@ -105,11 +105,17 @@ Nút **Đối chiếu** cạnh ô ngày. Mỗi mã tem một dòng, ba cột gi�
 - Chưa so số lượng thùng.
 
 ## Chưa làm
-- **Đếm lớp, đếm thùng.** Người dùng: sẽ dễ hơn khi có hình thật, vì vạch giữa các thùng thấy rõ. Ảnh mỗi lượt đã lưu (lúc vào bàn, lúc thấy tem, tối đa 6 góc quay) để làm bước này. So với số thùng/pallet và số lớp của mã hàng; 29/12 staging mới 315/2.757 mã đủ ba số (thùng/pallet, số lớp, chiều cao thùng).
+- **Đếm lớp, đếm thùng** (kết quả thử ở mục dưới). Người dùng: sẽ dễ hơn khi có hình thật, vì vạch giữa các thùng thấy rõ. Ảnh mỗi lượt đã lưu (lúc vào bàn, lúc thấy tem, tối đa 6 góc quay) để làm bước này. So với số thùng/pallet và số lớp của mã hàng; 29/12 staging mới 315/2.757 mã đủ ba số (thùng/pallet, số lớp, chiều cao thùng).
 - Tự mở cầu nối khi bật máy: người dùng bảo chưa làm.
 - So số thùng: chưa làm. Người dùng: ra được dữ liệu thô để nhìn đã, vì Sổ đóng gói và Nhập kho chưa chạy thật.
 - YOLOX: chưa thử, laptop không có card NVIDIA.
 - Đèn rọi vào mặt pallet: chưa có.
+
+## Thử đếm lớp bằng vạch ngang (29/12, 10 pallet mẫu)
+Cách thử: tìm khe tối hẹp chạy ngang giữa các thùng, rồi nối thành chuỗi vạch cách đều.
+- **Được:** ở 9/10 pallet vạch rơi đúng khe thùng, đo được chiều cao một lớp trên hình (KUN 61–70 điểm, Bắp Non 84–92 điểm ở hình cỡ nửa).
+- **Chưa được:** chưa ra tổng số lớp. Ba tới năm lớp dưới cùng tối, bị cần gạt và màng che; mép trên lẫn với mái xưởng nên có khi thừa một hai vạch. Cùng một pallet mà hình này ra 9, hình kia ra 14. Một pallet bị người đứng che.
+- **Muốn đi tiếp cần:** đèn rọi vào mặt pallet, nhất là nửa dưới. Khi đó đếm = chiều cao cả pallet chia chiều cao một lớp, lấy số gặp nhiều nhất trên nhiều hình lúc mặt pallet quay thẳng về camera. Chưa đưa vào app, vì đưa số hay sai lên màn thì người đối chiếu hết tin.
 
 ## Buổi thử 30/12
 Chạy khoảng 1 giờ ở máy quấn, có người đếm tay số pallet. Cắm sạc, đóng Zalo và UltraViewer. Bật theo dõi lúc bàn đang trống hoặc đang quấn đều được. So số "Lượt quấn" với số đếm tay, rồi xem các dòng "Trùng mã" và "Nhiều mã" có đúng với hiện trường không.

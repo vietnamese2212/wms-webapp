@@ -124,7 +124,7 @@ Cách cũ (29/12), nối các vạch ngang:
 - Chưa đưa vào app, vì đưa số hay sai lên màn thì người đối chiếu hết tin.
 
 ## Buổi thử 30/12
-Kết quả: 13 lượt trong 45 phút (14 pallet), lượt nào cũng đọc được tem. Dòng 10:53 là hai pallet dính làm một (R_32 và U_30), đã sửa cách tách lúc 11:16; bốn pallet sau đó tách đúng. Lượt 11:31 có tem `P_109_D` do người dùng cầm trên tay để thử. Kế hoạch lúc đầu:
+Kết quả: 14 lượt trong 45 phút (15 pallet), lượt nào cũng đọc được tem. Dòng 10:53 là hai pallet dính làm một (R_32 và U_30), đã sửa cách tách lúc 11:16; bốn pallet sau đó tách đúng. Lượt 11:31 có tem `P_109_D` do người dùng cầm trên tay để thử. Kế hoạch lúc đầu:
 Chạy khoảng 1 giờ ở máy quấn, có người đếm tay số pallet. Cắm sạc, đóng Zalo và UltraViewer. Bật theo dõi lúc bàn đang trống hoặc đang quấn đều được. So số "Lượt quấn" với số đếm tay, rồi xem các dòng "Trùng mã" và "Nhiều mã" có đúng với hiện trường không.
 
 ## Thử không cần camera

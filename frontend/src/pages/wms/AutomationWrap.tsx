@@ -104,6 +104,7 @@ export default function AutomationWrap({ tabs }: { tabs: ReactNode }) {
   }
   const actions: ActionItem[] = can(perms, 'automation', 'export') ? [{ key: 'export', icon: Download, label: 'Xuất Excel', tip: 'Xuất mọi dòng của bộ lọc đang đặt', mobileHidden: true, disabled: exporting || !total, onClick: () => { void exportExcel() } }] : []
   const flip = (k: string) => setOpen(o => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n })
+  const whName = warehouses.length > 1 ? warehouses.find(w => w.id === f.warehouseId)?.name : undefined   // bảng trống thường do ô Kho trên cùng đang ở kho không có máy quấn
   const cols = isPass ? PASS_COLS : CYCLE_COLS, rows = ready ? d.rows : []
   const drillText = drill && [drill.cyc && `Chu kỳ ${drill.cyc}`, mats[drill.mat]?.short_name ?? drill.mat, `NSX ${formatDate(drill.nsx)}`].filter(Boolean).join(' · ')
 
@@ -154,7 +155,7 @@ export default function AutomationWrap({ tabs }: { tabs: ReactNode }) {
           <ResizableTable key={f.view} storageKey={`automation_wrap_${f.view}_cols`} cols={cols}>
             <TableBody>
               {(q.isLoading || (!!d && !ready)) && !rows.length && <TableEmptyRow colSpan={cols.length}>Đang tải…</TableEmptyRow>}
-              {ready && !q.error && !rows.length && <TableEmptyRow colSpan={cols.length}>{isPass ? 'Chưa có pallet nào trong bộ lọc.' : 'Chưa có chu kỳ nào trong bộ lọc.'}</TableEmptyRow>}
+              {ready && !q.error && !rows.length && <TableEmptyRow colSpan={cols.length}>{`Chưa có ${isPass ? 'pallet' : 'chu kỳ'} nào ${whName ? `ở ${whName} ` : ''}trong bộ lọc.${whName ? ' Đổi ô Kho để xem kho khác.' : ''}`}</TableEmptyRow>}
               {isPass
                 ? (rows as WrapPassRow[]).map(r => <PassLine key={r.id} r={r} mats={mats} dense={dense} />)
                 : (rows as WrapCycleRow[]).map(r => {

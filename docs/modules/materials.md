@@ -39,6 +39,7 @@ Mã có đơn vị thùng thì số gốc phải nguyên (`baseAllowsDecimal` / 
 - [`production`](production.md) — Sản xuất (tank_hold_hours hạn lưu bồn — từ 14/11 tối SỬA ở Cài đặt MES, form Mã hàng chỉ hiển thị; batch_prefix làm tiền tố mã lô — 14/11)
 - [`wms_settings`](wms_settings.md) — Cài đặt WMS (tab Đơn vị tính: cờ "Đơn vị đo" quyết định mã nào có bao / thùng chỉ là gợi ý; đổi cờ ⇒ DB chuyển các mã dùng đơn vị đó — 28/11)
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn `frontend/src/help/guides/maHang.ts` + ảnh `public/guide/ma-hang/` — đổi giao diện / tên nút thì chụp lại ảnh + sửa chữ bài)
+- [`suppliers`](suppliers.md) — Nhà cung cấp (hạn dùng riêng theo NCC)
 <!-- giao-thoa:end -->
 
 ## Trang / nghiệp vụ

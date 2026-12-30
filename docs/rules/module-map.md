@@ -30,7 +30,8 @@ CLAUDE.md giữ bảng rút gọn (key · nhãn · file). Actions là bản sao 
 | `freight` | Cước vận chuyển | Cước vận chuyển (menu TMS) | view, manage, export | [docs/modules/freight.md](docs/modules/freight.md) |
 | `dispatch` | Điều vận | Điều vận (menu TMS) | view, plan, confirm, export, customer_vehicles | [docs/modules/dispatch.md](docs/modules/dispatch.md) |
 | `tms_slots` | TMS — Khung giờ | Cài đặt TMS — Khung giờ | view, create, edit, delete | [docs/modules/tms_slots.md](docs/modules/tms_slots.md) |
-| `tms_companies` | TMS — ĐVVT / NCC | Cài đặt TMS — ĐVVT / NCC | view, create, edit, delete | [docs/modules/tms_companies.md](docs/modules/tms_companies.md) |
+| `suppliers` | Nhà cung cấp | Nhà cung cấp (menu Cấu hình) | view, create, edit, delete | [docs/modules/suppliers.md](docs/modules/suppliers.md) |
+| `tms_companies` | Đơn vị vận tải | Đơn vị vận tải (menu Cấu hình) | view, create, edit, delete | [docs/modules/tms_companies.md](docs/modules/tms_companies.md) |
 | `tms_vehicles` | TMS — Xe | Cài đặt TMS — Xe | view, create, edit, delete | [docs/modules/tms_vehicles.md](docs/modules/tms_vehicles.md) |
 | `gate_registration` | Đăng ký cổng | Đăng ký cổng | view, create, edit, delete, call, entry, exit | [docs/modules/gate_registration.md](docs/modules/gate_registration.md) |
 | `automation` | Automation (kết quả máy dùng camera) | Automation (menu Kho WMS), tab Máy quấn | view, export | [docs/modules/automation.md](docs/modules/automation.md) |

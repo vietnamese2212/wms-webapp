@@ -90,6 +90,8 @@ const userManagement = () => import('@/pages/masterdata/UserManagement')
 const integrationKeys = () => import('@/pages/masterdata/IntegrationKeys')
 const materials      = () => import('@/pages/masterdata/Materials')
 const customers      = () => import('@/pages/masterdata/Customers')
+const suppliers      = () => import('@/pages/masterdata/Suppliers')
+const carriers       = () => import('@/pages/masterdata/Carriers')
 const externalData   = () => import('@/pages/external/ExternalData')
 const settings = () => import('@/pages/Settings')
 
@@ -158,6 +160,8 @@ export const Pages = {
   IntegrationKeys: lazyRetry(integrationKeys),
   Materials: lazyRetry(materials),
   Customers: lazyRetry(customers),
+  Suppliers: lazyRetry(suppliers),
+  Carriers: lazyRetry(carriers),
   ExternalData: lazyRetry(externalData),
   Settings: lazyRetry(settings),
 }
@@ -197,6 +201,8 @@ const prefetchMap: Record<string, () => Promise<unknown>> = {
   '/hr/rules': hrRules,
   '/masterdata/materials': materials,
   '/masterdata/customers': customers,
+  '/masterdata/suppliers': suppliers,
+  '/masterdata/carriers': carriers,
   '/masterdata/users': userManagement,
   '/masterdata/integration-keys': integrationKeys,
   '/external/do-sap': externalData,

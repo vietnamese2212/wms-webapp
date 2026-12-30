@@ -55,8 +55,8 @@ describe('mỗi mục dùng chung: mọi cửa ghi đều gắn lớp chặn', (
     expect(doors.length).toBeGreaterThan(0)
     expect(doors.filter(r => guardOf(r.line) !== want || !PERM.test(r.line)).map(r => r.door)).toEqual([])
   })
-  it('danh mục để mở chỉ gồm hai mục nhập hằng ngày: ĐVVT / NCC và Xe', () => {
-    expect(shared.filter(([, d]) => d.edit === 'open').map(([k]) => k)).toEqual(['tms.companies', 'tms.vehicles'])
+  it('danh mục để mở chỉ gồm Xe (ĐVVT, NCC từ 30/12 là trang danh mục riêng, không còn là mục cài đặt)', () => {
+    expect(shared.filter(([, d]) => d.edit === 'open').map(([k]) => k)).toEqual(['tms.vehicles'])
   })
 })
 

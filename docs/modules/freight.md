@@ -13,7 +13,7 @@
 - [`external_do_sap`](external_do_sap.md) — Dữ liệu bên ngoài → DO SAP (file này nhắc tới)
 - [`external_khvc`](external_khvc.md) — Dữ liệu bên ngoài → Kế hoạch xuất (file này nhắc tới)
 - [`outbound`](outbound.md) — Xuất kho (file này nhắc tới)
-- [`tms_companies`](tms_companies.md) — TMS — ĐVVT / NCC (hai chiều)
+- [`tms_companies`](tms_companies.md) — Đơn vị vận tải (hai chiều)
 - [`tms_vehicle_types`](tms_vehicle_types.md) — TMS — Loại xe (hai chiều)
 <!-- giao-thoa:end -->
 

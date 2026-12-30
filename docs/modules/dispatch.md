@@ -16,7 +16,7 @@
 - [`locations`](locations.md) — Vị trí kho (file này nhắc tới)
 - [`loosepicking`](loosepicking.md) — Nhặt lẻ (file này nhắc tới)
 - [`outbound`](outbound.md) — Xuất kho (file này nhắc tới)
-- [`tms_companies`](tms_companies.md) — TMS — ĐVVT / NCC (file này nhắc tới)
+- [`tms_companies`](tms_companies.md) — Đơn vị vận tải (file này nhắc tới)
 - [`tms_plan`](tms_plan.md) — Vận chuyển: Đặt lịch & Chuyển kho (file này nhắc tới)
 - [`tms_vehicle_types`](tms_vehicle_types.md) — TMS — Loại xe (file này nhắc tới)
 - [`weigh_station`](weigh_station.md) — Phiếu cân (trạm cân) (được nhắc tới từ đó)

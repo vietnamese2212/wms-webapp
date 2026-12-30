@@ -15,7 +15,7 @@
 - [`external_khvc`](external_khvc.md) — Dữ liệu bên ngoài → Kế hoạch xuất (file này nhắc tới)
 - [`freight`](freight.md) — Cước vận chuyển (được nhắc tới từ đó)
 - [`outbound`](outbound.md) — Xuất kho (hai chiều)
-- [`tms_companies`](tms_companies.md) — TMS — ĐVVT / NCC (file này nhắc tới)
+- [`tms_companies`](tms_companies.md) — Đơn vị vận tải (file này nhắc tới)
 - [`wms_settings`](wms_settings.md) — Cài đặt WMS (file này nhắc tới)
 <!-- giao-thoa:end -->
 

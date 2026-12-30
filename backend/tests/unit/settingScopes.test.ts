@@ -40,7 +40,7 @@ describe('mọi tab của ba trang Cài đặt đều khai phạm vi', () => {
   it.each([
     ['wms', 'pages/wms/WMSSettings.tsx', /canManage\w+\s+&& \{ key: '(\w+)',\s+label:/g, 10],
     ['mes', 'pages/wms/ProductionSettings.tsx', /\{ key: '(\w+)', label: '[^']+' \}/g, 4],
-    ['tms', 'pages/tms/TMSSettings.tsx', /&& \{ key: '([\w-]+)' as const,/g, 5],
+    ['tms', 'pages/tms/TMSSettings.tsx', /&& \{ key: '([\w-]+)' as const,/g, 4],
     ['freight', 'pages/tms/Freight.tsx', /\{ key: '(\w+)', label: '[^']+', icon: \w+ \},\n/g, 3],
   ] as const)('%s', (prefix, file, re, atLeast) => {
     const ks = tabs(file, re)

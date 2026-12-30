@@ -53,7 +53,7 @@ export const PAGE_TABS: Record<string, MobileTabDef[]> = {
   '/wms/warehouse-costs': [{ key: 'voucher', label: 'Phiếu' }, { key: 'line', label: 'Dòng chi phí' }],
   '/external/do-sap': [{ key: 'dosap', label: 'DO SAP' }, { key: 'solines', label: 'Chưa có OD' }, { key: 'khvc', label: 'Kế hoạch xuất' }, { key: 'reconcile', label: 'Cần xử lý' }],
   '/tms/bookings': [{ key: 'main', label: 'Kế hoạch' }, { key: 'transfer', label: 'Chuyển kho' }],
-  '/tms/settings': [{ key: 'vehicle-types', label: 'Loại xe' }, { key: 'vehicle-models', label: 'Mã dòng xe' }, { key: 'slot-templates', label: 'Khung giờ' }, { key: 'companies', label: 'ĐVVT / NCC' }, { key: 'vehicles', label: 'Xe' }],
+  '/tms/settings': [{ key: 'vehicle-types', label: 'Loại xe' }, { key: 'vehicle-models', label: 'Mã dòng xe' }, { key: 'slot-templates', label: 'Khung giờ' }, { key: 'vehicles', label: 'Xe' }],
   '/tms/freight': [{ key: 'tariffs', label: 'Bảng cước' }, { key: 'surcharges', label: 'Phụ phí' }, { key: 'allocation', label: 'Phân tuyến ĐVVT' }],
   '/tms/dispatch': [{ key: 'review', label: 'Xem đơn' }, { key: 'board', label: 'Bàn ghép xe' }, { key: 'plans', label: 'Kế hoạch' }, { key: 'map', label: 'Bản đồ' }, { key: 'history', label: 'Lịch sử' }],   // 'history' (20/10): sổ vết điều vận của kho   // 'list' (Danh sách xe) gộp vào Bàn ghép xe 06/10 · 'drafts' (nháp mở, 12/10) thành 'plans' = mọi kế hoạch của kho (16/10)
   '/hr/attendance': [{ key: 'me', label: 'Của tôi' }, { key: 'leave', label: 'Nghỉ phép' }, { key: 'team', label: 'Bảng công' }],

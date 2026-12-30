@@ -59,10 +59,12 @@ Menu trái gom theo nhóm; mỗi mục chỉ hiện khi tài khoản có quyền
 | | Tổng hợp KK `/wms/stocktake/summary` | `stocktake` | Kết quả kiểm kho theo vị trí, xử lý chênh lệch |
 | | Báo cáo nhập `/tms/reports` | `tms_plan` | Kế hoạch nhập vs thực nhập theo PO/NCC/mã hàng |
 | Cấu hình | Mã hàng `/masterdata/materials` | `materials` | Danh mục mã hàng + quy cách + HSD (kèm Nhà sản xuất) |
+| | Nhà cung cấp `/masterdata/suppliers` | `suppliers` | Mã NCC, mã phụ SAP, liên hệ |
+| | Đơn vị vận tải `/masterdata/carriers` | `tms_companies` | Mã nhà xe, mã phụ SAP, liên hệ |
 | | Vị trí kho `/wms/locations` | `locations` | Danh mục vị trí (khu vực/hàng/tầng, sức chứa pallet) |
 | | Sơ đồ tổ chức `/hr/org` | `employees` | Cây chức danh (dùng cho duyệt nghỉ phép, scope nhân sự) |
 | | Cài đặt WMS `/wms/settings` | `wms_settings` | Kho, Loại kho, Khu vực, Ca nhập, Trạng thái QA |
-| | Cài đặt TMS `/tms/settings` | `tms_vehicle_types` `tms_slots` `tms_companies` `tms_vehicles` | Loại xe, Khung giờ, ĐVVT/NCC, Xe |
+| | Cài đặt TMS `/tms/settings` | `tms_vehicle_types` `tms_slots` `tms_vehicles` | Loại xe, Khung giờ, Xe |
 | Quản trị | Quản lý người dùng `/masterdata/users` | `user_admin` (+`work_skill`) | Nhân viên, phòng ban, chức danh + trình phân quyền |
 
 ## 1.4. Mô hình phân quyền (RBAC)

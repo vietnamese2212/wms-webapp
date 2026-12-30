@@ -106,7 +106,7 @@ try {
   const [vm] = await restAll('vehicle_model', 'select=id&is_active=eq.true&limit=1')
   const o1 = await one.call(`/tms/vehicle-models/${vm.id}/warehouses/${WN}`, 'PUT', { max_drops: 3 }), o2 = await one.call(`/tms/vehicle-models/${vm.id}/warehouses/${WN}`, 'DELETE')
   const open = await Promise.all(['/tms/transport-companies', '/tms/vehicles'].map(p => one.call(p, 'POST', {})))
-  check('[12] Người một kho: bản riêng của kho mình cho dòng xe vẫn sửa / gỡ được; ĐVVT / NCC và Xe không đòi phạm vi Toàn quốc', o1.s < 300 && o2.s < 300 && open.every(r => r.s !== 403 && r.s < 500), `${o1.s} ${o1.msg ?? ''} ${o2.s} / ${open.map(r => r.s)}`)
+  check('[12] Người một kho: bản riêng của kho mình cho dòng xe vẫn sửa / gỡ được; Nhà cung cấp, Đơn vị vận tải và Xe không đòi phạm vi Toàn quốc', o1.s < 300 && o2.s < 300 && open.every(r => r.s !== 403 && r.s < 500), `${o1.s} ${o1.msg ?? ''} ${o2.s} / ${open.map(r => r.s)}`)
 } finally { await cleanup() }
 const left = (await restAll('Employee', `select=id&employee_code=like.${TAG}*`)).length + (await restAll('Material', `select=id&material_code=like.${TAG}*`)).length + (await restAll('Warehouse', `select=id&id=in.(${WP},${WK},${WN})`)).length + (await restAll('JobTitle', `select=id&name=like.${TAG}*`)).length
 check('[13] Dọn 0 sót', left === 0, String(left))

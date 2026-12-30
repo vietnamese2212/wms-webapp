@@ -12,7 +12,7 @@
 3. **Cài đặt WMS → Khu vực**: mỗi kho tạo khu vực (mã Z01… hoặc tự đặt) theo loại kho.
 4. **Vị trí kho**: tạo vị trí theo Khu vực + Hàng + Tầng, khai **sức chứa pallet tối đa**; tick "Cần kiểm kê hàng ngày" cho vị trí trọng yếu.
 5. **Cài đặt WMS → Ca nhập, QA**: khai ca sản xuất và trạng thái QA.
-6. **Cài đặt TMS**: Loại xe → ĐVVT/NCC (kèm **Mã phụ** alias ERP) → Xe (biển số gắn ĐVVT) → **Khung giờ** (từng kho: cụm Loại xe × Loại kho × Thứ × Giờ × Max xe).
+6. **Cài đặt TMS**: Loại xe → Đơn vị vận tải, Nhà cung cấp (hai trang ở menu Cấu hình, kèm **Mã phụ** SAP) → Xe (biển số gắn ĐVVT) → **Khung giờ** (từng kho: cụm Loại xe × Loại kho × Thứ × Giờ × Max xe).
 7. **Mã hàng**: upload Excel danh mục (nút **Tải mẫu** trước) — kiểm tra các mã bị báo **Thiếu DL** (đỏ): thiếu HSD, Pallet/EA, quy cách.
 8. Tồn đầu kỳ: **Tồn kho → Upload** (file có lỗi bất kỳ = không ghi gì; sửa hết lỗi rồi up lại).
 

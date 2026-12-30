@@ -7,7 +7,7 @@ import {
   Settings2, BarChart2, ClipboardList, UserCog, Scissors,
   ClipboardCheck, ShieldCheck, Tag, QrCode, CalendarRange, CalendarCheck, Network, KeyRound, Scale, Activity, Boxes, Database, Forklift,
   ArrowDownToLine, BellRing, NotebookPen, Move, Wallet, PackageSearch, ListChecks, CalendarClock, Store, Banknote, Waypoints, Undo2,
-  Factory, Container, LifeBuoy, Trophy, BookOpenCheck, Cctv,
+  Factory, Container, LifeBuoy, Trophy, BookOpenCheck, Cctv, Building2, Contact,
 } from 'lucide-react'
 // Icon của MỤC MENU quét (Quét loạt, Lịch sử quét) — dùng chung symbol quét toàn app.
 // `QrCode` phía trên GIỮ NGUYÊN vì mục "In tem pallet" nói về TEM QR, không phải hành động quét.
@@ -152,10 +152,13 @@ export const NAV_GROUPS: NavGroup[] = [
       // Khách hàng / Nơi nhận (11/09) — khoá ship-to của SAP; %Date tự động và luật Chuyển kho
       // đều đọc danh mục này, nên nó là CẤU HÌNH chứ không phải một màn vận hành.
       { to: '/masterdata/customers', icon: Store,     label: 'Khách hàng',    module: 'customers' },
+      // 30/12 (user): NCC và ĐVVT từng là một tab chung trong Cài đặt TMS
+      { to: '/masterdata/suppliers', icon: Contact, label: 'Nhà cung cấp',  module: 'suppliers' },
+      { to: '/masterdata/carriers',  icon: Building2, label: 'Đơn vị vận tải', module: 'tms_companies' },
       { to: '/wms/locations',        icon: MapPin,    label: 'Vị trí kho',    module: 'locations' },
       { to: '/hr/org',               icon: Network,   label: 'Sơ đồ tổ chức', module: 'employees' },
       { to: '/wms/settings',         icon: Settings2, label: 'Cài đặt WMS',   module: 'wms_settings' },
-      { to: '/tms/settings',         icon: Settings2, label: 'Cài đặt TMS',   modules: ['tms_vehicle_types', 'tms_slots', 'tms_companies', 'tms_vehicles'] },
+      { to: '/tms/settings',         icon: Settings2, label: 'Cài đặt TMS',   modules: ['tms_vehicle_types', 'tms_slots', 'tms_vehicles'] },
     ],
   },
   {

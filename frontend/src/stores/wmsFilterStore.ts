@@ -188,6 +188,8 @@ interface CustomersFilters {
   page: number
   pageSize: number
 }
+// Nhà cung cấp · Đơn vị vận tải (30/12) — hai trang, cùng bộ lọc
+interface CompanyFilters { search: string; active: '' | '1' | '0'; page: number; pageSize: number }
 interface InboundReportFilters {
   dateFrom: string
   dateTo: string
@@ -658,6 +660,8 @@ interface WmsFilterState {
   gateRegistration:  GateRegistrationFilters
   materials:         MaterialsFilters
   customers:         CustomersFilters
+  suppliers:         CompanyFilters
+  carriers:          CompanyFilters
   inboundReport:     InboundReportFilters
   tmsBookings:       TmsBookingsFilters
   tmsTransfer:       TmsTransferFilters
@@ -718,6 +722,8 @@ interface WmsFilterState {
   setGateRegistration:  (f: Partial<GateRegistrationFilters>)  => void
   setMaterials:         (f: Partial<MaterialsFilters>)         => void
   setCustomers:         (f: Partial<CustomersFilters>)         => void
+  setSuppliers:         (f: Partial<CompanyFilters>)           => void
+  setCarriers:          (f: Partial<CompanyFilters>)           => void
   setInboundReport:     (f: Partial<InboundReportFilters>)     => void
   setAssignment:        (f: Partial<AssignmentFilters>)        => void
   setTmsBookings:       (f: Partial<TmsBookingsFilters>)       => void
@@ -802,6 +808,8 @@ function initialFilters() {
     materials:  { search: '', catFilter: [], statusFilter: ['active'], qrFilter: [], dqFilter: [], dimsFilter: [], flagsFilter: [], page: 1, pageSize: 200 },
     customers:  { search: '', channel: [], hasChannel: '' as const, warehouseId: '', active: '1' as const,
                   hasRule: '' as const, tab: 'list' as const, page: 1, pageSize: 200 },
+    suppliers:  { search: '', active: '' as const, page: 1, pageSize: 200 },
+    carriers:   { search: '', active: '' as const, page: 1, pageSize: 200 },
     inboundReport: {
       dateFrom: (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }) })(),
       dateTo: today(), warehouseId: '', selCategories: [],
@@ -865,6 +873,8 @@ export const useWmsFilterStore = create<WmsFilterState>()(
       setGateRegistration: (f) => set(s => ({ gateRegistration: { ...s.gateRegistration, ...f } })),
       setMaterials:        (f) => set(s => ({ materials:        { ...s.materials,        ...f } })),
       setCustomers:        (f) => set(s => ({ customers:        { ...s.customers,        ...f } })),
+      setSuppliers:        (f) => set(s => ({ suppliers:        { ...s.suppliers,        ...f } })),
+      setCarriers:         (f) => set(s => ({ carriers:         { ...s.carriers,         ...f } })),
       setInboundReport:    (f) => set(s => ({ inboundReport:    { ...s.inboundReport,    ...f } })),
       setAssignment:       (f) => set(s => ({ assignment:       { ...s.assignment,       ...f } })),
       setTmsBookings:      (f) => set(s => ({ tmsBookings:      { ...s.tmsBookings,      ...f } })),

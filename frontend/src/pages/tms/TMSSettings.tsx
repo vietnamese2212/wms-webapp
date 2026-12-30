@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, Fragment } from 'react'
 import type { AxiosError } from 'axios'
-import { Plus, Pencil, Trash2, Truck, Clock, Building2, Settings2, X, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
-import { formatDate, formatDateTime, normalizeLicensePlate, normalizePhone } from '@/utils/formatters'
+import { Plus, Pencil, Trash2, Truck, Clock, Settings2, X, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
+import { formatDate, formatDateTime, normalizeLicensePlate } from '@/utils/formatters'
 import { Button }   from '@/components/ui/button'
 import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input }    from '@/components/ui/input'
@@ -24,7 +24,7 @@ import { toast } from '@/components/ui/use-toast'
 import {
   useVehicleTypes, useCreateVehicleType, useUpdateVehicleType, useReorderVehicleTypes, useDeleteVehicleType,
   useSlotTemplates, useUpdateSlotTemplate, useDeleteSlotTemplate, useBatchSlotTemplates, useSlotApplyInfo, useDeleteSlotTemplateCluster,
-  useTransportCompanies, useCreateTransportCompany, useUpdateTransportCompany, useDeleteTransportCompany,
+  useTransportCompanies,
   useTmsVehicles, useTmsVehiclesPaged, useCreateTmsVehicle, useUpdateTmsVehicle, useDeleteTmsVehicle,
 } from '@/api/hooks'
 import { useScopedWarehouses, useScopedWhTypes } from '@/hooks/useUserScope'
@@ -351,92 +351,6 @@ function SlotRowEditDialog({ st, open, onClose, cargoOptions }: {
   )
 }
 
-// ─── TransportCompany form ───────────────────────────────────────────────────
-
-function TransportCompanyDialog({ co, open, onClose }: { co: TransportCompany | null; open: boolean; onClose: () => void }) {
-  const isEdit = !!co
-  const [code,     setCode]     = useState(co?.code         ?? '')
-  const [name,     setName]     = useState(co?.name         ?? '')
-  const [type,     setType]     = useState<'ĐVVT' | 'NCC'>(co?.type ?? 'ĐVVT')
-  const [aliasCodes, setAliasCodes] = useState((co?.alias_codes ?? []).join(', '))
-  const [contact,  setContact]  = useState(co?.contact_name  ?? '')
-  const [phone,    setPhone]    = useState(co?.contact_phone ?? '')
-  const [isActive, setIsActive] = useState(co?.is_active ?? true)
-  const [tenderRequired, setTenderRequired] = useState(co?.tender_required === true)
-  const [err, setErr] = useState('')
-
-  const { mutate: create, isPending: creating } = useCreateTransportCompany()
-  const { mutate: update, isPending: updating } = useUpdateTransportCompany()
-  const isPending = creating || updating
-
-  function handleSubmit() {
-    setErr('')
-    if (!code || !name) { setErr('Mã và tên là bắt buộc'); return }
-    const tender_required = type === 'ĐVVT' && tenderRequired
-    if (isEdit) {
-      update({ id: co.id, name, type, contact_name: contact || undefined, contact_phone: phone || undefined, is_active: isActive, alias_codes: aliasCodes, tender_required },
-        { onSuccess: onClose, onError: e => setErr(apiMsg(e)) })
-    } else {
-      create({ code, name, type, contact_name: contact || undefined, contact_phone: phone || undefined, alias_codes: aliasCodes, tender_required },
-        { onSuccess: onClose, onError: e => setErr(apiMsg(e)) })
-    }
-  }
-
-  return (
-    <FormSheet open={open} onClose={onClose} title={isEdit ? 'Sửa ĐVVT/NCC' : 'Thêm ĐVVT/NCC'} size="sm"
-      footer={<>
-        <Button variant="outline" size="sm" onClick={onClose}>Hủy</Button>
-        <Button size="sm" onClick={handleSubmit} disabled={isPending || !code || !name}>
-          {isPending ? 'Đang lưu…' : isEdit ? 'Lưu' : 'Tạo'}
-        </Button>
-      </>}>
-      <div className="space-y-3">
-        {err && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1.5">{err}</p>}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1"><Label className="text-xs">Mã *</Label>
-            <Input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="DVVT01…"
-              disabled={isEdit} className={isEdit ? 'bg-slate-50 cursor-not-allowed' : ''} /></div>
-          <div className="space-y-1"><Label className="text-xs">Tên *</Label>
-            <Input value={name} onChange={e => setName(e.target.value)} placeholder="Công ty vận tải A…" /></div>
-        </div>
-        <div className="space-y-1"><Label className="text-xs">Loại *</Label>
-          <Select value={type} onValueChange={v => setType(v as 'ĐVVT' | 'NCC')}>
-            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ĐVVT" className="text-xs">ĐVVT – Đơn vị vận tải</SelectItem>
-              <SelectItem value="NCC"  className="text-xs">NCC – Nhà cung cấp</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1"><Label className="text-xs">Mã phụ</Label>
-          <Input value={aliasCodes} onChange={e => setAliasCodes(e.target.value.toUpperCase())} placeholder="vd: 10009281, 10009290" />
-          <p className="text-[10px] text-slate-400">Mã ERP khác của CÙNG nhà cung cấp (cách nhau dấu phẩy). Upload theo mã nào cũng về NCC này; HSD/báo cáo gộp chung.</p>
-        </div>
-        <div className="space-y-1"><Label className="text-xs">Người liên hệ</Label>
-          <Input value={contact} onChange={e => setContact(e.target.value)} /></div>
-        <div className="space-y-1"><Label className="text-xs">SĐT liên hệ</Label>
-          <Input value={phone} onChange={e => setPhone(normalizePhone(e.target.value))} inputMode="numeric" placeholder="09xxxxxxxx" /></div>
-        {type === 'ĐVVT' && (
-          <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 space-y-1">
-            <div className="flex items-center gap-2">
-              <Switch id="co-tender" checked={tenderRequired} onCheckedChange={setTenderRequired} />
-              <Label htmlFor="co-tender" className="text-sm cursor-pointer">Cần ĐVVT phản hồi khi chào chuyến (Điều vận)</Label>
-            </div>
-            <p className="text-[10px] text-slate-500 leading-snug">
-              <b>Bật</b>: xe ghép cho ĐVVT này chờ ĐVVT <i>nhận</i> / <i>từ chối</i> rồi mới vào Kế hoạch xuất — từ chối thì điều vận đổi ĐVVT và chốt lại.
-              <b> Tắt</b> (mặc định): xác nhận là vào Kế hoạch xuất ngay; muốn đổi ĐVVT thì điều vận sửa tay ở tab Kế hoạch xuất.
-            </p>
-          </div>
-        )}
-        {isEdit && <div className="flex items-center gap-2">
-          <Switch id="co-active" checked={isActive} onCheckedChange={setIsActive} />
-          <Label htmlFor="co-active" className="text-sm cursor-pointer">Đang hoạt động</Label>
-        </div>}
-      </div>
-    </FormSheet>
-  )
-}
-
 // ─── Vehicle form ─────────────────────────────────────────────────────────────
 
 function VehicleDialog({ v, open, onClose, companies, vehicleTypes, lockedNccId }: {
@@ -549,11 +463,6 @@ export default function TMSSettings() {
   const slotDelete = can(perms, 'tms_slots', 'delete')
   const slotWrite  = slotEdit || slotDelete
 
-  const coCreate = can(perms, 'tms_companies', 'create')
-  const coEdit   = can(perms, 'tms_companies', 'edit')
-  const coDelete = can(perms, 'tms_companies', 'delete')
-  const coWrite  = coEdit || coDelete
-
   const vCreate = can(perms, 'tms_vehicles', 'create')
   const vEdit   = can(perms, 'tms_vehicles', 'edit')
   const vDelete = can(perms, 'tms_vehicles', 'delete')
@@ -562,11 +471,9 @@ export default function TMSSettings() {
   // Tab visibility theo quyền view
   const showVtTab        = canAccess(perms, 'tms_vehicle_types')
   const showSlotsTab     = canAccess(perms, 'tms_slots')
-  const showCompaniesTab = canAccess(perms, 'tms_companies')
   const showVehiclesTab  = canAccess(perms, 'tms_vehicles')
   const defaultTab = showVtTab ? 'vehicle-types'
     : showSlotsTab     ? 'slot-templates'
-    : showCompaniesTab ? 'companies'
     : 'vehicles'
   const [tab, setTab] = useState(defaultTab)
   // key = khóa cấu hình điện thoại ('/tms/settings#<key>' — config/mobileSurface.ts) = value của TabsTrigger
@@ -575,9 +482,8 @@ export default function TMSSettings() {
     // Dòng xe CON mang mã SAP (user 23/09: "cho dòng xe con mở 1 tab là Mã dòng xe") — cùng quyền với cha
     showVtTab        && { key: 'vehicle-models' as const, label: 'Mã dòng xe', icon: Truck },
     showSlotsTab     && { key: 'slot-templates' as const, label: 'Khung giờ',  icon: Clock },
-    showCompaniesTab && { key: 'companies' as const,      label: 'ĐVVT / NCC', icon: Building2 },
     showVehiclesTab  && { key: 'vehicles' as const,       label: 'Xe',         icon: Truck },
-  ] as const).filter((t): t is Exclude<typeof t, false> => !!t), [showVtTab, showSlotsTab, showCompaniesTab, showVehiclesTab])
+  ] as const).filter((t): t is Exclude<typeof t, false> => !!t), [showVtTab, showSlotsTab, showVehiclesTab])
   // Lớp thứ hai sau quyền: superadmin ẩn tab khỏi điện thoại (cờ mobile_surface, 21/09)
   const tabs = useMobileTabs('/tms/settings', permTabs, tab, setTab)
 
@@ -669,25 +575,8 @@ export default function TMSSettings() {
   // CN (day 0) hiển thị cuối cụm, sau đó theo giờ
   stGroups.forEach(g => g.rows.sort((a, b) => dowOrder(a.day_of_week) - dowOrder(b.day_of_week) || (a.time_from || '').localeCompare(b.time_from || '')))
 
-  // TransportCompany
-  const { data: companies = [], isLoading: loadingCo } = useTransportCompanies()
-  const { mutate: deleteCo, isPending: deletingCo } = useDeleteTransportCompany()
-  const [editingCo, setEditingCo] = useState<TransportCompany | null>(null)
-  const [showCoDlg, setShowCoDlg] = useState(false)
-  const [coSearch, setCoSearch] = useState('')
-  const [coType,   setCoType]   = useState('')   // '' | NCC | ĐVVT
-  const [coStatus, setCoStatus] = useState('')   // '' | active | inactive
-  const coRank = (t?: string | null) => (t === 'NCC' ? 0 : 1)   // NCC trước, ĐVVT sau
-  const filteredCompanies = (companies as TransportCompany[]).filter(co => {
-    if (coType && (co.type ?? 'ĐVVT') !== coType) return false
-    if (coStatus && (coStatus === 'active') !== co.is_active) return false
-    const q = coSearch.trim().toLowerCase()
-    if (q && !`${co.code} ${co.name} ${co.contact_name ?? ''} ${co.contact_phone ?? ''}`.toLowerCase().includes(q)) return false
-    return true
-  }).sort((a, b) => {
-    if (coRank(a.type) !== coRank(b.type)) return coRank(a.type) - coRank(b.type)
-    return (a.name ?? '').localeCompare(b.name ?? '', 'vi')
-  })
+  // Danh mục nhà xe / NCC khai ở trang riêng (Cấu hình → Đơn vị vận tải · Nhà cung cấp); ở đây chỉ để chọn cho xe
+  const { data: companies = [] } = useTransportCompanies()
 
   // Vehicle — PHÂN TRANG SERVER + 4 bộ lọc xuống server. Trước đây nạp CẢ đội xe rồi lọc client:
   // 4.953 xe = 2.300KB/lần gọi, 10.000 xe ≈ 4,6MB là vượt trần 4,5MB của Vercel. Biển số xe nằm
@@ -717,7 +606,6 @@ export default function TMSSettings() {
   // Detail panel state
   const [detailVT, setDetailVT] = useState<TmsVehicleType | null>(null)
   const [detailST, setDetailST] = useState<SlotTemplate | null>(null)
-  const [detailCo, setDetailCo] = useState<TransportCompany | null>(null)
   const [detailV,  setDetailV]  = useState<TmsVehicle | null>(null)
 
   const STATUS_OPTS = [{ value: 'active', label: 'Hoạt động' }, { value: 'inactive', label: 'Tạm dừng' }]
@@ -728,10 +616,6 @@ export default function TMSSettings() {
     { key: 'stcargo', label: 'Loại kho', type: 'multi', selected: filterCargos, onChange: setFilterCargos, options: cargoOptions.map(c => ({ value: c, label: c })) },
     { key: 'stvt', label: 'Loại xe', type: 'multi', selected: filterVTIds, onChange: setFilterVTIds, options: vehicleTypes.map(vt => ({ value: vt.id, label: vt.name })) },
     { key: 'stst', label: 'Trạng thái', type: 'single', value: stStatus, onChange: setStStatus, allLabel: 'Tất cả', options: STATUS_OPTS },
-  ]
-  const coFilterDefs: FilterDef[] = [
-    { key: 'cotype', label: 'Loại', type: 'single', value: coType, onChange: setCoType, allLabel: 'Tất cả', options: [{ value: 'NCC', label: 'NCC' }, { value: 'ĐVVT', label: 'ĐVVT' }] },
-    { key: 'cost', label: 'Trạng thái', type: 'single', value: coStatus, onChange: setCoStatus, allLabel: 'Tất cả', options: STATUS_OPTS },
   ]
   const vFilterDefs: FilterDef[] = [
     { key: 'vvt', label: 'Loại xe', type: 'multi', selected: vVtIds, onChange: setVVtIds, options: vehicleTypes.map(vt => ({ value: vt.id, label: vt.name })) },
@@ -1024,116 +908,6 @@ export default function TMSSettings() {
           )}
         </TabsContent>
 
-        {/* ── Tab: ĐVVT / NCC ── */}
-        <TabsContent value="companies" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
-          <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
-            <ScopeLead of="tms.companies" />
-            <SearchInput noScan value={coSearch} onChange={setCoSearch} placeholder="Tìm mã, tên, người LH, SĐT…" className="flex-1 min-w-[160px]" />
-            <FilterBar defs={coFilterDefs} />
-            <FilterSheetButton defs={coFilterDefs} className="sm:hidden" />
-            {coCreate && (
-              <ActionCluster mobileInline className="shrink-0" items={[{
-                key: 'add-co', icon: Plus, label: 'Thêm ĐVVT', tip: 'Thêm đơn vị vận tải / nhà cung cấp mới',
-                primary: true, variant: 'default',
-                onClick: () => { setEditingCo(null); setShowCoDlg(true) },
-              } satisfies ActionItem]} />
-            )}
-          </div>
-          <div className="flex-1 min-h-0 flex">
-            <div className="flex-1 min-w-0 overflow-auto pb-20 lg:pb-4">
-              {loadingCo ? <div className="p-8 text-center text-sm text-slate-400">Đang tải…</div> : companies.length === 0 ? (
-                <div className="p-12 text-center text-slate-400 space-y-2">
-                  <Building2 className="h-10 w-10 mx-auto opacity-30" />
-                  <p className="text-sm">Chưa có ĐVVT nào</p>
-                  {coCreate && <Button size="sm" variant="outline" onClick={() => { setEditingCo(null); setShowCoDlg(true) }}>
-                    <Plus className="h-4 w-4 mr-1" /> Thêm ĐVVT đầu tiên
-                  </Button>}
-                </div>
-              ) : filteredCompanies.length === 0 ? (
-                <div className="p-12 text-center text-slate-400 text-sm">Không có ĐVVT / NCC khớp bộ lọc</div>
-              ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Mã</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Mã phụ</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Loại</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Tên ĐVVT / NCC</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Người liên hệ</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">SĐT</TableHead>
-                        <TableHead className="px-2 py-1.5 text-[10px] font-medium text-slate-500">Trạng thái</TableHead>
-                        {coWrite && <TableHead className="px-2 py-1.5 w-16" />}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredCompanies.map(co => (
-                        <TableRow key={co.id}
-                          className={`cursor-pointer ${detailCo?.id === co.id ? 'bg-slate-100' : 'hover:bg-slate-50'}`}
-                          onClick={() => setDetailCo(prev => prev?.id === co.id ? null : co)}>
-                          <TableCell className="px-2 py-1 font-mono font-semibold text-[10px] text-slate-600">{co.code}</TableCell>
-                          <TableCell className="px-2 py-1 font-mono text-[10px] text-slate-500 whitespace-nowrap">{co.alias_codes?.length ? co.alias_codes.join(', ') : <span className="text-slate-300">—</span>}</TableCell>
-                          <TableCell className="px-2 py-1 whitespace-nowrap">
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${co.type === 'NCC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
-                              {co.type ?? 'ĐVVT'}
-                            </span>
-                          </TableCell>
-                          <TableCell className="px-2 py-1 text-[10px] font-medium text-slate-800">{co.name}</TableCell>
-                          <TableCell className="px-2 py-1 text-[10px] text-slate-600">{co.contact_name ?? '—'}</TableCell>
-                          <TableCell className="px-2 py-1 text-[10px] text-slate-600">{co.contact_phone ?? '—'}</TableCell>
-                          <TableCell className="px-2 py-1">
-                            <StatusBadge tone={co.is_active ? 'green' : 'slate'}>
-                              {co.is_active ? 'Hoạt động' : 'Tạm dừng'}
-                            </StatusBadge>
-                          </TableCell>
-                          {coWrite && (
-                            <TableCell className="px-2 py-1">
-                              <div className="flex items-center gap-0.5">
-                                {coEdit && <button className="text-slate-400 hover:text-blue-500 transition-colors p-1"
-                                  onClick={e => { e.stopPropagation(); setEditingCo(co); setShowCoDlg(true) }}>
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </button>}
-                                {coDelete && !userNccId && (
-                                  <button className="text-slate-400 hover:text-red-500 transition-colors p-1"
-                                    disabled={deletingCo}
-                                    onClick={async e => { e.stopPropagation(); if (await confirmDialog({ title: `Xóa ĐVVT "${co.name}"?`, body: 'Tất cả xe và tài khoản lái xe liên kết sẽ bị xóa vĩnh viễn.', danger: true }) !== null) deleteCo(co.id, { onError: e2 => toast({ variant: 'destructive', title: 'Không xóa được ĐVVT', description: apiMsg(e2) }) }) }}>
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </TableCell>
-                          )}
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-              )}
-            </div>
-            {detailCo && (
-              <aside className="hidden lg:block w-56 shrink-0 border-l p-3 space-y-2 text-xs overflow-y-auto">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-700">{detailCo.code}</span>
-                  <button onClick={() => setDetailCo(null)} className="text-slate-400 hover:text-slate-600"><X className="h-3.5 w-3.5" /></button>
-                </div>
-                <div><span className="text-slate-400">Loại:</span> <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded-full font-medium ${detailCo.type === 'NCC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>{detailCo.type ?? 'ĐVVT'}</span></div>
-                <div><span className="text-slate-400">Tên:</span> <span className="font-medium">{detailCo.name}</span></div>
-                <div><span className="text-slate-400">Mã phụ:</span> <span className="font-mono font-medium">{detailCo.alias_codes?.length ? detailCo.alias_codes.join(', ') : '—'}</span></div>
-                <div><span className="text-slate-400">Người LH:</span> <span className="font-medium">{detailCo.contact_name ?? '—'}</span></div>
-                <div><span className="text-slate-400">SĐT:</span> <span className="font-medium">{detailCo.contact_phone ?? '—'}</span></div>
-                <div><span className="text-slate-400">Trạng thái:</span> <span className="font-medium">{detailCo.is_active ? 'Hoạt động' : 'Tạm dừng'}</span></div>
-                {detailCo.type !== 'NCC' && <div><span className="text-slate-400">Chào chuyến:</span> <span className="font-medium">{detailCo.tender_required ? 'Cần ĐVVT phản hồi' : 'Điều vận tự chốt'}</span></div>}
-                <div className="border-t pt-2 space-y-1.5">
-                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Tạo / Sửa</p>
-                  <div><span className="text-slate-400">Người tạo:</span> <span className="font-medium">{detailCo.created_by ?? '—'}</span></div>
-                  <div><span className="text-slate-400">Ngày giờ tạo:</span> <span className="font-medium">{detailCo.created_at ? formatDateTime(detailCo.created_at) : '—'}</span></div>
-                  <div><span className="text-slate-400">Người sửa:</span> <span className="font-medium">{detailCo.updated_by ?? '—'}</span></div>
-                  <div><span className="text-slate-400">Ngày giờ sửa:</span> <span className="font-medium">{detailCo.updated_at ? formatDateTime(detailCo.updated_at) : '—'}</span></div>
-                </div>
-              </aside>
-            )}
-          </div>
-          <div className="border-t px-3 py-1 text-[10px] text-slate-500 shrink-0">1–{filteredCompanies.length} / {companies.length} ĐVVT / NCC</div>
-        </TabsContent>
-
         {/* ── Tab: Xe ── */}
         <TabsContent value="vehicles" className="mt-0 flex-1 min-h-0 data-[state=inactive]:hidden flex flex-col">
           <div className="border-b px-3 py-1.5 shrink-0 flex items-center gap-2 flex-wrap">
@@ -1246,7 +1020,6 @@ export default function TMSSettings() {
       {showVTDlg && <VehicleTypeDialog vt={editingVT} open={showVTDlg} onClose={() => setShowVTDlg(false)} />}
       {showBatchDlg && <SlotBatchDialog open={showBatchDlg} onClose={() => { setShowBatchDlg(false); setBatchPreset(null) }} preset={batchPreset} warehouseId={warehouseId} warehouseName={selectedWarehouse?.name ?? ''} vehicleTypes={vehicleTypes} cargoOptions={cargoOptions} allTemplates={templates} />}
       {showSTDlg && editingST && <SlotRowEditDialog st={editingST} open={showSTDlg} onClose={() => setShowSTDlg(false)} cargoOptions={cargoOptions} />}
-      {showCoDlg && <TransportCompanyDialog co={editingCo} open={showCoDlg} onClose={() => setShowCoDlg(false)} />}
       {showVDlg  && <VehicleDialog v={editingV} open={showVDlg} onClose={() => setShowVDlg(false)} companies={companies} vehicleTypes={vehicleTypes} lockedNccId={userNccId} />}
      </div>
     </div>

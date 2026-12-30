@@ -19,7 +19,7 @@ const PAGE = {
   wms_settings: 'Cài đặt WMS (kho, loại kho, ĐK bảo quản, khu, ca, QA, máy, hệ thống)', employees: 'Sơ đồ tổ chức', user_admin: 'Quản lý người dùng (+ Nhật ký)',
   work_skill: 'trong Quản lý người dùng', schedule: 'Lịch làm việc', work_assignment: 'Phân công (Layout · Quy tắc ca)', attendance: 'Chấm công',
   leave: 'Chấm công → tab Nghỉ phép', tms_plan: 'TMS Bookings (Đặt lịch · Chuyển kho)', tms_vehicle_types: 'Cài đặt TMS — Loại xe + Mã dòng xe',
-  freight: 'Cước vận chuyển (menu TMS)', dispatch: 'Điều vận (menu TMS)', tms_slots: 'Cài đặt TMS — Khung giờ', tms_companies: 'Cài đặt TMS — ĐVVT / NCC',
+  freight: 'Cước vận chuyển (menu TMS)', dispatch: 'Điều vận (menu TMS)', tms_slots: 'Cài đặt TMS — Khung giờ', tms_companies: 'Đơn vị vận tải (menu Cấu hình)', suppliers: 'Nhà cung cấp (menu Cấu hình)',
   tms_vehicles: 'Cài đặt TMS — Xe', gate_registration: 'Đăng ký cổng', weigh_station: 'Phiếu cân', dashboard: 'Tổng quan (+ tab KPI, Dịch vụ)',
   warehouse_cost: 'Chi phí kho', control_tower: 'Giám sát vận hành', alerts: 'Thông báo + nút chuông', slotting: 'Tối ưu vị trí',
   warehouse_map: 'Sơ đồ kho (tab của Vị trí kho)', directed_work: 'Việc cần làm (+ Hộp việc)', fill: 'Fill hàng', forklift: 'Xe nâng (check list)',

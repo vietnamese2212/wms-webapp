@@ -41,7 +41,7 @@ Trước đó người chỉ được giao một kho mà có quyền cài đặt
 |---|---|
 | Danh mục và tham số chung: loại kho, điều kiện bảo quản, lý do trả, đơn vị tính, ca nhập, QA, Hệ thống, ngưỡng cảnh báo, kênh khách, khoản mục chi phí, loại xe, dòng xe (bản Chung), quy tắc ca, bộ luật + bộ tiêu chí KPI, loại quy định, mục tiêu KPI chung, hạng mục xe nâng chung | Phạm vi Toàn quốc hoặc superadmin (`sharedCompany`) |
 | Mục chung của Sản xuất: công thức, mẫu phiếu, quy trình bồn, loại bồn, quy trình theo mã, mã dịch, quy đổi lít, hạn lưu bồn | Như trên, hoặc người được giao ĐỦ mọi kho chế biến đang hoạt động; giao kho cha là giao luôn kho chế biến của nó (`sharedKitchens`) |
-| ĐVVT / NCC, Xe | Ai có quyền của mục đó (danh mục nhập hằng ngày) |
+| Nhà cung cấp, Đơn vị vận tải, Xe | Ai có quyền của mục đó (danh mục nhập hằng ngày) |
 | Mã hàng, Khách hàng | Như cũ, trừ các ô của Sản xuất trên form Mã hàng và Excel Mã hàng |
 
 - Không đủ phạm vi: máy chủ trả 403 `SCOPE_LIMITED`; màn vẫn mở xem được, nhãn "Dùng chung mọi kho · chỉ xem", không còn nút sửa.

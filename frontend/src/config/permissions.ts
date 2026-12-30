@@ -227,14 +227,22 @@ export const MODULES = {
       delete: 'Xóa khung giờ',
     },
   },
-  tms_companies: {
-    page: 'Cài đặt TMS',
-    tab:  'ĐVVT / NCC',
+  suppliers: {
+    page: 'Nhà cung cấp',
     actions: {
       view:   'Xem danh sách',
-      create: 'Thêm ĐVVT',
-      edit:   'Sửa ĐVVT',
-      delete: 'Xóa ĐVVT',
+      create: 'Thêm nhà cung cấp',
+      edit:   'Sửa nhà cung cấp, mã phụ, tạm dừng',
+      delete: 'Xóa nhà cung cấp',
+    },
+  },
+  tms_companies: {
+    page: 'Đơn vị vận tải',
+    actions: {
+      view:   'Xem danh sách',
+      create: 'Thêm đơn vị vận tải',
+      edit:   'Sửa đơn vị vận tải, mã phụ, tạm dừng',
+      delete: 'Xóa đơn vị vận tải (kèm xe và tài khoản lái xe)',
     },
   },
   tms_vehicles: {

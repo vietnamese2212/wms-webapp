@@ -1072,7 +1072,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
                       })}
                       value={nccId}
                       onChange={setNccId}
-                      placeholder={nccList.length ? 'Chọn NCC' : 'Chưa có NCC — tạo ở Cài đặt TMS'}
+                      placeholder={nccList.length ? 'Chọn NCC' : 'Chưa có NCC — tạo ở Cấu hình → Nhà cung cấp'}
                       searchable={nccList.length > 5}
                       disabled={nccList.length === 0}
                       triggerClassName="h-8 mt-0.5"
@@ -1276,7 +1276,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
                   options={nccList.map(c => ({ value: c.id, label: c.name }))}
                   value={nccId}
                   onChange={setNccId}
-                  placeholder={nccList.length ? 'Chọn NCC' : 'Chưa có NCC — tạo ở Cài đặt TMS'}
+                  placeholder={nccList.length ? 'Chọn NCC' : 'Chưa có NCC — tạo ở Cấu hình → Nhà cung cấp'}
                   searchable={nccList.length > 5}
                   disabled={nccList.length === 0}
                   triggerClassName="h-8 mt-0.5"

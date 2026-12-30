@@ -538,7 +538,7 @@ function DoSapTab({ tabBar }: { tabBar: ReactNode }) {
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} text-[10px] whitespace-nowrap`} title={r.dvvt_raw ?? undefined}>
                       {r.dvvt_code ? <span className="font-mono font-semibold">{r.dvvt_code}</span>
-                        : r.dvvt_raw ? <ToneBadge tone="amber" title="ĐVVT trong SAP không khớp danh mục — khai mã khác ở Cài đặt TMS → ĐVVT">{r.dvvt_raw}</ToneBadge>
+                        : r.dvvt_raw ? <ToneBadge tone="amber" title="ĐVVT trong SAP không khớp danh mục — khai mã khác ở Cấu hình → Đơn vị vận tải">{r.dvvt_raw}</ToneBadge>
                         : <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className={`px-2 ${cellPad} whitespace-nowrap`}>

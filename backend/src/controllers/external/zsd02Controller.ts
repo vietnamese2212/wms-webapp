@@ -156,7 +156,7 @@ export async function uploadZsd02(req: Request, res: Response) {
         }
       }
     }
-    if (st.unknown_dvvt.length) warnings.push(`ĐVVT không khớp danh mục (khai vào Cài đặt TMS → ĐVVT hoặc thêm mã tương ứng ở ô "Mã khác"): ${st.unknown_dvvt.join(' · ')}`)
+    if (st.unknown_dvvt.length) warnings.push(`ĐVVT không khớp danh mục (khai vào Cấu hình → Đơn vị vận tải hoặc thêm mã tương ứng ở ô "Mã khác"): ${st.unknown_dvvt.join(' · ')}`)
     if (st.unknown_flow_codes.length) warnings.push(`Mã SAP chưa có trong bảng phân loại (Cài đặt WMS → Hệ thống → Phân loại dòng SAP), dòng sẽ mang flow UNKNOWN và KHÔNG lên xe: ${st.unknown_flow_codes.join(' · ')}`)
     if (st.weight_mismatch_mats.length) warnings.push(`${st.weight_mismatch_mats.length} mã lệch khối lượng master ↔ SAP > 5 % (kiểm Material.weight_kg): ${st.weight_mismatch_mats.slice(0, 20).join(', ')}${st.weight_mismatch_mats.length > 20 ? '…' : ''}`)
     if (scope.unmapped > 0) warnings.push(`${scope.unmapped} dòng không xác định được kho từ Plant/Sloc SAP — khai "Plant SAP" cho kho ở Cài đặt WMS → tab Kho để chặn được file của kho khác.`)

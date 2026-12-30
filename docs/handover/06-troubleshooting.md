@@ -86,7 +86,7 @@
 | Upload xong không có gì thay đổi | File lỗi toàn phần (tồn kho: 1 dòng lỗi = hủy cả file) hoặc sai cột | Đọc danh sách lỗi trong dialog; luôn bắt đầu từ nút **Tải mẫu** |
 | Ngày trong file bị lệch 1 ngày | Ô Excel định dạng ngày + múi giờ | Định dạng cột ngày dạng **Text** `yyyy-mm-dd` hoặc `dd/mm/yyyy` theo mẫu |
 | Số bị hiểu sai (1.234 vs 1,234) | Quy ước số VN: **phẩy = thập phân** | Nhập số theo mẫu; tránh dấu chấm ngăn nghìn trong ô số |
-| Mã NCC không khớp khi upload KH nhập | ERP dùng mã khác | Thêm **Mã phụ (alias)** cho NCC ở Cài đặt TMS → ĐVVT/NCC |
+| Mã NCC không khớp khi upload KH nhập | ERP dùng mã khác | Thêm **Mã phụ (alias)** cho NCC ở Cấu hình → Nhà cung cấp |
 | Trang trắng "An error occurred with your deployment" khi upload file lớn | File quá lớn làm quá thời gian xử lý | Chia nhỏ file (< vài nghìn dòng/lần); nếu tái diễn báo đội phát triển |
 
 ## T9. In ấn & xuất file

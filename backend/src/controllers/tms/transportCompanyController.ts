@@ -6,6 +6,11 @@ import { hasPerm } from '../../middlewares/auth'
 import { fetchAllRowsParallel } from '../../utils/pagination'
 import { parseListParam } from '../../utils/httpQuery'
 
+// ĐVVT và NCC chung bảng này (mã không được trùng nhau) nhưng là hai danh mục, hai quyền (user 30/12): mọi cửa hỏi quyền theo LOẠI của dòng.
+export const companyModule = (type: string | null | undefined) => (type === 'NCC' ? 'suppliers' : 'tms_companies')
+const NO_PERM = (type: string | null | undefined) => `Bạn không có quyền này ở danh mục ${type === 'NCC' ? 'Nhà cung cấp' : 'Đơn vị vận tải'}`
+const validType = (t: unknown) => t === 'NCC' || t === 'ĐVVT'
+
 // "A, B" → ['A','B'] (UPPER, bỏ trùng/rỗng)
 function normAlias(input: unknown): string[] {
   return [...new Set((parseListParam(input) ?? []).map(s => s.toUpperCase()))]
@@ -42,10 +47,11 @@ export async function listTransportCompanies(req: Request, res: Response) {
       if (type) q = q.eq('type', type)   // 'NCC' | 'ĐVVT' — chỗ chỉ cần NCC (vd Sửa NCC tồn kho) khỏi kéo cả ĐVVT
       return q
     })
-    // Danh mục là nguồn của mọi ô chọn nên cửa đọc mở cho mọi người; SĐT liên hệ chỉ cho người có quyền ở danh mục ĐVVT / NCC và chính nhà xe đó (user duyệt 22/12)
-    const seesPhone = !!userNccId || ['view', 'create', 'edit'].some(a => hasPerm(req, 'tms_companies', a))
+    // Danh mục là nguồn của mọi ô chọn nên cửa đọc mở cho mọi người; SĐT liên hệ chỉ cho người có quyền ở danh mục của dòng đó (ĐVVT / NCC) và chính nhà xe đó (user duyệt 22/12)
+    const sees = (type: string) => !!userNccId || ['view', 'create', 'edit'].some(a => hasPerm(req, companyModule(type), a))
+    const phone: Record<string, boolean> = { NCC: sees('NCC'), 'ĐVVT': sees('ĐVVT') }
     const rows = (data ?? []) as Record<string, unknown>[]
-    return ok(res, seesPhone ? rows : rows.map(r => ({ ...r, contact_phone: null })))
+    return ok(res, rows.map(r => (phone[r.type === 'NCC' ? 'NCC' : 'ĐVVT'] ? r : { ...r, contact_phone: null })))
   } catch (e) { return fail(res, String(e)) }
 }
 
@@ -55,6 +61,8 @@ export async function createTransportCompany(req: Request, res: Response) {
       code: string; name: string; type?: string; contact_name?: string; contact_phone?: string; alias_codes?: unknown; tender_required?: unknown
     }
     if (!code || !name) return fail(res, 'code và name là bắt buộc', 400)
+    if (type !== undefined && !validType(type)) return fail(res, 'type phải là NCC hoặc ĐVVT', 400)
+    if (!hasPerm(req, companyModule(type), 'create')) return fail(res, NO_PERM(type), 403)
     if (tender_required !== undefined && typeof tender_required !== 'boolean') return fail(res, 'tender_required phải là true/false', 400)
     const codeU = code.toUpperCase().trim()
     const aliasArr = normAlias(alias_codes).filter(c => c !== codeU)
@@ -68,8 +76,8 @@ export async function createTransportCompany(req: Request, res: Response) {
         id: randomUUID(), code: codeU, name: name.trim(),
         type: type ?? 'ĐVVT', alias_codes: aliasArr,
         tender_required: tender_required === true,   // ĐVVT cần phản hồi khi chào chuyến (Điều vận) — mặc định không
-        contact_name: contact_name?.trim() ?? null,
-        contact_phone: contact_phone?.trim() ?? null,
+        contact_name: contact_name?.trim() || null,
+        contact_phone: contact_phone?.trim() || null,
         is_active: true, created_at: now, updated_at: now,
         created_by: actor, updated_by: actor,
       })
@@ -91,12 +99,18 @@ export async function updateTransportCompany(req: Request, res: Response) {
       name?: string; type?: string; contact_name?: string; contact_phone?: string; is_active?: boolean; alias_codes?: unknown; tender_required?: unknown
     }
     if (tender_required !== undefined && typeof tender_required !== 'boolean') return fail(res, 'tender_required phải là true/false', 400)
+    if (type !== undefined && !validType(type)) return fail(res, 'type phải là NCC hoặc ĐVVT', 400)
+    const { data: own, error: ownErr } = await db.from('TransportCompany').select('type').eq('id', id).maybeSingle()
+    if (ownErr) return fail(res, ownErr)
+    if (!own) return fail(res, 'Không tìm thấy ĐVVT/NCC', 404)
+    // đổi loại = chuyển dòng sang danh mục kia ⇒ cần quyền sửa ở cả hai
+    for (const t of [own.type, type ?? own.type]) if (!hasPerm(req, companyModule(t), 'edit')) return fail(res, NO_PERM(t), 403)
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: req.user?.name || null }
     if (tender_required !== undefined) updates.tender_required = tender_required
     if (name          !== undefined) updates.name          = name.trim()
     if (type          !== undefined) updates.type          = type
-    if (contact_name  !== undefined) updates.contact_name  = contact_name?.trim() ?? null
-    if (contact_phone !== undefined) updates.contact_phone = contact_phone?.trim() ?? null
+    if (contact_name  !== undefined) updates.contact_name  = contact_name?.trim() || null
+    if (contact_phone !== undefined) updates.contact_phone = contact_phone?.trim() || null
     if (is_active     !== undefined) updates.is_active     = is_active
     if (alias_codes   !== undefined) {
       const { data: cur } = await supabase.from('TransportCompany').select('code').eq('id', id).maybeSingle()
@@ -162,9 +176,10 @@ export async function deleteTransportCompany(req: Request, res: Response) {
     // ném 22P02 từ trong `fetchAllRowsParallel`, rơi vào `catch` và biến thành 500 "Lỗi hệ thống"
     // (đo 07/09, gói QA 50 phép [64] — cửa duy nhất của nhóm này còn đỏ sau đợt vá).
     const { data: cur, error: curErr } = await supabase.from('TransportCompany')
-      .select('id').eq('id', id).maybeSingle()
+      .select('id, type').eq('id', id).maybeSingle()
     if (curErr) return fail(res, curErr)
     if (!cur) return fail(res, 'Không tìm thấy ĐVVT/NCC — có thể đã bị xoá trước đó', 404)
+    if (!hasPerm(req, companyModule(cur.type), 'delete')) return fail(res, NO_PERM(cur.type), 403)
 
     const [orders, planLines, entries, imports, staff, tariffs, surcharges, allocs, shares, trips] = await Promise.all([
       supabase.from('TmsOrder').select('id', { count: 'exact', head: true }).eq('ncc_id', id),

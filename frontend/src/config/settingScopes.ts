@@ -42,7 +42,6 @@ export const SETTING_SCOPES = {
   'tms.vehicle-models': { scope: 'shared',    table: 'vehicle_model' },
   'tms.modelWarehouse': { scope: 'warehouse', table: 'warehouse_vehicle_model' },
   'tms.slot-templates': { scope: 'warehouse', table: 'SlotTemplate' },
-  'tms.companies':      { scope: 'shared',    table: 'TransportCompany', edit: 'open' },
   'tms.vehicles':       { scope: 'shared',    table: 'Vehicle', edit: 'open' },
   // Cước vận chuyển — khóa = 'freight.' + khóa tab
   'freight.tariffs':    { scope: 'warehouse', table: 'freight_tariff' },

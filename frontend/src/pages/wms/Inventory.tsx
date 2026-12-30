@@ -287,7 +287,7 @@ function NccPanel({ ids, material, onClose }: {
         <div className="space-y-1.5">
           <Label className="text-xs">Nhà cung cấp (NCC)</Label>
           {allNcc.length === 0 ? (
-            <p className="text-xs text-amber-600">Chưa có NCC — tạo ở Cài đặt TMS.</p>
+            <p className="text-xs text-amber-600">Chưa có NCC — tạo ở Cấu hình → Nhà cung cấp.</p>
           ) : (
             <div className="border rounded-md overflow-hidden">
               {options.map(opt => (

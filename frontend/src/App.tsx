@@ -17,7 +17,7 @@ const {
   Locations, Stocktake, StocktakeDashboard, StocktakeHistory, StocktakeCycle, MoveLocation, PalletLabels, PalletOps, MultiScanTest, Automation,
   WMSSettings, TMSSettings, TMSBookings, TMSReport, GateRegistration, Freight, Dispatch,
   LeaveManagement, Assignments, Attendance, OrgChart, StaffKpi, HrRules,
-  UserManagement, IntegrationKeys, Materials, Customers, ExternalData, Settings,
+  UserManagement, IntegrationKeys, Materials, Customers, Suppliers, Carriers, ExternalData, Settings,
 } = Pages
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -193,7 +193,7 @@ export default function App() {
         {/* TMS */}
         <Route path="/tms/bookings"   element={<PermissionRoute module="tms_plan"><TMSBookings /></PermissionRoute>} />
         <Route path="/tms/reports"    element={<PermissionRoute module="tms_plan"><TMSReport /></PermissionRoute>} />
-        <Route path="/tms/settings"   element={<PermissionRoute module={['tms_vehicle_types', 'tms_slots', 'tms_companies', 'tms_vehicles']}><TMSSettings /></PermissionRoute>} />
+        <Route path="/tms/settings"   element={<PermissionRoute module={['tms_vehicle_types', 'tms_slots', 'tms_vehicles']}><TMSSettings /></PermissionRoute>} />
         <Route path="/tms/gate"       element={<PermissionRoute module="gate_registration"><GateRegistration /></PermissionRoute>} />
 
         {/* HR */}
@@ -221,6 +221,8 @@ export default function App() {
           path="/masterdata/customers"
           element={<PermissionRoute module="customers"><Customers /></PermissionRoute>}
         />
+        <Route path="/masterdata/suppliers" element={<PermissionRoute module="suppliers"><Suppliers /></PermissionRoute>} />
+        <Route path="/masterdata/carriers" element={<PermissionRoute module="tms_companies"><Carriers /></PermissionRoute>} />
         <Route
           path="/tms/freight"
           element={<PermissionRoute module="freight"><Freight /></PermissionRoute>}

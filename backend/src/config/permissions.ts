@@ -17,7 +17,8 @@ export const ALL_PERMISSIONS: Record<string, string[]> = {
   freight:           ['view', 'manage', 'export'],   // Cước vận chuyển: bảng cước · phụ phí · phân tuyến ĐVVT (20260923)
   dispatch:          ['view', 'plan', 'confirm', 'export', 'customer_vehicles'],   // Điều vận: kế hoạch ghép chuyến nháp → Xác nhận ghi Kế hoạch xuất (20260924)
   tms_slots:         ['view', 'create', 'edit', 'delete'],
-  tms_companies:     ['view', 'create', 'edit', 'delete'],
+  tms_companies:     ['view', 'create', 'edit', 'delete'],   // Đơn vị vận tải (30/12 tách khỏi NCC)
+  suppliers:         ['view', 'create', 'edit', 'delete'],   // Nhà cung cấp: cùng bảng TransportCompany, type = 'NCC'
   tms_vehicles:      ['view', 'create', 'edit', 'delete'],
   gate_registration: ['view', 'create', 'edit', 'delete', 'call', 'entry', 'exit'],
   weigh_station: ['view', 'match'],

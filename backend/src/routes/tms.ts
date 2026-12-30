@@ -210,9 +210,10 @@ router.delete('/slot-templates/:id', requirePerm('tms_slots', 'delete'),       s
 // ở khắp WMS (Inventory Sửa NCC + filter, Outbound chọn ĐVVT, Inbound scan resolve NCC, Materials
 // shelflife theo NCC, In tem NCC) — gate quyền TMS làm vai kho thuần bị 403 âm thầm → combobox rỗng.
 router.get('/transport-companies',        transportCompany.listTransportCompanies)
-router.post('/transport-companies',       requirePerm('tms_companies', 'create'),  transportCompany.createTransportCompany)
-router.put('/transport-companies/:id',    requirePerm('tms_companies', 'edit'),    transportCompany.updateTransportCompany)
-router.delete('/transport-companies/:id', requirePerm('tms_companies', 'delete'),  transportCompany.deleteTransportCompany)
+// Một bảng, hai danh mục, hai quyền (30/12): ở đây chỉ chặn người không có quyền nào; quyền đúng LOẠI của dòng xét trong controller.
+router.post('/transport-companies',       requireAnyPerm(['tms_companies', 'create'], ['suppliers', 'create']),  transportCompany.createTransportCompany)
+router.put('/transport-companies/:id',    requireAnyPerm(['tms_companies', 'edit'], ['suppliers', 'edit']),      transportCompany.updateTransportCompany)
+router.delete('/transport-companies/:id', requireAnyPerm(['tms_companies', 'delete'], ['suppliers', 'delete']),  transportCompany.deleteTransportCompany)
 
 // Vehicle (Xe)
 // GET hở đọc có chủ đích như /transport-companies: biển số xe cần cho Outbound Bắt đầu/Xuất luôn,

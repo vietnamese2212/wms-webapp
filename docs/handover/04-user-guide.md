@@ -309,7 +309,7 @@ Xe kết hợp: chân Xuất chỉ Gọi/Vào được khi chân Nhập **Đã r
 
 ## 4.16. Cài đặt TMS
 
-Route `/tms/settings` · 4 tab = 4 module quyền.
+Route `/tms/settings` · mỗi tab một quyền. Nhà cung cấp và Đơn vị vận tải là hai trang riêng ở menu Cấu hình.
 
 ![Cài đặt TMS](images/tms-settings.png)
 
@@ -317,7 +317,6 @@ Route `/tms/settings` · 4 tab = 4 module quyền.
 |---|---|---|
 | **Loại xe** | `tms_vehicle_types` | Kéo-thả sắp thứ tự (`edit`); sửa chỉ đổi Tên + trạng thái, Mã khóa cố định |
 | **Khung giờ** | `tms_slots` | Bắt buộc chọn kho. Quản theo **cụm Loại xe × Loại kho**: *Sửa cả cụm* (dialog tick Thứ + bảng giờ + Max xe; Max 0 = khóa khung) / sửa lẻ 1 dòng / xóa lẻ / xóa cụm. Thay đổi áp cho **ngày tương lai chưa có booking** — ngày còn booking giữ nguyên |
-| **ĐVVT / NCC** | `tms_companies` | Loại NCC/ĐVVT; **Mã phụ** (alias ERP, cách phẩy); xóa kéo theo xe + tài khoản lái xe |
 | **Xe** | `tms_vehicles` | Biển số (khóa khi sửa) gắn ĐVVT + loại xe |
 
 ## 4.17. Phân công lịch làm việc

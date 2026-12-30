@@ -164,7 +164,8 @@ Sửa module nào thì đọc `docs/modules/<key>.md` của nó và các file tr
 | `freight` | Cước vận chuyển | [docs/modules/freight.md](docs/modules/freight.md) |
 | `dispatch` | Điều vận | [docs/modules/dispatch.md](docs/modules/dispatch.md) |
 | `tms_slots` | TMS — Khung giờ | [docs/modules/tms_slots.md](docs/modules/tms_slots.md) |
-| `tms_companies` | TMS — ĐVVT / NCC | [docs/modules/tms_companies.md](docs/modules/tms_companies.md) |
+| `suppliers` | Nhà cung cấp | [docs/modules/suppliers.md](docs/modules/suppliers.md) |
+| `tms_companies` | Đơn vị vận tải | [docs/modules/tms_companies.md](docs/modules/tms_companies.md) |
 | `tms_vehicles` | TMS — Xe | [docs/modules/tms_vehicles.md](docs/modules/tms_vehicles.md) |
 | `gate_registration` | Đăng ký cổng | [docs/modules/gate_registration.md](docs/modules/gate_registration.md) |
 | `weigh_station` | Phiếu cân (trạm cân) | [docs/modules/weigh_station.md](docs/modules/weigh_station.md) |

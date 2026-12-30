@@ -16,6 +16,7 @@
 - [`pallet_print`](pallet_print.md) — In tem pallet (tem của lô Nhập upload dùng chung khuôn tem, hộp xem trước và Lịch sử in)
 - [`traceability`](traceability.md) — Truy xuất lô (phần trả về trừ khỏi "đã giao khách")
 - [`help`](help.md) — Hỗ trợ (bài hướng dẫn `frontend/src/help/guides/nhapKho.ts` + ảnh `public/guide/nhap-kho/` — đổi giao diện / tên nút thì chụp lại ảnh + sửa chữ bài)
+- [`suppliers`](suppliers.md) — Nhà cung cấp (ô chọn NCC, khớp mã khi nạp file)
 <!-- giao-thoa:end -->
 
 ## Trang / nghiệp vụ

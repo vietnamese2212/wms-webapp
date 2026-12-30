@@ -27,7 +27,7 @@ const SCREENS = [
   ['/wms/settings', 'Khu vực', W, true], ['/wms/settings', 'Ca nhập', S], ['/wms/settings', 'QA', S], ['/wms/settings', 'Máy', W], ['/wms/settings', 'Hệ thống', S],
   ['/wms/production/settings', 'Vận hành', S], ['/wms/production/settings', 'Mẫu phiếu theo dõi', S], ['/wms/production/settings', 'Quy trình theo mã', S],
   ['/wms/production/settings', 'Cặp tỷ lệ', S], ['/wms/production/tanks', 'Quy trình bồn', S], ['/wms/production/recipes', null, S],
-  ['/tms/settings', 'Loại xe', S], ['/tms/settings', 'Mã dòng xe', S], ['/tms/settings', 'Khung giờ', W, true], ['/tms/settings', 'ĐVVT / NCC', S], ['/tms/settings', 'Xe', S],
+  ['/tms/settings', 'Loại xe', S], ['/tms/settings', 'Mã dòng xe', S], ['/tms/settings', 'Khung giờ', W, true], ['/tms/settings', 'Xe', S],
   ['/tms/freight', 'Bảng cước', W], ['/tms/freight', 'Phụ phí', W], ['/tms/freight', 'Phân tuyến ĐVVT', W],
   ['/hr/assignments', 'Layout', W, true], ['/hr/assignments', 'Quy tắc ca', S], ['/wms/slotting', 'Cài đặt', W, true], ['/wms/alerts', 'Cài đặt ngưỡng', S], ['/masterdata/customers', 'Kênh', S],
   ['/hr/kpi', 'Cấu hình', W, false, [W, S, S, W]],
@@ -94,8 +94,8 @@ try {
   check(`[1] 1280: ${SCREENS.length} tab cài đặt đều có đúng một nhãn, đứng đầu thanh công cụ, đúng loại; mục riêng từng kho thì bắt chọn kho`, !d.length, d.join(' | '))
   check('[2] Điện thoại 360: như trên, nhãn không bị cắt, trang không tràn ngang', !m.length, m.join(' | '))
 
-  // Mục dùng chung: cùng chức danh, người Toàn quốc có nút sửa, người chỉ được giao một nhà máy thì không (trừ ĐVVT / NCC và Xe)
-  const OPEN = ['ĐVVT / NCC', 'Xe'], OWN = 'Mã dòng xe' /* người một kho mở thẳng BẢN RIÊNG của kho mình: vẫn sửa được, chỉ không thêm / xóa dòng xe */, SHARED = SCREENS.filter(s => s[2] === S)
+  // Mục dùng chung: cùng chức danh, người Toàn quốc có nút sửa, người chỉ được giao một nhà máy thì không (trừ Xe)
+  const OPEN = ['Xe'], OWN = 'Mã dòng xe' /* người một kho mở thẳng BẢN RIÊNG của kho mình: vẫn sửa được, chỉ không thêm / xóa dòng xe */, SHARED = SCREENS.filter(s => s[2] === S)
   // nút sửa = theo chữ / tên nút, bút và thùng rác trong dòng bảng (nhiều nút không có tên), công tắc và ô nhập còn mở
   const editBtns = pg => pg.evaluate(() => {
     const on = b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !b.disabled && !b.closest('fieldset[disabled]') && getComputedStyle(b).pointerEvents !== 'none' }, all = s => [...document.querySelectorAll('main ' + s)].filter(on)
@@ -123,7 +123,7 @@ try {
   const noBtn = Object.entries(full).filter(([, r]) => !r || r.locked || !r.btns.length).map(([n]) => n)
   check('[2b] Người Toàn quốc: mọi mục dùng chung đều sửa được (có nút sửa, nhãn không ghi "chỉ xem")', !noBtn.length, noBtn.join(' | '))
   const miss = Object.entries(view).filter(([, r]) => !r).map(([n]) => n), bad2 = [...wrong(view, 1280), ...wrong(view360, 360)]
-  check('[2c] Cùng chức danh nhưng chỉ được giao một nhà máy: vẫn mở xem được, nhãn "Dùng chung mọi kho · chỉ xem", không còn nút sửa (1280 và 360); ĐVVT / NCC và Xe vẫn sửa được', !miss.length && !bad2.length, [...miss.map(m => `mất tab ${m}`), ...bad2].join(' | '))
+  check('[2c] Cùng chức danh nhưng chỉ được giao một nhà máy: vẫn mở xem được, nhãn "Dùng chung mọi kho · chỉ xem", không còn nút sửa (1280 và 360); Xe vẫn sửa được', !miss.length && !bad2.length, [...miss.map(m => `mất tab ${m}`), ...bad2].join(' | '))
 
   // Form trộn Loại kho: nửa chung khoá, nửa riêng của kho vẫn lưu được và không gọi cửa sửa danh mục chung
   const form = await Promise.all([1280, 360].map(async w => {

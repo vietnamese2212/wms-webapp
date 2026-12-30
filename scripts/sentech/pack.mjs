@@ -12,7 +12,7 @@ if (fs.existsSync(out)) { console.error(`Đã có ${out} — đổi chỗ khác 
 const Z = 'frontend/node_modules/zxing-wasm'
 // Giữ nguyên đường dẫn tương đối của repo để bridge.mjs chạy y như ở đây, không có bản riêng cho gói.
 for (const f of ['scripts/cognex/bridge-server.mjs', 'scripts/sentech/bridge.mjs', 'scripts/sentech/decode-worker.mjs', 'scripts/sentech/enhance.mjs',
-  'scripts/sentech/wrap-station.mjs', 'scripts/sentech/wrap-logic.mjs', 'scripts/sentech/wrap-store.mjs', 'scripts/sentech/track.mjs', 'scripts/sentech/jpeg.mjs', 'scripts/sentech/wrap-sample.mjs', 'scripts/sentech/sample-worker.mjs', 'scripts/sentech/SentechGrab.cs',
+  'scripts/sentech/wrap-station.mjs', 'scripts/sentech/wrap-logic.mjs', 'scripts/sentech/wrap-store.mjs', 'scripts/sentech/track.mjs', 'scripts/sentech/layers.mjs', 'scripts/sentech/jpeg.mjs', 'scripts/sentech/wrap-sample.mjs', 'scripts/sentech/sample-worker.mjs', 'scripts/sentech/SentechGrab.cs',
   `${Z}/package.json`, `${Z}/LICENSE`, `${Z}/dist/es`, `${Z}/dist/reader`]) {
   if (fs.existsSync(path.join(ROOT, f))) fs.cpSync(path.join(ROOT, f), path.join(out, f), { recursive: true })
   else if (!f.endsWith('LICENSE')) { console.error('Thiếu ' + f); process.exit(1) }

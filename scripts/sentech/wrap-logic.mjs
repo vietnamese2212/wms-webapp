@@ -3,6 +3,8 @@
 // Không ai phải chụp "bàn trống" hay vẽ vùng (camera ở xưởng không giữ cố định tuyệt đối được). Máy TỰ HỌC cảnh trống: sau mỗi lần quay, cảnh yên đầu tiên khác với pallet vừa đứng đó
 // mà lặp lại ở hai lần nghỉ khác nhau là cảnh trống; mỗi lần gặp lại thì nhớ hình mới nhất. Pallet thì mỗi cái một khác nên không lặp.
 //   Đã biết cảnh trống ⇒ chưa thấy cảnh trống là pallet chưa ra: dừng, nhích bàn, quấn tiếp, tem khác hiện ra đều vẫn là pallet đó.
+// DẤU HIỆU THỨ HAI, không cần học (30/12, sau lần dính hai pallet ở xưởng): khe thùng lặp đều (`layers.mjs`). Pallet thùng thì luôn thấy khe, bàn trống thì không ⇒ hết thấy khe vài giây là pallet đã ra;
+//   còn thấy khe thì không bao giờ là bàn trống (các pallet cùng mã dừng ở cùng một góc trông gần như một, dễ bị học nhầm thành cảnh trống).
 //   Chưa biết (mới bật máy, camera vừa bị xê dịch nhiều) ⇒ tạm dùng cách nhìn chuyển động dưới đây, thường chỉ một hai pallet.
 // Cách nhìn chuyển động:
 //   Phần lớn khung hình đổi hoa văn liên tục nhiều giây ⇒ có pallet đang quay ⇒ mở lượt. Người, xe nâng đi qua chỉ đổi một phần, trong chốc lát.
@@ -28,6 +30,8 @@ export const WRAP_RULES = {
   empty: 0.4, emptyMs: 700,          // chỗ pallet quay khác cảnh trống dưới mức này (đo hình thật 29/12: bàn trống dưới 0,3 · có pallet trên 0,9), lâu chừng này ⇒ pallet đã ra
   around: 0.45, aroundMs: 3000,      // nền luôn nhìn thấy (ống gió, cột) khác quá mức này, lâu chừng này ⇒ camera bị xê dịch: dò xem lệch bao nhiêu rồi dời cảnh trống theo
   lostMs: 20000,                     // dò mãi không ra ⇒ quên cảnh trống, học lại từ đầu
+  boxy: 0.27, bare: 0.22, sure: 0.5, // phần khung thấy khe thùng: từ mức này là có pallet · dưới mức này là không (đo hình thật 30/12: pallet 0,29–1 · trống 0,08–0,21) · trên mức này thì chắc chắn không phải bàn trống
+  bareMs: 3000, bareMaxMs: 8000,     // hết thấy khe chừng này mà hình có lúc yên ⇒ pallet đã ra (người đi ngang che thì hình không yên) · lâu chừng này thì khỏi cần yên, mức lưng chừng cũng tính
   shortMs: 5000,                     // (tính từ lúc máy nhận là quay) động dưới chừng này rồi yên với hình khác hẳn ⇒ là pallet trượt đi, không phải quấn tiếp
   misses: 4,                         // chừng này cảnh yên liền mà không gặp lại cảnh trống ⇒ cũng học lại
   photoEveryMs: 2500, maxAngles: 6, gapMs: 10000,
@@ -96,7 +100,9 @@ const HOT = 0.35
 export const looksLikeTem = s => s.split(';').length >= 5 || s.split('_').length >= 6
 
 export const newWrapState = () => ({ pass: null, last: 0, lastMove: 0, moving: false, level: 0, turning: false, past: [], win: [], heat: null, cols: 0, rows: 0, looks: 0, still: null, rest: null, calms: 0, likeAt: 0, off: 0, readSpin: 0, wait: [],
-  scenes: [], known: null, strict: false, misses: 0, gone: 0, inAt: 0, rim: null, rimRun: null, rimAt: 0, rimTry: 0, gapRest: null, gapDone: false, calmFrom: 0, turnAt: 0, before: null, passAt: 0 })
+  scenes: [], known: null, strict: false, misses: 0, gone: 0, inAt: 0, rim: null, rimRun: null, rimAt: 0, rimTry: 0, gapRest: null, gapDone: false, calmFrom: 0, turnAt: 0, before: null, passAt: 0, bareAt: 0, bareCalm: false })
+/** Lượt này là pallet thùng thấy rõ khe (đủ số hình để tin)? Hàng không có khe đều thì chỉ dựa vào cảnh trống. */
+const isBoxy = p => !!p && p.looks >= 12 && p.boxed >= p.looks * 0.6
 /** Hình `t` so với cảnh trống `e`: `on` = tỉ lệ khác ở chỗ pallet hay quay, `cells` = từng ô. */
 function against(s, t, e) {
   const c = changed(t, e), all = !s.heat || s.heat.length !== c.on.length
@@ -190,7 +196,7 @@ function addCode(list, { text, t }) {
   list.push({ text, first: t, last: t, reads: 1 })
   return true
 }
-const openAt = (s, t, spin) => { s.passAt = t; s.before = null; s.pass = { start: t, spin, codes: [], others: [] }; s.still = null; s.off = 0; s.readSpin = 0 }
+const openAt = (s, t, spin) => { s.passAt = t; s.before = null; s.pass = { start: t, spin, codes: [], others: [], looks: 0, boxed: 0 }; s.still = null; s.off = 0; s.readSpin = 0 }
 /** Tem ở giữa chỗ quay thì nhận ngay; ở sát mép thì phải thấy nó chạy theo (tem của pallet đứng chờ bên cạnh nằm im). */
 function rides(s, hit) {
   const at = onTurn(s, hit.x, hit.y)
@@ -198,7 +204,7 @@ function rides(s, hit) {
 }
 /** Một lần đọc mã ({ text, t, x, y }: tâm tem theo tỉ lệ khung). Trả { fresh } khi là mã MỚI của lượt đang mở; { done, old } khi mã đó là của pallet khác vừa thay lên bàn; null khi chưa tính. */
 export function wrapCode(s, hit, rules = WRAP_RULES) {
-  if (!s.wait.includes(hit)) s.wait = [...s.wait.filter(h => hit.t - h.t < (s.strict ? 120_000 : 8000)).slice(-400), hit]
+  if (!s.wait.includes(hit)) s.wait = [...s.wait.filter(h => hit.t - h.t < (s.strict || s.inAt ? 120_000 : 8000)).slice(-400), hit]
   if (!s.pass || !s.strict && s.off >= rules.same || !rides(s, hit)) return null      // chưa quay, hoặc pallet cũ đã đi: giữ lại, có lượt thì tính sau
   if (!looksLikeTem(hit.text)) { if (s.pass.others.length < 10 || s.pass.others.some(o => o.text === hit.text)) addCode(s.pass.others, hit); return null }
   const old = s.pass, known = old.codes.some(c => c.text === hit.text)
@@ -213,7 +219,7 @@ export function wrapCode(s, hit, rules = WRAP_RULES) {
 /** Chốt lượt đang mở. Trả lượt, hoặc null khi không đáng ghi (không mã và quay chưa đủ lâu). */
 export function closePass(s, end, extra = {}, rules = WRAP_RULES) {
   const p = s.pass
-  s.pass = null; s.still = null; s.off = 0
+  s.pass = null; s.still = null; s.off = 0; s.inAt = 0; s.wait = s.wait.filter(h => h.t > end)      // mã của pallet này không được tính cho pallet sau
   if (!p || (!p.codes.length && p.spin < rules.spinMs)) return null
   return { ...p, end: Math.max(end, p.start), ...extra }
 }
@@ -228,8 +234,8 @@ export function mainCode(codes, lots, wasSeen = () => false) {
   const fit = codes.filter(c => lots.includes(lotOf(c.text)))
   return fit.length === 1 && (!wasSeen(fit[0].text) || codes.every(c => wasSeen(c.text))) ? fit[0].text : null
 }
-/** Một hình mới. Trả các việc xảy ra: { type: 'open' | 'nocode' | 'close' | 'skip', pass }. */
-export function wrapStep(s, { t, thumb }, rules = WRAP_RULES) {
+/** Một hình mới (`boxes` = phần khung thấy khe thùng, null = không đo). Trả các việc xảy ra: { type: 'open' | 'nocode' | 'close' | 'skip', pass }. */
+export function wrapStep(s, { t, thumb, boxes = null }, rules = WRAP_RULES) {
   const out = [], dt = s.last ? Math.min(1000, Math.max(0, t - s.last)) : 0, c = changed(thumb, s.past.findLast(p => t - p.t >= rules.backMs)?.thumb ?? s.past[0]?.thumb), was = s.turning
   s.past = [...s.past.filter(p => t - p.t < rules.backMs * 2), { t, thumb }]
   s.last = t; s.level = c.share; s.moving = c.share >= rules.move; s.cols = c.cols; s.rows = c.rows
@@ -246,9 +252,17 @@ export function wrapStep(s, { t, thumb }, rules = WRAP_RULES) {
   // Cảnh trống: thấy trống đủ lâu ⇒ pallet đã ra, dù bàn vừa mới dừng hay hình còn đang động ở chỗ khác.
   const calmNow = s.calms >= 3
   if (!calmNow) s.calmFrom = 0; else if (!s.calmFrom) s.calmFrom = t
+  const isPallet = boxes !== null && boxes >= rules.sure
+  if (boxes !== null) {
+    if (s.pass) { s.pass.looks++; if (boxes >= rules.boxy) s.pass.boxed++ }
+    if (boxes >= rules.boxy) s.bareAt = 0
+    else if (!s.bareAt) { s.bareAt = t; s.bareCalm = false }
+    if (s.bareAt) { s.inAt = t; if (calmNow && boxes < rules.bare) s.bareCalm = true }
+  }
   if (s.known) {
     let scene = against(s, thumb, s.known.thumb)
-    if (calmNow && scene.on >= rules.empty && t - (s.nearAt ?? 0) > 500) { s.nearAt = t; scene = againstNear(s, thumb, s.known.thumb, rules); if (scene.on < rules.empty) s.known.thumb = thumb }
+    if (isPallet) scene.on = 1
+    if (calmNow && !isPallet && scene.on >= rules.empty && t - (s.nearAt ?? 0) > 500) { s.nearAt = t; scene = againstNear(s, thumb, s.known.thumb, rules); if (scene.on < rules.empty) s.known.thumb = thumb }
     if (scene.on < rules.empty) { s.gone ||= t; s.inAt = t; s.misses = 0; if (calmNow) s.known.thumb = thumb } else s.gone = 0
     if (s.pass && !s.gone) { const r = s.rimRun ??= { n: 0, sum: new Float32Array(scene.cells.length) }; r.n++; for (let i = 0; i < r.sum.length; i++) r.sum[i] += scene.cells[i] }
     if (rimOff(s, scene.cells) < rules.around) s.rimAt = s.rimTry = 0
@@ -274,10 +288,14 @@ export function wrapStep(s, { t, thumb }, rules = WRAP_RULES) {
     s.still = s.rest = null; s.gapDone = true
     return out
   }
+  if (isBoxy(s.pass) && s.bareAt && t - s.bareAt >= (s.bareCalm ? rules.bareMs : rules.bareMaxMs)) {
+    close(s.bareAt)
+    s.turning = false; s.win = []; s.still = s.rest = null                         // cảnh trống thì vẫn học tiếp ở dưới
+  }
   // Lần nghỉ này: cảnh yên đầu tiên là pallet vừa quay xong; cảnh yên kế tiếp mà khác hẳn thì có thể là bàn trống ⇒ học.
   if (s.turning && !was) { s.turnAt = t; s.before = { rest: s.gapRest, still: s.still, likeAt: s.likeAt }; s.gapRest = null; s.gapDone = false }
   else if (was && !s.turning && t - s.turnAt < rules.shortMs && s.before) s.gapRest = s.before.rest
-  if (!s.turning && calmNow && !s.gapDone) {
+  if (!s.turning && calmNow && !s.gapDone && (boxes === null || boxes < rules.boxy || !s.gapRest)) {
     if (s.heat && !s.gapRest) s.gapRest = s.rest?.thumb ?? thumb
     else if (t - s.calmFrom >= rules.calmMs && (!s.gapRest || changedIn(thumb, s.gapRest, s.heat) >= rules.same)) {
       s.gapDone = true
@@ -294,7 +312,7 @@ export function wrapStep(s, { t, thumb }, rules = WRAP_RULES) {
     s.heat = new Float32Array(c.on.length); s.looks = s.win.length
     for (const w of s.win) for (let i = 0; i < w.on.length; i++) s.heat[i] += w.on[i] / s.win.length
     if (!s.pass) {
-      const inAt = s.strict && s.inAt ? Math.min(from, s.inAt) : from                         // biết cảnh trống thì lượt tính từ lúc pallet vào, không phải từ lúc quay
+      const inAt = s.inAt && (s.strict || boxes !== null) ? Math.min(from, s.inAt) : from                         // biết cảnh trống thì lượt tính từ lúc pallet vào, không phải từ lúc quay
       openAt(s, inAt, t - from)
       const early = s.wait.filter(h => h.t >= inAt - 1500 && h.t <= t)                        // tem đọc được từ lúc pallet vào bàn
       early.forEach(h => wrapCode(s, h, rules))

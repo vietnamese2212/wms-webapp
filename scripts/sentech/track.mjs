@@ -4,6 +4,7 @@
 const KEEP_MS = 1500, KEEP_MAX = 30                    // giữ hình đã về để đuổi kịp (đọc một hình mất 0,3–0,8 giây)
 const GOOD = 0.6, RENEW = 0.9, FAR = 6 // khớp hình trước · đổi mảnh mẫu khi tem đã xoay khác · đi quá chừng này lần bề rộng tem mà không đọc lại được thì thôi
 const COAST_MS = 450, PULL = 0.001                     // màng lóa che tem: đi tiếp theo đà chừng này rồi mới bỏ · vệt lóa đứng yên không kéo được khung ra khỏi hướng đang chạy
+const HOLD_MS = 1200                                   // không đọc lại được mã chừng này thì bỏ khung, dù mảnh hình trông vẫn giống (người dùng 30/12: hết bắt được thì khung phải mất)
 const REACH = 16, NEAR = 14 // tầm dò khi chưa biết tốc độ / khi đã biết
 export const TRACK_SCALE = 4
 
@@ -67,7 +68,7 @@ export function createTracker() {
     frame(px, w, h, t) {
       const f = { px: soften(px, w, h), w, h, t }
       past.push(f); while (past.length > KEEP_MAX || t - past[0].t > KEEP_MS) past.shift()
-      tags = tags.filter(k => step(k, f))
+      tags = tags.filter(k => t - k.read < HOLD_MS && step(k, f))
     },
     /** Vừa đọc ra `text` ở hình lúc t; corners theo tỉ lệ khung; patch = tagPatch của chính hình đó. */
     code(text, t, corners, patch) {
@@ -75,10 +76,11 @@ export function createTracker() {
       if (!last || !patch) return
       const old = tags.find(k => k.text === text), was = reads.get(text), dt = was ? t - was.t : 0, mid = corners.reduce((n, c) => [n[0] + c[0] * last.w / 4, n[1] + c[1] * last.h / 4], [0, 0])
       if (dt < 0) return                                 // hình cũ giải xong sau hình mới
+      if (old) old.read = t
       const fast = dt >= 250 && dt < 1200 ? [(mid[0] - was.mid[0]) / dt, (mid[1] - was.mid[1]) / dt] : null       // hai lần đọc gần nhau cho biết ngay tốc độ, chắc hơn dò hình
       const v = old?.sure ? (fast ? [(old.vx + fast[0]) / 2, (old.vy + fast[1]) / 2] : [old.vx, old.vy]) : fast ?? [0, 0]
       if (!was || dt >= 250) reads.set(text, { t, mid })
-      const k = { text, corners: corners.map(c => [c[0] * last.w - patch.x, c[1] * last.h - patch.y]), tpl: patch, x0: patch.x, y0: patch.y, x: patch.x, y: patch.y, ox: 0, oy: 0, vx: v[0], vy: v[1], t, ok: t, sure: !!(old?.sure || fast) }
+      const k = { text, corners: corners.map(c => [c[0] * last.w - patch.x, c[1] * last.h - patch.y]), tpl: patch, x0: patch.x, y0: patch.y, x: patch.x, y: patch.y, ox: 0, oy: 0, vx: v[0], vy: v[1], t, ok: t, read: t, sure: !!(old?.sure || fast) }
       for (const f of past) if (f.t >= t && !step(k, f)) return                     // không đuổi kịp thì để nguyên khung đang bám
       tags = [...tags.filter(o => o !== old), k]
     },

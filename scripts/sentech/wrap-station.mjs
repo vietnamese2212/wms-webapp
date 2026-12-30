@@ -5,6 +5,7 @@ import { Worker } from 'node:worker_threads'
 import { halve } from './enhance.mjs'
 import { jpegGray, toBmp } from './jpeg.mjs'
 import { createTracker, tagPatch } from './track.mjs'
+import { boxShare } from './layers.mjs'
 import { createSampler } from './wrap-sample.mjs'
 import { openStore, dayOf } from './wrap-store.mjs'
 import { WRAP_DEFAULTS, WRAP_RULES, brightOf, closePass, lotOf, mainCode, newWrapState, nextExposure, onTurn, rotate, rotatePoint, thumbOf, turnBox, wantsDecode, wrapCode, wrapStep } from './wrap-logic.mjs'
@@ -122,7 +123,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       traceLook(t, thumb)
       if (t < skipUntil) return
       light(t, thumb)
-      for (const e of wrapStep(st, { t, thumb }, rules)) {
+      for (const e of wrapStep(st, { t, thumb, boxes: boxShare(r.px, r.w, r.h) }, rules)) {
         if (e.type === 'open') begin(e.pass)
         else if (e.type === 'nocode') { alarm = { seq: alarm.seq + 1, start: e.pass.start }; shoot(e.pass, 'chưa có mã') }
         else if (e.type === 'close') finish(e.pass)

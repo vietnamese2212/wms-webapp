@@ -1,6 +1,6 @@
 // Tab THỬ "Máy quấn" (29/12): camera cố định nhìn bàn quấn màng co, mỗi pallet lên bàn là một lượt ⇒ bằng chứng pallet có thật, thay việc đi đếm.
 // Việc theo dõi chạy trong cầu nối trên máy cắm camera (24/7, đóng tab vẫn ghi); tab này để cài đặt, xem trực tiếp, tra sổ và ảnh. Luật: docs/plans/WRAP_STATION_PLAN.md.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import * as XLSX from 'xlsx'
 import { Download, Play, RotateCw, Square, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -39,7 +39,7 @@ const Tems = ({ p, bold }: { p: Pick<WrapPass, 'codes' | 'main'>; bold?: boolean
 export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const [st, setSt] = useState<WrapState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [img, setImg] = useState(false)           // đã có hình trực tiếp chưa
+  const [img, setImg] = useState(0)               // tỉ lệ ngang / dọc của hình trực tiếp; 0 = chưa có hình
   const [day, setDay] = useState('')               // rỗng = hôm nay (tự sang ngày mới)
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<WrapRow[]>([])
@@ -71,7 +71,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   }, [])
   // hình trực tiếp
   useEffect(() => {
-    setImg(false)
+    setImg(0)
     if (!running || !lockRef.current) return
     let stop = false
     const lock = createQrLock(lockRef.current), keep: { image?: ImageData } = {}
@@ -81,7 +81,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
         next = f && !stop ? wrapView(f.id) : null                       // xin hình kế ngay trong lúc vẽ hình này: hình về đều, không giật
         if (stop) return
         if (!f || !viewRef.current || !drawGrayBmp(viewRef.current, f.bmp, keep)) { lock.update([]); await new Promise(r => window.setTimeout(r, 500)); continue }
-        lock.update(f.marks); setImg(true)      // vẽ thẳng lên canvas, không dựng lại cả màn theo từng hình
+        lock.update(f.marks); setImg(viewRef.current.width / viewRef.current.height)      // vẽ thẳng lên canvas, không dựng lại cả màn theo từng hình
       }
     })()
     return () => { stop = true; lock.stop() }
@@ -148,18 +148,22 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
 
         <div className="flex-1 min-h-0 overflow-auto lg:overflow-hidden">
           <div className="flex flex-col lg:flex-row gap-3 p-2 sm:p-3 lg:h-full">
-            <div className="lg:w-[40%] shrink-0 lg:overflow-auto">
+            <div className="lg:w-[40%] shrink-0 flex flex-col lg:min-h-0 lg:overflow-auto">
               {error && <p className="mb-2 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-700" data-testid="wrap-error">{error}</p>}
               <div className="mb-1.5 flex items-center gap-2 text-xs text-slate-600">
                 <StatusBadge tone={phase[0]}>{phase[1]}</StatusBadge>
                 <InfoTip tip={<div className="space-y-1 text-xs"><p>Máy nhận ra pallet khi thấy nó quay, nên không cần vẽ khung hay chụp bàn trống. Camera bị xê dịch thì cứ để chạy tiếp, miễn là còn thấy trọn pallet.</p><p>Không có gì chuyển động thì máy nghỉ đọc mã, có chuyển động là đọc lại ngay.</p><p>Việc theo dõi chạy trên máy cắm camera. Đóng trang này vẫn ghi, miễn là cửa sổ cầu nối còn mở và máy không ngủ.</p><p>Đang bật thì StViewer không mở được camera.</p></div>} />
               </div>
-              <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900" data-testid="wrap-view">
-                <canvas ref={viewRef} role="img" aria-label="Hình camera máy quấn" className={img ? 'block w-full select-none' : 'hidden'} />
-                {!img && (
-                  <div className="flex aspect-[6/5] items-center justify-center p-4 text-center text-xs text-slate-400">{running ? 'Đang chờ hình camera…' : 'Bấm "Bắt đầu theo dõi" để mở camera'}</div>)}
-                <canvas ref={lockRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" data-testid="wrap-lock" />
+              {/* hình co cho vừa chỗ còn lại của trang, không phải cuộn; khung xanh phủ đúng lên hình nên hộp bên trong mang đúng tỉ lệ hình */}
+              <div className="flex h-[min(55dvh,calc(92vw/var(--r)))] shrink-0 items-start justify-center [container-type:size] lg:h-auto lg:min-h-48 lg:flex-1 lg:shrink" style={{ '--r': img || 1.2 } as CSSProperties} data-testid="wrap-view-area">
+                <div className="relative overflow-hidden rounded-xl bg-slate-900" style={{ width: 'min(100cqw, calc(100cqh * var(--r)))', aspectRatio: 'var(--r)' }} data-testid="wrap-view">
+                  <canvas ref={viewRef} role="img" aria-label="Hình camera máy quấn" className={img ? 'block h-full w-full select-none' : 'hidden'} />
+                  {!img && (
+                    <div className="flex h-full items-center justify-center p-4 text-center text-xs text-slate-400">{running ? 'Đang chờ hình camera…' : 'Bấm "Bắt đầu theo dõi" để mở camera'}</div>)}
+                  <canvas ref={lockRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" data-testid="wrap-lock" />
+                </div>
               </div>
+              <div className="shrink-0 lg:min-h-[3.25rem]">{/* chừa sẵn chỗ, pallet lên hay đi hình không đổi cỡ */}
 
               {live && st.glimpse && !pass && (
                 <div className="mt-2 rounded-lg border border-green-200 bg-green-50 px-2 py-1.5 text-xs" data-testid="wrap-glimpse">
@@ -172,9 +176,10 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                   {wrapTems(pass).map(c => <p key={c.text} className={`break-all font-mono font-semibold ${c.role === 'other' ? 'text-amber-700' : 'text-slate-800'}`}>{c.text} <span className="font-sans font-normal text-slate-500">{pass.codes.length > 1 ? `${WRAP_ROLE[c.role]} · ` : ''}{c.reads} lần đọc{pass.again?.[c.text] ? ' · đã qua bàn trước đó' : ''}</span></p>)}
                   {!pass.codes.length && <p className="font-semibold text-amber-700">Chưa đọc được tem</p>}
                 </div>)}
+              </div>
 
               {running && (
-                <CollapseSection title="Cài đặt" className="mt-2" defaultOpen={false} testid="wrap-setup">
+                <CollapseSection title="Cài đặt" className="mt-2 shrink-0" defaultOpen={false} testid="wrap-setup">
                   <div className="space-y-2 pt-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={busy || !live} onClick={() => set({ rotate: ((((st?.cfg.rotate ?? 0) + 90) % 360) as WrapConfig['rotate']) })} data-testid="wrap-rotate"><RotateCw className="h-3.5 w-3.5 mr-1" />Xoay hình</Button>

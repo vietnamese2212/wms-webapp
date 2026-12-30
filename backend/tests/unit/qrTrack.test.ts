@@ -24,14 +24,14 @@ describe('khung bám tem', () => {
   it('kết quả đọc tới muộn nửa giây: khung vẫn nằm đúng tem ở hình đang xem, rồi bám tiếp khi chưa đọc lại được', async () => {
     const { createTracker, tagPatch } = await load(), k = createTracker()
     let worst = 0, seen = 0
-    for (let t = 0; t <= 1600; t += 70) {
+    for (let t = 0; t <= 1260; t += 70) {
       k.frame(small(full(t)), W / 4, H / 4, t)
       if (t === 560) k.code('A', 70, corners(70), tagPatch(full(70), W, H, corners(70)))     // hình lúc 70 ms, 490 ms sau mới giải xong
       if (t < 560) { expect(k.marks()).toEqual([]); continue }
       const [m] = k.marks(); expect(m?.text).toBe('A'); seen++
       worst = Math.max(worst, Math.abs(m.p.reduce((n, c) => n + c[0], 0) / 4 * W - at(t).x), Math.abs(m.p.reduce((n, c) => n + c[1], 0) / 4 * H - at(t).y))
     }
-    expect(seen).toBe(15)
+    expect(seen).toBe(11)
     expect(worst).toBeLessThan(5)                       // tem rộng 100 điểm
   })
   it('tem quay khuất / rời khung ⇒ khung mất trong nửa giây, không dính lại trên thùng', async () => {
@@ -41,6 +41,14 @@ describe('khung bám tem', () => {
     for (let t = 70; t <= 560; t += 70) k.frame(small(full(t, false)), W / 4, H / 4, t)
     expect(k.marks()).toEqual([])
     k.frame(small(full(630)), W / 4, H / 4, 630); expect(k.marks()).toEqual([])      // chỉ đọc ra mã mới có khung lại
+  })
+  it('không đọc lại được mã nữa ⇒ khung mất sau hơn một giây, dù mảnh hình trông vẫn giống; đọc lại được thì khung có lại', async () => {
+    const { createTracker, tagPatch } = await load(), k = createTracker(), still = full(0), read = (t: number) => k.code('A', t, corners(0), tagPatch(still, W, H, corners(0)))
+    const run = (from: number, to: number) => { for (let t = from; t <= to; t += 70) k.frame(small(still), W / 4, H / 4, t) }
+    run(0, 0); read(0); run(70, 1120); expect(k.marks()).toHaveLength(1)      // tem đứng yên trước camera
+    read(1120); run(1190, 2240); expect(k.marks()).toHaveLength(1)            // còn đọc được thì còn khung
+    run(2310, 2450); expect(k.marks()).toEqual([])
+    read(2450); expect(k.marks()).toHaveLength(1)
   })
   it('ô mã quá nhỏ hoặc chưa có hình ⇒ không vẽ gì', async () => {
     const { createTracker, tagPatch } = await load(), k = createTracker()

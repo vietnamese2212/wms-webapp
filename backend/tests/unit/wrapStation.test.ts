@@ -16,7 +16,7 @@ const W = 480, H = 400, A = '191226_510000488_5_P_109_D', B = '191226_510000488_
 const dirs: string[] = []
 afterAll(() => dirs.forEach(d => fs.rmSync(d, { recursive: true, force: true })))
 
-/** Bàn quấn giả: con lăn sọc ngang; pallet = khối thùng có vân dọc trượt theo góc quay. `lamp` = độ sáng xưởng, `shift` = camera bị xê dịch (điểm ảnh), `look` = pallet khác thì vân khác. */
+/** Bàn quấn giả: trên là xưởng lộn xộn, dưới là con lăn sọc chéo; pallet = khối thùng có vân dọc trượt theo góc quay. `lamp` = độ sáng xưởng, `shift` = camera bị xê dịch (điểm ảnh), `look` = pallet khác thì vân khác. */
 const drawn = new Map<string, Uint8Array>()
 function scene({ pallet = false, angle = 0, person = false, lamp = 1, shift = 0, look = 0, slide = 0 }) {
   const turn = angle % 30, key = [pallet, turn, person, lamp, shift, look, slide].join()   // cùng cảnh thì dùng lại hình đã vẽ
@@ -24,11 +24,12 @@ function scene({ pallet = false, angle = 0, person = false, lamp = 1, shift = 0,
   drawn.set(key, old)
   return old.slice()
 }
+const clutter = (x: number, y: number) => Math.floor(y / 13 + 3 * Math.sin(y * 0.05 + (x / 14 | 0) * 1.7)) + 9      // đồ đạc cao thấp lộn xộn, không lặp đều như khe thùng
 function draw(pallet: boolean, angle: number, person: boolean, lamp: number, shift: number, slide: number) {
   const px = new Uint8Array(W * H)
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
     const x = X + shift, y = Y + shift, u = x + angle * 26 + slide
-    let v = 60 + (y % 24 < 12 ? 50 : 0) + (x % 80 < 6 ? -30 : 0)
+    let v = (y > 300 ? 60 + ((y + x * 0.6) % 24 < 12 ? 50 : 0) : 70 + ((x / 14 | 0) * 71 + clutter(x, y) * 97) % 60) + (x % 80 < 6 ? -30 : 0)
     if (pallet && x > 90 && x < 390 && y > 40 && y < 370) v = 90 + (u % 60 < 8 ? -60 : 0) + (y % 40 < 5 ? -50 : 0) + (((u / 60 | 0) * 37 + (y / 40 | 0) * 53) % 40)
     if (person && x > 200 && x < 260 && y > 100 && y < 370) v = 30 + (((x + angle) * 7 + y * 3) % 23)
     px[Y * W + X] = Math.min(255, Math.max(0, 4 + v * lamp + ((x * 31 + y * 17 + angle) % 5) - 2))
@@ -189,6 +190,20 @@ describe('máy quấn: bảng tình huống', () => {
     const c = await learnt()
     for (const look of [0, 5]) { c.run(12, { pallet: true, spin: true, look, code: B }); c.run(10, { pallet: true, look: look + 1 }); c.run(12, { pallet: true, spin: true, look, code: B }); c.run(8, {}) }
     expect(codesOf(await c.passes())).toEqual([[A], [B], [B]])
+  })
+  it('bàn trống mà hình không yên, không giống lần trước (bàn xoay không, người đi qua, pallet kế chờ sát mép) ⇒ hết thấy khe thùng là pallet đã ra, không dính pallet sau (hiện trường 30/12)', async () => {
+    interface Thumb { v: Float32Array; w: number; h: number; light: number }
+    const L = await import(file('wrap-logic.mjs')) as { newWrapState(): object; wrapStep(s: object, f: { t: number; thumb: Thumb; boxes: number | null }): { type: string; pass: Pass }[]; wrapCode(s: object, h: { text: string; t: number; x: number; y: number }): unknown }
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const noise = (): Thumb => ({ v: Float32Array.from({ length: 80 * 80 }, () => 20 + 80 * rnd()), w: 80, h: 80, light: 1 }), rest = noise()
+    const play = (khe: boolean) => {
+      const s = L.newWrapState(), out: string[][] = []; let t = 1e12
+      const run = (sec: number, boxes: number, still: boolean, text?: string) => { for (let i = 0; i < sec * 4; i++) { t += 250; for (const e of L.wrapStep(s, { t, thumb: still ? rest : noise(), boxes: khe ? boxes : null })) if (e.type === 'close') out.push(e.pass.codes.map(c => c.text)); if (text && i % 4 === 0) L.wrapCode(s, { text, t, x: .5, y: .5 }) } }
+      for (const code of [A, B]) { run(40, 0.8, false, code); run(3, 0.8, true); run(12, 0.05, false) }
+      return out
+    }
+    expect(play(true)).toEqual([[A], [B]])
+    expect(play(false)).not.toEqual([[A], [B]])          // chỉ nhìn cảnh trống thì dính: đúng lỗi đã gặp
   })
   it('camera bị xê dịch nhiều khi pallet đang trên bàn và có nhích bàn ⇒ không dính hai pallet làm một', async () => {
     const c = await learnt()

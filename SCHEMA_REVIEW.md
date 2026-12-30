@@ -1103,6 +1103,11 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 30/12/2026 — Automation: kết quả máy quấn (`20261230_automation_wrap.sql`)
+- Bảng mới `automation_wrap_passes` (mỗi lượt quấn hoặc quãng không theo dõi một dòng; duy nhất theo `station_code` + `source_key`; tem đã tách nằm ở `codes` jsonb). RPC mới `automation_wrap_report` (theo chu kỳ / từng pallet, dải tổng, lựa chọn bộ lọc). `archive_spec` nhận thêm bảng này.
+- Quyền `automation` cấp cho chức danh đang xem được Sổ đóng gói (`view`), ai xuất được Sổ đóng gói thì có `export`.
+- **Production:** áp trước khi deploy code. Không đổi dữ liệu cũ. Máy cắm camera phải có khoá tạo ở production và `url` mới trong `gui-len-app.json`.
+
 ## 28/12/2026 (b) — MES: cài đặt hai tầng Chung → kho, tỷ lệ một ra nhiều mã (`20261228b_mes_common_settings.sql`)
 
 - `Warehouse.mes_own_keys` (text[], ô kho khai riêng) + trigger `trg_mes_wh_inherit`; bản Chung ở `SystemSetting` khóa `mes_common`. Hàm mới `mes_common_settings`, `mes_settings_save`.

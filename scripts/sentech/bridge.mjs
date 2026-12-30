@@ -130,6 +130,7 @@ function session() {
 process.on('exit', () => grab?.kill())
 const prune = () => { try { station.prune() } catch (e) { log('không dọn được ảnh cũ: ' + e.message) } }
 prune(); setInterval(prune, 3600_000)
+setInterval(() => { station.upload().catch(e => log('gửi lên app: ' + e.message)) }, 10_000)   // module Automation; máy không có gui-len-app.json thì không gửi gì
 let told = ''
 for (;;) {
   if (!inUse()) { await sleep(60); continue }

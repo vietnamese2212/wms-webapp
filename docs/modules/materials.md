@@ -31,6 +31,7 @@ Mã có đơn vị thùng thì số gốc phải nguyên (`baseAllowsDecimal` / 
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
+- [`automation`](automation.md) — Automation (được nhắc tới từ đó)
 - [`production`](production.md) — **30/11 d:** mã bán thành phẩm tính KG BẮT BUỘC có `liters_per_kg` (form · Excel · cửa Sản xuất, `BTP_RATIO_MSG`); form: Mã + Mô tả lên đầu, quy trình bồn là ô chọn xổ xuống, khai mã dịch ngay lúc tạo mã BTP.
 - [`production`](production.md) — **30/11 b:** 4 trường MES của mã (`liters_per_kg` · `dich_parent_id` · `dich_default` · `dich_required`) cần quyền `production.manage_dich` ở form + Excel (4 cột mới của file mẫu, chỉ hiện với người có quyền); người có quyền đó khai được từ Cài đặt MES mà không cần quyền Mã hàng (cửa Sản xuất gọi lại `createMaterial` / `updateMaterial`).
 - [`production`](production.md) — **30/11:** MÃ DỊCH là mã CON của mã BTP: `Material.dich_parent_id` (cha) · `dich_default` (một mặc định / cha) · `dich_required` (mã BTP yêu cầu mẻ dịch) · `liters_per_kg` (1 KG = ? L, bồn tính lít). Form Mã hàng của mã BTP có khối "Mã dịch của mã này" (thêm / sửa / đặt mặc định — ghi qua chính `POST` / `PUT /masterdata/materials`), ô "1 KG = ? L", ô "Mã yêu cầu mẻ dịch". Danh sách: nhãn "Dịch" / "BTP". `GET /masterdata/materials` thêm `semi_kind=btp|dich` và `dich_parent_id`. Trigger `material_dich_guard` gác luật cha / con. Lựa chọn "Mã dịch kèm theo của mã khác" (29/11) đã bỏ. File Excel nạp Mã hàng CHƯA có các cột này.

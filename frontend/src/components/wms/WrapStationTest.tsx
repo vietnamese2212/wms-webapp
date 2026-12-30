@@ -199,6 +199,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                         </span>
                       </div>)}
                     {st && <p className="break-all text-xs text-slate-500">Sổ và ảnh lưu ở {st.dir}</p>}
+                    {st?.upload?.on && <p className={`text-xs ${st.upload.error ? 'text-red-600' : 'text-slate-500'}`} data-testid="wrap-upload">{st.upload.error ? `Chưa gửi được lên app, còn ${st.upload.pending} dòng: ${st.upload.error}` : st.upload.pending ? `Đang gửi lên app, còn ${st.upload.pending} dòng` : 'Đã gửi hết lên app (menu Automation)'}</p>}
                   </div>
                 </CollapseSection>)}
             </div>

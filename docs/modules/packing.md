@@ -9,6 +9,7 @@
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
+- [`automation`](automation.md) — Automation (được nhắc tới từ đó)
 - [`alerts`](alerts.md) — Cảnh báo vận hành (được nhắc tới từ đó)
 - [`directed_work`](directed_work.md) — Việc cần làm (được nhắc tới từ đó)
 - [`inbound`](inbound.md) — Nhập kho (hai chiều)

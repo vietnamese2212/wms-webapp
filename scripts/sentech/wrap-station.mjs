@@ -8,6 +8,7 @@ import { createTracker, tagPatch } from './track.mjs'
 import { boxShare } from './layers.mjs'
 import { createSampler } from './wrap-sample.mjs'
 import { openStore, dayOf } from './wrap-store.mjs'
+import { createUploader } from './wrap-upload.mjs'
 import { WRAP_DEFAULTS, WRAP_RULES, brightOf, closePass, lotOf, mainCode, newWrapState, nextExposure, onTurn, rotate, rotatePoint, thumbOf, turnBox, wantsDecode, wrapCode, wrapStep } from './wrap-logic.mjs'
 
 const LOOK_MS = 240                                   // nhịp so hình (chuyển động, có / không có pallet)
@@ -17,7 +18,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
 export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RULES, photoDays, photoGb, sampleLimits, photoNow = false }) {
   const sampler = createSampler(dir, { limits: sampleLimits, log })
-  const store = openStore(dir, { photoDays, photoGb })
+  const store = openStore(dir, { photoDays, photoGb }), uploader = createUploader({ store, log })
   let cfg = { ...WRAP_DEFAULTS, ...store.json('cai-dat.json', {}) }
   delete cfg.fill
   let st = newWrapState(), now = null                  // now: { half, w, h, t, thumb } đã xoay
@@ -156,7 +157,7 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       if (req.method === 'GET' && url.pathname === '/wrap/state') {
         const t = Date.now(), p = st.pass
         json(200, { cfg: { fill: WRAP_RULES.turn, ...cfg }, dir: store.dir, camera: bridge.state, today: dayOf(t), now: t, hasEmpty: true, turning: st.turning, stale: !lastFrame || t - lastFrame > 3000, presence: st.level, moving: st.moving,
-          decoding: station.decodes(t), shots: bridge.shots, light: bridge.want, alarm, sample: sampler.state(), seen: view && t - view.t < 800 ? view.marks : [],   // `seen`: app bản trước 29/12 chiều vẫn đọc, thiếu là trắng trang
+          decoding: station.decodes(t), shots: bridge.shots, light: bridge.want, alarm, sample: sampler.state(), upload: uploader.state(), seen: view && t - view.t < 800 ? view.marks : [],   // `seen`: app bản trước 29/12 chiều vẫn đọc, thiếu là trắng trang
           glimpse: glimpse && !p && t - glimpse.t < 15_000 ? glimpse : null,
           pass: p && { ...p, main: mainOf(p) ?? undefined, again: Object.fromEntries(p.codes.map(c => [c.text, store.lastSeen(c.text)]).filter(([, x]) => x)) } })
       } else if (req.method === 'GET' && url.pathname === '/wrap/view') {
@@ -177,7 +178,8 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
         json(200, sampler.state())
       } else if (req.method === 'POST' && url.pathname === '/wrap/clear') {
         const ok = store.clear()
-        if (ok) {                                      // pallet đang trên bàn được mở thành lượt mới; đang tắt thì khoảng tắt trước đó cũng không tính
+        if (ok) {
+          uploader.reset()                             // pallet đang trên bàn được mở thành lượt mới; đang tắt thì khoảng tắt trước đó cũng không tính
           forget(); if (st.pass) sampler.drop()
           st = newWrapState(); glimpse = null; lots = []; if (!cfg.on) lastFrame = 0
           beat(); log('đã xóa sổ và ảnh (bản cất ở thư mục da-xoa)')
@@ -195,6 +197,8 @@ export function createWrapStation({ dir, bridge, log = () => {}, rules = WRAP_RU
       } else return false
       return true
     },
+    /** Gửi các lượt mới lên app (module Automation); chưa khai gui-len-app.json thì không làm gì. */
+    upload: () => uploader.tick(),
     /** Mỗi giờ: dọn ảnh cũ. */
     prune: () => store.prune(),
   }

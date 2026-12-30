@@ -12,6 +12,7 @@ import * as inboundPlan from '../controllers/wms/inboundPlanController'
 import * as palletPrint from '../controllers/wms/palletPrintController'
 import * as palletOps from '../controllers/wms/palletOpsController'
 import * as weigh from '../controllers/wms/weighTicketController'
+import { exportWrap, listWrap } from '../controllers/wms/automationWrapController'
 import * as controlTower from '../controllers/wms/controlTowerController'
 import * as slotting from '../controllers/wms/slottingController'
 import * as fill from '../controllers/wms/fillController'
@@ -588,6 +589,8 @@ router.get('/production/tanks-for-run', requireAnyPerm(['packing', 'open_run'], 
 router.get('/production/genealogy',     requireAnyPerm(['traceability', 'view'], ['production', 'view']), validate({ query: production.zGenealogyQuery }), production.genealogy)
 
 // Phiếu cân trạm cân (ingest nằm ở /api/integration — đây là API cho UI)
+router.get('/automation/wrap',                                requirePerm('automation', 'view'),     listWrap)
+router.get('/automation/wrap/export',                         requirePerm('automation', 'export'),   exportWrap)
 router.get('/weigh-tickets',                                  requirePerm('weigh_station', 'view'),  weigh.listWeighTickets)
 router.get('/weigh-tickets/warehouses',                       requirePerm('weigh_station', 'view'),  weigh.listWeighWarehouses)
 router.patch('/weigh-tickets/:id/match',                      requirePerm('weigh_station', 'match'), weigh.matchWeighTicket)

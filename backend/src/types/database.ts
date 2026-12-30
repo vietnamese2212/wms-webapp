@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-28T06:37:50.747Z · 164 bảng/view · 410 hàm · 0 enum
+// Sinh lúc 2026-12-30T08:51:02.544Z · 165 bảng/view · 411 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -3251,6 +3251,57 @@ export type Database = {
           reason?: string | null
           employee_id?: string | null
           created_at?: string
+        }
+        Relationships: []
+      }
+      automation_wrap_passes: {
+        Row: {
+          id: string
+          station_code: string
+          source_key: string
+          warehouse_id: string
+          day: string
+          start_at: string
+          end_at: string
+          result: string
+          codes: Json
+          spin_ms: number | null
+          n_photos: number | null
+          note: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          station_code: string
+          source_key: string
+          warehouse_id: string
+          day: string
+          start_at: string
+          end_at: string
+          result: string
+          codes?: Json
+          spin_ms?: number | null
+          n_photos?: number | null
+          note?: string | null
+          created_at?: string
+          updated_at: string
+        }
+        Update: {
+          id?: string
+          station_code?: string
+          source_key?: string
+          warehouse_id?: string
+          day?: string
+          start_at?: string
+          end_at?: string
+          result?: string
+          codes?: Json
+          spin_ms?: number | null
+          n_photos?: number | null
+          note?: string | null
+          created_at?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -8632,6 +8683,10 @@ export type Database = {
         Args: { p_keys: unknown | null; p_limits: unknown | null; p_event: string | null; p_window_seconds: number | null; p_lock_seconds: number | null; p_email: string | null; p_ip: string | null; p_reason: string | null; p_employee_id: string | null }
         Returns: Json
       }
+      automation_wrap_report: {
+        Args: { p_view: string | null; p_wh_scope: unknown | null; p_warehouse_ids: unknown | null; p_from: string | null; p_to: string | null; p_nsx_from: string | null; p_nsx_to: string | null; p_materials: unknown | null; p_cycles: unknown | null; p_machines: unknown | null; p_results: unknown | null; p_search: string | null; p_offset: number | null; p_limit: number | null }
+        Returns: Json
+      }
       book_vehicle_slot: {
         Args: { p_vslot_id: string | null; p_new_slot_id: string | null; p_plate: string | null; p_status: string | null; p_actor: string | null }
         Returns: string
@@ -10077,7 +10132,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {

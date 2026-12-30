@@ -21,6 +21,7 @@ export const ALL_PERMISSIONS: Record<string, string[]> = {
   tms_vehicles:      ['view', 'create', 'edit', 'delete'],
   gate_registration: ['view', 'create', 'edit', 'delete', 'call', 'entry', 'exit'],
   weigh_station: ['view', 'match'],
+  automation:        ['view', 'export'],   // Kết quả của các máy dùng camera (30/12) — chỉ xem và xuất, dữ liệu do máy đẩy lên
   dashboard:         ['view', 'kpi_target', 'kpi_note'],   // Trang Tổng quan (19/08); kpi_target = đặt mục tiêu G/Y/R tab KPI (08/09); kpi_note = sửa diễn giải KPI trong nút ⓘ (09/09)
   control_tower:     ['view'],
   // Chi phí kho (27/08): TIỀN là dữ liệu nhạy cảm — tách hẳn khỏi `dashboard.view`, ai không có

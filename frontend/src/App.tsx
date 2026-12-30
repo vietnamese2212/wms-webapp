@@ -14,7 +14,7 @@ const {
   Outbound, OutboundDetail, OutboundItemDetail, OutboundScanLog, OutboundPrepare, WeighTickets, ControlTower, Alerts,
   Slotting, SlottingPlanDetail, DirectedWork, DateRules, WarehouseCosts, WarehouseCostVoucher, LotTrace, Forklift, Packing, FillPicking, FillOrderDetail,
   LoosePicking, LoosePickingDetail, LoosePickingItemDetail,
-  Locations, Stocktake, StocktakeDashboard, StocktakeHistory, StocktakeCycle, MoveLocation, PalletLabels, PalletOps, MultiScanTest,
+  Locations, Stocktake, StocktakeDashboard, StocktakeHistory, StocktakeCycle, MoveLocation, PalletLabels, PalletOps, MultiScanTest, Automation,
   WMSSettings, TMSSettings, TMSBookings, TMSReport, GateRegistration, Freight, Dispatch,
   LeaveManagement, Assignments, Attendance, OrgChart, StaffKpi, HrRules,
   UserManagement, IntegrationKeys, Materials, Customers, ExternalData, Settings,
@@ -121,6 +121,7 @@ export default function App() {
         <Route path="/wms/outbound"                         element={<PermissionRoute module="outbound"><Outbound /></PermissionRoute>} />
         <Route path="/wms/outbound/prepare"                 element={<PermissionRoute module="outbound" action="prepare"><OutboundPrepare /></PermissionRoute>} />
         <Route path="/wms/outbound/scan-log"                element={<PermissionRoute module="scanlog"><OutboundScanLog /></PermissionRoute>} />
+        <Route path="/wms/automation"                       element={<PermissionRoute module="automation"><Automation /></PermissionRoute>} />
         <Route path="/wms/weigh-tickets"                    element={<PermissionRoute module="weigh_station"><WeighTickets /></PermissionRoute>} />
         <Route path="/wms/control-tower"                    element={<PermissionRoute module="control_tower"><ControlTower /></PermissionRoute>} />
         {/* Trang thông báo mở cho MỌI user (tab Cá nhân = feed của mình); tab Chung tự ẩn khi thiếu alerts.view */}

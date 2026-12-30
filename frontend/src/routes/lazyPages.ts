@@ -71,6 +71,7 @@ const stocktakeDashboard = () => import('@/pages/wms/StocktakeDashboard')
 const stocktakeHistory   = () => import('@/pages/wms/StocktakeHistory')
 const palletLabels       = () => import('@/pages/wms/PalletLabels')
 const palletOps          = () => import('@/pages/wms/PalletOps')
+const automation         = () => import('@/pages/wms/Automation')
 const multiScanTest      = () => import('@/pages/wms/MultiScanTest')
 const wmsSettings = () => import('@/pages/wms/WMSSettings')
 const tmsSettings = () => import('@/pages/tms/TMSSettings')
@@ -138,6 +139,7 @@ export const Pages = {
   StocktakeHistory: lazyRetry(stocktakeHistory),
   PalletLabels: lazyRetry(palletLabels),
   PalletOps: lazyRetry(palletOps),
+  Automation: lazyRetry(automation),
   MultiScanTest: lazyRetry(multiScanTest),
   WMSSettings: lazyRetry(wmsSettings),
   TMSSettings: lazyRetry(tmsSettings),

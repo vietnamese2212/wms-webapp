@@ -266,6 +266,13 @@ export const MODULES = {
       match: 'Gắn / gỡ phiếu cân với chuyến xe',
     },
   },
+  automation: {
+    page: 'Automation (kết quả máy dùng camera)',
+    actions: {
+      view:   'Xem kết quả máy quấn: pallet theo chu kỳ, từng pallet, tem đã tách',
+      export: 'Xuất Excel kết quả máy quấn',
+    },
+  },
   dashboard: {
     page: 'Dashboard (Tổng quan)',
     actions: {

@@ -3,6 +3,8 @@ import rateLimit from 'express-rate-limit'
 import { requireApiKey } from '../middlewares/apiKey'
 import * as ex from '../controllers/integration/exportController'
 import { ingestWeighTickets } from '../controllers/wms/weighTicketController'
+import { ingestWrapPasses, zWrapIngest } from '../controllers/wms/automationWrapController'
+import { validate } from '../middlewares/validate'
 
 // Cổng tích hợp ERP — READ-ONLY, xác thực bằng API key (KHÔNG qua verifyToken/anon).
 // Mount ở /api/integration (app.ts), tách hẳn khỏi các router người-dùng.
@@ -31,7 +33,8 @@ router.get('/v1/inbound-receipts', requireApiKey('inbound:read'),   ex.exportInb
 router.get('/v1/outbound-orders',  requireApiKey('outbound:read'),  ex.exportOutboundOrders)
 router.get('/v1/scan-entries',     requireApiKey('scans:read'),     ex.exportScanEntries)
 
-// Trạm cân: agent LAN đẩy phiếu cân lên (WRITE duy nhất của cổng tích hợp — scope riêng)
+// Hai cửa GHI của cổng tích hợp, mỗi cửa một scope riêng: agent trạm cân đẩy phiếu cân · máy cắm camera đẩy kết quả máy quấn (module Automation)
 router.post('/v1/weigh/tickets',   requireApiKey('weigh:write'),    ingestWeighTickets)
+router.post('/v1/automation/wrap', requireApiKey('automation:write'), validate({ body: zWrapIngest }), ingestWrapPasses)
 
 export default router

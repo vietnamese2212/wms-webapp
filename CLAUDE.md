@@ -178,6 +178,7 @@ Sửa module nào thì đọc `docs/modules/<key>.md` của nó và các file tr
 | `fill` | Fill hàng (nhặt lẻ) | [docs/modules/fill.md](docs/modules/fill.md) |
 | `forklift` | Xe nâng | [docs/modules/forklift.md](docs/modules/forklift.md) |
 | `packing` | Sổ đóng gói | [docs/modules/packing.md](docs/modules/packing.md) |
+| `automation` | Automation (kết quả máy dùng camera) | [docs/modules/automation.md](docs/modules/automation.md) |
 | `inbound_plan` | Kế hoạch nhập chuyển kho | [docs/modules/inbound_plan.md](docs/modules/inbound_plan.md) |
 | `external_khvc` | Dữ liệu bên ngoài → Kế hoạch xuất | [docs/modules/external_khvc.md](docs/modules/external_khvc.md) |
 | `production` | Sản xuất (Mẻ chế biến · Bồn) | [docs/modules/production.md](docs/modules/production.md) |

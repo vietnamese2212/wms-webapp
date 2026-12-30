@@ -2,7 +2,7 @@
 
 Camera Sentech cố định nhìn bàn quấn màng co. Gần như mọi pallet nhập kho đều qua đây, nên mỗi lượt lên bàn là bằng chứng pallet có thật, thay cho việc nhân viên đi đếm hằng ngày.
 
-Đang là **bản thử**: tab **Máy quấn** ở `/wms/multi-scan` (superadmin). Không ghi database, không qua Vercel. Không tự nâng lên ghi tồn khi người dùng chưa bảo.
+Hai chỗ xem: tab thử **Máy quấn** ở `/wms/multi-scan` (superadmin, trên đúng máy cắm camera: hình trực tiếp, ảnh, cài đặt) và menu **Automation** (mọi người có quyền, máy nào cũng xem được: số pallet và số hàng theo chu kỳ, `docs/modules/automation.md`). Từ 30/12 mỗi pallet gửi một dòng chữ lên database; hình và ảnh vẫn chỉ ở máy cắm camera. Không tự nâng lên ghi tồn khi người dùng chưa bảo.
 
 ## Cách chạy
 - Việc theo dõi nằm trong cầu nối Sentech (`scripts/sentech/bridge.mjs`) trên máy cắm camera, chạy 24/7. Đóng trình duyệt vẫn ghi. Bật một lần thì lần sau mở cầu nối là tự chạy tiếp.
@@ -116,11 +116,15 @@ Nút **Đối chiếu** cạnh ô ngày. Mỗi mã tem một dòng, ba cột gi�
 
 ## Thử đếm lớp bằng vạch ngang (29/12, 10 pallet mẫu)
 Cách thử: tìm khe tối hẹp chạy ngang giữa các thùng, rồi nối thành chuỗi vạch cách đều.
+Kết quả 30/12 với cách khác, đáng tin hơn: đo bề cao cả pallet lúc nó đang trượt vào bàn (đỉnh và chân lấy từ chỗ khác với hình bàn trống) rồi chia cho bề cao một lớp. Ba pallet KUN 11 lớp ra 12,07 · 11,96 · 12,14, tức 11 lớp cộng khoảng một chân gỗ, khớp số đếm bằng mắt. **Không cần đèn** như kết luận đêm 29/12. Chưa thử trên hàng khác số lớp, chưa đưa vào app. Lúc pallet đứng giữa bàn thì chân và lớp dưới bị cắt khỏi khung, nên chúc camera xuống một chút.
+
+Cách cũ (29/12), nối các vạch ngang:
 - **Được:** ở 9/10 pallet vạch rơi đúng khe thùng, đo được chiều cao một lớp trên hình (KUN 61–70 điểm, Bắp Non 84–92 điểm ở hình cỡ nửa).
 - **Chưa được:** chưa ra tổng số lớp. Ba tới năm lớp dưới cùng tối, bị cần gạt và màng che; mép trên lẫn với mái xưởng nên có khi thừa một hai vạch. Cùng một pallet mà hình này ra 9, hình kia ra 14. Một pallet bị người đứng che.
-- **Muốn đi tiếp cần:** đèn rọi vào mặt pallet, nhất là nửa dưới. Khi đó đếm = chiều cao cả pallet chia chiều cao một lớp, lấy số gặp nhiều nhất trên nhiều hình lúc mặt pallet quay thẳng về camera. Chưa đưa vào app, vì đưa số hay sai lên màn thì người đối chiếu hết tin.
+- Chưa đưa vào app, vì đưa số hay sai lên màn thì người đối chiếu hết tin.
 
 ## Buổi thử 30/12
+Kết quả: 13 lượt trong 45 phút (14 pallet), lượt nào cũng đọc được tem. Dòng 10:53 là hai pallet dính làm một (R_32 và U_30), đã sửa cách tách lúc 11:16; bốn pallet sau đó tách đúng. Lượt 11:31 có tem `P_109_D` do người dùng cầm trên tay để thử. Kế hoạch lúc đầu:
 Chạy khoảng 1 giờ ở máy quấn, có người đếm tay số pallet. Cắm sạc, đóng Zalo và UltraViewer. Bật theo dõi lúc bàn đang trống hoặc đang quấn đều được. So số "Lượt quấn" với số đếm tay, rồi xem các dòng "Trùng mã" và "Nhiều mã" có đúng với hiện trường không.
 
 ## Thử không cần camera

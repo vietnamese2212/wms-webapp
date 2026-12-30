@@ -9,6 +9,7 @@
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
+- [`automation`](automation.md) — Automation (được nhắc tới từ đó)
 - [`inventory`](inventory.md) — Tồn kho (hai chiều)
 - [`packing`](packing.md) — Sổ đóng gói (hai chiều)
 - [`outbound`](outbound.md) — Xuất kho (nhập hàng trả về đọc chuyến xuất gốc · tem đã quét đi)

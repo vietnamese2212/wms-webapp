@@ -29,6 +29,7 @@ const SCOPE_OPTS: { key: string; label: string }[] = [
   { key: 'outbound:read',  label: 'Phiếu xuất' },
   { key: 'scans:read',     label: 'Lịch sử quét' },
   { key: 'weigh:write',    label: 'Trạm cân (đẩy phiếu cân vào)' },
+  { key: 'automation:write', label: 'Máy quấn (camera đẩy kết quả vào)' },
 ]
 const ALL_SCOPES = SCOPE_OPTS.map(s => s.key)
 
@@ -40,6 +41,7 @@ const ENDPOINT_DOCS: { path: string; scope: string; label: string; fields: strin
   { path: '/outbound-orders',  scope: 'outbound:read',  label: 'Phiếu xuất',   fields: 'group_code, planned_date, delivery_date, warehouse_id, warehouse_type, dvvt, shipto_party, license_plate, status, transfer_status, completed_at' },
   { path: '/scan-entries',     scope: 'scans:read',     label: 'Lịch sử quét', fields: 'item_id, inventory_entry_id, pallet_code, cartons_scanned, production_date, pct_date, is_loose_picking, scanned_at, scanned_by' },
   { path: '/weigh/tickets (POST)', scope: 'weigh:write', label: 'Phiếu cân (agent trạm cân ĐẨY VÀO)', fields: 'station_code + tickets[] (cột gốc WeightForm của PM cân: id, OrderNum, GDate, TruckNum, Tare/Gross/NetWeight, TareTime/GrossTime, ImExType…)' },
+  { path: '/automation/wrap (POST)', scope: 'automation:write', label: 'Máy quấn (máy cắm camera ĐẨY VÀO)', fields: 'station_code + warehouse_id + rows[] (tối đa 200: lượt quấn id, start, end, spin, codes[], main, again; quãng không theo dõi id, start, end, why)' },
 ]
 const errMsg = (e: unknown) =>
   (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Có lỗi xảy ra, thử lại'

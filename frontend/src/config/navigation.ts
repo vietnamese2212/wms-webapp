@@ -7,7 +7,7 @@ import {
   Settings2, BarChart2, ClipboardList, UserCog, Scissors,
   ClipboardCheck, ShieldCheck, Tag, QrCode, CalendarRange, CalendarCheck, Network, KeyRound, Scale, Activity, Boxes, Database, Forklift,
   ArrowDownToLine, BellRing, NotebookPen, Move, Wallet, PackageSearch, ListChecks, CalendarClock, Store, Banknote, Waypoints, Undo2,
-  Factory, Container, LifeBuoy, Trophy, BookOpenCheck,
+  Factory, Container, LifeBuoy, Trophy, BookOpenCheck, Cctv,
 } from 'lucide-react'
 // Icon của MỤC MENU quét (Quét loạt, Lịch sử quét) — dùng chung symbol quét toàn app.
 // `QrCode` phía trên GIỮ NGUYÊN vì mục "In tem pallet" nói về TEM QR, không phải hành động quét.
@@ -110,6 +110,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/wms/slotting',   icon: Boxes,    label: 'Tối ưu vị trí',    module: 'slotting' },
       { to: '/wms/forklift',   icon: Forklift, label: 'Xe nâng',          module: 'forklift' },
       { to: '/wms/multi-scan', icon: ScanIcon, label: 'Quét loạt (test)', adminOnly: true },
+      // 30/12, user: "1 module riêng là Automation, mỗi tab là nơi chứa kết quả của 1 module dùng tới camera"
+      { to: '/wms/automation', icon: Cctv,     label: 'Automation',       module: 'automation' },
     ],
   },
   {

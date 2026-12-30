@@ -12,10 +12,12 @@ export interface WrapPass { type: 'pass'; id: string; start: number; end: number
 export interface WrapGap { type: 'gap'; from: number; to: number; why: string }
 /** Đợt ghi mẫu hình gốc để chỉnh đọc tem / đếm lớp (trần cứng ở cầu nối). */
 export interface WrapSample { on: boolean; passes: number; bytes: number; maxBytes: number; maxPasses: number; full: boolean }
+/** Gửi sổ lên module Automation; `on` = máy này đã khai nơi gửi. Cầu nối bản cũ không có mục này. */
+export interface WrapUpload { on: boolean; pending: number; last: number; error: string }
 export type WrapRow = WrapPass | WrapGap
 export interface WrapState {
   cfg: WrapConfig; dir: string; camera: string; today: string; now: number; turning?: boolean; stale: boolean; moving: boolean; decoding: boolean
-  light: { exposure: number; gain: number }; alarm: { seq: number; start: number }; sample: WrapSample; glimpse?: { text: string; t: number; inside: boolean } | null; pass: Omit<WrapPass, 'end' | 'type'> | null
+  light: { exposure: number; gain: number }; alarm: { seq: number; start: number }; sample: WrapSample; upload?: WrapUpload; glimpse?: { text: string; t: number; inside: boolean } | null; pass: Omit<WrapPass, 'end' | 'type'> | null
 }
 
 async function ask<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {

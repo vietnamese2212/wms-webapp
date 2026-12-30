@@ -116,6 +116,7 @@ const TABLE_QUERY_MAP: Record<string, string[][]> = {
   od_lineage:            [],   // phả hệ DO (thay · tách · gộp) — cờ họ hàng trên bàn
   outbound_events:     [['gdo-events'], ['trip-flow'], ['dispatch-history']],   // 19–20/10: lịch sử thao tác trong popup tình trạng xe + tab Lịch sử điều vận (gộp theo coalescedInvalidate)
   khvc_lines:          [['khvc'], ['khvc-facets'], ['do-sap'], ['trip-flow']],
+  automation_wrap_passes: [['automation-wrap']],
   WeighTicket:         [['weigh-tickets'], ['weigh-ticket-warehouses'], ['control-tower'], ['trip-flow']],
   SlottingPlan:        [['slotting-plans'], ['slotting-plan'], ['work-inbox']],
   SlottingPlanLine:    [['slotting-plans'], ['slotting-plan']],

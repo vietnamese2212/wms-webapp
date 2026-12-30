@@ -48,7 +48,8 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
     return true
   }
   return {
-    dir, read, json, save, flush,
+    dir, read, json, save, flush, days,
+    size: day => { try { return fs.statSync(file(day)).size } catch { return 0 } },
     /** Ghi một dòng vào sổ của ngày bắt đầu. */
     add(r, t) {
       const day = dayOf(t)

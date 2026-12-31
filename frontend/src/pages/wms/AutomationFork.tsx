@@ -1,7 +1,8 @@
 // AUTOMATION › TAB "XE NÂNG" (31/12) — camera trên giá càng thấy pallet được hạ ở ô nào. Pallet mới thì nhập, đã có tồn mà khác ô thì chuyển, đúng rồi thì thôi.
 // "Cần xử lý" là các lượt máy chưa tự ghi được; "Tất cả lượt" là sổ đầy đủ để tra lại.
 import { useEffect, useState, type ReactNode } from 'react'
-import { AlignJustify, Download, Rows3 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { AlignJustify, Camera, Download, Rows3 } from 'lucide-react'
 import { ListFooter, PagerNav } from '@/components/shared/ListPager'
 import { ListErrorBanner } from '@/components/shared/ListErrorBanner'
 import { SearchInput } from '@/components/shared/SearchInput'
@@ -32,7 +33,7 @@ export default function AutomationFork({ tabs }: { tabs: ReactNode }) {
   const { data: scoped = [] } = useScopedWarehouses(true)
   const warehouses = scoped as { id: string; name: string }[]
   const search = useDebouncedValue(f.search.trim(), 300)
-  const [exporting, setExporting] = useState(false)
+  const [exporting, setExporting] = useState(false), go = useNavigate()
 
   const pool: ForkVerdict[] = f.view === 'todo' ? FORK_TODO : Object.keys(FORK_VERDICT) as ForkVerdict[], picked = f.verdicts.filter(v => pool.includes(v as ForkVerdict))
   const params = { from: f.dateFrom || undefined, to: f.dateTo || undefined, search: search || undefined, stations: f.stations.join(',') || undefined, warehouse_ids: f.warehouseId || undefined, verdicts: (picked.length ? picked : f.view === 'todo' ? FORK_TODO : []).join(',') || undefined }
@@ -62,7 +63,7 @@ export default function AutomationFork({ tabs }: { tabs: ReactNode }) {
       await saveWorkbook(wb, `camera-xe-nang-${todayVN()}`)
     } catch (e) { toast({ variant: 'destructive', title: 'Không xuất được Excel', description: exportErrorMessage(e) }) } finally { setExporting(false) }
   }
-  const actions: ActionItem[] = can(perms, 'automation', 'export') ? [{ key: 'export', icon: Download, label: 'Xuất Excel', tip: 'Xuất mọi dòng của bộ lọc đang đặt', mobileHidden: true, disabled: exporting || !total, onClick: () => { void exportExcel() } }] : []
+  const actions: ActionItem[] = [...(can(perms, 'automation', 'apply') ? [{ key: 'camera', icon: Camera, label: 'Mở camera', tip: 'Chạy camera xe nâng, dùng trên máy tính có cắm camera', mobileHidden: true, primary: true, variant: 'default' as const, onClick: () => go('/wms/multi-scan?tab=fork') }] : []), ...(can(perms, 'automation', 'export') ? [{ key: 'export', icon: Download, label: 'Xuất Excel', tip: 'Xuất mọi dòng của bộ lọc đang đặt', mobileHidden: true, disabled: exporting || !total, onClick: () => { void exportExcel() } }] : [])]
   const whName = warehouses.length > 1 ? warehouses.find(w => w.id === f.warehouseId)?.name : undefined
 
   return (

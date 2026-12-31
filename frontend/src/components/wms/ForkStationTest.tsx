@@ -10,16 +10,20 @@ import { InfoTip } from '@/components/shared/InfoTip'
 import { ListErrorBanner } from '@/components/shared/ListErrorBanner'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { SummaryBand } from '@/components/shared/SummaryBand'
+import { WarehouseSingleSelect } from '@/components/shared/WarehouseSingleSelect'
 import { ForkTable } from '@/components/wms/ForkTable'
 import { StationView } from '@/components/wms/StationView'
 import { scanTime } from '@/components/wms/ScanResultTables'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { useAutomationFork, useForkApply } from '@/api/automationFork'
+import { useWarehouses } from '@/api/hooks'
+import { useScopedWarehouses } from '@/hooks/useUserScope'
 import { useAuthStore } from '@/stores/authStore'
 import { FORK_TODO, forkAuto } from '@/utils/automationFork'
 import { playBeep, unlockAudio } from '@/utils/audio'
 import { forkDay, forkMeasure, forkSet, forkState, forkView, type ForkConfig, type ForkLocalRow, type ForkState } from '@/utils/forkCam'
 
+interface Wh { id: string; name: string; camera_model?: string | null }
 const nf = (n: number) => n.toLocaleString('vi-VN')
 const low = () => { playBeep(300, 0.4); window.setTimeout(() => playBeep(300, 0.4), 500) }
 
@@ -31,6 +35,11 @@ export default function ForkStationTest({ tabs }: { tabs: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [local, setLocal] = useState<ForkLocalRow[]>([])
   const running = !!st?.cfg.on, live = running && !st?.stale, linked = !!st?.station_code
+  // Ghi vào kho nào (31/12): người chạy chọn trong số kho mình được giao có khai camera Sentech. Trạm nhớ kho đã chọn, nên người khác mở lên mà không được giao kho đó thì khoá ghi.
+  const scoped = useScopedWarehouses(true), all = useWarehouses(true), whReady = !!scoped.data.length || scoped.isSuccess
+  const mine = (scoped.data as Wh[]).filter(w => w.camera_model === 'sentech'), wh = mine.find(w => w.id === st?.warehouse_id)
+  const whName = (all.data as Wh[] | undefined)?.find(w => w.id === st?.warehouse_id)?.name, blocked = linked && !wh
+  const only = blocked && whReady && !running && canApply && mine.length === 1 ? mine[0].id : ''
 
   useEffect(() => {
     let stop = false, timer = 0
@@ -44,14 +53,14 @@ export default function ForkStationTest({ tabs }: { tabs: ReactNode }) {
   }, [])
 
   // Sổ của máy này trên app. Cầu nối vừa gửi xong thì nạp lại ngay, không chờ realtime
-  const qc = useQueryClient(), q = useAutomationFork({ stations: st?.station_code ?? '', warehouse_ids: st?.warehouse_id ?? '', from: st?.today, page: 1, limit: 100 }, linked && canView)
-  const sent = st?.upload.last ?? 0, rows = linked && canView ? q.data?.rows ?? [] : []
+  const qc = useQueryClient(), q = useAutomationFork({ stations: st?.station_code ?? '', warehouse_ids: wh?.id ?? '', from: st?.today, page: 1, limit: 100 }, linked && canView && !!wh)
+  const sent = st?.upload.last ?? 0, rows = linked && canView && wh ? q.data?.rows ?? [] : []
   useEffect(() => { if (sent) void qc.invalidateQueries({ queryKey: ['automation-fork'] }) }, [sent, qc])
   const settled = !!st?.settling || !!st?.carry
   useEffect(() => { if (st && !linked) forkDay(st.today).then(r => setLocal(r.slice(-200).reverse())).catch(() => { /* vòng hỏi trạng thái sẽ báo lỗi */ }) }, [linked, st?.today, settled]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tự ghi: từng lượt một, mỗi lượt thử một lần; không ghi được thì lượt đó ở lại bảng kèm lý do
-  const apply = useForkApply(), tried = useRef(new Set<string>()), next = st?.cfg.auto && canApply ? rows.filter(r => forkAuto(r, Date.now()) && !tried.current.has(r.id)).at(-1)?.id : undefined
+  const apply = useForkApply(), tried = useRef(new Set<string>()), next = st?.cfg.auto && canApply && wh ? rows.filter(r => forkAuto(r, Date.now()) && !tried.current.has(r.id)).at(-1)?.id : undefined
   const { mutate, isPending } = apply
   useEffect(() => {
     if (!next || isPending) return
@@ -63,7 +72,7 @@ export default function ForkStationTest({ tabs }: { tabs: ReactNode }) {
   useEffect(() => {
     if (!q.data) return
     const ask = q.data.rows.filter(r => r.kind === 'move' && FORK_TODO.includes(r.verdict)), old = known.current
-    if (old && ask.some(r => !old.has(r.id) && !(st?.cfg.auto && canApply && forkAuto(r, Date.now())))) low()
+    if (old && ask.some(r => !old.has(r.id) && !(st?.cfg.auto && canApply && wh && forkAuto(r, Date.now())))) low()
     known.current = new Set(q.data.rows.map(r => r.id))
   }, [q.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -71,22 +80,31 @@ export default function ForkStationTest({ tabs }: { tabs: ReactNode }) {
     unlockAudio(); setBusy(true); setError(null)
     try { await f(); setSt(await forkState()) } catch (e) { setError(e instanceof Error ? e.message : 'Không làm được.') } finally { setBusy(false) }
   }
-  const set = (v: Partial<ForkConfig>) => act(() => forkSet(v)), c = q.data?.counts ?? {}, todo = FORK_TODO.reduce((s, k) => s + (c[k] ?? 0), 0)
+  const set = (v: Parameters<typeof forkSet>[0]) => act(() => forkSet(v))
+  useEffect(() => { if (only) void set({ warehouse: only }) }, [only]) // eslint-disable-line react-hooks/exhaustive-deps
+  const c = q.data?.counts ?? {}, todo = FORK_TODO.reduce((s, k) => s + (c[k] ?? 0), 0)
   const phase = !running ? ['slate', 'Đang tắt'] as const : !live ? ['red', 'Mất hình'] as const : st?.settling ? ['blue', 'Vừa hạ, đang lùi ra'] as const : st?.blocked || st?.carry ? ['green', 'Đang chở pallet'] as const : ['slate', 'Càng trống'] as const
   const btn = 'h-9 sm:h-7 px-2 text-xs !min-h-0'
 
   return (
     <div className="flex flex-col h-full sm:p-3" data-testid="fork-station">
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
-        <div className="border-b bg-white px-3 py-2 shrink-0 sm:rounded-t-xl flex items-center gap-2 flex-wrap">
-          <h1 className="text-sm font-semibold text-slate-800">Xe nâng ghi vị trí (thử nghiệm)</h1>
+        <div className="border-b bg-white px-3 py-2 shrink-0 sm:rounded-t-xl flex items-center gap-2 flex-wrap xl:flex-nowrap">
+          <h1 className="text-sm font-semibold text-slate-800">Ghi vị trí (thử nghiệm)</h1>
           {tabs}
-          {st && <div className="ml-auto flex items-center gap-2">
-            {canApply && <label className="inline-flex items-center gap-1.5 text-xs text-slate-700"><Switch checked={st.cfg.auto} disabled={busy || !linked} onCheckedChange={v => void set({ auto: v })} data-testid="fork-auto" />Tự ghi
+          {st && <div className="ml-auto flex w-full items-center gap-2 flex-wrap sm:w-auto xl:flex-nowrap">
+            {linked && <div className="flex w-full items-center gap-1.5 text-xs text-slate-700 sm:w-auto" data-testid="fork-warehouse">
+              <span className="shrink-0">Ghi vào kho</span>
+              {canApply && mine.length > 1 || canApply && blocked && mine.length > 0
+                ? <WarehouseSingleSelect warehouses={mine} value={wh?.id ?? ''} onChange={id => { if (id) void set({ warehouse: id }) }} disabled={busy} triggerClassName="flex-1 min-w-0 h-9 sm:h-7 sm:w-40 sm:flex-none" />
+                : <b className="font-semibold text-slate-800">{wh?.name ?? '—'}</b>}
+              <InfoTip tip="Chỉ có kho bạn được giao và đã khai camera Sentech ở Cài đặt WMS. Mọi lượt từ lúc chọn ghi vào kho này, lượt trước đó vẫn thuộc kho cũ. Qua kho khác thì đổi ở đây." />
+            </div>}
+            {canApply && <label className="inline-flex items-center gap-1.5 text-xs text-slate-700"><Switch checked={st.cfg.auto} disabled={busy || !linked || blocked} onCheckedChange={v => void set({ auto: v })} data-testid="fork-auto" />Tự ghi
               <InfoTip tip="Bật: đọc rõ cả tem lẫn nhãn vị trí thì app tự nhập kho hoặc tự chuyển vị trí dưới tên bạn, khi trang này đang mở. Tắt: mọi lượt đều chờ bấm." /></label>}
             {running
               ? <Button size="sm" variant="outline" className={`${btn} text-red-600`} disabled={busy} onClick={() => void set({ on: false })} data-testid="fork-off"><Square className="h-3.5 w-3.5 mr-1" />Tắt theo dõi</Button>
-              : <Button size="sm" className={btn} disabled={busy} onClick={() => void set({ on: true })} data-testid="fork-on"><Play className="h-3.5 w-3.5 mr-1" />Bắt đầu theo dõi</Button>}
+              : <Button size="sm" className={btn} disabled={busy || blocked} onClick={() => void set({ on: true })} data-testid="fork-on"><Play className="h-3.5 w-3.5 mr-1" />Bắt đầu theo dõi</Button>}
           </div>}
         </div>
 
@@ -137,15 +155,17 @@ export default function ForkStationTest({ tabs }: { tabs: ReactNode }) {
 
             <div className="flex-1 min-w-0 flex flex-col lg:min-h-0">
               {st && !linked && <p className="mb-2 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800" data-testid="fork-unlinked">Máy này chưa nối với app nên chưa ghi được vào tồn. Bên dưới là sổ tại máy.</p>}
+              {blocked && whReady && !only && <p className="mb-2 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-700" data-testid="fork-wh-blocked">
+                {st.warehouse_id ? `Camera đang để ở ${whName ?? 'một kho khác'}, bạn không ghi được vào kho này. ` : ''}{!canApply ? 'Cần người có quyền ghi vị trí chọn kho.' : mine.length ? 'Chọn kho để ghi rồi mới chạy.' : 'Chưa có kho nào của bạn khai camera Sentech. Khai ở Cài đặt WMS, tab Kho.'}</p>}
               {linked && !canView && <p className="mb-2 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">Tài khoản của bạn chưa có quyền xem kết quả Automation.</p>}
               {linked && st.upload.error && <p className="mb-2 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-700" data-testid="fork-upload-error">Chưa gửi được lên app, còn {st.upload.pending} dòng: {st.upload.error}</p>}
-              {linked && !st.upload.error && !st.places && <p className="mb-2 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">Chưa tải được danh mục vị trí của kho nên máy chưa nhận ra nhãn vị trí.</p>}
+              {linked && !blocked && !st.upload.error && !st.places && <p className="mb-2 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">Chưa tải được danh mục vị trí của kho nên máy chưa nhận ra nhãn vị trí.</p>}
               {linked && <SummaryBand compact className="rounded-lg" tiles={[
                 { label: 'Cần xử lý', value: nf(todo), accent: todo > 0, tip: 'Lượt chưa ghi vào tồn hôm nay' }, { label: 'Đã nhập', value: nf(q.data?.received ?? 0) }, { label: 'Đã chuyển', value: nf(q.data?.moved ?? 0) }, { label: 'Khớp', value: nf(c.SAME ?? 0), tip: 'App đã ghi đúng ô, không phải làm gì' },
               ]} />}
               <ListErrorBanner error={q.error} />
               <div className="mt-2 max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 overflow-auto rounded-lg border border-slate-200" data-testid="fork-rows">
-                {linked || !st ? <ForkTable rows={rows} mats={q.data?.materials ?? {}} canApply={canApply} loading={q.isLoading && linked} empty={st ? 'Hôm nay chưa có lượt nào' : 'Chưa nối được camera'} />
+                {linked || !st ? <ForkTable rows={rows} mats={q.data?.materials ?? {}} canApply={canApply} loading={q.isLoading && linked && !!wh} empty={!st ? 'Chưa nối được camera' : blocked ? 'Chưa chọn kho' : 'Hôm nay chưa có lượt nào'} />
                   : <LocalRows rows={local} />}
               </div>
             </div>

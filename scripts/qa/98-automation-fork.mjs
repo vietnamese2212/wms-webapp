@@ -41,6 +41,14 @@ try {
   const places = await ext(`/integration/v1/automation/locations?warehouse_id=${whA}`, 'GET')
   check('Danh mục vị trí gửi cho máy: đủ và chỉ của kho đó', places.d?.codes?.sort().join() === Object.values(L).filter(l => l.wh === whA).map(l => l.code).sort().join(), JSON.stringify(places.d))
 
+  // ── Kho dùng model camera nào · một máy nhiều kho ──
+  const setCam = async (id, camera_model) => { const r = await api(`/masterdata/warehouses/${id}`, 'PUT', { camera_model }); return { s: r.s, v: (await restAll('Warehouse', `select=camera_model&id=eq.${id}`))[0].camera_model } }
+  const cam = [await setCam(whA, 'sentech'), await setCam(whA, 'camera-la'), await setCam(whB, 'sentech'), await setCam(whB, null)]
+  check('Khai model camera cho kho: lưu được, model lạ → 400 và giữ nguyên, bỏ khai được', cam.map(c => `${c.s}${c.v}`).join() === '200sentech,400sentech,200sentech,200null', JSON.stringify(cam))
+  const two = [await send([move(tem(4, 98), null)]), await send([move(tem(4, 99), 'B1')], { warehouse_id: whB })], at = await restAll('automation_fork_moves', `select=warehouse_id,pallet_code&station_code=eq.${ST}&order=pallet_code`)
+  check('Một máy làm hai kho: lượt nào nằm đúng kho đó', two.every(r => r.s === 200) && at.map(r => r.warehouse_id).join() === [whA, whB].join(), JSON.stringify([two, at]))
+  await restWrite('automation_fork_moves', 'DELETE', `station_code=eq.${ST}`)
+
   const read = async (q = {}, path = '') => (await api(`/wms/automation/fork${path}?${new URLSearchParams({ warehouse_ids: whA, limit: 500, ...q })}`)).j?.data
   const rowOf = async key => (await read()).rows.find(r => r.source_key === key)
   /** Gửi một lượt rồi trả dòng của nó như màn hình thấy. */

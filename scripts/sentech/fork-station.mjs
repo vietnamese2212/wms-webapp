@@ -1,6 +1,7 @@
 // Trạm "Camera xe nâng": camera gắn trên giá càng, nối luật (fork-logic) với hình của cầu nối, sổ trên đĩa và các đường /fork/* cho màn của app.
 // Chạy TRONG cầu nối nên đóng trình duyệt vẫn ghi sổ và gửi lên app. Không lưu ảnh (user chốt 2/12). Ghi vào tồn hay không là việc của app, trạm chỉ nói điều nó thấy.
-//   <thư mục>/so/<ngày>.jsonl · cai-dat.json · dang-chay.json · gui-len-app.json { url, key, station_code, warehouse_id } · vi-tri.json (danh mục vị trí của kho, tải từ app)
+// Ghi vào kho nào: người chạy chọn ở màn (/fork/set?warehouse=), nhớ ở cai-dat.json `wh`; chưa chọn thì theo warehouse_id khai sẵn trong gui-len-app.json. Mỗi dòng sổ mang kho lúc ghi.
+//   <thư mục>/so/<ngày>.jsonl · cai-dat.json · dang-chay.json · gui-len-app.json { url, key, station_code, warehouse_id? } · vi-tri.json (danh mục vị trí của kho, tải từ app)
 import { createLight, createLiveView } from './live-view.mjs'
 import { changed, rotate, rotatePoint, thumbOf } from './wrap-logic.mjs'
 import { createUploader } from './wrap-upload.mjs'
@@ -20,8 +21,10 @@ export const forkRow = r => (r.type === 'gap'
       ...(r.choices ? { choices: r.choices.slice(0, 10) } : {}), sure: !!r.sure, ...(r.why ? { why: cutWhy(r.why) } : {}) })
 
 export function createForkStation({ dir, bridge, log = () => {}, rules = FORK_RULES, onTake = () => {}, fetchFn }) {
-  const store = openStore(dir), uploader = createUploader({ store, log, path: '/automation/fork', toRow: forkRow, ...(fetchFn ? { fetchFn } : {}) })
-  let cfg = { ...FORK_DEFAULTS, ...store.json('cai-dat.json', {}) }
+  const store = openStore(dir)
+  let cfg = { ...FORK_DEFAULTS, wh: null, ...store.json('cai-dat.json', {}) }
+  const uploader = createUploader({ store, log, path: '/automation/fork', toRow: forkRow, chosen: () => cfg.wh, ...(fetchFn ? { fetchFn } : {}) })
+  const warehouse = () => uploader.config()?.warehouse_id ?? null
   let st = newForkState(), now = null, still = null, movedAt = 0, lastLook = 0, skipUntil = 0, beatAt = 0, seq = 0
   let lastRead = { pallet: null, location: null }      // mã đọc được gần nhất, cho màn xem
   let measure = null                                   // { what, from, v: [] } đang đo độ nét lúc càng trống / có hàng
@@ -29,14 +32,15 @@ export function createForkStation({ dir, bridge, log = () => {}, rules = FORK_RU
   // Danh mục vị trí của kho: nhờ nó mà biết mã nào là nhãn vị trí, mã nào là QR khác dán quanh kho
   let places = null, placesAt = 0, asking = false, wantPlaces = false
   const usePlaces = list => { places = Array.isArray(list) && list.length ? new Map(list.map(c => [normLoc(c), c])) : null }
-  { const p = store.json('vi-tri.json', null); usePlaces(p?.codes); placesAt = p?.at ?? 0 }
-  const kindOf = text => codeKind(text, places)
+  { const p = store.json('vi-tri.json', null); if (p && p.wh === warehouse()) { usePlaces(p.codes); placesAt = p.at } }
+  const kindOf = text => codeKind(text, places), at = () => { const wh = warehouse(); return wh ? { wh } : {} }
   async function syncPlaces() {
-    const age = Date.now() - placesAt
-    if (asking || !uploader.config() || age < (places && !wantPlaces ? PLACES_MS : PLACES_RETRY_MS) && placesAt) return
+    const age = Date.now() - placesAt, wh = warehouse()
+    if (asking || !wh || age < (places && !wantPlaces ? PLACES_MS : PLACES_RETRY_MS) && placesAt) return
     asking = true; placesAt = Date.now(); wantPlaces = false
-    try { const d = await uploader.ask('/automation/locations'); if (d?.codes) { usePlaces(d.codes); store.save('vi-tri.json', { at: placesAt, codes: d.codes }) } }
+    try { const d = await uploader.ask('/automation/locations'); if (d?.codes && wh === warehouse()) { usePlaces(d.codes); store.save('vi-tri.json', { wh, at: placesAt, codes: d.codes }) } }
     catch (e) { log('không tải được danh mục vị trí: ' + e.message) } finally { asking = false }
+    if (wh !== warehouse()) await syncPlaces()                   // đổi kho giữa lúc đang tải
   }
 
   // Lần trước dừng lúc nào, có đang chở pallet nào không
@@ -49,14 +53,14 @@ export function createForkStation({ dir, bridge, log = () => {}, rules = FORK_RU
     let wrote = false
     for (const e of events) {
       if (e.type !== 'move' && e.type !== 'seen') continue
-      store.add({ ...e, id: `x${Math.round(e.end)}-${++seq}` }, e.end); wrote = true
+      store.add({ ...e, id: `x${Math.round(e.end)}-${++seq}`, ...at() }, e.end); wrote = true
       if (e.type === 'move') log(`${e.codes.map(c => c.text).join(' + ') || 'KHÔNG RÕ TEM'} → ${e.loc ?? 'KHÔNG RÕ VỊ TRÍ'}${e.sure ? '' : ` (${e.why})`}`)
     }
     if (events.length) beat()
     if (wrote) station.upload().catch(() => { /* lượt gửi định kỳ sẽ gửi lại */ })                       // gửi ngay, lái xe đang chờ kết quả
   }
   function resume(t) {
-    if (lastFrame && t - lastFrame > rules.gapMs) { store.add({ type: 'gap', from: lastFrame, to: t, why: why || 'Mất camera hoặc tắt cầu nối' }, lastFrame) }
+    if (lastFrame && t - lastFrame > rules.gapMs) { store.add({ type: 'gap', from: lastFrame, to: t, why: why || 'Mất camera hoặc tắt cầu nối', ...at() }, lastFrame) }
     why = ''
   }
   function rest(reason) { why = reason; record(forkFlush(st, lastFrame, rules)); st = newForkState(); beat(); now = null; measure = null; live.clear() }
@@ -100,7 +104,7 @@ export function createForkStation({ dir, bridge, log = () => {}, rules = FORK_RU
         json(200, { cfg, dir: store.dir, camera: bridge.state, today: dayOf(t), now: t, stale: !lastFrame || t - lastFrame > 3000, blocked: st.blocked, since: st.since, detail: now ? Math.round(now.detail * 10) / 10 : null, limit: Math.round(sharpLimit(cfg, rules) * 10) / 10,
           measured: usable(cfg.open, cfg.load), measuring: measure?.what ?? null, decoding: station.decodes(t), shots: bridge.shots, light: bridge.want, blind: st.blocked && t - st.since > rules.blindMs,
           carry: st.carry && { codes: st.carry.codes, from: st.carry.from, start: st.carry.start }, settling: !!st.drop, near: { pallet: fresh(lastRead.pallet), location: fresh(lastRead.location) },
-          places: places?.size ?? 0, upload: uploader.state(), station_code: uploader.config()?.station_code ?? null, warehouse_id: uploader.config()?.warehouse_id ?? null })
+          places: places?.size ?? 0, upload: uploader.state(), station_code: uploader.linked()?.station_code ?? null, warehouse_id: warehouse() })
       } else if (req.method === 'GET' && url.pathname === '/fork/view') await live.answer(q, res, json, () => cfg.on, () => bridge.state)
       else if (req.method === 'GET' && url.pathname === '/fork/day') json(200, { rows: /^\d{4}-\d{2}-\d{2}$/.test(q.get('day') ?? '') ? store.read(q.get('day')) : [] })
       else if (req.method === 'POST' && url.pathname === '/fork/measure') {
@@ -114,9 +118,16 @@ export function createForkStation({ dir, bridge, log = () => {}, rules = FORK_RU
         if (['0', '90', '180', '270'].includes(q.get('rotate') ?? '')) next.rotate = Number(q.get('rotate'))
         if (q.has('on')) next.on = q.get('on') === '1'
         if (q.has('auto')) next.auto = q.get('auto') === '1'
+        const wh = q.get('warehouse')
+        if (wh && /^[\w-]{1,60}$/.test(wh) && wh !== warehouse()) {                   // chốt lượt dở về kho cũ rồi mới đổi
+          if (cfg.on) rest('Đổi kho')
+          next.wh = wh; usePlaces(null); placesAt = 0; lastRead = { pallet: null, location: null }
+        }
         if (cfg.on && !next.on) rest('Người dùng tắt theo dõi')
         if (!cfg.on && next.on) { onTake(); movedAt = Date.now() }
+        const moved = next.wh !== cfg.wh
         cfg = next; store.save('cai-dat.json', cfg)
+        if (moved) station.upload().catch(() => { /* lượt gửi định kỳ sẽ gửi lại */ })
         json(200, { cfg })
       } else return false
       return true

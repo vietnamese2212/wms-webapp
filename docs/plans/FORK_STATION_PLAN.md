@@ -55,7 +55,22 @@ Hai chỗ xem: tab **Ghi vị trí** ở `/wms/multi-scan` (trên đúng máy c�
 
 ## Cách chạy
 - Cầu nối `scripts/sentech/bridge.mjs` như máy quấn. Một camera chỉ phục vụ một trạm: bật trạm này thì trạm kia tự dừng.
-- Sổ ở `<thư mục người dùng Windows>\WMS-xe-nang` (đổi bằng `SENTECH_FORK_DIR`). Muốn gửi lên app thì có `gui-len-app.json` như máy quấn, mã trạm riêng. Danh mục vị trí của kho tự tải về, 6 giờ một lần.
+- Sổ ở `<thư mục người dùng Windows>\WMS-xe-nang` (đổi bằng `SENTECH_FORK_DIR`). Muốn gửi lên app thì có `gui-len-app.json` như máy quấn, mã trạm riêng (`warehouse_id` không bắt buộc). Danh mục vị trí của kho tự tải về, 6 giờ một lần, đổi kho thì tải lại ngay.
+
+## Ghi vào kho nào (user chốt 31/12)
+
+| Tình huống | Kết quả |
+|---|---|
+| Kho chưa khai model camera (Cài đặt WMS → Kho → Camera công nghiệp) | không hiện trong ô "Ghi vào kho" |
+| Người được giao nhiều kho có khai camera | chọn ở ô "Ghi vào kho"; trạm nhớ kho đã chọn, tắt máy mở lại vẫn còn |
+| Chỉ có một kho hợp lệ, trạm đang tắt | tự chọn kho đó |
+| Admin, người phạm vi Toàn quốc | chọn mọi kho có khai camera |
+| Trạm đang để ở kho người mở không được giao | báo đỏ, khoá Bắt đầu và Tự ghi, không hiện lượt của kho đó; phải chọn kho của mình |
+| Đổi kho giữa lúc đang chở | lượt dở chốt về kho cũ, lượt sau vào kho mới |
+| Đổi kho khi còn dòng chưa gửi (mất mạng) | mỗi dòng sổ mang kho lúc ghi (`wh`), gửi về đúng kho đó |
+| Chưa chọn kho lần nào | theo `warehouse_id` trong file nếu có |
+
+Máy chủ vẫn kiểm phạm vi kho khi ghi vào tồn, không dựa vào ô chọn. Máy quấn đứng một chỗ nên vẫn theo kho khai trong file.
 - Camera này là loại USB nên máy tính phải đi cùng xe.
 
 ## Thử không cần xe

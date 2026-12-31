@@ -1,6 +1,8 @@
 // CAMERA XE NÂNG (Sentech) — luật lấy / đặt của trạm: scripts/sentech/fork-logic.mjs. Bảng luật: docs/plans/FORK_STATION_PLAN.md.
 // Dùng lại 39 tình huống xe chạy quanh kho đã dựng 2/12 (forkliftCamScenarios.test.ts, của tab thử cũ), đo bằng thước của camera mới, thêm các ca của riêng luật này.
 import { beforeAll, describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { normalizeLocScan } from '../../src/utils/locationScan'
@@ -145,5 +147,51 @@ describe('camera xe nâng — mã là gì, hình nét hay bị che', () => {
   it('hai số đo quá sát nhau thì không dùng, quay về mốc sẵn', () => {
     expect(L.usable(40, 5)).toBe(true); expect(L.usable(20, 15)).toBe(false)
     expect(L.sharpLimit({ open: 40, load: 10 })).toBe(20); expect(L.sharpLimit({ open: 20, load: 15 })).toBe(15); expect(L.sharpLimit({ open: 0, load: 0 })).toBe(15)
+  })
+})
+
+describe('camera xe nâng — ghi vào kho nào', () => {
+  interface Station { onHalf(px: Uint8Array, w: number, h: number, t: number): void; onCode(text: string, t: number, corners: number[][], full: object): void; upload(): Promise<void>
+    handle(req: object, url: URL, res: object, json: (code: number, body: unknown) => void): Promise<boolean> }
+  interface State { warehouse_id: string | null; places: number; blocked: boolean; cfg: { on: boolean } }
+  const W = 512, full = { width: 1024, height: 1024 }
+  const img = (sharp: boolean) => Uint8Array.from({ length: W * W }, (_, i) => { const x = i % W, y = (i / W) | 0; return sharp ? (y < 120 ? 90 : 40 + (((x >> 4) * 7 + (y >> 4) * 13) % 5) * 40) : 120 + 40 * Math.sin(x / 100) })
+  const clear = img(true), dark = img(false), quad = (x: number, y: number, s: number) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]].map(p => p.map(v => v / 1024))
+  async function rig(dir: string) {
+    const { createForkStation } = await import(pathToFileURL(path.resolve(__dirname, '../../../scripts/sentech/fork-station.mjs')).href) as { createForkStation(o: object): Station }
+    const sent: { wh: string; loc: (string | null)[]; type: string[] }[] = [], asked: string[] = []
+    const st = createForkStation({ dir, bridge: { want: { exposure: 500, gain: 1 }, state: 'READY', shots: 0 }, fetchFn: async (u: string, o: { body?: string }) => {
+      const url = new URL(u)
+      if (url.pathname.endsWith('/locations')) { const wh = url.searchParams.get('warehouse_id')!; asked.push(wh); return { ok: true, status: 200, json: async () => ({ data: { codes: wh === 'KA' ? ['A-1', 'A-2'] : ['B-1'] } }) } }
+      const b = JSON.parse(o.body!) as { warehouse_id: string; rows: { type: string; loc?: string | null }[] }
+      sent.push({ wh: b.warehouse_id, loc: b.rows.map(r => r.loc ?? null), type: b.rows.map(r => r.type) }); return { ok: true, status: 200, json: async () => ({ data: {} }) }
+    } })
+    const call = async <R>(method: string, url: string) => { let out: unknown; await st.handle({ method }, new URL(url, 'http://x'), {}, (_c, b) => { out = b }); return out as R }
+    let t = Date.now()
+    const run = (sec: number, px: Uint8Array, codes: [string, number][] = []) => { for (const end = t + sec * 1000; t < end; t += 130) { for (const [text, y] of codes) st.onCode(text, t, quad(430, y, 160), full); st.onHalf(px, W, W, t) } }
+    return { st, sent, asked, call, run, state: () => call<State>('GET', '/fork/state'), settle: () => new Promise(r => setTimeout(r, 30)) }
+  }
+  const put = (r: Awaited<ReturnType<typeof rig>>, tem: string, loc: string) => { r.run(2, clear, [[tem, 300]]); r.run(6, dark); r.run(9, clear, [[tem, 300], [loc, 560]]); r.run(1, clear) }
+  const file = (dir: string, v: object) => fs.writeFileSync(path.join(dir, 'gui-len-app.json'), JSON.stringify({ url: 'https://app.test', key: 'k', station_code: 'XN1', ...v }))
+  const book = (dir: string) => fs.readdirSync(path.join(dir, 'so')).flatMap(f => fs.readFileSync(path.join(dir, 'so', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as { type: string; wh?: string; loc?: string | null; codes?: { text: string }[] })).filter(r => r.type === 'move')
+
+  it('chọn kho rồi mới ghi, đổi kho giữa lúc đang chở thì lượt dở về kho cũ, lượt sau về kho mới, danh mục vị trí đổi theo', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-kho-')); file(dir, {})
+    const r = await rig(dir)
+    expect(await r.state()).toMatchObject({ warehouse_id: null, station_code: 'XN1' })
+    await r.call('POST', '/fork/set?warehouse=KA&on=1&auto=0'); await r.settle()
+    expect(await r.state()).toMatchObject({ warehouse_id: 'KA', places: 2, cfg: { on: true } })
+    put(r, P, 'A-1'); r.run(2, clear, [[Q, 300]]); r.run(6, dark); expect((await r.state()).blocked).toBe(true)
+    await r.call('POST', '/fork/set?warehouse=KB'); await r.settle()
+    expect(await r.state()).toMatchObject({ warehouse_id: 'KB', places: 1, blocked: false }); expect(r.asked).toEqual(['KA', 'KB'])
+    put(r, R, 'B-1'); await r.settle(); await r.st.upload()
+    expect(book(dir).filter(x => x.codes?.length).map(x => [x.codes![0].text, x.wh, x.loc ?? null])).toEqual([[P, 'KA', 'A-1'], [Q, 'KA', null], [R, 'KB', 'B-1']])
+    expect(r.sent.filter(s => s.wh === 'KB').flatMap(s => s.loc).includes('A-1')).toBe(false); expect(r.sent.some(s => s.wh === 'KB' && s.loc.includes('B-1'))).toBe(true)
+    expect(await (await rig(dir)).state()).toMatchObject({ warehouse_id: 'KB', places: 1 })                     // tắt máy mở lại vẫn nhớ kho đã chọn
+  })
+  it('chưa chọn thì theo kho khai trong file; mã kho lạ kiểu thì bỏ qua', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-kho-')); file(dir, { warehouse_id: 'K0' })
+    const r = await rig(dir); expect((await r.state()).warehouse_id).toBe('K0')
+    await r.call('POST', '/fork/set?warehouse=' + encodeURIComponent('../x y')); expect((await r.state()).warehouse_id).toBe('K0')
   })
 })

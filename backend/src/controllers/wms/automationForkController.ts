@@ -39,13 +39,10 @@ export const zForkIngest = z.object({
 /** POST /api/integration/v1/automation/fork — gửi lại vô hại (khoá mã trạm + số lượt). */
 export async function ingestFork(req: Request, res: Response) {
   const { station_code, warehouse_id, rows } = req.body as z.infer<typeof zForkIngest>
-  const [{ data: wh, error: whErr }, { data: other, error: otErr }] = await Promise.all([
-    db.from('Warehouse').select('id').eq('id', warehouse_id).maybeSingle(),
-    db.from('automation_fork_moves').select('id').eq('station_code', station_code).neq('warehouse_id', warehouse_id).limit(1).maybeSingle(),
-  ])
-  if (whErr ?? otErr) return fail(res, (whErr ?? otErr)!)
+  // Một máy làm được nhiều kho (người chạy chọn kho ở tab Ghi vị trí), nên không khoá mã trạm vào một kho như máy quấn
+  const { data: wh, error: whErr } = await db.from('Warehouse').select('id').eq('id', warehouse_id).maybeSingle()
+  if (whErr) return fail(res, whErr)
   if (!wh) return fail(res, 400, 'VALIDATION_ERROR', `Kho không tồn tại: ${warehouse_id}`)
-  if (other) return fail(res, 409, 'STATION_CODE_CONFLICT', `Mã trạm ${station_code} đang dùng cho kho khác — đặt mã riêng cho trạm này`)
   if (!rows.length) return ok(res, { saved: 0, received: 0 })
   const now = new Date().toISOString(), iso = (ms: number) => new Date(ms).toISOString()
   const { data, error } = await db.from('automation_fork_moves').upsert(rows.map(r => {

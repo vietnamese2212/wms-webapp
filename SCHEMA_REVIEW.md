@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 31/12/2026 (b) — Kho dùng model camera nào (`20261231b_warehouse_camera_model.sql`)
+- `Warehouse.camera_model` (text, trống = chưa dùng; CHECK `sentech` / `cognex`). Kho đã có dòng từ camera được đặt sẵn `sentech` (staging: Kho Ba Vì).
+- **Production:** áp sau `20261231_automation_fork.sql` và trước khi deploy code, nếu không lưu form Kho sẽ lỗi.
+
 ## 31/12/2026 — Automation: camera xe nâng (`20261231_automation_fork.sql`)
 - Bảng mới `automation_fork_moves` (mỗi lượt camera thấy một dòng, kèm người ghi, kết quả ghi, lý do bị chặn; duy nhất theo `station_code` + `source_key`) và `automation_fork_orders` (phiếu nhập do camera mở: kho + mã + ngày). RPC mới `automation_fork_report`. `archive_spec` nhận thêm bảng lượt.
 - Cấp quyền `automation.apply` cho chức danh đang có `inventory.move_location` (staging: 9 chức danh). Lên production: áp sau `20261230_automation_wrap.sql`.

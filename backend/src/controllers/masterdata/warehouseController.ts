@@ -10,6 +10,7 @@ import { WH_TYPE_META_COLS, invalidateWhTypeMetaCache } from '../../utils/wareho
 import { invalidatePutawayConfig } from '../../services/putawayContext'
 import { scopeCategoriesOf, categoryAllowed } from '../../utils/categoryScope'
 import { warehouseTypeUsage } from '../wms/lookupController'
+import { applyCameraBody } from '../../utils/cameraModels'
 import { asDateRulePolicy } from '../../services/dateRulePolicy'
 import { autoApplyAfterConfigChange } from '../../services/dateRuleApply'
 import { asUnlinkedPolicy, linkCustomersByWarehouseCode } from '../../services/transferDest'
@@ -313,6 +314,8 @@ export async function createWarehouse(req: Request, res: Response) {
     if (rotation_required !== undefined)      row.rotation_required      = Boolean(rotation_required)                // true = CHẶN quét sai thứ tự
     if (scan_code_types !== undefined)        row.scan_code_types        = asScanCodeTypes(scan_code_types)          // QR | BARCODE | BOTH (20260821e)
     if (req.body.date_rule_policy !== undefined) row.date_rule_policy = asDateRulePolicy(req.body.date_rule_policy)   // %Date theo Khách hàng/Kênh (20260911)
+    const camErr = applyCameraBody(req.body, row)                                                                    // model camera của kho (20261231b)
+    if (camErr) return fail(res, 400, 'VALIDATION_ERROR', camErr)
     const putErr = applyPutawayBody(req.body, row)                                                                   // quy tắc CẤT hàng (20260815d)
     if (putErr) return fail(res, 422, 'INVALID_INPUT', putErr)
     // Kho MỚI chưa thể có bản vẽ ⇒ chưa bật Hướng dẫn được (tính đường đi cần lưới Sơ đồ kho)
@@ -390,6 +393,8 @@ export async function updateWarehouse(req: Request, res: Response) {
     if (rotation_principle !== undefined)     patch.rotation_principle     = asRotationPrinciple(rotation_principle)   // FEFO/FIFO/LIFO (20260814c)
     if (rotation_required !== undefined)      patch.rotation_required      = Boolean(rotation_required)                // true = CHẶN quét sai thứ tự
     if (scan_code_types !== undefined)        patch.scan_code_types        = asScanCodeTypes(scan_code_types)          // QR | BARCODE | BOTH (20260821e)
+    const camErr = applyCameraBody(req.body, patch)                                                                    // model camera của kho (20261231b)
+    if (camErr) return fail(res, 400, 'VALIDATION_ERROR', camErr)
     const putErr = applyPutawayBody(req.body, patch)                                                                   // quy tắc CẤT hàng (20260815d)
     if (putErr) return fail(res, 422, 'INVALID_INPUT', putErr)
     // ĐIỀU KIỆN bật "Hướng dẫn" (Directed Work 1c): kế hoạch lấy hàng ghim TEM PALLET và tính đường

@@ -29,6 +29,7 @@ import { GeoPicker } from '@/components/shared/GeoPicker'
 import { SETTINGS_GRID, SettingGroup, SettingLabel, SettingField, SettingNum, SettingSaveBar } from '@/components/shared/SettingsForm'
 import type { ScanCodeTypes } from '@/utils/scanEngine'
 import { InfoTip } from '@/components/shared/InfoTip'
+import { LINKED_CAMS, LINKED_CAM_KEYS } from '@/utils/cognexCam'
 import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/shared/FilterBar'
 import { SearchInput } from '@/components/shared/SearchInput'
 import { SingleSelect } from '@/components/shared/SingleSelect'
@@ -738,7 +739,7 @@ function CopyTypesField({ copyFrom, setCopyFrom, whList, selfId }: {
 }
 
 
-interface WhRow { id: string; code: string; name: string; address: string | null; is_active: boolean; warehouse_type: string; inventory_mode: string; shipto_codes?: string[] | null; shiptos?: string[]; unlinked_shipto_policy?: string | null; nmsx_code?: string | null; parent_warehouse_id?: string | null; carton_scan_override?: boolean | null; carton_scan_categories?: string[] | null; carton_scan_require_full?: boolean | null; sap_plant?: string | null; sap_storage_locations?: string[] | null; require_weigh_on_start?: boolean | null; require_gate_on_start?: boolean | null; scan_code_types?: string | null; rotation_principle?: string | null; rotation_required?: boolean | null; putaway_priority?: string | null; putaway_date_mix?: string | null; putaway_block_pick_face?: boolean | null; putaway_block_qa_hold?: boolean | null; putaway_block_full?: boolean | null; putaway_single_ncc?: boolean | null; putaway_enforced?: string[] | null; putaway_same_mat_date_pref?: string | null; putaway_fallback?: string | null; loose_mode?: string | null; loose_max_cartons?: number | null; auto_fill?: boolean | null; noqr_date_tracking?: boolean | null; inbound_over_plan?: string | null; production_qa_gate?: string | null; work_mode?: string | null; lower_from_level?: number | null; separate_lowering_forklift?: boolean | null; cross_trip_pick_radius?: number | null; date_rule_policy?: string | null; dispatch_allow_mix_channels?: boolean | null; dispatch_allow_mix_categories?: boolean | null; dispatch_underload_pct?: number | string | null; dispatch_max_vehicles_per_trip?: number; geo_lat?: number | null; geo_lng?: number | null; geo_source?: 'MANUAL' | 'GPS' | 'GOONG' | 'OSM' | null; geo_accuracy_m?: number | null; geo_at?: string | null; geo_by?: string | null; created_at?: string; updated_at?: string; created_by?: string | null; updated_by?: string | null }
+interface WhRow { id: string; code: string; name: string; address: string | null; is_active: boolean; warehouse_type: string; inventory_mode: string; shipto_codes?: string[] | null; shiptos?: string[]; unlinked_shipto_policy?: string | null; nmsx_code?: string | null; parent_warehouse_id?: string | null; carton_scan_override?: boolean | null; carton_scan_categories?: string[] | null; carton_scan_require_full?: boolean | null; sap_plant?: string | null; sap_storage_locations?: string[] | null; require_weigh_on_start?: boolean | null; require_gate_on_start?: boolean | null; scan_code_types?: string | null; camera_model?: string | null; rotation_principle?: string | null; rotation_required?: boolean | null; putaway_priority?: string | null; putaway_date_mix?: string | null; putaway_block_pick_face?: boolean | null; putaway_block_qa_hold?: boolean | null; putaway_block_full?: boolean | null; putaway_single_ncc?: boolean | null; putaway_enforced?: string[] | null; putaway_same_mat_date_pref?: string | null; putaway_fallback?: string | null; loose_mode?: string | null; loose_max_cartons?: number | null; auto_fill?: boolean | null; noqr_date_tracking?: boolean | null; inbound_over_plan?: string | null; production_qa_gate?: string | null; work_mode?: string | null; lower_from_level?: number | null; separate_lowering_forklift?: boolean | null; cross_trip_pick_radius?: number | null; date_rule_policy?: string | null; dispatch_allow_mix_channels?: boolean | null; dispatch_allow_mix_categories?: boolean | null; dispatch_underload_pct?: number | string | null; dispatch_max_vehicles_per_trip?: number; geo_lat?: number | null; geo_lng?: number | null; geo_source?: 'MANUAL' | 'GPS' | 'GOONG' | 'OSM' | null; geo_accuracy_m?: number | null; geo_at?: string | null; geo_by?: string | null; created_at?: string; updated_at?: string; created_by?: string | null; updated_by?: string | null }
 
 // Bắt buộc quét đủ tem thùng — chỉ có nghĩa khi bật "Quét tới THÙNG khi xuất" (user chốt 15/07)
 const CARTON_REQUIRE_OPTS = [
@@ -785,6 +786,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
   const [address,       setAddress]       = useState(wh?.address ?? '')
   const [warehouseType, setWarehouseType] = useState<'CENTRAL' | 'NPP'>((wh?.warehouse_type as 'CENTRAL' | 'NPP') ?? 'CENTRAL')
   const [invMode,       setInvMode]       = useState<InvMode>((wh?.inventory_mode as InvMode) ?? 'QR')
+  const [cameraModel,   setCameraModel]   = useState(wh?.camera_model ?? '')      // camera công nghiệp của kho (31/12) — '' = chưa dùng
   const [scanCodeList,  setScanCodeList]  = useState<string[]>(() => scanListOf(wh?.scan_code_types))
   // SHIP-TO NHẬN VÀO KHO (28/09) = khách trỏ kho (`Customer.warehouse_id`) — chọn nhiều từ danh mục Khách, tìm trên server;
   // nhãn của mã đã chọn ghim vào options (luật danh mục lớn). Lưu = gửi danh sách mã, BE đồng bộ vào Customer.
@@ -914,7 +916,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
     }
     if (isEdit) {
       update(
-        { id: wh.id, name: name.trim(), address: address.trim() || undefined, is_active: isActive, warehouse_type: warehouseType, inventory_mode: invMode, shipto_codes: shiptoSel.length ? shiptoSel.join(',') : '', unlinked_shipto_policy: unlinkedPolicy, nmsx_code: nmsxCode, parent_warehouse_id, carton_scan_override, carton_scan_categories, carton_scan_require_full, sap_plant: sapPlant, sap_storage_locations: sapSlocs, require_weigh_on_start: requireWeigh, require_gate_on_start: requireGate, scan_code_types: scanCodes, date_rule_policy: dateRulePolicy, separate_lowering_forklift: sepLower, cross_trip_pick_radius: Number(pickRadius) || 0, dispatch_allow_mix_channels: dispMix, dispatch_allow_mix_categories: dispMixCat, dispatch_underload_pct: dispUnderload.trim() === '' ? null : Number(dispUnderload), dispatch_max_vehicles_per_trip: Math.min(5, Math.max(1, Math.trunc(Number(dispMaxVeh)) || 1)), ...rot, ...putaway },
+        { id: wh.id, name: name.trim(), address: address.trim() || undefined, is_active: isActive, warehouse_type: warehouseType, inventory_mode: invMode, shipto_codes: shiptoSel.length ? shiptoSel.join(',') : '', unlinked_shipto_policy: unlinkedPolicy, nmsx_code: nmsxCode, parent_warehouse_id, carton_scan_override, carton_scan_categories, carton_scan_require_full, sap_plant: sapPlant, sap_storage_locations: sapSlocs, require_weigh_on_start: requireWeigh, require_gate_on_start: requireGate, scan_code_types: scanCodes, camera_model: cameraModel || null, date_rule_policy: dateRulePolicy, separate_lowering_forklift: sepLower, cross_trip_pick_radius: Number(pickRadius) || 0, dispatch_allow_mix_channels: dispMix, dispatch_allow_mix_categories: dispMixCat, dispatch_underload_pct: dispUnderload.trim() === '' ? null : Number(dispUnderload), dispatch_max_vehicles_per_trip: Math.min(5, Math.max(1, Math.trunc(Number(dispMaxVeh)) || 1)), ...rot, ...putaway },
         {
           // Bật/tắt "Áp %Date tự động" đã ghi thẳng vào đơn đang mở — phải NÓI RA số dòng vừa đổi,
           // không thì lại đúng cảnh "bấm Lưu xong không thấy gì xảy ra" (user 12/09).
@@ -938,7 +940,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
       )
     } else {
       create(
-        { code: code.trim(), name: name.trim(), address: address.trim() || undefined, warehouse_type: warehouseType, inventory_mode: invMode, shipto_codes: shiptoSel.length ? shiptoSel.join(',') : '', unlinked_shipto_policy: unlinkedPolicy, nmsx_code: nmsxCode, parent_warehouse_id, carton_scan_override, carton_scan_categories, carton_scan_require_full, sap_plant: sapPlant, sap_storage_locations: sapSlocs, require_weigh_on_start: requireWeigh, require_gate_on_start: requireGate, scan_code_types: scanCodes, date_rule_policy: dateRulePolicy, separate_lowering_forklift: sepLower, cross_trip_pick_radius: Number(pickRadius) || 0, dispatch_allow_mix_channels: dispMix, dispatch_allow_mix_categories: dispMixCat, dispatch_underload_pct: dispUnderload.trim() === '' ? null : Number(dispUnderload), dispatch_max_vehicles_per_trip: Math.min(5, Math.max(1, Math.trunc(Number(dispMaxVeh)) || 1)), ...rot, ...putaway, copy_from_warehouse_id: copyFrom || null },
+        { code: code.trim(), name: name.trim(), address: address.trim() || undefined, warehouse_type: warehouseType, inventory_mode: invMode, shipto_codes: shiptoSel.length ? shiptoSel.join(',') : '', unlinked_shipto_policy: unlinkedPolicy, nmsx_code: nmsxCode, parent_warehouse_id, carton_scan_override, carton_scan_categories, carton_scan_require_full, sap_plant: sapPlant, sap_storage_locations: sapSlocs, require_weigh_on_start: requireWeigh, require_gate_on_start: requireGate, scan_code_types: scanCodes, camera_model: cameraModel || null, date_rule_policy: dateRulePolicy, separate_lowering_forklift: sepLower, cross_trip_pick_radius: Number(pickRadius) || 0, dispatch_allow_mix_channels: dispMix, dispatch_allow_mix_categories: dispMixCat, dispatch_underload_pct: dispUnderload.trim() === '' ? null : Number(dispUnderload), dispatch_max_vehicles_per_trip: Math.min(5, Math.max(1, Math.trunc(Number(dispMaxVeh)) || 1)), ...rot, ...putaway, copy_from_warehouse_id: copyFrom || null },
         { onSuccess: onClose, onError: e => setErr(apiMsg(e)) }
       )
     }
@@ -1028,6 +1030,14 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
             <MultiSelectFilter label="Loại mã" searchable={false} options={SCAN_CODE_OPTS}
               selected={scanCodeList} onChange={setScanCodeList} width="w-full" />
             <p className="text-[10px] text-slate-400">{SCAN_CODE_META[scanCodes].desc}</p>
+          </div>
+          <div className="space-y-1">
+            <span className="flex items-center gap-1">
+              <Label className="text-xs">Camera công nghiệp</Label>
+              <InfoTip tip="Model camera gắn ở kho này. Có khai thì kho mới hiện trong ô Ghi vào kho của trạm camera xe nâng, và chỉ người được giao kho này mới chọn được." />
+            </span>
+            <SingleSelect value={cameraModel} onChange={setCameraModel} searchable={false}
+              options={[{ value: '', label: 'Chưa dùng camera' }, ...LINKED_CAM_KEYS.map(k => ({ value: k, label: LINKED_CAMS[k].model }))]} />
           </div>
           <div className="space-y-1">
             <span className="flex items-center gap-1">

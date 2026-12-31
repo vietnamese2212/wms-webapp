@@ -3,7 +3,8 @@
 // ở đây vẽ lên canvas rồi phát thành MediaStream ⇒ các màn quét dùng y như webcam (cùng engine, cùng khung màu).
 export type LinkedCam = 'cognex' | 'sentech'
 interface LinkedCamSpec {
-  label: string; title: string; url: string
+  /** `model`: tên ở ô chọn camera của form Kho. */
+  label: string; model: string; title: string; url: string
   /** Khuếch đại tối đa (lần) và mức phơi giữ nguyên khi tăng khuếch đại (ms). */
   maxGain: number; baseMs: number
   /** Phơi dài nhất máy tự chỉnh được phép dùng (ms). Đo 25/12 trong phòng: áo tối giữa khung kéo phơi lên 57 ms, tem cầm tay vừa động là nhòe.
@@ -24,13 +25,13 @@ interface LinkedCamSpec {
 // Sentech 5 MP gửi hình cỡ đủ (≈ 3,5–4,7 px/ô ở 1,5–2 m với ống 8 mm) nên không phóng. Khuếch đại Sentech tối đa 20,8 dB ≈ 11×.
 export const LINKED_CAMS: Record<LinkedCam, LinkedCamSpec> = {
   cognex: {
-    label: 'Cognex', title: 'Lấy hình từ đầu đọc Cognex nối vào máy tính này', url: 'http://localhost:8362',
+    label: 'Cognex', model: 'Cognex DM362', title: 'Lấy hình từ đầu đọc Cognex nối vào máy tính này', url: 'http://localhost:8362',
     maxGain: 31, baseMs: 1, maxMs: 100, maxDigital: 1, upscale: 2, bridgeDecodes: false, fieldM: 0.41, fieldNote: 'ống 25 mm, cách 1,5 m', sendsCorners: false, sensorW: 1280, sensorH: 1024,
     noBridge: 'Chưa chạy cầu nối Cognex trên máy tính này. Mở file scripts/cognex/noi-cognex.cmd rồi thử lại.',
     noDevice: 'Không thấy đầu đọc Cognex — kiểm tra nguồn và dây mạng.',
   },
   sentech: {
-    label: 'Sentech', title: 'Lấy hình từ camera Sentech cắm USB vào máy tính này', url: 'http://localhost:8363',
+    label: 'Sentech', model: 'Sentech STC-MBS500U3V', title: 'Lấy hình từ camera Sentech cắm USB vào máy tính này', url: 'http://localhost:8363',
     maxGain: 10.9, baseMs: 0.5, maxMs: 1, maxDigital: 14, upscale: 1, bridgeDecodes: true, fieldM: 1.58, fieldNote: 'ống 8 mm, cách 1,5 m', sendsCorners: true, sensorW: 2448, sensorH: 2048,
     noBridge: 'Chưa chạy cầu nối Sentech trên máy tính này. Mở file scripts/sentech/noi-sentech.cmd rồi thử lại.',
     noDevice: 'Không lấy được hình từ camera Sentech — kiểm tra dây USB và đóng StViewer nếu đang mở.',

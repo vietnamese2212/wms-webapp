@@ -11,10 +11,10 @@ interface Store { add(r: object, t: number): void; clear(): boolean }
 interface Up { tick(): Promise<void>; reset(): void; state(): { on: boolean; pending: number; error: string } }
 const T0 = Date.UTC(2026, 11, 30, 3), pass = (i: number) => ({ type: 'pass', id: `20261230-${String(100000 + i)}`, start: T0 + i * 1000.4, end: T0 + i * 1000 + 900, spin: 500.7, codes: [{ text: 'A' + i, first: 1, last: 2, reads: 3 }], others: [], photos: [{ n: 1, t: T0, tag: 'x' }] })
 
-let dir: string, store: Store, clock: number, sent: { url: string; key: string; body: { station_code: string; rows: Row[] } }[], reply: (rows: Row[]) => number
-const make = async (): Promise<Up> => {
+let dir: string, store: Store, clock: number, sent: { url: string; key: string; body: { station_code: string; warehouse_id: string; rows: Row[] } }[], reply: (rows: Row[]) => number
+const make = async (chosen?: () => string | null): Promise<Up> => {
   const { createUploader } = await import(file('wrap-upload.mjs')) as { createUploader(o: object): Up }
-  return createUploader({ store, now: () => clock, fetchFn: async (url: string, o: { headers: Record<string, string>; body: string }) => {
+  return createUploader({ store, ...(chosen ? { chosen } : {}), now: () => clock, fetchFn: async (url: string, o: { headers: Record<string, string>; body: string }) => {
     const body = JSON.parse(o.body), s = reply(body.rows)
     if (s === 0) throw new Error('mất mạng')
     if (s === 200) sent.push({ url, key: o.headers['X-API-Key'], body })
@@ -67,6 +67,21 @@ describe('gửi sổ máy quấn lên app', () => {
     config(); for (let i = 0; i < 5; i++) store.add(pass(i), T0)
     const u = await make(); await u.tick(); store.clear(); u.reset(); store.add(pass(50), T0); await u.tick()
     expect(ids().at(-1)).toBe('20261230-100050')
+  })
+  it('một máy nhiều kho: đổi kho khi còn dòng chưa gửi thì dòng nào về đúng kho dòng đó', async () => {
+    config({ warehouse_id: 'K0' }); let wh = 'KA'
+    const put = (i: number, w?: string) => store.add({ ...pass(i), ...(w ? { wh: w } : {}) }, T0), where = () => sent.map(s => [s.body.warehouse_id, s.body.rows.map(r => Number(r.id.slice(-2)))])
+    put(1); put(2, 'KA'); put(3, 'KA'); put(4, 'KB'); put(5, 'KA')                 // dòng 1 của bản cũ, chưa mang kho ⇒ kho khai trong file
+    let u = await make(() => wh); wh = 'KB'
+    reply = rows => (rows.some(r => r.id.endsWith('04')) ? 500 : 200); await u.tick()
+    expect(where()).toEqual([['K0', [1]], ['KA', [2, 3]]]); expect(u.state().pending).toBe(2)
+    sent = []; reply = () => 200; u = await make(() => wh); await u.tick()       // khởi động lại giữa chừng: đi tiếp từ chỗ dừng
+    expect(where()).toEqual([['KB', [4]], ['KA', [5]]]); expect(u.state()).toMatchObject({ pending: 0, error: '' })
+  })
+  it('file không khai kho: chưa chọn kho thì chưa gửi, chọn rồi thì gửi', async () => {
+    config({ warehouse_id: undefined }); store.add(pass(1), T0); let wh: string | null = null
+    const u = await make(() => wh); await u.tick(); expect(sent).toEqual([]); expect(u.state().on).toBe(false)
+    wh = 'KA'; await u.tick(); expect(sent.map(s => s.body.warehouse_id)).toEqual(['KA'])
   })
   it('không gửi khoá qua đường không mã hoá', async () => {
     config({ url: 'http://app.test' }); store.add(pass(1), T0); const u = await make(); await u.tick()

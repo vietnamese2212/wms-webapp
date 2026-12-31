@@ -9,8 +9,9 @@ const wrapRow = r => (r.type === 'gap'
       ...(r.main ? { main: r.main } : {}), ...(r.again ? { again: r.again } : {}), photos: r.photos?.length ?? 0, ...(r.cut ? { cut: true } : {}) })
 const safeUrl = u => /^https:\/\//.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(u)      // khoá không đi qua đường không mã hoá
 
-/** `path`: cổng nhận · `toRow`: dòng sổ → dòng gửi (null = chỉ giữ ở máy). */
-export function createUploader({ store, path = '/automation/wrap', toRow = wrapRow, log = () => {}, fetchFn = fetch, now = Date.now }) {
+/** `path`: cổng nhận · `toRow`: dòng sổ → dòng gửi (null = chỉ giữ ở máy) · `chosen`: kho người chạy đang chọn, đè kho khai trong file.
+ *  Mỗi dòng sổ có thể mang `wh` (kho lúc ghi): đổi kho khi còn dòng chưa gửi thì dòng cũ vẫn về đúng kho cũ. */
+export function createUploader({ store, path = '/automation/wrap', chosen = () => null, toRow = wrapRow, log = () => {}, fetchFn = fetch, now = Date.now }) {
   let sent = store.json('da-gui.json', {}), busy = false, waitUntil = 0, wait = 0
   const state = { on: false, pending: 0, last: 0, error: '' }
   const fresh = () => store.days().flatMap(day => {                                   // [{ day, from, rows, size }] các ngày có dòng chưa gửi
@@ -36,9 +37,11 @@ export function createUploader({ store, path = '/automation/wrap', toRow = wrapR
       await push(cfg, rows.slice(0, half)); await push(cfg, rows.slice(half))
     }
   }
-  const config = () => { const c = store.json('gui-len-app.json', null); return c?.url && c.key && c.station_code && c.warehouse_id ? c : null }
+  const linked = () => { const c = store.json('gui-len-app.json', null); return c?.url && c.key && c.station_code ? c : null }
+  const config = () => { const c = linked(), wh = chosen() || c?.warehouse_id; return c && wh ? { ...c, warehouse_id: wh, home: c.warehouse_id || wh } : null }
   return {
     state: () => ({ ...state }),
+    linked,
     config,
     /** Hỏi app một thứ (danh mục vị trí của kho) bằng cùng khoá. Chưa khai nơi gửi thì trả null. */
     async ask(p) {
@@ -61,11 +64,12 @@ export function createUploader({ store, path = '/automation/wrap', toRow = wrapR
         const todo = fresh()
         state.pending = todo.reduce((n, d) => n + d.rows.length - d.from, 0)
         for (const d of todo) {
-          for (let i = d.from; i < d.rows.length; i += BATCH) {
-            const part = d.rows.slice(i, i + BATCH)
-            await push(cfg, part.map(toRow))
+          for (let i = d.from; i < d.rows.length;) {
+            const whOf = r => r.wh || cfg.home, warehouse_id = whOf(d.rows[i]), next = d.rows.slice(i, i + BATCH), cut = next.findIndex(r => whOf(r) !== warehouse_id), part = cut < 0 ? next : next.slice(0, cut)
+            await push({ ...cfg, warehouse_id }, part.map(toRow))
             state.pending -= part.length; state.last = now()
-            sent = { ...sent, [d.day]: { n: i + part.length, size: i + part.length >= d.rows.length ? d.size : -1 } }; store.save('da-gui.json', sent)
+            i += part.length
+            sent = { ...sent, [d.day]: { n: i, size: i >= d.rows.length ? d.size : -1 } }; store.save('da-gui.json', sent)
           }
           if (d.from >= d.rows.length) { sent = { ...sent, [d.day]: { n: d.rows.length, size: d.size } }; store.save('da-gui.json', sent) }
         }

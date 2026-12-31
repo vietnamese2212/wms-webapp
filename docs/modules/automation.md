@@ -55,8 +55,9 @@ Tab Xe nâng (31/12): lái xe hay quên quét vị trí, nên camera trên giá 
 Máy cắm camera ghi sổ trên đĩa trước (`WMS-may-quan/so`), rồi `scripts/sentech/wrap-upload.mjs` gửi lên `POST /api/integration/v1/automation/wrap` khoảng 10 giây một lần khi có dòng mới. Mất mạng thì để đó gửi sau. Ảnh không gửi, chỉ nằm ở máy cắm camera.
 
 - Máy nào gửi thì có file `gui-len-app.json` trong thư mục `WMS-may-quan`: `url` (https), `key`, `station_code`, `warehouse_id`. Khoá tạo ở trang Kết nối API, quyền `automation:write`. Không có file thì không gửi.
-- Mỗi trạm một mã riêng. Trùng mã ở kho khác bị từ chối 409 `STATION_CODE_CONFLICT`.
+- Mỗi trạm một mã riêng. Máy quấn: trùng mã ở kho khác bị từ chối 409 `STATION_CODE_CONFLICT`. Xe nâng: một máy làm được nhiều kho nên không chặn.
 - Dòng đã ghi thì không sửa; gửi lại vô hại (khoá `station_code` + `source_key`). "Xóa dữ liệu" ở tab thử chỉ xóa sổ trên máy, app vẫn giữ dòng cũ.
+- Xe nâng ghi vào kho người chạy chọn ở tab Ghi vị trí, trong số kho mình được giao có khai `Warehouse.camera_model` = `sentech` (form Kho). Bảng tình huống: `docs/plans/FORK_STATION_PLAN.md`, mục "Ghi vào kho nào". Lái xe vào bằng nút Mở camera ở tab Xe nâng, vì menu Quét loạt chỉ superadmin thấy.
 - Xe nâng đi cùng cách: sổ ở `WMS-xe-nang`, cổng `POST /api/integration/v1/automation/fork`, gửi ngay khi có lượt mới. Thêm `GET …/automation/locations` để máy biết mã nào là nhãn vị trí.
 - Bảng `automation_wrap_passes` và `automation_fork_moves` nằm trong nhóm nhật ký có hạn giữ (`services/dataArchive.ts`).
 

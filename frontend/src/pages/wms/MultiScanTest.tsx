@@ -4,6 +4,7 @@
 // Engine: MẶC ĐỊNH zxing-wasm (bắt được nhiều mã 1D nhất trong 1 khung — xem ghi chú EN_CHOICE
 // trong start()); BarcodeDetector native chỉ còn là lựa chọn để so sánh.
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Cctv, Copy, Flashlight, FlashlightOff, Pause, Play, Trash2, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { unlockAudio, playBeep } from '@/utils/audio'
@@ -836,7 +837,8 @@ function BatchScanTab({ tabs }: { tabs: ReactNode }) {
 }
 
 export default function MultiScanTest() {
-  const [tab, setTab] = useState<PageTab>('batch')
+  // `?tab=fork`: nút Mở camera ở Automation › Xe nâng vào thẳng tab Ghi vị trí
+  const [query] = useSearchParams(), [tab, setTab] = useState<PageTab>(() => PAGE_TAB_DEFS.find(t => t.key === query.get('tab'))?.key ?? 'batch')
   const pageTabs = useMobileTabs('/wms/multi-scan', PAGE_TAB_DEFS, tab, setTab)
   // đổi tab = tháo tab cũ ⇒ camera của tab cũ tự tắt (cleanup của từng tab)
   const tabs = (

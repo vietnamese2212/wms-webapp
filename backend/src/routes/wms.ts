@@ -576,6 +576,7 @@ router.put('/production/btp-routes/:materialId',   P('configure'), sharedKitchen
 // mã dịch · quy đổi lít · "mã yêu cầu mẻ dịch" — quyền riêng manage_dich (admin · Phó phòng QA · Trưởng phòng QA), không cần quyền Mã hàng
 router.post('/production/btp/:materialId/dich-codes', P('manage_dich'), sharedKitchens, validate({ params: prodRoute.zBtpParams, body: prodRoute.zDichCodeCreate }), prodRoute.createDichCode)
 router.put('/production/btp/:materialId/mes',         P('manage_dich'), sharedKitchens, validate({ params: prodRoute.zBtpParams, body: prodRoute.zBtpMes }), prodRoute.putBtpMes)
+router.put('/production/btp-ratio',                   P('manage_dich'), sharedKitchens, validate({ body: prodRoute.zBtpRatio }), prodRoute.putBtpRatio)
 router.put('/production/dich-codes/:id',              P('manage_dich'), sharedKitchens, validate({ params: prodRoute.zDichCodeParams, body: prodRoute.zDichCodeUpdate }), prodRoute.updateDichCode)
 // 28/12 CẶP TỶ LỆ NGUYÊN LIỆU (Cài đặt MES) — tỷ lệ là công thức: đọc = người lập mẻ kho "QA nhập số" / xem công thức; ghi = quyền khai định mức
 const SEE_RATIO = requireAnyPerm(['production', 'view_recipe'], ['production', 'manage_recipe'], ['production', 'approve_qa'])

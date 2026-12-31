@@ -582,10 +582,11 @@ export function useMaterialsFull(params?: MaterialListParams, enabled = true) {
 export type MaterialsListParams = {
   search?: string; categories?: string[]; status?: string[]; qr?: string[]; dq?: string[]
   // dims: 'has_dims' | 'no_dims' (đã khai D×R×C thùng chưa) · flags: 'non_stock' | 'pallet_carrier' | 'stack_on_top'
-  dims?: string[]; flags?: string[]
+  // ratios: quy đổi "1 KG = ? L" của bán thành phẩm — 'none' (chưa khai) hoặc '0.9'
+  dims?: string[]; flags?: string[]; ratios?: string[]
 }
 export type MaterialsPage = { rows: (import('@/types').Material & { is_dup_name?: boolean })[]; total: number }
-export type MaterialsSummary = { total: number; active: number; inactive: number; no_qr: number; incomplete: number; dup: number; no_dims: number }
+export type MaterialsSummary = { total: number; active: number; inactive: number; no_qr: number; incomplete: number; dup: number; no_dims: number; ratios?: { v: string; n: number }[] }
 
 /**
  * MỌI query key của danh mục Mã hàng — dùng ở TẤT CẢ mutation đụng Material.
@@ -606,7 +607,7 @@ export function invalidateMaterialQueries(qc: ReturnType<typeof useQueryClient>)
 function materialsCsvParams(p: MaterialsListParams) {
   const j = (a?: string[]) => (a?.length ? a.join(',') : undefined)
   return { search: p.search || undefined, categories: j(p.categories), status: j(p.status), qr: j(p.qr), dq: j(p.dq),
-    dims: j(p.dims), flags: j(p.flags) }
+    dims: j(p.dims), flags: j(p.flags), ratios: j(p.ratios) }
 }
 
 /** Một trang danh mục mã hàng — màn danh sách và nút Xuất Excel gọi cùng một chỗ */

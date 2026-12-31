@@ -12,6 +12,7 @@ import { resolveActorName } from '../../utils/actor'
 import { categoryAllowed, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { parseRouteGraph, normalizeRoute, routeHasDich, routeStarts, type RouteGraph } from '../../utils/tankRoute'
 import { mesFail } from './productionController'
+import { fetchAllByIdChunks } from '../../utils/pagination'
 import { createMaterial, updateMaterial } from '../masterdata/materialController'
 import { nextDichCode } from '../../utils/dichCode'
 import type { Json } from '../../types/database'
@@ -287,6 +288,28 @@ export async function updateDichCode(req: Request, res: Response) {
     req.body = { ...(b.name !== undefined ? { material_description: b.name.trim() } : {}), ...(b.liters_per_kg !== undefined ? { liters_per_kg: b.liters_per_kg } : {}),
       ...(b.dich_default ? { dich_default: true } : {}) }
     return await updateMaterial(req, res)
+  } catch (e) { return failAny(res, e) }
+}
+
+// PUT /wms/production/btp-ratio — MỘT mức "1 KG = ? L" cho nhiều mã bán thành phẩm / mã dịch đã chọn ở màn Mã hàng (31/12, user: "k sửa hàng loạt đc à").
+// Lựa chọn có lẫn mã khác thì bỏ qua và báo số: mã không phải bán thành phẩm, mã tính lít sẵn. Một mã ngoài phạm vi loại hàng ⇒ không ghi mã nào.
+export const zBtpRatio = z.object({ material_ids: z.array(zText(1, 64)).min(1).max(1000), liters_per_kg: z.number().positive().max(100) })
+export async function putBtpRatio(req: Request, res: Response) {
+  try {
+    const b = req.body as z.infer<typeof zBtpRatio>
+    const ids = [...new Set(b.material_ids)]
+    const mats = await fetchAllByIdChunks(ids, c => db.from('Material').select('id, category, base_unit, is_semi_finished').in('id', c).order('id')) as Pick<MesMat, 'id' | 'category' | 'base_unit' | 'is_semi_finished'>[]
+    const btp = mats.filter(m => m.is_semi_finished && String(m.base_unit ?? '').trim().toUpperCase() !== 'L')
+    if (btp.some(m => !categoryAllowed(req, m.category))) return fail(res, 403, 'FORBIDDEN', CATEGORY_FORBIDDEN_MSG)
+    let updated = 0
+    for (let i = 0; i < btp.length; i += 300) {
+      // điều kiện cờ BTP nằm trong lệnh ghi: mã vừa bị gỡ cờ giữa chừng thì không nhận quy đổi
+      const { data, error } = await db.from('Material').update({ liters_per_kg: Math.round(b.liters_per_kg * 10000) / 10000, updated_at: nowIso(), updated_by: resolveActorName(req) })
+        .in('id', btp.slice(i, i + 300).map(m => m.id)).eq('is_semi_finished', true).select('id')
+      if (error) return fail(res, error)
+      updated += data?.length ?? 0
+    }
+    return ok(res, { updated, skipped: ids.length - updated })
   } catch (e) { return failAny(res, e) }
 }
 

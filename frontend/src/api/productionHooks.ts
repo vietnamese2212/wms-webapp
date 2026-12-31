@@ -933,7 +933,7 @@ export function useTankTargets(tankId: string | undefined, enabled = true) {
 }
 function useRouteMutation<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: fn, onSettled: () => { for (const k of [RK.types, RK.routes, RK.btp, K.tanks, K.batch, ['prod-tanks-for-run'], ['materials'], ['materials-paged']]) void qc.invalidateQueries({ queryKey: k }) } })
+  return useMutation({ mutationFn: fn, onSettled: () => { for (const k of [RK.types, RK.routes, RK.btp, K.tanks, K.batch, ['prod-tanks-for-run'], ['materials'], ['materials-paged'], ['materials-summary']]) void qc.invalidateQueries({ queryKey: k }) } })
 }
 export const useCreateTankType = () => useRouteMutation((b: { name: string }) => post<TankType>('/wms/production/tank-types', b))
 export const useUpdateTankType = () => useRouteMutation(({ code, ...b }: { code: string; name?: string; sort_order?: number; is_active?: boolean }) => patch<TankType>(`/wms/production/tank-types/${code}`, b))
@@ -955,6 +955,9 @@ export const useUpdateDichCode = () => useRouteMutation(({ id, ...b }: { id: str
   apiClient.put(`/wms/production/dich-codes/${id}`, b).then(r => r.data.data as { id: string }))
 export const useSaveBtpMes = () => useRouteMutation(({ materialId, ...b }: { materialId: string; liters_per_kg?: number | null; dich_required?: boolean }) =>
   apiClient.put(`/wms/production/btp/${materialId}/mes`, b).then(r => r.data.data as { id: string }))
+/** Một mức quy đổi lít cho nhiều mã bán thành phẩm (màn Mã hàng) */
+export const useSaveBtpRatio = () => useRouteMutation((b: { material_ids: string[]; liters_per_kg: number }) =>
+  apiClient.put('/wms/production/btp-ratio', b).then(r => r.data.data as { updated: number; skipped: number }))
 /** Gắn mẻ dịch đang đứng riêng vào một mẻ BTP (parent_batch_id), hoặc gỡ ra (null) */
 /** Khai bồn các chặng sau của mẻ (thay trọn danh sách) — trả cảnh báo khi mẻ khác đang mở cũng chọn bồn đó */
 /** HUỶ NẠP BỒN (1/12): huỷ ghi nhận nạp khi dịch còn nguyên — mẻ quay về bước trước */

@@ -68,5 +68,15 @@ view, create, edit, delete
 - Ô trống nghĩa là giữ nguyên, nên không xóa trắng được một ô qua file; xóa thì vào form Sửa.
 - Lưới: `catalogRoundTrip.test.ts` (file xuất của FE đi qua chính cửa nạp).
 
+## Quy đổi lít của bán thành phẩm: xem, lọc, đổi nhiều mã (31/12/2026)
+
+User: "muốn nhìn thấy dữ liệu btp có tỷ lệ như nào thì k hiện ra bên ngoài hay k filter, k sửa hàng loạt đc à".
+
+- Cột **1 KG = ? L** trên danh sách; mã tính KG chưa khai hiện "chưa khai" màu đỏ, mã tính lít sẵn hiện "tính lít".
+- Bộ lọc **Quy đổi lít**: các mức đang dùng kèm số mã (`materials_summary.ratios`), và "Chưa khai". Tham số `p_ratios` của `materials_page` / `materials_summary`.
+- Tích nhiều mã → **Quy đổi lít** ở thanh dưới: một lệnh `PUT /wms/production/btp-ratio` cho cả lô (tối đa 1.000 mã), bỏ qua mã không phải bán thành phẩm và báo số. Cùng quyền với sửa từng mã: `production.manage_dich` + phạm vi mục dùng chung của Sản xuất.
+- Mỗi mã một số khác nhau thì đi đường Excel: lọc → Xuất Excel → sửa cột "1 KG = ? L" → Nhập Excel.
+- Ô tích dòng hiện khi người dùng làm được ít nhất một thao tác hàng loạt (trước đây chỉ người có quyền Ẩn mã mới thấy, nên người chỉ có quyền Sửa không dùng được các nút hàng loạt).
+
 ## Mã chỉ khác chữ hoa / thường là một mã (22/12/2026)
 - DB chặn bằng `uq_material_code_ci` (mã vị trí: `uq_location_code_ci`); upload khớp mã đang có không phân biệt chữ hoa / thường. Lưới: gói 86 [1h].

@@ -172,6 +172,7 @@ interface MaterialsFilters {
   dqFilter: string[]   // chất lượng dữ liệu: 'incomplete' (thiếu thông tin) | 'dup' (trùng tên)
   dimsFilter: string[]  // kích thước thùng: 'has_dims' | 'no_dims' (sơ đồ xếp xe cần D×R×C)
   flagsFilter: string[] // cờ đặc biệt: 'non_stock' | 'pallet_carrier' | 'stack_on_top'
+  ratioFilter?: string[] // quy đổi "1 KG = ? L" của bán thành phẩm: 'none' | '0.9' …
   page: number
   pageSize: number
 }

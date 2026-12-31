@@ -47,7 +47,9 @@ export const MA_HANG_GUIDE: Guide = {
         {
           title: 'Lọc mã còn thiếu thông tin',
           text: [
-            'Bấm **+ Thêm lọc → Dữ liệu → Thiếu thông tin** để ra đúng các mã cần bổ sung. Các bộ lọc khác: Loại hàng · Trạng thái · QR · KT thùng · Cờ.',
+            'Bấm **+ Thêm lọc → Dữ liệu → Thiếu thông tin** để ra đúng các mã cần bổ sung. Các bộ lọc khác: Loại hàng · Trạng thái · QR · KT thùng · Cờ · Quy đổi lít.',
+            'Xem bán thành phẩm theo tỷ lệ lít: **+ Thêm lọc → Quy đổi lít**, chọn một hay nhiều mức (vd 0,9). Mỗi mức ghi sẵn số mã. Số của từng mã nằm ở cột **1 KG = ? L**.',
+            'Đổi tỷ lệ cho nhiều mã: tích các mã, bấm **Quy đổi lít** ở thanh dưới, gõ số mới rồi **Áp dụng**. Nút chỉ hiện với người có quyền **Khai mã dịch** của Sản xuất.',
             'Bỏ một bộ lọc: bấm **×** trên ô lọc đó, hoặc **Xóa tất cả**.',
           ],
           images: [d('06-loc-thieu', 'Thêm lọc Dữ liệu = Thiếu thông tin')],

@@ -1473,3 +1473,7 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - **Production:** áp trước khi deploy code (code mới ghi cột `is_count`). UPDATE chạy một lượt trên toàn bảng StocktakeLog — đo số dòng trước, nếu lớn thì chạy ngoài giờ cao điểm.
 
 - **23/12 — cấu hình mức date (dữ liệu, không phải schema):** staging đã đổi `date_rule_master` theo bảng của user (docs/modules/customers.md, đoạn 23/12). Khi lên production phải khai lại cùng mức ở Khách hàng → Kênh.
+
+## 31/12/2026 — Mã hàng: lọc theo quy đổi lít của bán thành phẩm (`20261231d_materials_ratio_filter.sql`)
+- `materials_page`, `materials_summary` thêm tham số cuối `p_ratios text[]` (mặc định NULL); `materials_summary` trả thêm `ratios` = các mức đang dùng kèm số mã. Bỏ hàm chữ ký cũ rồi tạo lại, quyền giữ nguyên (chỉ `service_role`).
+- **Production:** áp trước khi deploy code (code mới gửi `p_ratios`). Code cũ gọi hàm mới vẫn chạy. Không đổi dữ liệu.

@@ -1530,6 +1530,19 @@ try {
   check('15d. Mã tính KG bật / tắt cờ BTP qua form Mã hàng ⇒ 200, ghi đúng', fOn.s === 200 && fOn.j?.data?.is_semi_finished === true && fOff.s === 200 && rmFlag?.is_semi_finished === false,
     `http=${fOn.s}/${fOff.s} now=${rmFlag?.is_semi_finished}`)
   if (fNew.s === 200) await restWrite('Material', 'DELETE', 'material_code=eq.QA63BTPX')
+  {
+    // 31/12: quy đổi lít xem / lọc / đổi hàng loạt ngay ở màn Mã hàng; mã không phải BTP lẫn trong lựa chọn thì bỏ qua, không ghi
+    const lpk = async () => Object.fromEntries((await restAll('Material', `select=id,liters_per_kg&id=in.(${M_BTP},${M_BTP2},${M_RM})`)).map(r => [r.id, r.liters_per_kg]))
+    const was = await lpk(), find = r => api(`/masterdata/materials?page=1&page_size=50&search=QA63&ratios=${r}`)
+    const w = await api('/wms/production/btp-ratio', 'PUT', { material_ids: [M_BTP, M_BTP2, M_RM], liters_per_kg: 0.8123 }), got = await lpk()
+    const hit = await find('0.8123'), miss = await find('0.8124'), sum = await api('/masterdata/materials/summary?search=QA63&ratios=0.8123')
+    const bad = await Promise.all([{ material_ids: [M_BTP], liters_per_kg: 0 }, { material_ids: [], liters_per_kg: 1 }, { material_ids: [M_BTP] }].map(b => api('/wms/production/btp-ratio', 'PUT', b)))
+    check('15e. Đổi "1 KG = ? L" cho nhiều mã một lần: hai mã BTP nhận số mới, mã NVL bị bỏ qua; lọc theo mức đó ra đúng hai mã; số sai ⇒ 400',
+      w.s === 200 && w.j?.data?.updated >= 1 && num(got[M_BTP]) === 0.8123 && got[M_RM] === was[M_RM] && num(hit.j?.data?.total) === w.j?.data?.updated && num(miss.j?.data?.total) === 0
+        && num(sum.j?.data?.total) === w.j?.data?.updated && (sum.j?.data?.ratios ?? []).some(r => r.v === '0.8123') && bad.every(b => b.s === 400),
+      `http=${w.s} ${JSON.stringify(w.j?.data)} lọc=${hit.j?.data?.total}/${miss.j?.data?.total}/${sum.j?.data?.total} sai=${bad.map(b => b.s)}`)
+    for (const id of [M_BTP, M_BTP2]) await restWrite('Material', 'PATCH', `id=eq.${id}`, { liters_per_kg: was[id] ?? null, updated_at: new Date().toISOString() })
+  }
 
   // ── [21] HÀNG KHÔNG TEM THEO NSX ở kho QR (26/11 — NVL không tem nhập Chế biến Ba Vì từng không có NSX ⇒ không HSD, không FEFO) ──
   {

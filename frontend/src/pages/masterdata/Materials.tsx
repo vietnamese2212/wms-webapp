@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { downloadTemplate } from '@/utils/excelTemplate'
-import { Tag, Plus, Download, Upload, Pencil, Trash2, X, PlusCircle, QrCode, Rows3, AlignJustify, Boxes } from 'lucide-react'
+import { Tag, Plus, Download, Upload, Pencil, Trash2, X, PlusCircle, QrCode, Rows3, AlignJustify, Boxes, Droplets } from 'lucide-react'
 import { FloatingActionBar, FLOATING_BTN, FLOATING_BTN_DANGER } from '@/components/shared/FloatingActionBar'
 import { RowCheck } from '@/components/shared/RowCheck'
 import { toast } from '@/components/ui/use-toast'
@@ -43,9 +43,10 @@ import { scopeLockNote } from '@/config/settingScopes'
 import { BtpRoutePicker, DichCodesBox, type DichDraft } from '@/components/wms/production/BtpRouteSettings'
 import { useCreateDichCode } from '@/api/productionHooks'
 import { InfoTip } from '@/components/shared/InfoTip'
-import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes } from '@/api/productionHooks'
+import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes, useSaveBtpRatio } from '@/api/productionHooks'
 import type { Material, WarehousePalletOverride, SupplierShelfLifeOverride } from '@/types'
 import { unitLabel, measureUnitCodes, qtyPackHint } from '@/utils/qtyUnits'
+import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 import { exportErrorMessage, fetchAllPages } from '@/api/fetchAllPages'
 import { materialColumns, materialRows } from '@/utils/materialExcel'
 import { buildShortName } from '@/utils/materialShortName'
@@ -108,6 +109,7 @@ export default function Materials() {
   const dqFilter     = mf.dqFilter ?? []
   const dimsFilter   = mf.dimsFilter ?? []
   const flagsFilter  = mf.flagsFilter ?? []
+  const ratioFilter  = mf.ratioFilter ?? []
   // Mọi filter đổi phải kèm page: 1 — đang đứng trang 5 mà lọc là ra trang trống
   const setSearch       = (v: string)   => setMaterials({ search: v, page: 1 })
   const setCatFilter    = (v: string[]) => setMaterials({ catFilter: v, page: 1 })
@@ -116,6 +118,7 @@ export default function Materials() {
   const setDqFilter     = (v: string[]) => setMaterials({ dqFilter: v, page: 1 })
   const setDimsFilter   = (v: string[]) => setMaterials({ dimsFilter: v, page: 1 })
   const setFlagsFilter  = (v: string[]) => setMaterials({ flagsFilter: v, page: 1 })
+  const setRatioFilter  = (v: string[]) => setMaterials({ ratioFilter: v, page: 1 })
 
   // Density
   const [dense, setDense] = useState(() => localStorage.getItem('materials_density') !== 'comfortable')
@@ -166,14 +169,19 @@ export default function Materials() {
   const [bulkPackOpen,   setBulkPackOpen]   = useState(false)
   const [bulkPackSaving, setBulkPackSaving] = useState(false)
   const [bulkPack, setBulkPack] = useState({ l: '', w: '', h: '', layers: '', onTop: '' })   // onTop: ''=giữ nguyên · '1' · '0'
+  // Bulk quy đổi "1 KG = ? L" của bán thành phẩm (31/12) — máy chủ bỏ qua mã không phải bán thành phẩm nằm lẫn trong lựa chọn
+  const [bulkRatioOpen, setBulkRatioOpen] = useState(false)
+  const [bulkRatio, setBulkRatio] = useState('')
+  const [bulkRatioErr, setBulkRatioErr] = useState('')
+  const saveBtpRatio = useSaveBtpRatio()
 
   // Data
   // PHÂN TRANG SERVER: trước đây kéo TOÀN BỘ danh mục (2.740 mã ≈ 2,5MB) rồi lọc + cắt trang ở máy.
   // Bộ lọc + tổng + 2 luật "Trùng tên"/"Thiếu thông tin" nay tính bằng SQL trên toàn bảng.
   const listParams = useMemo(() => ({
     search, categories: catFilter, status: statusFilter, qr: qrFilter, dq: dqFilter,
-    dims: dimsFilter, flags: flagsFilter,
-  }), [search, catFilter, statusFilter, qrFilter, dqFilter, dimsFilter, flagsFilter])
+    dims: dimsFilter, flags: flagsFilter, ratios: ratioFilter,
+  }), [search, catFilter, statusFilter, qrFilter, dqFilter, dimsFilter, flagsFilter, ratioFilter])
   const { data: pageData, isLoading } = useMaterialsPaged({ ...listParams, page: mf.page, page_size: mf.pageSize })
   const { data: matSummary } = useMaterialsSummary(listParams)
   const pageItems = useMemo(() => (pageData?.rows ?? []) as Material[], [pageData])
@@ -242,6 +250,7 @@ export default function Materials() {
   /** form của mã BÁN THÀNH PHẨM: hàng vào bồn, không lên pallet ⇒ ẩn các ô pallet / thùng / xếp chồng / HSD / quản tồn (30/11) */
   const btpForm = semiFinished && !nonStock && !palletCarrier
   const canDich = can(perms, 'production', 'manage_dich') && mesShared   // mã dịch · quy đổi lít · mã yêu cầu mẻ dịch (30/11: chỉ admin · Phó phòng QA · Trưởng phòng QA)
+  const canPick = canEdit || canDel || canDich   // ô chọn dòng hiện khi có ít nhất một thao tác hàng loạt làm được
   const { data: btpRows = [] } = useBtpRouteList(canMesView)
   const { data: btpRouteList = [] } = useTankRoutes(canMesView)
   const saveBtp = useSaveBtpRoutes()
@@ -541,6 +550,17 @@ export default function Materials() {
     finally { setBulkPackSaving(false) }
   }
 
+  async function handleBulkRatio() {
+    const n = parseVnNumber(bulkRatio)
+    if (n == null || n <= 0 || n > 100) { setBulkRatioErr('Nhập số lớn hơn 0 và không quá 100, ví dụ 0,97'); return }
+    setBulkRatioErr('')
+    try {
+      const r = await saveBtpRatio.mutateAsync({ material_ids: [...selected], liters_per_kg: n })
+      toast({ title: `Đã đổi ${r.updated} mã thành 1 KG = ${vnNumberInput(Math.round(n * 10000) / 10000)} L`, description: r.skipped ? `Bỏ qua ${r.skipped} mã không phải bán thành phẩm tính KG` : undefined })
+      setSelected(new Set()); setBulkRatioOpen(false); setBulkRatio('')
+    } catch (e) { setBulkRatioErr((e as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ?? 'Không lưu được, thử lại') }
+  }
+
   function toggleSelect(id: string) {
     setSelected(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
   }
@@ -579,13 +599,13 @@ export default function Materials() {
 
   const shortNamePreview = buildShortName(form.material_description.trim() || '(mô tả)', form.material_code.trim() || '…', form.custom_short_name)
 
-  // 10 cột gốc + 7 cột quy cách/chi tiết (dims·lớp·HSD·pallet-EA·cờ·mã cũ·NSX) + 2 cột audit
-  const colCount = (canDel ? 1 : 0) + 10 + 7 + 2 + (canEdit || canDel ? 1 : 0)
+  // 10 cột gốc + quy đổi lít + 7 cột quy cách/chi tiết (dims·lớp·HSD·pallet-EA·cờ·mã cũ·NSX) + 2 cột audit
+  const colCount = (canPick ? 1 : 0) + 10 + 1 + 7 + 2 + (canEdit || canDel ? 1 : 0)
 
-  // Cột bảng — số phần tử khớp số <TableCell> mỗi dòng (tùy quyền canDel/canEdit)
+  // Cột bảng — số phần tử khớp số <TableCell> mỗi dòng (tùy quyền canPick/canDel/canEdit)
   const MAT_COLS = useMemo(() => {
     const cols: { id: string; label: string; w: number; align?: 'right' }[] = []
-    if (canDel) cols.push({ id: 'check', label: '', w: 32 })
+    if (canPick) cols.push({ id: 'check', label: '', w: 32 })
     cols.push(
       { id: 'code',    label: 'Mã hàng',      w: 120 },
       { id: 'short',   label: 'Tên rút gọn',  w: 160 },
@@ -595,6 +615,7 @@ export default function Materials() {
       { id: 'pl',      label: 'PL',           w: 60, align: 'right' },
       { id: 'ea',      label: 'EA/T',         w: 64, align: 'right' },
       { id: 'kg',      label: 'KG',           w: 64, align: 'right' },
+      { id: 'lpk',     label: '1 KG = ? L',   w: 78, align: 'right' },
       // Quy cách XẾP — sơ đồ xếp xe 3D ăn thẳng mấy cột này; thiếu D×R×C là sơ đồ phải vẽ bằng cỡ
       // giả định (user 26/08: "áp kích thước xong không thấy đâu" vì bảng không có cột)
       { id: 'dims',    label: 'Thùng D×R×C (mm)', w: 140 },
@@ -611,8 +632,12 @@ export default function Materials() {
     )
     if (canEdit || canDel) cols.push({ id: 'actions', label: '', w: 64 })
     return cols
-  }, [canDel, canEdit])
+  }, [canPick, canDel, canEdit])
   const { widths: colW, startResize, totalWidth } = useColumnResize('materials_col_widths', MAT_COLS.map(c => c.w))
+
+  // Các mức quy đổi lít đang dùng, máy chủ trả kèm dải tổng; mức đang lọc mà không còn mã nào vẫn giữ nhãn
+  const ratioOpts = [...new Map([...(matSummary?.ratios ?? []).map(r => [r.v, r.n] as const), ...ratioFilter.filter(v => !matSummary?.ratios?.some(r => r.v === v)).map(v => [v, 0] as const)])]
+    .map(([v, n]) => ({ value: v, label: `${v === 'none' ? 'Chưa khai' : v.replace('.', ',')} (${n} mã)` }))
 
   // ─── Filter chip bar (Manhattan) ───
   const filterDefs: FilterDef[] = [
@@ -638,9 +663,10 @@ export default function Materials() {
         { value: 'stack_on_top', label: 'Hàng nhẹ (lên nóc)' },
         { value: 'semi_finished', label: 'Bán thành phẩm' },
       ], selected: flagsFilter, onChange: setFlagsFilter },
+    { key: 'ratio', label: 'Quy đổi lít', type: 'multi', options: ratioOpts, selected: ratioFilter, searchable: true, onChange: setRatioFilter },
   ]
 
-  const viewSnapshot = { search, catFilter, statusFilter, qrFilter, dqFilter, dimsFilter, flagsFilter }
+  const viewSnapshot = { search, catFilter, statusFilter, qrFilter, dqFilter, dimsFilter, flagsFilter, ...(ratioFilter.length ? { ratioFilter } : {}) }
   const savedViews = useSavedViewsStore(s => s.views['materials'] ?? [])
   const activeViewId = useMemo(() => {
     const cur = JSON.stringify(viewSnapshot)
@@ -675,7 +701,7 @@ export default function Materials() {
             module="materials"
             currentFilters={viewSnapshot}
             activeId={activeViewId}
-            onApply={(filters) => setMaterials(filters as Partial<typeof mf>)}
+            onApply={(filters) => setMaterials({ ratioFilter: [], ...(filters as Partial<typeof mf>) })}
           />
           <button type="button" onClick={toggleDensity}
             className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
@@ -755,7 +781,7 @@ export default function Materials() {
                     className={`${!mat.is_active ? 'opacity-50' : ''} hover:bg-slate-50 cursor-pointer ${detailMat?.id === mat.id ? 'bg-blue-50 hover:bg-blue-50' : ''} ${miss.length ? '[&_td]:text-red-600' : dup ? '[&_td]:text-amber-600' : ''} ${dense ? '' : '[&_td]:py-2.5'}`}
                     onClick={() => setDetailMat(detailMat?.id === mat.id ? null : mat)}
                   >
-                    {canDel && (
+                    {canPick && (
                       <TableCell className="px-2 py-1 whitespace-nowrap">
                         <RowCheck checked={selected.has(mat.id)} onClick={() => toggleSelect(mat.id)} />
                       </TableCell>
@@ -786,6 +812,12 @@ export default function Materials() {
                     <TableCell className="px-2 py-1 whitespace-nowrap text-[10px] font-semibold tabular-nums text-right"
                       title={mat.weight_kg != null ? String(mat.weight_kg) : undefined}>
                       {fmtWeight(mat.weight_kg) ?? <span className="text-slate-300">—</span>}
+                    </TableCell>
+                    <TableCell className="px-2 py-1 whitespace-nowrap text-[10px] font-semibold tabular-nums text-right">
+                      {!mat.is_semi_finished ? <span className="text-slate-300">—</span>
+                        : (mat.base_unit ?? '').toUpperCase() === 'L' ? <span className="font-normal text-slate-400">tính lít</span>
+                        : mat.liters_per_kg != null ? vnNumberInput(Number(mat.liters_per_kg))
+                        : <span className="font-medium text-red-600">chưa khai</span>}
                     </TableCell>
                     {/* Quy cách XẾP (sơ đồ xếp xe 3D dùng) */}
                     <TableCell className="px-2 py-1 whitespace-nowrap text-[10px] tabular-nums">
@@ -876,6 +908,11 @@ export default function Materials() {
       {/* ── Bulk action bar ────────────────────────────────────────────── */}
       {/* 29/09: dùng đúng pill dùng chung (FloatingActionBar) — bản tự vẽ trước đó lệch vị trí (bottom-20) và kiểu nút so với Tồn kho */}
       <FloatingActionBar count={selected.size} unit="mã đã chọn">
+        {canDich && (
+          <Button size="sm" variant="outline" className={FLOATING_BTN} onClick={() => { setBulkRatioErr(''); setBulkRatioOpen(true) }}>
+            <Droplets className="h-3.5 w-3.5 mr-1" />Quy đổi lít
+          </Button>
+        )}
         {canEdit && (
           <Button size="sm" variant="outline" className={FLOATING_BTN} onClick={() => setBulkPackOpen(true)}>
             <Boxes className="h-3.5 w-3.5 mr-1" />Quy cách xếp xe
@@ -1548,6 +1585,27 @@ export default function Materials() {
             <Button variant="outline" size="sm" onClick={() => setBulkPackOpen(false)} disabled={bulkPackSaving} className="h-11 sm:h-9 px-4 text-xs">Hủy</Button>
             <Button size="sm" onClick={handleBulkPack} disabled={bulkPackSaving || !bulkPackHasChange} className="h-11 sm:h-9 px-4 text-xs">
               {bulkPackSaving ? 'Đang lưu…' : `Áp cho ${selected.size} mã`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Bulk quy đổi lít của bán thành phẩm ─────────── */}
+      <Dialog open={bulkRatioOpen} onOpenChange={open => !open && !saveBtpRatio.isPending && setBulkRatioOpen(false)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base">Quy đổi lít: {selected.size} mã đã chọn</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-1">
+            <Label htmlFor="bulk-ratio" className="text-xs">1 KG = ? L <span className="text-red-500">*</span></Label>
+            <Input id="bulk-ratio" inputMode="decimal" className="h-11 sm:h-9 text-xs" value={bulkRatio} onChange={e => setBulkRatio(e.target.value)} placeholder="vd 0,97" data-testid="bulk-ratio" />
+            <p className="text-xs text-slate-500">Chỉ áp cho bán thành phẩm tính KG, mã khác được bỏ qua.</p>
+            {bulkRatioErr && <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1.5">{bulkRatioErr}</p>}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setBulkRatioOpen(false)} disabled={saveBtpRatio.isPending} className="h-11 sm:h-9 px-4 text-xs">Hủy</Button>
+            <Button size="sm" onClick={() => void handleBulkRatio()} disabled={saveBtpRatio.isPending || !bulkRatio.trim()} className="h-11 sm:h-9 px-4 text-xs">
+              {saveBtpRatio.isPending ? 'Đang lưu…' : 'Áp dụng'}
             </Button>
           </DialogFooter>
         </DialogContent>

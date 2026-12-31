@@ -28,15 +28,19 @@ export type TemplateSpec = {
   /** độ rộng cột của sheet dữ liệu (ký tự); bỏ trống = theo độ dài nhãn */
   colWidths?: number[]
   /** cột chọn từ danh mục: mỗi mục thêm một sheet danh mục (cột A = giá trị hợp lệ, cột sau = tên) và ô chọn cho cột `col` của sheet dữ liệu */
-  lists?: { col: number; sheet: string; title: string; header: Cell[]; rows: Cell[][] }[]
+  /** `also`: giá trị gõ tay cũng nhận (vd mã trần khi ô chọn ghi "Mã - Tên"), nối dưới danh sách nên ô chọn vẫn hiện `rows` trước */
+  lists?: { col: number; sheet: string; title: string; header: Cell[]; rows: Cell[][]; also?: string[] }[]
 }
+
+/** Mã toàn số ghi dạng SỐ: người dùng gõ 10008728 vào ô thì Excel hiểu là số, danh sách để dạng chữ sẽ chặn oan. Mã có số 0 đầu / quá 15 số giữ chữ. */
+export const catalogCell = (code: string): Cell => (/^[1-9]\d{0,14}$/.test(code) ? Number(code) : code)
 
 const LIST_ROWS = 2000   // số dòng dữ liệu được gắn ô chọn
 export function templateValidations(spec: TemplateSpec): ListValidation[] {
   const first = spec.header.length + 1
   return (spec.lists ?? []).filter(l => l.rows.length).map(l => {
     const c = XLSX.utils.encode_col(l.col)
-    return { sheetIndex: 0, sqref: `${c}${first}:${c}${first + LIST_ROWS}`, source: `'${l.sheet}'!$A$2:$A$${l.rows.length + 1}`, title: l.title, error: `Chọn trong sheet "${l.sheet}" của file mẫu` }
+    return { sheetIndex: 0, sqref: `${c}${first}:${c}${first + LIST_ROWS}`, source: `'${l.sheet}'!$A$2:$A$${l.rows.length + (l.also?.length ?? 0) + 1}`, title: l.title, error: `Chọn trong danh sách${l.also?.length ? ', hoặc gõ đúng mã' : ''} (sheet "${l.sheet}" của file mẫu)` }
   })
 }
 
@@ -60,7 +64,7 @@ export function buildTemplateWorkbook(spec: TemplateSpec): XLSX.WorkBook {
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, spec.sheet)
   XLSX.utils.book_append_sheet(wb, guide, 'Hướng dẫn')
-  for (const l of spec.lists ?? []) if (l.rows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([l.header, ...l.rows]), l.sheet)
+  for (const l of spec.lists ?? []) if (l.rows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([l.header, ...l.rows, ...(l.also ?? []).map(v => [catalogCell(v)])]), l.sheet)
   return wb
 }
 

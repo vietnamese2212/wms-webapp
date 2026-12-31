@@ -5,6 +5,7 @@ import { normLot, readUploadRow, UPLOAD_FIELDS } from '../../src/utils/inboundUp
 import { parseSheetByHeader } from '../../src/utils/excelHeader'
 import { parseExcelDate } from '../../src/utils/excelCellRules'
 import { makeNameResolver } from '../../src/utils/nameResolver'
+import { buildTemplateWorkbook, templateValidations } from '../../../frontend/src/utils/excelTemplate'
 import { dupReasons, printBadge, printStatusOf, splitText, uploadRowKey } from '../../../frontend/src/utils/inboundUpload'
 
 const T = '2026-12-27'
@@ -67,6 +68,19 @@ describe('ô ghi mã hoặc tên', () => {
     expect([r('n1').id, r('old1').id, r(' minh dương ').id]).toEqual(['1', '1', '1'])
     expect(r('Trùng')).toEqual({ id: null, error: 'trùng tên, hãy dùng MÃ' })
     expect(r('lạ').error).toMatch(/không khớp/)
+  })
+  it('"Mã - Tên" của ô chọn trong file mẫu (31/12): mã quyết định, tên cũ vẫn nhận; tên của NCC khác thì báo', () => {
+    const q = makeNameResolver([{ id: '1', code: '10008728', name: 'Việt An', alias_codes: ['10008729'] }, { id: '2', code: '10008922', name: 'Mitaco' }, { id: '3', code: 'A-B', name: 'Có gạch' }, { id: '4', code: 'X', name: 'Kim - Long' }])
+    expect(['10008728 - Việt An', '10008728-việt an', ' 10008728 – Việt An ', '10008729 - Việt An', '10008728 - Tên đã đổi'].map(v => q(v).id)).toEqual(['1', '1', '1', '1', '1'])
+    expect([q('A-B').id, q('A-B - Có gạch').id, q('Kim - Long').id, q('X - Kim - Long').id]).toEqual(['3', '3', '4', '4'])
+    expect(q('10008728 - Mitaco')).toEqual({ id: null, error: 'có mã và tên thuộc hai mục khác nhau' })
+    expect([q('99999 - Việt An').id, q('10008728 -').id, q('- Việt An').id]).toEqual([null, null, null])
+  })
+  it('file mẫu: danh sách NCC hiện "Mã - Tên" trước, mã trần gõ tay cũng hợp lệ và để dạng số', () => {
+    const spec = { file: 'x.xlsx', sheet: 'S', header: [['NCC *']], title: 'T', lists: [{ col: 0, sheet: 'NCC', title: 'NCC', header: ['NCC'], rows: [['10008728 - Việt An', '10008728', 'Việt An']], also: ['10008728'] }] }
+    const ws = buildTemplateWorkbook(spec).Sheets.NCC
+    expect([ws.A2.v, ws.A3.v, ws.A3.t]).toEqual(['10008728 - Việt An', 10008728, 'n'])
+    expect(templateValidations(spec)[0]).toMatchObject({ sqref: 'A2:A2002', source: "'NCC'!$A$2:$A$3" })
   })
 })
 describe('trạng thái in tem (user 27/12: in xong · in dở · chưa in)', () => {

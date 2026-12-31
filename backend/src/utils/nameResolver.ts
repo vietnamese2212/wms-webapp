@@ -1,4 +1,4 @@
-// Ô Excel ghi MÃ hoặc TÊN của một danh mục (NCC, kho) → id. Mã (kể cả mã phụ) ưu tiên; tên trùng nhau thì buộc dùng mã.
+// Ô Excel ghi MÃ, TÊN hoặc "MÃ - TÊN" (đúng như ô chọn của file mẫu) của một danh mục (NCC, kho) → id. Mã (kể cả mã phụ) ưu tiên; tên trùng nhau thì buộc dùng mã.
 // Tách từ inventoryController (upload tồn) 27/12 để Nhập upload dùng cùng một luật.
 export type NameItem = { id: string; code?: string | null; name?: string | null; alias_codes?: string[] | null }
 export function makeNameResolver(items: readonly NameItem[]) {
@@ -16,6 +16,15 @@ export function makeNameResolver(items: readonly NameItem[]) {
     if (byCode.has(k)) return { id: byCode.get(k)!, error: null }
     if ((nameCount.get(k) ?? 0) > 1) return { id: null, error: 'trùng tên, hãy dùng MÃ' }
     if (byName.has(k)) return { id: byName.get(k)!, error: null }
+    // "10008728 - Việt An": mã quyết định, vì tên trong app có thể đã đổi sau khi tải file mẫu. Tên lại đúng là của mục KHÁC thì báo, không đoán.
+    // Thử dấu gạch từ phải sang để mã có sẵn dấu gạch vẫn khớp.
+    for (let i = k.length - 1; i > 0; i--) {
+      if (!/[-–—]/.test(k[i])) continue
+      const id = byCode.get(k.slice(0, i).trim()), name = k.slice(i + 1).trim()
+      if (!id || !name) continue
+      if (nameCount.get(name) === 1 && byName.get(name) !== id) return { id: null, error: 'có mã và tên thuộc hai mục khác nhau' }
+      return { id, error: null }
+    }
     return { id: null, error: 'không khớp (mã hoặc tên)' }
   }
 }

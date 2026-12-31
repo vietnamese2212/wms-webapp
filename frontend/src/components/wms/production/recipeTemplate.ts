@@ -8,6 +8,7 @@
 //   • Mã toàn chữ số (không số 0 đầu) ghi vào danh mục dạng SỐ: ô gõ 210000101 thành số ⇒ khớp danh sách; tra tên thử cả dạng số lẫn chữ.
 // Test: backend/tests/unit/recipeTemplate.test.ts (file mẫu → điền → server parse + planRecipeImport đi qua).
 import * as XLSX from 'xlsx'
+import { catalogCell } from '@/utils/excelTemplate'
 import type { ListValidation } from '@/utils/xlsxValidation'
 
 export type RecipeCatalogRow = { code: string; name: string | null; unit: string | null; active: boolean }
@@ -23,8 +24,7 @@ export const SHEET_BTP = 'Mã BTP'
 export const SHEET_NVL = 'Mã NVL'
 const MISSING = '⚠ Không có mã này'
 
-/** Mã toàn chữ số, không số 0 đầu, ≤ 15 chữ số ⇒ ghi dạng số (khớp ô người dùng gõ số); còn lại giữ chữ. */
-export const catalogCell = (code: string): string | number => (/^[1-9]\d{0,14}$/.test(code) ? Number(code) : code)
+export { catalogCell }
 
 /** Tra cột `col` của sheet danh mục theo ô mã `key` — thử nguyên dạng, dạng số, dạng chữ. */
 function lookup(key: string, sheet: string, col: number, miss: string) {

@@ -189,7 +189,7 @@ export const NHAP_KHO_GUIDE: Guide = {
           title: 'Mở tab Nhập upload và tải file mẫu',
           text: [
             'Trang Nhập kho → tab **Nhập upload** → nút **Nhập Excel** → **Tải mẫu**.',
-            'Cột phải điền: **Material**, **Số lượng**, **Lot quy đổi**, **Date** (NSX), **Phieu_xuat**, **NCC**, **Kho nhận**, **Vị trí nhập**. Các cột mã có sẵn danh sách để chọn trong file.',
+            'Cột phải điền: **Material**, **Số lượng**, **Lot quy đổi**, **Date** (NSX), **Phieu_xuat**, **NCC**, **Kho nhận**, **Vị trí nhập**. Các cột mã có sẵn danh sách để chọn trong file; **NCC** hiện dạng Mã - Tên, gõ riêng mã cũng được.',
             '**Ngày** là ngày hàng vào kho; để trống thì lấy hôm nay. **Kho xuất** chỉ để ghi lại, app không trừ tồn kho đó.',
           ],
           images: [d('19-upload-danh-sach', 'Tab Nhập upload: mỗi dòng là một lô')],

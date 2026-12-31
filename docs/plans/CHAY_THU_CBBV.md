@@ -12,6 +12,7 @@ Người dùng chốt 31/12/2026: chạy thật trên bản `dev` đang có (kh�
 - Ghép `master data.xlsx` (SAP + tp + nvl) thành file nạp `Du lieu mau/ma_hang_nap_len_app.xlsx` (2.131 mã, bước kiểm của app 0 lỗi) và `ma_hang_con_thieu.xlsx` (50 nguyên liệu, bao bì mới còn thiếu số). Nguyên liệu, bao bì ưu tiên sheet `nvl bb`, rồi `nvl`. Tên gọi tắt vào Tên rút gọn; Pallet/EA là theo chân pallet; POSM giữ nguyên (user), chỉ sửa Thùng/Pallet của 5 mã bị đọc sai gấp 100 lần.
 - User chốt cho file này: 10 mã đang dùng thiếu số thì để trống; 29 BTP chưa có quy đổi lít **tạm khai 1 KG = 0,9 L**, QA khai lại sau (danh sách ở sheet "BTP tạm 0,9"); 74 mã mới dùng số suy từ mã cùng cỡ (sheet "Số gợi ý đã dùng"); thành phẩm không có trong SAP không đưa vào file (22 mã đang có trong app giữ nguyên).
 - Thêm đơn vị tính `M` (Mét, là đơn vị đo) vào danh mục trên staging.
+- Mã hàng: người dùng đã nạp file chiều 31/12, đối chiếu 2.131 mã khớp hết, app có 3.053 mã; bản trước khi nạp ở `Du lieu mau/sao luu/` trên laptop.
 - Nhà cung cấp: đã nạp thẳng theo sheet `ncc` (user giao): thêm 6 mã, đổi tên 10009223 thành IFF, còn lại đã khớp; app giữ tên gọi tắt. Mã nhà máy, kho nội bộ 1102, 1203, 2101 và dòng "Không rõ" không đưa vào danh mục.
 
 ## Đang chờ người dùng

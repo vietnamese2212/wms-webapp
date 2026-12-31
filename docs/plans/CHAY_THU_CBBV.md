@@ -9,7 +9,9 @@ Người dùng chốt 31/12/2026: chạy thật trên bản `dev` đang có (kh�
 - Tắt khoá API `test-exploit-key` và tài khoản `SIMDAYBOT` (người dùng duyệt).
 - Tải danh mục Mã hàng, NCC, ĐVVT theo đúng file mẫu, sửa rồi nhập lại (`docs/modules/materials.md`, `docs/modules/suppliers.md`).
 - Mã bán thành phẩm: đã xóa 410000062, 410000069 (sao lưu `bak_btp_20261231_1257`). Giữ 410000001, 410000072 vì có trong SAP và có công thức; đã bỏ Loại hàng PK01 của hai mã này. BTP để trống Loại hàng (user chốt).
-- Ghép `master data.xlsx` (SAP + tp + nvl) thành file nạp `Du lieu mau/ma_hang_nap_len_app.xlsx` (2.050 mã) và `ma_hang_can_bo_sung.xlsx` (167 mã còn thiếu thông tin). Nguyên liệu, bao bì ưu tiên sheet `nvl bb`, rồi `nvl`. Tên gọi tắt vào Tên rút gọn; Pallet/EA là theo chân pallet; POSM giữ nguyên (user), chỉ sửa Thùng/Pallet của 5 mã bị đọc sai gấp 100 lần.
+- Ghép `master data.xlsx` (SAP + tp + nvl) thành file nạp `Du lieu mau/ma_hang_nap_len_app.xlsx` (2.131 mã, bước kiểm của app 0 lỗi) và `ma_hang_con_thieu.xlsx` (50 nguyên liệu, bao bì mới còn thiếu số). Nguyên liệu, bao bì ưu tiên sheet `nvl bb`, rồi `nvl`. Tên gọi tắt vào Tên rút gọn; Pallet/EA là theo chân pallet; POSM giữ nguyên (user), chỉ sửa Thùng/Pallet của 5 mã bị đọc sai gấp 100 lần.
+- User chốt cho file này: 10 mã đang dùng thiếu số thì để trống; 29 BTP chưa có quy đổi lít **tạm khai 1 KG = 0,9 L**, QA khai lại sau (danh sách ở sheet "BTP tạm 0,9"); 74 mã mới dùng số suy từ mã cùng cỡ (sheet "Số gợi ý đã dùng"); thành phẩm không có trong SAP không đưa vào file (22 mã đang có trong app giữ nguyên).
+- Thêm đơn vị tính `M` (Mét, là đơn vị đo) vào danh mục trên staging.
 
 ## Đang chờ người dùng
 File mã hàng và NCC đã sửa · danh sách người xưởng chế biến kèm chức danh · ngày bắt đầu · tồn đầu kỳ · QA rà công thức và bồn.

@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 export const DEV_CREDIT = {
+  show: false as boolean,   // đang ẨN ở mọi chỗ (user 31/12/2026); muốn hiện lại thì đổi thành true
   name: 'Trần Hoàng Lãm',
   email: 'lam.tranhoang@mal.com.vn',
 }
@@ -34,8 +35,12 @@ function usePrefersReducedMotion() {
   return reduce
 }
 
+export function DevCredit(props: { tone?: 'light' | 'dark'; className?: string }) {
+  return DEV_CREDIT.show ? <CreditLine {...props} /> : null
+}
+
 /** `tone='dark'` cho nền tối (sidebar/drawer), `'light'` cho nền sáng (màn đăng nhập). */
-export function DevCredit({ tone = 'light', className = '' }: { tone?: 'light' | 'dark'; className?: string }) {
+function CreditLine({ tone = 'light', className = '' }: { tone?: 'light' | 'dark'; className?: string }) {
   const reduce = usePrefersReducedMotion()
   const box = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState(false)       // đang rê chuột/chạm → dừng gõ

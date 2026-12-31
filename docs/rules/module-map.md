@@ -12,7 +12,7 @@ CLAUDE.md giữ bảng rút gọn (key · nhãn · file). Actions là bản sao 
 | `loosepicking` | Nhặt lẻ | Nhặt lẻ (+ Tối ưu tuyến) | view, scan, complete, recalc | [docs/modules/loosepicking.md](docs/modules/loosepicking.md) |
 | `stocktake` | Kiểm kho | Kiểm kho (4 tab, Luân phiên ABC) | view, scan, complete, export | [docs/modules/stocktake.md](docs/modules/stocktake.md) |
 | `locations` | Vị trí kho | Vị trí kho (+ tab Sơ đồ kho) | view, create, edit, delete, import, export, print_label | [docs/modules/locations.md](docs/modules/locations.md) |
-| `materials` | Mã hàng | Mã hàng (+ Nhà sản xuất) | view, create, edit, import, delete | [docs/modules/materials.md](docs/modules/materials.md) |
+| `materials` | Mã hàng | Mã hàng (+ Nhà sản xuất) | view, create, edit, import, export, delete | [docs/modules/materials.md](docs/modules/materials.md) |
 | `customers` | Khách hàng | Khách hàng (menu Cấu hình) — kênh · mức date · toạ độ điểm giao | view, edit, import, manage_channel, create_channel, locate, geocode | [docs/modules/customers.md](docs/modules/customers.md) |
 | `external_do_sap` | Dữ liệu bên ngoài → DO SAP | Dữ liệu bên ngoài → DO SAP · Chưa có OD (ZSD02 / VL06O) | view, create, edit, delete, export | [docs/modules/external_do_sap.md](docs/modules/external_do_sap.md) |
 | `pallet_print` | In tem pallet | In tem pallet | view, generate, reprint, history, audit | [docs/modules/pallet_print.md](docs/modules/pallet_print.md) |
@@ -30,8 +30,8 @@ CLAUDE.md giữ bảng rút gọn (key · nhãn · file). Actions là bản sao 
 | `freight` | Cước vận chuyển | Cước vận chuyển (menu TMS) | view, manage, export | [docs/modules/freight.md](docs/modules/freight.md) |
 | `dispatch` | Điều vận | Điều vận (menu TMS) | view, plan, confirm, export, customer_vehicles | [docs/modules/dispatch.md](docs/modules/dispatch.md) |
 | `tms_slots` | TMS — Khung giờ | Cài đặt TMS — Khung giờ | view, create, edit, delete | [docs/modules/tms_slots.md](docs/modules/tms_slots.md) |
-| `suppliers` | Nhà cung cấp | Nhà cung cấp (menu Cấu hình) | view, create, edit, delete | [docs/modules/suppliers.md](docs/modules/suppliers.md) |
-| `tms_companies` | Đơn vị vận tải | Đơn vị vận tải (menu Cấu hình) | view, create, edit, delete | [docs/modules/tms_companies.md](docs/modules/tms_companies.md) |
+| `suppliers` | Nhà cung cấp | Nhà cung cấp (menu Cấu hình) | view, create, edit, delete, import, export | [docs/modules/suppliers.md](docs/modules/suppliers.md) |
+| `tms_companies` | Đơn vị vận tải | Đơn vị vận tải (menu Cấu hình) | view, create, edit, delete, import, export | [docs/modules/tms_companies.md](docs/modules/tms_companies.md) |
 | `tms_vehicles` | TMS — Xe | Cài đặt TMS — Xe | view, create, edit, delete | [docs/modules/tms_vehicles.md](docs/modules/tms_vehicles.md) |
 | `gate_registration` | Đăng ký cổng | Đăng ký cổng | view, create, edit, delete, call, entry, exit | [docs/modules/gate_registration.md](docs/modules/gate_registration.md) |
 | `automation` | Automation (kết quả máy dùng camera) | Automation (menu Kho WMS), tab Máy quấn · Xe nâng | view, export, apply | [docs/modules/automation.md](docs/modules/automation.md) |

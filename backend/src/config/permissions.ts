@@ -17,8 +17,8 @@ export const ALL_PERMISSIONS: Record<string, string[]> = {
   freight:           ['view', 'manage', 'export'],   // Cước vận chuyển: bảng cước · phụ phí · phân tuyến ĐVVT (20260923)
   dispatch:          ['view', 'plan', 'confirm', 'export', 'customer_vehicles'],   // Điều vận: kế hoạch ghép chuyến nháp → Xác nhận ghi Kế hoạch xuất (20260924)
   tms_slots:         ['view', 'create', 'edit', 'delete'],
-  tms_companies:     ['view', 'create', 'edit', 'delete'],   // Đơn vị vận tải (30/12 tách khỏi NCC)
-  suppliers:         ['view', 'create', 'edit', 'delete'],   // Nhà cung cấp: cùng bảng TransportCompany, type = 'NCC'
+  tms_companies:     ['view', 'create', 'edit', 'delete', 'import', 'export'],   // Đơn vị vận tải (30/12 tách khỏi NCC)
+  suppliers:         ['view', 'create', 'edit', 'delete', 'import', 'export'],   // Nhà cung cấp: cùng bảng TransportCompany, type = 'NCC'
   tms_vehicles:      ['view', 'create', 'edit', 'delete'],
   gate_registration: ['view', 'create', 'edit', 'delete', 'call', 'entry', 'exit'],
   weigh_station: ['view', 'match'],
@@ -37,7 +37,7 @@ export const ALL_PERMISSIONS: Record<string, string[]> = {
   packing:           ['view', 'record', 'open_run', 'edit', 'cancel', 'export'],   // Sổ đóng gói (11/08): open_run = mở/đóng TRANG SỔ (lệnh) ≠ record = quét pallet; export riêng theo luật 26/07
   production:        ['view', 'open_batch', 'consume', 'reverse', 'qa_release', 'manage_tank', 'tank_ops', 'export', 'configure', 'manage_recipe', 'view_recipe', 'shift_report', 'process_log', 'edit_requirement', 'approve_lead', 'approve_qa', 'print_label', 'pour', 'approve_expired', 'off_route', 'manage_dich', 'unfill', 'view_closed'],   // MES gđ1 (14/11): mẻ chế biến · rút NVL vào mẻ · huỷ dòng rút · QA lô BTP · danh mục bồn · nạp/chuyển/điều chỉnh/xả bồn
   inbound_plan:      ['view', 'edit'],   // create/delete/cancel ĐÃ BỎ (mồ côi — đi theo tms_plan.upload_inbound/edit)
-  materials:         ['view', 'create', 'edit', 'import', 'delete'],
+  materials:         ['view', 'create', 'edit', 'import', 'export', 'delete'],
   customers:         ['view', 'edit', 'import', 'manage_channel', 'create_channel', 'locate', 'geocode'],   // Khách hàng / Nơi nhận + Kênh (20260911) · toạ độ (01/10: locate = chấm tay/GPS, geocode = máy định vị)
   pallet_print:      ['view', 'generate', 'reprint', 'history', 'audit'],
   pallet_ops:        ['view', 'merge', 'ungroup', 'split'],

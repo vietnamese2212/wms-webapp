@@ -53,6 +53,9 @@ export function expandMergedCells(ws: XLSX.WorkSheet): number {
   return filled
 }
 
+// File xuất của app đặt dấu nháy trước ô bắt đầu bằng = + - @ (chống công thức, FE utils/excelSafe). Nhập lại thì bỏ dấu đó, kẻo tên bị đổi.
+export const unquoteCell = (v: unknown): unknown => (typeof v === 'string' && /^'[=+\-@\t\r]/.test(v) ? v.slice(1) : v)
+
 export type ParsedSheet = {
   rows: Record<string, unknown>[]
   missingRequired: string[]   // NHÃN của field required không tìm thấy cột
@@ -127,7 +130,7 @@ export function parseSheetByHeader(ws: XLSX.WorkSheet, fields: FieldDef[]): Pars
     const row = raw[i] || []
     if (isHeaderLike(row)) continue
     const obj: Record<string, unknown> = {}
-    for (const [c, key] of headerCols) obj[key] = row[c]
+    for (const [c, key] of headerCols) obj[key] = unquoteCell(row[c])
     if (Object.values(obj).some(v => String(v ?? '').trim())) { rows.push(obj); rowNums.push(firstRow + i + 1) }
   }
   const ignoredHeaders = (raw[headerIdx] ?? []).filter((h, c) => !headerCols.has(c) && normHeader(h)).map(h => String(h).trim())

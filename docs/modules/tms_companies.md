@@ -5,7 +5,7 @@
 
 **Trang:** Đơn vị vận tải (`/masterdata/carriers`, menu Cấu hình). Trước 30/12/2026 là tab chung với NCC trong Cài đặt TMS; luật một bảng hai quyền: [suppliers.md](suppliers.md).
 
-**Quyền (BE `ALL_PERMISSIONS`):** view · create · edit · delete
+**Quyền (BE `ALL_PERMISSIONS`):** view · create · edit · delete · import · export
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
@@ -21,7 +21,7 @@ Danh mục nhà xe: mã, mã phụ SAP, liên hệ, công tắc "Chờ phản h�
 
 ## Actions
 
-view, create, edit, delete
+view, create, edit, delete, import, export. Nhập / Xuất Excel: xem bảng ở [suppliers](suppliers.md); đổi Trạng thái qua file bị chặn vì kéo theo xe và tài khoản lái xe.
 
 ## Số điện thoại liên hệ (user duyệt 22/12/2026)
 Danh mục nhà xe là nguồn của mọi ô chọn nên ai đăng nhập cũng đọc được danh sách, nhưng `contact_phone` chỉ trả cho người có quyền view / create / edit ở module này và cho tài khoản nhà xe. Lưới: gói 87.

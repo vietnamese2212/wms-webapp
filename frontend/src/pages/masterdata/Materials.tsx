@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { downloadTemplate } from '@/utils/excelTemplate'
-import { Tag, Plus, Upload, Pencil, Trash2, X, PlusCircle, QrCode, Rows3, AlignJustify, Boxes } from 'lucide-react'
+import { Tag, Plus, Download, Upload, Pencil, Trash2, X, PlusCircle, QrCode, Rows3, AlignJustify, Boxes } from 'lucide-react'
 import { FloatingActionBar, FLOATING_BTN, FLOATING_BTN_DANGER } from '@/components/shared/FloatingActionBar'
 import { RowCheck } from '@/components/shared/RowCheck'
 import { toast } from '@/components/ui/use-toast'
@@ -28,7 +28,7 @@ import { DetailSheet } from '@/components/shared/DetailSheet'
 import { formatTimestampDate, formatTimestampTime } from '@/utils/formatters'
 import { getDecimalSep, sanitizeDecimalInput, formatDecimalForInput } from '@/utils/decimalSep'
 import {
-  useMaterialsPaged, useMaterialsSummary, useWarehouses, useTransportCompanies,
+  useMaterialsPaged, useMaterialsSummary, fetchMaterialsPage, fetchMaterialsByIds, useWarehouses, useTransportCompanies,
   useCreateMaterial, useUpdateMaterial, useDeleteMaterial, useUploadMaterialsExcel,
   useSystemSettings, useUnits,
 } from '@/api/hooks'
@@ -46,6 +46,8 @@ import { InfoTip } from '@/components/shared/InfoTip'
 import { useBtpRouteList, useTankRoutes, useSaveBtpRoutes } from '@/api/productionHooks'
 import type { Material, WarehousePalletOverride, SupplierShelfLifeOverride } from '@/types'
 import { unitLabel, measureUnitCodes, qtyPackHint } from '@/utils/qtyUnits'
+import { exportErrorMessage, fetchAllPages } from '@/api/fetchAllPages'
+import { materialColumns, materialRows } from '@/utils/materialExcel'
 import { palletQtyOnUnitChange } from '@/utils/palletCalc'
 import { EMPTY_MATERIAL_FORM, materialFormFields } from '@/utils/materialForm'
 import { materialMissingFields, categoryRuleOf } from '@/utils/materialRequired'
@@ -293,28 +295,10 @@ export default function Materials() {
   }
 
   // Mẫu Excel Mã hàng — BE map theo TÊN cột (đảo cột vẫn đúng). Dòng 1 nhãn, dòng 2 key (ví dụ ở sheet "Hướng dẫn"). `*` = bắt buộc điền với mã mới.
-  // ĐV tem `;` (isV2Format): mẫu tự thêm cột 13 batch_prefix (Mã tắt mã lô); ĐV tem `_` giữ 12 cột như cũ.
-  function downloadMaterialTemplate() {
-    // Cột 4 ('(bỏ trống)') = filler VỊ TRÍ của ĐVT cũ (đã bỏ) — giữ để file cũ không lệch cột. Đơn vị nay = Base/Entry Unit (2 cột cuối).
-    const labels = ['Mã hàng *', 'Tên hàng *', 'Loại hàng *', '(bỏ trống)', 'Thùng/Pallet *', 'Đv/Thùng', 'Pallet/EA', 'KL (kg)', 'HSD (ngày)', 'Loại SP', 'Tên rút gọn', 'Ghi chú']
-    const keys = ['material_code', 'material_description', 'category', 'unit', 'cartons_per_pallet', 'units_per_carton', 'pallet_per_ea', 'weight_kg', 'shelf_life_days', 'product_type', 'custom_short_name', 'notes']
-    if (isV2Format) { labels.push('Mã tắt (mã lô)'); keys.push('batch_prefix') }
-    else { labels.push('(bỏ trống)'); keys.push('batch_prefix') }   // giữ VỊ TRÍ cột khớp M_KEYS BE — dims nằm SAU batch_prefix
-    labels.push('Thùng dài (mm)', 'Thùng rộng (mm)', 'Thùng cao (mm)', 'Số lớp tối đa', 'Xếp trên hàng khác (1/0)')
-    keys.push('carton_length_mm', 'carton_width_mm', 'carton_height_mm', 'max_stack_layers', 'stack_on_top')
-    labels.push('Base Unit *', 'Entry Unit')
-    keys.push('base_unit', 'entry_unit')
-    // 3 cờ nghiệp vụ (1/0) — ô trống = giữ nguyên với mã đã có, = tắt với mã mới
-    labels.push('Không quản QR (1/0)', 'Mã phi hàng hóa (1/0)', 'Pallet mang hàng (1/0)')
-    keys.push('no_qr_tracking', 'is_non_stock', 'is_pallet_carrier')
-    // Xe xá chồng khác pallet — trống = như "Số lớp tối đa"
-    labels.push('Chồng xá (lớp)')
-    keys.push('loose_stack_layers')
-    // Bán thành phẩm (dịch trộn vào bồn — Sản xuất chỉ nhận mã này) — trống = giữ nguyên / tắt với mã mới
-    labels.push('Bán thành phẩm (1/0)')
-    keys.push('is_semi_finished')
-    // 30/11 — MES: chỉ người có quyền "Khai mã dịch" mới nạp được 4 cột này nên mẫu của người khác không có
-    if (canDich) { labels.push('1 KG = ? L', 'Mã dịch của mã BTP', 'Mã dịch mặc định (1/0)', 'Yêu cầu mẻ dịch (1/0)'); keys.push('liters_per_kg', 'dich_parent_code', 'dich_default', 'dich_required') }
+  // Xuất Excel = đúng mẫu này đã điền sẵn dữ liệu (`data`), sửa xong nhập lại được.
+  const excelCols = materialColumns({ batchPrefix: isV2Format, dich: canDich })
+  function downloadMaterialTemplate(data?: (string | number)[][]) {
+    const labels = excelCols.map(c => c.label), keys = excelCols.map(c => c.key)
     // 19/11 (C125): sheet dữ liệu CHỈ có 2 dòng tên cột — ví dụ cũ nằm ngay dòng 3 (mã thật 210000262, loại "Thành phẩm")
     // nên quên xóa là cả file bị chặn "ngoài phạm vi" hoặc ghi đè mã thật. Ví dụ + giải thích chuyển sang sheet "Hướng dẫn".
     // Loại hàng của ví dụ = loại trong phạm vi người tải (ưu tiên loại bắt Pallet/EA — kiểu nguyên liệu), không viết cứng mã loại
@@ -323,7 +307,7 @@ export default function Materials() {
       cartons_per_pallet: 1000, pallet_per_ea: '0,001', shelf_life_days: 720, base_unit: 'KG', no_qr_tracking: 0, is_non_stock: 0,
       is_pallet_carrier: 0, is_semi_finished: 0 } as Record<string, string | number>)[k] ?? '')
     void downloadTemplate({
-      file: 'mau_ma_hang.xlsx', sheet: 'MaHang', header: [labels, keys], title: 'NẠP MÃ HÀNG TỪ EXCEL',
+      file: data ? `ma_hang_${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })}.xlsx` : 'mau_ma_hang.xlsx', data, sheet: 'MaHang', header: [labels, keys], title: 'NẠP MÃ HÀNG TỪ EXCEL',
       notes: [
         'Mã CHƯA có ⇒ thêm mới: bắt buộc Mã hàng, Tên hàng, Loại hàng, Base Unit, Thùng/Pallet; thêm HSD (ngày) và Pallet/EA nếu Loại kho bắt (Cài đặt WMS → Loại kho) — như form Thêm mã hàng.',
         'Mã ĐÃ có ⇒ cập nhật ô có giá trị, ô để trống giữ nguyên.',
@@ -331,10 +315,24 @@ export default function Materials() {
         'Có Entry Unit (vd CAR) thì bắt buộc Đv/Thùng = số Base Unit trong 1 Entry; Entry phải khác Base.',
         'Base Unit là đơn vị đo (KG, L… — tích "Đơn vị đo" ở Cài đặt WMS → Đơn vị tính) mà khai Entry Unit (vd BAO, Đv/Thùng 20) ⇒ chỉ là quy cách GỢI Ý "50 bao": số lượng và Thùng/Pallet vẫn ghi theo kg.',
         'Cột (1/0): 1 = bật, 0 = tắt, trống = giữ nguyên (mã mới: tắt).',
+        'Trạng thái: Đang dùng hoặc Đã ẩn. Để trống thì giữ nguyên, mã mới là Đang dùng. Mã vắng trong file không bị ẩn.',
         'File còn một dòng lỗi thì KHÔNG ghi gì.',
       ],
       examples: [exNvl],
     })
+  }
+
+  const [exporting, setExporting] = useState(false)
+  async function exportExcel() {
+    setExporting(true)
+    try {
+      const rows = await fetchAllPages((page, page_size) => fetchMaterialsPage({ ...listParams, page, page_size }), { pageSize: 1000, maxRows: 20_000 }) as Material[]
+      const codes = new Map(rows.map(m => [m.id, m.material_code]))
+      const parents = [...new Set(rows.flatMap(m => (canDich && m.dich_parent_id && !codes.has(m.dich_parent_id) ? [m.dich_parent_id] : [])))]
+      for (const m of await fetchMaterialsByIds(parents)) codes.set(m.id, m.material_code)
+      downloadMaterialTemplate(materialRows(rows, excelCols, id => codes.get(id) ?? ''))
+    } catch (e) { toast({ variant: 'destructive', title: 'Không xuất được Excel', description: exportErrorMessage(e) }) }
+    finally { setExporting(false) }
   }
 
   function openAdd() {
@@ -691,6 +689,10 @@ export default function Materials() {
               key: 'upload', icon: Upload, label: 'Nhập Excel', tip: 'Nhập mã hàng từ file Excel (mã mới thêm, mã đã có cập nhật)',
               mobileHidden: true, // upload Excel không dùng trên điện thoại (giữ hành vi cũ hidden sm:inline-flex)
               onClick: () => setShowUpload(true),
+            } satisfies ActionItem] : []),
+            ...(can(perms, 'materials', 'export') ? [{
+              key: 'excel', icon: Download, label: exporting ? 'Đang xuất…' : 'Xuất Excel', tip: 'Tải các mã khớp bộ lọc theo đúng file mẫu; sửa xong nhập lại được',
+              mobileHidden: true, disabled: exporting || !totalRows, onClick: () => void exportExcel(),
             } satisfies ActionItem] : []),
             ...(can(perms, 'materials', 'create') ? [{
               key: 'add', icon: Plus, label: 'Thêm mã hàng', tip: 'Thêm mã hàng mới',
@@ -1560,7 +1562,7 @@ export default function Materials() {
               + 'Mã mới → thêm (đủ ô bắt buộc như form: Tên hàng, Loại hàng, Base Unit, Thùng/Pallet, HSD / Pallet-EA nếu Loại kho bắt). Mã đã có → cập nhật ô có giá trị, ô trống giữ nguyên. '
               + 'Mã có Entry Unit thì bắt buộc điền "Đv/Thùng"; Loại hàng phải có sẵn trong danh mục Loại kho.'}
           onClose={() => setShowUpload(false)}
-          onDownloadTemplate={downloadMaterialTemplate}
+          onDownloadTemplate={() => downloadMaterialTemplate()}
           onUpload={(file, preflight) => uploadMaterials.mutateAsync({ file, preflight })}
         />
       )}

@@ -5,6 +5,9 @@ import { ok, fail } from '../../utils/response'
 import { hasPerm } from '../../middlewares/auth'
 import { fetchAllRowsParallel } from '../../utils/pagination'
 import { parseListParam } from '../../utils/httpQuery'
+import { BAD_EXCEL_MSG, expandMergedCells, parseSheetByHeader, readWorkbookSafe } from '../../utils/excelHeader'
+import { buildPreflight, isPreflight } from '../../utils/uploadPreflight'
+import { COMPANY_FIELDS, planCompanyUpload, type CompanyKind, type CompanyRow } from '../../services/companyUpload'
 
 // ĐVVT và NCC chung bảng này (mã không được trùng nhau) nhưng là hai danh mục, hai quyền (user 30/12): mọi cửa hỏi quyền theo LOẠI của dòng.
 export const companyModule = (type: string | null | undefined) => (type === 'NCC' ? 'suppliers' : 'tms_companies')
@@ -84,6 +87,43 @@ export async function createTransportCompany(req: Request, res: Response) {
       .select().single()
     if (error) return fail(res, error)
     return ok(res, data, 201)
+  } catch (e) { return fail(res, String(e)) }
+}
+
+/** Nhập Excel một danh mục (?type=NCC | ĐVVT). Luật ghép dòng ở services/companyUpload; còn một lỗi là không ghi gì. */
+export async function uploadTransportCompanies(req: Request, res: Response) {
+  try {
+    const kind = req.query.type as CompanyKind
+    if (req.user?.ncc_id || !hasPerm(req, companyModule(kind), 'import')) return fail(res, NO_PERM(kind), 403)
+    if (!req.file) return fail(res, 'Không có file', 400)
+    const wb = readWorkbookSafe(req.file.buffer)
+    if (!wb) return fail(res, BAD_EXCEL_MSG, 400)
+    const ws = wb.Sheets[wb.SheetNames[0]]
+    expandMergedCells(ws)
+    const { rows, missingRequired, rowNums, badCells } = parseSheetByHeader(ws, COMPANY_FIELDS)
+    if (missingRequired.length) return fail(res, `File thiếu cột bắt buộc: ${missingRequired.join(', ')}`, 400)
+    if (!rows.length) return fail(res, 'Không có dòng dữ liệu nào', 400)
+
+    const existing = await fetchAllRowsParallel(() => db.from('TransportCompany').select('*').order('id')) as CompanyRow[]
+    const plan = planCompanyUpload({ rows, rowNums, badCells, existing, kind, actor: req.user?.name || null, now: new Date().toISOString() })
+    const { inserts, updates, errors, same, missing } = plan
+    const warnings = [...plan.warnings, ...missing.map(m => `Đang hoạt động trong app nhưng không có trong file: ${m}. Giữ nguyên, không tự tạm dừng`)]
+    if (isPreflight(req)) return ok(res, buildPreflight({
+      unit: 'dòng', total: rows.length, toInsert: inserts.length, toUpdate: updates.length, skipped: plan.warnings.length, errors, warnings,
+      extra: [{ label: 'Giống hệt trong app', value: same }, ...(missing.length ? [{ label: 'Có trong app, vắng trong file', value: missing.length, warn: true }] : [])],
+    }))
+    if (errors.length) return ok(res, { inserted: 0, updated: 0, errors })
+
+    for (let i = 0; i < inserts.length; i += 500) {
+      const { error } = await db.from('TransportCompany').insert(inserts.slice(i, i + 500))
+      if (error?.code === '23505') return fail(res, 'Có người vừa thêm mã trùng với file. Nhập lại file này để cập nhật tiếp', 409)
+      if (error) return fail(res, error)
+    }
+    for (let i = 0; i < updates.length; i += 500) {   // dòng đủ mọi cột: upsert lấy hợp các cột của cả lô
+      const { error } = await db.from('TransportCompany').upsert(updates.slice(i, i + 500), { onConflict: 'id' })
+      if (error) return fail(res, error)
+    }
+    return ok(res, { inserted: inserts.length, updated: updates.length, errors: [] })
   } catch (e) { return fail(res, String(e)) }
 }
 

@@ -212,6 +212,8 @@ router.delete('/slot-templates/:id', requirePerm('tms_slots', 'delete'),       s
 router.get('/transport-companies',        transportCompany.listTransportCompanies)
 // Một bảng, hai danh mục, hai quyền (30/12): ở đây chỉ chặn người không có quyền nào; quyền đúng LOẠI của dòng xét trong controller.
 router.post('/transport-companies',       requireAnyPerm(['tms_companies', 'create'], ['suppliers', 'create']),  transportCompany.createTransportCompany)
+router.post('/transport-companies/upload', requireAnyPerm(['tms_companies', 'import'], ['suppliers', 'import']),
+  validate({ query: z.object({ preflight: z.enum(['1']).optional(), type: z.enum(['NCC', 'ĐVVT']) }) }), excelUpload.single('file'), excelFromStorage, transportCompany.uploadTransportCompanies)
 router.put('/transport-companies/:id',    requireAnyPerm(['tms_companies', 'edit'], ['suppliers', 'edit']),      transportCompany.updateTransportCompany)
 router.delete('/transport-companies/:id', requireAnyPerm(['tms_companies', 'delete'], ['suppliers', 'delete']),  transportCompany.deleteTransportCompany)
 

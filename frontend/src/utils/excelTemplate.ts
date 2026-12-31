@@ -5,6 +5,7 @@
 // ghi dòng SO/OD giả (ZSD02/VL06O), cộng 45 triệu chi phí (Chi phí kho) — đều qua kiểm, không báo lỗi gì (đo trên Preview 20/11).
 // Mẫu mới gọi `downloadTemplate({...})`; cổng tĩnh `template_not_via_helper` gác mẫu tự dựng.
 import * as XLSX from 'xlsx'
+import { sanitizeAoa } from '@/utils/excelSafe'
 import { saveWorkbook, type SaveResult } from '@/utils/saveExcel'
 import type { ListValidation } from '@/utils/xlsxValidation'
 
@@ -22,6 +23,8 @@ export type TemplateSpec = {
   notes?: string[]
   /** dòng ví dụ — cùng cột với header[0]; chỉ nằm ở sheet Hướng dẫn */
   examples?: Cell[][]
+  /** XUẤT danh mục theo đúng mẫu: dữ liệu đang có đặt ngay dưới dòng tên cột, sửa xong nhập lại được */
+  data?: Cell[][]
   /** độ rộng cột của sheet dữ liệu (ký tự); bỏ trống = theo độ dài nhãn */
   colWidths?: number[]
   /** cột chọn từ danh mục: mỗi mục thêm một sheet danh mục (cột A = giá trị hợp lệ, cột sau = tên) và ô chọn cho cột `col` của sheet dữ liệu */
@@ -39,7 +42,7 @@ export function templateValidations(spec: TemplateSpec): ListValidation[] {
 
 export function buildTemplateWorkbook(spec: TemplateSpec): XLSX.WorkBook {
   const labels = spec.header[0] ?? []
-  const ws = XLSX.utils.aoa_to_sheet(spec.header)
+  const ws = XLSX.utils.aoa_to_sheet([...spec.header, ...sanitizeAoa(spec.data ?? [])])
   ws['!cols'] = labels.map((l, i) => ({ wch: spec.colWidths?.[i] ?? Math.max(12, Math.min(30, String(l).length + 2)) }))
   const firstDataRow = spec.header.length + 1
   const guideRows: Cell[][] = [

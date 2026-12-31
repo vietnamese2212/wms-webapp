@@ -234,6 +234,8 @@ export const MODULES = {
       create: 'Thêm nhà cung cấp',
       edit:   'Sửa nhà cung cấp, mã phụ, tạm dừng',
       delete: 'Xóa nhà cung cấp',
+      import: 'Nhập Excel nhà cung cấp',
+      export: 'Xuất Excel nhà cung cấp',
     },
   },
   tms_companies: {
@@ -243,6 +245,8 @@ export const MODULES = {
       create: 'Thêm đơn vị vận tải',
       edit:   'Sửa đơn vị vận tải, mã phụ, tạm dừng',
       delete: 'Xóa đơn vị vận tải (kèm xe và tài khoản lái xe)',
+      import: 'Nhập Excel đơn vị vận tải',
+      export: 'Xuất Excel đơn vị vận tải',
     },
   },
   tms_vehicles: {
@@ -409,6 +413,7 @@ export const MODULES = {
       create: 'Thêm mã hàng + Nhà sản xuất',
       edit:   'Sửa mã hàng + Nhà sản xuất',
       import: 'Upload mã hàng (Excel)',
+      export: 'Xuất Excel danh mục mã hàng',
       delete: 'Ẩn mã hàng / xóa Nhà sản xuất',
     },
   },

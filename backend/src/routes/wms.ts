@@ -311,7 +311,7 @@ router.get('/inventory/pallet-ledger',             requireAnyPerm(['inventory', 
 router.get('/inventory',                          inventory.listInventory)
 router.get('/inventory/:id',                      inventory.getInventoryEntry)
 // 29/09: vé đẩy file Excel > 4MB thẳng lên Storage (Vercel chặn thân > 4,5MB) — ai có quyền nạp bất kỳ cửa Excel nào thì xin được vé
-router.post('/uploads/sign', requireAnyPerm(['outbound', 'import'], ['external_do_sap', 'create'], ['external_khvc', 'create'], ['inventory', 'import'], ['materials', 'import'], ['locations', 'import'], ['freight', 'manage'], ['warehouse_cost', 'edit'], ['production', 'manage_recipe'], ['inbound', 'create'], ['inbound', 'upload']),
+router.post('/uploads/sign', requireAnyPerm(['outbound', 'import'], ['external_do_sap', 'create'], ['external_khvc', 'create'], ['inventory', 'import'], ['materials', 'import'], ['suppliers', 'import'], ['tms_companies', 'import'], ['locations', 'import'], ['freight', 'manage'], ['warehouse_cost', 'edit'], ['production', 'manage_recipe'], ['inbound', 'create'], ['inbound', 'upload']),
   validate({ body: z.object({ filename: zText(1, 200) }) }), signExcelUpload)
 router.post('/inventory/upload',                  requirePerm('inventory', 'import'), upload.single('file'), excelFromStorage, inventory.uploadExcel)
 // Tra pallet theo QR — dùng chung 2 màn: Kiểm kê (stocktake.scan) + Chuyển vị trí quét QR

@@ -4,7 +4,7 @@
 // được trùng nhau và phiếu nhập, tồn, lệnh vận chuyển, cước đều trỏ vào cùng bảng.
 import { useMemo, useState } from 'react'
 import type { AxiosError } from 'axios'
-import { Building2, Contact, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Building2, Contact, Download, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -24,17 +24,19 @@ import { SingleSelect } from '@/components/shared/SingleSelect'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
-import { useCreateTransportCompany, useDeleteTransportCompany, useTransportCompanies, useUpdateTransportCompany } from '@/api/hooks'
+import { UploadExcelDialog } from '@/components/shared/UploadExcelDialog'
+import { useCreateTransportCompany, useDeleteTransportCompany, useTransportCompanies, useUpdateTransportCompany, useUploadTransportCompanies } from '@/api/hooks'
 import { can, type ModulePermissions } from '@/config/permissions'
 import { useAuthStore } from '@/stores/authStore'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import type { TransportCompany } from '@/types'
+import { downloadTemplate } from '@/utils/excelTemplate'
 import { formatDateTime, formatTimestampDate, normalizePhone } from '@/utils/formatters'
 
 export type CompanyKind = 'NCC' | 'ĐVVT'
 const KIND = {
-  NCC:    { slice: 'suppliers', module: 'suppliers',     title: 'Nhà cung cấp',    icon: Contact, codeHint: '10009281',  nameHint: 'Công ty bao bì A' },
-  'ĐVVT': { slice: 'carriers',  module: 'tms_companies', title: 'Đơn vị vận tải',  icon: Building2, codeHint: 'DVVT01',    nameHint: 'Công ty vận tải A' },
+  NCC:    { slice: 'suppliers', module: 'suppliers',     title: 'Nhà cung cấp',    file: 'nha_cung_cap',   icon: Contact, codeHint: '10009281',  nameHint: 'Công ty bao bì A' },
+  'ĐVVT': { slice: 'carriers',  module: 'tms_companies', title: 'Đơn vị vận tải',  file: 'don_vi_van_tai', icon: Building2, codeHint: 'DVVT01',    nameHint: 'Công ty vận tải A' },
 } as const
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error: { message: string } }>)?.response?.data?.error?.message ?? 'Không lưu được, vui lòng thử lại'
@@ -56,6 +58,7 @@ export function CompanyCatalog({ kind }: { kind: CompanyKind }) {
   const perms = (user?.module_permissions as ModulePermissions | null) ?? null
   const canCreate = can(perms, K.module, 'create'), canEdit = can(perms, K.module, 'edit')
   const canDelete = can(perms, K.module, 'delete') && !user?.ncc_id   // tài khoản nhà xe không tự xóa mình
+  const canImport = can(perms, K.module, 'import') && !user?.ncc_id, canExport = can(perms, K.module, 'export') && !user?.ncc_id
   const f = useWmsFilterStore(s => s[K.slice])
   const setBoth = { suppliers: useWmsFilterStore(s => s.setSuppliers), carriers: useWmsFilterStore(s => s.setCarriers) }
   const setF = setBoth[K.slice]
@@ -64,6 +67,8 @@ export function CompanyCatalog({ kind }: { kind: CompanyKind }) {
   const del = useDeleteTransportCompany()
   const [form, setForm] = useState<{ row: TransportCompany | null } | null>(null)
   const [detail, setDetail] = useState<TransportCompany | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const upload = useUploadTransportCompanies(kind)
 
   const rows = useMemo(() => {
     const q = f.search.trim().toLowerCase()
@@ -76,7 +81,11 @@ export function CompanyCatalog({ kind }: { kind: CompanyKind }) {
 
   const filterDefs: FilterDef[] = [{ key: 'act', label: 'Trạng thái', type: 'single', pinned: true, value: f.active, allLabel: 'Tất cả',
     options: [{ value: '1', label: 'Hoạt động' }, { value: '0', label: 'Tạm dừng' }], onChange: v => setF({ active: v as '' | '1' | '0', page: 1 }) }]
-  const tools: ActionItem[] = canCreate ? [{ key: 'add', icon: Plus, label: `Thêm ${noun}`, tip: `Thêm ${noun} mới`, primary: true, variant: 'default', onClick: () => setForm({ row: null }) }] : []
+  const tools: ActionItem[] = [
+    ...(canCreate ? [{ key: 'add', icon: Plus, label: `Thêm ${noun}`, tip: `Thêm ${noun} mới`, primary: true, variant: 'default' as const, onClick: () => setForm({ row: null }) }] : []),
+    ...(canImport ? [{ key: 'upload', icon: Upload, label: 'Nhập Excel', tip: `Nhập danh sách ${noun} từ Excel`, mobileHidden: true, onClick: () => setUploading(true) }] : []),
+    ...(canExport ? [{ key: 'excel', icon: Download, label: 'Xuất Excel', tip: 'Tải các dòng khớp bộ lọc theo đúng file mẫu; sửa xong nhập lại được', mobileHidden: true, disabled: !rows.length, onClick: exportExcel }] : []),
+  ]
   const cols: RtColDef[] = [
     { id: 'code', label: 'Mã', w: 90 }, { id: 'name', label: `Tên ${noun}`, w: kind === 'NCC' ? 210 : 180 }, { id: 'alias', label: 'Mã phụ', w: kind === 'NCC' ? 140 : 100 },
     { id: 'contact', label: 'Người liên hệ', w: 105 }, { id: 'phone', label: 'SĐT', w: 95 },
@@ -84,6 +93,24 @@ export function CompanyCatalog({ kind }: { kind: CompanyKind }) {
     { id: 'act', label: 'Trạng thái', w: 90 }, { id: 'created', label: 'Tạo', w: 96 }, { id: 'updated', label: 'Sửa', w: 96 },
     ...(canEdit || canDelete ? [{ id: 'ops', label: '', w: 64, stickyRight: true }] : []),
   ]
+
+  // Xuất = file mẫu đã điền sẵn các dòng khớp bộ lọc: sửa, thêm trên đó rồi nhập lại
+  function exportExcel() {
+    template(rows.map(c => [c.code, c.name, (c.alias_codes ?? []).join(', '), c.contact_name ?? '', c.contact_phone ?? '', c.is_active ? 'Hoạt động' : 'Tạm dừng']))
+  }
+
+  function template(data?: string[][]) {
+    void downloadTemplate({
+      file: data ? `${K.file}_${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })}.xlsx` : `mau_${K.file}.xlsx`, data, sheet: K.title, header: [['Mã *', 'Tên *', 'Mã phụ', 'Người liên hệ', 'SĐT', 'Trạng thái']], title: `NHẬP ${K.title.toUpperCase()} TỪ EXCEL`, colWidths: [14, 44, 24, 20, 14, 14],
+      notes: [
+        'Mã đã có thì cập nhật ô có chữ, ô trống giữ nguyên. Mã chưa có thì thêm mới.',
+        `Mã phụ: các mã SAP khác của cùng một ${noun}, cách nhau dấu phẩy.`,
+        kind === 'NCC' ? 'Trạng thái: Hoạt động hoặc Tạm dừng. Để trống thì giữ nguyên, dòng mới là Hoạt động.' : 'Trạng thái để trống: tạm dừng đơn vị vận tải kéo theo xe và tài khoản lái xe nên chỉ làm trên màn hình.',
+        'Mã vắng trong file không bị tạm dừng, bảng kiểm sẽ kể ra. File còn một dòng lỗi thì không ghi gì.',
+      ],
+      examples: [[K.codeHint, K.nameHint, '', 'Nguyễn Văn A', '0912345678', '']],
+    })
+  }
 
   async function remove(c: TransportCompany) {
     const okd = await confirmDialog({ title: `Xóa ${noun} "${c.name}"?`, danger: true,
@@ -156,6 +183,11 @@ export function CompanyCatalog({ kind }: { kind: CompanyKind }) {
         )}
       </DetailSheet>
 
+      {uploading && (
+        <UploadExcelDialog title={`Nhập Excel ${noun}`} onClose={() => setUploading(false)} onDownloadTemplate={() => template()}
+          hint="Cần cột Mã và Tên. Mã đã có thì cập nhật ô có chữ, ô trống giữ nguyên; mã chưa có thì thêm mới. Còn một dòng lỗi thì không ghi gì."
+          onUpload={(file, preflight) => upload.mutateAsync({ file, preflight })} />
+      )}
       {form && <CompanyForm kind={kind} row={form.row} canMove={can(perms, 'suppliers', 'edit') && can(perms, 'tms_companies', 'edit')} onClose={() => setForm(null)} />}
     </div>
   )

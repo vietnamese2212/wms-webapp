@@ -609,15 +609,22 @@ function materialsCsvParams(p: MaterialsListParams) {
     dims: j(p.dims), flags: j(p.flags) }
 }
 
+/** Một trang danh mục mã hàng — màn danh sách và nút Xuất Excel gọi cùng một chỗ */
+export async function fetchMaterialsPage({ page, page_size, ...p }: MaterialsListParams & { page: number; page_size: number }): Promise<MaterialsPage> {
+  return (await apiClient.get('/masterdata/materials', { params: { ...materialsCsvParams(p), page, page_size } })).data.data
+}
+export async function fetchMaterialsByIds(ids: string[]): Promise<{ id: string; material_code: string }[]> {
+  const out: { id: string; material_code: string }[] = []
+  for (let i = 0; i < ids.length; i += 300) out.push(...(await apiClient.get('/masterdata/materials', { params: { view: 'lite', ids: ids.slice(i, i + 300).join(',') } })).data.data)
+  return out
+}
+
 export function useMaterialsPaged(params: MaterialsListParams & { page: number; page_size: number }) {
   const qp = { ...materialsCsvParams(params), page: params.page, page_size: params.page_size }
   return useQuery({
     queryKey: ['materials-paged', qp],
     placeholderData: keepPreviousData,
-    queryFn: async () => {
-      const { data } = await apiClient.get('/masterdata/materials', { params: qp })
-      return data.data as MaterialsPage
-    },
+    queryFn: () => fetchMaterialsPage(params),
   })
 }
 
@@ -7049,6 +7056,18 @@ export function useCreateTransportCompany() {
     mutationFn: (body: { code: string; name: string; type?: 'ĐVVT' | 'NCC'; contact_name?: string; contact_phone?: string; alias_codes?: string; tender_required?: boolean }) =>
       apiClient.post('/tms/transport-companies', body).then(r => r.data.data as TransportCompany),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tms-transport-companies'] }),
+  })
+}
+
+/** Nhập Excel NCC / ĐVVT; preflight = chỉ kiểm, không ghi */
+export function useUploadTransportCompanies(type: 'NCC' | 'ĐVVT') {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ file, preflight }: { file: File; preflight?: boolean }): Promise<UploadResult & Partial<UploadPreflight>> => {
+      const { body, headers } = await excelUploadBody(file)
+      return apiClient.post('/tms/transport-companies/upload', body, { headers, params: { type, ...(preflight ? { preflight: 1 } : {}) }, timeout: 60000 }).then(r => r.data.data)
+    },
+    onSuccess: (_d, v) => { if (!v.preflight) qc.invalidateQueries({ queryKey: ['tms-transport-companies'] }) },
   })
 }
 

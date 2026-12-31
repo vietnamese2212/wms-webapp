@@ -1103,6 +1103,10 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 - Hàm mới: `mes_tank_transfer_undo` · `mes_tank_draw` · `mes_tank_finish`. Hàm sửa: `mes_batch_stage` (DROP rồi tạo lại, thêm tham số `p_empty` có mặc định — lời gọi 9 tham số cũ vẫn chạy) · `mes_batch_gate` · `mes_batch_page` · `mes_cycle_report` · `mes_close_run` (cờ `finish`) · `mes_tank_qa` (về "Chờ QA" bắt lý do).
 - **Lưu ý khi lên production:** áp sau `20261201f` và TRƯỚC bản code (bản code mới gọi hàm mới). Mẻ đã rót hết sẽ tự đổi từ "QA đạt" sang "Xong" ngay sau khi áp — không cần chạy bù dữ liệu.
 
+## 31/12/2026 (c) — Quyền nhập, xuất Excel của danh mục (`20261231c_company_import_export.sql`)
+- Không đổi bảng. Thêm quyền `import` + `export` cho `suppliers` / `tms_companies` ở chức danh đang có cả thêm lẫn sửa, và `export` cho `materials` ở chức danh đang có `import` (staging: 8 chức danh).
+- **Production:** áp cùng lúc deploy code; thiếu thì chỉ superadmin thấy hai nút mới.
+
 ## 31/12/2026 (b) — Kho dùng model camera nào (`20261231b_warehouse_camera_model.sql`)
 - `Warehouse.camera_model` (text, trống = chưa dùng; CHECK `sentech` / `cognex`). Kho đã có dòng từ camera được đặt sẵn `sentech` (staging: Kho Ba Vì).
 - **Production:** áp sau `20261231_automation_fork.sql` và trước khi deploy code, nếu không lưu form Kho sẽ lỗi.

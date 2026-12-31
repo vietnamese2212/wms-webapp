@@ -8,6 +8,7 @@ import { getMaterialCategoryRules, LEGACY_NO_SHELF_LIFE, LEGACY_PALLET_PER_EA } 
 import { scopeCategoriesOf, categoryAllowed, splitCategories, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
 import { safeSearch, searchLooksLikeInjection, normalizeSearchTerm, SEARCH_INVALID_MSG } from '../../utils/search'
 import { parseListParam } from '../../utils/httpQuery'
+import { activeCell, missingFromFile } from '../../utils/uploadCatalog'
 import { parseSheetByHeader, expandMergedCells, readWorkbookSafe, BAD_EXCEL_MSG, type FieldDef } from '../../utils/excelHeader'
 import { excelNumber } from '../../utils/excelNumber'
 import { isPreflight, buildPreflight } from '../../utils/uploadPreflight'
@@ -662,6 +663,7 @@ const M_FIELDS: FieldDef[] = [
   { key: 'max_stack_layers',     label: 'Số lớp tối đa',      aliases: ['so lop toi da'], kind: 'num' },
   { key: 'loose_stack_layers',   label: 'Chồng xá (lớp)',     aliases: ['chong xa lop', 'chong xa', 'chong khi xep xa'], kind: 'num' },
   { key: 'stack_on_top',         label: 'Xếp trên hàng khác', aliases: ['xep tren hang khac 1 0', 'xep tren hang khac'] },
+  { key: 'is_active',            label: 'Trạng thái',         aliases: [] },
   { key: 'base_unit',            label: 'Base Unit',          aliases: ['base unit'] },
   { key: 'entry_unit',           label: 'Entry Unit',         aliases: ['entry unit'] },
   // '… 1 0' = nhãn dòng 1 của file mẫu ("Không quản QR (1/0)") — bỏ dòng key (dòng 2) không mất cột (20/11)
@@ -724,10 +726,11 @@ export async function uploadExcel(req: Request, res: Response) {
       pack_unit: string | null; pack_size: number | null
       // 30/11: 4 cột MES — có mặt ở MỌI bản ghi upsert (thiếu là bị ghi NULL / false đè)
       liters_per_kg: number | null; dich_parent_id: string | null; dich_default: boolean; dich_required: boolean
+      is_active: boolean
     }
     const existing = await fetchAllRowsParallel(() => supabase.from('Material').select(
-      'id, material_code, material_description, short_name, custom_short_name, category, product_type, weight_kg, cartons_per_pallet, units_per_carton, pallet_per_ea, shelf_life_days, notes, base_unit, entry_unit, batch_prefix, carton_length_mm, carton_width_mm, carton_height_mm, max_stack_layers, loose_stack_layers, stack_on_top, no_qr_tracking, is_non_stock, is_pallet_carrier, is_semi_finished, cartons_per_pallet_mn, warehouse_pallet_overrides, pack_unit, pack_size, liters_per_kg, dich_parent_id, dich_default, dich_required'
-    )) as ExistingMat[]
+      'id, material_code, material_description, short_name, custom_short_name, category, product_type, weight_kg, cartons_per_pallet, units_per_carton, pallet_per_ea, shelf_life_days, notes, base_unit, entry_unit, batch_prefix, carton_length_mm, carton_width_mm, carton_height_mm, max_stack_layers, loose_stack_layers, stack_on_top, no_qr_tracking, is_non_stock, is_pallet_carrier, is_semi_finished, cartons_per_pallet_mn, warehouse_pallet_overrides, pack_unit, pack_size, liters_per_kg, dich_parent_id, dich_default, dich_required, is_active'
+    ).order('id')) as ExistingMat[]
     const existingByCode = new Map<string, ExistingMat>()
     for (const m of existing) existingByCode.set(String(m.material_code).trim(), m)
     // 22/12: file gõ mã khác chữ hoa thường ("abc1" / "ABC1") là CHÍNH mã đã có, không phải mã mới (DB chặn trùng không phân biệt hoa thường)
@@ -760,6 +763,8 @@ export async function uploadExcel(req: Request, res: Response) {
       const bad = badCells.get(i)   // ô số gõ sai kiểu (C209): trước đây coi như ô trống hoặc đọc ra số khác
       if (bad) { errors.push(`Dòng ${rowNums[i]} (${material_code}) — ${bad.join('; ')}`); continue }
 
+      const active = activeCell(row.is_active)
+      if (active === undefined) { errors.push(`${material_code} — Trạng thái "${mStr(row.is_active)}" không hiểu được, chỉ nhận "Đang dùng" hoặc "Đã ẩn"`); continue }
       const description  = mStr(row.material_description)
       const customShort  = mStr(row.custom_short_name)
       const category     = mStr(row.category)
@@ -822,6 +827,7 @@ export async function uploadExcel(req: Request, res: Response) {
         if (lpk          != null) base.liters_per_kg = lpk
         if (dichDef      != null) base.dich_default = dichDef
         if (dichReq      != null) base.dich_required = dichReq
+        if (active       != null) base.is_active = active
         base.updated_at = now
         return base
       }
@@ -855,7 +861,7 @@ export async function uploadExcel(req: Request, res: Response) {
         }
       }
       if (dbRow || upsertByCode.has(material_code)) {
-        // Mã đã có (hoặc đã gặp ở dòng trước) → merge full record để UPSERT (giữ created_at/is_active vì không đưa vào payload)
+        // Mã đã có (hoặc đã gặp ở dòng trước) → merge full record để UPSERT (giữ created_at vì không đưa vào payload)
         const base = upsertByCode.get(material_code) ?? {
           id: dbRow!.id, material_code,
           material_description: dbRow!.material_description, short_name: dbRow!.short_name,
@@ -875,6 +881,7 @@ export async function uploadExcel(req: Request, res: Response) {
           cartons_per_pallet_mn: dbRow!.cartons_per_pallet_mn, warehouse_pallet_overrides: dbRow!.warehouse_pallet_overrides,
           pack_unit: dbRow!.pack_unit, pack_size: dbRow!.pack_size,
           liters_per_kg: dbRow!.liters_per_kg, dich_parent_id: dbRow!.dich_parent_id, dich_default: dbRow!.dich_default, dich_required: dbRow!.dich_required,
+          is_active: dbRow!.is_active,
         }
         upsertByCode.set(material_code, apply(base))
       } else if (insertByCode.has(material_code)) {
@@ -892,9 +899,13 @@ export async function uploadExcel(req: Request, res: Response) {
           no_qr_tracking: noQr ?? false, is_non_stock: nonStock ?? false, is_pallet_carrier: palletCarry ?? false,
           is_semi_finished: semiFin ?? false,
           liters_per_kg: lpk, dich_parent_id: null, dich_default: dichDef ?? false, dich_required: dichReq ?? false,
-          is_active: true, created_at: now, updated_at: now,
+          is_active: active ?? true, created_at: now, updated_at: now,
         })
       }
+    }
+    // Ẩn / hiện lại mã qua file: cùng quyền với nút Ẩn và form Sửa
+    if (!hasPerm(req, 'materials', 'edit') && !hasPerm(req, 'materials', 'delete')) {
+      for (const [code, rec] of upsertByCode) if (rec.is_active !== existingByCode.get(code)?.is_active) errors.push(`${code} — đổi Trạng thái cần quyền Sửa hoặc Ẩn mã hàng`)
     }
     // 30/11 — cột MES: cần quyền production.manage_dich (như form); mã BTP cha đổi từ MÃ ra id; cùng luật với trigger material_dich_guard
     // (cha phải là mã BTP, không lồng hai tầng) để báo lỗi TRƯỚC khi ghi (file là all-or-nothing).
@@ -980,12 +991,21 @@ export async function uploadExcel(req: Request, res: Response) {
 
     let inserted = 0, updated = 0
     const insertRecords = [...insertByCode.values()]
-    const upsertRecords = [...upsertByCode.values()]
+    // Nhập lại cả danh mục đã tải về: chỉ ghi mã có ô khác đi, để số "Sẽ cập nhật" và ngày sửa nói đúng mã nào thật sự đổi
+    const upsertRecords = [...upsertByCode].filter(([code, rec]) => {
+      const was = existingByCode.get(code) as Record<string, unknown> | undefined
+      return !was || Object.keys(rec).some(k => k !== 'updated_at' && JSON.stringify(rec[k] ?? null) !== JSON.stringify(was[k] ?? null))
+    }).map(([, rec]) => rec)
+    const unchanged = upsertByCode.size - upsertRecords.length
+    const cats = new Set([...upsertByCode.values(), ...insertByCode.values()].map(r => String(r.category ?? '')))
+    const missing = missingFromFile(existing.filter(x => x.is_active && cats.has(x.category ?? '')), x => upsertByCode.has(String(x.material_code).trim()))
+    const missNotes = missing.map(x => `${x.material_code} — ${x.material_description ?? ''}: đang dùng trong app nhưng không có trong file. Giữ nguyên, không tự ẩn`)
 
     // KIỂM TRƯỚC: file sạch → báo "sẽ thêm N mã / sẽ cập nhật M mã" rồi dừng (chưa ghi)
     if (isPreflight(req)) return ok(res, buildPreflight({
       unit: 'mã hàng', total: rows.length, skipped,
-      toInsert: insertRecords.length, toUpdate: upsertRecords.length, warnings: palletNotes,
+      toInsert: insertRecords.length, toUpdate: upsertRecords.length, warnings: [...palletNotes, ...missNotes],
+      extra: [{ label: 'Giống hệt trong app', value: unchanged }, ...(missing.length ? [{ label: 'Có trong app, vắng trong file', value: missing.length, warn: true }] : [])],
     }))
 
     // INSERT mã mới theo lô 500 (lỗi lô → từng dòng để chỉ đúng mã hỏng). 30/11: mã DỊCH mới ghi SAU CÙNG (sau cả lượt cập nhật) —
@@ -1027,7 +1047,7 @@ export async function uploadExcel(req: Request, res: Response) {
     }
     await insertRecs(insertRecords.filter(r => !!r.dich_parent_id))
 
-    ok(res, { inserted, updated, skipped, errors, warnings: palletNotes })
+    ok(res, { inserted, updated, unchanged, skipped, errors, warnings: palletNotes })
   } catch (e) { return failAny(res, e) }
 }
 

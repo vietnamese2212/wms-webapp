@@ -5,7 +5,7 @@
 
 **Trang:** Mã hàng (+ Nhà sản xuất)
 
-**Quyền (BE `ALL_PERMISSIONS`):** view · create · edit · import · delete
+**Quyền (BE `ALL_PERMISSIONS`):** view · create · edit · import · export · delete
 
 ## Luật thùng / đơn vị đo (chuyển từ CLAUDE.md 13/12)
 
@@ -55,6 +55,14 @@ Mã hàng (+ Nhà sản xuất)
 ## Actions
 
 view, create, edit, delete
+
+## Tải danh mục về, sửa, nhập lại (31/12/2026, user yêu cầu)
+
+- **Xuất Excel** tải các mã khớp bộ lọc theo **đúng file mẫu** (một danh sách cột ở FE `utils/materialExcel.ts` cho cả mẫu lẫn file xuất). Mặc định màn lọc "Đang dùng"; muốn cả mã đã ẩn thì bỏ bộ lọc. Quyền `export`.
+- Nhập lại: mã giống hệt thì không ghi, nên ô "Sẽ cập nhật" là số mã thật sự đổi. Đo trên 2.760 mã thật: nhập lại nguyên file ra 0 mã đổi.
+- Cột **Trạng thái** (Đang dùng / Đã ẩn) ẩn được nhiều mã một lần; cần quyền Sửa hoặc Ẩn mã hàng, chỉ có quyền Nhập Excel thì bị chặn. Mã vắng trong file không bị ẩn, bảng kiểm kể ra khi file phủ từ nửa số mã cùng loại.
+- Ô trống nghĩa là giữ nguyên, nên không xóa trắng được một ô qua file; xóa thì vào form Sửa.
+- Lưới: `catalogRoundTrip.test.ts` (file xuất của FE đi qua chính cửa nạp).
 
 ## Mã chỉ khác chữ hoa / thường là một mã (22/12/2026)
 - DB chặn bằng `uq_material_code_ci` (mã vị trí: `uq_location_code_ci`); upload khớp mã đang có không phân biệt chữ hoa / thường. Lưới: gói 86 [1h].

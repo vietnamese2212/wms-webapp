@@ -15,11 +15,12 @@ const tables = () => ({
   TransportCompany: [{ id: 'n1', code: 'NCC1', name: 'NCC một', type: 'NCC', alias_codes: null, is_active: true }], Employee: [{ id: 'emp1', employee_code: 'NV1', name: 'T' }],
   LookupValue: [{ type: 'cost_item', value: 'THUE', sort_order: 1, meta: { label: 'Thuê kho' } }, { type: 'warehouse_type', value: 'TP', meta: {} }],
 })
-type Door = { name: string; ctrl: () => Promise<unknown>; fn: string; head: string[]; row: unknown[]; body?: Record<string, unknown>; num?: [col: string, label?: string]; day?: [col: string, label?: string] }
+type Door = { name: string; ctrl: () => Promise<unknown>; fn: string; head: string[]; row: unknown[]; body?: Record<string, unknown>; query?: Record<string, string>; num?: [col: string, label?: string]; day?: [col: string, label?: string] }
 const DOORS: Door[] = [
   { name: 'Tồn kho', ctrl: () => import('../../src/controllers/wms/inventoryController'), fn: 'uploadExcel',
     head: ['Mã pallet', 'Mã hàng', 'Kho', 'Vị trí', 'Số thùng', 'Hộp', 'Ngày SX', 'Ngày nhập'], row: ['P1', 'M1', 'K1', 'L1', 5, 0, '07/12/2026', ''], num: ['Số thùng'], day: ['Ngày SX'] },
   { name: 'Mã hàng', ctrl: () => import('../../src/controllers/masterdata/materialController'), fn: 'uploadExcel', head: ['Mã hàng', 'Thùng/Pallet', 'HSD (ngày)'], row: ['M1', 50, 180], num: ['Thùng/Pallet'] },
+  { name: 'Nhà cung cấp', ctrl: () => import('../../src/controllers/tms/transportCompanyController'), fn: 'uploadTransportCompanies', query: { type: 'NCC' }, head: ['Mã', 'Tên'], row: ['NCC1', 'NCC một'] },
   { name: 'Vị trí', ctrl: () => import('../../src/controllers/masterdata/locationController'), fn: 'uploadExcel', head: ['Kho', 'Khu', 'Dãy', 'Tầng', 'Sức chứa'], row: ['K1', 'A', '1', '1', 5], num: ['Sức chứa'] },
   { name: 'Chi phí kho', ctrl: () => import('../../src/controllers/wms/warehouseCostController'), fn: 'uploadCostExcel', head: ['Tháng', 'Kho', 'Khoản mục', 'Số tiền'], row: ['12/2026', 'K1', 'THUE', 1000], body: { period: '2026-12' }, num: ['Số tiền'] },
   { name: 'Bảng cước', ctrl: () => import('../../src/controllers/tms/freightController'), fn: 'uploadTariffs', head: ['Phường/Xã (Mới)', 'DVVT', 'Mã xe SAP', 'Hiệu lực từ', 'Cự ly (Km)', 'Cước (VND)'], row: ['Xã A', 'NCC1', '910000001', '01/12/2026', 100, 5000000], num: ['Cước (VND)'], day: ['Hiệu lực từ'] },
@@ -34,7 +35,7 @@ const DOORS: Door[] = [
 async function run(d: Door, over: Record<string, unknown>, preflight: boolean) {
   h.db = fakeDb(tables())
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([d.head, d.head.map((c, i) => over[c] ?? d.row[i])]), 'S')
-  const { req, res } = fakeReqRes({ file: { buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) }, query: preflight ? { preflight: '1' } : {}, body: d.body ?? {}, user: { is_superadmin: true, warehouse_scope: 'NATIONAL', sub: 'emp1', name: 'T' } })
+  const { req, res } = fakeReqRes({ file: { buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) }, query: { ...d.query, ...(preflight ? { preflight: '1' } : {}) }, body: d.body ?? {}, user: { is_superadmin: true, warehouse_scope: 'NATIONAL', sub: 'emp1', name: 'T' } })
   await ((await d.ctrl()) as Record<string, (a: unknown, b: unknown) => Promise<unknown>>)[d.fn](req, res)
   return JSON.stringify(res.body)
 }

@@ -95,7 +95,7 @@ export const MA_HANG_GUIDE: Guide = {
           text: [
             '- **Base Unit***: đơn vị gốc mọi số lượng trong app đều tính theo nó — nguyên liệu thường là **KG**, **L** hoặc **BAG**; bao bì thường là **EA**.',
             '- **Entry Unit**: chỉ chọn khi hàng nhập theo thùng chứa nhiều đơn vị gốc (rồi khai **EA/thùng**). Nguyên liệu tính kg thì để "— Không có —".',
-            '- **Pallet/EA***: một đơn vị gốc chiếm bao nhiêu pallet = 1 ÷ số trên một pallet. 1.000 kg/pallet ⇒ **0,001** (dùng dấu phẩy).',
+            '- **Pallet/EA***: một đơn vị gốc chiếm bao nhiêu **chân pallet** = 1 ÷ số trên một chân, kể cả các pallet xếp chồng. 1.000 kg/pallet: để một tầng ⇒ **0,001**, chồng 4 ⇒ **0,00025** (dùng dấu phẩy).',
             '- **HSD (ngày)***: hạn dùng mặc định tính từ ngày sản xuất.',
             '- **HSD theo NCC**: bấm **Thêm Ngoại lệ NCC**, chọn NCC và số ngày khi NCC đó cho hạn khác mặc định. Lúc nhập hàng, NCC trên tem quyết định HSD và %Date của pallet.',
             '- **Quản tồn**: để **Quản theo QR từng pallet** — mỗi pallet có tem và phải quét khi nhập, cấp NVL.',
@@ -170,7 +170,7 @@ export const MA_HANG_GUIDE: Guide = {
       id: 'hoi-dap',
       title: 'Lỗi hay gặp',
       steps: [
-        { title: '"HSD (ngày) là bắt buộc cho loại RM01" / "Pallet/EA là bắt buộc"', text: ['Nguyên liệu và bao bì phải có HSD và Pallet/EA. Pallet/EA = 1 ÷ số đơn vị gốc trên một pallet (1.000 kg/pallet ⇒ 0,001).'] },
+        { title: '"HSD (ngày) là bắt buộc cho loại RM01" / "Pallet/EA là bắt buộc"', text: ['Nguyên liệu và bao bì phải có HSD và Pallet/EA. Pallet/EA = 1 ÷ số đơn vị gốc trên một chân pallet, kể cả các pallet xếp chồng (1.000 kg/pallet: để một tầng ⇒ 0,001, chồng 4 ⇒ 0,00025).'] },
         { title: '"Mã hàng đã tồn tại"', text: ['Mã đã có (có thể đang ẩn). Bỏ lọc Trạng thái để tìm, rồi sửa mã đó thay vì thêm mới.'] },
         { title: '"Loại hàng … ngoài phạm vi của bạn"', text: ['Tài khoản chỉ được khai mã của loại hàng được giao. Trong file Excel, kiểm tra cột Loại hàng.'] },
         { title: '"… mã mới thiếu Loại hàng, Base Unit, Thùng/Pallet…"', text: ['Mã chưa có trong danh mục phải đủ ô bắt buộc như khi thêm ở form. Điền các ô app nêu tên rồi chọn lại file.'] },

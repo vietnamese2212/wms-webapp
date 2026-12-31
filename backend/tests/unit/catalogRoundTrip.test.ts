@@ -44,6 +44,11 @@ describe('Mã hàng: xuất rồi nhập lại', () => {
     expect(r).toMatchObject({ errors: [], updated: 2, unchanged: 2 })
     expect(h.db.tables.Material.map(m => [m.material_description, m.is_active, m.pack_size])).toEqual([['=Sữa "đặc biệt"', false, null], ['Đường RE mới', true, 20], ['Sữa hộp', false, null], ['Dịch', true, null]])
   })
+  it('khai Tên rút gọn trong file ⇒ tên hiện trên màn đổi theo; nạp lại file có tên hàng mới vẫn giữ tên rút gọn', async () => {
+    const r = await uploadMat((rows, k) => { rows[1][k.indexOf('custom_short_name')] = 'RE [002]'; rows[1][k.indexOf('material_description')] = 'Đường RE mới' })
+    expect(r).toMatchObject({ errors: [], updated: 1 })
+    expect(h.db.tables.Material[1]).toMatchObject({ material_description: 'Đường RE mới', short_name: 'RE [002]' })
+  })
   it('bỏ một dòng khỏi file ⇒ kể ra, không tự ẩn; trạng thái gõ lạ ⇒ lỗi', async () => {
     const r = await uploadMat(rows => { rows.splice(1, 1) }, { preflight: '1' })
     expect(r.warnings.join()).toMatch(/210000002.*không có trong file/); expect(r.to_update).toBe(0)

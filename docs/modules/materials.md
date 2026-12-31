@@ -50,6 +50,10 @@ Mã hàng (+ Nhà sản xuất)
 
 **Cờ "Bán thành phẩm" (16/11, C117):** `is_semi_finished` — dịch trộn từ NVL theo định mức, vào bồn (MES). Form (ô tím dưới "pallet mang hàng"; ẩn khi phi hàng hoá / pallet), file Excel (cột "Bán thành phẩm (1/0)"), API cùng luật `utils/semiFinished.ts` `semiFinishedFlagError`: base L / KG, không phi hàng hoá, không pallet; DB CHECK `material_semi_finished_chk` làm lưới cuối. Mã BTP không bắt buộc Loại hàng / Thùng-pallet / HSD / Pallet-EA (không nằm ở vị trí kho). Hạn lưu bồn (`tank_hold_hours`) chỉ KHAI được cho mã BTP. Trang Mã hàng: nhãn "BTP" ở cột Cờ, bộ lọc Cờ = Bán thành phẩm. Tìm mã `GET /masterdata/materials?semi_finished=1`.
 
+**Tên hiện trên màn (`short_name`)** = Tên rút gọn (trống thì Mô tả) + `[3 số cuối của mã]`; một hàm `utils/materialShortName` cho form thêm, form sửa và nạp Excel. Tên khai sẵn đuôi `[127]` không bị ghép hai lần.
+
+**Pallet/EA tính theo CHÂN PALLET** (user 31/12): 1 ÷ số đơn vị gốc trên một chân, kể cả các pallet xếp chồng. Vì vậy không bằng 1 ÷ Thùng/Pallet khi hàng xếp chồng (đường 1.000 kg/pallet, chồng 4 ⇒ 0,00025); đừng coi đó là lỗi dữ liệu.
+
 **Nạp Excel — mã MỚI đủ ô như form (19/11, C125):** mã chưa có phải có Loại hàng · Base Unit · Thùng/Pallet (+ HSD, Pallet/EA nếu Loại kho bắt), trừ phi hàng hoá / bán thành phẩm / pallet mang hàng — một helper `materialMissingFields` (utils/materialRequired); mã đã có vẫn sửa từng ô. File mẫu: sheet "MaHang" chỉ 2 dòng tên cột, ví dụ + giải thích ở sheet "Hướng dẫn". Cửa API tạo mã (POST) giữ luật cũ (gói QA / tích hợp tạo mã tối giản) — form tự kiểm phía trình duyệt.
 
 ## Actions

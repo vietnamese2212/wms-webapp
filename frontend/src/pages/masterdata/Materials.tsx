@@ -48,6 +48,7 @@ import type { Material, WarehousePalletOverride, SupplierShelfLifeOverride } fro
 import { unitLabel, measureUnitCodes, qtyPackHint } from '@/utils/qtyUnits'
 import { exportErrorMessage, fetchAllPages } from '@/api/fetchAllPages'
 import { materialColumns, materialRows } from '@/utils/materialExcel'
+import { buildShortName } from '@/utils/materialShortName'
 import { palletQtyOnUnitChange } from '@/utils/palletCalc'
 import { EMPTY_MATERIAL_FORM, materialFormFields } from '@/utils/materialForm'
 import { materialMissingFields, categoryRuleOf } from '@/utils/materialRequired'
@@ -311,7 +312,8 @@ export default function Materials() {
       notes: [
         'Mã CHƯA có ⇒ thêm mới: bắt buộc Mã hàng, Tên hàng, Loại hàng, Base Unit, Thùng/Pallet; thêm HSD (ngày) và Pallet/EA nếu Loại kho bắt (Cài đặt WMS → Loại kho) — như form Thêm mã hàng.',
         'Mã ĐÃ có ⇒ cập nhật ô có giá trị, ô để trống giữ nguyên.',
-        'Thùng/Pallet: số đơn vị gốc trên một pallet đầy (mã tính KG thì ghi số kg / pallet). Pallet/EA = 1 ÷ số đó (1.000 kg/pallet ⇒ 0,001).',
+        'Thùng/Pallet: số đơn vị gốc trên một pallet đầy (mã tính KG thì ghi số kg / pallet). Pallet/EA tính theo CHÂN PALLET = 1 ÷ số trên một chân, kể cả các pallet xếp chồng (1.000 kg/pallet: để một tầng ⇒ 0,001; chồng 4 ⇒ 0,00025).',
+        'Tên rút gọn: tên ngắn hiện trên các màn thay cho Tên hàng, app tự thêm đuôi 3 số cuối của mã.',
         'Có Entry Unit (vd CAR) thì bắt buộc Đv/Thùng = số Base Unit trong 1 Entry; Entry phải khác Base.',
         'Base Unit là đơn vị đo (KG, L… — tích "Đơn vị đo" ở Cài đặt WMS → Đơn vị tính) mà khai Entry Unit (vd BAO, Đv/Thùng 20) ⇒ chỉ là quy cách GỢI Ý "50 bao": số lượng và Thùng/Pallet vẫn ghi theo kg.',
         'Cột (1/0): 1 = bật, 0 = tắt, trống = giữ nguyên (mã mới: tắt).',
@@ -575,11 +577,7 @@ export default function Materials() {
   }
   const saving = createMaterial.isPending || updateMaterial.isPending
 
-  const shortNamePreview = (() => {
-    const base = form.custom_short_name.trim() || form.material_description.trim() || '(mô tả)'
-    const sfx  = form.material_code.trim().slice(-3) || '…'
-    return `${base} [${sfx}]`
-  })()
+  const shortNamePreview = buildShortName(form.material_description.trim() || '(mô tả)', form.material_code.trim() || '…', form.custom_short_name)
 
   // 10 cột gốc + 7 cột quy cách/chi tiết (dims·lớp·HSD·pallet-EA·cờ·mã cũ·NSX) + 2 cột audit
   const colCount = (canDel ? 1 : 0) + 10 + 7 + 2 + (canEdit || canDel ? 1 : 0)

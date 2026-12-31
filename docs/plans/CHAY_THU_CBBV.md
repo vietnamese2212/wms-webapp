@@ -8,7 +8,8 @@ Người dùng chốt 31/12/2026: chạy thật trên bản `dev` đang có (kh�
 - Dọn số liệu thử của **riêng CBBV** (người dùng chốt, kho khác để nguyên): 256 dòng tồn, tem, phiếu nhập, file nhập, mẻ. Giữ 14 bồn, 4 vị trí, công thức, định mức, tuyến ống. Bản sao lưu trong DB: `bak_20261231_1230`; ghi trả bằng `node scripts/ops/reset-warehouse-data.mjs CBBV --restore bak_20261231_1230`. Chạy ổn vài tuần thì hỏi người dùng rồi xóa lược đồ này.
 - Tắt khoá API `test-exploit-key` và tài khoản `SIMDAYBOT` (người dùng duyệt).
 - Tải danh mục Mã hàng, NCC, ĐVVT theo đúng file mẫu, sửa rồi nhập lại (`docs/modules/materials.md`, `docs/modules/suppliers.md`).
-- Xóa mã bán thành phẩm cũ để người dùng nạp bộ mới: đã xóa 410000062, 410000069 (kèm quy trình bồn; sao lưu `bak_btp_20261231_1257`). Còn 410000001, 410000072: chờ người dùng quyết vì đang nằm trong công thức "BTP SCA LOF Đồng Xanh Có Đường" (12 dòng) và 2 cặp tỷ lệ.
+- Mã bán thành phẩm: đã xóa 410000062, 410000069 (sao lưu `bak_btp_20261231_1257`). Giữ 410000001, 410000072 vì có trong SAP và có công thức; đã bỏ Loại hàng PK01 của hai mã này. BTP để trống Loại hàng (user chốt).
+- Ghép `master data.xlsx` (SAP + tp + nvl) thành file nạp `Du lieu mau/ma_hang_nap_len_app.xlsx` (2.050 mã) và `ma_hang_can_bo_sung.xlsx` (167 mã còn thiếu thông tin). Nguyên liệu, bao bì ưu tiên sheet `nvl bb`, rồi `nvl`. Tên gọi tắt vào Tên rút gọn; Pallet/EA là theo chân pallet; POSM giữ nguyên (user), chỉ sửa Thùng/Pallet của 5 mã bị đọc sai gấp 100 lần.
 
 ## Đang chờ người dùng
 File mã hàng và NCC đã sửa · danh sách người xưởng chế biến kèm chức danh · ngày bắt đầu · tồn đầu kỳ · QA rà công thức và bồn.

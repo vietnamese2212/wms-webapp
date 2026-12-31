@@ -6,6 +6,7 @@ import { ok, fail, failAny, type PgLikeError } from '../../utils/response'
 import { fetchAllRowsParallel, fetchAllByIdChunks } from '../../utils/pagination'
 import { getMaterialCategoryRules, LEGACY_NO_SHELF_LIFE, LEGACY_PALLET_PER_EA } from '../../utils/warehouseTypeMeta'
 import { scopeCategoriesOf, categoryAllowed, splitCategories, CATEGORY_FORBIDDEN_MSG } from '../../utils/categoryScope'
+import { buildShortName } from '../../utils/materialShortName'
 import { safeSearch, searchLooksLikeInjection, normalizeSearchTerm, SEARCH_INVALID_MSG } from '../../utils/search'
 import { parseListParam } from '../../utils/httpQuery'
 import { activeCell, missingFromFile } from '../../utils/uploadCatalog'
@@ -86,12 +87,6 @@ function parsePalletColor(v: unknown): { value: string | null } | { error: strin
   const t = String(v).trim()
   if (!/^#[0-9a-fA-F]{6}$/.test(t)) return { error: 'Màu pallet phải dạng #rrggbb (vd #2563eb) — để trống = màu mặc định' }
   return { value: t.toLowerCase() }
-}
-
-function buildShortName(description: string, code: string, custom?: string | null) {
-  const suffix = code.slice(-3)
-  const base = custom ?? description
-  return `${base} [${suffix}]`
 }
 
 // Cột TỐI THIỂU cho dropdown/bảng tra (view=lite) — bỏ cột chỉ trang Danh mục Mã hàng dùng
@@ -639,7 +634,7 @@ export async function listCategories(_req: Request, res: Response) {
 
 // ─── Upload Excel: UPSERT Material theo material_code ────────────────────────
 // Mirror scripts/import_materials.js: mã MỚI → thêm (Tên hàng bắt buộc); mã ĐÃ CÓ → cập nhật
-// chỉ ô CÓ GIÁ TRỊ trong file (ô trống = giữ nguyên). short_name tự sinh khi đổi Tên hàng.
+// chỉ ô CÓ GIÁ TRỊ trong file (ô trống = giữ nguyên). short_name tự ghép khi file có Tên hàng hoặc Tên rút gọn (buildShortName).
 // Map theo TÊN CỘT (đồng bộ VL06O/KHVC) — chịu ĐẢO cột + đổi tên nhãn; alias = {key + nhãn VN}.
 // 'unit' (ĐVT cũ, cột Material.unit đã bỏ) giữ để đọc file cũ nhưng KHÔNG persist. batch_prefix (ĐV2 tem `;`),
 // base_unit/entry_unit (Base Unit) — file ĐV1 không có các cột này thì bỏ trống (không bắt buộc).
@@ -798,11 +793,11 @@ export async function uploadExcel(req: Request, res: Response) {
       if (dichDef === true) dichDefaultSet.add(material_code); else if (dichDef === false) dichDefaultSet.delete(material_code)
       const baseUnit     = (() => { const s = mStr(row.base_unit);  return s ? s.toUpperCase() : null })()
       const entryUnit    = (() => { const s = mStr(row.entry_unit); return s ? s.toUpperCase() : null })()
-      const shortOf = (d: string) => `${d} [${material_code.slice(-3)}]`
       // Đắp ô CÓ GIÁ TRỊ lên base (ô trống → giữ nguyên base)
       const apply = (base: Record<string, unknown>) => {
-        if (description  != null) { base.material_description = description; base.short_name = shortOf(description) }
+        if (description  != null) base.material_description = description
         if (customShort  != null) base.custom_short_name = customShort
+        if (description != null || customShort != null) base.short_name = buildShortName(base.material_description as string | null, material_code, base.custom_short_name as string | null)
         if (category     != null) base.category = category
         if (product_type != null) base.product_type = product_type
         if (weight_kg    != null) base.weight_kg = weight_kg
@@ -889,7 +884,7 @@ export async function uploadExcel(req: Request, res: Response) {
       } else {
         if (!description) { errors.push(`${material_code} — thiếu Tên hàng (mã mới)`); continue }
         insertByCode.set(material_code, {
-          id: randomUUID(), material_code, material_description: description, short_name: shortOf(description),
+          id: randomUUID(), material_code, material_description: description, short_name: buildShortName(description, material_code, customShort),
           custom_short_name: customShort, category, product_type, weight_kg,
           cartons_per_pallet: cpp, units_per_carton: upc, pallet_per_ea: ppe,
           shelf_life_days: sld, notes, batch_prefix: batchPrefix,

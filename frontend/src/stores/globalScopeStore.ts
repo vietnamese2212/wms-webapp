@@ -56,6 +56,7 @@ export function sweepGlobalScope(scope: GlobalScope, opts: { force: boolean }) {
     s.setProductionReport({ warehouseId: wid, cycle: '', rawCycle: '', rawPage: 1 })
     s.setWeighTickets({ warehouse_ids: one(wid) })
     s.setAutomationWrap({ warehouseId: wid, page: 1 })
+    s.setAutomationFork({ warehouseId: wid, page: 1 })
     s.setTmsTransfer({ khoXuat: one(wid) })
     s.setUserAdmin({ warehouseId: wid || '__all__', page: 1 })   // slice duy nhất sentinel '__all__'
     s.setAttendanceTeam({ warehouseId: wid, page: 1 })

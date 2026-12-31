@@ -1,4 +1,4 @@
-// Sổ của trạm máy quấn, nằm trên máy tính cắm camera (user 29/12: chạy 24/7, không ghi lên database, không qua Vercel).
+// Sổ của trạm máy quấn và trạm xe nâng (mỗi trạm một thư mục), nằm trên máy tính cắm camera (user 29/12: chạy 24/7, không ghi lên database, không qua Vercel).
 //   <thư mục>/so/2026-12-29.jsonl   mỗi dòng một lượt (`type: pass`) hoặc một khoảng không theo dõi (`type: gap`) — giữ mãi, rất nhẹ
 //   <thư mục>/anh/2026-12-29/<id>-<n>.jpg   ảnh — giữ `photoDays` ngày và không quá `photoGb` GB, cũ nhất xoá trước
 //   <thư mục>/cai-dat.json · dang-chay.json (lượt đang mở + giờ hình cuối, để máy tắt ngang không mất dấu)
@@ -22,7 +22,7 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
   }
   const days = () => fs.readdirSync(book).filter(f => f.endsWith('.jsonl')).map(f => f.slice(0, -6)).filter(isDay).sort()
   const seen = new Map()                                     // mã → { days, last }: tìm lại lượt cũ, biết mã đã qua bàn
-  const index = (r, day) => { if (r.type === 'pass') for (const c of r.codes) { const e = seen.get(c.text) ?? { days: new Set(), last: 0 }; e.days.add(day); e.last = Math.max(e.last, r.end); seen.set(c.text, e) } }
+  const index = (r, day) => { for (const c of r.codes ?? []) { const e = seen.get(c.text) ?? { days: new Set(), last: 0 }; e.days.add(day); e.last = Math.max(e.last, r.end); seen.set(c.text, e) } }
   for (const d of days()) read(d).forEach(r => index(r, d))
   const json = (name, fallback) => {
     for (const f of [name, name + '.tmp']) try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) } catch { /* thử bản kế */ }
@@ -64,7 +64,7 @@ export function openStore(dir, { photoDays = 30, photoGb = 20 } = {}) {
       for (const [text, e] of seen) if (text.toUpperCase().includes(want)) e.days.forEach(d => hit.add(d))
       const out = []
       for (const d of [...hit].sort().reverse()) {
-        out.push(...read(d).filter(r => r.type === 'pass' && r.codes.some(c => c.text.toUpperCase().includes(want))).reverse())
+        out.push(...read(d).filter(r => r.codes?.some(c => c.text.toUpperCase().includes(want))).reverse())
         if (out.length >= max) break
       }
       return out.slice(0, max)

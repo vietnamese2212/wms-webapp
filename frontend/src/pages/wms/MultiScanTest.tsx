@@ -24,8 +24,10 @@ import { BACK_CAMERA, openCameraStream } from '@/utils/cameraStream'
 const ForkliftCamTest = lazy(() => import('@/components/wms/ForkliftCamTest'))
 // 29/12: "Máy quấn" — camera cố định trên bàn quấn màng, cầu nối ghi từng pallet đi qua; tab này chỉ xem và cài đặt
 const WrapStationTest = lazy(() => import('@/components/wms/WrapStationTest'))
+// 31/12: "Xe nâng ghi vị trí" — camera Sentech gắn trên giá càng, thấy pallet nào hạ ở ô nào thì nhập kho / chuyển vị trí giúp lái xe
+const ForkStationTest = lazy(() => import('@/components/wms/ForkStationTest'))
 // key khớp PAGE_TABS['/wms/multi-scan'] (config/mobileSurface.ts)
-const PAGE_TAB_DEFS = [{ key: 'batch', label: 'Quét loạt' }, { key: 'forklift', label: 'Camera xe nâng' }, { key: 'wrap', label: 'Máy quấn' }] as const
+const PAGE_TAB_DEFS = [{ key: 'batch', label: 'Quét loạt' }, { key: 'forklift', label: 'Camera xe nâng' }, { key: 'wrap', label: 'Máy quấn' }, { key: 'fork', label: 'Ghi vị trí' }] as const
 type PageTab = typeof PAGE_TAB_DEFS[number]['key']
 
 // ── BarcodeDetector chưa có trong lib.dom của TS — khai báo tối thiểu ──────────
@@ -845,6 +847,6 @@ export default function MultiScanTest() {
       ))}
     </div>
   )
-  if (tab !== 'batch') return <Suspense fallback={<div className="p-6 text-xs text-slate-400">Đang tải…</div>}>{tab === 'forklift' ? <ForkliftCamTest tabs={tabs} /> : <WrapStationTest tabs={tabs} />}</Suspense>
+  if (tab !== 'batch') return <Suspense fallback={<div className="p-6 text-xs text-slate-400">Đang tải…</div>}>{tab === 'forklift' ? <ForkliftCamTest tabs={tabs} /> : tab === 'fork' ? <ForkStationTest tabs={tabs} /> : <WrapStationTest tabs={tabs} />}</Suspense>
   return <BatchScanTab tabs={tabs} />
 }

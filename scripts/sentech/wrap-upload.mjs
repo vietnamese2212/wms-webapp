@@ -1,15 +1,16 @@
-// Gửi sổ máy quấn lên app (module Automation). Mỗi lượt một dòng chữ, KHÔNG gửi ảnh. Sổ trên máy vẫn là bản gốc: mất mạng, app nghỉ thì để đó, có lại thì gửi tiếp.
+// Gửi sổ máy quấn / sổ xe nâng lên app (module Automation). Mỗi lượt một dòng chữ, KHÔNG gửi ảnh. Sổ trên máy vẫn là bản gốc: mất mạng, app nghỉ thì để đó, có lại thì gửi tiếp.
 //   <thư mục>/gui-len-app.json  { url, key, station_code, warehouse_id } — không có file này thì không gửi gì. `key` là khoá tạo ở app: Kết nối API, quyền "Máy quấn".
 //   <thư mục>/da-gui.json       { "2026-12-30": { n: số dòng đã gửi, size: cỡ file sổ lúc đó } }
 // App nhận theo (mã trạm, số lượt) nên gửi lại dòng cũ là vô hại.
 const BATCH = 200, WAIT_MAX = 300_000
-const toRow = r => (r.type === 'gap'
+const wrapRow = r => (r.type === 'gap'
   ? { type: 'gap', id: `gap-${Math.round(r.from)}`, start: Math.round(r.from), end: Math.round(r.to), why: String(r.why ?? '').slice(0, 200) }
   : { type: 'pass', id: r.id, start: Math.round(r.start), end: Math.round(r.end), spin: Math.round(r.spin ?? 0), codes: r.codes.slice(0, 20).map(c => ({ text: c.text, reads: c.reads ?? 0 })),
       ...(r.main ? { main: r.main } : {}), ...(r.again ? { again: r.again } : {}), photos: r.photos?.length ?? 0, ...(r.cut ? { cut: true } : {}) })
 const safeUrl = u => /^https:\/\//.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(u)      // khoá không đi qua đường không mã hoá
 
-export function createUploader({ store, log = () => {}, fetchFn = fetch, now = Date.now }) {
+/** `path`: cổng nhận · `toRow`: dòng sổ → dòng gửi (null = chỉ giữ ở máy). */
+export function createUploader({ store, path = '/automation/wrap', toRow = wrapRow, log = () => {}, fetchFn = fetch, now = Date.now }) {
   let sent = store.json('da-gui.json', {}), busy = false, waitUntil = 0, wait = 0
   const state = { on: false, pending: 0, last: 0, error: '' }
   const fresh = () => store.days().flatMap(day => {                                   // [{ day, from, rows, size }] các ngày có dòng chưa gửi
@@ -19,7 +20,7 @@ export function createUploader({ store, log = () => {}, fetchFn = fetch, now = D
     return [{ day, from, rows, size }]
   })
   async function post(cfg, rows) {
-    const r = await fetchFn(cfg.url.replace(/\/+$/, '') + '/api/integration/v1/automation/wrap', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': cfg.key }, signal: AbortSignal.timeout(30_000),
+    const r = await fetchFn(cfg.url.replace(/\/+$/, '') + '/api/integration/v1' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': cfg.key }, signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({ station_code: cfg.station_code, warehouse_id: cfg.warehouse_id, rows }) })
     if (r.ok) return
     let msg = ''
@@ -35,13 +36,23 @@ export function createUploader({ store, log = () => {}, fetchFn = fetch, now = D
       await push(cfg, rows.slice(0, half)); await push(cfg, rows.slice(half))
     }
   }
+  const config = () => { const c = store.json('gui-len-app.json', null); return c?.url && c.key && c.station_code && c.warehouse_id ? c : null }
   return {
     state: () => ({ ...state }),
+    config,
+    /** Hỏi app một thứ (danh mục vị trí của kho) bằng cùng khoá. Chưa khai nơi gửi thì trả null. */
+    async ask(p) {
+      const cfg = config()
+      if (!cfg || !safeUrl(cfg.url)) return null
+      const r = await fetchFn(cfg.url.replace(/\/+$/, '') + '/api/integration/v1' + p + '?warehouse_id=' + encodeURIComponent(cfg.warehouse_id), { headers: { 'X-API-Key': cfg.key }, signal: AbortSignal.timeout(30_000) })
+      if (!r.ok) throw Object.assign(new Error(`App trả lỗi ${r.status}`), { status: r.status })
+      return (await r.json()).data
+    },
     /** Xoá sổ trên máy: quên dấu đã gửi (app vẫn giữ dòng cũ). */
     reset() { sent = {}; store.save('da-gui.json', sent) },
     async tick() {
-      const cfg = store.json('gui-len-app.json', null)
-      state.on = !!(cfg?.url && cfg.key && cfg.station_code && cfg.warehouse_id)
+      const cfg = config()
+      state.on = !!cfg
       if (!state.on) { state.pending = 0; state.error = ''; return }
       if (busy || now() < waitUntil) return
       busy = true

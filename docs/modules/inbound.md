@@ -9,7 +9,7 @@
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
-- [`automation`](automation.md) — Automation (được nhắc tới từ đó)
+- [`automation`](automation.md) — Automation (tab Xe nâng gọi `scanQR` / `createOrder` để nhập pallet camera thấy; đổi hai cửa này thì chạy gói QA 98)
 - [`inventory`](inventory.md) — Tồn kho (hai chiều)
 - [`packing`](packing.md) — Sổ đóng gói (hai chiều)
 - [`outbound`](outbound.md) — Xuất kho (nhập hàng trả về đọc chuyến xuất gốc · tem đã quét đi)

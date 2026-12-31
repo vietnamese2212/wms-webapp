@@ -1,6 +1,6 @@
 // Tab THỬ "Máy quấn" (29/12): camera cố định nhìn bàn quấn màng co, mỗi pallet lên bàn là một lượt ⇒ bằng chứng pallet có thật, thay việc đi đếm.
 // Việc theo dõi chạy trong cầu nối trên máy cắm camera (24/7, đóng tab vẫn ghi); tab này để cài đặt, xem trực tiếp, tra sổ và ảnh. Luật: docs/plans/WRAP_STATION_PLAN.md.
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import * as XLSX from 'xlsx'
 import { Download, Play, RotateCw, Square, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,16 +14,16 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { TableEmptyRow } from '@/components/shared/TableEmptyRow'
 import { WindowedRows } from '@/components/shared/WindowedRows'
+import { StationView } from '@/components/wms/StationView'
 import { WrapCompareBand, WrapCompareTable, compareSheet, useWrapCompare } from '@/components/wms/WrapCompare'
 import { scanTime } from '@/components/wms/ScanResultTables'
 import { useGlobalScopeStore } from '@/stores/globalScopeStore'
 import { playBeep, unlockAudio } from '@/utils/audio'
 import { sanitizeRows } from '@/utils/excelSafe'
 import { isValidTem } from '@/utils/qr'
-import { createQrLock } from '@/utils/qrLock'
 import { saveWorkbook } from '@/utils/saveExcel'
 import {
-  WRAP_RESULT, WRAP_ROLE, drawGrayBmp, wrapClear, wrapDay, wrapFind, wrapPhotoUrl, wrapRaw, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTems, wrapTotals, wrapView,
+  WRAP_RESULT, WRAP_ROLE, wrapClear, wrapDay, wrapFind, wrapPhotoUrl, wrapRaw, wrapResult, wrapSample, wrapSet, wrapSpan, wrapState, wrapTems, wrapTotals, wrapView,
   type WrapConfig, type WrapPass, type WrapRow, type WrapState,
 } from '@/utils/wrapCam'
 
@@ -39,14 +39,13 @@ const Tems = ({ p, bold }: { p: Pick<WrapPass, 'codes' | 'main'>; bold?: boolean
 export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
   const [st, setSt] = useState<WrapState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [img, setImg] = useState(0)               // tỉ lệ ngang / dọc của hình trực tiếp; 0 = chưa có hình
   const [day, setDay] = useState('')               // rỗng = hôm nay (tự sang ngày mới)
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<WrapRow[]>([])
   const [open, setOpen] = useState<WrapPass | null>(null)
   const [busy, setBusy] = useState(false)
   const [compare, setCompare] = useState(false)    // đang xem phần đối chiếu với Sổ đóng gói và Nhập kho
-  const viewRef = useRef<HTMLCanvasElement>(null), lockRef = useRef<HTMLCanvasElement>(null), alarmRef = useRef<number | null>(null), readRef = useRef<{ id: string; n: number } | null>(null), scrollRef = useRef<HTMLDivElement>(null)
+  const alarmRef = useRef<number | null>(null), readRef = useRef<{ id: string; n: number } | null>(null), scrollRef = useRef<HTMLDivElement>(null)
   const shown = day || st?.today || '', running = !!st?.cfg.on, live = running && !st?.stale
 
   // trạng thái nửa giây một lần; đọc được một mã mới thì bíp ngắn, pallet không có mã thì kêu trầm hai tiếng
@@ -69,23 +68,6 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
     window.addEventListener('pointerdown', unlockAudio)                      // trình duyệt chỉ cho phát tiếng sau khi người dùng chạm vào trang
     return () => { stop = true; window.clearTimeout(timer); window.removeEventListener('pointerdown', unlockAudio) }
   }, [])
-  // hình trực tiếp
-  useEffect(() => {
-    setImg(0)
-    if (!running || !lockRef.current) return
-    let stop = false
-    const lock = createQrLock(lockRef.current), keep: { image?: ImageData } = {}
-    void (async () => {
-      for (let next: ReturnType<typeof wrapView> | null = null; !stop;) {
-        const f: Awaited<ReturnType<typeof wrapView>> = document.hidden ? null : await (next ?? wrapView(0))
-        next = f && !stop ? wrapView(f.id) : null                       // xin hình kế ngay trong lúc vẽ hình này: hình về đều, không giật
-        if (stop) return
-        if (!f || !viewRef.current || !drawGrayBmp(viewRef.current, f.bmp, keep)) { lock.update([]); await new Promise(r => window.setTimeout(r, 500)); continue }
-        lock.update(f.marks); setImg(viewRef.current.width / viewRef.current.height)      // vẽ thẳng lên canvas, không dựng lại cả màn theo từng hình
-      }
-    })()
-    return () => { stop = true; lock.stop() }
-  }, [running])
   // sổ: nạp lại khi có lượt mới chốt, đổi ngày, đổi ô tìm
   const passId = st?.pass?.id ?? '', ready = !!st
   const load = useCallback(async () => {
@@ -154,15 +136,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
                 <StatusBadge tone={phase[0]}>{phase[1]}</StatusBadge>
                 <InfoTip tip={<div className="space-y-1 text-xs"><p>Máy nhận ra pallet khi thấy nó quay, nên không cần vẽ khung hay chụp bàn trống. Camera bị xê dịch thì cứ để chạy tiếp, miễn là còn thấy trọn pallet.</p><p>Không có gì chuyển động thì máy nghỉ đọc mã, có chuyển động là đọc lại ngay.</p><p>Việc theo dõi chạy trên máy cắm camera. Đóng trang này vẫn ghi, miễn là cửa sổ cầu nối còn mở và máy không ngủ.</p><p>Đang bật thì StViewer không mở được camera.</p></div>} />
               </div>
-              {/* hình co cho vừa chỗ còn lại của trang, không phải cuộn; khung xanh phủ đúng lên hình nên hộp bên trong mang đúng tỉ lệ hình */}
-              <div className="flex h-[min(55dvh,calc(92vw/var(--r)))] shrink-0 items-start justify-center [container-type:size] lg:h-auto lg:min-h-48 lg:flex-1 lg:shrink" style={{ '--r': img || 1.2 } as CSSProperties} data-testid="wrap-view-area">
-                <div className="relative overflow-hidden rounded-xl bg-slate-900" style={{ width: 'min(100cqw, calc(100cqh * var(--r)))', aspectRatio: 'var(--r)' }} data-testid="wrap-view">
-                  <canvas ref={viewRef} role="img" aria-label="Hình camera máy quấn" className={img ? 'block h-full w-full select-none' : 'hidden'} />
-                  {!img && (
-                    <div className="flex h-full items-center justify-center p-4 text-center text-xs text-slate-400">{running ? 'Đang chờ hình camera…' : 'Bấm "Bắt đầu theo dõi" để mở camera'}</div>)}
-                  <canvas ref={lockRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" data-testid="wrap-lock" />
-                </div>
-              </div>
+              <StationView running={running} view={wrapView} label="Hình camera máy quấn" name="wrap" />
               <div className="shrink-0 lg:min-h-[3.25rem]">{/* chừa sẵn chỗ, pallet lên hay đi hình không đổi cỡ */}
 
               {live && st.glimpse && !pass && (

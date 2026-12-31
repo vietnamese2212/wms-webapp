@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useMobileTabs } from '@/hooks/useMobileSurface'
 import { PAGE_TABS } from '@/config/mobileSurface'
+import AutomationFork from './AutomationFork'
 import AutomationWrap from './AutomationWrap'
 
 export default function Automation() {
@@ -17,5 +18,5 @@ export default function Automation() {
       ))}
     </div>
   )
-  return <AutomationWrap tabs={tabs} />
+  return tab === 'fork' ? <AutomationFork tabs={tabs} /> : <AutomationWrap tabs={tabs} />
 }

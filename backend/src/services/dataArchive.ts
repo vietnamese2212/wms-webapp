@@ -22,7 +22,7 @@ import type { Json } from '../types/database'
 export const ARCHIVE_BUCKET = 'ledger-archive'
 export type ArchiveGroup = 'ledger' | 'logs' | 'sap_lines'
 export type ArchiveTask = ArchiveGroup | 'sap_raw'
-export type ArchiveTable = 'outbound_events' | 'admin_audit_events' | 'alert_events' | 'erp_outbound_orders' | 'erp_so_lines' | 'erp_od_versions' | 'automation_wrap_passes'
+export type ArchiveTable = 'outbound_events' | 'admin_audit_events' | 'alert_events' | 'erp_outbound_orders' | 'erp_so_lines' | 'erp_od_versions' | 'automation_wrap_passes' | 'automation_fork_moves'
 type Spec = { table: ArchiveTable; group: ArchiveGroup; time: string; label: string }
 export const ARCHIVE_SPECS: readonly Spec[] = [
   { table: 'outbound_events',     group: 'ledger',    time: 'created_at',  label: 'Sổ vết điều vận' },
@@ -31,7 +31,8 @@ export const ARCHIVE_SPECS: readonly Spec[] = [
   { table: 'erp_outbound_orders', group: 'sap_lines', time: 'created_at',  label: 'Dòng DO SAP (ZSD02 / VL06O)' },
   { table: 'erp_so_lines',        group: 'sap_lines', time: 'created_at',  label: 'Dòng SO chưa có OD (ZSD02)' },
   { table: 'erp_od_versions',     group: 'sap_lines', time: 'created_at',  label: 'Lịch sử phiên bản dòng DO SAP' },
-  { table: 'automation_wrap_passes', group: 'logs', time: 'created_at', label: 'Kết quả máy quấn (Automation)' },   // 24/10 — xoá mềm / SAP sửa
+  { table: 'automation_wrap_passes', group: 'logs', time: 'created_at', label: 'Kết quả máy quấn (Automation)' },
+  { table: 'automation_fork_moves', group: 'logs', time: 'created_at', label: 'Kết quả camera xe nâng (Automation)' },   // 24/10 — xoá mềm / SAP sửa
 ]
 // ST-27 (15/12): phần 20.000 dòng = một lệnh DELETE 20.000 dòng trên bảng nhiều chỉ mục ⇒ dễ quá 8 giây của Supabase Nano; trang 5.000
 // dòng SAP chưa dọn `raw` ≈ 20–30 MB. Hạ xuống 5.000 / 1.000: tháng lớn chỉ ra nhiều tệp hơn, mỗi lượt vẫn xong trong ngân sách.

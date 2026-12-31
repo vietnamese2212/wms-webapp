@@ -9,6 +9,7 @@
 
 ## Giao thoa với
 <!-- giao-thoa:start -->
+- [`automation`](automation.md) — Automation (tab Xe nâng chuyển vị trí pallet theo ô camera thấy)
 - [`directed_work`](directed_work.md) — Việc cần làm (hai chiều)
 - [`fill`](fill.md) — Fill hàng (nhặt lẻ) (hai chiều)
 - [`inbound`](inbound.md) — Nhập kho (hai chiều)

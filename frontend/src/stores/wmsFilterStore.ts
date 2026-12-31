@@ -405,6 +405,17 @@ interface ProductionReportFilters {   // trang Báo cáo NVL: Tổng quan (22/11
   rawPage: number
   rawPageSize: number
 }
+interface AutomationForkFilters {   // Automation › tab Xe nâng (31/12)
+  view: 'todo' | 'all'
+  search: string
+  dateFrom: string
+  dateTo: string         // '' = tới nay
+  verdicts: string[]
+  stations: string[]
+  warehouseId: string
+  page: number
+  pageSize: number
+}
 interface AutomationWrapFilters {   // Automation › tab Máy quấn (30/12)
   view: 'cycles' | 'passes'
   search: string
@@ -649,6 +660,7 @@ interface WmsFilterState {
   inboundReturns:    InboundReturnsFilters
   inboundUploads:    InboundUploadsFilters
   automationWrap:    AutomationWrapFilters
+  automationFork:    AutomationForkFilters
   production:        ProductionFilters
   productionTanks:   ProductionTanksFilters
   productionReport:  ProductionReportFilters
@@ -710,6 +722,7 @@ interface WmsFilterState {
   setPacking:           (f: Partial<PackingFilters>)           => void
   setInboundReturns:    (f: Partial<InboundReturnsFilters>)    => void
   setInboundUploads:    (f: Partial<InboundUploadsFilters>)    => void
+  setAutomationFork:    (f: Partial<AutomationForkFilters>)    => void
   setAutomationWrap:    (f: Partial<AutomationWrapFilters>)    => void
   setProduction:        (f: Partial<ProductionFilters>)        => void
   setProductionTanks:   (f: Partial<ProductionTanksFilters>)   => void
@@ -786,6 +799,7 @@ function initialFilters() {
                     ordersFrom: '', ordersTo: '', page: 1, pageSize: 100 },
     forklift:     { tab: 'board' as const, date: today(), warehouseId: '', from: daysAgo(7), to: today(), matrixFk: '', vehicleId: '' },
     // dateTo trống = tới nay (cùng lý do với production bên dưới)
+    automationFork: { view: 'todo' as const, search: '', dateFrom: daysAgo(6), dateTo: '', verdicts: [], stations: [], warehouseId: '', page: 1, pageSize: 100 },
     automationWrap: { view: 'cycles' as const, search: '', dateFrom: daysAgo(6), dateTo: '', nsxFrom: '', nsxTo: '', materials: [], cycles: [], machines: [], results: [], warehouseId: '', drill: null, page: 1, pageSize: 100 },
     inboundUploads: { tab: 'list' as const, search: '', dateFrom: daysAgo(30), dateTo: '', statuses: [], prints: [], warehouseId: '', sourceId: '', category: '', nccIds: [], page: 1, pageSize: 50 },
     inboundReturns: { search: '', warehouseId: '', dateFrom: daysAgo(30), dateTo: today(), kind: '', reason: '', recallId: '', page: 1, pageSize: 100 },
@@ -857,6 +871,7 @@ export const useWmsFilterStore = create<WmsFilterState>()(
       setFill:             (f) => set(s => ({ fill:             { ...s.fill,             ...f } })),
       setForklift:         (f) => set(s => ({ forklift:         { ...s.forklift,         ...f } })),
       setPacking:          (f) => set(s => ({ packing:          { ...s.packing,          ...f } })),
+      setAutomationFork:   (f) => set(s => ({ automationFork:   { ...s.automationFork,   ...f } })),
       setAutomationWrap:   (f) => set(s => ({ automationWrap:   { ...s.automationWrap,   ...f } })),
       setInboundUploads:   (f) => set(s => ({ inboundUploads:   { ...s.inboundUploads,   ...f } })),
       setInboundReturns:   (f) => set(s => ({ inboundReturns:   { ...s.inboundReturns,   ...f } })),

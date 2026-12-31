@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2026-12-30T08:51:02.544Z · 165 bảng/view · 411 hàm · 0 enum
+// Sinh lúc 2026-12-31T03:15:06.266Z · 167 bảng/view · 412 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -3251,6 +3251,135 @@ export type Database = {
           reason?: string | null
           employee_id?: string | null
           created_at?: string
+        }
+        Relationships: []
+      }
+      automation_fork_moves: {
+        Row: {
+          id: string
+          station_code: string
+          source_key: string
+          warehouse_id: string
+          day: string
+          kind: string
+          start_at: string
+          end_at: string
+          codes: Json
+          pallet_code: string | null
+          material_code: string | null
+          tem_ok: boolean
+          from_code: string | null
+          loc_code: string | null
+          choices: string[] | null
+          sure: boolean
+          why: string | null
+          by_hand: boolean
+          status: string
+          action: string | null
+          action_note: string | null
+          order_id: string | null
+          book_code: string | null
+          acted_at: string | null
+          acted_by: string | null
+          acted_name: string | null
+          auto: boolean
+          error_code: string | null
+          error: string | null
+          claimed_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          station_code: string
+          source_key: string
+          warehouse_id: string
+          day: string
+          kind: string
+          start_at: string
+          end_at: string
+          codes?: Json
+          pallet_code?: string | null
+          material_code?: string | null
+          tem_ok?: boolean
+          from_code?: string | null
+          loc_code?: string | null
+          choices?: string[] | null
+          sure?: boolean
+          why?: string | null
+          by_hand?: boolean
+          status?: string
+          action?: string | null
+          action_note?: string | null
+          order_id?: string | null
+          book_code?: string | null
+          acted_at?: string | null
+          acted_by?: string | null
+          acted_name?: string | null
+          auto?: boolean
+          error_code?: string | null
+          error?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          updated_at: string
+        }
+        Update: {
+          id?: string
+          station_code?: string
+          source_key?: string
+          warehouse_id?: string
+          day?: string
+          kind?: string
+          start_at?: string
+          end_at?: string
+          codes?: Json
+          pallet_code?: string | null
+          material_code?: string | null
+          tem_ok?: boolean
+          from_code?: string | null
+          loc_code?: string | null
+          choices?: string[] | null
+          sure?: boolean
+          why?: string | null
+          by_hand?: boolean
+          status?: string
+          action?: string | null
+          action_note?: string | null
+          order_id?: string | null
+          book_code?: string | null
+          acted_at?: string | null
+          acted_by?: string | null
+          acted_name?: string | null
+          auto?: boolean
+          error_code?: string | null
+          error?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      automation_fork_orders: {
+        Row: {
+          warehouse_id: string
+          material_id: string
+          day: string
+          order_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          warehouse_id: string
+          material_id: string
+          day: string
+          order_id?: string | null
+          updated_at: string
+        }
+        Update: {
+          warehouse_id?: string
+          material_id?: string
+          day?: string
+          order_id?: string | null
+          updated_at?: string
         }
         Relationships: []
       }
@@ -8681,6 +8810,10 @@ export type Database = {
       }
       auth_throttle: {
         Args: { p_keys: unknown | null; p_limits: unknown | null; p_event: string | null; p_window_seconds: number | null; p_lock_seconds: number | null; p_email: string | null; p_ip: string | null; p_reason: string | null; p_employee_id: string | null }
+        Returns: Json
+      }
+      automation_fork_report: {
+        Args: { p_wh_scope: unknown | null; p_warehouse_ids: unknown | null; p_from: string | null; p_to: string | null; p_verdicts: unknown | null; p_stations: unknown | null; p_search: string | null; p_id: string | null; p_offset: number | null; p_limit: number | null }
         Returns: Json
       }
       automation_wrap_report: {

@@ -57,7 +57,7 @@ function scopeWhIds(req: Request): string[] | null {
 // Chặn 403 nếu BẤT KỲ entry nào không thuộc kho trong phạm vi user. NATIONAL bỏ qua.
 // Kho của entry = location.warehouse_id (QR pallet) HOẶC warehouse_id (POSM, location_id null) —
 // KHÔNG tin riêng cột warehouse_id (đa số NULL với pallet QR).
-async function guardEntriesScope(req: Request, res: Response, ids: string[]): Promise<boolean> {
+export async function guardEntriesScope(req: Request, res: Response, ids: string[]): Promise<boolean> {
   const scope = scopeWhIds(req)
   const cats = scopeCategoriesOf(req)
   if (scope === null && cats === null) return true

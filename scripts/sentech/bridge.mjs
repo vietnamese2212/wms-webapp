@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { startBridge, sleep, log } from '../cognex/bridge-server.mjs'
 import { createWrapStation } from './wrap-station.mjs'
+import { createForkStation } from './fork-station.mjs'
 import { halve } from './enhance.mjs'
 import { toBmp } from './jpeg.mjs'
 
@@ -50,7 +51,17 @@ const EXE = FAKE ? process.execPath : buildGrabber()
 
 const bridge = startBridge({ name: `Sentech (${WORKERS} luồng giải mã)`, port: Number(process.env.SENTECH_BRIDGE_PORT || 8363), want: { exposure: 1000, gain: 4 }, halves: true, connectWaitMs: 12000 })
 // Trạm máy quấn (tab "Máy quấn" của màn Quét loạt): bật thì cầu nối theo dõi bàn quấn 24/7, kể cả khi không mở trình duyệt.
-const station = createWrapStation({ dir: process.env.SENTECH_WRAP_DIR || path.join(os.homedir(), 'WMS-may-quan'), bridge, log })
+// Trạm xe nâng (tab "Xe nâng ghi vị trí"): cùng camera này gắn trên giá càng. Một camera chỉ làm một việc ⇒ bật trạm này thì trạm kia tự dừng.
+const wrap = createWrapStation({ dir: process.env.SENTECH_WRAP_DIR || path.join(os.homedir(), 'WMS-may-quan'), bridge, log, onTake: () => fork.off('Camera chuyển sang máy quấn') })
+const fork = createForkStation({ dir: process.env.SENTECH_FORK_DIR || path.join(os.homedir(), 'WMS-xe-nang'), bridge, log, onTake: () => wrap.off('Camera chuyển sang xe nâng') })
+if (wrap.on() && fork.on()) wrap.off('Camera chuyển sang xe nâng')
+const active = () => (fork.on() ? fork : wrap)
+const station = {
+  on: () => active().on(), watched: () => active().watched(), decodes: t => active().decodes(t),
+  onHalf: (...a) => active().onHalf(...a), onFull: (...a) => active().onFull(...a), onCode: (...a) => active().onCode(...a),
+  handle: async (...a) => await fork.handle(...a) || await wrap.handle(...a),
+  upload: () => Promise.all([wrap.upload(), fork.upload()]), prune: () => { wrap.prune(); fork.prune() },
+}
 bridge.attach(station)
 const inUse = () => bridge.wanted() || station.on()
 const STATION_MS = 240                                            // nhịp hình khi chỉ có trạm máy quấn dùng
@@ -90,7 +101,7 @@ function session() {
         const full = (bridge.fullWanted() || !bridge.previewWanted()) && (bridge.fullWanted() || !station.on()) && t - lastFull >= IMG_EVERY_MS
         if (full) lastFull = t
         const small = bridge.previewWanted() || station.on() ? halve(img, w, h) : null
-        if (small) try { station.onHalf(small, w >> 1, h >> 1, t) } catch (e) { log('trạm máy quấn lỗi: ' + e.message) }
+        if (small) try { station.onHalf(small, w >> 1, h >> 1, t) } catch (e) { log('trạm camera lỗi: ' + e.message) }
         if (full || bridge.previewWanted()) bridge.pushFrame(full ? toBmp(img, w, h) : null, bridge.previewWanted() ? toBmp(small, w >> 1, h >> 1) : null)
       }
       try { station.onFull(img, w, h, t) } catch (e) { log('không ghi được mẫu: ' + e.message) }

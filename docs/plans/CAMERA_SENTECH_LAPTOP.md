@@ -6,7 +6,7 @@ Dành cho phiên Claude mở trên máy đang cắm camera (máy đó không có
 - Điểm đau: nhân viên đem hàng đi mà không chuyển vị trí. Cần camera trên xe nâng.
 - Ứng dụng thứ hai: camera ở cửa xuất hàng, biết tem nào được đưa ra ngoài.
 - Yêu cầu: thấy khoảng nửa pallet, tầm 1,5–2 m, pallet chạy 5–10 km/h, có cả kho mát và kho thường.
-- Hiện chỉ là màn thử `/wms/multi-scan` (superadmin), không ghi tồn. Không tự nâng lên ghi tồn khi người dùng chưa bảo.
+- 31/12 người dùng cho phép camera xe nâng ghi vào tồn: tab **Ghi vị trí** ở `/wms/multi-scan`, luật ở `docs/plans/FORK_STATION_PLAN.md`. Các tab khác vẫn chỉ xem.
 
 ## Đã có
 - Camera STC-MBS500U3V, ống 8 mm, khẩu độ f/2.8, vòng nét đã chỉnh cho khoảng 1,2–2,4 m.

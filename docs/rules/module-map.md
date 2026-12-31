@@ -34,7 +34,7 @@ CLAUDE.md giữ bảng rút gọn (key · nhãn · file). Actions là bản sao 
 | `tms_companies` | Đơn vị vận tải | Đơn vị vận tải (menu Cấu hình) | view, create, edit, delete | [docs/modules/tms_companies.md](docs/modules/tms_companies.md) |
 | `tms_vehicles` | TMS — Xe | Cài đặt TMS — Xe | view, create, edit, delete | [docs/modules/tms_vehicles.md](docs/modules/tms_vehicles.md) |
 | `gate_registration` | Đăng ký cổng | Đăng ký cổng | view, create, edit, delete, call, entry, exit | [docs/modules/gate_registration.md](docs/modules/gate_registration.md) |
-| `automation` | Automation (kết quả máy dùng camera) | Automation (menu Kho WMS), tab Máy quấn | view, export | [docs/modules/automation.md](docs/modules/automation.md) |
+| `automation` | Automation (kết quả máy dùng camera) | Automation (menu Kho WMS), tab Máy quấn · Xe nâng | view, export, apply | [docs/modules/automation.md](docs/modules/automation.md) |
 | `weigh_station` | Phiếu cân (trạm cân) | Phiếu cân | view, match | [docs/modules/weigh_station.md](docs/modules/weigh_station.md) |
 | `dashboard` | Dashboard (Tổng quan) | Tổng quan (+ tab KPI, Dịch vụ) | view, kpi_target, kpi_note | [docs/modules/dashboard.md](docs/modules/dashboard.md) |
 | `warehouse_cost` | Chi phí kho | Chi phí kho | view, edit, lock, manage_item | [docs/modules/warehouse_cost.md](docs/modules/warehouse_cost.md) |

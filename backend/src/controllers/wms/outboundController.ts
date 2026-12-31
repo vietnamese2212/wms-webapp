@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto'
 import * as XLSX from 'xlsx'
 import { supabase, db } from '../../lib/supabase'
 import { ok, fail, failAny, recordBackgroundFailure, isMissingRpc } from '../../utils/response'
+import { resFacade } from '../../utils/resFacade'
 import { effectiveNoQr, markItemsNoQrIfQty, isQtyLike } from '../../lib/inventoryMode'
 import { noQrPoolPolicy } from '../../services/noQrPool'
 import { effCartonsPerPallet } from '../../utils/palletCalc'
@@ -5440,7 +5441,7 @@ export async function replanKhvcGroups(req: Request, groupCodes: string[], healD
     if (byVehicle.size || awaitingByGc.size) {
       // res-facade: bắt status+payload của processVehicleGroups thay vì trả thẳng HTTP.
       // req truyền NGUYÊN (cần req.user cho scope guard); các route CRUD không có ?preflight nên chạy thật.
-      const facade = { statusCode: 200, payload: null as unknown, status(c: number) { this.statusCode = c; return this }, json(p: unknown) { this.payload = p; return this } }
+      const facade = resFacade()
       await processVehicleGroups(req, facade as unknown as Response, byVehicle, undefined, undefined, true, undefined, awaitingByGc, undefined, planFingerprints(lines), healDepth, opts.keepWork?.length ? new Set(opts.keepWork) : undefined)
       derive = { status: facade.statusCode, ...(typeof facade.payload === 'object' && facade.payload ? facade.payload as Record<string, unknown> : { raw: facade.payload }) }
       {

@@ -20,25 +20,28 @@ export interface WrapState {
   light: { exposure: number; gain: number }; alarm: { seq: number; start: number }; sample: WrapSample; upload?: WrapUpload; glimpse?: { text: string; t: number; inside: boolean } | null; pass: Omit<WrapPass, 'end' | 'type'> | null
 }
 
-async function ask<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
+/** Hỏi cầu nối (dùng chung cho mọi trạm camera). */
+export async function stationAsk<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
   let r: Response
   try { r = await fetch(URL_BASE + path, { method, cache: 'no-store' }) } catch { throw new Error(LINKED_CAMS.sentech.noBridge) }
-  if (r.status === 404) throw new Error('Cầu nối đang chạy là bản cũ, chưa có trạm máy quấn. Đóng cửa sổ cầu nối rồi mở lại.')
+  if (r.status === 404) throw new Error('Cầu nối đang chạy là bản cũ, chưa có tính năng này. Đóng cửa sổ cầu nối rồi mở lại.')
   if (!r.ok) throw new Error(LINKED_CAMS.sentech.noDevice)
   return await r.json()
 }
-export const wrapState = () => ask<WrapState>('/wrap/state')
-export const wrapDay = async (day: string) => (await ask<{ rows: WrapRow[] }>(`/wrap/day?day=${day}`)).rows
-export const wrapFind = async (q: string) => (await ask<{ rows: WrapPass[] }>(`/wrap/find?q=${encodeURIComponent(q)}`)).rows
-export const wrapSample = (v: 'on' | 'off' | 'clear') => ask<WrapSample>(`/wrap/sample?${v === 'clear' ? 'clear=1' : `on=${v === 'on' ? 1 : 0}`}`, 'POST')
+export const wrapState = () => stationAsk<WrapState>('/wrap/state')
+export const wrapDay = async (day: string) => (await stationAsk<{ rows: WrapRow[] }>(`/wrap/day?day=${day}`)).rows
+export const wrapFind = async (q: string) => (await stationAsk<{ rows: WrapPass[] }>(`/wrap/find?q=${encodeURIComponent(q)}`)).rows
+export const wrapSample = (v: 'on' | 'off' | 'clear') => stationAsk<WrapSample>(`/wrap/sample?${v === 'clear' ? 'clear=1' : `on=${v === 'on' ? 1 : 0}`}`, 'POST')
 /** Xóa sổ và ảnh của mọi ngày để đếm lại từ đầu; cài đặt và mẫu giữ nguyên. */
-export async function wrapClear() { if (!(await ask<{ ok: boolean }>('/wrap/clear', 'POST')).ok) throw new Error('Chưa xóa được vì có file đang mở. Đóng ảnh hoặc thư mục đang xem rồi bấm lại.') }
-export const wrapSet = (v: Partial<WrapConfig>) => ask<{ cfg: WrapConfig }>('/wrap/set?' + Object.entries(v).map(([k, x]) => `${k}=${typeof x === 'boolean' ? (x ? 1 : 0) : String(x)}`).join('&'), 'POST')
+export async function wrapClear() { if (!(await stationAsk<{ ok: boolean }>('/wrap/clear', 'POST')).ok) throw new Error('Chưa xóa được vì có file đang mở. Đóng ảnh hoặc thư mục đang xem rồi bấm lại.') }
+export const wrapSet = (v: Partial<WrapConfig>) => stationAsk<{ cfg: WrapConfig }>('/wrap/set?' + Object.entries(v).map(([k, x]) => `${k}=${typeof x === 'boolean' ? (x ? 1 : 0) : String(x)}`).join('&'), 'POST')
 /** Khung của các mã trên đúng hình đó (cầu nối bám sẵn). Cầu nối bản cũ không gửi ⇒ không có khung. */
 function marksOf(r: Response): QrMark[] { try { return JSON.parse(decodeURIComponent(r.headers.get('X-Marks') ?? '[]')) as QrMark[] } catch { return [] } }
 /** Hình mới hơn hình `after` (cầu nối giữ lời gọi tới khi có); null khi trạm tắt / mất camera. */
-export async function wrapView(after: number): Promise<{ id: number; bmp: ArrayBuffer; marks: QrMark[] } | null> {
-  try { const r = await fetch(`${URL_BASE}/wrap/view?after=${after}`, { cache: 'no-store' }); return r.ok ? { id: Number(r.headers.get('X-Frame-Id')) || 0, marks: marksOf(r), bmp: await r.arrayBuffer() } : null } catch { return null }
+export interface StationFrame { id: number; bmp: ArrayBuffer; marks: QrMark[] }
+export const wrapView = (after: number) => stationView('/wrap/view', after)
+export async function stationView(path: string, after: number): Promise<StationFrame | null> {
+  try { const r = await fetch(`${URL_BASE}${path}?after=${after}`, { cache: 'no-store' }); return r.ok ? { id: Number(r.headers.get('X-Frame-Id')) || 0, marks: marksOf(r), bmp: await r.arrayBuffer() } : null } catch { return null }
 }
 /**
  * Vẽ hình xám 8 bit (BMP cầu nối gửi) thẳng lên canvas. Không qua Blob + createImageBitmap: 20 hình mỗi giây thì trình duyệt không kịp dọn,

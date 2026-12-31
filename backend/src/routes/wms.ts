@@ -13,6 +13,7 @@ import * as palletPrint from '../controllers/wms/palletPrintController'
 import * as palletOps from '../controllers/wms/palletOpsController'
 import * as weigh from '../controllers/wms/weighTicketController'
 import { exportWrap, listWrap } from '../controllers/wms/automationWrapController'
+import * as fork from '../controllers/wms/automationForkController'
 import * as controlTower from '../controllers/wms/controlTowerController'
 import * as slotting from '../controllers/wms/slottingController'
 import * as fill from '../controllers/wms/fillController'
@@ -591,6 +592,10 @@ router.get('/production/genealogy',     requireAnyPerm(['traceability', 'view'],
 // Phiếu cân trạm cân (ingest nằm ở /api/integration — đây là API cho UI)
 router.get('/automation/wrap',                                requirePerm('automation', 'view'),     listWrap)
 router.get('/automation/wrap/export',                         requirePerm('automation', 'export'),   exportWrap)
+router.get('/automation/fork',                                requirePerm('automation', 'view'),     fork.listFork)
+router.get('/automation/fork/export',                         requirePerm('automation', 'export'),   fork.exportFork)
+router.post('/automation/fork/:id/apply',                     requirePerm('automation', 'apply'),    validate({ params: fork.zForkId, body: fork.zForkApply }), fork.applyFork)
+router.post('/automation/fork/:id/skip',                      requirePerm('automation', 'apply'),    validate({ params: fork.zForkId, body: fork.zForkSkip }), fork.skipFork)
 router.get('/weigh-tickets',                                  requirePerm('weigh_station', 'view'),  weigh.listWeighTickets)
 router.get('/weigh-tickets/warehouses',                       requirePerm('weigh_station', 'view'),  weigh.listWeighWarehouses)
 router.patch('/weigh-tickets/:id/match',                      requirePerm('weigh_station', 'match'), weigh.matchWeighTicket)

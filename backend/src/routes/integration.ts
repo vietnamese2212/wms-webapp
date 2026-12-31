@@ -4,6 +4,7 @@ import { requireApiKey } from '../middlewares/apiKey'
 import * as ex from '../controllers/integration/exportController'
 import { ingestWeighTickets } from '../controllers/wms/weighTicketController'
 import { ingestWrapPasses, zWrapIngest } from '../controllers/wms/automationWrapController'
+import { ingestFork, listForkLocations, zForkIngest } from '../controllers/wms/automationForkController'
 import { validate } from '../middlewares/validate'
 
 // Cổng tích hợp ERP — READ-ONLY, xác thực bằng API key (KHÔNG qua verifyToken/anon).
@@ -33,8 +34,10 @@ router.get('/v1/inbound-receipts', requireApiKey('inbound:read'),   ex.exportInb
 router.get('/v1/outbound-orders',  requireApiKey('outbound:read'),  ex.exportOutboundOrders)
 router.get('/v1/scan-entries',     requireApiKey('scans:read'),     ex.exportScanEntries)
 
-// Hai cửa GHI của cổng tích hợp, mỗi cửa một scope riêng: agent trạm cân đẩy phiếu cân · máy cắm camera đẩy kết quả máy quấn (module Automation)
+// Hai cửa GHI của cổng tích hợp, mỗi cửa một scope riêng: agent trạm cân đẩy phiếu cân · máy cắm camera đẩy kết quả máy quấn / xe nâng (module Automation)
 router.post('/v1/weigh/tickets',   requireApiKey('weigh:write'),    ingestWeighTickets)
 router.post('/v1/automation/wrap', requireApiKey('automation:write'), validate({ body: zWrapIngest }), ingestWrapPasses)
+router.post('/v1/automation/fork', requireApiKey('automation:write'), validate({ body: zForkIngest }), ingestFork)
+router.get('/v1/automation/locations', requireApiKey('automation:write'), listForkLocations)   // máy camera cần danh mục này để nhận ra nhãn vị trí
 
 export default router

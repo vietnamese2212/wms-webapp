@@ -567,9 +567,9 @@ function ProductionBatchDetail() {
     <div className="flex flex-col h-full sm:p-3">
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
         <div className="border-b bg-white px-3 pt-1 pb-1 space-y-0.5 sm:px-4 sm:pt-2 sm:pb-2 sm:space-y-1.5 shrink-0 sm:rounded-t-xl">
-          {/* điện thoại: thường một hàng (mã mẻ + nút tới lượt); dịch ở nhiều bồn thì có vài nút tới lượt ⇒ nút xuống hàng dưới, không ép mã mẻ thành cột chữ */}
-          <div className={`flex items-center justify-between gap-x-2 gap-y-1.5 ${actions.filter(a => a.primary && !a.admin).length > 1 ? 'flex-wrap' : 'flex-nowrap sm:flex-wrap'} xl:flex-nowrap`}>
-            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+          {/* điện thoại: thường một hàng (mã mẻ + nút tới lượt); nút chữ dài hoặc có vài nút mà phần mã còn dưới 184px ⇒ nút xuống hàng dưới, không ép mã mẻ thành cột chữ */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 xl:flex-nowrap">
+            <div className="flex items-center gap-1 sm:gap-2 min-w-0 max-sm:flex-[999_1_184px]">
               <button type="button" onClick={() => navigate('/wms/production')} className="p-1 rounded hover:bg-slate-100 text-slate-500 shrink-0 transition-colors" title="Về danh sách mẻ">
                 <ArrowLeft className="h-4 w-4" />
               </button>

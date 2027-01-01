@@ -100,10 +100,10 @@ try {
   const lb = await api(`/wms/production/batches/${b.id}/labels`, 'POST', { count: 1 })
 
   // ── [4] CHECK TRƯỚC KHI ĐỔ · [5] NẠP BỒN ──
-  await all(); const s4 = [await qa.live(), await mix.live(), await pour.live()]; await pour.shot('4a-do-bon-check'); await pour.press('pour'); const d4 = await pour.dlg()
+  await all(); const s4 = [await qa.live(), await mix.live(), await pour.live()]; const cl4 = await pour.codeLines(); await pour.shot('4a-do-bon-check'); await pour.press('pour'); const d4 = await pour.dlg()
   const ps = await api('/wms/production/pour-scan', 'POST', { batch_id: b.id, tank_id: T1.id, code: lb.j?.data?.labels?.[0]?.qr })
   await all(); const s5 = [await qa.live(), await mix.live(), await pour.live()]; await pour.press('fill'); const d5 = await pour.dlg()
-  check('[4] "Check trước khi đổ" rồi "Nạp BTP vào bồn": chỉ công nhân đổ bồn bấm được, mở đúng form của từng bước', s4.join('|') === '||pour:now' && /quét|tem/i.test(d4) && ps.s < 300 && s5.join('|') === '||fill:now' && /nạp/i.test(d5), `${s4.join('|')} "${d4.slice(0, 40)}" ${ps.s} ${s5.join('|')} "${d5.slice(0, 40)}"`)
+  check('[4] "Check trước khi đổ" rồi "Nạp BTP vào bồn": chỉ công nhân đổ bồn bấm được, mở đúng form của từng bước; nút chữ dài trên điện thoại không ép mã mẻ xuống dòng', cl4 === 1 && s4.join('|') === '||pour:now' && /quét|tem/i.test(d4) && ps.s < 300 && s5.join('|') === '||fill:now' && /nạp/i.test(d5), `mã mẻ ${cl4} dòng · ${s4.join('|')} "${d4.slice(0, 40)}" ${ps.s} ${s5.join('|')} "${d5.slice(0, 40)}"`)
   const fl = await api(`/wms/production/tanks/${T1.id}/fill`, 'POST', { batch_id: b.id, qty: 800 })
 
   // ── [6] QA BỒN ──

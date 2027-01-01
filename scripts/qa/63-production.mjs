@@ -129,7 +129,7 @@ async function cleanup() {
   await restWrite('ProductionImport', 'DELETE', `warehouse_id=in.(${whs.join(',')})`)   // phiếu nhập trực tiếp ở kho phụ ([0a])
   await restWrite('inbound_receipts', 'DELETE', `warehouse_id=in.(${whs.join(',')})`)   // [24] đầu phiếu chung — SAU dòng (FK dòng → đầu phiếu)
   await restWrite('warehouse_type_configs', 'DELETE', `warehouse_id=in.(${whs.join(',')})`)
-  await restWrite('Material', 'DELETE', `id=in.(${[M_RM, M_BTP, M_BTP2, M_EA, M_RM2, M_NT, M_NT2, M_G1, M_G2, M_G3].join(',')})`)
+  await restWrite('Material', 'DELETE', `id=in.(${['QA63_BTPK1', 'QA63_BTPK2', M_RM, M_BTP, M_BTP2, M_EA, M_RM2, M_NT, M_NT2, M_G1, M_G2, M_G3].join(',')})`)
   await restWrite('Location', 'DELETE', `warehouse_id=in.(${whs.join(',')})`)   // [23] vị trí thử của kho phụ
   await restWrite('Customer', 'DELETE', 'id=eq.QA63_CUST')   // [22c] ship-to trỏ kho cha — trước khi xoá kho
   await restWrite('Warehouse', 'DELETE', `id=in.(${WC},${WC2},${WC3},${WC4})`)
@@ -175,8 +175,10 @@ try {
     MAT(M_EA, 'QA63EA1', 'QA63 hàng chiếc', 'EA'),
   ])
   await blankRecipe(M_BTP, M_BTP2)   // mẻ ở các mục trước [10] không cần bàn nguyên liệu
+  // HSD trong gói viết theo ngày dựng gói, trượt theo hôm nay để tem thử không hết hạn thật (01/01/2027: cả khối [20] đỏ oan vì tem HSD 31/12/2026)
+  const slide = d => d < '2026-11-27' ? d : new Date(Date.parse(d) + Math.max(0, Date.parse(todayVN) - Date.parse('2026-11-27'))).toISOString().slice(0, 10)
   const E = (id, pallet, qty, wh, nsx, exp, extra = {}) => ({ id, pallet_code: pallet, material_id: M_RM, cartons_imported: qty, cartons_remaining: qty, status: 'IN_STOCK',
-    warehouse_id: wh, production_date: `${nsx}T00:00:00`, expiry_date: exp, import_date: todayVN, qa_status_id: null, created_at: ts(), updated_at: ts(), ...extra })
+    warehouse_id: wh, production_date: `${nsx}T00:00:00`, expiry_date: slide(exp), import_date: todayVN, qa_status_id: null, created_at: ts(), updated_at: ts(), ...extra })
   await restWrite('InventoryEntry', 'POST', null, [
     E('QA63_E1', 'QA63_P1', 100, WC, '2026-11-01', '2027-01-01'),
     E('QA63_E2', 'QA63_P2', 50, WC, '2026-11-01', '2027-02-01'),
@@ -280,7 +282,7 @@ try {
   const rRow = rYes.j?.data?.rows?.[0]?.id ? (await restAll('batch_consumption', `select=rotation_violation,rotation_principle,rotation_best_date,rotation_override_reason&id=eq.${rYes.j.data.rows[0].id}`))[0] : null
   check('2r3. Kho bật "bắt buộc lấy đúng thứ tự": cấp tem sai thứ tự thiếu lý do ⇒ 422 ROTATION_REASON_REQUIRED; có lý do ⇒ cấp được, dòng cấp ghi vết (sai thứ tự · FEFO · HSD tem đúng · lý do)',
     rNo.s === 422 && rNo.j?.error?.code === 'ROTATION_REASON_REQUIRED' && rYes.s === 200 && rRow?.rotation_violation === true
-      && rRow?.rotation_principle === 'FEFO' && rRow?.rotation_best_date === '2027-01-01' && rRow?.rotation_override_reason === 'BLOCKED',
+      && rRow?.rotation_principle === 'FEFO' && rRow?.rotation_best_date === slide('2027-01-01') && rRow?.rotation_override_reason === 'BLOCKED',
     `http=${rNo.s}/${rYes.s} ${rNo.j?.error?.code} row=${JSON.stringify(rRow)}`)
   // trả lại 1 KG cho các phép sau (tồn P2 = 50)
   if (rYes.j?.data?.rows?.[0]?.id) await api(`/wms/production/consumption/${rYes.j.data.rows[0].id}/reverse`, 'POST', { reason: 'QA63 trả lại phép 2r3' })
@@ -377,10 +379,10 @@ try {
   check('2x1. Trang mẻ: dòng cấp kèm %Date LÚC CẤP (khớp tự tính lại) + HSD hiệu lực — tem / lô hết hạn đã duyệt %Date 0; lô sai thứ tự giữ ngày hàng nên lấy trước (tem hết hạn đã duyệt X1); không trả hạn dùng của mã',
     gx.s === 200 && cX1?.pct_date === 0 && cX1?.expiry_date === '2025-06-01' && !!cX1?.expiry_approval_id
       && cL1?.pct_date === 0 && cL1?.expiry_date === '2025-07-01' && !!cL1?.expiry_approval_id
-      && typeof cL2?.pct_date === 'number' && Math.abs(cL2.pct_date - wantPct(cL2, '2026-10-05', '2027-10-05')) < 1 && cL2?.expiry_date === '2027-10-05'
+      && typeof cL2?.pct_date === 'number' && Math.abs(cL2.pct_date - wantPct(cL2, '2026-10-05', slide('2027-10-05'))) < 1 && cL2?.expiry_date === slide('2027-10-05')
       && cL2?.rotation_violation === true && cL2?.rotation_best_date === '2025-06-01'
       && !('supplier_shelf_life_overrides' in (cL2?.material ?? {})) && !('shelf_life_days' in (cL2?.material ?? {})),
-    `http=${gx.s} x1=${JSON.stringify(cX1 && [cX1.pct_date, cX1.expiry_date])} l1=${JSON.stringify(cL1 && [cL1.pct_date, cL1.expiry_date])} l2=${JSON.stringify(cL2 && [cL2.pct_date, wantPct(cL2, '2026-10-05', '2027-10-05').toFixed(2), cL2.expiry_date, cL2.rotation_best_date])}`)
+    `http=${gx.s} x1=${JSON.stringify(cX1 && [cX1.pct_date, cX1.expiry_date])} l1=${JSON.stringify(cL1 && [cL1.pct_date, cL1.expiry_date])} l2=${JSON.stringify(cL2 && [cL2.pct_date, wantPct(cL2, '2026-10-05', slide('2027-10-05')).toFixed(2), cL2.expiry_date, cL2.rotation_best_date])}`)
   // ── [2e7] quyền duyệt NVL hết hạn: chỉ chức danh QA (18/11 "Bỏ" ở ba chức danh quản lý kho — migration 20261118) ──
   const jts = await restAll('JobTitle', 'select=name,module_permissions')
   const prodPerms = j => (Array.isArray(j.module_permissions?.production) ? j.module_permissions.production : [])
@@ -1531,17 +1533,19 @@ try {
     `http=${fOn.s}/${fOff.s} now=${rmFlag?.is_semi_finished}`)
   if (fNew.s === 200) await restWrite('Material', 'DELETE', 'material_code=eq.QA63BTPX')
   {
-    // 31/12: quy đổi lít xem / lọc / đổi hàng loạt ngay ở màn Mã hàng; mã không phải BTP lẫn trong lựa chọn thì bỏ qua, không ghi
-    const lpk = async () => Object.fromEntries((await restAll('Material', `select=id,liters_per_kg&id=in.(${M_BTP},${M_BTP2},${M_RM})`)).map(r => [r.id, r.liters_per_kg]))
+    // 31/12: quy đổi lít xem / lọc / đổi hàng loạt ngay ở màn Mã hàng; mã không phải BTP lẫn trong lựa chọn thì bỏ qua, không ghi. BTP tính sẵn L không có quy đổi này, cũng bị bỏ qua
+    const K1 = 'QA63_BTPK1', K2 = 'QA63_BTPK2'
+    await restWrite('Material', 'POST', null, [MAT(K1, 'QA63BTPK1', 'QA63 dịch tính KG 1', 'KG', null, null, true), MAT(K2, 'QA63BTPK2', 'QA63 dịch tính KG 2', 'KG', null, null, true)])
+    const lpk = async () => Object.fromEntries((await restAll('Material', `select=id,liters_per_kg&id=in.(${K1},${K2},${M_RM},${M_BTP})`)).map(r => [r.id, r.liters_per_kg]))
     const was = await lpk(), find = r => api(`/masterdata/materials?page=1&page_size=50&search=QA63&ratios=${r}`)
-    const w = await api('/wms/production/btp-ratio', 'PUT', { material_ids: [M_BTP, M_BTP2, M_RM], liters_per_kg: 0.8123 }), got = await lpk()
+    const w = await api('/wms/production/btp-ratio', 'PUT', { material_ids: [K1, K2, M_RM, M_BTP], liters_per_kg: 0.8123 }), got = await lpk()
     const hit = await find('0.8123'), miss = await find('0.8124'), sum = await api('/masterdata/materials/summary?search=QA63&ratios=0.8123')
-    const bad = await Promise.all([{ material_ids: [M_BTP], liters_per_kg: 0 }, { material_ids: [], liters_per_kg: 1 }, { material_ids: [M_BTP] }].map(b => api('/wms/production/btp-ratio', 'PUT', b)))
-    check('15e. Đổi "1 KG = ? L" cho nhiều mã một lần: hai mã BTP nhận số mới, mã NVL bị bỏ qua; lọc theo mức đó ra đúng hai mã; số sai ⇒ 400',
-      w.s === 200 && w.j?.data?.updated >= 1 && num(got[M_BTP]) === 0.8123 && got[M_RM] === was[M_RM] && num(hit.j?.data?.total) === w.j?.data?.updated && num(miss.j?.data?.total) === 0
+    const bad = await Promise.all([{ material_ids: [K1], liters_per_kg: 0 }, { material_ids: [], liters_per_kg: 1 }, { material_ids: [K1] }].map(b => api('/wms/production/btp-ratio', 'PUT', b)))
+    check('15e. Đổi "1 KG = ? L" cho nhiều mã một lần: hai mã BTP nhận số mới, mã NVL và BTP tính L bị bỏ qua; lọc theo mức đó ra đúng hai mã; số sai ⇒ 400',
+      w.s === 200 && w.j?.data?.updated === 2 && num(got[K1]) === 0.8123 && got[M_RM] === was[M_RM] && got[M_BTP] === was[M_BTP] && num(hit.j?.data?.total) === w.j?.data?.updated && num(miss.j?.data?.total) === 0
         && num(sum.j?.data?.total) === w.j?.data?.updated && (sum.j?.data?.ratios ?? []).some(r => r.v === '0.8123') && bad.every(b => b.s === 400),
       `http=${w.s} ${JSON.stringify(w.j?.data)} lọc=${hit.j?.data?.total}/${miss.j?.data?.total}/${sum.j?.data?.total} sai=${bad.map(b => b.s)}`)
-    for (const id of [M_BTP, M_BTP2]) await restWrite('Material', 'PATCH', `id=eq.${id}`, { liters_per_kg: was[id] ?? null, updated_at: new Date().toISOString() })
+    await restWrite('Material', 'DELETE', `id=in.(${K1},${K2})`)
   }
 
   // ── [21] HÀNG KHÔNG TEM THEO NSX ở kho QR (26/11 — NVL không tem nhập Chế biến Ba Vì từng không có NSX ⇒ không HSD, không FEFO) ──

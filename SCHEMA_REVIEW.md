@@ -1480,3 +1480,6 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 
 ## 01/01/2027 — `ImportShift.start_time`
 `20270101_import_shift_start_time.sql`: cột `start_time text` (HH:MM, có CHECK, trống được). App đọc cột này ở danh sách ca nên phải áp TRƯỚC khi lên bản mới.
+
+## 01/01/2027 — `hr_rule_categories.daily_min`
+`20270101b_hr_rule_category_daily_min.sql`: số câu ít nhất mỗi buổi ôn của một loại quy định (0–20, mặc định 0 = như cũ). App đọc cột này khi phát bài ôn nên phải áp TRƯỚC khi lên bản mới. Đã áp staging.

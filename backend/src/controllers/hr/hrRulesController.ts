@@ -258,17 +258,21 @@ export async function previewFacts(req: Request, res: Response) {
 
 // ── Loại quy định + tỷ lệ câu trong một buổi ôn ──
 export async function listCategories(_req: Request, res: Response) {
-  const { data, error } = await db.from('hr_rule_categories').select('id, name, weight, sort_order, is_active').order('sort_order').order('id')
+  const { data, error } = await db.from('hr_rule_categories').select('id, name, weight, daily_min, sort_order, is_active').order('sort_order').order('id')
   if (error) return fail(res, error)
   return ok(res, data ?? [])
 }
 export async function saveCategories(req: Request, res: Response) {
-  const items = (req.body as { items: { id?: string; name: string; weight: number; is_active: boolean }[] }).items
+  const items = (req.body as { items: { id?: string; name: string; weight: number; daily_min?: number; is_active: boolean }[] }).items
   const names = items.map(i => i.name.toLowerCase())
   if (new Set(names).size !== names.length) return fail(res, 400, 'VALIDATION', 'Có hai loại trùng tên')
   const now = new Date().toISOString()
+  // Trang bản cũ không gửi daily_min ⇒ giữ số đang lưu, không đưa về 0
+  const { data: cur, error: cErr } = await db.from('hr_rule_categories').select('id, daily_min')
+  if (cErr) return fail(res, cErr)
+  const minOf = new Map((cur ?? []).map(x => [x.id, x.daily_min]))
   const { error } = await db.from('hr_rule_categories').upsert(items.map((i, k) => ({
-    id: i.id || randomUUID(), name: i.name, weight: i.weight, is_active: i.is_active, sort_order: k + 1, updated_by_name: resolveActorName(req), updated_at: now,
+    id: i.id || randomUUID(), name: i.name, weight: i.weight, daily_min: i.daily_min ?? minOf.get(i.id ?? '') ?? 0, is_active: i.is_active, sort_order: k + 1, updated_by_name: resolveActorName(req), updated_at: now,
   })), { onConflict: 'id' })
   if (error) return fail(res, error)
   return listCategories(req, res)
@@ -324,7 +328,7 @@ async function quizSetup(c: Ctx) {
 }
 
 const statesOf = (empId: string, qids: string[]) => rowsIn<StateRow>(qids, chunk =>
-  db.from('hr_quiz_state').select('question_id, streak, next_due, priority, recent').eq('employee_id', empId).in('question_id', chunk).order('question_id'))
+  db.from('hr_quiz_state').select('question_id, streak, next_due, priority, recent, last_at').eq('employee_id', empId).in('question_id', chunk).order('question_id'))
 const stateMap = async (empId: string, qids: string[]) => new Map((await statesOf(empId, qids)).map(s => [s.question_id, s]))
 
 const DAY_SELECT = 'items, answers, asked, correct, completed_at, updated_at'
@@ -395,11 +399,12 @@ export async function quizToday(req: Request, res: Response) {
     const states = await stateMap(c.me.id, usable.map(q => q.id))
     items = old.map(i => { const q = qById.get(i.question_id); return fresh(i) ? i : !q ? null : make(q, states.get(q.id)?.recent ?? []) }).filter((i): i is Item => !!i)
     if (!items.length) {
-      const { data: cats, error: cErr } = await db.from('hr_rule_categories').select('id, weight').eq('is_active', true)
+      const { data: cats, error: cErr } = await db.from('hr_rule_categories').select('id, weight, daily_min').eq('is_active', true).order('sort_order')
       if (cErr) return fail(res, cErr)
       const ids = pickQuestions(usable.map(q => ({ id: q.id, ruleId: q.rule_id, categoryId: ruleById.get(q.rule_id)?.category_id, ruleUpdatedAt: ruleById.get(q.rule_id)?.updated_at ?? '' })),
         states, c.workDate, rs?.params.quiz.per_shift ?? 3, {
           fill: rs?.params.quiz.always_fill ?? true, weights: new Map((cats ?? []).map(x => [x.id, x.weight])),
+          dailyMin: new Map((cats ?? []).filter(x => x.daily_min > 0).map(x => [x.id, x.daily_min])),
           tie: id => createHash('sha1').update(c.me.id + id).digest('hex'),
         })
       items = shuffled(ids.map(id => make(qById.get(id) as QRow, states.get(id)?.recent ?? [])).filter((i): i is Item => !!i), Math.random)

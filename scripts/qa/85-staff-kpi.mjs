@@ -32,6 +32,7 @@ async function cleanup() {
   for (const s of await restAll('kpi_criteria_sets', `select=id&name=like.${TAG}*`)) await restWrite('kpi_criteria_sets', 'DELETE', `id=eq.${s.id}`)
   for (const r of await restAll('kpi_rulesets', `select=id&name=like.${TAG}*`)) await restWrite('kpi_rulesets', 'DELETE', `id=eq.${r.id}`)
   for (const r of await restAll('hr_rules', `select=id&title=like.${TAG}*`)) await restWrite('hr_rules', 'DELETE', `id=eq.${r.id}`)
+  await restWrite('hr_rule_categories', 'DELETE', `name=like.${TAG}*`)
   for (const e of emps) { await restWrite('auth_login_events', 'DELETE', `employee_id=eq.${e}`).catch(() => {}); await restWrite('Employee', 'DELETE', `id=eq.${e}`) }
   for (const j of [jtDrv, jtLead, jtMgr]) await restWrite('JobTitle', 'DELETE', `id=eq.${j}`).catch(() => {})
   await restWrite('Warehouse', 'PATCH', `id=eq.${WA}`, { kpi_enabled: prevEnabled })
@@ -348,6 +349,21 @@ try {
   const dup = await hq('/hr/rule-categories', 'PUT', { items: [...catsH, catsH[0]].map(({ name, weight, is_active }) => ({ name, weight, is_active })) })
   const d1c = await d1('/hr/rule-categories', 'PUT', { items: [{ name: 'x', weight: 1, is_active: true }] })
   check('[H11] Loại quy định: có sẵn ba loại, trùng tên bị chặn, lái xe không sửa được', catsH.length >= 3 && dup.s === 400 && d1c.s === 403, `${catsH.length} · ${dup.s} · ${d1c.s}`)
+
+  // Số câu tối thiểu mỗi buổi của một loại (01/01/2027: lái xe nâng cần nhắc an toàn mỗi ngày) — kể cả khi chưa câu nào tới hạn
+  const catM = { name: `${TAG} loại nhắc mỗi ngày`, weight: 0, is_active: true }
+  await hq('/hr/rule-categories', 'PUT', { items: [{ ...catM, daily_min: 2 }] })
+  const readM = async () => (await restAll('hr_rule_categories', `select=id,daily_min&name=eq.${encodeURIComponent(catM.name)}`))[0]
+  const cM = await readM()
+  const pM = await mkP('Nhắc mỗi ngày', { category_id: cM?.id, questions: [1, 2, 3].map(n => ({ kind: 'who', question: `Việc ${n} báo ai`, data: { who: 'Quản lý kho', others: ['Bảo vệ', 'Lái xe'] } })) })
+  const qM = await restAll('hr_rule_questions', `select=id&rule_id=eq.${pM}&order=id`)
+  await restWrite('hr_quiz_days', 'DELETE', `employee_id=eq.${E.D2}`)
+  await restWrite('hr_quiz_state', 'POST', '', qM.map((x, i) => ({ employee_id: E.D2, question_id: x.id, streak: 2, next_due: '2099-01-01', priority: false, last_at: `2020-01-0${i + 1}T00:00:00Z`, updated_at: now() })))
+  const inM = ((await d2('/hr/quiz/today')).j?.data?.questions ?? []).filter(x => x.rule_id === pM).map(x => x.id).sort()
+  check('[H13] Loại đặt ít nhất 2 câu mỗi buổi → đủ 2 dù chưa tới hạn, lấy hai câu lâu chưa hỏi nhất', JSON.stringify(inM) === JSON.stringify([qM[0]?.id, qM[1]?.id].sort()), JSON.stringify({ inM, qM }))
+  await hq('/hr/rule-categories', 'PUT', { items: [{ id: cM?.id, ...catM }] })
+  check('[H14] Trang bản cũ lưu loại quy định không làm mất số câu tối thiểu', (await readM())?.daily_min === 2, '')
+  await hq('/hr/rule-categories', 'PUT', { items: [{ id: cM?.id, ...catM, is_active: false, daily_min: 0 }] })
 
   // ── S. Chuyên cần + độ thuộc (23/12). Ngày của năm 2020 để không lẫn bài ôn thật; D1 có 4 ngày công + 1 nghỉ phép, ôn 3 ngày ──
   const sDay = (n) => `2020-05-${String(n).padStart(2, '0')}`

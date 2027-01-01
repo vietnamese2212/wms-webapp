@@ -135,7 +135,7 @@ const zRule = z.object({
   questions: zFacts.optional(),
 })
 router.get('/rule-categories',              requireAnyPerm(['hr_rules', 'manage'], ['hr_rules', 'report']), rules.listCategories)
-router.put('/rule-categories',              requirePerm('hr_rules', 'manage'), sharedCompany, validate({ body: z.object({ items: z.array(z.object({ id: zId.optional(), name: zText(1, 60), weight: z.number().int().min(0).max(100), is_active: z.boolean() })).min(1).max(30) }) }), rules.saveCategories)
+router.put('/rule-categories',              requirePerm('hr_rules', 'manage'), sharedCompany, validate({ body: z.object({ items: z.array(z.object({ id: zId.optional(), name: zText(1, 60), weight: z.number().int().min(0).max(100), daily_min: z.number().int().min(0).max(20).optional(), is_active: z.boolean() })).min(1).max(30) }) }), rules.saveCategories)
 router.post('/rules/preview',               requirePerm('hr_rules', 'manage'), validate({ body: z.object({ questions: zFacts }) }), rules.previewFacts)
 router.post('/rules',                       requirePerm('hr_rules', 'manage'), validate({ body: zRule }), rules.saveRule)
 router.put('/rules/:id',                    requirePerm('hr_rules', 'manage'), validate({ params: zIdParam, body: zRule }), rules.saveRule)

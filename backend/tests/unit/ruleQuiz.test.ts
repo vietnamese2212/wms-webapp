@@ -88,6 +88,21 @@ describe('bộ sinh câu', () => {
     expect(sets.size).toBeGreaterThan(8)
     expect(pos.size).toBe(4)
   })
+  it('"từ 3 gù trở lên": hỏi đúng mốc, không có câu đạt / không đạt; "dưới 10", "trên 75%": đúng bằng là không đạt', () => {
+    const at = (op: string, value: number, unit: string) => fact('number', 'X', { value, unit, op })
+    const from = variantsOf(at('from', 3, 'gù'))
+    expect(from.map(v => v.key)).toEqual(['n-ask', 'n-pick'])
+    expect(from[0].question).toBe('X: từ bao nhiêu trở lên?')
+    expect(from[1].correct).toBe('X: từ 3 gù trở lên')
+    expect(clipOf(at('from', 3, 'gù')).lines[0].text).toBe('Từ 3 gù trở lên')
+    for (const [op, v, ok] of [['lt', 10, (n: number) => n < 10], ['gt', 75, (n: number) => n > 75]] as const) {
+      const vs = variantsOf(at(op, v, ''))
+      expect(vs[0].question).toBe(op === 'lt' ? 'X: dưới bao nhiêu?' : 'X: trên bao nhiêu?')
+      const yn = vs.filter(x => /^n-(ok|bad)-/.test(x.key))
+      expect(yn.length).toBeGreaterThanOrEqual(4)
+      for (const x of yn) expect(x.correct).toBe(ok(Number(x.key.split('-').pop())) ? 'Đạt' : 'Không đạt')
+    }
+  })
   it('đổi con số trong ý ⇒ câu và đáp án đổi theo, không sót số cũ ở đáp án đúng', () => {
     const v = variantsOf(fact('number', 'PO-STO đi riêng: date', { value: 70, unit: '%', op: 'min' })).find(x => x.key === 'n-ask')
     expect(v?.correct).toBe('70%')
@@ -199,6 +214,24 @@ describe('chọn ý cho buổi ôn', () => {
   it('loại không đủ câu thì loại khác bù, vẫn đủ số câu; loại chưa gắn vẫn được hỏi', () => {
     const c = [{ id: 'x0', ruleUpdatedAt: '', categoryId: 'x' }, ...[0, 1, 2, 3].map(i => ({ id: `n${i}`, ruleUpdatedAt: '', categoryId: null }))]
     expect(pickQuestions(c, new Map(), day, 4, { weights: new Map([['x', 5]]) })).toHaveLength(4)
+  })
+  it('loại có số câu tối thiểu: buổi nào cũng đủ, kể cả khi đã thuộc và loại khác đang tới hạn', () => {
+    const c = [...[0, 1, 2, 3].map(i => ({ id: `xn${i}`, ruleUpdatedAt: '', ruleId: `rx${i}`, categoryId: 'xn' })), ...[0, 1, 2, 3, 4, 5].map(i => ({ id: `k${i}`, ruleUpdatedAt: '', ruleId: `rk${i}`, categoryId: 'k' }))]
+    const opts = { fill: true, weights: new Map([['xn', 0], ['k', 1]]), dailyMin: new Map([['xn', 2]]) }
+    // Mọi câu xe nâng chưa tới hạn, mọi câu khác đã tới hạn: không có dailyMin thì xe nâng mất chỗ
+    let states = new Map(c.map(q => st(q.id, q.categoryId === 'xn' ? '2027-02-01' : '2027-01-01')))
+    expect(pickQuestions(c, states, day, 5, { ...opts, dailyMin: undefined }).filter(i => i.startsWith('xn'))).toEqual([])
+    // Hai ngày liền trả lời đúng (lịch giữ nguyên): câu xoay vòng, không lặp mãi hai câu đầu
+    const seen: string[] = []
+    for (let d = 1; d <= 2; d++) {
+      const got = pickQuestions(c, states, day, 5, opts), xn = got.filter(i => i.startsWith('xn'))
+      expect(got).toHaveLength(5); expect(xn).toHaveLength(2); seen.push(...xn)
+      states = new Map([...states].map(([id, s]) => [id, got.includes(id) ? { ...s, last_at: `2027-01-1${d}T00:00:00Z` } : s]))
+    }
+    expect(new Set(seen).size).toBe(4)
+    // Người không có câu nào thuộc loại đó vẫn đủ buổi; số tối thiểu lớn hơn buổi thì không vượt
+    expect(pickQuestions(c.filter(q => q.categoryId === 'k'), states, day, 5, opts)).toHaveLength(5)
+    expect(pickQuestions(c, states, day, 1, opts)).toHaveLength(1)
   })
   it('câu ưu tiên luôn đứng trước tỷ lệ loại', () => {
     const c = [{ id: 'p', ruleUpdatedAt: '', categoryId: 'y' }, { id: 'q', ruleUpdatedAt: '', categoryId: 'x' }]

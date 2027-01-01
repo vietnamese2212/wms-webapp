@@ -296,7 +296,7 @@ export function rulesetFor<T extends { effective_from: string }>(sets: T[], mont
 }
 
 // ── ÔN ĐẦU CA (C1–C7) ────────────────────────────────────────────────────────────────────────────────────────────────
-export type QuizState = { question_id: string; streak: number; next_due: string; priority: boolean }
+export type QuizState = { question_id: string; streak: number; next_due: string; priority: boolean; last_at?: string | null }
 const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Sau một câu trả lời: sai → hỏi lại sau `wrong_retry_days`; đúng → giãn theo `spacing_days`; câu ưu tiên (vừa bị ghi lỗi) hết ưu tiên khi đúng đủ số lần liên tiếp. */
@@ -311,9 +311,10 @@ export function nextQuizState(p: KpiParams, prev: QuizState | null, questionId: 
 }
 
 export type QuizCand = { id: string; ruleUpdatedAt: string; ruleId?: string; categoryId?: string | null }
-export type PickOpts = { fill?: boolean; weights?: Map<string, number>; tie?: (id: string) => string }
+export type PickOpts = { fill?: boolean; weights?: Map<string, number>; dailyMin?: Map<string, number>; tie?: (id: string) => string }
 /** Chọn câu cho buổi ôn: câu ưu tiên (vừa bị ghi lỗi) → câu chưa hỏi lần nào, của quy định mới / vừa sửa trước → câu tới hạn, hạn cũ trước
- *  → (`fill`) câu gần tới hạn nhất. Trong mỗi bậc: giữ tỷ lệ loại quy định (`weights`), mỗi quy định một câu trước đã. `tie` = thứ tự riêng
+ *  → (`fill`) câu gần tới hạn nhất. Trong mỗi bậc: giữ tỷ lệ loại quy định (`weights`), mỗi quy định một câu trước đã. `dailyMin` = số câu tối thiểu mỗi buổi của một
+ *  loại: giữ chỗ trước khi chia tỷ lệ, hết câu tới hạn thì lấy câu lâu chưa hỏi nhất. `tie` = thứ tự riêng
  *  của từng người khi ngang nhau (31 quy định nạp cùng ngày thì mỗi người vẫn gặp một thứ tự khác). */
 export function pickQuestions(cands: QuizCand[], states: Map<string, QuizState>, today: string, n: number, o: PickOpts = {}): string[] {
   const tie = o.tie ?? (() => '')
@@ -351,6 +352,16 @@ export function pickQuestions(cands: QuizCand[], states: Map<string, QuizState>,
     }
     if (sum > 0) { pass(true, true); pass(true, false) }
     pass(false, true); pass(false, false)
+  }
+  for (const [c, min] of o.dailyMin ?? []) {
+    let need = min - out.filter(x => cat(x) === c).length
+    const old = [...early].sort((a, b) => (states.get(a.id)?.last_at ?? '').localeCompare(states.get(b.id)?.last_at ?? '') || asc(a, b))
+    const pool = [...fresh, ...due, ...old].filter(x => cat(x) === c)
+    for (const newRule of [true, false]) for (const x of pool) {
+      if (need <= 0 || out.length >= n) break
+      if (out.includes(x) || (newRule && x.ruleId && ruleUsed.has(x.ruleId))) continue
+      out.push(x); need--; if (x.ruleId) ruleUsed.add(x.ruleId)
+    }
   }
   take([...fresh, ...due])
   if (o.fill) take(early)

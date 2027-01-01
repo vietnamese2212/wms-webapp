@@ -148,7 +148,7 @@ export type HrRule = {
 }
 export type FactKind = 'manual' | 'number' | 'cases' | 'steps' | 'dos' | 'who'
 export type HrQuestion = { id: string; kind: FactKind; data: unknown; question: string; options: string[]; correct_index: number; is_active: boolean }
-export type RuleCategory = { id: string; name: string; weight: number; sort_order: number; is_active: boolean }
+export type RuleCategory = { id: string; name: string; weight: number; daily_min: number; sort_order: number; is_active: boolean }
 export type FactPreview = { error: string | null; clip: ClipCard | null; variants: { key: string; auto: string; wrong_pool: number; off: boolean; question: string; options: string[]; correct_index: number }[] }
 export const previewFacts = (questions: unknown[]) => apiClient.post('/hr/rules/preview', { questions }).then(r => r.data.data as FactPreview[])
 export const useRuleCategories = () => useQuery({ queryKey: [...KPI_KEYS.rules, 'categories'], queryFn: () => get<RuleCategory[]>('/hr/rule-categories') })

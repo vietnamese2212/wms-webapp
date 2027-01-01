@@ -13,7 +13,7 @@ const norm = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLow
 const zUniqList = (item: number, min: number, max: number) => z.array(t(item)).min(min).max(max).refine(uniq, 'Có dòng bị trùng')
 
 export const zNumberData = z.object({
-  value: z.number().finite(), unit: z.string().trim().max(30).default(''), op: z.enum(['eq', 'max', 'min']).default('eq'),
+  value: z.number().finite(), unit: z.string().trim().max(30).default(''), op: z.enum(['eq', 'max', 'min', 'lt', 'gt', 'from']).default('eq'),
   wrong: z.array(z.number().finite()).max(12).default([]), ...zMeta,
 }).refine(d => !d.wrong.includes(d.value), 'Số sai trùng với số đúng')
 export const zCasesData = z.object({
@@ -62,6 +62,10 @@ const fmt = (n: number, unit: string) => {
   return !unit ? s : unit === '%' ? `${s}%` : `${s} ${unit}`
 }
 
+/** Lời của từng loại số. lt / gt: đúng bằng con số là KHÔNG đạt; from = mốc bắt đầu áp dụng ("từ 3 gù trở lên"). */
+const LIMIT = { eq: ['', ''], max: ['tối đa ', ''], min: ['tối thiểu ', ''], lt: ['dưới ', ''], gt: ['trên ', ''], from: ['từ ', ' trở lên'] } as const
+const limited = (op: keyof typeof LIMIT, s: string) => LIMIT[op][0] + s + LIMIT[op][1]
+
 /** Số sai gần số đúng: đủ xa để không gây cãi, đủ gần để phải nhớ. Phần trăm không vượt 100. */
 export function nearNumbers(v: number, unit: string): number[] {
   const a = Math.abs(v)
@@ -89,12 +93,12 @@ export function variantsOf(f: Fact, all = false): Variant[] {
     const p = zNumberData.safeParse(f.data); if (!p.success) return []
     const d = p.data; meta = d
     const near = [...new Set([...d.wrong, ...nearNumbers(d.value, d.unit)])]
-    const word = d.op === 'max' ? 'tối đa ' : d.op === 'min' ? 'tối thiểu ' : ''
-    add('n-ask', `${q}: ${word}bao nhiêu?`, fmt(d.value, d.unit), near.map(n => fmt(n, d.unit)))
-    add('n-pick', 'Câu nào đúng quy định?', `${q}: ${word}${fmt(d.value, d.unit)}`, near.map(n => `${q}: ${word}${fmt(n, d.unit)}`))
-    if (d.op !== 'eq') {
+    add('n-ask', `${q}: ${limited(d.op, 'bao nhiêu')}?`, fmt(d.value, d.unit), near.map(n => fmt(n, d.unit)))
+    add('n-pick', 'Câu nào đúng quy định?', `${q}: ${limited(d.op, fmt(d.value, d.unit))}`, near.map(n => `${q}: ${limited(d.op, fmt(n, d.unit))}`))
+    if (d.op !== 'eq' && d.op !== 'from') {
+      const upper = d.op === 'max' || d.op === 'lt'
       // Không bao giờ hỏi đúng ngay con số giới hạn: "trên 75" hay "từ 75" là chỗ dễ cãi
-      const okSide = near.filter(n => d.op === 'max' ? n < d.value : n > d.value), badSide = near.filter(n => d.op === 'max' ? n > d.value : n < d.value)
+      const okSide = near.filter(n => upper ? n < d.value : n > d.value), badSide = near.filter(n => upper ? n > d.value : n < d.value)
       for (const n of okSide.slice(0, 3)) add(`n-ok-${n}`, `${q}. Thực tế là ${fmt(n, d.unit)}, đạt hay không đạt?`, 'Đạt', ['Không đạt'])
       for (const n of badSide.slice(0, 3)) add(`n-bad-${n}`, `${q}. Thực tế là ${fmt(n, d.unit)}, đạt hay không đạt?`, 'Không đạt', ['Đạt'])
     }
@@ -204,7 +208,7 @@ export function clipOf(f: Fact, focus?: string, all = false): ClipCard {
   // Dòng vừa hỏi đứng đầu; các bước thì giữ nguyên thứ tự
   const hitFirst = (xs: ClipLine[]) => [...xs.filter(x => x.hit), ...xs.filter(x => !x.hit)]
   let lines: ClipLine[] = [], numbered = false
-  if (f.kind === 'number') { const d = zNumberData.safeParse(f.data); if (d.success) lines = [at(`${d.data.op === 'max' ? 'Tối đa ' : d.data.op === 'min' ? 'Tối thiểu ' : ''}${fmt(d.data.value, d.data.unit)}`, true, false, '*')] }
+  if (f.kind === 'number') { const d = zNumberData.safeParse(f.data); if (d.success) { const s = limited(d.data.op, fmt(d.data.value, d.data.unit)); lines = [at(s[0].toUpperCase() + s.slice(1), true, false, '*')] } }
   else if (f.kind === 'cases') {
     const d = zCasesData.safeParse(f.data)
     if (d.success) lines = hitFirst(d.data.rows.map(r => at(`${r.when} → ${r.then}`, true,

@@ -31,7 +31,7 @@
 - Nhân viên chỉ thấy quy định: đang áp dụng, không còn là nháp, trong khoảng `active_from`–`active_to` (`isLive`).
 - `review_note` (Cần làm rõ) còn chữ ⇒ không phát hành được (`RULE_NEEDS_REVIEW`): đáp án sai đem hỏi mỗi ngày thì cả kho học sai.
 - Sửa bản nháp không tăng phiên bản.
-- Loại quy định (`hr_rule_categories`): thêm, đổi tên, tắt ở nút Loại quy định; `weight` = tỷ lệ câu trong một buổi ôn.
+- Loại quy định (`hr_rule_categories`): thêm, đổi tên, tắt ở nút Loại quy định; `weight` = tỷ lệ câu trong một buổi ôn; `daily_min` = số câu ít nhất của loại đó mỗi buổi, giữ chỗ trước khi chia tỷ lệ. Hết câu tới hạn thì lấy câu lâu chưa hỏi nhất, nên ngày nào cũng có. Người không thuộc đối tượng của loại thì không bị hỏi. Loại "An toàn xe nâng" đặt 2, chỉ chứa quy định dành riêng lái xe nâng; quy định an toàn mà thủ kho cũng nhận thì để ở An toàn lao động.
 
 ## Ý của quy định và bộ sinh câu (user chốt 23/12: khai cấu hình, app sinh câu, không viết cứng, không dùng AI)
 
@@ -39,7 +39,7 @@
 
 | Kiểu (`kind`) | Khai trong `data` | Cách hỏi sinh ra |
 |---|---|---|
-| `number` | value, unit, op (đúng bằng / tối đa / tối thiểu), wrong | bao nhiêu · câu nào đúng · thực tế là X đạt hay không (không hỏi đúng ngay con số giới hạn) |
+| `number` | value, unit, op (đúng bằng / tối đa / tối thiểu / dưới / trên / từ … trở lên), wrong | bao nhiêu · câu nào đúng · thực tế là X đạt hay không (không hỏi đúng ngay con số giới hạn; "từ … trở lên" là mốc phải xử lý nên không hỏi đạt hay không) |
 | `cases` | rows (when, then, examples), wrong | trường hợp → cách làm · cách làm → trường hợp · tình huống ví dụ |
 | `steps` | steps, wrong | việc đầu tiên · bước kế tiếp · thứ tự nào đúng (3–5 bước) |
 | `dos` | dos, donts | việc nào cấm · việc nào đúng · được hay không |

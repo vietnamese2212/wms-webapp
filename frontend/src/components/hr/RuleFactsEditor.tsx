@@ -15,7 +15,7 @@ import { PicPicker } from './PicPicker'
 export type FactDraft = {
   id?: string; key: string; kind: FactKind; question: string; is_active: boolean
   options: string[]; correct_index: number
-  value: string; unit: string; op: 'eq' | 'max' | 'min'; wrongNums: string
+  value: string; unit: string; op: 'eq' | 'max' | 'min' | 'lt' | 'gt' | 'from'; wrongNums: string
   rows: { when: string; then: string; examples: string; pic: string }[]
   /** Mã clip song song với steps / dos / donts; onePic = ý chỉ có một dòng (con số, người phụ trách, câu tự viết) */
   stepPics: string[]; doPics: string[]; dontPics: string[]; onePic: string
@@ -173,7 +173,7 @@ export function RuleFactsEditor({ facts, onChange, readOnly }: { facts: FactDraf
             </div>
             {f.kind === 'number' && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div className="space-y-1"><label className="text-xs">Loại số</label><SingleSelect searchable={false} value={f.op} onChange={v => up({ op: v as FactDraft['op'] })} options={[{ value: 'eq', label: 'Đúng bằng' }, { value: 'max', label: 'Tối đa' }, { value: 'min', label: 'Tối thiểu' }]} /></div>
+                <div className="space-y-1"><label className="text-xs">Loại số</label><SingleSelect searchable={false} value={f.op} onChange={v => up({ op: v as FactDraft['op'] })} options={[{ value: 'eq', label: 'Đúng bằng' }, { value: 'max', label: 'Tối đa' }, { value: 'min', label: 'Tối thiểu' }, { value: 'lt', label: 'Dưới' }, { value: 'gt', label: 'Trên' }, { value: 'from', label: 'Từ … trở lên' }]} /></div>
                 <div className="space-y-1"><label className="text-xs">Con số <span className="text-red-500">*</span></label><Input className={IN} inputMode="decimal" value={f.value} onChange={e => up({ value: e.target.value })} /></div>
                 <div className="space-y-1"><label className="text-xs">Đơn vị</label><Input className={IN} placeholder="%, kg, ngày…" value={f.unit} maxLength={30} onChange={e => up({ unit: e.target.value })} /></div>
                 <div className="space-y-1"><label className="text-xs flex items-center gap-1">Số sai hay nhầm<InfoTip tip="Không bắt buộc, cách nhau bằng dấu chấm phẩy. App tự thêm các số gần đó." /></label><Input className={IN} placeholder="60; 70" value={f.wrongNums} onChange={e => up({ wrongNums: e.target.value })} /></div>

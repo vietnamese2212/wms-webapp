@@ -391,7 +391,7 @@ export const MODULES = {
       off_route:   'Chuyển bồn NGOÀI quy trình khi có sự cố (bỏ chặng / sai loại bồn — bắt buộc lý do)',
       unfill:      'HUỶ NẠP BỒN ghi nhầm khi dịch còn nguyên (chưa chuyển / rút / QA bồn — bắt buộc lý do); mẻ quay về bước trước',
       manage_dich: 'Khai MÃ DỊCH của mã bán thành phẩm · quy đổi "1 KG = ? L" · ô "mở mẻ bắt buộc có mẻ dịch" (không cần quyền Mã hàng)',
-      export:      'Xuất Excel danh sách mẻ',
+      export:      'Xuất Excel sản xuất (danh sách mẻ + báo cáo NVL: ca, chu kỳ, dữ liệu thô, chênh lệch tồn)',
       configure:   'Cài đặt MES (rút bồn còn lô chờ QA · hạn lưu bồn theo mã · mẫu phiếu theo dõi · quy trình bồn theo mã BTP) · trang Bồn → Quy trình bồn, loại bồn',
       manage_recipe: 'Khai ĐỊNH MỨC nguyên liệu của mã bán thành phẩm (trang Định mức) · khai CẶP TỶ LỆ nguyên liệu (Cài đặt MES)',
       view_recipe:   'Xem CÔNG THỨC (số lượng trong định mức — trang Định mức) + BÁO CÁO NVL (tổng quan · chu kỳ · dữ liệu thô). Không có: chỉ thấy tên công thức + danh sách mã khi mở / lập mẻ',

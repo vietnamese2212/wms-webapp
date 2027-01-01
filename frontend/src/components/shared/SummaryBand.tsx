@@ -101,7 +101,7 @@ export function SummaryBand({ tiles, className, compact, inline, mobilePairs }: 
             <span className={`text-xs font-semibold tabular-nums ${t.danger ? 'text-red-300' : t.accent ? 'text-amber-300' : 'text-white'}`}>{t.value}</span>
             {/* inline-flex + leading-none: không có "dòng chữ ngầm" cỡ chữ mặc định quanh nút ⓘ (làm mỗi dòng cao thêm ~6 px — đo 18/11) */}
             {t.tip && (
-              <span className="self-center shrink-0 inline-flex leading-none [&_button]:text-sky-200/70 [&_svg]:h-3 [&_svg]:w-3" onClick={e => e.stopPropagation()}>
+              <span className="self-center shrink-0 inline-flex leading-none [&_button]:!h-5 [&_button]:!w-8 [&_button]:!-mx-2.5 [&_button]:!-my-1 [&_button]:text-sky-200/70 [&_svg]:h-3 [&_svg]:w-3" onClick={e => e.stopPropagation()}>
                 <InfoTip tip={t.tip} />
               </span>
             )}

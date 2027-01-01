@@ -151,6 +151,7 @@ const FULL = [
   qa('84-dashboard-review.mjs'),      // Dashboard · KPI · Giám sát · Chi phí kho · Cảnh báo (tự rà 16/12)
   qa('97-supplier-carrier.mjs'),      // Nhà cung cấp · Đơn vị vận tải: một bảng, hai quyền — không ai sửa / xem SĐT ở danh mục mình không có quyền (30/12)
   qa('98-automation-fork.mjs'),       // Automation › Xe nâng: camera thấy pallet ở ô nào ⇒ nhập / chuyển đúng một lần, đúng phiếu, đúng quyền (31/12)
+  qa('99-kitchen-issue.mjs'),         // Kho chế biến: phiếu ngắn tiêu hao / trả về kho chính, kho chính nhận được hàng trả về không cần booking xe (01/01/2027)
   qa('96-automation-wrap.mjs'),       // Automation › Máy quấn: cổng nhận từ máy cắm camera + số pallet, số hàng, nhảy số theo chu kỳ (30/12)
   qa('86-ops-sim-doors.mjs'),         // Cửa Nhập · Tồn · Xuất · Sơ đồ kho tìm ra khi đóng vai vận hành (22/12)
   qa('85-staff-kpi.mjs'),             // KPI nhân viên + Quy định & ôn đầu ca (19/12): ba vai thật, cấu hình → ghi lỗi → duyệt → chốt / mở lại → điểm của tôi → ôn đầu ca → bảng công

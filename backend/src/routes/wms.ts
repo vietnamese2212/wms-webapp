@@ -542,6 +542,7 @@ router.post('/production/pour-scan',               P('pour'),        validate({ 
 router.post('/production/tanks/:id/qa',            P('qa_release'),  validate({ body: production.zTankQa }), production.tankQa)
 router.get('/production/batches/:id/scan-check',   P('consume'),    validate({ query: production.zScanCheckQuery }), production.scanCheck)
 // Lấy ở đâu / tồn theo date của một mã (đọc) — mở được từ bàn của mẻ (xem) lẫn form cấp
+router.get('/production/batches/:id/pick-next',    P('view'),       validate({ query: production.zPickNextQuery }), production.pickNext)
 router.get('/production/batches/:id/pick-list',    P('view'),       validate({ query: production.zPickListQuery }), production.pickList)
 router.post('/production/batches/:id/consume-scan', P('consume'),   validate({ body: production.zConsumeScan }), production.consumeScan)
 router.post('/production/batches/:id/consume-lot', P('consume'),    validate({ body: production.zConsumeLot }), production.consumeLot)
@@ -549,7 +550,8 @@ router.post('/production/batches/:id/consume-lot', P('consume'),    validate({ b
 router.post('/production/batches/:id/expiry-approvals', P('consume'), validate({ body: production.zExpiryRequest }), production.expiryRequest)
 router.post('/production/batches/:id/expiry-approvals/decide', P('approve_expired'), validate({ body: production.zExpiryDecide }), production.expiryDecide)
 router.post('/production/consumption/:id/reverse', P('reverse'),    validate({ body: production.zReverse }), production.reverseConsumption)
-router.get('/production/stock',                    P('consume'),    validate({ query: production.zStockQuery }), production.stock)
+router.get('/production/stock',                    requireAnyPerm(['production', 'consume'], ['outbound', 'create']),   // phiếu xuất ngắn của kho chế biến chọn mã theo tồn
+     validate({ query: production.zStockQuery }), production.stock)
 router.get('/production/tanks',                    P('view'),       validate({ query: production.zTankListQuery }), production.listTanks)
 router.put('/production/tank-layout',              P('manage_tank'), validate({ body: production.zTankLayout }), production.saveTankLayout)
 router.get('/production/tanks/:id/movements',      P('view'),       validate({ query: production.zTankMovesQuery }), production.tankMovements)

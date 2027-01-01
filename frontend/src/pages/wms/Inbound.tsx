@@ -1,3 +1,5 @@
+import { shiftNow } from '@/utils/shiftNow'
+import type { ImportShift } from '@/types'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -292,7 +294,7 @@ export function CreateOrderDialog({ open, onClose, editGroup, initialMode = 'FAC
         setSourceType(initialMode)
         setWarehouseId(gWhOk || (user?.warehouse_id ?? user?.warehouse_ids?.[0] ?? ''))
         setSubType(gWt); setMaterialId('')
-        setLocationId(''); setShiftId('')
+        setLocationId(''); setShiftId(shiftNow(shifts as ImportShift[])?.shift.id ?? '')   // ca theo giờ hiện tại; chưa khai giờ ca thì tự chọn
         setImportDate(format(new Date(), 'yyyy-MM-dd'))
         setNotes(''); setGateRegId('')
         setNccId(''); setShowFactoryNcc(false)

@@ -20,11 +20,19 @@ function patchText(v: unknown): string | undefined | typeof BLANK {
 
 // ─── ImportShift (Ca nhập) ────────────────────────────────────
 
+/** Giờ bắt đầu ca "HH:MM" (tuỳ chọn) — app điền sẵn ca theo giờ hiện tại. undefined = không gửi · null = bỏ trống · false = sai dạng */
+function startTimeOf(v: unknown): string | null | undefined | false {
+  if (v === undefined) return undefined
+  if (v === null || v === '') return null
+  return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : false
+}
+const START_TIME_MSG = 'Giờ bắt đầu ca phải dạng HH:MM (00:00–23:59)'
+
 export async function listImportShifts(_req: Request, res: Response) {
   try {
     const { data, error } = await supabase
       .from('ImportShift')
-      .select('id, code, name, display_order, is_active')
+      .select('id, code, name, display_order, is_active, start_time')
       .order('display_order')
     if (error) throw error
     ok(res, data ?? [])
@@ -34,12 +42,14 @@ export async function listImportShifts(_req: Request, res: Response) {
 export async function createImportShift(req: Request, res: Response) {
   try {
     const { code, name, display_order } = req.body
+    const start_time = startTimeOf(req.body.start_time)
+    if (start_time === false) return fail(res, 400, 'VALIDATION_ERROR', START_TIME_MSG)
     if (!code) return fail(res, 400, 'VALIDATION_ERROR', 'Thiếu code')
     if (!name) return fail(res, 400, 'VALIDATION_ERROR', 'Thiếu name')
     const { data, error } = await supabase
       .from('ImportShift')
-      .insert({ id: randomUUID(), code, name, display_order: display_order ?? 0, updated_at: new Date().toISOString() })
-      .select('id, code, name, display_order, is_active')
+      .insert({ id: randomUUID(), code, name, display_order: display_order ?? 0, start_time: start_time ?? null, updated_at: new Date().toISOString() })
+      .select('id, code, name, display_order, is_active, start_time')
       .single()
     if (error) {
       if (error.code === '23505') return fail(res, 409, 'DUPLICATE', 'Mã ca đã tồn tại')
@@ -60,9 +70,12 @@ export async function updateImportShift(req: Request, res: Response) {
     if (nameVal !== undefined) patch.name = nameVal
     if (display_order !== undefined) patch.display_order = display_order
     if (is_active     !== undefined) patch.is_active = is_active
+    const start_time = startTimeOf(req.body.start_time)
+    if (start_time === false) return fail(res, 400, 'VALIDATION_ERROR', START_TIME_MSG)
+    if (start_time !== undefined) patch.start_time = start_time
     const { data, error } = await supabase
       .from('ImportShift').update(patch).eq('id', req.params.id)
-      .select('id, code, name, display_order, is_active').maybeSingle()
+      .select('id, code, name, display_order, is_active, start_time').maybeSingle()
     if (error?.code === '23505') return fail(res, 409, 'DUPLICATE', 'Mã ca đã tồn tại')
     if (error) throw error
     if (!data) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy ca nhập')

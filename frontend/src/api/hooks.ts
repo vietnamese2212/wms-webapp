@@ -808,7 +808,7 @@ export function useWeighWarnPct(): number {
 export function useCreateImportShift() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { code: string; name: string; display_order?: number }) =>
+    mutationFn: (body: { code: string; name: string; display_order?: number; start_time?: string | null }) =>
       apiClient.post('/masterdata/import-shifts', body).then(r => r.data.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['import-shifts'] }),
   })
@@ -816,7 +816,7 @@ export function useCreateImportShift() {
 export function useUpdateImportShift() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; code?: string; name?: string; display_order?: number; is_active?: boolean }) =>
+    mutationFn: ({ id, ...body }: { id: string; code?: string; name?: string; display_order?: number; is_active?: boolean; start_time?: string | null }) =>
       apiClient.put(`/masterdata/import-shifts/${id}`, body).then(r => r.data.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['import-shifts'] }),
   })
@@ -3455,6 +3455,8 @@ export function useUpdateJobTitle() {
 
 // ─── Outbound (API thật) ─────────────────────────────────────────────────────
 
+/** Phiếu ngắn của kho chế biến: máy chủ tự điền nơi nhận, số phiếu, loại kho */
+export type KitchenIssuePayload = { kitchen_issue: 'CONSUME' | 'RETURN'; reason?: string; warehouse_id: string; delivery_date: string; items: { material_code: string; cartons_ordered: number }[] }
 type GDOFormPayload = {
   delivery_date: string
   warehouse_id?: string
@@ -3632,7 +3634,7 @@ export function useManualLooseItem() {
 export function useCreateGDO() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (body: GDOFormPayload) => {
+    mutationFn: async (body: GDOFormPayload | KitchenIssuePayload) => {
       const { data } = await apiClient.post('/wms/outbound', body)
       return data.data as GDO
     },
@@ -3645,7 +3647,7 @@ export function useCreateGDO() {
 export function useQuickExportGDO() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (body: GDOFormPayload & { license_plate: string }) => {
+    mutationFn: async (body: (GDOFormPayload & { license_plate: string }) | KitchenIssuePayload) => {
       const { data } = await apiClient.post('/wms/outbound/quick-export', body)
       return data.data as GDO
     },

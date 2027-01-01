@@ -93,3 +93,6 @@ User 28/11: "Cho tự cấu hình đơn vị đo đi. Bởi ko thể phụ thu�
 - Tab dùng chung chỉ người phạm vi Toàn quốc sửa được, người khác mở xem. Form Loại kho: nửa trái (tên, luật chung) khoá, nửa phải của kho mình vẫn lưu được. Bảng ai sửa được gì: [rbac.md](../rules/rbac.md) mục 28/12.
 
 **31/12 — Ô "Camera công nghiệp" ở form Kho** (`Warehouse.camera_model`, trống = chưa dùng): kho có khai mới hiện trong ô "Ghi vào kho" của trạm camera xe nâng. Danh sách model ở `backend/src/utils/cameraModels.ts`, khớp `LINKED_CAMS` của FE và CHECK ở DB (`cameraModels.mirror.test.ts`); thêm model thì sửa cả ba. Chi tiết: [automation](automation.md).
+
+## 01/01/2027 — Ca nhập có "Giờ bắt đầu"
+Ô tùy chọn HH:MM, dùng chung mọi kho. Khai cho ít nhất hai ca thì Mở ca, Lập mẻ và Nhập kho điền sẵn ca đang chạy; chưa khai thì người dùng tự chọn.

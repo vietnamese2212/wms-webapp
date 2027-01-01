@@ -17,5 +17,10 @@ export function isInSiteTrip(
   if (!destWhId) return false
   const dest = whs.find(w => w.id === destWhId)
   if (!dest) return false
-  return dest.parent_warehouse_id === sourceWhId || (src?.parent_warehouse_id ?? null) === dest.id
+  return isInSitePair(src, dest)
+}
+
+/** Cặp kho cha ↔ kho phụ, CẢ HAI CHIỀU — cùng hàm với `services/transferDest` ở backend (test mirror) */
+export function isInSitePair(a: InSiteWh | null | undefined, b: InSiteWh | null | undefined): boolean {
+  return !!a && !!b && a.id !== b.id && (b.parent_warehouse_id === a.id || a.parent_warehouse_id === b.id)
 }

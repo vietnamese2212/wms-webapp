@@ -1,3 +1,4 @@
+import { isInSitePair } from '../../services/transferDest'
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { supabase } from '../../lib/supabase'
@@ -1369,9 +1370,12 @@ export async function confirmTransferReceipt(req: Request, res: Response) {
       return fail(res, 'Kho xuất đang sửa đơn (đã bỏ hoàn thành) — chờ kho xuất hoàn thành lại rồi mới nhận hàng', 409)
 
     // Gác ĐVVT booking: phải đủ Biển số + SĐT lái xe + Giờ xe tới (ETA) mới cho NPP nhận hàng.
-    // MIỄN gác khi kho nhận là KHO PHỤ NỘI BỘ của chính kho xuất (cùng site — xe nâng/đẩy tay, không có xe tải).
-    const isInternalDest = !!nppWh.parent_warehouse_id && nppWh.parent_warehouse_id === (gdo as { warehouse_id?: string | null }).warehouse_id
-    if (!isInternalDest) {
+    // MIỄN gác khi hai kho là cặp cha ↔ kho phụ, CẢ HAI CHIỀU (cùng khuôn viên — xe nâng/đẩy tay, không có xe tải).
+    const srcWhId = (gdo as { warehouse_id?: string | null }).warehouse_id
+    const { data: srcWh, error: srcErr } = srcWhId
+      ? await supabase.from('Warehouse').select('id, parent_warehouse_id').eq('id', srcWhId).maybeSingle() : { data: null, error: null }
+    if (srcErr) return fail(res, srcErr)
+    if (!isInSitePair(srcWh as { id: string; parent_warehouse_id: string | null } | null, nppWh)) {
       const { data: bkSlots } = await supabase.from('TmsVehicleSlot')
         .select('license_plate, driver_phone').eq('order_id', id)
       const bk = ((bkSlots ?? []) as { license_plate: string | null; driver_phone: string | null }[])[0]

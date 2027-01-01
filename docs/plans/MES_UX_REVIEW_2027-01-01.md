@@ -1,6 +1,6 @@
 # Đi thử MES theo từng vai (01/01/2027, chạy tại máy)
 
-Một mẻ 4.000 KG, 6 nguyên liệu, 9 tem, kho "QA nhập số", 6 chức danh, màn 1280 và 390. Chờ người dùng chọn, chưa sửa gì.
+Một mẻ 4.000 KG, 6 nguyên liệu, 9 tem, kho "QA nhập số", 6 chức danh, màn 1280 và 390. Người dùng duyệt "làm đi": đã làm mục 1, 4–12 trong ngày. Mục 2 và 3 theo bảng phân quyền (người dùng tự tích), chỉ đổi tên quyền xuất Excel cho dễ hiểu.
 
 ## Số đo
 | Việc | Vai | Thao tác |

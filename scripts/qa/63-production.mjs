@@ -269,6 +269,9 @@ try {
       && !tg.some(g => ids(g).includes('QA63_E4')) && typeof tg[0]?.pct_date === 'number'
       && lg.length === 2 && lg.every(g => g.kind === 'LOT' && g.state === 'OK' && typeof g.rank === 'number'),
     `http=${pk.s} tem=${JSON.stringify(tg.map(g => [ids(g), g.rank, g.state]))} lot=${JSON.stringify(lg.map(g => [g.production_date, g.rank, g.state]))}`)
+  const pn = await api(`/wms/production/batches/${BR.id}/pick-next?material_ids=${M_RM},${M_RM2},KHONG_CO`), pnRow = (pn.j?.data ?? []).find(x => x.material_id === M_RM)
+  check('2r1b. Ô nên lấy của nhiều mã trong một lời gọi (form cấp): mỗi mã tối đa một dòng, mã lạ không có dòng, thiếu tham số ⇒ 400',
+    pn.s === 200 && !!pnRow && 'location_code' in pnRow && !pn.j.data.some(x => x.material_id === 'KHONG_CO') && (await api(`/wms/production/batches/${BR.id}/pick-next`)).s === 400, `http=${pn.s} ${JSON.stringify(pn.j?.data)}`)
   const sOk = await api(`/wms/production/batches/${BR.id}/scan-check?code=QA63_P1`)
   const sLate = await api(`/wms/production/batches/${BR.id}/scan-check?code=QA63_P2`)
   check('2r2. Quét tem HSD sớm nhất ⇒ đúng thứ tự; tem HSD muộn hơn ⇒ sai thứ tự, chỉ đúng tem P1 phải dùng trước (kho không bắt buộc)',

@@ -86,10 +86,11 @@ export const BOTTOM_NAV_SHORT_LABEL: Record<string, string> = {
   '/wms/move-location': 'Chuyển VT', '/wms/stocktake': 'Kiểm kê', '/wms/fill': 'Fill', '/wms/packing': 'Sổ ĐG',
   '/wms/inventory': 'Tồn kho', '/wms/alerts': 'Thông báo', '/hr/attendance': 'Chấm công', '/wms/forklift': 'Xe nâng',
   '/wms/pallet-ops': 'Dồn/Tách', '/wms/pallet-labels': 'In tem', '/wms/weigh-tickets': 'Cân xe', '/wms/locations': 'Vị trí',
+  '/wms/production': 'Mẻ', '/wms/production/tanks': 'Bồn',
   '/wms/outbound/date-rules': 'Quy định date', '/wms/outbound/scan-log': 'LS quét', '/wms/control-tower': 'Giám sát',
 }
 /** Thứ tự mặc định thanh dưới (giữ nguyên bản 12/09) — dùng khi cờ `bottom_nav` = null. */
-export const BOTTOM_NAV_DEFAULT: string[] = ['/wms/directed', '/wms/inbound', '/wms/outbound', '/wms/loosepicking', '/tms/bookings', '/tms/gate', '/']
+export const BOTTOM_NAV_DEFAULT: string[] = ['/wms/directed', '/wms/inbound', '/wms/outbound', '/wms/loosepicking', '/tms/bookings', '/tms/gate', '/', '/wms/production', '/wms/production/tanks']
 export const BOTTOM_NAV_MAX = 6
 
 export interface MobileSurface { hidden: string[]; bottom_nav: string[] | null }

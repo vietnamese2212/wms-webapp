@@ -1625,7 +1625,7 @@ function TypeDialog({ type, open, onClose, whName, whInvMode, whStrat, cfgRow, c
 
 // ─── Ca nhập / Tình trạng QA (cùng shape: code/name/display_order/is_active) ────
 
-interface MetaRow { id: string; code: string; name: string; display_order: number; is_active: boolean }
+interface MetaRow { id: string; code: string; name: string; display_order: number; is_active: boolean; start_time?: string | null }
 
 function MetaDialog({ kind, row, open, onClose }: {
   kind: 'shift' | 'qa'; row: MetaRow | null; open: boolean; onClose: () => void
@@ -1635,6 +1635,7 @@ function MetaDialog({ kind, row, open, onClose }: {
   const [name,     setName]     = useState(row?.name ?? '')
   const [order,    setOrder]    = useState(String(row?.display_order ?? 0))
   const [isActive, setIsActive] = useState(row?.is_active ?? true)
+  const [startTime, setStartTime] = useState(row?.start_time ?? '')   // chỉ ca nhập
   const [err, setErr] = useState('')
 
   const createShift = useCreateImportShift()
@@ -1653,10 +1654,10 @@ function MetaDialog({ kind, row, open, onClose }: {
     const opts = { onSuccess: onClose, onError: (e: unknown) => setErr(apiMsg(e)) }
     if (isEdit) {
       const body = { id: row.id, code: code.trim(), name: name.trim(), display_order, is_active: isActive }
-      if (kind === 'shift') updateShift.mutate(body, opts); else updateQA.mutate(body, opts)
+      if (kind === 'shift') updateShift.mutate({ ...body, start_time: startTime || null }, opts); else updateQA.mutate(body, opts)
     } else {
       const body = { code: code.trim(), name: name.trim(), display_order }
-      if (kind === 'shift') createShift.mutate(body, opts); else createQA.mutate(body, opts)
+      if (kind === 'shift') createShift.mutate({ ...body, start_time: startTime || null }, opts); else createQA.mutate(body, opts)
     }
   }
 
@@ -1679,9 +1680,17 @@ function MetaDialog({ kind, row, open, onClose }: {
               <Input value={name} onChange={e => setName(e.target.value)} placeholder={kind === 'shift' ? 'Ca 1, Ca hành chính…' : 'Đạt, Chờ kiểm…'} />
             </div>
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Thứ tự hiển thị</Label>
-            <Input type="number" value={order} onChange={e => setOrder(e.target.value)} className="w-24" />
+          <div className="flex gap-2">
+            <div className="space-y-1">
+              <Label className="text-xs">Thứ tự hiển thị</Label>
+              <Input type="number" value={order} onChange={e => setOrder(e.target.value)} className="w-24" />
+            </div>
+            {kind === 'shift' && (
+              <div className="space-y-1">
+                <Label htmlFor="shift-start" className="text-xs inline-flex items-center gap-1">Giờ bắt đầu<InfoTip tip="App điền sẵn ca theo giờ hiện tại khi mở báo cáo ca, lập mẻ và nhập hàng. Cần khai cho ít nhất hai ca; để trống thì người dùng tự chọn ca." /></Label>
+                <Input id="shift-start" type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className="w-32" />
+              </div>
+            )}
           </div>
           {isEdit && (
             <div className="flex items-center gap-2">
@@ -1721,6 +1730,7 @@ function MetaTab({ scope, noun, rows, loading, canManage, onAdd, onEdit }: {
                   <TableRow>
                     <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Mã</TableHead>
                     <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Tên</TableHead>
+                    {scope === 'wms.shifts' && <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Giờ bắt đầu</TableHead>}
                     <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Thứ tự</TableHead>
                     <TableHead className="px-2 py-1.5 text-[10px] whitespace-nowrap">Trạng thái</TableHead>
                     {canManage && <TableHead className="px-2 py-1.5 w-12" />}
@@ -1731,6 +1741,7 @@ function MetaTab({ scope, noun, rows, loading, canManage, onAdd, onEdit }: {
                     <TableRow key={r.id} className={`${!r.is_active ? 'opacity-50' : ''}`}>
                       <TableCell className="px-2 py-1 font-mono font-semibold text-[10px] text-slate-600 whitespace-nowrap">{r.code}</TableCell>
                       <TableCell className="px-2 py-1 text-[10px] font-medium text-slate-800 whitespace-nowrap">{r.name}</TableCell>
+                      {scope === 'wms.shifts' && <TableCell className="px-2 py-1 text-[10px] tabular-nums whitespace-nowrap">{r.start_time ?? <span className="text-slate-400">Chưa khai</span>}</TableCell>}
                       <TableCell className="px-2 py-1 text-[10px] text-slate-500 tabular-nums whitespace-nowrap">{r.display_order}</TableCell>
                       <TableCell className="px-2 py-1 whitespace-nowrap">
                         <StatusBadge tone={r.is_active ? 'green' : 'slate'}>

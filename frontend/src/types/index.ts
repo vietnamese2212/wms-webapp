@@ -214,6 +214,7 @@ export interface ImportShift {
   name:          string
   display_order: number
   is_active:     boolean
+  start_time?:   string | null   // giờ bắt đầu "HH:MM" — app điền sẵn ca theo giờ hiện tại
 }
 
 export interface QAStatus {

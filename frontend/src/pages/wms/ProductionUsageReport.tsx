@@ -33,7 +33,7 @@ import { useConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useAuthStore } from '@/stores/authStore'
 import { useGlobalScopeStore } from '@/stores/globalScopeStore'
 import { can, type ModulePermissions } from '@/config/permissions'
-import { useProductionWarehouses, useShiftReports, useShiftReport, useOpenShift, useSaveShift, useShiftNames, defaultKitchen, type ShiftRow } from '@/api/productionHooks'
+import { useProductionWarehouses, useShiftReports, useShiftReport, useOpenShift, useSaveShift, useShiftNames, useShiftNow, defaultKitchen, type ShiftRow } from '@/api/productionHooks'
 import { qtyNum, matUnitCode, unitCode } from '@/utils/unitCode'
 import { Check } from 'lucide-react'
 import { MobileNumHead, MobileNumRow, type NumCol } from '@/components/wms/production/MobileNumGrid'
@@ -351,8 +351,16 @@ function OpenShiftSheet({ open, onClose, onOpen, busy }: { open: boolean; onClos
   const shifts = useShiftNames()
   const [shift, setShift] = useState('')
   const [err, setErr] = useState('')
-  useEffect(() => { if (open) { setDate(todayVN()); setErr('') } }, [open])
-  const shiftVal = shifts.includes(shift) ? shift : shifts[0] ?? ''
+  // ca theo giờ hiện tại (Cài đặt WMS → Ca nhập → Giờ bắt đầu); chưa khai giờ thì để trống cho người mở tự chọn — không đoán Ca 1.
+  // Ca đêm mở sau 0 giờ vẫn thuộc NGÀY BẮT ĐẦU ca (hôm qua), nếu không tối đó mở Ca 3 sẽ trùng phiếu.
+  const nowShift = useShiftNow()
+  useEffect(() => {
+    if (!open) return
+    const n = nowShift()
+    setShift(n?.name ?? ''); setErr('')
+    setDate(n?.dayOffset ? new Date(Date.now() - 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }) : todayVN())
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shiftVal = shifts.includes(shift) ? shift : ''
   async function go() {
     setErr('')
     try { await onOpen(date, shiftVal); onClose() } catch (e) { setErr(apiMsg(e)) }
@@ -372,7 +380,7 @@ function OpenShiftSheet({ open, onClose, onOpen, busy }: { open: boolean; onClos
         </div>
         <div>
           <Label className="text-xs">Ca <span className="text-red-500">*</span></Label>
-          <SingleSelect value={shiftVal} onChange={setShift} searchable={false} options={shifts.map(s => ({ value: s, label: s }))} />
+          <SingleSelect value={shiftVal} onChange={setShift} searchable={false} placeholder="Chọn ca" options={shifts.map(s => ({ value: s, label: s }))} />
         </div>
       </div>
     </FormSheet>

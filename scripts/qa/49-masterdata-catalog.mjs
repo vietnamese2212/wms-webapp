@@ -403,6 +403,10 @@ const M1 = `${P}M1`, M2 = `${P}M2`, M3 = `${P}M3`
   check('[29] SỬA ca nhập sang mã ĐÃ CÓ → phải báo "mã đã tồn tại" (409) như lúc thêm, không được lỗi hệ thống',
     r.s === 409, `s=${r.s} · "${(r.j?.error?.message ?? '').slice(0, 50)}"`)
 
+  const gio = await api(`/masterdata/import-shifts/${s2.id}`, 'PUT', { start_time: '14:00' }), gioSai = await api(`/masterdata/import-shifts/${s2.id}`, 'PUT', { start_time: '25:99' })
+  const dbGio = await one('ImportShift', `select=start_time&id=eq.${s2.id}`), gioTrong = await api(`/masterdata/import-shifts/${s2.id}`, 'PUT', { start_time: null })
+  check('[29b] Giờ bắt đầu ca: lưu được, xóa trống được; giờ sai dạng ⇒ 400 và giữ giờ cũ', gio.s === 200 && gioSai.s === 400 && dbGio?.start_time === '14:00' && gioTrong.s === 200, `s=${gio.s}/${gioSai.s}/${gioTrong.s} DB ${dbGio?.start_time}`)
+
   r = await api(`/masterdata/import-shifts/${s2.id}`, 'PUT', { name: '' })
   const rong = await one('ImportShift', `select=name&id=eq.${s2.id}`)
   check('[30] Sửa ca nhập thành TÊN RỖNG → phải chặn (ca không tên thì người dùng không chọn được)',

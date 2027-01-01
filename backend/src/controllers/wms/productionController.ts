@@ -3,6 +3,7 @@
 //   • Mọi lệnh ghi chạm ≥ 2 bảng đi qua hàm DB (khoá dòng, một giao dịch) — migration 20261114*.
 //   • Lỗi nghiệp vụ từ hàm DB: 'MESERR:<MÃ>|<câu>' ⇒ `mesFail` dịch ra 404 / 422 / 409.
 // Quyền: module `production` (view · open_batch · consume · reverse · qa_release · manage_tank · tank_ops · export).
+import { parseListParam } from '../../utils/httpQuery'
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { db } from '../../lib/supabase'
@@ -1157,24 +1158,32 @@ function approvalOf(list: ExpiryApproval[], row: PickRow, noTem: boolean): Expir
 /** Tập so sánh luân chuyển của một mã trong kho chế biến. `batchId` có ⇒ đọc thêm sổ duyệt hàng hết hạn của mẻ: tem / lô hết hạn
  *  CHƯA được QA duyệt cho mẻ này KHÔNG được xếp hạng (không bắt người cấp "lấy hàng hết hạn trước") và đứng cuối như hàng QA giữ. */
 async function mesPickContext(warehouseId: string, materialId: string, batchId?: string): Promise<PickCtx> {
-  const [{ data: mat }, resolver, qaHold, appr] = await Promise.all([
-    db.from('Material').select('material_code, category, shelf_life_days, supplier_shelf_life_overrides').eq('id', materialId).maybeSingle(),
+  return (await mesPickContexts(warehouseId, [materialId], batchId)).get(materialId)!
+}
+/** NHIỀU mã trong một lượt đọc (≤ 60 mã) — số request không tăng theo số mã */
+async function mesPickContexts(warehouseId: string, materialIds: string[], batchId?: string): Promise<Map<string, PickCtx>> {
+  const [{ data: mats }, resolver, qaHold, appr] = await Promise.all([
+    db.from('Material').select('id, material_code, category, shelf_life_days, supplier_shelf_life_overrides').in('id', materialIds.slice(0, 60)),
     rotationConfigOf([warehouseId]), qaHoldIds(),
     batchId
       ? db.from('mes_expiry_approval').select('id, entry_id, material_id, production_date, batch_lot, status, requested_by_name, requested_at, decided_by_name, decided_at, note')
-          .eq('batch_id', batchId).eq('material_id', materialId).limit(1000)
+          .eq('batch_id', batchId).in('material_id', materialIds.slice(0, 60)).limit(1000)
       : Promise.resolve({ data: [] as ExpiryApproval[] }),
   ])
-  const cfg = resolver.of(warehouseId, mat?.category ?? null)
-  const material = (mat ?? null) as unknown as MaterialShelfInfo | null
-  const code = String(mat?.material_code ?? '').toUpperCase()
   const approvals = (appr.data ?? []) as ExpiryApproval[]
   const today = vnDayOf(new Date()) as string
   const rows = await fetchAllRowsParallel(() => db.from('InventoryEntry')
     .select('id, pallet_code, batch, material_id, qa_status_id, qa_status:QAStatus(code, name), cartons_remaining, cartons_imported, cartons_reserved, production_date, expiry_date, expiry_calc, import_date, ncc_id, shelf_life_days, location:Location(location_code)')
-    .eq('warehouse_id', warehouseId).eq('material_id', materialId).in('status', ['IN_STOCK', 'PARTIAL']).gt('cartons_remaining', 0).order('id')) as PickRow[]
+    .eq('warehouse_id', warehouseId).in('material_id', materialIds.slice(0, 60)).in('status', ['IN_STOCK', 'PARTIAL']).gt('cartons_remaining', 0).order('id')) as PickRow[]
+  const byMat = new Map<string, PickRow[]>()
+  for (const r of rows) { const k = r.material_id ?? '', l = byMat.get(k); if (l) l.push(r); else byMat.set(k, [r]) }
   const order = (r: Ranked) => (r.eligible ? 0 : r.qaHeld ? 2 : 1)   // cấp được → hết hạn chưa duyệt → QA giữ
-  const ranked: Ranked[] = rows.map(row => {
+  return new Map(materialIds.map(materialId => {
+  const mat = (mats ?? []).find(m => m.id === materialId) ?? null
+  const cfg = resolver.of(warehouseId, mat?.category ?? null)
+  const material = mat as unknown as MaterialShelfInfo | null
+  const code = String(mat?.material_code ?? '').toUpperCase()
+  const ranked: Ranked[] = (byMat.get(materialId) ?? []).map(row => {
     const noTem = String(row.pallet_code ?? '').toUpperCase() === code
     const expired = isExpiredDay(row.expiry_calc, today)
     const approval = approvalOf(approvals, row, noTem)
@@ -1183,7 +1192,8 @@ async function mesPickContext(warehouseId: string, materialId: string, batchId?:
     return { row, key: rotationSortKey(row, material, cfg.principle), eligible, noTem, qaHeld, expired, approval }
   }).sort((a, b) => (order(a) - order(b)) || ((a.key ?? Infinity) - (b.key ?? Infinity))
       || (a.row.pallet_code ?? '').localeCompare(b.row.pallet_code ?? ''))
-  return { principle: cfg.principle, required: cfg.required, source: cfg.source, material, ranked }
+  return [materialId, { principle: cfg.principle, required: cfg.required, source: cfg.source, material, ranked }] as const
+  }))
 }
 /** Hàng nên lấy trước (cả có tem lẫn không tem) — null khi chưa có hàng nào cấp được có ngày */
 const bestOf = (ctx: PickCtx) => ctx.ranked.find(r => r.eligible && r.key != null) ?? null
@@ -1292,6 +1302,22 @@ export async function pickList(req: Request, res: Response) {
         production_date: best.noTem ? dayOf(best.row.production_date) : null } : null,
       tem_groups: out.filter(g => g.kind === 'TEM'), lot_groups: out.filter(g => g.kind === 'LOT'),
     })
+  } catch (e) { return failAny(res, e) }
+}
+
+// GET /wms/production/batches/:id/pick-next?material_ids=a,b — Ô NÊN LẤY TRƯỚC của từng mã còn thiếu (form cấp mở từ "Quét cấp NVL"):
+// cùng thứ tự luân chuyển với "Lấy ở đâu", chỉ trả hạng 1. Mã hết hàng cấp được ⇒ không có dòng.
+export const zPickNextQuery = z.object({ material_ids: zText(1, 4000) })
+export async function pickNext(req: Request, res: Response) {
+  try {
+    const b = await batchNvlFor(req, res, req.params.id)
+    if (!b) return res
+    const ids = [...new Set(parseListParam(req.query.material_ids, 60) ?? [])]
+    const ctxs = await mesPickContexts(b.warehouse_id, ids, b.id)
+    return ok(res, ids.flatMap(id => {
+      const ctx = ctxs.get(id), r = ctx && (bestOf(ctx) ?? ctx.ranked.find(x => x.eligible))
+      return r ? [{ material_id: id, location_code: r.row.location?.location_code ?? null, no_tem: r.noTem }] : []
+    }))
   } catch (e) { return failAny(res, e) }
 }
 

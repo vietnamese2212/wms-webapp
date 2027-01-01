@@ -10,6 +10,7 @@ description: Áp dụng khi làm/ sửa BẤT KỲ tính năng quét QR (scan ca
 ## Hai loại flow (kiểu ĐƠN)
 - **Confirm** (Inbound): Scan → pause → preview → "Lưu" → API → auto-resume 1.5s
 - **Instant** (Outbound/Inventory/Attendance): Scan → API ngay → auto-resume 1.5s / pause khi lỗi
+- **Nhiều tem một lượt** (check đổ bồn): `QRScanDialog continuous` — `onScan` trả `Promise<boolean>`, `true` = quét tiếp sau 1,2 giây, `false` = dừng cho xem lỗi. Tem vừa nhận đọc lại thì bỏ qua (`utils/scanRepeat.ts`); lỗi "đã quét rồi" từ máy chủ cũng trả `true`, đừng bắt người quét bấm giữa mỗi tem
 
 ## QRScanner component
 `frontend/src/components/shared/QRScanner.tsx` — `forwardRef<QRScannerHandle>` với method `resume()`.

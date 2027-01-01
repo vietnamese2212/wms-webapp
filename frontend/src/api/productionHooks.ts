@@ -1,6 +1,7 @@
 // Hook API cho SẢN XUẤT — MES giai đoạn 1 (14/11/2026): mẻ chế biến · rút NVL · bồn · truy xuất sản xuất.
 // Tách file riêng khỏi hooks.ts (cùng apiClient). Realtime: realtimeEvents map production_batch / batch_consumption /
 // production_tank / tank_lot / tank_movement → các key 'prod-*' dưới đây.
+import { shiftNow } from '@/utils/shiftNow'
 import { useMemo } from 'react'
 import type { RecipeImportCatalog } from '@/components/wms/production/recipeTemplate'
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -390,6 +391,14 @@ export interface PickList {
   principle: 'FEFO' | 'FIFO' | 'LIFO'; required: boolean; source: 'WAREHOUSE' | 'TYPE'; date_label: string; today: string; total: number; truncated: boolean
   best: { kind: 'TEM' | 'LOT'; pallet_code: string | null; location_code: string | null; rot_date: string | null; batch_lot: string | null; production_date: string | null } | null
   tem_groups: PickGroup[]; lot_groups: PickGroup[]
+}
+/** Ô nên lấy trước của từng mã còn thiếu — cùng thứ tự luân chuyển với "Lấy ở đâu" */
+export function usePickNext(batchId: string | undefined, materialIds: string[]) {
+  const ids = [...materialIds].sort().join(',')
+  return useQuery({
+    queryKey: [...K.stock, 'pick-next', batchId, ids], enabled: !!batchId && !!ids, staleTime: 5_000, placeholderData: keepPreviousData,
+    queryFn: async () => (await apiClient.get(`/wms/production/batches/${batchId}/pick-next`, { params: { material_ids: ids } })).data.data as { material_id: string; location_code: string | null; no_tem: boolean }[],
+  })
 }
 export function usePickList(batchId: string | undefined, materialId: string | undefined) {
   return useQuery({
@@ -792,6 +801,11 @@ export function useShiftNames(current?: string | null): string[] {
     const base = names.length ? names : ['Ca 1', 'Ca 2', 'Ca 3']
     return current && !base.includes(current) ? [...base, current] : base
   }, [data, current])
+}
+/** Ca đang chạy theo giờ bắt đầu đã khai (null = chưa khai giờ ⇒ người dùng tự chọn) */
+export function useShiftNow(): () => { name: string; dayOffset: 0 | -1 } | null {
+  const { data } = useImportShifts()
+  return () => { const r = shiftNow(data); const name = (r?.shift.name || r?.shift.code || '').trim(); return r && name ? { name, dayOffset: r.dayOffset } : null }
 }
 export function useShiftReport(id: string | undefined) {
   return useQuery({

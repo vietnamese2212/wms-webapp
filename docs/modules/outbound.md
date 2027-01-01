@@ -115,3 +115,8 @@ User: đổi xe pallet sang thùng rời mất ~15 giây. Đo 512 ca: thùng r�
 ## Giá cước của chuyến chỉ cho người có quyền Cước hoặc Điều vận (user duyệt 22/12/2026)
 - Middleware `hideTripFreight` (utils/tmsScope) gắn ở `/wms/outbound`: thiếu cả `freight.view` lẫn `dispatch.view` thì `freight_estimated`, `freight_detail`, `freight_tariff_id` trả null. Nhà xe theo luật riêng (chỉ thấy giá của mình).
 - Màn danh sách ẩn hẳn cột "Cước dự tính" với người không có quyền. Lưới: gói 87.
+
+## 01/01/2027 — Phiếu ngắn của kho chế biến (xuất tiêu hao / trả về kho chính)
+- Ở kho phụ nội bộ, "Tạo đơn" mở `KitchenIssueSheet`: chỉ mã, lượng, lý do. Body có `kitchen_issue: 'CONSUME' | 'RETURN'`; máy chủ điền nơi nhận, số phiếu (TH… / TV…) và loại kho (`applyKitchenIssue` → `kitchenIssueHeader`) rồi đi tiếp cùng luồng `createGDO` / `quickExportGDO`.
+- Trả về cần khách trỏ kho chính (Cài đặt WMS → Kho → Ship-to nhận); chưa có ⇒ 422 nói rõ chỗ khai. Mã của nhiều loại kho ⇒ 422, lập riêng từng phiếu.
+- Luật "trong khuôn viên" chỉ ở `isInSitePair` (BE `services/transferDest`, FE `utils/inSiteTrip`, test mirror). Gói QA 99.

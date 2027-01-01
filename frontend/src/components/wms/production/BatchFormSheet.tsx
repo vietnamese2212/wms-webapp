@@ -30,7 +30,7 @@ import { defaultExtraForms, hasMainForm } from '@/config/processForms'
 import { NoProcessFormNotice } from './NoProcessFormNotice'
 import { batchOpenBlockers } from '@/utils/batchOpenBlockers'
 import { PERIOD_RE, periodOfDate } from '@/utils/prodPeriod'
-import { useProductionTanks, useTankTypes, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, useMaterialRatios, NO_RATIOS, recipeListOnly, qaMade as isQaMade, openBatchAction, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart, type RouteStart } from '@/api/productionHooks'
+import { useProductionTanks, useTankTypes, useProductionWarehouses, useNextBatchCode, useCreateBatch, useUpdateBatch, useProcessForms, useShiftNames, useShiftNow, defaultKitchen, useSemiFinishedSearch, useRecipes, useRecipe, useMaterialRatios, NO_RATIOS, recipeListOnly, qaMade as isQaMade, openBatchAction, useBtpRoutes, useDichParents, tankFitsStarts, type BatchDetail, type BatchPart, type RouteStart } from '@/api/productionHooks'
 import { NoSemiFinishedHint } from './NoSemiFinishedHint'
 import { unitCode } from '@/utils/unitCode'
 import { codeNameLabel } from '@/utils/codeNameLabel'
@@ -155,6 +155,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
   const [err, setErr] = useState('')
   const create = useCreateBatch()
   const shiftNames = useShiftNames(shift || null)
+  const nowShift = useShiftNow()
   const update = useUpdateBatch()
 
   useEffect(() => {
@@ -185,7 +186,7 @@ export function BatchFormSheet({ open, onClose, batch, template, dichFor, onSave
       setKind('BASE')
       // bối cảnh Kho toàn cục: là kho chế biến thì lấy luôn; là kho nhà máy có đúng MỘT kho chế biến thì lấy kho đó
       setWh(defaultKitchen(kitchens, useGlobalScopeStore.getState().warehouseId, true))
-      setMat(''); setDate(todayVN()); setMachine(''); setShift(''); setCycle(''); setPlanned(''); setBatchNo(''); setTank(''); setNote(''); setRecipeId(''); setRatio(''); setHold('')
+      setMat(''); setDate(todayVN()); setMachine(''); setShift(nowShift()?.name ?? ''); setCycle(''); setPlanned(''); setBatchNo(''); setTank(''); setNote(''); setRecipeId(''); setRatio(''); setHold('')
     }
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 

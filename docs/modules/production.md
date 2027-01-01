@@ -842,3 +842,12 @@ User: "Chung trước, rồi mới tới kho sau chứ — nếu muốn theo t�
 
 ## Xuất Excel danh sách mẻ (01/01/2027)
 File có mọi mẻ khớp bộ lọc (duyệt trang bằng `fetchAllPages`, trần 20.000), không phải trang đang xem. Lưới: `ui-mes-steps.mjs` [9b]. Đề xuất cải tiến MES có số đo: `docs/plans/MES_UX_REVIEW_2027-01-01.md`.
+
+## Bớt thao tác cho người xưởng (01/01/2027, đi thử theo vai — user "làm đi")
+- **Ca điền sẵn theo giờ:** `ImportShift.start_time` (khai ở Cài đặt WMS → Ca nhập, dùng chung) → `utils/shiftNow.ts`. Mở ca, Lập mẻ, Nhập kho dùng chung hook `useShiftNow`. Chưa khai giờ cho ít nhất hai ca thì KHÔNG đoán: Mở ca để trống bắt chọn. Sau 0 giờ, trước ca sớm nhất = ca đêm của hôm qua.
+- **Trang mở đầu:** người có quyền LÀM trong Sản xuất mà không có Dashboard và chức danh chưa khai trang mở đầu ⇒ vào Mẻ chế biến (`noDashboardLanding`). Thanh dưới điện thoại có Mẻ, Bồn (mặc định; cấu hình riêng ở Cài đặt WMS → Hệ thống thắng).
+- **Camera giữ mở:** `QRScanDialog continuous`. Check đổ bồn quét liền các tem, đủ thì tự đóng; cấp NVL tự mở lại camera sau mỗi lần cấp khi mẻ còn thiếu. Đọc lại tem vừa nhận ⇒ bỏ qua, không dừng (`utils/scanRepeat.ts`).
+- **Form cấp mở từ "Quét cấp NVL"** liệt kê mã còn thiếu + ô nên lấy: `GET /production/batches/:id/pick-next`, cùng thứ tự luân chuyển với "Lấy ở đâu".
+- **Phiếu xuất ngắn của kho chế biến:** xem `outbound.md`. `GET /production/stock` nhận thêm quyền `outbound.create`.
+- **Điện thoại:** danh sách mẻ để Tình trạng ở cột thứ ba; trang mẻ không in tên bước hai lần; mã đã cấp đủ không còn nút Cấp (mẻ QA nhập số) hoặc nút xám (mẻ định mức).
+- Hủy dòng cấp nhầm và Xuất Excel đi theo bảng phân quyền (user chốt 01/01/2027): không tự cấp cho chức danh nào.

@@ -40,7 +40,8 @@ export interface FlowStep { key: string; label: string; state: FlowState; detail
  *  Bước đang tới KHÔNG phải việc của mình (thiếu quyền) ⇒ nền nhạt + đồng hồ cát + "chờ": người xem biết đang đợi người khác,
  *  không đi tìm nút. 28/12 (user: "tương tác vào đó thì hành động được luôn, áp dụng cho cái nào đang sáng thôi"): bước đang tới của mình là
  *  NÚT, chạy đúng nút tương ứng ở đầu trang; bước đã xong, bước sau và bước chờ người khác vẫn chỉ để xem. */
-export function FlowStrip({ steps }: { steps: FlowStep[] }) {
+/** `short` (điện thoại): nút của bước đang tới đã nằm ở đầu trang ⇒ dải chỉ in số bước + tiến độ, không lặp tên việc lần nữa */
+export function FlowStrip({ steps, short }: { steps: FlowStep[]; short?: boolean }) {
   const long = steps.length > 9
   return (
     <ol className="flex flex-wrap items-center gap-1 min-w-0" aria-label="Các bước của mẻ">
@@ -56,7 +57,7 @@ export function FlowStrip({ steps }: { steps: FlowStep[] }) {
               title={acts.length === 1 ? `Bấm để làm bước này: ${acts[0].label}` : 'Bấm để chọn bồn làm bước này'}
               className="relative flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-blue-500 bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white transition-transform duration-150 hover:bg-blue-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 max-sm:min-h-[26px] max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 max-sm:after:content-['']">
               <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center tabular-nums">{i + 1}</span>
-              <span className="truncate leading-[1.4]">{text}</span><ChevronRight className="h-3 w-3 shrink-0" />
+              <span className={`truncate leading-[1.4] ${short ? 'hidden sm:inline' : ''}`}>{text}</span>{short && s.detail && <span className="leading-[1.4] tabular-nums sm:hidden">{s.detail}</span>}<ChevronRight className="h-3 w-3 shrink-0" />
             </button>
           )
           return (
@@ -220,15 +221,21 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [open, batchId]) // eslint-disable-line react-hooks/exhaustive-deps
-  async function onCode(code: string) {
-    if (!code.trim() || scan.isPending || !tankId) return
+  async function onCode(code: string): Promise<boolean> {
+    if (!code.trim() || scan.isPending || !tankId) return false
     setErr(''); setOkMsg('')
     try {
       // đã biết mẻ ⇒ gửi kèm (tem của mẻ khác bị từ chối); chưa biết (mở ở thẻ bồn) ⇒ server lấy mẻ từ mã lô trong tem
       const r = await scan.mutateAsync({ batch_id: view?.batch.id ?? batchId ?? undefined, tank_id: tankId, code: code.trim() })
       if (!view) prefillQty(r)
       setView(r); setOkMsg(`Đã nhận pallet ${r.pallet_no}/${r.batch.label_count}`)
-    } catch (e) { setErr(apiMsg(e)) }
+      if (new Set(r.scans.map(x => x.pallet_no)).size >= (r.batch.label_count ?? 0)) setCam(false)   // đủ tem thì tự đóng camera
+      return true
+    } catch (e) {
+      setErr(apiMsg(e))
+      // pallet đã quét từ lượt trước ⇒ báo rồi camera quét tiếp; lỗi khác (tem mẻ khác…) mới dừng lại
+      return (e as AxiosError<{ error?: { code?: string } }>)?.response?.data?.error?.code === 'MES_ALREADY'
+    }
   }
   const total = view?.batch.label_count ?? 0
   const scanned = new Set((view?.scans ?? []).map(s => s.pallet_no))
@@ -316,7 +323,8 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
           </>
         )}
       </div>
-      <QRScanDialog open={cam} onClose={() => setCam(false)} warehouseId={warehouseId} title="Quét tem pallet của mẻ" onScan={t => { setCam(false); void onCode(t) }} />
+      <QRScanDialog open={cam} onClose={() => setCam(false)} warehouseId={warehouseId} title="Quét tem pallet của mẻ" continuous onScan={onCode}
+        status={err ? <p className="font-semibold text-red-700">{err}</p> : <p className={okMsg ? 'font-semibold text-green-700' : 'text-slate-600'}>{okMsg || 'Đưa từng tem vào khung'}{total ? ` · đã quét ${scanned.size}/${total}` : ''}</p>} />
     </FormSheet>
   )
 }

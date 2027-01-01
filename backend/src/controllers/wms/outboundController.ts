@@ -64,7 +64,7 @@ import {
 } from '../../services/dateRulePolicy'
 import { applyMasterToOpenOrders, APPLY_MASTER_CAP } from '../../services/dateRuleApply'
 import { scanReleaseDelta } from '../../utils/scanRelease'
-import { destInfoOfShipto, destInfoForShiptos, orbitErrorOf, asUnlinkedPolicy, linkCustomersByWarehouseCode, type DestInfo } from '../../services/transferDest'
+import { destInfoOfShipto, destInfoForShiptos, isInSitePair, kitchenIssueHeader, orbitErrorOf, asUnlinkedPolicy, linkCustomersByWarehouseCode, type DestInfo } from '../../services/transferDest'
 
 const now = () => new Date().toISOString()
 
@@ -1570,8 +1570,7 @@ async function isInSiteTrip(sourceWhId: string | null | undefined, shipto: strin
   if (!String(shipto ?? '').trim()) return (await parentOfWh(sourceWhId)) != null
   const dest = await orbitWhByShipto(shipto)
   if (!dest) return false
-  if (dest.parent_warehouse_id === sourceWhId) return true
-  return (await parentOfWh(sourceWhId)) === dest.id
+  return isInSitePair({ id: sourceWhId, parent_warehouse_id: await parentOfWh(sourceWhId) }, dest)
 }
 
 // Số thùng/nhặt lẻ từ client phải là số hữu hạn ≥ 0 — số âm/NaN lọt vào phá tổng, shortage, pool (NaN còn 500 lúc insert)
@@ -1734,9 +1733,30 @@ async function duplicateDoError(
   return null
 }
 
+/** PHIẾU NGẮN của kho chế biến (`kitchen_issue`): điền nơi nhận + số phiếu + loại kho vào body, rồi đi tiếp CÙNG luồng tạo chuyến với form đầy đủ.
+ *  false = đã trả lỗi. Dùng cho cả "Lưu" lẫn "Tạo & Xuất luôn". */
+async function applyKitchenIssue(req: Request, res: Response): Promise<boolean> {
+  const b = req.body as { kitchen_issue?: unknown; reason?: unknown; warehouse_id?: string; warehouse_type?: string | null; items?: { material_code?: string }[] } & Record<string, unknown>
+  if (b.kitchen_issue == null) return true
+  if (b.kitchen_issue !== 'CONSUME' && b.kitchen_issue !== 'RETURN') { fail(res, 'Loại phiếu của kho chế biến không hợp lệ', 400); return false }
+  if (typeof b.warehouse_id !== 'string' || !guardWhCreate(req, res, b.warehouse_id)) { if (!res.headersSent) fail(res, 'Chọn kho xuất', 400); return false }
+  const head = await kitchenIssueHeader(b.warehouse_id, b.kitchen_issue, String(b.reason ?? '').slice(0, 200))
+  if ('error' in head) { fail(res, 422, 'KITCHEN_ISSUE', head.error); return false }
+  // loại kho lấy từ chính mã hàng — một phiếu một loại kho như form đầy đủ
+  const codes = [...new Set((Array.isArray(b.items) ? b.items : []).map(i => String(i?.material_code ?? '')).filter(Boolean))]
+  if (codes.length > 300) { fail(res, 'Một phiếu tối đa 300 mã', 400); return false }
+  const { data: mats, error } = await supabase.from('Material').select('category').in('material_code', codes)
+  if (error) { fail(res, error); return false }
+  const cats = [...new Set(((mats ?? []) as { category: string | null }[]).map(m => m.category).filter((c): c is string => !!c))]
+  if (cats.length > 1) { fail(res, 422, 'KITCHEN_ISSUE', `Các mã thuộc nhiều loại kho (${cats.join(', ')}) — lập riêng mỗi loại kho một phiếu`); return false }
+  Object.assign(b, head, { warehouse_type: cats[0] ?? undefined, export_type: undefined, dvvt: undefined })
+  return true
+}
+
 export async function createGDO(req: Request, res: Response) {
   try {
     if (!requireBaseQty(req, res)) return   // BASE UNIT: chặn payload bundle cũ (thùng thập phân)
+    if (!(await applyKitchenIssue(req, res))) return
     const { delivery_date, warehouse_id, dvvt, customer_name, delivery_code, export_type, warehouse_type, shipto_party, items, allow_duplicate_do } = req.body as {
       delivery_date: string; warehouse_id?: string; dvvt?: string
       customer_name?: string; delivery_code?: string; export_type?: string; warehouse_type?: string; shipto_party?: string; allow_duplicate_do?: boolean
@@ -1859,6 +1879,7 @@ export async function createGDO(req: Request, res: Response) {
 export async function quickExportGDO(req: Request, res: Response) {
   try {
     if (!requireBaseQty(req, res)) return   // BASE UNIT: chặn payload bundle cũ (thùng thập phân)
+    if (!(await applyKitchenIssue(req, res))) return
     const { delivery_date, warehouse_id, dvvt, customer_name, delivery_code, export_type, warehouse_type, shipto_party, license_plate, gate_registration_id, items, allow_duplicate_do } = req.body as {
       delivery_date: string; warehouse_id?: string; dvvt?: string
       customer_name?: string; delivery_code?: string; export_type?: string; warehouse_type?: string; shipto_party?: string; license_plate?: string

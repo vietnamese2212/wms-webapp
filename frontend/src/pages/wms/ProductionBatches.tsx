@@ -18,6 +18,7 @@ import { FilterBar, FilterSheetButton, type FilterDef } from '@/components/share
 import { SummaryBand } from '@/components/shared/SummaryBand'
 import { ActionCluster, type ActionItem } from '@/components/shared/ActionBtn'
 import { BatchFormSheet } from '@/components/wms/production/BatchFormSheet'
+import { useIsPhone } from '@/hooks/useIsPhone'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useCanSeePath } from '@/hooks/useCanSeePath'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
@@ -51,7 +52,11 @@ const COLS: RtColDef[] = [
   { id: 'code', label: 'Mã lô', w: 130 },
 ]
 
+// điện thoại: Tình trạng đứng thứ ba để thấy ngay, không phải kéo ngang (máy tính giữ thứ tự người dùng đã chốt 18/11)
+const PHONE_COLS: RtColDef[] = [...COLS.slice(0, 2).map(c => ({ ...c, w: c.id === 'day' ? 116 : 104 })), { ...COLS.find(c => c.id === 'stage')!, w: 160 }, ...COLS.slice(2).filter(c => c.id !== 'stage')]
+
 export default function ProductionBatches() {
+  const phone = useIsPhone()
   const navigate = useNavigate()
   const { pin: pinBatch, unpin: unpinBatch, isPinned: isBatchPinned } = useActiveBatchesStore()
   const canSeePath = useCanSeePath()
@@ -153,9 +158,9 @@ export default function ProductionBatches() {
           ...(Number(sum?.done ?? 0) > 0 ? [{ label: 'Xong', value: nf(sum?.done), tip: BATCH_STAGE.done.tip }] : []),
           { label: 'QA loại', value: nf(sum?.rejected), danger: Number(sum?.rejected ?? 0) > 0, tip: BATCH_STAGE.rejected.tip },
           ...(totalPages > 1 ? [{ label: 'Trang', value: `${page}/${totalPages}` }] : []),
-        ]} />
+        ]} mobilePairs />
         <div className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-4">
-          <ResizableTable storageKey="production_batches_cols_v8" cols={COLS}>
+          <ResizableTable key={phone ? 'phone' : 'desk'} storageKey={phone ? 'production_batches_phone_cols_v2' : 'production_batches_cols_v8'} cols={phone ? PHONE_COLS : COLS}>
             <TableBody>
               {q.isError && <TableEmptyRow colSpan={COLS.length}><span className="text-red-600">{apiMsg(q.error)}</span></TableEmptyRow>}
               {!q.isError && q.isLoading && !rows.length && <TableEmptyRow colSpan={COLS.length}>Đang tải…</TableEmptyRow>}
@@ -165,6 +170,7 @@ export default function ProductionBatches() {
                 // 1/12: mẻ dịch nằm NGAY DƯỚI mẻ BTP của nó (máy chủ xếp) — vạch cam bên trái nối cả cụm, mẻ dịch có nét gấp ↳ + nền nhạt
                 const kid = !!r.parent_batch_id && pageIds.has(r.parent_batch_id), grp = kid || heads.has(r.id)
                 const pinned = isBatchPinned(r.id)
+                const stageCell = <TableCell className={TD} data-step={r.step ?? undefined}><StageBadge stage={r.stage} step={r.step} /></TableCell>
                 return (
                   <TableRow key={r.id} data-stage={stageOf(r.stage)} data-pair={kid ? 'dich' : grp ? 'btp' : undefined} className={`cursor-pointer ${stageRowText(r.stage)} ${dense ? '' : '[&_td]:py-2.5'} ${kid ? 'bg-amber-50/60' : ''}`}
                     onClick={() => navigate(`/wms/production/${r.id}`)} title="Mở mẻ">
@@ -185,9 +191,10 @@ export default function ProductionBatches() {
                         <StageSymbol stage={r.stage} step={r.step} />
                       </span>
                     </TableCell>
+                    {phone && stageCell}
                     <TableCell className={`${TD} font-mono font-semibold truncate`} title={(r.tank_codes ?? []).join(', ') || undefined}>{(r.tank_codes?.length ? r.tank_codes.join(', ') : r.tank_code) ?? <span className="text-slate-300 font-normal">—</span>}</TableCell>
                     <TableCell className={`${TD} truncate`} title={r.material_name ?? ''}><span className="font-mono font-semibold">{r.material_code}</span> {r.material_name ?? ''}</TableCell>
-                    <TableCell className={TD} data-step={r.step ?? undefined}><StageBadge stage={r.stage} step={r.step} /></TableCell>
+                    {!phone && stageCell}
                     <TableCell className={NUM} title={`${r.rm_lines} dòng rút · ${r.rm_materials} mã nguyên liệu`}>{r.rm_lines ? <>{r.rm_lines} <span className="text-slate-400 font-normal">dòng</span></> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
                     <TableCell className={NUM}>{Number(r.filled) ? <>{nf(r.filled)} <span className="text-slate-400 font-normal">L</span></> : <span className="text-slate-300 font-normal">—</span>}</TableCell>
                     <TableCell className={NUM} data-testid="row-in-tank">{Number(r.in_tank) ? <>{nf(r.in_tank)} <span className="text-slate-400 font-normal">L</span>{!!r.now_tanks?.length && <span className="block font-mono text-[10px] font-semibold leading-tight text-emerald-700 whitespace-normal [overflow-wrap:anywhere]">{r.now_tanks.join(', ')}</span>}</> : <span className="text-slate-300 font-normal">—</span>}</TableCell>

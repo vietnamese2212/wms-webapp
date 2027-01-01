@@ -37,6 +37,7 @@ import { useSavedViewsStore } from '@/stores/savedViewsStore'
 import { useActiveVehiclesStore } from '@/stores/activeVehiclesStore'
 import { formatTimestampTime, formatTimestampDate } from '@/utils/formatters'
 import { isQtyLike } from '@/utils/inventoryMode'
+import { KitchenIssueSheet } from '@/components/wms/production/KitchenIssueSheet'
 import { isInSiteTrip } from '@/utils/inSiteTrip'
 import { rowText, type RowStatusKey } from '@/lib/rowStatus'
 import { useColumnResize } from '@/components/shared/useColumnResize'
@@ -316,6 +317,10 @@ export default function Outbound() {
   const [uploadWarn,      setUploadWarn]      = useState<string | null>(null)
   const [postUploadLoading, setPostUploadLoading] = useState(false)
   const [showCreate,  setShowCreate]  = useState(false)
+  const { data: createWhs = [] } = useWarehouses(true)
+  const createWhId = f.warehouseId || user?.warehouse_id || ''
+  const kitchen = (createWhs as WarehouseLite[]).find(w => w.id === createWhId && !!w.parent_warehouse_id) ?? null
+  const kitchenParent = (createWhs as WarehouseLite[]).find(w => w.id === kitchen?.parent_warehouse_id)?.name ?? 'kho chính'
   const [showUpload,  setShowUpload]  = useState(false)
   // KIỂM TRƯỚC KHI GHI (chuẩn 29/07) — LUÔN kiểm rồi hiện báo cáo 80% màn hình chờ Xác nhận.
   // (VL06O + KH điều vận đã chuyển sang trang Dữ liệu bên ngoài — xem external/VcUploadDialog.)
@@ -984,7 +989,10 @@ export default function Outbound() {
       )}
 
       {/* Modals */}
-      {showCreate && (
+      {/* kho phụ chỉ xuất tiêu hao hoặc trả kho cha ⇒ phiếu ngắn, không dùng form xe tải */}
+      {showCreate && kitchen && <KitchenIssueSheet warehouse={kitchen} parentName={kitchenParent} onClose={() => setShowCreate(false)}
+        canQuick={can(perms, 'outbound', 'quick_export') && (isQtyLike(kitchen.inventory_mode) || kitchen.inventory_mode === 'NONE')} />}
+      {showCreate && !kitchen && (
         <GDOModal
           defaultWarehouseId={f.warehouseId || user?.warehouse_id || ''}
           onClose={() => setShowCreate(false)}

@@ -16,22 +16,11 @@
 // chữ 11 px, nút bên trong nhỏ hơn tầm ngón tay, và chạm hụt một nhát là đóng mất. Dưới `sm` mở thành
 // TẤM TRƯỢT TỪ ĐÁY: rộng hết bề ngang, chữ 13 px, nút cao 44 px, có thanh kéo + nút Đóng rõ ràng.
 // Cùng một `tip` cho cả hai lối — nơi gọi không phải biết mình đang ở màn nào.
+import { useIsPhone } from '@/hooks/useIsPhone'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Info, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-
-/** < 640 px (breakpoint `sm` của Tailwind) = màn cầm tay: PDA, điện thoại kho */
-function useIsPhone() {
-  const [p, setP] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 639px)')
-    const h = () => setP(mq.matches)
-    mq.addEventListener('change', h)
-    return () => mq.removeEventListener('change', h)
-  }, [])
-  return p
-}
 
 export function InfoTip({ tip, side = 'bottom', className, noFocus }: {
   /** Nội dung. Dạng HÀM khi bên trong có nút bấm — nhận sẵn `close` để tự đóng sau khi bấm

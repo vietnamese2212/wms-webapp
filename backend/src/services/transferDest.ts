@@ -12,6 +12,7 @@
  *
  * Tự nối duy nhất theo ĐỊNH DANH: ship-to trùng `Warehouse.code` của kho đang hoạt động (`linkCustomersByWarehouseCode`).
  */
+import { randomUUID } from 'crypto'
 import { db } from '../lib/supabase'
 import { fetchAllByIdChunks, fetchAllRowsParallel } from '../utils/pagination'
 import { normShipto } from './dateRulePolicy'
@@ -57,6 +58,17 @@ export function orbitErrorOf(
     return 'Kho phụ nội bộ chỉ xuất trả về kho parent hoặc xuất tiêu hao (không gắn ship-to kho khác)'
   return null
 }
+/**
+ * CẶP KHO TRONG KHUÔN VIÊN: kho cha ↔ kho phụ của nó, CẢ HAI CHIỀU. Một chỗ cho lúc xuất (miễn biển số, cổng, cân) và lúc nhận
+ * (miễn booking): bản chép tay ở cửa nhận chỉ miễn chiều cha → phụ nên kho chính không nhận được hàng chế biến trả về (C230).
+ * FE hỏi cùng câu ở `utils/inSiteTrip.ts` (test mirror inSiteTrip).
+ */
+export function isInSitePair(
+  a: { id: string; parent_warehouse_id?: string | null } | null | undefined,
+  b: { id: string; parent_warehouse_id?: string | null } | null | undefined,
+): boolean {
+  return !!a && !!b && a.id !== b.id && (b.parent_warehouse_id === a.id || a.parent_warehouse_id === b.id)
+}
 export const asUnlinkedPolicy = (v: unknown): UnlinkedPolicy => (v === 'WARN' || v === 'BLOCK' ? v : 'NONE')
 
 // ─── Phần DB ──────────────────────────────────────────────────────────────────────────────────────
@@ -82,6 +94,26 @@ export async function destInfoForShiptos(shiptos: (string | null | undefined)[])
     out.set(code, { dest: pickDest(c, whById), hint: unlinkedHint(c, whs) })
   }
   return out
+}
+
+/** PHIẾU XUẤT NGẮN CỦA KHO PHỤ: tiêu hao (không ship-to) hoặc trả về kho cha (ship-to = khách trỏ kho cha). Người lập chỉ khai mã, lượng,
+ *  lý do; nơi nhận và số phiếu do máy chủ điền. Trả `error` khi kho không phải kho phụ hoặc chưa có khách nào trỏ kho cha. */
+export async function kitchenIssueHeader(whId: string | null | undefined, kind: 'CONSUME' | 'RETURN', reason: string): Promise<{ error: string } | { shipto_party: string | null; customer_name: string; delivery_code: string }> {
+  const { data: w, error } = await db.from('Warehouse').select('id, parent_warehouse_id').eq('id', whId ?? '').maybeSingle()
+  if (error) throw error
+  if (!w?.parent_warehouse_id) return { error: 'Phiếu tiêu hao / trả về kho chính chỉ lập ở kho phụ nội bộ' }
+  const [y, m, d] = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-')
+  const code = `${kind === 'RETURN' ? 'TV' : 'TH'}${d}${m}${y.slice(2)}-${randomUUID().slice(0, 6).toUpperCase()}`
+  const note = reason.trim() ? ` · ${reason.trim()}` : ''
+  if (kind === 'CONSUME') return { shipto_party: null, customer_name: `Xuất tiêu hao${note}`, delivery_code: code }
+  const [{ data: p, error: pe }, { data: cs, error: ce }] = await Promise.all([
+    db.from('Warehouse').select('name').eq('id', w.parent_warehouse_id).maybeSingle(),
+    db.from('Customer').select('ship_to_code').eq('warehouse_id', w.parent_warehouse_id).eq('is_active', true).order('ship_to_code').limit(1),
+  ])
+  if (pe ?? ce) throw pe ?? ce
+  const ship = cs?.[0]?.ship_to_code
+  if (!ship) return { error: `Kho chính "${p?.name ?? ''}" chưa có Ship-to nhận nên chưa lập được phiếu trả về — khai ở Cài đặt WMS → Kho → Ship-to nhận` }
+  return { shipto_party: ship, customer_name: `Trả về ${p?.name ?? 'kho chính'}${note}`, delivery_code: code }
 }
 
 export async function destInfoOfShipto(shipto: string | null | undefined): Promise<DestInfo> {

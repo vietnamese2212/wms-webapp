@@ -545,6 +545,9 @@ function ProductionBatchDetail() {
     <span className="font-semibold text-emerald-700" data-testid="batch-now-in">Đang ở {nowIn.map((l, i) => <span key={l.id} className="whitespace-nowrap">{i ? ', ' : ''}<span className="font-mono">{l.tank!.code}</span> {nfQty(l.qty_remaining)} {l.tank!.unit}</span>)}</span>
   ) : null
   const temTotal = consumedNoun(live)
+  const stepShown = strict && b.status !== 'CANCELLED' && steps.some(s => s.state === 'now')
+  // mẻ QA nhập số: mã đã đủ thì cửa cấp chặn mọi lượng thêm ⇒ không còn nút; mẻ định mức vẫn cấp thêm được (trong / ngoài mức lệch) ⇒ nút lùi về xám
+  const giveState = (r: (typeof board)[number]): 'none' | 'more' | 'need' => nn || r.required == null ? 'need' : stOf(r).need > 0 ? 'need' : b.qa_qty ? 'none' : 'more'
   const canReverse = open && !hasFill && can(perms, 'production', 'reverse')
   // ── 2/12 QUAY LẠI BƯỚC TRƯỚC (user: "việc tìm thao tác gỡ đang hơi khó"): mọi bước gỡ được, bước làm SAU CÙNG ở trên ──
   const backItems: BackItem[] = []
@@ -574,7 +577,8 @@ function ProductionBatchDetail() {
                 <ArrowLeft className="h-4 w-4" />
               </button>
               <span data-stage={stageOf(g?.stage)} className={`font-semibold font-mono text-xs sm:text-sm leading-tight break-all whitespace-normal sm:whitespace-nowrap sm:shrink-0 min-w-0 ${stageText(g?.stage)}`}>{b.batch_code}</span>
-              <StageBadge stage={g?.stage} step={g?.step} title={stageOf(g?.stage) === 'rejected' && b.qa_note ? `QA loại: ${b.qa_note}` : undefined} />
+              {/* điện thoại: dải bước ngay dưới đã nói mẻ đang ở bước nào ⇒ không in nhãn lần nữa */}
+              <span className={stepShown ? 'hidden sm:contents' : 'contents'}><StageBadge stage={g?.stage} step={g?.step} title={stageOf(g?.stage) === 'rejected' && b.qa_note ? `QA loại: ${b.qa_note}` : undefined} /></span>
               {g?.empty_no_qa && <StatusBadge tone="amber" title="Dịch đã rót / xả hết mà QA chưa chấm ở bồn — bồn trống nên không chấm lại được">Chưa chấm QA</StatusBadge>}
               <span className="hidden sm:inline-flex items-center gap-2 shrink-0">{pinInfo}</span>
             </div>
@@ -618,7 +622,7 @@ function ProductionBatchDetail() {
             )}
           </div>
           <div className="2xl:hidden empty:hidden" data-testid="batch-dich-row">{dichLine}</div>
-          {strict && b.status !== 'CANCELLED' && <FlowStrip steps={flowSteps} />}
+          {strict && b.status !== 'CANCELLED' && <FlowStrip steps={flowSteps} short={actions.some(a => a.primary && !a.mobileHidden)} />}
           {open && b.label_ver > 0 && !b.label_at && (
             <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-800 flex items-center gap-1.5 flex-wrap">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" /><span>Mã lô đã đổi — tem pallet in trước đó mất hiệu lực.</span>
@@ -760,9 +764,9 @@ function ProductionBatchDetail() {
                         className={`underline decoration-dotted underline-offset-2 ${short ? 'text-red-600' : 'font-normal text-slate-500'}`} title={short ? 'Tồn ở kho chế biến không đủ phần còn thiếu — bấm xem tồn theo %Date' : 'Xem tồn theo %Date'}>{qtyNum(Math.max(Number(r.available), 0), r)}</button>
                         <QtyPackHintLine qty={Math.max(Number(r.available), 0)} mat={r} /></>,
                     ]}
-                    aside={canConsume && !r.removed ? (
+                    aside={canConsume && !r.removed && giveState(r) !== 'none' ? (
                       <button type="button" onClick={() => openConsume(r.material_id, noStock)} aria-label={`Cấp ${r.material_code}`}
-                        className={`touch-target inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs text-blue-700 ${noStock ? 'opacity-60' : ''}`}>
+                        className={`touch-target inline-flex items-center gap-1 rounded border px-2.5 py-1.5 text-xs ${giveState(r) === 'more' ? 'border-slate-200 bg-white text-slate-500' : 'border-blue-200 bg-blue-50 text-blue-700'} ${noStock ? 'opacity-60' : ''}`}>
                         {byScan ? <ScanIcon className="h-4 w-4" /> : <Plus className="h-4 w-4" />}Cấp
                       </button>
                     ) : null} />
@@ -829,9 +833,9 @@ function ProductionBatchDetail() {
                     <TableCell className={TD}>{noStock ? <span className="text-slate-300">—</span> : byScan ? <StatusBadge tone="sky">Quét tem</StatusBadge> : <StatusBadge tone="purple">Chọn lô</StatusBadge>}</TableCell>
                     <TableCell className={TD}>{statusBadge(r)}</TableCell>
                     <TableCell className={`${TD} sticky right-0 z-10 ${exp ? 'bg-sky-50' : 'bg-white'} text-right`}>
-                      {canConsume && !r.removed && (
+                      {canConsume && !r.removed && giveState(r) !== 'none' && (
                         <button type="button" onClick={() => openConsume(r.material_id, noStock)}
-                          className={`touch-target inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-1 text-blue-700 hover:bg-blue-100 ${noStock ? 'opacity-60' : ''}`}
+                          className={`touch-target inline-flex items-center gap-1 rounded border px-2 py-1 ${giveState(r) === 'more' ? 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50' : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'} ${noStock ? 'opacity-60' : ''}`}
                           title={noStock ? 'Lần tải trước kho chế biến hết mã này — bấm để kiểm lại (hàng vừa chuyển sang vẫn cấp được)' : byScan ? 'Quét tem để cấp nguyên liệu này' : 'Chọn lô để cấp nguyên liệu này (hàng không có tem)'}>
                           {byScan ? <ScanIcon className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}Cấp
                         </button>

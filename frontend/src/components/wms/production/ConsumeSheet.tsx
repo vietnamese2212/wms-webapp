@@ -23,7 +23,7 @@ import { Label } from '@/components/ui/label'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useWedgeScanner } from '@/hooks/useWedgeScanner'
 import {
-  scanCheck, useConsumeScan, useConsumeLot, useProductionStock, usePickList, useExpiryRequest, useExpiryDecide,
+  scanCheck, useConsumeScan, useConsumeLot, useProductionStock, usePickList, usePickNext, useExpiryRequest, useExpiryDecide,
   type BatchDetail, type ScanEntry, type PickList, type PickGroup, type MesExpiry, type MesRotation, type ExpirySubject,
 } from '@/api/productionHooks'
 import { usePctBands } from '@/api/hooks'
@@ -74,6 +74,8 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
   const [entry, setEntry] = useState<ScanEntry | null>(null)
   const [looking, setLooking] = useState(false)
   const [camOpen, setCamOpen] = useState(false)
+  /** đang cấp bằng camera điện thoại: cấp xong một tem thì camera tự mở lại, tới khi bấm ✕ hoặc đủ — không phải bấm mở camera từng tem */
+  const camLoop = useRef(false)
   const [qty, setQty] = useState(0)
   const [err, setErr] = useState('')
   const [done, setDone] = useState<string | null>(null)
@@ -108,6 +110,7 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
 
   useEffect(() => {
     if (!open) return
+    camLoop.current = false
     reset(); setDone(null); setMatTerm(''); setLotSel(''); setPickOpen(false)
     // dòng có hàng KHÔNG tem và không còn tem nào ⇒ vào thẳng "Không có tem"; còn lại luôn bắt đầu bằng quét
     const lotFirst = !!focus && Number(focus.tem_pallets) === 0 && Number(focus.available_no_tem) > 0
@@ -208,8 +211,12 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
         const r = await consumeScan.mutateAsync({ batchId: batch.id, entry_id: entry.id, qty, rotation_override_reason: overrideReason })
         const row = r.rows[0]
         setDone(`Đã cấp ${unitText(qty)} từ tem ${entry.pallet_code} — tem còn ${unitText(Number(row?.remaining ?? 0))}${row?.rotation_violation ? ' · ghi nhận lấy khác thứ tự' : ''}`)
+        // còn việc thì mở lại camera: đang cấp một mã ⇒ mã đó còn thiếu; quét tự do ⇒ mẻ còn mã thiếu (mẻ không định mức: luôn mở lại)
+        const left = (id: string) => needOf(id) - (id === entry.material_id ? qty : 0) > 0.0005
+        const more = batch.no_norm || (focus ? focus.required == null || left(focus.material_id) : batch.board.some(x => left(x.material_id)))
         reset()
-        setTimeout(() => inputRef.current?.focus(), 50)
+        if (camLoop.current && more) setCamOpen(true)
+        else { camLoop.current = false; setTimeout(() => inputRef.current?.focus(), 50) }
       } else if (lotG && matId) {
         const r = await consumeLot.mutateAsync({ batchId: batch.id, material_id: matId, production_date: lotG.production_date, batch_lot: lotG.batch_lot, qty,
           rotation_override_reason: overrideReason })
@@ -228,6 +235,10 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
     setErr('')
     try { await expDec.mutateAsync({ batchId: batch.id, subject, decision, note }) } catch (e) { setErr(apiMsg(e)) }
   }
+  // CÒN THIẾU GÌ, LẤY Ở Ô NÀO — mở từ "Quét cấp NVL" (không gắn một mã): người cấp khỏi phải đóng form để xem bảng
+  const missing = open && mode === 'SCAN' && !focus && !entry
+    ? batch.board.filter(r => !r.removed && (batch.no_norm ? r.listed && !(Number(r.consumed) > 0) : needOf(r.material_id) > 0)) : []
+  const nextOf = new Map((usePickNext(open ? batch.id : undefined, missing.map(r => r.material_id)).data ?? []).map(n => [n.material_id, n]))
   const focusNeed = focus ? needOf(focus.material_id) : 0
   const pickMat: MatUnits | null = (mode === 'SCAN' ? entry?.material : lotMat) ?? focus ?? null
   const temGroups = list?.tem_groups ?? NO_GROUPS
@@ -291,7 +302,7 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
               <Input ref={inputRef} autoFocus value={code} onChange={e => { setCode(e.target.value); if (entry) setEntry(null) }}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void lookup(code) } }}
                 placeholder="Bắn súng / quét camera / gõ mã rồi Enter" className="h-9 sm:h-8 text-xs font-mono flex-1 min-w-0" />
-              <Button type="button" variant="outline" size="sm" className="h-9 sm:h-8 shrink-0" onClick={() => setCamOpen(true)} title="Quét bằng camera">
+              <Button type="button" variant="outline" size="sm" className="h-9 sm:h-8 shrink-0" onClick={() => { camLoop.current = true; setCamOpen(true) }} title="Quét bằng camera" aria-label="Quét bằng camera">
                 <ScanIcon className="h-4 w-4" />
               </Button>
             </div>
@@ -320,6 +331,26 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
             </div>
           )}
         </>)}
+
+        {missing.length > 0 && (
+          <div className="rounded-lg border border-slate-200" data-testid="consume-missing">
+            <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1 text-[10px] font-medium text-slate-500">
+              <span className="min-w-0 flex-1">Còn thiếu {missing.length} mã</span><span className="w-24 shrink-0">Lấy ở ô</span>{!batch.no_norm && <span className="w-24 shrink-0 text-right">Thiếu</span>}
+            </div>
+            <div className="divide-y divide-slate-100">
+              {missing.map(r => {
+                const n = nextOf.get(r.material_id)
+                return (
+                  <div key={r.material_id} className="flex items-center gap-2 px-3 py-1" data-missing={r.material_code}>
+                    <div className="min-w-0 flex-1"><span className="font-mono font-semibold">{r.material_code}</span><span className="block truncate text-[11px] text-slate-500">{r.material_name ?? ''}</span></div>
+                    <span className="w-24 shrink-0 break-words">{n ? <><span className="font-mono font-semibold">{n.location_code ?? 'Chưa xếp ô'}</span>{n.no_tem && <span className="block text-[10px] text-slate-500">Không có tem</span>}</> : Number(r.available) > 0 ? '—' : <span className="text-red-600">Hết hàng</span>}</span>
+                    {!batch.no_norm && <span className="w-24 shrink-0 text-right font-semibold tabular-nums text-amber-700">{qtyCode(needOf(r.material_id), r)}</span>}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {mode === 'LOT' && (<>
           {!focus && (
@@ -395,7 +426,8 @@ export function ConsumeSheet({ open, onClose, batch, focusId }: {
         )}
       </div>
       {detailId && <PalletDetailDialog entryId={detailId} onClose={() => setDetailId(null)} />}
-      <QRScanDialog open={camOpen} onClose={() => setCamOpen(false)} warehouseId={batch.warehouse_id}
+      <QRScanDialog open={camOpen} onClose={() => { camLoop.current = false; setCamOpen(false) }} warehouseId={batch.warehouse_id}
+        status={done ? <p className="font-semibold text-green-700">{done}</p> : undefined}
         title="Quét tem nguyên liệu" onScan={t => { setCamOpen(false); void lookup(t) }} />
     </FormSheet>
   )

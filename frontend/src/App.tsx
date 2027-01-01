@@ -2,7 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { Shell } from '@/components/layout/Shell'
 import { useAuthStore } from '@/stores/authStore'
 import { can, canAccess, canAccessAny, isAdmin, type ModuleKey, type ModulePermissions } from '@/config/permissions'
-import { landingOf } from '@/config/landing'
+import { landingOf, noDashboardLanding } from '@/config/landing'
 import { Pages } from '@/routes/lazyPages'
 
 // Login giữ eager (màn đầu khi chưa đăng nhập). Mọi trang còn lại tách chunk
@@ -77,7 +77,7 @@ function DashboardRoute({ children }: { children: React.ReactNode }) {
   const landing = landingOf(user)
   if (landing && !landingDoneThisSession()) return <Navigate to={landing} replace />
   const allowed = isAdmin(user) || canAccess(perms, 'dashboard')
-  if (!allowed) return <Navigate to="/wms/alerts" replace />
+  if (!allowed) return <Navigate to={noDashboardLanding(perms)} replace />
   return <>{children}</>
 }
 

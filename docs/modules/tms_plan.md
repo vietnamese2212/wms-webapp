@@ -68,3 +68,6 @@ vận bấm "Đã giao" (hoặc "Hoàn tác") ngay trên hành trình xe trong c
 - Khung phải đúng loại kho và loại xe của lệnh (`slotKindMismatch`), cả ở API. Biển thuộc đội xe của nhà xe khác, hoặc đang giữ khung cho lệnh nhà xe khác, thì không đặt được; biển không nằm trong đội xe nào vẫn cho.
 - Xe đã vào cổng (`gate_entry_at`) thì không Trả lại khung, không huỷ lệnh, không xoá dòng xe.
 - Tài khoản nhà xe chỉ sửa ghi chú và giờ dự kiến của lệnh mình; phần kế hoạch, kho, ĐVVT, trạng thái do điều vận sửa.
+
+## 01/01/2027 — Nhận hàng giữa kho chính và kho chế biến không cần booking, cả hai chiều
+`confirmTransferReceipt` miễn biển số / SĐT / giờ xe khi hai kho là cặp cha ↔ phụ (`isInSitePair`). Trước đó chỉ miễn chiều cha → phụ nên hàng chế biến trả về bị kẹt "đang giao" (C230).

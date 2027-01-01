@@ -1,3 +1,4 @@
+import { isInSitePair, type InSiteWh } from '@/utils/inSiteTrip'
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import * as XLSX from 'xlsx'
@@ -2475,8 +2476,8 @@ function TransferOrderDetail({ order, canEdit, canConfirmReceipt, onClose }: { o
 
   const slot = order?.vehicle_slots?.[0]
   // ĐVVT booking đủ = có Biển số + SĐT lái xe + Giờ xe tới (ETA). Chưa đủ → chưa cho bắt đầu nhận.
-  // MIỄN booking khi kho nhận là KHO PHỤ NỘI BỘ của chính kho xuất (cùng site — xe nâng/đẩy tay, khớp BE confirmTransferReceipt).
-  const isInternalDest = !!destWhFull?.parent_warehouse_id && destWhFull.parent_warehouse_id === order?.transfer_gdo?.warehouse?.id
+  // MIỄN booking cho cặp kho cha ↔ kho phụ, cả hai chiều (cùng site — xe nâng/đẩy tay, khớp BE confirmTransferReceipt).
+  const isInternalDest = isInSitePair((whsForInternal as InSiteWh[]).find(w => w.id === order?.transfer_gdo?.warehouse?.id), destWhFull)
   const hasBooking = isInternalDest || !!(slot?.license_plate?.trim() && slot?.driver_phone?.trim() && order?.eta)
   const tStatus = order?.transfer_gdo?.transfer_status
   // SELF (kho nhận NONE / khách ngoài): không có bước nhận-quét → thay "Bắt đầu nhận hàng" bằng "Hoàn thành" (tài xế tự hoàn thành)

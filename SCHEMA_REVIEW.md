@@ -1477,3 +1477,6 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 ## 31/12/2026 — Mã hàng: lọc theo quy đổi lít của bán thành phẩm (`20261231d_materials_ratio_filter.sql`)
 - `materials_page`, `materials_summary` thêm tham số cuối `p_ratios text[]` (mặc định NULL); `materials_summary` trả thêm `ratios` = các mức đang dùng kèm số mã. Bỏ hàm chữ ký cũ rồi tạo lại, quyền giữ nguyên (chỉ `service_role`).
 - **Production:** áp trước khi deploy code (code mới gửi `p_ratios`). Code cũ gọi hàm mới vẫn chạy. Không đổi dữ liệu.
+
+## 01/01/2027 — `ImportShift.start_time`
+`20270101_import_shift_start_time.sql`: cột `start_time text` (HH:MM, có CHECK, trống được). App đọc cột này ở danh sách ca nên phải áp TRƯỚC khi lên bản mới.

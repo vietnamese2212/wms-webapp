@@ -6,11 +6,13 @@
 import { createRequire } from 'module'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
+import { readFileSync } from 'fs'
 import { login, api, check, finish, restAll, restWrite, BASE } from './lib.mjs'
 import { hideDevtools } from './ui-hide-devtools.mjs'
 
 if (process.env.QA_LOCALDB !== '1') { console.log('⏭  chỉ chạy tại máy (scripts/localdb/qa.mjs)'); process.exit(0) }
 const { chromium } = createRequire(join(process.env.PLAYWRIGHT_DIR || 'E:/All App/CLAUDECODE/bravo-misa-sync', 'x.js'))('playwright')
+const XLSX = createRequire(new URL('../../frontend/package.json', import.meta.url))('xlsx')
 const bcrypt = await import('../../backend/node_modules/bcrypt/bcrypt.js').then(m => m.default ?? m)
 const SHOTS = process.env.SHOTS, ts = () => new Date().toISOString(), today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const WP = 'QAUIS_P', WC = 'QAUIS_C', MB = 'QAUIS_BTP', M1 = 'QAUIS_M1', C1 = '90000301', ROUTE = 'Trộn, đệm (thử dải bước)', FORM = 'QAUISF'
@@ -133,6 +135,15 @@ try {
   await Promise.all([lead.open(b2), qa.open(b2)]); const a0 = [await lead.live(), await qa.live()]; await lead.shot('10a-truong-ca'); await lead.press('lead'); await lead.p.waitForTimeout(600)
   const [r2] = await restAll('production_batch', `select=lead_ok_at,lead_ok_by_name,qa_ok_at&id=eq.${b2?.id}`); await qa.open(b2); const a1 = [await lead.live(), await qa.live()]
   check('[9] Kho có định mức: Trưởng ca bấm "Trưởng ca duyệt" là duyệt luôn, đứng tên mình; bước sáng chuyển sang QA duyệt và chỉ QA bấm được', mk2.s === 201 && a0.join('|') === 'lead:now|' && !!r2?.lead_ok_at && r2.lead_ok_by_name === 'Bùi Quốc Việt' && !r2.qa_ok_at && a1.join('|') === '|qa:now', `${mk2.s} ${a0.join('|')} → ${a1.join('|')} · ${r2?.lead_ok_by_name}`)
+  // ── [9b] XUẤT EXCEL danh sách mẻ = MỌI mẻ khớp bộ lọc, không phải trang đang xem (01/01/2027, lớp C7): 62 mẻ, mỗi trang 50 ──
+  const [src] = await restAll('production_batch', `select=*&id=eq.${b.id}`)
+  await restWrite('production_batch', 'POST', null, Array.from({ length: 60 }, (_, i) => ({ ...src, id: randomUUID(), cycle: '77', batch_no: i + 1, batch_code: `QAUISX${i + 1}`, updated_at: ts() })))
+  const boss = await person(5, 'Phó phòng QA', 'Trần Mai Anh', 1280)
+  await boss.p.goto(`${BASE}/wms/production`, { waitUntil: 'networkidle' }); await boss.p.locator('select').last().selectOption('50'); await boss.p.waitForTimeout(900)
+  await boss.shot('9b-excel')
+  const [dl] = await Promise.all([boss.p.waitForEvent('download'), boss.p.getByRole('button', { name: 'Xuất Excel' }).first().click()])
+  const book = XLSX.read(readFileSync(await dl.path())), out = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1 }).filter(r => r.some(c => /^QAUISX|000[12]T01/.test(String(c))))
+  check('[9b] Danh sách mẻ xem 50 dòng mỗi trang, Xuất Excel ra đủ 62 mẻ', out.length === 62 && new Set(out.map(r => JSON.stringify(r))).size === 62, `${out.length} dòng`)
   check('[10] Không lỗi trình duyệt', errs.length === 0, errs.slice(0, 4).join(' | '))
 } finally { await browser.close(); await cleanup() }
 const left = (await restAll('Warehouse', `select=id&id=in.(${WP},${WC})`)).length + (await restAll('Employee', 'select=id&email=like.qauis*')).length + (await restAll('Material', `select=id&id=in.(${MB},${M1})`)).length + (await restAll('production_route', `select=id&name=eq.${encodeURIComponent(ROUTE)}`)).length

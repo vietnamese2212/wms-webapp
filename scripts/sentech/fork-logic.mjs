@@ -28,7 +28,7 @@ export const FORK_RULES = {
   like: 1.35, likeM: 0.25,          // nhãn thứ hai gần xấp xỉ nhãn thứ nhất ⇒ không tự chọn
   farM: 4, restMs: 20000, gapMs: 5000, blindMs: 600000,
   seenMs: 2000, seenReads: 3, againSeenMs: 12 * 3600_000,   // hết thấy tem bấy lâu thì chốt "thấy ở" · tối thiểu số lần đọc · cùng chỗ thì bấy lâu mới ghi lại
-  idleMs: 15000, shortMs: 4000,     // lượt chưa chắc mà bị che ngắn hơn chừng này thì bỏ (người đứng chắn, xe xóc)
+  idleMs: 15000, shortMs: 4000,     // không thấy nhãn cả lúc lấy lẫn lúc đặt mà chở ngắn hơn mức đầu thì bỏ (cắm càng rồi rút) · lượt chưa chắc mà bị che ngắn hơn mức sau thì bỏ (người đứng chắn, xe xóc)
 }
 
 /** Độ nét của một hình xám: năng lượng nét trừ đi phần hạt nhiễu, chia cho độ sáng ⇒ không đổi theo mức phơi, khuếch đại, sáng tối của kho.
@@ -160,7 +160,7 @@ function pick(s, at, rules, put) {
   const l = codes.length ? labelOf(s, codes[0], from, at + 300, rules) : labelAhead(s, from, at + 300, rules)
   const near = [...new Set(s.read.filter(r => r.kind === 'pallet' && r.t >= from && r.t <= at + 300 && r.dist <= rules.nearM && Math.abs(r.lat) <= rules.sideM).map(r => r.text))]
   codes.forEach(c => s.visits.delete(c))
-  s.carry = { codes, near, alt, again, from: l.loc ?? (codes.length === 1 ? s.book.get(codes[0])?.loc ?? null : null), start: at }
+  s.carry = { codes, near, alt, again, seenFrom: !!l.loc, from: l.loc ?? (codes.length === 1 ? s.book.get(codes[0])?.loc ?? null : null), start: at }
 }
 /** Tem trong `codes` mà thấy lại sau lúc hạ. */
 const back = (s, codes, at, t) => codes.filter(c => s.read.some(r => r.text === c && r.t >= at - 800 && r.t <= t))
@@ -195,7 +195,7 @@ function finish(s, d, t, rules, put) {
   const why = [!codes.length && 'Không đọc được tem', codes.length > 1 && 'Hai tem khác nhau trên pallet', swapped && 'Tem lúc lấy và lúc đặt khác nhau', !known && codes.length > 0 && 'Chỉ đọc được tem lúc đặt', known && !seen.length && 'Chưa thấy lại tem lúc lùi ra', !loc && !w.choices && 'Không thấy nhãn vị trí', w.choices && 'Hai nhãn sát ngang nhau', loc && seen.length > 0 && !w.close && 'Nhãn không cùng hình với tem'].filter(Boolean)
   if (!codes.length && !loc || why.length && took < rules.shortMs) return                               // không có gì để ghi · người đứng chắn, xe xóc
   if (known && loc && loc === c.from) return                                                          // cắm càng rồi rút ra: pallet vẫn ở chỗ cũ
-  if (known && !loc && !w.choices && seen.length && took < rules.idleMs) return
+  if (known && !loc && !w.choices && seen.length && took < rules.idleMs && !c.seenFrom) return         // lúc lấy có thấy nhãn mà giờ không còn ⇒ pallet đã rời ô, phải báo dù chở ngắn
   put({ type: 'move', start: c.start, end: d.at, codes: codes.map(text => ({ text, reads: s.read.filter(r => r.text === text).length })), from: known ? c.from : null, loc, ...(w.choices ? { choices: w.choices } : {}), sure: !why.length, ...(why.length ? { why: why.join('. ') } : {}) })
 }
 /** Mất hình lâu: đang chở thì không biết đặt ở đâu, vẫn ghi là pallet đã rời chỗ cũ. */

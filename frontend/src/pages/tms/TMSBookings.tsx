@@ -3282,7 +3282,7 @@ function TransferOrdersPanel({ canEdit, canConfirmReceipt, userScope, userWareho
   }, [orders, accessibleIds])
 
   // Tên kho: seed ĐỒNG BỘ từ cache localStorage (có tên ngay frame đầu, kể cả hard reload) + cập nhật từ useWarehouses.
-  // KHÔNG chờ transfer orders (~2s), không lộ UUID. Lần đầu tiên (chưa có cache) mới thóang '…'.
+  // KHÔNG chờ transfer orders (~2s), không lộ UUID. Lần đầu tiên (chưa có cache) mới thoáng '…'.
   const { data: allWarehouses = [] } = useWarehouses(true)
   const cachedWhNames = React.useMemo<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem('wms-wh-names') || '{}') } catch { return {} }

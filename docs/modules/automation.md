@@ -68,3 +68,6 @@ Bảng + cổng nhận riêng, thêm tab ở `PAGE_TABS['/wms/automation']` và 
 ## Lưới
 
 `backend/tests/mirror/wrapTem.mirror.test.ts` · `backend/tests/unit/wrapUpload.test.ts` · `scripts/qa/96-automation-wrap.mjs` (đếm lại bằng bản tính riêng trên 190 lượt ngẫu nhiên) · `backend/tests/unit/forkStation.test.ts` (46 tình huống xe chạy quanh kho) · `scripts/qa/98-automation-fork.mjs` (nhập, chuyển, chọn phiếu, nhiều xe cùng lúc, quyền).
+
+## Trạm xe nâng và trang Automation (01/01/2027)
+Automation nhớ tab dùng lần trước (`localStorage.automation_tab`). Luật thử lại, 12 giờ gần nhất, lượt chở ngắn: `docs/plans/FORK_STATION_PLAN.md`. Lưới: `scripts/qa/ui-fork-station.mjs` (khoảng 30 giây, tại máy, không cần camera) · test `forkAuto`, `forkStation`, `wrapUpload`.

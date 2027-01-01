@@ -23,12 +23,14 @@ import { useCanSeePath } from '@/hooks/useCanSeePath'
 import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
-import { useProductionBatches, useProductionWarehouses, openBatchAction, type BatchRow } from '@/api/productionHooks'
+import { useProductionBatches, useProductionWarehouses, openBatchAction, fetchProductionBatches, type BatchRow } from '@/api/productionHooks'
 import { StageBadge, StageSymbol, StageLegend, BATCH_STAGE, BATCH_STAGES, stageOf, stageRowText, stageLabel } from '@/components/wms/production/BatchStage'
 import { InfoTip } from '@/components/shared/InfoTip'
 import { unitCode } from '@/utils/unitCode'
 import { formatDate } from '@/utils/formatters'
 import { periodDiffers, periodLabel } from '@/utils/prodPeriod'
+import { exportErrorMessage, fetchAllPages } from '@/api/fetchAllPages'
+import { toast } from '@/components/ui/use-toast'
 import { saveWorkbook } from '@/utils/saveExcel'
 import { sanitizeRows } from '@/utils/excelSafe'
 
@@ -63,10 +65,11 @@ export default function ProductionBatches() {
   const canOpenFull = can(perms, 'production', 'open_batch') && kitchens.some(k => k.mes_norm_mode === 'FULL')
   const search = useDebouncedValue(f.search.trim(), 300)
   const page = f.page || 1, pageSize = f.pageSize || 100
-  const q = useProductionBatches({
+  const params = {
     warehouse_id: f.warehouseId || undefined, stage: f.stage || undefined,
-    date_from: f.dateFrom || undefined, date_to: f.dateTo || undefined, search: search || undefined, page, pageSize,
-  })
+    date_from: f.dateFrom || undefined, date_to: f.dateTo || undefined, search: search || undefined,
+  }
+  const q = useProductionBatches({ ...params, page, pageSize })
   const rows = q.data?.rows ?? []
   // cụm mẻ BTP + các mẻ dịch của nó trên trang đang xem (mẻ BTP ở trang khác / bị lọc mất thì mẻ dịch đứng như dòng thường, vẫn có nhãn "Dịch")
   const pageIds = new Set(rows.map(r => r.id))
@@ -84,8 +87,16 @@ export default function ProductionBatches() {
     { key: 'stage', label: 'Tình trạng', type: 'single', options: BATCH_STAGES.map(s => ({ value: s, label: BATCH_STAGE[s].label })), value: f.stage, onChange: v => setF({ stage: v, page: 1 }) },
   ]
 
-  function exportExcel() {
-    const sheet = rows.map((r: BatchRow) => ({
+  // mọi mẻ khớp bộ lọc, không chỉ trang đang xem
+  const [exporting, setExporting] = useState(false)
+  async function exportExcel() {
+    setExporting(true)
+    try { writeExcel(await fetchAllPages(async (pg, size) => { const d = await fetchProductionBatches({ ...params, page: pg, pageSize: size }); return { rows: d.rows, total: Number(d.summary?.total ?? 0) } }, { pageSize: 500, maxRows: 20_000 })) }
+    catch (e) { toast({ variant: 'destructive', title: 'Không xuất được Excel', description: exportErrorMessage(e) }) }
+    finally { setExporting(false) }
+  }
+  function writeExcel(all: BatchRow[]) {
+    const sheet = all.map(r => ({
       'Mã lô': r.batch_code, 'Ngày SX': r.prod_date, 'Mã BTP': r.material_code, 'Tên BTP': r.material_name ?? '', 'Đơn vị': unitCode(r.base_unit),
       'Tình trạng': stageLabel(r.stage, r.step), 'Dòng NVL đã rút': r.rm_lines, 'Số mã NVL': r.rm_materials,
       'Đã nạp bồn (L)': Number(r.filled), 'Còn trong bồn (L)': Number(r.in_tank), 'Đang ở bồn': (r.now_tanks ?? []).join(', '), 'Kế hoạch': r.planned_qty ?? '', 'Kho chế biến': r.warehouse_name,
@@ -93,7 +104,7 @@ export default function ProductionBatches() {
     }))
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sanitizeRows(sheet)), 'Mẻ chế biến')
-    void saveWorkbook(wb, `me_che_bien_${f.dateFrom || 'all'}_${f.dateTo || ''}_trang${page}.xlsx`)
+    void saveWorkbook(wb, `me_che_bien_${f.dateFrom || 'all'}_${f.dateTo || ''}.xlsx`)
   }
 
   const viewSnapshot = { search: f.search, warehouseId: f.warehouseId, dateFrom: f.dateFrom, dateTo: f.dateTo, stage: f.stage }
@@ -106,7 +117,7 @@ export default function ProductionBatches() {
   if (canOpen) actions.push({ key: 'open', icon: Plus, label: canOpenFull ? 'Mở mẻ' : 'Lập mẻ', primary: true, variant: 'default', onClick: () => setFormOpen(true),
     tip: canOpenFull ? 'Mở mẻ chế biến mới ở kho chế biến' : 'QA lập mẻ theo phiếu chế biến giấy' })
   if (canSeePath('/wms/production/tanks')) actions.push({ key: 'tanks', icon: Container, label: 'Bồn', tip: 'Xem bồn và tồn bán thành phẩm trong bồn', onClick: () => navigate('/wms/production/tanks') })
-  if (canExport) actions.push({ key: 'xlsx', icon: FileDown, label: 'Xuất Excel', tip: `Xuất ${rows.length} mẻ của trang đang xem ra Excel`, onClick: exportExcel, disabled: !rows.length, mobileHidden: true })
+  if (canExport) actions.push({ key: 'xlsx', icon: FileDown, label: exporting ? 'Đang xuất…' : 'Xuất Excel', tip: `Xuất ${nf(total)} mẻ khớp bộ lọc ra Excel`, onClick: () => void exportExcel(), disabled: exporting || !rows.length, mobileHidden: true })
 
   return (
     <div className="flex flex-col h-full sm:p-3">
@@ -121,7 +132,7 @@ export default function ProductionBatches() {
                 onApply={v => setF({ ...(v as Partial<typeof f>), page: 1 })} />
               <button type="button" onClick={toggleDensity}
                 className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shrink-0"
-                title={dense ? 'Đang: dày · bấm để thóang' : 'Đang: thóang · bấm để dày'}>
+                title={dense ? 'Đang: dày · bấm để thoáng' : 'Đang: thoáng · bấm để dày'}>
                 {dense ? <AlignJustify className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
               </button>
               <ActionCluster className="shrink-0" mobileInline items={actions} />

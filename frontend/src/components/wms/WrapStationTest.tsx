@@ -117,7 +117,7 @@ export default function WrapStationTest({ tabs }: { tabs: ReactNode }) {
     <div className="flex flex-col h-full sm:p-3" data-testid="wrap-station">
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
         <div className="border-b bg-white px-3 py-2 shrink-0 sm:rounded-t-xl flex items-center gap-2 flex-wrap">
-          <h1 className="text-sm font-semibold text-slate-800">Đọc pallet trên máy quấn (thử nghiệm)</h1>
+          <h1 className="text-sm font-semibold text-slate-800">Đọc pallet trên máy quấn</h1>
           {tabs}
           <div className="ml-auto flex items-center gap-1.5">
             <Button size="sm" variant="outline" className="h-9 sm:h-7 px-2 text-xs !min-h-0" disabled={!rows.length && !(comparing && cmp.list.length)} onClick={exportXlsx}><Download className="h-3.5 w-3.5 mr-1" />Xuất Excel</Button>

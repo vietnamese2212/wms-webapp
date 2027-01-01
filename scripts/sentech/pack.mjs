@@ -24,7 +24,7 @@ fs.writeFileSync(path.join(out, 'HUONG DAN.txt'), '\ufeff' + [
   '1. Cài Sentech SDK cho Windows 64-bit (https://sentech.co.jp/en/software-download), chọn cài cả driver USB3 Vision. Khởi động lại máy.',
   '2. Cắm camera thẳng vào cổng USB 3.0 của máy, không qua bộ chia.',
   '3. Đóng phần mềm StViewer nếu đang mở. Bấm đúp file noi-sentech.cmd, để nguyên cửa sổ đen.',
-  '4. Mở Chrome, vào app WMS, đăng nhập, vào màn "Quét loạt (test)", bấm nút Sentech.',
+  '4. Mở Chrome, vào app WMS, đăng nhập, vào màn "Quét loạt", bấm nút Sentech.',
   '5. Chrome hỏi quyền truy cập thiết bị / mạng cục bộ thì bấm Cho phép.', '',
   'Tắt: đóng cửa sổ đen.', ''].join('\r\n'))
 console.log(out)

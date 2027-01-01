@@ -839,3 +839,6 @@ User: "Chung trước, rồi mới tới kho sau chứ — nếu muốn theo t�
 - **Ai sửa phần dùng chung:** người Toàn quốc, hoặc người được giao đủ mọi kho chế biến. Hiện chỉ có Chế biến Ba Vì nên Phó phòng QA vẫn sửa được; tạo Chế biến Bàu Bàng thì phải giao QA cả hai kho. Bảng đầy đủ: [rbac.md](../rules/rbac.md) mục 28/12.
 - Phiếu mẻ đã đóng ẩn hẳn sau 12 giờ: user xác nhận giữ nguyên 28/12.
 - Luật chung của app: skill `wms-ui-standard` mục 5.3. Kiểm: gói 95 (hai tầng, đua), gói 94 (ai sửa được), `ui-settings-scope.mjs`, `ui-mes-ratio.mjs`, `mesSettingsDraft.test.ts`.
+
+## Xuất Excel danh sách mẻ (01/01/2027)
+File có mọi mẻ khớp bộ lọc (duyệt trang bằng `fetchAllPages`, trần 20.000), không phải trang đang xem. Lưới: `ui-mes-steps.mjs` [9b]. Đề xuất cải tiến MES có số đo: `docs/plans/MES_UX_REVIEW_2027-01-01.md`.

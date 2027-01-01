@@ -62,7 +62,7 @@ const SCN: Scn[] = [
   { id: 'S11', name: 'Pallet thấp / nửa pallet không che ống kính ⇒ ảnh vẫn nét suốt lúc chở', segs: [[0, 2, [P, 'L1'], false], [2.5, 12, [], false], [12.5, 13, ['L4'], false], [13.5, 20, [], false], [20.5, 22, [P, 'L2'], false], [22.5, 30, [], false]], want: [] },
   { id: 'S12', name: 'Đang chở, ảnh chợt nét 6 s đúng lúc chạy ngang nhãn L5, rồi đặt ở L7', segs: [[0, 2, [P, 'L1'], false], [2.5, 10, [], true], [10.5, 16.5, ['L5'], false], [17, 30, [], true], [30.5, 32, [P, 'L7'], false], [32.5, 40, [], false]], want: ['P>L7'] },
   { id: 'S13', name: 'Đang chở, ảnh chợt nét 2 s lúc ngang kệ, đọc được tem R của pallet trên kệ', segs: [[0, 2, [P, 'L1'], false], [2.5, 10, [], true], [10.5, 12, [[R, 50]], false], [12.5, 30, [], true], [30.5, 32, [P, 'L7'], false], [32.5, 40, [], false]], want: ['P>L7'] },
-  { id: 'S14', name: 'Kệ 2 sâu: hạ tạm P xuống sàn (không nhãn), lấy Q phía sau, 30 s sau lấy lại P cất vào L2', segs: [[0, 2, [P, 'L1'], false], [2.5, 8, [], true], [8.5, 10, [P], false], [10.5, 12, [], false], [12.5, 14, [Q, 'L1'], false], [14.5, 30, [], true], [30.5, 32, [Q, 'DOCK1'], false], [32.5, 50, [], false], [50.5, 52, [P], false], [52.5, 70, [], true], [70.5, 72, [P, 'L2'], false], [72.5, 80, [], false]], want: ['Q>DOCK1', 'P>L2'] },
+  { id: 'S14', name: 'Kệ 2 sâu: hạ tạm P xuống sàn (không nhãn), lấy Q phía sau, 30 s sau lấy lại P cất vào L2', segs: [[0, 2, [P, 'L1'], false], [2.5, 8, [], true], [8.5, 10, [P], false], [10.5, 12, [], false], [12.5, 14, [Q, 'L1'], false], [14.5, 30, [], true], [30.5, 32, [Q, 'DOCK1'], false], [32.5, 50, [], false], [50.5, 52, [P], false], [52.5, 70, [], true], [70.5, 72, [P, 'L2'], false], [72.5, 80, [], false]], want: ['P>-~', 'Q>DOCK1', 'P>L2'], note: 'P rời L1 thật nên chờ người; cất vào L2 xong thì dòng chờ tự hết (Có lượt sau)' },
   { id: 'S15', name: 'Xếp lên xe tải ở cửa xuất: trong thùng xe không nhãn, lùi ra 6 s sau mới thấy nhãn to DOCK3', segs: [[0, 2, [P, 'L1'], false], [2.5, 20, [], true], [20.5, 21, [P], false], [21.5, 26, [], false], [26.5, 28, [['DOCK3', 90]], false], [28.5, 35, [], false]], want: ['P>-~'] },
   { id: 'S16', name: 'Đặt P chỗ không nhãn, lùi ra quay đầu nhanh: 3 s sau thấy nhãn L9 của dãy đối diện', segs: [[0, 2, [P, 'L1'], false], [2.5, 20, [], true], [20.5, 21.5, [P], false], [22, 23, [], false], [23.5, 24.5, ['L9'], false], [25, 35, [], false]], want: ['P>-~'] },
   { id: 'S17', name: 'Đặt P ở L2, trong 15 s xúc ngay Q cạnh bên (tem Q bẩn không đọc được), đặt Q ở L5', segs: [[0, 2, [P, 'L1'], false], [2.5, 20, [], true], [20.5, 22, [P, 'L2'], false], [22.5, 26, [], false], [26.5, 40, [], true], [40.5, 42, ['L5'], false], [42.5, 50, [], false]], want: ['P>L2', '?>L5~'] },
@@ -103,6 +103,13 @@ describe('camera xe nâng (Sentech) — tình huống xe chạy quanh kho', () =
   for (const c of SCN) it(`${c.id} ${c.name}`, () => { expect(moves(play(c.segs))).toEqual(c.want) })
   for (const c of EXTRA) it(`${c.id} ${c.name}`, () => { expect(moves(play(c.segs))).toEqual(c.want) })
   it('đủ 39 ca của bộ cũ', () => { expect(SCN.filter(c => c.id.startsWith('S')).length).toBe(39) })
+})
+
+describe('camera xe nâng — chở ngắn tới chỗ không có nhãn (01/01/2027)', () => {
+  const go = (carry: number, from: string[], to: string[]) => moves(play([[0, 2, [P, ...from], false], [2.5, 2.5 + carry, [], true], [3 + carry, 5 + carry, [P, ...to], false], [5.5 + carry, 25 + carry, [], false]]))
+  it('lúc lấy có thấy nhãn: chở bao lâu cũng báo "chưa rõ vị trí", không bỏ im lặng', () => { for (const s of [5, 8, 12, 14, 16, 25]) expect(go(s, ['L1'], []), `chở ${s}s`).toEqual(['P>-~']) })
+  it('cắm càng rồi rút, vẫn đúng nhãn cũ: không ghi', () => { for (const s of [5, 12]) expect(go(s, ['L1'], ['L1'])).toEqual([]) })
+  it('không thấy nhãn cả hai đầu mà chở ngắn: coi như cắm càng rồi rút', () => { expect(go(8, [], [])).toEqual([]) })
 })
 
 describe('camera xe nâng — thấy khi lướt qua', () => {

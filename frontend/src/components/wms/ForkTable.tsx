@@ -14,6 +14,7 @@ import { formatDate, formatTimestampDate, formatTimestampTime } from '@/utils/fo
 import { rowText, type RowStatusKey } from '@/lib/rowStatus'
 
 const TD = 'px-2 py-1 text-[11px] whitespace-nowrap'
+const vnDay = (iso: string) => formatTimestampDate(iso)
 const none = <span className="text-slate-300">—</span>
 const key = (r: ForkRow): RowStatusKey => (r.verdict === 'DONE' || r.verdict === 'SAME' ? 'full' : FORK_TODO.includes(r.verdict) ? (FORK_VERDICT[r.verdict].tone === 'red' ? 'paused' : 'inProgress') : 'pending')
 
@@ -24,7 +25,7 @@ export function ForkTable({ rows, mats, wide, dense = true, canApply, loading, e
   const busy = (id: string) => (apply.isPending && apply.variables?.id === id) || (skip.isPending && skip.variables?.id === id)
   const acts = canApply && rows.some(r => r.verdict === 'SKIP' || FORK_TODO.includes(r.verdict))          // không dòng nào có việc thì bỏ cột nút, điện thoại đỡ mất chỗ
   const cols: RtColDef[] = [
-    { id: 'at', label: 'Giờ', w: wide ? 118 : 66 }, { id: 'res', label: 'Kết luận', w: 126 }, { id: 'loc', label: 'Camera thấy ở', w: 102 }, { id: 'book', label: 'App đang ghi', w: 96 }, { id: 'mat', label: 'Mã hàng', w: 78 }, { id: 'tem', label: 'Mã tem', w: 220 },
+    { id: 'at', label: 'Giờ', w: wide ? 118 : 74 }, { id: 'res', label: 'Kết luận', w: 126 }, { id: 'loc', label: 'Camera thấy ở', w: 102 }, { id: 'tem', label: 'Mã tem', w: 196 }, { id: 'book', label: 'App đang ghi', w: 96 }, { id: 'mat', label: 'Mã hàng', w: 78 },
     { id: 'name', label: 'Tên hàng', w: 180 }, { id: 'nsx', label: 'NSX', w: 82 }, { id: 'from', label: 'Lấy ở', w: 96 }, { id: 'note', label: 'Ghi chú', w: 260 },
     ...(wide ? [{ id: 'by', label: 'Người ghi', w: 170 }, { id: 'st', label: 'Camera', w: 96 }, { id: 'wh', label: 'Kho', w: 130 }] : []),
     ...(acts ? [{ id: 'act', label: '', w: 104, stickyRight: true }] : []),
@@ -46,12 +47,12 @@ export function ForkTable({ rows, mats, wide, dense = true, canApply, loading, e
             const loc = r.loc_code ?? r.choices?.join(' hoặc '), moveTone = r.verdict === 'MOVE' ? 'font-semibold' : ''
             return (
               <TableRow key={r.id} className={`${rowText(key(r))} ${todo && canApply ? 'cursor-pointer' : ''} ${dense ? '' : '[&_td]:py-2.5 [&_td]:text-xs'}`} onClick={() => { if (todo && canApply) setOpen(r) }} data-testid="fork-row" data-verdict={r.verdict}>
-                <TableCell className={`${TD} sticky left-0 z-10 bg-white tabular-nums font-semibold`}>{wide && `${formatTimestampDate(r.end_at, true)} `}{formatTimestampTime(r.end_at)}</TableCell>
+                <TableCell className={`${TD} sticky left-0 z-10 bg-white tabular-nums font-semibold`}>{wide ? `${formatTimestampDate(r.end_at, true)} ` : vnDay(r.end_at) !== vnDay(new Date().toISOString()) && <span className="block text-[10px] font-normal">{formatTimestampDate(r.end_at, true)}</span>}{formatTimestampTime(r.end_at)}</TableCell>
                 <TableCell className={TD}><StatusBadge tone={v.tone} title={v.tip}>{forkLabel(r)}</StatusBadge></TableCell>
                 <TableCell className={`${TD} ${moveTone} truncate`} title={loc}>{loc || none}</TableCell>
+                <TableCell className={`${TD} truncate font-mono`} title={tem || undefined}>{tem || none}</TableCell>
                 <TableCell className={`${TD} ${moveTone} truncate`} title={r.book_code ? (r.status === 'done' ? `Trước khi ghi, app để ở ${r.book_code}` : r.book_code) : undefined}>{r.book_code ? (r.status === 'done' ? <s>{r.book_code}</s> : r.book_code) : none}</TableCell>
                 <TableCell className={`${TD} font-mono`}>{r.material_code ?? shared.mat ?? none}</TableCell>
-                <TableCell className={`${TD} truncate font-mono`} title={tem || undefined}>{tem || none}</TableCell>
                 <TableCell className={`${TD} truncate`} title={name}>{name ?? none}</TableCell>
                 <TableCell className={`${TD} tabular-nums`}>{shared.nsx ? formatDate(shared.nsx) : none}</TableCell>
                 <TableCell className={`${TD} truncate`} title={r.from_code ?? undefined}>{r.from_code || none}</TableCell>

@@ -53,6 +53,11 @@ describe('gửi sổ máy quấn lên app', () => {
     reply = () => 200; await u.tick(); expect(sent).toEqual([])           // đang nghỉ
     clock += 15_001; await u.tick(); expect(ids()).toEqual(['20261230-100001']); expect(u.state()).toMatchObject({ pending: 0, error: '' })
   })
+  it('mất mạng lâu: có mạng lại thì gửi trong 30 giây; app trả lỗi thì vẫn giãn tới 5 phút', async () => {
+    const after = async (s: number) => { sent = []; reply = () => s; const u = await make(); for (let i = 0; i < 120; i++) { await u.tick(); clock += 5000 } reply = () => 200; for (let i = 1; i < 100; i++) { await u.tick(); if (sent.length) return i * 5; clock += 5000 } return 999 }
+    config(); store.add(pass(1), T0); expect(await after(0)).toBeLessThanOrEqual(35)
+    store.add(pass(2), T0); expect(await after(401)).toBeGreaterThan(60)
+  })
   it('một dòng app không nhận thì chỉ bỏ dòng đó, các dòng khác vẫn lên', async () => {
     config(); for (let i = 0; i < 9; i++) store.add(pass(i), T0)
     reply = rows => (rows.some(r => r.id.endsWith('4')) ? 400 : 200)

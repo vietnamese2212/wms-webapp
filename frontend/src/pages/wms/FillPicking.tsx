@@ -211,7 +211,7 @@ export default function FillPicking() {
                 onClick={() => navigate('/wms/loosepicking')}>
                 <Info className="h-3.5 w-3.5 mr-1" /> Nhặt lẻ
               </Button>
-              <button onClick={toggleDensity} title={dense ? 'Dòng thóang' : 'Dòng dày'}
+              <button onClick={toggleDensity} title={dense ? 'Dòng thoáng' : 'Dòng dày'}
                 className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 text-slate-500 hover:bg-slate-50">
                 {dense ? <Rows3 className="h-3.5 w-3.5" /> : <AlignJustify className="h-3.5 w-3.5" />}
               </button>

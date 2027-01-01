@@ -109,7 +109,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // chính các vị trí". Nhóm "Bố trí kho" còn một mục nên trả về phẳng (không gom nhóm cho một mục).
       { to: '/wms/slotting',   icon: Boxes,    label: 'Tối ưu vị trí',    module: 'slotting' },
       { to: '/wms/forklift',   icon: Forklift, label: 'Xe nâng',          module: 'forklift' },
-      { to: '/wms/multi-scan', icon: ScanIcon, label: 'Quét loạt (test)', adminOnly: true },
+      { to: '/wms/multi-scan', icon: ScanIcon, label: 'Quét loạt', adminOnly: true },
       // 30/12, user: "1 module riêng là Automation, mỗi tab là nơi chứa kết quả của 1 module dùng tới camera"
       { to: '/wms/automation', icon: Cctv,     label: 'Automation',       module: 'automation' },
     ],

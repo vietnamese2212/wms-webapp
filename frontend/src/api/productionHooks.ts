@@ -297,10 +297,11 @@ const K = {
 }
 
 /** `enabled` = false khi form chứa nó đang đóng — tham số rỗng nghĩa là "mọi kho", không phải "đừng tải" */
+export const fetchProductionBatches = async (p: BatchListParams) => (await apiClient.get('/wms/production/batches', { params: p })).data.data as { rows: BatchRow[]; summary: BatchSummary; page: number; page_size: number }
 export function useProductionBatches(p: BatchListParams, enabled = true) {
   return useQuery({
     queryKey: [...K.batches, p], enabled, staleTime: 15_000, placeholderData: keepPreviousData,
-    queryFn: async () => (await apiClient.get('/wms/production/batches', { params: p })).data.data as { rows: BatchRow[]; summary: BatchSummary; page: number; page_size: number },
+    queryFn: () => fetchProductionBatches(p),
   })
 }
 export function useProductionBatch(id: string | undefined) {

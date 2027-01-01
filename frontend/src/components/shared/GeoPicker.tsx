@@ -77,7 +77,7 @@ export function GeoPicker({ value, meta, address, canEdit, saving, onSave }: {
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
       pos => { setLocating(false); setDraft({ lat: round6(pos.coords.latitude), lng: round6(pos.coords.longitude), source: 'GPS', accuracy_m: pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null }) },
-      e => { setLocating(false); setGpsErr(e.code === 1 ? 'Điện thoại chưa cho phép lấy vị trí — bật quyền Vị trí cho trình duyệt rồi bấm lại' : 'Không lấy được vị trí (mất GPS / hết giờ) — ra chỗ thóang rồi bấm lại') },
+      e => { setLocating(false); setGpsErr(e.code === 1 ? 'Điện thoại chưa cho phép lấy vị trí — bật quyền Vị trí cho trình duyệt rồi bấm lại' : 'Không lấy được vị trí (mất GPS / hết giờ) — ra chỗ thoáng rồi bấm lại') },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     )
   }

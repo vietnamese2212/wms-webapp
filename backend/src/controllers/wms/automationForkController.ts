@@ -107,6 +107,8 @@ const STOP: Partial<Record<ForkVerdict, string>> = {
 type Stop = { status: number; code: string; message: string }
 type Done = { action: 'RECEIVE' | 'MOVE' | 'SAME'; note: string | null; order_id?: string | null }
 const stop = (status: number, code: string, message: string): Stop => ({ status, code, message })
+/** Lỗi tự hết (đang bận, quá tải, máy chủ trục trặc): không ghi vào dòng như một lời từ chối, để máy còn được thử lại. */
+export const passing = (r: { status: number; code: string }) => r.status >= 500 || r.status === 429 || r.code === 'BUSY' || r.code === 'DUPLICATE'
 
 export const zForkId = z.object({ id: z.string().uuid() })
 export const zForkApply = z.object({
@@ -133,7 +135,7 @@ export async function applyFork(req: Request, res: Response) {
     if (fix.set) { const { error } = await save({ ...fix.set, by_hand: true, claimed_at: now }); if (error) { await save({}); return fail(res, error) } row = (await read())! }
     const bookBefore = row.book_code, r = STOP[row.verdict] ? stop(422, row.verdict, STOP[row.verdict]!) : await write(req, row, b.qty_base ?? null)
     if ('status' in r) {
-      await save({ error_code: r.code, error: r.message.slice(0, 500) })
+      await save(passing(r) ? {} : { error_code: r.code, error: r.message.slice(0, 500) })
       return fail(res, r.status, r.code, r.message)
     }
     const { error } = await save({ status: 'done', action: r.action, action_note: r.note, order_id: r.order_id ?? null, book_code: bookBefore, acted_at: new Date().toISOString(), acted_by: resolveActorId(req), acted_name: req.user?.name ?? null, auto: b.auto === true, error_code: null, error: null })

@@ -34,6 +34,14 @@ export const forkButton = (v: ForkVerdict): { kind: 'go' | 'fix'; label: string 
 /** Lượt mà máy được tự ghi: đặt pallet thật, đọc chắc, chưa từng bị từ chối, còn mới (máy chủ kiểm lại đúng luật này). */
 export const forkAuto = (r: ForkRow, now: number) => r.kind === 'move' && r.sure && (r.verdict === 'NEW' || r.verdict === 'MOVE') && !r.error_code && now - utcMs(r.end_at) < 25 * 60_000
 
+/** Tự ghi bị lỗi: lỗi tự hết (mất mạng, đang bận, máy chủ trục trặc) thì thử lại sau 5, 15, 45 giây; bị từ chối thật hoặc hết lượt thử thì thôi, chờ người (null). */
+export const forkRetryMs = (tries: number, err: { status?: number; code?: string }) => {
+  const passing = !err.status || err.status >= 500 || err.status === 429 || err.code === 'BUSY' || err.code === 'DUPLICATE'
+  return passing && tries <= 3 ? 5_000 * 3 ** (tries - 1) : null
+}
+/** Trạm đọc từ ngày nào: trước 12 giờ trưa thì lấy cả hôm qua, để lượt hạ sát 0 giờ của ca đêm không biến mất. */
+export const forkFromDay = (now: number) => new Date(now + (7 - 12) * 3600_000).toISOString().slice(0, 10)
+
 const at = (iso: string) => `${formatTimestampDate(iso)} ${formatTimestampTime(iso)}`
 export function forkSheet(rows: ForkRow[], mats: Record<string, WrapMat | null>) {
   return rows.map(r => {

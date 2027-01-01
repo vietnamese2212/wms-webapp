@@ -2,7 +2,7 @@
 //   <thư mục>/gui-len-app.json  { url, key, station_code, warehouse_id } — không có file này thì không gửi gì. `key` là khoá tạo ở app: Kết nối API, quyền "Máy quấn".
 //   <thư mục>/da-gui.json       { "2026-12-30": { n: số dòng đã gửi, size: cỡ file sổ lúc đó } }
 // App nhận theo (mã trạm, số lượt) nên gửi lại dòng cũ là vô hại.
-const BATCH = 200, WAIT_MAX = 300_000
+const BATCH = 200, WAIT_MAX = 300_000, WAIT_NET = 30_000      // app trả lỗi thì nghỉ giãn dần tới 5 phút · mất mạng thì thử lại chậm nhất 30 giây (lái xe đang chờ)
 const wrapRow = r => (r.type === 'gap'
   ? { type: 'gap', id: `gap-${Math.round(r.from)}`, start: Math.round(r.from), end: Math.round(r.to), why: String(r.why ?? '').slice(0, 200) }
   : { type: 'pass', id: r.id, start: Math.round(r.start), end: Math.round(r.end), spin: Math.round(r.spin ?? 0), codes: r.codes.slice(0, 20).map(c => ({ text: c.text, reads: c.reads ?? 0 })),
@@ -78,7 +78,7 @@ export function createUploader({ store, path = '/automation/wrap', chosen = () =
       } catch (e) {
         const msg = e.status ? e.message : /phải là https/.test(e.message) ? e.message : 'Không gọi được app (mất mạng?)'
         if (msg !== state.error) log('chưa gửi được lên app: ' + msg)
-        state.error = msg; wait = Math.min(WAIT_MAX, wait ? wait * 2 : 15_000); waitUntil = now() + wait
+        state.error = msg; wait = Math.min(e.status ? WAIT_MAX : WAIT_NET, wait ? wait * 2 : 15_000); waitUntil = now() + wait
       } finally { busy = false }
     },
   }

@@ -49,6 +49,9 @@ Hai chỗ xem: tab **Ghi vị trí** ở `/wms/multi-scan` (trên đúng máy c�
 | Camera thấy lại sau đó | Có lượt sau | | lượt cũ thôi chờ |
 
 - Ghi qua đúng cửa quét nhập và cửa chuyển vị trí có sẵn, nên ô đầy, ô cấm, quyền, phạm vi kho vẫn chặn. Bị chặn thì dòng ở lại kèm lý do, máy không thử lại.
+- Lỗi tạm thời (máy chủ quá tải, mất mạng, lượt khác đang ghi cùng pallet) không phải bị chặn: không lưu vào dòng, trạm tự thử lại sau 5, 15, 45 giây rồi mới để người bấm (`forkRetryMs`).
+- Trạm hiện 12 giờ gần nhất, không cắt ở 0 giờ (`forkFromDay`). Mất mạng rồi có lại thì sổ gửi bù trong tối đa 30 giây.
+- Chở dưới 15 giây rồi đặt ở chỗ không thấy nhãn: ghi "Cần xử lý" nếu lúc lấy có thấy nhãn. Cả hai đầu đều không thấy nhãn thì vẫn bỏ, vì không phân biệt được với cắm càng rồi rút.
 - Loại hàng bắt buộc nhà cung cấp: camera không tự mở phiếu, phải có phiếu nhập NCC.
 - Phiếu do camera mở: mỗi mã mỗi kho mỗi ngày một phiếu, ghi chú "Camera xe nâng tự mở phiếu", người vẫn bấm Hoàn thành như thường.
 - Tự ghi chạy trong trang đang mở, dưới tên người đang đăng nhập; chỉ nhận lượt trong 30 phút. Đóng trang thì sổ vẫn ghi và gửi, các lượt nằm chờ ở menu Automation.

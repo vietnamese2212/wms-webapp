@@ -1,6 +1,7 @@
 import { isInboundWeigh } from '../../utils/weighDirection'
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
+import { staleDockNote } from '../../utils/dockNote'
 import * as XLSX from 'xlsx'
 import { supabase, db } from '../../lib/supabase'
 import { ok, fail, failAny, recordBackgroundFailure, isMissingRpc } from '../../utils/response'
@@ -3177,8 +3178,12 @@ async function assignDock(gdoId: string, dockId: string, plate: string | null, a
     case 'NOT_FOUND':       return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Không tìm thấy cửa này trên Sơ đồ kho (đã gỡ?)' }
     case 'NOT_DOCK':        return { ok: false, status: 400, code: 'NOT_DOCK', message: 'Ô này không phải cửa xuất' }
     case 'WRONG_WAREHOUSE': return { ok: false, status: 400, code: 'WRONG_WAREHOUSE', message: 'Cửa này thuộc kho khác, không phải kho của chuyến' }
-    case 'DOCK_FULL':       return { ok: false, status: 422, code: 'DOCK_FULL',
-      message: `${r.dock_name ?? 'Cửa'} đang đủ ${r.occupied}/${r.capacity} xe${(r.plates ?? []).length ? ` (${(r.plates ?? []).join(', ')})` : ''} — chờ xe đó Hoàn thành chuyến hoặc chọn cửa khác.` }
+    case 'DOCK_FULL': {
+      const { data: held } = await db.from('GroupDeliveryOrder').select('group_code, license_plate, dock_assigned_at')
+        .eq('dock_location_id', dockId).in('status', ['IN_PROGRESS', 'PAUSED']).neq('id', gdoId).order('dock_assigned_at').limit(50)
+      return { ok: false, status: 422, code: 'DOCK_FULL',
+      message: `${r.dock_name ?? 'Cửa'} đang đủ ${r.occupied}/${r.capacity} xe${(r.plates ?? []).length ? ` (${(r.plates ?? []).join(', ')})` : ''} — chờ xe đó Hoàn thành chuyến hoặc chọn cửa khác.${staleDockNote(held ?? [], todayVN())}` }
+    }
     default:                return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'Không gán được cửa' }
   }
 }

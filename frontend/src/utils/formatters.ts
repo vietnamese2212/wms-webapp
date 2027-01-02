@@ -64,6 +64,12 @@ export function formatTimestampDate(isoStr: string, twoDigitYear = false) {
   return `${p.day}-${p.month}-${p.year}`
 }
 
+/** "từ lúc nào" gọn: hôm nay thì giờ:phút, ngày khác thì ngày/tháng — chỉ in giờ thì xe giữ cửa từ tháng trước trông như vừa vào. */
+export function formatSince(isoStr: string) {
+  const d = formatTimestampDate(isoStr)
+  return d === formatTimestampDate(new Date().toISOString()) ? formatTimestampTime(isoStr, false) : d.slice(0, 5).replace('-', '/')
+}
+
 // Time portion of a UTC timestamp in Vietnam timezone
 export function formatTimestampTime(isoStr: string, showSeconds = true) {
   const p = vnParts(isoStr, { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', ...(showSeconds ? { second: '2-digit' } : {}) })

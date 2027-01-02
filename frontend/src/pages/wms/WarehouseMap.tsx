@@ -35,7 +35,7 @@ import { useWmsFilterStore } from '@/stores/wmsFilterStore'
 import { useAuthStore } from '@/stores/authStore'
 import { can, isAdmin, type ModulePermissions } from '@/config/permissions'
 import { toast } from '@/components/ui/use-toast'
-import { formatDateTime, formatTimestampTime } from '@/utils/formatters'
+import { formatDateTime, formatSince } from '@/utils/formatters'
 import { useWarehouseDocks, useWarehouseTypes } from '@/api/hooks'
 import type { DockStatus } from '@/types'
 import {
@@ -1176,7 +1176,7 @@ function SidePane(p: {
                     <div key={v.gdo_id} className="flex items-center gap-2 px-2 py-1">
                       <span className="font-mono font-semibold text-slate-800">{v.license_plate ?? '(không biển)'}</span>
                       <span className="flex-1 font-mono text-slate-500 truncate" title={v.group_code}>{v.group_code}</span>
-                      <span className="text-slate-400 shrink-0">{v.dock_assigned_at ? `từ ${formatTimestampTime(v.dock_assigned_at)}` : ''}</span>
+                      <span className="text-slate-400 shrink-0">{v.dock_assigned_at ? `từ ${formatSince(v.dock_assigned_at)}` : ''}</span>
                       {v.status === 'PAUSED' && <span className="text-[9px] px-1 rounded bg-amber-100 text-amber-700">tạm dừng</span>}
                     </div>
                   ))}

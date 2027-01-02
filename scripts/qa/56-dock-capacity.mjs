@@ -97,6 +97,11 @@ try {
   const gC = await mkGdo('C', whDock)
   r = await start(gC, { license_plate: 'QA56XE2', dock_location_id: dock1 })
   check('[3c] Biển KHÁC vào Cửa 1 đang đủ → 422 DOCK_FULL nêu biển đang chiếm + cửa còn trống', r.s === 422 && r.j?.error?.code === 'DOCK_FULL' && /QA56XE1/.test(r.j?.error?.message ?? '') && /Cua 2/.test(r.j?.error?.message ?? ''), `http=${r.s} ${err(r)}`)
+  {
+    await restWrite('GroupDeliveryOrder', 'PATCH', `dock_location_id=eq.${dock1}&status=eq.IN_PROGRESS`, { dock_assigned_at: '2026-09-16T03:59:00' })
+    const o = await start(gC, { license_plate: 'QA56XE2', dock_location_id: dock1 })
+    check('[3c2] Xe giữ cửa từ hôm trước ⇒ câu báo nêu rõ từ ngày nào và cách gỡ', o.s === 422 && /từ 16\/09/.test(o.j?.error?.message ?? '') && /Hoàn thành/.test(o.j?.error?.message ?? ''), `http=${o.s} ${err(o)}`)
+  }
   check('[3d] …chuyến C vẫn PENDING, không dính cửa', (await dockRow(gC)).status === 'PENDING' && (await dockRow(gC)).dock_location_id === null)
   r = await start(gC, { license_plate: 'QA56XE2', dock_location_id: dock2 })
   check('[3e] Biển khác vào Cửa 2 (2 xe) → 200', r.s === 200, `http=${r.s} ${err(r)}`)

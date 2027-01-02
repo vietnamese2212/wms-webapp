@@ -13,6 +13,6 @@ http.createServer((req, res) => {
     r.on('data', (c) => { stats.bytes += c.length })
     r.pipe(res)
   })
-  up.on('error', (e) => { res.writeHead(502); res.end(String(e.message)) })
+  up.on('error', (e) => { if (res.headersSent) return res.destroy(); res.writeHead(502); res.end(String(e.message)) })   // đứt giữa chừng: cắt, không viết tiêu đề lần hai (từng làm chết cả cổng)
   req.pipe(up)
 }).listen(API_PORT, '127.0.0.1', () => console.log(`gateway :${API_PORT} → PostgREST :${PGRST_PORT}`))

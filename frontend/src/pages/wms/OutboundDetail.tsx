@@ -5,7 +5,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import type { AxiosError } from 'axios'
 import { format, parseISO } from 'date-fns'
 import { vi } from 'date-fns/locale'
-import { formatDate, formatDateTime, formatTimestampTime, normalizeLicensePlate } from '@/utils/formatters'
+import { formatDate, formatDateTime, formatSince, formatTimestampTime, normalizeLicensePlate } from '@/utils/formatters'
 import { isQaHeld } from '@/utils/qaHold'
 import { backTarget } from '@/lib/returnTo'
 import { isQtyLike } from '@/utils/inventoryMode'
@@ -66,7 +66,7 @@ function dockOptionOf(d: DockStatus, myPlate: string) {
   const plates = d.vehicles.map(v => v.license_plate).filter((p): p is string => !!p)
   const samePlate = !!myPlate && plates.includes(normalizeLicensePlate(myPlate) ?? '')
   const full = d.capacity != null && d.occupied >= d.capacity && !samePlate
-  const who = plates.length ? ` (${plates.join(', ')})` : ''
+  const who = plates.length ? ` (${d.vehicles.filter(v => v.license_plate).map(v => v.license_plate + (v.dock_assigned_at ? ` từ ${formatSince(v.dock_assigned_at)}` : '')).join(', ')})` : ''
   return { value: d.id, label: d.name, sub: `${d.occupied}/${d.capacity ?? '∞'} xe${full ? ' · ĐẦY' : ''}${who}`, disabled: full }
 }
 

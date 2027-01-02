@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2027-01-01T16:28:15.708Z · 167 bảng/view · 412 hàm · 0 enum
+// Sinh lúc 2027-01-02T02:33:57.650Z · 167 bảng/view · 417 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -9969,6 +9969,10 @@ export type Database = {
         Args: { p_item_id: string | null; p_want: number | null; p_ceiling: number | null; p_complete_when_full: boolean | null; p_now: string | null }
         Returns: Json
       }
+      outbound_confirm_loose: {
+        Args: { p_item_id: string | null; p_by: string | null; p_now: string | null }
+        Returns: Json
+      }
       outbound_consume_exact: {
         Args: { p_entry_id: string | null; p_amount: number | null; p_now: string | null }
         Returns: Json
@@ -9993,12 +9997,20 @@ export type Database = {
         Args: { p_warehouse_ids?: unknown | null; p_scope_categories?: unknown | null; p_warehouse_types?: unknown | null; p_status?: string | null; p_transfer_status?: string | null; p_date_from?: string | null; p_date_to?: string | null; p_export_types?: unknown | null; p_dvvts?: unknown | null; p_npps?: unknown | null; p_material_codes?: unknown | null; p_status_labels?: unknown | null; p_search?: string | null; p_search_gdo_ids?: unknown | null }
         Returns: Json
       }
+      outbound_item_status_of: {
+        Args: { p_item_id: string | null; p_total: number | null; p_ordered: number | null }
+        Returns: string
+      }
       outbound_items_by_ods: {
         Args: { p_ods: unknown | null }
         Returns: Json
       }
       outbound_items_set_loose: {
         Args: { p_rows: Json | null }
+        Returns: Json
+      }
+      outbound_manual_loose: {
+        Args: { p_scan: Json | null; p_existing_id: string | null; p_old: number | null; p_now: string | null }
         Returns: Json
       }
       outbound_pool_apply: {
@@ -10013,6 +10025,10 @@ export type Database = {
         Args: { p_entry_id: string | null; p_qty: number | null; p_now: string | null }
         Returns: Json
       }
+      outbound_scan_commit: {
+        Args: { p_scan: Json | null; p_expect_total?: number | null; p_move_to?: string | null; p_move_by?: string | null; p_move_date?: string | null; p_now?: string | null }
+        Returns: Json
+      }
       outbound_search_gdo_ids: {
         Args: { p_term: string | null; p_warehouse_ids?: unknown | null; p_date_from?: string | null; p_date_to?: string | null; p_pallet_only?: boolean | null; p_limit?: number | null }
         Returns: Json
@@ -10020,6 +10036,10 @@ export type Database = {
       outbound_shortage_stats: {
         Args: { p_warehouse_id: string | null; p_date: string | null }
         Returns: Record<string, unknown>[]
+      }
+      outbound_unscan: {
+        Args: { p_scan_id: string | null; p_item_id: string | null; p_now: string | null }
+        Returns: Json
       }
       packing_logs_recon: {
         Args: { p_status?: string | null; p_wh?: string | null; p_scope?: unknown | null; p_from?: string | null; p_to?: string | null; p_machine?: string | null; p_cycle?: string | null; p_search?: string | null; p_received?: string | null; p_page?: number | null; p_size?: number | null }

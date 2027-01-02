@@ -78,13 +78,13 @@ describe('chuyển pallet đầu nhóm — cả nhóm đi theo', () => {
       ['controllers/wms/inventoryController.ts', /logRideAlong\(mv\.children, new_location_id/],      // đổi ô khi kiểm kê
       ['controllers/wms/slottingController.ts', /logRideAlong\(mv\.children/],
       ['controllers/wms/palletOpsController.ts', /logRideAlong\(mv\.children/],
-      ['controllers/wms/outboundController.ts', /groupChildrenOf\(\[invId\]\)[\s\S]*logRideAlong\(kids/],
+      ['controllers/wms/outboundController.ts', /groupChildrenOf\(\[inv\.id\]\)[\s\S]*outbound_scan_commit[\s\S]*logRideAlong\(kids/],
       ['controllers/wms/fillController.ts', /groupChildrenOf\(\[entry\.id[\s\S]*fill_scan_apply[\s\S]*logRideAlong\(kids/],
       ['services/directedTasks.ts', /groupChildrenOf\(looseMoves[\s\S]*logRideAlong\(kids, dest/],
     ]
     for (const [f, re] of doors) expect(readFileSync(join(SRC, f), 'utf8'), f).toMatch(re)
     // cửa gọi thẳng RPC chuyển ô phải là một trong các cửa trên
-    const direct = ['controllers/wms/outboundController.ts', 'services/directedTasks.ts', 'services/palletMove.ts']
+    const direct = ['services/directedTasks.ts', 'services/palletMove.ts']
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true })
       .flatMap(e => e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith('.ts') ? [join(d, e.name)] : [])
     const callers = walk(SRC).filter(f => /rpc\('move_pallets_to_location'/.test(readFileSync(f, 'utf8')))

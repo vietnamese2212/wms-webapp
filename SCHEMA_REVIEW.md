@@ -1483,3 +1483,6 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 
 ## 01/01/2027 — `hr_rule_categories.daily_min`
 `20270101b_hr_rule_category_daily_min.sql`: số câu ít nhất mỗi buổi ôn của một loại quy định (0–20, mặc định 0 = như cũ). App đọc cột này khi phát bài ôn nên phải áp TRƯỚC khi lên bản mới. Đã áp staging.
+
+## 02/01/2027 — Quét xuất ghi một lần (C241)
+`20270102a_outbound_scan_commit.sql`: 5 hàm (`outbound_scan_commit`, `outbound_unscan`, `outbound_confirm_loose`, `outbound_manual_loose`, `outbound_item_status_of`), chỉ service_role. Không đổi bảng. App gọi thẳng, không có đường dự phòng ⇒ phải áp TRƯỚC khi lên bản mới. `outbound_claim_quota` không còn ai gọi, để lại cho bản app cũ trong lúc chuyển; xoá ở đợt dọn sau.

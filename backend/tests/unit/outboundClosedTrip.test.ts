@@ -16,12 +16,9 @@ describe('closedTripError', () => {
   })
   it.each(['deleteScanEntry', 'confirmLoosePickingItem', 'manualLooseItem', 'manualCompleteItem', 'unstartGDO'])(
     '%s gọi closedTripError', fn => { expect(body(fn)).toMatch(/closedTripError\(/) })
-  it('deleteScanEntry: xoá (chiếm) dòng quét TRƯỚC rồi mới hoàn tồn — hai lượt xoá không hoàn hai lần', () => {
+  it('deleteScanEntry: xoá + trả tồn nằm trong một giao dịch, lượt xoá thứ hai nhận ALREADY_REMOVED', () => {
     const b = body('deleteScanEntry')
-    const del = b.indexOf(".from('OutboundScanEntry').delete()")
-    const adj = b.indexOf('adjustInventoryAtomic(')
-    expect(del).toBeGreaterThan(0)
-    expect(adj).toBeGreaterThan(del)
+    expect(b).toMatch(/outboundTx\('outbound_unscan'/)
     expect(b).toMatch(/ALREADY_REMOVED/)
   })
   it('unstartGDO: hàng không tem còn số ghi tay ⇒ chặn', () => { expect(body('unstartGDO')).toMatch(/MANUAL_QTY_LEFT/) })

@@ -110,7 +110,7 @@ User: đổi xe pallet sang thùng rời mất ~15 giây. Đo 512 ca: thùng r�
 
 ## 22/12 — Xoá lượt quét khi người khác đang quét cùng dòng (gói QA 88)
 
-"Đã xuất" của dòng chỉ được cộng / trừ qua `settleItemScanned` (ghi có điều kiện), không cộng lại từ danh sách rồi ghi đè: bản cũ nuốt lượt người khác vừa quét, dòng xuất vượt đơn (44/38). Hoàn tồn theo dòng LÚC XOÁ (`DELETE … RETURNING`), vì "Check nhặt lẻ" có thể vừa trừ tồn xong. Dòng còn nhặt lẻ chờ xác nhận thì chưa "đủ". Quét đúng lúc pallet bị xoá ⇒ 409 `STOCK_CHANGED`, không 500.
+"Đã xuất" của dòng chỉ được cộng / trừ dưới khoá dòng (hàm DB của mục "Quét xuất ghi một lần"), không cộng lại từ danh sách rồi ghi đè: bản cũ nuốt lượt người khác vừa quét, dòng xuất vượt đơn (44/38). Hoàn tồn theo dòng LÚC XOÁ (`DELETE … RETURNING`), vì "Check nhặt lẻ" có thể vừa trừ tồn xong. Dòng còn nhặt lẻ chờ xác nhận thì chưa "đủ". Quét đúng lúc pallet bị xoá ⇒ 409 `STOCK_CHANGED`, không 500.
 
 ## Giá cước của chuyến chỉ cho người có quyền Cước hoặc Điều vận (user duyệt 22/12/2026)
 - Middleware `hideTripFreight` (utils/tmsScope) gắn ở `/wms/outbound`: thiếu cả `freight.view` lẫn `dispatch.view` thì `freight_estimated`, `freight_detail`, `freight_tariff_id` trả null. Nhà xe theo luật riêng (chỉ thấy giá của mình).
@@ -120,3 +120,7 @@ User: đổi xe pallet sang thùng rời mất ~15 giây. Đo 512 ca: thùng r�
 - Ở kho phụ nội bộ, "Tạo đơn" mở `KitchenIssueSheet`: chỉ mã, lượng, lý do. Body có `kitchen_issue: 'CONSUME' | 'RETURN'`; máy chủ điền nơi nhận, số phiếu (TH… / TV…) và loại kho (`applyKitchenIssue` → `kitchenIssueHeader`) rồi đi tiếp cùng luồng `createGDO` / `quickExportGDO`.
 - Trả về cần khách trỏ kho chính (Cài đặt WMS → Kho → Ship-to nhận); chưa có ⇒ 422 nói rõ chỗ khai. Mã của nhiều loại kho ⇒ 422, lập riêng từng phiếu.
 - Luật "trong khuôn viên" chỉ ở `isInSitePair` (BE `services/transferDest`, FE `utils/inSiteTrip`, test mirror). Gói QA 99.
+
+## Quét xuất ghi một lần (C241, 02/01/2027)
+
+Bốn cửa chạm 2–3 sổ (số dòng đơn · sổ quét · tồn · vị trí phần dư), mỗi cửa là một hàm DB, xong hết hoặc không đổi gì: quét = `outbound_scan_commit`, xoá lần quét = `outbound_unscan`, xác nhận nhặt lẻ = `outbound_confirm_loose`, ghi tay hàng không tem = `outbound_manual_loose`. Thứ tự khoá: vị trí → dòng đơn → tồn. Controller chỉ kiểm luật rồi gọi qua `outboundTx`; số đã đổi so với lúc kiểm (`CHANGED`) thì chạy lại cả cửa với số mới. Không có đường dự phòng bằng lệnh rời: trước đó máy chủ bị ngắt giữa chừng làm dòng đơn báo 13.824 mà chỉ 9.408 lên xe.

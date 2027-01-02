@@ -59,10 +59,10 @@ try {
   // ── [0] RPC khoá dòng đã có trong DB chưa ────────────────────────────────
   {
     let has = true
-    try { await restRpc('outbound_claim_quota', { p_item_id: '00000000-0000-0000-0000-000000000000', p_want: 1, p_ceiling: 1, p_complete_when_full: false, p_now: nowIso() }) }
+    try { await restRpc('outbound_unscan', { p_scan_id: 'khong-co', p_item_id: 'khong-co', p_now: nowIso() }) }
     catch { has = false }
-    check('[0] RPC khoá dòng outbound_claim_quota đã apply (chưa apply thì controller vẫn chạy đường CAS cũ)',
-      has, has ? '' : 'THIẾU — apply backend/migrations/20260906_outbound_scan_rowlock.sql')
+    check('[0] hàm ghi một lần của quét xuất đã có trong DB (thiếu thì bốn cửa quét xuất đều hỏng)',
+      has, has ? '' : 'THIẾU — apply backend/migrations/20270102a_outbound_scan_commit.sql')
   }
 
   // ── Fixture: 1 vị trí + 9 pallet tem thật ở kho QR ───────────────────────

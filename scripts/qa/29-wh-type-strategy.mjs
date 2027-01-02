@@ -513,8 +513,12 @@ try {
 
     // Trả cờ về "theo danh mục chung" → hành vi quay lại đúng mặc định
     await setFlags({ is_ncc_goods: null, requires_ncc: null })
-    const s3 = await scanQR(o1, mkQR())
     const sharedNcc = (await restAll('LookupValue', `select=meta&type=eq.warehouse_type&value=eq.${catA}`))[0]?.meta?.requires_ncc === true
+    let s3 = await scanQR(o1, mkQR())
+    for (let i = 0; i < 3 && (s3.s === 422) !== sharedNcc; i++) {   // cache 30s/instance, như [12b]
+      await new Promise(r => setTimeout(r, 11000))
+      s3 = await scanQR(o1, mkQR())
+    }
     check('[12d] Bỏ khai riêng ⇒ chạy lại đúng mặc định chung của loại',
       sharedNcc ? (s3.s === 422 && s3.j?.error?.code === 'NCC_REQUIRED') : (s3.s === 200 || s3.s === 201),
       `chung=${sharedNcc} http=${s3.s} code=${s3.j?.error?.code ?? ''}`)

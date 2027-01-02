@@ -5,6 +5,7 @@ import { staleDockNote } from '../../utils/dockNote'
 import * as XLSX from 'xlsx'
 import { supabase, db } from '../../lib/supabase'
 import { ok, fail, failAny, recordBackgroundFailure, isMissingRpc } from '../../utils/response'
+import { vnDayOf } from '../../utils/dates'
 import { resFacade } from '../../utils/resFacade'
 import { effectiveNoQr, markItemsNoQrIfQty, isQtyLike } from '../../lib/inventoryMode'
 import { noQrPoolPolicy } from '../../services/noQrPool'
@@ -16,7 +17,6 @@ import { estimateFreightSafely, sapLoadRefs, sapRefKey, loadOfWithSap } from '..
 import { normalizeQR } from '../../utils/qrParser'
 import { wrongFormatHint, getDeliveryConfirmation } from './systemSettingController'
 import { computePctDate, computeDaysLeft, pctDateShown, type MaterialShelfInfo } from '../../utils/shelfLife'
-import { inventoryEntryStatus } from '../../utils/inventoryStatus'
 import {
   PICKABLE_STATUSES, asRotationPrinciple, availableOf, isPickEligible, isRotationViolation, isRotationReason,
   rotationDateOf, rotationSortKey, ROTATION_DATE_LABEL, ROTATION_LABEL,
@@ -64,7 +64,6 @@ import {
   type AutoApplied, type PolicyCtx,
 } from '../../services/dateRulePolicy'
 import { applyMasterToOpenOrders, APPLY_MASTER_CAP } from '../../services/dateRuleApply'
-import { scanReleaseDelta } from '../../utils/scanRelease'
 import { destInfoOfShipto, destInfoForShiptos, isInSitePair, kitchenIssueHeader, orbitErrorOf, asUnlinkedPolicy, linkCustomersByWarehouseCode, type DestInfo } from '../../services/transferDest'
 
 const now = () => new Date().toISOString()
@@ -213,12 +212,7 @@ function dateRuleBelowError(inv: DateRulePallet, mat: MaterialShelfInfo | null, 
 async function splitAllowanceOf(
   item: DateRuleGateItem & { id: string; cartons_ordered?: number | null },
   mat: MaterialShelfInfo | null, inv: DateRulePallet,
-): Promise<number | null> { return (await splitStateOf(item, mat, inv))?.allow ?? null }
-/** Như splitAllowanceOf + tổng sổ quét của dòng (để biết có lượt quét khác đã đặt gạch mà chưa ghi sổ). */
-async function splitStateOf(
-  item: DateRuleGateItem & { id: string; cartons_ordered?: number | null },
-  mat: MaterialShelfInfo | null, inv: DateRulePallet,
-): Promise<{ allow: number; logged: number } | null> {
+): Promise<number | null> {
   const rule = dateRuleOf(item)
   if (!rule || rule.kind !== 'SPLIT') return null
   const rows = await fetchAllRowsParallel(() => supabase.from('OutboundScanEntry')
@@ -230,38 +224,7 @@ async function splitStateOf(
     : []
   const byId = new Map(ents.map(e => [e.id, e]))
   const prior = rows.flatMap(r => { const p = r.inventory_entry_id ? byId.get(r.inventory_entry_id) : null; return p ? [{ pallet: p, qty: Number(r.cartons_scanned ?? 0) }] : [] })
-  return { allow: splitRuleAllowance(rule, Number(item.cartons_ordered ?? 0), prior, mat, inv) ?? 0, logged: rows.reduce((s, r) => s + Number(r.cartons_scanned ?? 0), 0) }
-}
-/**
- * ĐẶT GẠCH cho dòng CHIA PHẦN (Gemini kiểm lại 16/12, R2-04): phần còn trống của pallet đọc từ sổ quét, mà lượt quét khác đặt gạch xong
- * mới ghi sổ ⇒ hai người quét cùng lúc hai pallet 50 % đều thấy "phần không đòi mốc còn trống" và lấp luôn phần ≥ 90 %.
- * Nay: đọc tổng đã đặt gạch + sổ quét; hai số lệch = có lượt đang ghi dở ⇒ chờ rồi đọc lại; khớp thì tính phần trống và ghi CÓ ĐIỀU KIỆN
- * tổng vẫn như lúc đọc. Lệch mãi (dữ liệu cũ ghi tay không có dòng sổ) thì sau vài lượt vẫn cho đi với số đọc được, không khoá dòng.
- */
-async function claimSplitQuota(
-  item: DateRuleGateItem & { id: string; cartons_ordered?: number | null }, mat: MaterialShelfInfo | null, inv: DateRulePallet,
-  want: number, ceiling: number, statusOf: (total: number) => string,
-): Promise<{ grant: number; total: number | null } | 'FULL' | 'SPLIT_FULL' | null> {
-  for (let attempt = 0; attempt < 25; attempt++) {
-    const { data: it, error } = await supabase.from('OutboundItem').select('cartons_scanned').eq('id', item.id).maybeSingle()
-    if (error) throw error
-    if (!it) return null
-    const cur = Number(it.cartons_scanned ?? 0)
-    if (ceiling - cur <= 0) return 'FULL'
-    const st = await splitStateOf(item, mat, inv)
-    const settled = !st || Math.abs(st.logged - cur) < 1e-6
-    if (settled || attempt >= 12) {
-      if (st && st.allow <= 0) return 'SPLIT_FULL'
-      const grant = Math.min(want, ceiling - cur, st ? st.allow : want)
-      const { data: applied, error: upErr } = await supabase.from('OutboundItem')
-        .update({ cartons_scanned: cur + grant, status: statusOf(cur + grant), updated_at: now() })
-        .eq('id', item.id).eq('cartons_scanned', cur).select('id')
-      if (upErr) throw upErr
-      if (applied?.length) return { grant, total: cur + grant }
-    }
-    await new Promise(r => setTimeout(r, 20 + Math.floor(Math.random() * (60 + attempt * 20))))
-  }
-  return null
+  return splitRuleAllowance(rule, Number(item.cartons_ordered ?? 0), prior, mat, inv) ?? 0
 }
 function splitFullMsg(qr: string, item: DateRuleGateItem): string {
   const rule = dateRuleOf(item)
@@ -465,68 +428,38 @@ async function linkWeighTicket(ticketId: string | null, gdoId: string) {
 
 // ─── Helpers ──────────────────────────────────────────────────
 
-// GIỮ hàng (reserve) có kiểm DƯỚI KHOÁ DÒNG (OUT-02, 14/12): còn lấy được, không QA giữ, tồn − đang giữ ≥ qty.
-// `adjustInventoryAtomic(id, 0, +q)` cộng mù rồi kẹp ⇒ hai người giữ cùng pallet cùng lúc đều "đủ" ⇒ giữ vượt tồn.
-// Chỉ dùng cho chiều CỘNG giữ; nhả giữ / trừ tồn vẫn đi `adjustInventoryAtomic`.
-async function reserveInventoryExact(invId: string, qty: number): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
-  const { data, error } = await supabase.rpc('outbound_reserve_exact', { p_entry_id: invId, p_qty: qty, p_now: now() })
-  if (error) {
-    if (isMissingRpc(error))
-      return { ok: false, status: 503, message: 'Chưa apply RPC outbound_reserve_exact' }
-    throw error
-  }
-  const d = (data ?? {}) as { ok?: boolean; missing?: boolean; blocked?: string; short?: boolean; available?: number }
-  if (d.ok) return { ok: true }
-  if (d.missing) return { ok: false, status: 404, message: 'Pallet không còn trong tồn kho' }
-  if (d.blocked === 'QA') return { ok: false, status: 400, message: 'Pallet đang bị QA giữ — không được xuất' }
-  if (d.blocked) return { ok: false, status: 409, message: 'Pallet không còn ở trạng thái lấy được — tải lại rồi quét lại' }
-  if (d.short) return { ok: false, status: 409, message: `Tồn còn trống của pallet vừa thay đổi (người khác vừa giữ) — chỉ còn ${Number(d.available ?? 0)}, thử lại` }
-  return { ok: false, status: 409, message: 'Tồn kho mã này vừa thay đổi (thao tác khác) — thử lại' }
+// BỐN CỬA GHI CỦA QUÉT XUẤT (C241, 02/01/2027): quét · xoá lần quét · xác nhận nhặt lẻ · ghi tay hàng không tem. Mỗi cửa chạm 2–3 sổ
+// (số dòng đơn · sổ quét · tồn) nên mỗi cửa là MỘT hàm trong DB (migration 20270102a): xong hết hoặc không đổi gì. Trước đó ghi bằng lệnh
+// rời ⇒ máy chủ bị ngắt ở giữa là dòng đơn báo đủ mà hàng chưa lên xe. Không có đường dự phòng bằng lệnh rời.
+type OutboundTx = { ok?: boolean; code?: string; total?: number; status?: string; stock?: StockRefusal; n?: number; clamped?: boolean | string[]; move?: string }
+type StockRefusal = { missing?: boolean; blocked?: string; short?: boolean; available?: number }
+async function outboundTx(fn: 'outbound_scan_commit' | 'outbound_unscan' | 'outbound_confirm_loose' | 'outbound_manual_loose', args: Record<string, unknown>): Promise<OutboundTx> {
+  const { data, error } = await supabase.rpc(fn, { ...args, p_now: now() })
+  if (!error) return (data ?? {}) as OutboundTx
+  const move = /SCAN_MOVE:([^"\n]*)/.exec(error.message ?? '')
+  if (move) return { code: 'MOVE', move: move[1] }
+  if (error.code === '40P01' || error.code === '40001') return { code: 'CHANGED' }   // kẹt khoá chéo: DB đã huỷ trọn lượt ⇒ làm lại
+  throw error
 }
-
-// Điều chỉnh remaining/reserved của 1 InventoryEntry AN TOÀN ĐUA (optimistic-lock + retry + JITTER).
-// delta âm = trừ, dương = cộng. Chỉ ghi khi remaining&reserved CHƯA đổi so với lúc đọc → chặn
-// lost-update khi nhiều thao tác (quét / xóa-scan / xác nhận nhặt lẻ) chạm cùng pallet đồng thời.
-// Trả về true nếu áp dụng được trong 15 lần thử, false nếu entry biến mất hoặc đua liên tục.
-// (Trước: 5 lần KHÔNG jitter → 3+ lượt confirm/xóa cùng pallet gây thundering herd → false âm thầm →
-// reserved không giảm = lệch tồn. Nay 15 lần + jitter, khớp consumeInventoryExact/addItemScanned.)
-async function adjustInventoryAtomic(
-  invId: string, deltaRemaining: number, deltaReserved: number,
-): Promise<boolean> {
-  // Đường NHANH: khoá dòng trong DB (migration 20260906) — 1 lượt gọi, không thử lại, không ngủ.
-  // RPC chưa apply → rơi về vòng CAS bên dưới NGUYÊN VẸN (cửa sổ triển khai).
-  {
-    const { data, error } = await supabase.rpc('outbound_adjust_entry', {
-      p_entry_id: invId, p_delta_remaining: deltaRemaining, p_delta_reserved: deltaReserved, p_now: now(),
-    })
-    if (!error && data) {
-      const d = data as { ok?: boolean; clamped?: boolean }
-      // 25/11 (rà soát MES — "xuất lố không ai biết"): lượng trừ vượt tồn ⇒ có cửa khác đã lấy lố phần này. Hàm vẫn kẹp về 0 để
-      // người đang nhặt không bị kẹt, nhưng ghi vết vào error_logs thay vì im lặng.
-      if (d.clamped) recordBackgroundFailure(`Trừ tồn vượt số còn ở dòng ${invId} (Δcòn ${deltaRemaining}, Δgiữ ${deltaReserved}) — kẹp về 0`, 'STOCK_CLAMPED', 'outbound.adjustInventoryAtomic', null)
-      return d.ok === true
-    }
-  }
-  for (let attempt = 0; attempt < 15; attempt++) {
-    const { data: inv } = await supabase.from('InventoryEntry')
-      .select('cartons_remaining, cartons_imported, cartons_reserved').eq('id', invId).single()
-    if (!inv) return false
-    const curRemaining = Number(inv.cartons_remaining ?? 0)
-    const curReserved  = Number(inv.cartons_reserved ?? 0)
-    const newRemaining = Math.max(0, curRemaining + deltaRemaining)
-    const newReserved  = Math.max(0, curReserved + deltaReserved)
-    const maxImport    = Number(inv.cartons_imported)
-    const newStatus    = inventoryEntryStatus(null, newRemaining, maxImport, newReserved)   // MỘT luật (= SQL inventory_entry_status)
-    const { data: applied } = await supabase.from('InventoryEntry')
-      .update({ cartons_remaining: newRemaining, cartons_reserved: newReserved, status: newStatus, updated_at: now() })
-      .eq('id', invId).eq('cartons_remaining', curRemaining).eq('cartons_reserved', curReserved)
-      .select('id')
-    if (applied?.length) return true
-    // CAS trượt → jitter tăng dần phá thundering herd rồi đọc lại (như consumeInventoryExact).
-    await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
-  }
-  return false
+/** Vì sao tồn từ chối (outbound_reserve_exact / outbound_consume_exact) → mã HTTP + câu cho người quét. */
+function stockRefusal(d: StockRefusal, qr: string): { status: number; message: string } {
+  if (d.missing) return { status: 409, message: `Pallet "${qr}" vừa được người khác hoàn tác hoặc xóa — kiểm lại tem rồi quét lại` }
+  if (d.blocked === 'QA') return { status: 400, message: 'Pallet đang bị QA giữ — không được xuất' }
+  if (d.blocked) return { status: 409, message: 'Pallet không còn ở trạng thái lấy được — tải lại rồi quét lại' }
+  return { status: 409, message: `Pallet "${qr}" vừa được người khác lấy hoặc giữ bớt — tồn không đủ, quét lại` }
 }
+/**
+ * Số đọc lúc kiểm đã khác lúc ghi (người khác vừa quét cùng dòng) ⇒ chạy lại CẢ cửa với số mới, vì mọi kiểm (phần trống theo date, hàng dư,
+ * vị trí) đều dựa trên số đó. false = đã thử đủ lượt.
+ */
+async function retryChanged(res: Response): Promise<boolean> {
+  const n = Number(res.locals.outboundRetry ?? 0) + 1
+  if (n > 20) return false
+  res.locals.outboundRetry = n
+  await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (40 + n * 20))))
+  return true
+}
+const SCAN_BUSY_MSG = 'Dòng hàng này đang có nhiều người cùng quét — thử lại'
 
 // VỊ TRÍ CHO PHẦN CÒN LẠI CỦA PALLET (user chốt 30/07) ─────────────────────────────────────────
 // Pallet xuất KHÔNG hết thì hàng dư phải được khai đang nằm ở đâu. Trước đây luồng xuất KHÔNG bao
@@ -537,44 +470,20 @@ async function adjustInventoryAtomic(
 // một vị trí không vượt sức chứa. Trả null = OK, chuỗi = lý do người dùng đọc được.
 const KEEP_LOCATION = 'KEEP'   // sentinel FE gửi khi user chọn "giữ chỗ cũ" (phân biệt với BỎ TRỐNG)
 
-async function moveLeftoverPallet(
-  invId: string, locationId: string, updatedBy: string | null, t: string,
-  from: { location_id: string | null; pallet_code?: string | null } = { location_id: null },
-  actorName: string | null = null,
-): Promise<string | null> {
-  const vnDate = new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
-  const kids = await groupChildrenOf([invId])   // pallet đã dồn: RPC kéo cả nhóm — chụp trước để ghi sổ ô nguồn
-  const { data: result, error } = await supabase.rpc('move_pallets_to_location', {
-    p_ids: [invId], p_location_id: locationId, p_updated_by: updatedBy, p_update_date: vnDate, p_now: t,
-  })
-  if (error) return `Không chuyển được vị trí phần còn lại: ${error.message}`
-  const parts = String(result ?? '').split('|')
+function leftoverMoveError(result: string): string {
+  const parts = result.split('|')
   switch (parts[0]) {
-    case 'NO_IDS':    return 'Không xác định được pallet để chuyển vị trí'
     case 'NOT_FOUND': return 'Không tìm thấy vị trí đã chọn'
     case 'INACTIVE':  return 'Vị trí đã chọn đang ngưng sử dụng'
     case 'FULL':      return `Vị trí ${parts[2] ?? ''} vừa hết chỗ (còn ${parts[1] ?? 0} slot) — chọn vị trí khác`
-    default:
-      // SỔ CHUYỂN VỊ TRÍ — pallet bị "mổ" rồi mang phần dư sang ô khác LÀ một lần đổi chỗ thật;
-      // chính vì nó mà cột location_id được đụng tới ở luồng xuất (chốt 30/07). Cửa này bị bỏ quên
-      // lúc dựng sổ 17/09 ⇒ hàng dư đi đâu không ai tra được. Ghi SAU khi RPC báo thành công.
-      // `mark_stocktake` = false: người quét tem để XUẤT hàng, không phải đi kiểm kê ô.
-      await logPalletMoves({
-        moved: [{ entry_id: invId, from_location_id: from.location_id, pallet_code: from.pallet_code ?? null }],
-        to_location_id: locationId,
-        actor_id: updatedBy, actor_name: actorName,
-        note: 'Đặt phần còn lại của pallet khi quét xuất',
-        where: '/wms/outbound/scan', at: t,
-      })
-      await logRideAlong(kids, locationId, { actor_id: updatedBy, actor_name: actorName, where: '/wms/outbound/scan', at: t })
-      return null
+    default:          return 'Không chuyển được vị trí phần còn lại — chọn vị trí khác'
   }
 }
 
 // Trả tồn cho MỌI scan entry của tập ITEM trước khi XÓA item — FK OutboundScanEntry ON DELETE CASCADE
 // xóa mất scan entry, nếu không nhả TRƯỚC thì cartons_reserved/remaining KẸT vĩnh viễn (bug nhặt lẻ
 // pre-start khi xóa/ghi đè chuyến PENDING). 3 công thức KHỚP deleteScanEntry: loose chưa xác nhận → nhả
-// reserved; loose đã xác nhận → chỉ hoàn remaining (reserved đã nhả lúc xác nhận); thường → hoàn remaining. Công thức: utils/scanRelease.
+// reserved; loose đã xác nhận → chỉ hoàn remaining (reserved đã nhả lúc xác nhận); thường → hoàn remaining (cùng luật với outbound_unscan).
 async function releaseScansForItems(itemIds: string[]): Promise<void> {
   if (!itemIds.length) return
   // Xoá dòng quét + trả tồn + hạ số đã quét trong MỘT giao dịch (15/12, rà Gemini OUT-N3): bản cũ trả tồn từng dòng rồi mới tới lượt
@@ -639,8 +548,8 @@ async function loweredPendingByItem(itemIds: string[]): Promise<Map<string, numb
   return out
 }
 /** Phần kho đang GIỮ trên từng dòng hàng NGOÀI số đã quét: pallet đã hạ / đã chuyển (Việc cần làm).
- *  10/12 (rà Gemini OUT-08): nhặt lẻ chưa xác nhận KHÔNG cộng ở đây — cả hai cửa soạn nhặt lẻ (quét tem `claimItemQuota`,
- *  ghi số tay `addItemScanned`) đã cộng vào `OutboundItem.cartons_scanned` ngay lúc soạn; bản cũ cộng thêm lần nữa ⇒ "đã làm"
+ *  10/12 (rà Gemini OUT-08): nhặt lẻ chưa xác nhận KHÔNG cộng ở đây — cả hai cửa soạn nhặt lẻ (quét tem,
+ *  ghi số tay) đã cộng vào `OutboundItem.cartons_scanned` ngay lúc soạn; bản cũ cộng thêm lần nữa ⇒ "đã làm"
  *  gấp đôi ⇒ Lưu bàn ghép xe chặn oan khi giảm kế hoạch. */
 async function heldWorkByItem(itemIds: string[]): Promise<Map<string, number>> {
   return loweredPendingByItem(itemIds)
@@ -686,135 +595,6 @@ export async function keepIssuesForGroups(plans: KhvcPlanRow[], gdoByGc: Map<str
     if (issues.length) out.set(gc, keepIssueText(issues, c => mats.get(c)))
   }
   return out
-}
-
-// XUẤT (trừ remaining) NGUYÊN TỬ: chỉ trừ ĐÚNG `amount` nếu tồn còn đủ, dưới optimistic-lock.
-// Trả: true=trừ xong · false=KHÔNG đủ tồn (đã bị thao tác khác lấy) · null=tranh chấp sau 5 lần.
-// Chống đua + chống xuất-quá-tồn khi nhiều nhân viên quét cùng 1 pallet (giống book_vehicle_slot).
-async function consumeInventoryExact(invId: string, amount: number): Promise<boolean | null> {
-  // Đường NHANH: khoá dòng trong DB (migration 20260906). Ngữ nghĩa y hệt vòng CAS bên dưới:
-  // true = đã trừ · false = KHÔNG ĐỦ tồn · null = không tìm thấy dòng.
-  {
-    const { data, error } = await supabase.rpc('outbound_consume_exact', {
-      p_entry_id: invId, p_amount: amount, p_now: now(),
-    })
-    if (!error && data) {
-      const r = data as { ok?: boolean; missing?: boolean }
-      if (r.missing) return null
-      return r.ok === true ? true : false
-    }
-  }
-  for (let attempt = 0; attempt < 15; attempt++) {
-    const { data: inv } = await supabase.from('InventoryEntry')
-      .select('cartons_remaining, cartons_imported, cartons_reserved').eq('id', invId).single()
-    if (!inv) return null
-    const curRemaining = Number(inv.cartons_remaining ?? inv.cartons_imported ?? 0)
-    const curReserved  = Number(inv.cartons_reserved ?? 0)
-    if (curRemaining - curReserved < amount) return false   // không đủ tồn để xuất từng ấy nữa (phần đang giữ cho nhặt lẻ không lấy được — 25/11)
-    const newRemaining = curRemaining - amount
-    const maxImport    = Number(inv.cartons_imported)
-    const newStatus    = inventoryEntryStatus(null, newRemaining, maxImport, curReserved)   // MỘT luật (= SQL inventory_entry_status)
-    const { data: applied } = await supabase.from('InventoryEntry')
-      .update({ cartons_remaining: newRemaining, status: newStatus, updated_at: now() })
-      .eq('id', invId).eq('cartons_remaining', curRemaining).eq('cartons_reserved', curReserved)
-      .select('id')
-    if (applied?.length) return true
-    // CAS trượt (người khác vừa đổi tồn): chờ jitter tăng dần phá thundering herd rồi đọc lại.
-    await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
-  }
-  return null
-}
-
-// CỘNG DỒN cartons_scanned của item NGUYÊN TỬ (optimistic-CAS) + set status theo TỔNG mới.
-// Trước đây ghi mù cartons_scanned = (số đọc cũ + delta) → nhiều người quét CÙNG item làm MẤT cộng dồn
-// (item kẹt IN_PROGRESS dù đã quét đủ, đơn không tự hoàn thành). CAS bảo đảm mỗi lượt cộng đúng 1 lần.
-// Trả tổng mới, hoặc null nếu tranh chấp sau 15 lần (hiếm — caller giữ giá trị ước tính).
-async function addItemScanned(itemId: string, delta: number, statusOf: (total: number) => string): Promise<number | null> {
-  for (let attempt = 0; attempt < 15; attempt++) {
-    const { data: it } = await supabase.from('OutboundItem')
-      .select('cartons_scanned').eq('id', itemId).single()
-    if (!it) return null
-    const cur = Number(it.cartons_scanned ?? 0)
-    const next = cur + delta
-    const { data: applied } = await supabase.from('OutboundItem')
-      .update({ cartons_scanned: next, status: statusOf(next), updated_at: now() })
-      .eq('id', itemId).eq('cartons_scanned', cur).select('id')
-    if (applied?.length) return next
-    await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
-  }
-  return null
-}
-
-/**
- * Cộng / trừ "đã xuất" của dòng rồi chốt trạng thái theo TỔNG MỚI (delta 0 = chỉ chốt lại trạng thái). Dòng còn nhặt lẻ chờ xác nhận thì
- * chưa "đủ". 22/12 (gói QA 88): xoá lượt quét từng cộng lại từ danh sách rồi GHI MÙ ⇒ nuốt lượt người khác vừa quét ⇒ dòng xuất vượt đơn (44/38).
- */
-async function settleItemScanned(itemId: string, delta: number, ordered: number): Promise<{ total: number; status: string } | null> {
-  const { count, error } = await supabase.from('OutboundScanEntry').select('id', { count: 'exact', head: true })
-    .eq('item_id', itemId).eq('is_loose_picking', true).eq('loose_confirmed', false)
-  if (error) throw error
-  const statusOf = (n: number) => n <= 0 ? 'PENDING' : n >= ordered && !count ? 'COMPLETED' : 'IN_PROGRESS'
-  const total = await addItemScanned(itemId, delta, statusOf)
-  return total == null ? null : { total, status: statusOf(total) }
-}
-
-/**
- * ĐẶT GẠCH hạn mức của dòng hàng NGUYÊN TỬ — trả SỐ THỰC ĐƯỢC CẤP (có thể nhỏ hơn số muốn).
- *
- * VÌ SAO (bug thật, tái hiện 100% ngày 29/08): trần "còn được quét bao nhiêu" được tính từ bản
- * chụp `item` đọc ở ĐẦU hàm, còn việc cộng dồn thì mãi cuối hàm mới làm ⇒ check-then-act. Ba người
- * cùng quét MỘT dòng hàng đặt 240: cả ba đều thấy "còn 240", cả ba đều được cấp ⇒ dòng hàng ghi
- * **720/240** và tồn bị trừ 720 — tức là **xuất thừa 3 lần lên xe**. Chạy tuần tự thì hai lượt sau
- * bị chặn đúng, nên lỗi chỉ hiện khi đông người — đúng cảnh ca cao điểm.
- * `addItemScanned` (CAS trên TỔNG) không cứu được: nó bảo đảm không MẤT cộng dồn, nhưng không hề
- * kiểm trần ⇒ vẫn cộng vượt.
- *
- * ⇒ Hạn mức phải được ĐẶT GẠCH TRƯỚC mọi thao tác khác. Đặt gạch trước được vì hạn mức là bộ đếm
- * thuần — nhả lại luôn thành công; còn tồn kho và vị trí thì nhả lại có thể HỎNG (ô đã bị người
- * khác lấp đầy), nên không được phép làm chúng trước rồi mới biết mình không có quyền.
- *
- * Trả: số được cấp (>0) · 'FULL' nếu dòng hàng đã đủ · null nếu tranh chấp quá 15 lượt.
- */
-async function claimItemQuota(
-  itemId: string, want: number, ceiling: number, statusOf: (total: number) => string,
-  completeWhenFull?: boolean,
-): Promise<{ grant: number; total: number | null } | 'FULL' | null> {
-  // Đường NHANH: khoá dòng trong DB (migration 20260906) — 1 lượt gọi thay cho đọc+CAS, và
-  // KHÔNG thử lại (người đến sau chờ trên khoá vài ms rồi đọc số mới nhất). Trả luôn TỔNG mới
-  // nên caller khỏi đọc lại lần nữa.
-  if (completeWhenFull != null) {
-    const { data, error } = await supabase.rpc('outbound_claim_quota', {
-      p_item_id: itemId, p_want: want, p_ceiling: ceiling,
-      p_complete_when_full: completeWhenFull, p_now: now(),
-    })
-    if (!error && data) {
-      const r = data as { grant?: number; total?: number; missing?: boolean }
-      if (r.missing) return null
-      if (Number(r.grant ?? 0) <= 0) return 'FULL'
-      return { grant: Number(r.grant), total: Number(r.total) }
-    }
-  }
-  for (let attempt = 0; attempt < 15; attempt++) {
-    const { data: it } = await supabase.from('OutboundItem')
-      .select('cartons_scanned').eq('id', itemId).single()
-    if (!it) return null
-    const cur = Number(it.cartons_scanned ?? 0)
-    const grant = Math.min(want, ceiling - cur)
-    if (grant <= 0) return 'FULL'
-    const next = cur + grant
-    const { data: applied } = await supabase.from('OutboundItem')
-      .update({ cartons_scanned: next, status: statusOf(next), updated_at: now() })
-      .eq('id', itemId).eq('cartons_scanned', cur).select('id')
-    if (applied?.length) return { grant, total: next }
-    await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
-  }
-  return null
-}
-
-/** Đọc lại TỔNG đã quét của dòng hàng (sau khi hạn mức đã đặt gạch) — chỉ để trả về màn quét. */
-async function currentItemScanned(itemId: string): Promise<number | null> {
-  const { data } = await supabase.from('OutboundItem').select('cartons_scanned').eq('id', itemId).maybeSingle()
-  return data ? Number(data.cartons_scanned ?? 0) : null
 }
 
 function parsePlannedDate(group_code: string): string | null {
@@ -6967,7 +6747,7 @@ export async function checkScanItem(req: Request, res: Response) {
 
 // ─── Scan QR for an item ──────────────────────────────────────
 
-export async function scanItem(req: Request, res: Response) {
+export async function scanItem(req: Request, res: Response): Promise<unknown> {
   try {
     if (!requireBaseQty(req, res)) return   // BASE UNIT: chặn payload bundle cũ (thùng thập phân)
     const { gdoId, itemId } = req.params
@@ -7123,26 +6903,7 @@ export async function scanItem(req: Request, res: Response) {
     }
     const wanted = overrideGiven ? Math.min(Number(cartons_override), cap) : cap
 
-    // ── ĐẶT GẠCH HẠN MỨC DÒNG HÀNG (nguyên tử) TRƯỚC KHI GHI BẤT CỨ THỨ GÌ ──────────
-    // Nhặt lẻ chưa xác nhận thì dòng hàng KHÔNG được tự COMPLETE dù đủ số — hỏi trước vì trạng thái
-    // mới được chốt ngay trong lượt đặt gạch này.
-    const { data: unconfirmedLoose } = await supabase.from('OutboundScanEntry')
-      .select('id').eq('item_id', itemId).eq('is_loose_picking', true).eq('loose_confirmed', false)
-    const blockComplete = (unconfirmedLoose ?? []).length > 0
-    const ordered = Number(item.cartons_ordered)
-    const statusOfTotal = loose_picking_mode ? () => 'IN_PROGRESS' : (n: number) => (n >= ordered && !blockComplete) ? 'COMPLETED' : 'IN_PROGRESS'
-    const claimed = splitAllow != null
-      ? await claimSplitQuota(item as DateRuleGateItem & { id: string }, shelfMat as MaterialShelfInfo | null, inv as DateRulePallet, wanted, ordered, statusOfTotal)
-      : await claimItemQuota(itemId, wanted, ordered, statusOfTotal, !loose_picking_mode && !blockComplete)
-    if (claimed === 'SPLIT_FULL') return fail(res, 400, 'DATE_RULE_SPLIT_FULL', splitFullMsg(qr, item as DateRuleGateItem))
-    if (claimed === 'FULL') return fail(res, 'Mặt hàng đã đủ số lượng — người khác vừa quét xong', 400)
-    if (claimed === null)   return fail(res, 'Dòng hàng này đang có nhiều người cùng quét — thử lại', 409)
-    const to_take = claimed.grant
-    // TỔNG mới do chính lượt đặt gạch chốt ra — khớp đúng con số vừa ghi vào DB, khỏi đọc lại.
-    const claimedTotal = claimed.total
-    // Từ đây trở đi hạn mức đã là CỦA MÌNH: mọi đường thoát lỗi phải NHẢ lại, nếu không dòng hàng
-    // sẽ kẹt "đã quét" số hàng chưa hề rời kệ.
-    const releaseQuota = () => addItemScanned(itemId, -to_take, n => n >= ordered ? 'COMPLETED' : n > 0 ? 'IN_PROGRESS' : 'PENDING')
+    const to_take = wanted
 
     // ── PALLET ĐI KHÔNG HẾT → BẮT KHAI VỊ TRÍ CHO PHẦN CÒN LẠI (user chốt 30/07) ──
     // Nhặt lẻ chỉ GIỮ hàng (reserve), remaining không đổi ⇒ pallet luôn còn hàng trên đó.
@@ -7161,12 +6922,10 @@ export async function scanItem(req: Request, res: Response) {
         // bản cũ (không khai cờ, không gửi vị trí) → GIỮ CHỖ CŨ y như trước, KHÔNG lỗi.
         // Phải thoát hẳn khối này: pick rỗng mà chạy tiếp sẽ tra Location id='' → 422 "không tồn tại".
       } else if (!pick) {
-        await releaseQuota()
         return fail(res, `Pallet còn ${qtyLabel(leftoverQty, (shelfMat ?? null) as MatUnitsQ | null)} chưa xuất — phải chọn vị trí để phần còn lại (giữ chỗ cũ hoặc chọn vị trí khác)`, 422)
       } else if (pick !== KEEP_LOCATION && pick !== inv.location_id) {
         const { data: loc } = await supabase.from('Location')
           .select('id, location_code, is_active, warehouse_id').eq('id', pick).maybeSingle()
-        if (!loc || !loc.is_active || loc.warehouse_id !== gdo?.warehouse_id) await releaseQuota()
         if (!loc)           return fail(res, 'Vị trí đã chọn không tồn tại', 422)
         if (!loc.is_active) return fail(res, `Vị trí ${loc.location_code} đang ngưng sử dụng — chọn vị trí khác`, 422)
         if (loc.warehouse_id !== gdo?.warehouse_id)
@@ -7197,10 +6956,7 @@ export async function scanItem(req: Request, res: Response) {
         canOverride:    canPutawayOverride(req),
         material:       shelfMat as MaterialShelfInfo | null,
       })
-      if (put.error) {
-        await releaseQuota()
-        return fail(res, put.error.code === 'FORBIDDEN' ? 403 : 422, put.error.code, put.error.message)
-      }
+      if (put.error) return fail(res, put.error.code === 'FORBIDDEN' ? 403 : 422, put.error.code, put.error.message)
       putLeftoverWarn = put.warning
     }
 
@@ -7209,9 +6965,11 @@ export async function scanItem(req: Request, res: Response) {
 
     const t = now()
 
-    // Insert scan entry TRƯỚC khi thay đổi inventory — nếu lỗi thì không có gì bị ảnh hưởng
+    // GHI MỘT LẦN: số dòng đơn + sổ quét + tồn + vị trí phần dư. Mọi kiểm ở trên chưa ghi gì, nên từ chối ở đây là không có gì phải trả lại.
     const scanId = randomUUID()
-    const { error: insertErr } = await supabase.from('OutboundScanEntry').insert({
+    const actorId = resolved_employee_id ?? actorUuid(req)
+    const kids = moveLeftoverTo ? await groupChildrenOf([inv.id]) : []   // pallet đã dồn: cả nhóm đi theo — chụp trước để ghi sổ ô nguồn
+    const done = await outboundTx('outbound_scan_commit', { p_scan: {
       id: scanId, item_id: itemId, inventory_entry_id: inv.id,
       pallet_code: qr, cartons_scanned: to_take,
       nmsx: inv.nmsx ?? null,   // NMSX (đoạn 6 QR) kế thừa từ pallet tồn
@@ -7229,66 +6987,35 @@ export async function scanItem(req: Request, res: Response) {
       // CLIENT gửi nên bundle cũ / tích hợp / script không gửi là mất vết mà không ai thấy: đo
       // staging 17/09 **288/288 dòng quét xuất không có tên người**. Sổ pallet trả lời câu "ai
       // tác động vào hàng" mà đúng bước làm tồn giảm nhiều nhất lại trống thì sổ vô dụng.
-      scanned_by: resolved_employee_id ?? actorUuid(req), scanned_at: t,
+      scanned_by: actorId, scanned_at: t,
       created_at: t, updated_at: t,
-    })
-    if (insertErr) {
-      await releaseQuota()
-      // 23503: pallet vừa bị xoá giữa lúc đọc và ghi (hoàn tác tách, xoá pallet vừa nhập) — đua thường gặp, không phải hỏng
-      if (insertErr.code === '23503') return fail(res, 409, 'STOCK_CHANGED', `Pallet "${qr}" vừa được người khác hoàn tác hoặc xóa — kiểm lại tem rồi quét lại`)
-      return fail(res, `Lỗi lưu scan entry: ${insertErr.message}`, 500, req.originalUrl)
+    },
+    // Phần trống theo date và phần nhặt lẻ còn lại đều tính từ tổng đã đọc ⇒ tổng phải còn nguyên
+    p_expect_total: splitAllow != null || loose_picking_mode ? Number(item.cartons_scanned) : null,
+    p_move_to: moveLeftoverTo, p_move_by: actorId, p_move_date: vnDayOf(t) })
+    if (!done.ok) switch (done.code) {
+      case 'CHANGED':
+        return (await retryChanged(res)) ? scanItem(req, res) : fail(res, SCAN_BUSY_MSG, 409)
+      case 'FULL':      return fail(res, 'Mặt hàng đã đủ số lượng — người khác vừa quét xong', 400)
+      case 'DUP':       return fail(res, `Pallet "${qr}" đã được quét trong phiếu này`, 400)
+      case 'ITEM_GONE': return fail(res, 'Không tìm thấy mặt hàng', 404)
+      case 'MOVE':      return fail(res, leftoverMoveError(done.move ?? ''), 409)
+      default: { const no = stockRefusal(done.stock ?? {}, qr); return fail(res, no.status, 'STOCK_CHANGED', no.message) }
     }
+    const new_scanned = Number(done.total)
+    const new_item_status = String(done.status)
 
-    // Hạn mức đã đặt gạch ở trên ⇒ tổng mới là con số CHÍNH THỨC, không đọc lại bản chụp cũ.
-    let new_scanned = to_take
-
-    // Chuyển vị trí phần dư NGAY SAU khi trừ/giữ tồn, TRƯỚC khi cộng dồn item: hỏng (vị trí vừa
-    // bị người khác lấp đầy) thì hoàn nguyên đúng thao tác vừa làm + xóa scan entry rồi báo 409 —
-    // không bao giờ để lại trạng thái "đã trừ tồn mà không biết hàng dư nằm đâu".
-    const applyLeftoverMove = async (revert: () => Promise<unknown>): Promise<string | null> => {
-      if (!moveLeftoverTo) return null
-      const err = await moveLeftoverPallet(inv.id, moveLeftoverTo, resolved_employee_id ?? actorUuid(req), t,
-        { location_id: inv.location_id ?? null, pallet_code: inv.pallet_code ?? qr }, req.user?.name ?? null)
-      if (!err) return null
-      await revert()
-      await supabase.from('OutboundScanEntry').delete().eq('id', scanId)
-      return err
-    }
-
-    // Loose picking: giữ hàng (reserve) thay vì xuất ngay; item không tự COMPLETE
-    let new_item_status: string
-    if (loose_picking_mode) {
-      new_item_status = 'IN_PROGRESS'
-      // Giữ hàng (reserve) an toàn đua: chỉ +reserved, KHÔNG đụng remaining.
-      // Nếu tồn vừa bị thao tác khác đổi liên tục → rollback scan entry đã insert để không lệch.
-      const reserved = await reserveInventoryExact(inv.id, to_take)
-      if (!reserved.ok) {
-        await supabase.from('OutboundScanEntry').delete().eq('id', scanId)
-        await releaseQuota()
-        return fail(res, reserved.message, reserved.status)
-      }
-      const moveErr = await applyLeftoverMove(() => adjustInventoryAtomic(inv.id, 0, -to_take))
-      if (moveErr) { await releaseQuota(); return fail(res, moveErr, 409) }
-      const cum = claimedTotal ?? await currentItemScanned(itemId)
-      if (cum != null) new_scanned = cum
-    } else {
-      // Trừ tồn NGUYÊN TỬ chống đua + chống xuất-quá-tồn (trước đây ghi mù remaining=available-to_take
-      // → 2 người quét cùng pallet làm mất cập nhật / xuất quá số). Lỗi → rollback scan entry đã insert.
-      const consumed = await consumeInventoryExact(inv.id, to_take)
-      if (consumed !== true) {
-        await supabase.from('OutboundScanEntry').delete().eq('id', scanId)
-        await releaseQuota()
-        return fail(res, consumed === false
-          ? `Pallet "${qr}" vừa được người khác xuất bớt — tồn không đủ, quét lại`
-          : 'Tồn kho mã này đang bận (nhiều người thao tác) — thử lại', 409)
-      }
-      const moveErr = await applyLeftoverMove(() => adjustInventoryAtomic(inv.id, to_take, 0))
-      if (moveErr) { await releaseQuota(); return fail(res, moveErr, 409) }
-      // Tổng + trạng thái đã được chốt NGUYÊN TỬ lúc đặt gạch hạn mức; ở đây chỉ đọc lại con số
-      // thật để trả về cho màn quét (người khác có thể vừa quét thêm dòng này).
-      const cum = claimedTotal ?? await currentItemScanned(itemId)
-      if (cum != null) new_scanned = cum
-      new_item_status = (new_scanned >= ordered && !blockComplete) ? 'COMPLETED' : 'IN_PROGRESS'
+    // SỔ CHUYỂN VỊ TRÍ — pallet bị "mổ" rồi mang phần dư sang ô khác LÀ một lần đổi chỗ thật. Ghi SAU khi lượt quét đã xong.
+    // `mark_stocktake` = false: người quét tem để XUẤT hàng, không phải đi kiểm kê ô.
+    if (moveLeftoverTo) {
+      await logPalletMoves({
+        moved: [{ entry_id: inv.id, from_location_id: inv.location_id ?? null, pallet_code: inv.pallet_code ?? qr }],
+        to_location_id: moveLeftoverTo,
+        actor_id: actorId, actor_name: req.user?.name ?? null,
+        note: 'Đặt phần còn lại của pallet khi quét xuất',
+        where: '/wms/outbound/scan', at: t,
+      })
+      await logRideAlong(kids, moveLeftoverTo, { actor_id: actorId, actor_name: req.user?.name ?? null, where: '/wms/outbound/scan', at: t })
     }
 
     // Nhặt lẻ mode: skip DO/GDO cascade khi chưa bắt đầu (xe chưa tới)
@@ -7352,7 +7079,7 @@ export async function scanItem(req: Request, res: Response) {
 
 // ─── Delete scan entry (hủy QR đã quét) ─────────────────────
 
-export async function deleteScanEntry(req: Request, res: Response) {
+export async function deleteScanEntry(req: Request, res: Response): Promise<unknown> {
   try {
     const { gdoId, itemId, scanId } = req.params
 
@@ -7371,26 +7098,16 @@ export async function deleteScanEntry(req: Request, res: Response) {
 
     const t = now()
 
-    // CHIẾM trước, hoàn tồn sau (10/12, rà Gemini OUT-03): bản cũ hoàn tồn rồi mới xoá ⇒ hai lượt xoá cùng một QR (bấm đúp, mạng
-    // chập chờn, hai máy) đều đọc thấy dòng và đều hoàn ⇒ tồn tăng gấp đôi. Nay chỉ lượt XOÁ ĐƯỢC dòng mới hoàn tồn.
-    const { data: gone, error: delErr } = await supabase.from('OutboundScanEntry').delete().eq('id', scanId)
-      .select('cartons_scanned, is_loose_picking, loose_confirmed, inventory_entry_id')
-    if (delErr) return fail(res, delErr)
-    if (!gone?.length) return fail(res, 409, 'ALREADY_REMOVED', 'QR này vừa được xoá ở phiên khác — tải lại để xem số mới.')
-    const scan = gone[0]   // dòng LÚC XOÁ, không dùng bản đọc trước: "Check nhặt lẻ" có thể vừa trừ tồn xong ở giữa ⇒ hoàn sai cột
-    if (scan.inventory_entry_id) {
-      // Công thức chung ở utils/scanRelease (đã xác nhận ⇒ chỉ hoàn remaining; reserved đã nhả lúc xác nhận)
-      const d = scanReleaseDelta(scan)
-      await adjustInventoryAtomic(scan.inventory_entry_id, d.remaining, d.reserved)
-    }
+    // Xoá sổ + trả tồn + trừ số dòng đơn trong một giao dịch. Chỉ lượt XOÁ ĐƯỢC dòng mới trả tồn (bấm đúp, hai máy — OUT-03).
+    const undone = await outboundTx('outbound_unscan', { p_scan_id: scanId, p_item_id: itemId })
+    if (undone.code === 'CHANGED') return (await retryChanged(res)) ? deleteScanEntry(req, res) : fail(res, SCAN_BUSY_MSG, 409)
+    if (!undone.ok) return fail(res, 409, 'ALREADY_REMOVED', 'QR này vừa được xoá ở phiên khác — tải lại để xem số mới.')
+    if (undone.clamped) recordBackgroundFailure(`Xoá lần quét ${scanId}: số trả lệch số đang giữ / đã nhập — kẹp lại`, 'STOCK_CLAMPED', 'outbound.deleteScanEntry', null)
 
-    // Recalculate item
     const { data: item } = await supabase.from('OutboundItem')
-      .select('*').eq('id', itemId).single()
+      .select('do_id').eq('id', itemId).single()
     if (item) {
-      const settled = await settleItemScanned(itemId, -Number(scan.cartons_scanned), Number(item.cartons_ordered))
-      if (!settled) return fail(res, 409, 'STOCK_BUSY', 'Đã xóa lượt quét và trả tồn, nhưng dòng hàng đang quá nhiều người thao tác nên chưa trừ được số đã xuất — báo quản lý kiểm lại dòng này')
-      const newItemStatus = settled.status
+      const newItemStatus = String(undone.status)
 
       // Recalculate DO
       const { data: siblingItems } = await supabase.from('OutboundItem')
@@ -7433,7 +7150,7 @@ export async function deleteScanEntry(req: Request, res: Response) {
 
 // ─── Confirm loose picking entries for an item ────────────────
 
-export async function confirmLoosePickingItem(req: Request, res: Response) {
+export async function confirmLoosePickingItem(req: Request, res: Response): Promise<unknown> {
   try {
     const { gdoId, itemId } = req.params
     const { employee_id } = req.body as { employee_id?: string }
@@ -7468,32 +7185,14 @@ export async function confirmLoosePickingItem(req: Request, res: Response) {
 
     const t = now()
 
-    // ── CHIẾM NGUYÊN TỬ (atomic claim) ────────────────────────────
-    // Chiếm các loose entry CHƯA xác nhận bằng MỘT câu UPDATE...RETURNING (1 statement = atomic + row-lock).
-    // Hai lượt confirm đồng thời: lượt đầu set loose_confirmed=true & nhận rows; lượt sau khớp 0 dòng (vì
-    // loose_confirmed đã = true) → nhận [] → KHÔNG trừ tồn lần nữa. Đây là CHỐT chống "2 người xác nhận cùng lúc".
-    const { data: claimed, error: claimErr } = await supabase.from('OutboundScanEntry')
-      .update({ loose_confirmed: true, loose_confirmed_at: t, loose_confirmed_by: confirmed_by, updated_at: t })
-      .eq('item_id', itemId).eq('is_loose_picking', true).eq('loose_confirmed', false)
-      .select('id, inventory_entry_id, cartons_scanned')
-    if (claimErr) return fail(res, `Lỗi DB: ${claimErr.message}`, 500)
-    if (!claimed?.length) return fail(res, 'Không có nhặt lẻ chờ xác nhận', 400)
-
-    // Gộp số thùng cần trừ theo inventory_entry_id (CHỈ trên các entry vừa chiếm được — của riêng request này)
-    const invDeduct = new Map<string, number>()
-    for (const entry of (claimed as any[])) {
-      if (entry.inventory_entry_id) {
-        invDeduct.set(entry.inventory_entry_id, (invDeduct.get(entry.inventory_entry_id) ?? 0) + Number(entry.cartons_scanned))
-      }
-    }
-
-    // Trừ remaining + reserved từng InventoryEntry an toàn đua (optimistic-lock + retry)
-    for (const [invId, amount] of invDeduct) {
-      await adjustInventoryAtomic(invId, -amount, -amount)
-    }
-
-    // Re-check item completion
-    const newItemStatus = (await settleItemScanned(itemId, 0, Number(item.cartons_ordered)))?.status ?? 'IN_PROGRESS'
+    // Đánh dấu đã xác nhận + trừ tồn + chốt trạng thái dòng trong một giao dịch: hai người cùng xác nhận thì người sau nhận NONE, không trừ lần nữa.
+    const conf = await outboundTx('outbound_confirm_loose', { p_item_id: itemId, p_by: confirmed_by ?? null })
+    if (conf.code === 'CHANGED') return (await retryChanged(res)) ? confirmLoosePickingItem(req, res) : fail(res, SCAN_BUSY_MSG, 409)
+    if (!conf.ok) return fail(res, 'Không có nhặt lẻ chờ xác nhận', 400)
+    // Trừ vượt số còn ⇒ có cửa khác đã lấy lố phần này: DB kẹp về 0 để người nhặt không kẹt, nhưng để lại vết.
+    if (Array.isArray(conf.clamped) && conf.clamped.length)
+      recordBackgroundFailure(`Xác nhận nhặt lẻ dòng ${itemId}: trừ tồn vượt số còn ở ${conf.clamped.join(', ')} — kẹp về 0`, 'STOCK_CLAMPED', 'outbound.confirmLoosePickingItem', null)
+    const newItemStatus = String(conf.status)
 
     // Cascade DO → GDO (chỉ khi xe đã bắt đầu)
     if (gdo?.started_at) {
@@ -7523,7 +7222,7 @@ export async function confirmLoosePickingItem(req: Request, res: Response) {
       }
     }
 
-    return ok(res, { confirmed: (claimed as any[]).length })
+    return ok(res, { confirmed: Number(conf.n) })
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }
 }
 
@@ -7531,7 +7230,7 @@ export async function confirmLoosePickingItem(req: Request, res: Response) {
 // Ghi số thùng nhặt lẻ THỦ CÔNG (không quét camera) cho mã không-QR. Upsert 1 loose scan entry
 // (is_loose_picking=true, CHƯA xác nhận) + RESERVE tồn theo delta — trừ tồn thật khi "Check nhặt lẻ".
 // Entry POSM chung có location_id=null → tra theo cột warehouse_id trực tiếp (KHÔNG join Location như scanItem).
-export async function manualLooseItem(req: Request, res: Response) {
+export async function manualLooseItem(req: Request, res: Response): Promise<unknown> {
   try {
     if (!requireBaseQty(req, res)) return   // BASE UNIT: chặn payload bundle cũ (thùng thập phân)
     const { gdoId, itemId } = req.params
@@ -7615,34 +7314,21 @@ export async function manualLooseItem(req: Request, res: Response) {
     // Cap theo tồn khả dụng (remaining - reserved) + phần đang giữ của chính bản ghi này (oldQty)
     const availForThis = Number(invEntry.cartons_remaining ?? invEntry.cartons_imported ?? 0) - Number(invEntry.cartons_reserved ?? 0) + oldQty
     if (newQty > availForThis) newQty = Math.max(0, availForThis)
-    const delta = newQty - oldQty
 
-    // RESERVE delta nguyên tử (không trừ remaining — trừ khi confirm). delta<0 = nhả bớt.
-    if (delta > 0) {
-      const r2 = await reserveInventoryExact(invEntry.id, delta)
-      if (!r2.ok) return fail(res, r2.message, r2.status)
-    } else if (delta < 0) {
-      const ok2 = await adjustInventoryAtomic(invEntry.id, 0, delta)
-      if (!ok2) return fail(res, 'Tồn kho mã này đang bận (nhiều người thao tác) — thử lại', 409)
-    }
-
+    // Giữ / nhả tồn + sổ quét + số dòng đơn trong một giao dịch; chưa trừ tồn và chưa "đủ" vì nhặt lẻ còn chờ xác nhận.
     const t = now()
-    // Upsert bản ghi lẻ thủ công
-    if (existing) {
-      if (newQty === 0) await supabase.from('OutboundScanEntry').delete().eq('id', existing.id)
-      else await supabase.from('OutboundScanEntry').update({ cartons_scanned: newQty, updated_at: t }).eq('id', existing.id)
-    } else if (newQty > 0) {
-      await supabase.from('OutboundScanEntry').insert({
+    const saved = await outboundTx('outbound_manual_loose', {
+      p_scan: {
         id: randomUUID(), item_id: itemId, inventory_entry_id: invEntry.id,
         pallet_code: matCode, cartons_scanned: newQty,
-        is_loose_picking: true, loose_confirmed: false,
         scanned_by: actorUuid(req),   // cửa ghi số TAY (hàng không tem) — trước 17/09 không ghi ai cả
         scanned_at: t, created_at: t, updated_at: t,
-      })
-    }
-
-    // Cập nhật cartons_scanned của item theo delta (chưa complete — loose chưa xác nhận)
-    if (delta !== 0) await addItemScanned(itemId, delta, n => n === 0 ? 'PENDING' : 'IN_PROGRESS')
+      },
+      p_existing_id: existing?.id ?? null, p_old: oldQty,
+    })
+    if (saved.code === 'CHANGED') return (await retryChanged(res)) ? manualLooseItem(req, res) : fail(res, SCAN_BUSY_MSG, 409)
+    if (saved.code === 'ITEM_GONE') return fail(res, 'Không tìm thấy mặt hàng', 404)
+    if (!saved.ok) { const no = stockRefusal(saved.stock ?? {}, matCode); return fail(res, no.status, 'STOCK_CHANGED', no.message) }
 
     return ok(res, { scan_entry: { pallet_code: matCode, cartons_scanned: newQty } })
   } catch (e) { if (isQueryTimeout(e)) return fail(res, 503, 'QUERY_TIMEOUT', QUERY_TIMEOUT_MSG); return fail(res, String(e)) }

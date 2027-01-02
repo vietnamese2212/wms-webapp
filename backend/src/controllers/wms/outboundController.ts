@@ -77,14 +77,11 @@ const UUID_ACTOR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const actorUuid = (req: Request): string | null =>
   UUID_ACTOR.test(req.user?.sub ?? '') ? (req.user?.sub as string) : null
 
-// XÓA theo tập id: filter `.in()` nằm trên URL nên phải CHUNK 300 (đo 27/07 trên PostgREST staging:
-// 300 id = URL 11KB OK · 400 id đứt kết nối · 700 id → 400 Bad Request). Chuyến nhiều NPP / upload
-// lại file lớn dễ vượt ngưỡng này.
-async function deleteByIdsChunked(table: string, ids: string[]): Promise<void> {
-  for (let i = 0; i < ids.length; i += 300) {
-    const { error } = await supabase.from(table).delete().in('id', ids.slice(i, i + 300))
-    if (error) throw new Error(error.message)
-  }
+// BỎ dòng hàng khỏi chuyến: kiểm "chưa ai quét / soạn" dưới khoá rồi mới xoá (C241). Trả số dòng đã bị đụng — khác 0 là chưa xoá gì.
+async function deleteUntouchedItems(ids: string[]): Promise<number> {
+  const { data, error } = await supabase.rpc('outbound_delete_untouched_items', { p_item_ids: ids })
+  if (error) throw new Error(error.message)
+  return Number((data as { touched?: number } | null)?.touched ?? 0)
 }
 
 // Chuẩn hóa ô Excel (cellStr / cellNum / parseExcelDate) — chuyển sang utils/excelCells.ts (22/09) để cửa nạp
@@ -491,9 +488,21 @@ async function releaseScansForItems(itemIds: string[]): Promise<void> {
   for (let i = 0; i < itemIds.length; i += 500) {
     const { data, error } = await supabase.rpc('outbound_release_scans', { p_item_ids: itemIds.slice(i, i + 500), p_now: now() })
     if (error) throw new Error(`Không trả được tồn của hàng đã quét: ${error.message}`)
-    const clamped = (data as { clamped?: string[] } | null)?.clamped ?? []
-    if (clamped.length) recordBackgroundFailure(`Trả giữ chỗ vượt số đang giữ ở ${clamped.length} dòng tồn (${clamped.slice(0, 5).join(', ')}) — kẹp về 0`, 'STOCK_CLAMPED', 'outbound.releaseScansForItems', null)
+    noteClampedRelease((data as { clamped?: string[] } | null)?.clamped, 'outbound.releaseScansForItems')
   }
+}
+
+// XOÁ DO + dòng hàng + lần quét, trả tồn trong CÙNG một giao dịch (C241): bản cũ trả tồn rồi mới xoá ⇒ lượt nhặt lẻ chen vào giữa bị xoá theo
+// dây chuyền mà số giữ chỗ nằm lại trên pallet. Mọi cửa xoá dòng hàng xuất đi qua đây.
+async function deleteDeliveries(doIds: string[]): Promise<void> {
+  for (let i = 0; i < doIds.length; i += 300) {
+    const { data, error } = await supabase.rpc('outbound_delete_deliveries', { p_do_ids: doIds.slice(i, i + 300), p_now: now() })
+    if (error) throw new Error(`Không xoá được dòng hàng của chuyến: ${error.message}`)
+    noteClampedRelease((data as { clamped?: string[] } | null)?.clamped, 'outbound.deleteDeliveries')
+  }
+}
+function noteClampedRelease(clamped: string[] | undefined, where: string): void {
+  if (clamped?.length) recordBackgroundFailure(`Trả giữ chỗ vượt số đang giữ ở ${clamped.length} dòng tồn (${clamped.slice(0, 5).join(', ')}) — kẹp về 0`, 'STOCK_CLAMPED', where, null)
 }
 
 // Trả tồn theo tập DO (resolve item → releaseScansForItems) — cho đường xóa theo do_id.
@@ -525,7 +534,6 @@ export async function looseHeldGdoIds(gdoIds: string[]): Promise<Set<string>> {
   for (const s of (scans ?? [])) { const g = gdoByItem.get(s.item_id); if (g) held.add(g) }
   return held
 }
-
 /** Số BASE đang giữ nhặt lẻ CHƯA xác nhận của từng dòng hàng. LƯU Ý (sửa chú thích 10/12): số này ĐÃ nằm trong
  *  `OutboundItem.cartons_scanned` (cộng lúc soạn); tồn chỉ bị trừ lúc xác nhận ⇒ dùng để CHẶN hoàn thành, không cộng thêm vào "đã làm". */
 async function looseUnconfirmedByItem(itemIds: string[]): Promise<Map<string, number>> {
@@ -2312,9 +2320,7 @@ export async function deleteGDO(req: Request, res: Response) {
       .select('id').eq('gdo_id', req.params.id)
     const doIds = (dos ?? []).map((d: any) => d.id as string)
     if (doIds.length) {
-      await releaseScansForDOs(doIds)   // nhả reserved/hoàn remaining trước khi CASCADE xóa scan (chống kẹt tồn)
-      await supabase.from('OutboundItem').delete().in('do_id', doIds)
-      await supabase.from('OutboundDelivery').delete().in('id', doIds)
+      await deleteDeliveries(doIds)
     }
     // Gỡ phiếu cân còn trỏ vào chuyến (soft link không FK) — không thì phiếu kẹt "đã gắn chuyến"
     // vĩnh viễn với chuyến không còn tồn tại (mồ côi, không auto-match lại được)
@@ -2583,7 +2589,8 @@ export async function updateGDO(req: Request, res: Response) {
 
       const toDeleteIds = [...existingById.keys()].filter(id => !requestedDbIds.has(id))
       if (toDeleteIds.length) {
-        await deleteByIdsChunked('OutboundItem', toDeleteIds)
+        const touched = await deleteUntouchedItems(toDeleteIds)
+        if (touched) return fail(res, 409, 'ITEM_TOUCHED', `Kho vừa quét / nhặt lẻ ${touched} dòng hàng đang định bỏ — tải lại chuyến rồi sửa lại`)
       }
 
       // Load material cho các item chưa xuất mà đổi mã hàng
@@ -2658,7 +2665,8 @@ export async function updateGDO(req: Request, res: Response) {
         .filter(i => !newCodes.has(String(i.material_code_raw)))
         .map(i => i.id)
       if (toDeleteIds.length) {
-        await deleteByIdsChunked('OutboundItem', toDeleteIds)
+        const touched = await deleteUntouchedItems(toDeleteIds)
+        if (touched) return fail(res, 409, 'ITEM_TOUCHED', `Kho vừa quét / nhặt lẻ ${touched} dòng hàng đang định bỏ — tải lại chuyến rồi sửa lại`)
       }
 
       // Load material cho items mới
@@ -3774,15 +3782,14 @@ async function mergePausedGDO(
     return { group_code, skipped: true, reason: `Kế hoạch mới ít hơn phần kho đã làm: ${keepIssueText(keepIssues, c => matMap.get(c))}` }
   }
 
-  // Cleanup: xóa item cũ không còn trong file (đều chưa làm — đã chặn ở trên). Đọc lại phần đã làm NGAY trước khi xoá: kho có thể vừa quét /
-  // nhặt lẻ dòng đó sau lượt kiểm (khoảng hở nhỏ nhưng xoá dòng đang giữ hàng là mất dấu hàng thật).
+  // Cleanup: xóa item cũ không còn trong file (đều chưa làm — đã chặn ở trên). Kiểm lại DƯỚI KHOÁ lúc xoá: kho có thể vừa quét /
+  // nhặt lẻ dòng đó sau lượt kiểm (xoá dòng đang giữ hàng là mất dấu hàng thật).
   const staleItemIds = (existingItems ?? [])
     .filter((i: any) => !newFileItemKeys.has(`${doIdToNpp.get(i.do_id) ?? ''}::${i.material_code_raw ?? ''}`))
     .map((i: any) => i.id as string)
   if (staleItemIds.length) {
-    const touched = await touchedItemIds(staleItemIds)
-    if (touched.length) return { group_code, skipped: true, reason: `Kho vừa quét / nhặt lẻ ${touched.length} dòng hàng mà kế hoạch mới bỏ — chưa áp, Lưu lại sau khi đối chiếu` }
-    await deleteByIdsChunked('OutboundItem', staleItemIds)
+    const touched = (await touchedItemIds(staleItemIds)).length || await deleteUntouchedItems(staleItemIds)   // hàng đã hạ + kiểm lại dưới khoá
+    if (touched) return { group_code, skipped: true, reason: `Kho vừa quét / nhặt lẻ ${touched} dòng hàng mà kế hoạch mới bỏ — chưa áp, Lưu lại sau khi đối chiếu` }
   }
 
   // Update GDO header — preserve workflow fields (started_at, assigned_at, status, license_plate, etc.)
@@ -3877,8 +3884,7 @@ async function mergePausedGDO(
       .filter(i => Number(i.cartons_scanned) > 0).map(i => i.do_id))
     const safeToDelete = staleDOIds.filter(id => !doWithScanned.has(id))
     if (safeToDelete.length) {
-      await releaseScansForDOs(safeToDelete)   // nhả tồn trước cascade (an toàn — DO rỗng thường no-op)
-      await deleteByIdsChunked('OutboundDelivery', safeToDelete)
+      await deleteDeliveries(safeToDelete)
     }
   }
 
@@ -3946,12 +3952,7 @@ async function clearItemsForAwaiting(gdoId: string, gc: string, actor: string, e
       detail: 'Chuyến quay lại chờ dữ liệu SAP nhưng ĐÃ CÓ HÀNG QUÉT — giữ nguyên dòng hàng, cần người đối chiếu' })
     return
   }
-  await releaseScansForDOs(doIds)   // nhả tồn nhặt lẻ đã giữ chỗ (nếu có) trước khi xóa
-  for (let i = 0; i < doIds.length; i += 300) {
-    const c = doIds.slice(i, i + 300)
-    await supabase.from('OutboundItem').delete().in('do_id', c)
-    await supabase.from('OutboundDelivery').delete().in('id', c)
-  }
+  await deleteDeliveries(doIds)
 }
 
 async function applyAwaitingState(
@@ -4596,11 +4597,7 @@ async function processVehicleGroups(
       const dosToDelete = await fetchAllByIdChunks(toReplaceIds, c => supabase.from('OutboundDelivery')
         .select('id').in('gdo_id', c).order('id'))
       const doIdsToDelete = (dosToDelete ?? []).map((d: any) => d.id as string)
-      await releaseScansForDOs(doIdsToDelete)   // nhả tồn trước CASCADE (chống kẹt tồn nhặt lẻ pre-start)
-      for (const c of idChunks(doIdsToDelete)) {
-        await supabase.from('OutboundItem').delete().in('do_id', c)
-        await supabase.from('OutboundDelivery').delete().in('id', c)
-      }
+      await deleteDeliveries(doIdsToDelete)
       for (const c of idChunks(toReplaceIds)) {
         await supabase.from('GroupDeliveryOrder').delete().in('id', c)
       }
@@ -4611,11 +4608,7 @@ async function processVehicleGroups(
       const dosToDelete = await fetchAllByIdChunks(toPreserveIds, c => supabase.from('OutboundDelivery')
         .select('id').in('gdo_id', c).order('id'))
       const doIdsToDelete = (dosToDelete ?? []).map((d: any) => d.id as string)
-      await releaseScansForDOs(doIdsToDelete)   // nhả tồn trước CASCADE (chống kẹt tồn nhặt lẻ pre-start)
-      for (const c of idChunks(doIdsToDelete)) {
-        await supabase.from('OutboundItem').delete().in('do_id', c)
-        await supabase.from('OutboundDelivery').delete().in('id', c)
-      }
+      await deleteDeliveries(doIdsToDelete)
       // ⚠️ TỪNG LÀ 1 REQUEST/CHUYẾN, TUẦN TỰ. Vô hại khi nhánh này chỉ ôm vài chuyến "đã gán người",
       // nhưng bản vá 03/08 (giữ nguyên id cho chuyến CHỜ/NGỪNG) đẩy 100% xe trên đường KÍCH HOẠT vào
       // đây ⇒ file 300 xe = 300 round-trip nối tiếp, mỗi request 1 khe pool + 3 câu SQL → chạm trần
@@ -5363,16 +5356,7 @@ async function sweepOrphanDeliveries(doNos: string[]): Promise<number> {
   const orphanIds = dos.filter(d => !d.gdo_id || !alive.has(d.gdo_id)).map(d => d.id)
   if (!orphanIds.length) return 0
   console.warn(`[sweepOrphanDeliveries] dọn ${orphanIds.length} DO mồ côi (chuyến đã bị xóa khi replan đua)`)
-  const items = await fetchAllByIdChunks(orphanIds, c => supabase.from('OutboundItem')
-    .select('id').in('do_id', c).order('id')) as { id: string }[]
-  const itemIds = items.map(i => i.id)
-  for (let i = 0; i < itemIds.length; i += 300)
-    await supabase.from('OutboundScanEntry').delete().in('item_id', itemIds.slice(i, i + 300))
-  for (let i = 0; i < orphanIds.length; i += 300) {
-    const c = orphanIds.slice(i, i + 300)
-    await supabase.from('OutboundItem').delete().in('do_id', c)
-    await supabase.from('OutboundDelivery').delete().in('id', c)
-  }
+  await deleteDeliveries(orphanIds)   // trả cả tồn đang giữ — bản cũ xoá thẳng lần quét nên pallet kẹt giữ chỗ
   return orphanIds.length
 }
 

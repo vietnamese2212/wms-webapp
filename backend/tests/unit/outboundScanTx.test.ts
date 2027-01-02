@@ -24,3 +24,8 @@ describe('quét xuất ghi một lần (C241)', () => {
     }
   })
 })
+
+it('xoá dòng hàng xuất chỉ đi qua deleteDeliveries — không trả tồn rồi xoá bằng hai lệnh rời', () => {
+  expect(src).not.toMatch(/deleteByIdsChunked\(|from\('OutboundItem'\)\.delete\(\)|from\('OutboundScanEntry'\)\.delete\(\)/)
+  expect(src).not.toMatch(/releaseScansForDOs\([^)]*\)[^\n]*\n[^\n]*(from\('OutboundDelivery'\)\.delete|deleteByIdsChunked\('OutboundDelivery')/)
+})

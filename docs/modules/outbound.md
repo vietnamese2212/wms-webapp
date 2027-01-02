@@ -124,3 +124,5 @@ User: đổi xe pallet sang thùng rời mất ~15 giây. Đo 512 ca: thùng r�
 ## Quét xuất ghi một lần (C241, 02/01/2027)
 
 Bốn cửa chạm 2–3 sổ (số dòng đơn · sổ quét · tồn · vị trí phần dư), mỗi cửa là một hàm DB, xong hết hoặc không đổi gì: quét = `outbound_scan_commit`, xoá lần quét = `outbound_unscan`, xác nhận nhặt lẻ = `outbound_confirm_loose`, ghi tay hàng không tem = `outbound_manual_loose`. Thứ tự khoá: vị trí → dòng đơn → tồn. Controller chỉ kiểm luật rồi gọi qua `outboundTx`; số đã đổi so với lúc kiểm (`CHANGED`) thì chạy lại cả cửa với số mới. Không có đường dự phòng bằng lệnh rời: trước đó máy chủ bị ngắt giữa chừng làm dòng đơn báo 13.824 mà chỉ 9.408 lên xe.
+
+Xoá chuyến / bỏ dòng hàng cũng vậy: `deleteDeliveries` (trả tồn + xoá cùng lúc) và `deleteUntouchedItems` (kiểm "chưa ai đụng" dưới khoá, đụng rồi thì không xoá). Không xoá thẳng `OutboundItem` / `OutboundScanEntry` bằng lệnh rời.

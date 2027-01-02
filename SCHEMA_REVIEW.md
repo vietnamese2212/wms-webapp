@@ -1486,3 +1486,6 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 
 ## 02/01/2027 — Quét xuất ghi một lần (C241)
 `20270102a_outbound_scan_commit.sql`: 5 hàm (`outbound_scan_commit`, `outbound_unscan`, `outbound_confirm_loose`, `outbound_manual_loose`, `outbound_item_status_of`), chỉ service_role. Không đổi bảng. App gọi thẳng, không có đường dự phòng ⇒ phải áp TRƯỚC khi lên bản mới. `outbound_claim_quota` không còn ai gọi, để lại cho bản app cũ trong lúc chuyển; xoá ở đợt dọn sau.
+
+## 02/01/2027 — Xoá dòng hàng xuất trong một giao dịch; dồn pallet khoá ô trước (C241, C242)
+`20270102b_outbound_delete_merge_lock.sql`: thêm `outbound_delete_deliveries`, `outbound_delete_untouched_items` (chỉ service_role); sửa `pallet_merge_apply` khoá ô trước tồn. Không đổi bảng. Phải áp TRƯỚC khi lên bản mới.

@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2027-01-02T02:33:57.650Z · 167 bảng/view · 417 hàm · 0 enum
+// Sinh lúc 2027-01-02T03:47:12.157Z · 167 bảng/view · 419 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -9981,6 +9981,14 @@ export type Database = {
         Args: { p_from: string | null; p_to: string | null; p_scope_wh?: unknown | null; p_warehouse_id?: string | null; p_categories?: unknown | null; p_state?: string | null; p_search?: string | null; p_limit?: number | null; p_offset?: number | null; p_source?: unknown | null; p_mat_categories?: unknown | null; p_kinds?: unknown | null; p_shiptos?: unknown | null; p_channels?: unknown | null }
         Returns: Json
       }
+      outbound_delete_deliveries: {
+        Args: { p_do_ids: unknown | null; p_now: string | null }
+        Returns: Json
+      }
+      outbound_delete_untouched_items: {
+        Args: { p_item_ids: unknown | null }
+        Returns: Json
+      }
       outbound_deliveries_by_do: {
         Args: { p_dos: unknown | null }
         Returns: Json
@@ -10294,7 +10302,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
+        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
         Returns: string
       }
       unaccent_init: {

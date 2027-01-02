@@ -7,7 +7,7 @@
 //       Kế hoạch xuất ngay (khvc_lines + chuyến sinh), xe của ĐVVT CẦN phản hồi đứng CHỜ; xe chờ/đã chốt không sửa được;
 //       từ chối ⇒ đổi ĐVVT ⇒ chốt lẻ xe ⇒ kế hoạch CONFIRMED. Kế hoạch đang chờ không cho lập lại.
 // Fixture QA61_*: dựng qua API thật + PostgREST, ngày giao 2027-03-16 (xa để không đụng OD thật), dọn hết ở finally.
-import { farDay, login, api, restAll, restWrite, resolveFixtures, FIX, check, finish, BASE, authToken, ENV } from './lib.mjs'
+import { farDay, login, api, restAll, restWrite, restRpc, resolveFixtures, FIX, check, finish, BASE, authToken, ENV } from './lib.mjs'
 
 const PACK = '61-dispatch'
 const DAY = farDay('2027-03-16')
@@ -99,11 +99,8 @@ async function cleanupTrips() {
     const csv = `(${gids.join(',')})`
     const dos = await restAll('OutboundDelivery', `select=id&gdo_id=in.${csv}`)
     if (dos.length) {
-      const doCsv = `(${dos.map(d => d.id).join(',')})`
-      const items = await restAll('OutboundItem', `select=id&do_id=in.${doCsv}`)
-      if (items.length) await restWrite('OutboundScanEntry', 'DELETE', `item_id=in.(${items.map(i => i.id).join(',')})`).catch(() => {})
-      await restWrite('OutboundItem', 'DELETE', `do_id=in.${doCsv}`).catch(() => {})
-      await restWrite('OutboundDelivery', 'DELETE', `gdo_id=in.${csv}`).catch(() => {})
+      // trả tồn cùng lúc xoá: người khác (bộ mô phỏng) có thể đã soạn hàng thật vào chuyến của gói này
+      await restRpc('outbound_delete_deliveries', { p_do_ids: dos.map(d => d.id), p_now: new Date().toISOString() }).catch(() => {})
     }
     await restWrite('wms_tasks', 'DELETE', `gdo_id=in.${csv}`).catch(() => {})
     await restWrite('GroupDeliveryOrder', 'DELETE', `id=in.${csv}`).catch(() => {})

@@ -59,7 +59,12 @@ export const supabase = createClient(url, key, {
   auth: { persistSession: false },
   global: {
     fetch: async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
-      const res = await fetch(input, init)
+      let res = await fetch(input, init)
+      // KẸT KHOÁ CHÉO (40P01): Postgres đã huỷ TRỌN lượt của mình để người kia đi tiếp ⇒ gửi lại là an toàn, người dùng không phải thấy lỗi.
+      for (let n = 0; n < 3 && res.status >= 500 && typeof init?.body === 'string' && /"code":\s*"40P01"/.test(await res.clone().text()); n++) {
+        await new Promise(r => setTimeout(r, 30 + Math.floor(Math.random() * 120 * (n + 1))))
+        res = await fetch(input, init)
+      }
       // CHỈ soi lượt ĐỌC. Đọc header trên chính response (không clone/không đụng body) nên
       // không có nguy cơ tiêu mất stream của caller.
       if ((init?.method ?? 'GET').toUpperCase() === 'GET' && res.ok) {

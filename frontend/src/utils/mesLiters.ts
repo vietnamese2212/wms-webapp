@@ -15,3 +15,10 @@ export function batchPlannedLiters(plannedQty: number | string | null | undefine
   if (!Number.isFinite(k) || k <= 0) return null
   return Math.round(q * k * 1000) / 1000
 }
+
+/** Nạp VƯỢT kế hoạch bao nhiêu lít (đã nạp + lượt sắp nạp − kế hoạch); 0 = không vượt hoặc chưa biết kế hoạch ra lít. Chỉ để tô đỏ, không chặn. */
+export function fillOverPlan(plannedL: number | null | undefined, filled: number, adding = 0): number {
+  if (plannedL == null || plannedL <= 0) return 0
+  const over = Math.round((filled + adding - plannedL) * 1000) / 1000
+  return over > 0 ? over : 0
+}

@@ -20,6 +20,7 @@ import { can, type ModulePermissions } from '@/config/permissions'
 import { unitCode } from '@/utils/unitCode'
 import { formatDateTime } from '@/utils/formatters'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
+import { batchPlannedLiters, fillOverPlan } from '@/utils/mesLiters'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 export const nfQty = (n: number | null | undefined) => Number(n ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 })
@@ -147,7 +148,8 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
     : (op === 'TRANSFER' || op === 'DISCARD') && qtyN > tank.content + 1e-9 ? `Bồn chỉ đang chứa ${nfQty(tank.content)} ${tank.unit}`
     : op === 'TRANSFER' && target && qtyN > target.capacity - target.content + 1e-9 ? `Bồn ${target.code} chỉ còn chỗ ${nfQty(target.capacity - target.content)} ${target.unit}`
     : op === 'ADJUST' && qtyN > tank.capacity + 1e-9 ? `Vượt sức chứa bồn (${nfQty(tank.capacity)} ${tank.unit})` : ''
-  const clash = op === 'TRANSFER' && !offRoute ? target?.clash ?? '' : ''   // C244: báo ngay lúc chọn bồn
+  // báo ngay lúc chọn bồn: bồn đang chứa / đã đặt cho mã khác (ngoài quy trình cũng không trộn được) · C244 lô chờ rót với lô còn chuyển tiếp
+  const clash = op === 'TRANSFER' ? target?.mix ?? (!offRoute ? target?.clash ?? '' : '') : ''
   const ok = !!tank && qtyN != null && !qtyErr && !clash && (op === 'ADJUST' ? qtyN >= 0 : qtyN > 0) && (!needReason || !!reason.trim())
     && (op !== 'FILL' || !!batchId) && (op !== 'TRANSFER' || !!toTank)
     && (!needMachine || !!machine.trim()) && (!offNow || !!reason.trim())
@@ -187,7 +189,7 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
           <div><Label className="text-xs">Sang bồn <span className="text-red-500">*</span></Label>
             <SingleSelect value={toTank} onChange={setToTank}
               placeholder={tq.isLoading ? 'Đang tìm bồn…' : targets.length ? (routed && !offRoute ? 'Chọn bồn của chặng kế tiếp' : 'Chọn bồn cùng kho, cùng đơn vị') : routed && !offRoute ? 'Chưa có bồn nào thuộc chặng kế tiếp' : 'Không có bồn nào nhận được'}
-              options={targets.map(t => ({ value: t.id, label: t.code, sub: `${t.on_route && t.step ? `${t.step}${t.machine ? ` · qua ${t.machine}` : ''} · ` : routed ? 'ngoài quy trình · ' : ''}còn chỗ ${nfQty(t.capacity - t.content)} ${t.unit}` }))} />
+              options={targets.map(t => ({ value: t.id, label: t.code, sub: `${t.on_route && t.step ? `${t.step}${t.machine ? ` · qua ${t.machine}` : ''} · ` : routed ? 'ngoài quy trình · ' : ''}còn chỗ ${nfQty(t.capacity - t.content)} ${t.unit}${t.holds ? ` · đang chứa ${t.holds}` : ''}${t.mix ? ' · khác mã' : ''}` }))} />
             {clash && <p className="mt-1 text-xs text-red-700" data-testid="transfer-clash">{clash}</p>}
             {routed && canOff && !src?.final && (
               <label htmlFor="tank-off-route" className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2">
@@ -219,6 +221,7 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
           {qtyErr && <p className="text-[11px] text-red-600 mt-0.5">{qtyErr}</p>}
           {op === 'FILL' && tank && <p className="text-[11px] text-slate-500 mt-0.5">Còn chỗ {nfQty(room)} {u}</p>}
           {op === 'FILL' && fillN > 1 && <p className="text-[11px] text-sky-800 mt-0.5" data-testid="fill-split">Mẻ khai {fillN} bồn ({fillBatch?.tank_codes?.join(', ')}) — số nhập là TỔNG của phiếu, chia đều{qtyN ? `: mỗi bồn ${nfQty(qtyN / fillN)} ${u}` : ''}.</p>}
+          {op === 'FILL' && fillBatch && <FillOverNote plannedL={batchPlannedLiters(fillBatch.planned_qty, fillBatch.base_unit, fillBatch.liters_per_kg)} filled={Number(fillBatch.filled)} adding={qtyN} />}
           {op === 'ADJUST' && tank && qtyN != null && <p className="text-[11px] text-slate-500 mt-0.5">Chênh {qtyN - tank.content > 0 ? '+' : ''}{nfQty(qtyN - tank.content)} {u} so với sổ</p>}
         </div>
         {(needReason || op === 'TRANSFER') && (
@@ -272,7 +275,14 @@ export function TankMovesSheet({ open, onClose, tank }: { open: boolean; onClose
 }
 
 // ── Nạp mẻ vào bồn (mở từ trang chi tiết mẻ: chọn BỒN, mẻ đã biết) ─────────────────────────────────
-export function BatchFillSheet({ open, onClose, batchId, batchCode, warehouseId, unit, materialCode, suggestQty, fixedTankId, fixedTankIds, blockers = [] }: {
+/** Lượng sắp nạp làm mẻ vượt kế hoạch — dùng chung ba form nạp; mẻ đã nạp đủ mà nạp thêm cũng báo (dấu hiệu ghi hai lần). Chỉ báo, không chặn. */
+export function FillOverNote({ plannedL, filled, adding }: { plannedL: number | null | undefined; filled: number; adding: number | null | undefined }) {
+  const over = adding != null && adding > 0 ? fillOverPlan(plannedL, filled, adding) : 0
+  if (!over) return null
+  return <p className="text-[11px] mt-0.5 font-semibold text-red-600" data-testid="fill-over-plan">Vượt kế hoạch {nfQty(over)} L (kế hoạch {nfQty(plannedL ?? 0)} L, đã nạp {nfQty(filled)} L) — vẫn nạp được, kiểm lại số.</p>
+}
+
+export function BatchFillSheet({ open, onClose, batchId, batchCode, warehouseId, unit, materialCode, plannedL, filledL = 0, fixedTankId, fixedTankIds, blockers = [] }: {
   /** 17/11: bồn đã chọn lúc tạo mẻ — nạp ĐÚNG bồn đó (đổi bồn thì đổi ở mẻ) · điều kiện còn thiếu trước khi nạp (kho bật luồng chặt) */
   fixedTankId?: string | null; blockers?: string[]
   /** 29/11: mẻ khai NHIỀU bồn — số nhập là TỔNG của phiếu, app chia đều các bồn (phần lẻ dồn bồn đầu) */
@@ -280,11 +290,12 @@ export function BatchFillSheet({ open, onClose, batchId, batchCode, warehouseId,
   open: boolean; onClose: () => void; batchId: string; batchCode: string; warehouseId: string; unit: string | null
   /** mã BTP của mẻ — bồn đang chứa mã khác không hiện ra để chọn */
   materialCode?: string | null
-  /** lượng gợi ý điền sẵn (kế hoạch − đã nạp) */
-  suggestQty?: number | null
+  /** kế hoạch ra lít · đã nạp — điền sẵn phần còn lại, báo khi vượt */
+  plannedL?: number | null; filledL?: number
 }) {
   const [tankId, setTankId] = useState(''); const [qty, setQty] = useState(''); const [err, setErr] = useState('')
   const fill = useTankFill()
+  const suggestQty = plannedL != null ? Math.round((plannedL - filledL) * 1000) / 1000 : null
   const tanks = useProductionTanks(warehouseId, false, open && !!warehouseId).data ?? []
   useEffect(() => { if (open) { setTankId(''); setQty(suggestQty && suggestQty > 0 ? vnNumberInput(suggestQty) : ''); setErr('') } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const u = String(unit ?? '').toUpperCase()
@@ -334,9 +345,7 @@ export function BatchFillSheet({ open, onClose, batchId, batchCode, warehouseId,
             inputMode="decimal" autoFocus className={`h-9 sm:h-8 text-sm mt-0.5 ${over ? 'border-red-400' : ''}`} />
           {tank && !multi && <p className={`text-[11px] mt-0.5 ${over ? 'text-red-600' : 'text-slate-500'}`}>{over ? 'Vượt chỗ còn trống — bồn' : 'Bồn'} còn chỗ {nfQty(room)} {tank.unit}</p>}
           {multi && tight && <p className="text-[11px] mt-0.5 text-red-600">Phần chia cho bồn {tight.code} vượt chỗ còn trống.</p>}
-          {suggestQty != null && suggestQty > 0 && qtyN != null && qtyN > suggestQty + 1e-9 && (
-            <p className="text-[11px] mt-0.5 font-semibold text-amber-700" data-testid="fill-over-plan">Nhiều hơn phần còn lại của mẻ {nfQty(Math.round((qtyN - suggestQty) * 1000) / 1000)} {u} (mẻ còn {nfQty(suggestQty)} {u}) — vẫn nạp được, kiểm lại số.</p>
-          )}</div>
+          <FillOverNote plannedL={plannedL} filled={filledL} adding={qtyN} /></div>
         {blockers.length > 0 && (
           <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
             <p className="font-semibold">Chưa nạp bồn được:</p>

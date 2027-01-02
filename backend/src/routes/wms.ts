@@ -328,6 +328,7 @@ router.patch('/inventory/bulk-production-date',   requirePerm('inventory', 'upda
 router.patch('/inventory/:id/adjust',             requirePerm('inventory', 'adjust'),
   validate({ body: z.object({
     adjustment: z.number().finite(),
+    again: z.boolean().optional(),
     note: zText(0, 500).optional().nullable(),
     actor_name: zText(0, 200).optional().nullable(),
     employee_id: zText(0, 100).optional().nullable(),

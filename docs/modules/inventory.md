@@ -90,3 +90,8 @@ effect gán Kho đã chạy + (effect gán Loại kho đã chạy, hoặc danh m
 ## Điện thoại: ẩn cột Kho khi chỉ xem một kho (02/01/2027)
 
 Đang lọc đúng một kho thì cột Kho lặp cùng một giá trị ở mọi dòng, nên trên điện thoại cột này ẩn đi. Máy tính và lúc xem nhiều kho giữ nguyên.
+
+## 03/01/2027 — Điều chỉnh tồn hỏi lại khi ghi trùng
+
+- Đúng pallet, đúng số điều chỉnh, trong 60 giây (người khác hoặc chính tài khoản đó) ⇒ 409 `JUST_DONE`, màn hỏi "Ghi thêm một lần nữa?". Chọn Ghi thêm ⇒ gửi lại `again: true` và ghi bình thường; Không ghi ⇒ tồn giữ nguyên. Số khác, dấu khác, pallet khác ⇒ không hỏi.
+- Kiểm trong `adjust_inventory_atomic` sau khi khoá dòng nên hai người bấm cùng lúc cũng bắt được. `p_again` trống (phía gọi cũ) ⇒ không hỏi. Hộp hỏi dùng chung với MES: `frontend/src/api/justDone.ts`. Gói 101.

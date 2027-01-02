@@ -93,6 +93,13 @@ try {
     r1.s === 200 && inv1 === cntA, `got=${inv1} expected=${cntA} dbAll=${cntAll}`)
   check(`resources.inventory.total của user chỉ có "${catB}" KHÔNG trùng với user "${catA}"`,
     r2.s === 200 && inv2 === cntB && inv1 !== inv2, `inv1=${inv1} inv2=${inv2} expectedB=${cntB}`)
+
+  // last=1 (03/01/2027): số gần nhất đã tính, hiện tạm lúc mở màn — phải cùng phạm vi, không lẫn số của người khác
+  const l1 = await getCT(tk1, '?last=1'), l2 = await getCT(tk2, '?last=1'), strip = d => { const { stale, computed_at, ...x } = d ?? {}; return JSON.stringify(x, Object.keys(x).sort()) }
+  check('last=1 trả số đã tính của ĐÚNG phạm vi từng người, kèm giờ tính', l1.j?.data?.resources?.inventory?.total === cntA && l2.j?.data?.resources?.inventory?.total === cntB && l1.j.data.stale === true && !!l1.j.data.computed_at
+    && strip(l1.j.data) === strip(r1.j.data), `${l1.s}/${l2.s} · ${l1.j?.data?.resources?.inventory?.total}/${l2.j?.data?.resources?.inventory?.total}`)
+  const l3 = await getCT(tk1, `?last=1&categories=${encodeURIComponent(catB)}`), l4 = await getCT(tk1, '?last=1&material_codes=QA75KHONGCO')
+  check('last=1 với loại kho ngoài phạm vi ⇒ 403; bộ lọc chưa ai tính ⇒ null, không tính hộ', l3.s === 403 && l4.s === 200 && l4.j?.data === null, `${l3.s} · ${l4.s} ${JSON.stringify(l4.j?.data)?.slice(0, 40)}`)
 } finally {
   await clean()
   const left = (await restAll('Employee', `select=id&employee_code=like.${TAG}*`)).length

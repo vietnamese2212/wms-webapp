@@ -33,3 +33,8 @@ Dùng cùng khung với module Dashboard (`.kpi-console`, `StatCard`, `KpiPanel`
 - **Chưa làm vì payload chưa có số:** trạng thái cửa dock, nhật ký hoạt động gần đây của mẫu.
 
 - **16/12:** số nhập cùng luật với Dashboard (ngày Việt Nam, bỏ pallet tách) — xem [dashboard.md](dashboard.md) mục "Luật số NHẬP".
+
+## 03/01/2027 — mở nhanh hơn, số không đổi
+
+- `control_tower_stats` và `control_tower_resources` viết bằng plpgsql với `plan_cache_mode = force_custom_plan` (C246): hàm `LANGUAGE sql` dùng chung một kế hoạch cho "mọi kho" và "một kho" nên chậm gấp 3–4 lần. Đo trên DB tại máy, mọi kho: 814 → 192 ms và 170 → 49 ms. So 63 lượt cũ / mới: số giống nhau (2 lượt khác thứ tự ở chỗ cắt 30 mã bằng điểm).
+- `GET /wms/control-tower?last=1` (hàm `control_tower_last`): số gần nhất đã tính trong ngày của đúng phạm vi người hỏi, không tính lại. Màn hiện số này kèm "Số liệu lúc … · đang cập nhật…" trong lúc chờ số mới; chưa có thì vẫn "Đang tải số liệu…". Gói 75, `ui-early-warn` [D].

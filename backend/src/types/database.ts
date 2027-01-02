@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2027-01-02T07:59:04.905Z · 167 bảng/view · 422 hàm · 0 enum
+// Sinh lúc 2027-01-02T17:13:26.428Z · 167 bảng/view · 425 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -8774,7 +8774,7 @@ export type Database = {
     }
     Functions: {
       adjust_inventory_atomic: {
-        Args: { p_entry_id: string | null; p_delta: number | null; p_note: string | null; p_actor_name: string | null; p_actor_id: string | null; p_stocktake_by: string | null; p_now: string | null; p_vn_date: string | null; p_updated_by: string | null }
+        Args: { p_entry_id: string | null; p_delta: number | null; p_note: string | null; p_actor_name: string | null; p_actor_id: string | null; p_stocktake_by: string | null; p_now: string | null; p_vn_date: string | null; p_updated_by: string | null; p_again?: boolean | null }
         Returns: string
       }
       admin_login_ip_pairs: {
@@ -8848,6 +8848,10 @@ export type Database = {
       cache_store: {
         Args: { p_key: string | null; p_payload: Json | null }
         Returns: undefined
+      }
+      control_tower_last: {
+        Args: { p_warehouse_ids: unknown | null; p_categories: unknown | null; p_today: string | null; p_material_codes: unknown | null }
+        Returns: Json
       }
       control_tower_resources: {
         Args: { p_warehouse_ids?: unknown | null; p_today?: string | null; p_categories?: unknown | null }
@@ -9725,6 +9729,10 @@ export type Database = {
         Args: { p_batch_id: string | null }
         Returns: string
       }
+      mes_lot_mat_at: {
+        Args: { p_graph: Json | null; p_node: string | null; p_part: string | null; p_batch_mat: string | null; p_cur: string | null }
+        Returns: string
+      }
       mes_lot_subject: {
         Args: { p_material: string | null; p_date: string | null; p_lot: string | null }
         Returns: string
@@ -9884,6 +9892,10 @@ export type Database = {
       mes_tank_layout_save: {
         Args: { p: Json | null }
         Returns: number
+      }
+      mes_tank_mix_clash: {
+        Args: { p_tank: string | null; p_mat: string | null }
+        Returns: string
       }
       mes_tank_qa: {
         Args: { p: Json | null }
@@ -10314,7 +10326,7 @@ export type Database = {
         Returns: Record<string, unknown>[]
       }
       unaccent: {
-        Args: { arg1: unknown | null; arg2: string | null } | { arg1: string | null }
+        Args: { arg1: string | null } | { arg1: unknown | null; arg2: string | null }
         Returns: string
       }
       unaccent_init: {

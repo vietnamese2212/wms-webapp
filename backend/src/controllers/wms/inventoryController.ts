@@ -854,8 +854,8 @@ export async function listFacets(req: Request, res: Response) {
 
 export async function adjustInventory(req: Request, res: Response) {
   const { id } = req.params
-  const { adjustment, stocktake_by, employee_id, note, actor_name } = req.body as {
-    adjustment: number; stocktake_by?: string; employee_id?: string; note?: string; actor_name?: string
+  const { adjustment, stocktake_by, employee_id, note, actor_name, again } = req.body as {
+    again?: boolean; adjustment: number; stocktake_by?: string; employee_id?: string; note?: string; actor_name?: string
   }
 
   if (typeof adjustment !== 'number' || adjustment === 0) {
@@ -890,8 +890,10 @@ export async function adjustInventory(req: Request, res: Response) {
     p_entry_id: id, p_delta: adjustment, p_note: note?.trim() || null,
     p_actor_name: actorName, p_actor_id: updatedBy,
     p_stocktake_by: stocktake_by || null, p_now: now, p_vn_date: vnDate, p_updated_by: updatedBy,
+    p_again: again === true,   // vừa có lượt đúng pallet, đúng số trong 60 giây ⇒ hỏi lại; người dùng chọn Ghi thêm thì gửi again
   })
   if (!rpcErr) {
+    if (typeof rpcResult === 'string' && rpcResult.startsWith('JUST_DONE|')) return fail(res, 409, 'JUST_DONE', rpcResult.slice(10))
     if (rpcResult === 'NOT_FOUND') return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy pallet')
     if (rpcResult === 'NEGATIVE') return fail(res, 400, 'INVALID_INPUT', 'Tồn kho không thể âm')
     // 25/11 (rà soát MES): không hạ tồn xuống dưới phần đang GIỮ cho nhặt lẻ — người đang nhặt sẽ xác nhận trừ phần đó

@@ -56,6 +56,12 @@ export async function getControlTower(req: Request, res: Response) {
       p_today: today,
       p_material_codes: matCodes.length > 0 ? matCodes : null,
     }
+    // last=1: số gần nhất đã tính hôm nay, trả ngay (null = chưa có) — màn hiện tạm trong lúc chờ lời gọi chính. Cùng phạm vi kho / loại kho ở trên.
+    if (req.query.last === '1') {
+      const { data, error } = await supabase.rpc('control_tower_last', argStats)
+      if (error) return fail(res, 'Chưa đọc được số gần nhất, đang lấy số mới', 503, 'NOT_READY')
+      return ok(res, data ? { date: today, ...(data as Record<string, unknown>) } : null)
+    }
     // G8-02 (14/12): khối nguồn lực cắt theo loại kho như khối chính (migration 20261214o)
     const argRes = { p_warehouse_ids: whArg, p_today: today, p_categories: effCats.length > 0 ? effCats : null }
     let [main, resources] = await Promise.all([

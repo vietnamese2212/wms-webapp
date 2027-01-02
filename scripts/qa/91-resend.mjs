@@ -77,7 +77,7 @@ try {
     const v = await send(`/wms/inventory/${PAL}/adjustment-log`, 'POST', {}, r3.k, true), o = await restRpc('api_retry_begin', { p_key: r3.k, p_user: 'nguoi-khac', p_route: `PATCH /api/wms/inventory/${PAL}/adjust` })
     check('[9] Mã của người khác hoặc cửa khác ⇒ không phát lại dữ liệu', v.s === 409 && (o?.data ?? o)?.state === 'mismatch', `http=${v.s} · ${JSON.stringify(o).slice(0, 80)}`)
     // [10] không gắn mã ⇒ như cũ
-    const p1 = await send(`/wms/inventory/${PAL}/adjust`, 'PATCH', { adjustment: -2, note: T }), p2 = await send(`/wms/inventory/${PAL}/adjust`, 'PATCH', { adjustment: -2, note: T })
+    const p1 = await send(`/wms/inventory/${PAL}/adjust`, 'PATCH', { adjustment: -2, note: T }), p2 = await send(`/wms/inventory/${PAL}/adjust`, 'PATCH', { adjustment: -2, note: T, again: true })   // again: cùng số trong 60 giây thì app hỏi (gói 101)
     const q10 = Number((await one('InventoryEntry', `select=cartons_remaining&id=eq.${PAL}`)).cartons_remaining)
     check('[10] Hai lệnh thật giống nhau, không phải gửi lại ⇒ ghi đủ hai lần', p1.s < 300 && p2.s < 300 && q10 === 66, `còn=${q10}`)
   }

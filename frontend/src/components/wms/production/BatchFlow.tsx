@@ -22,6 +22,7 @@ import { unitCode } from '@/utils/unitCode'
 import { formatDate } from '@/utils/formatters'
 import { parseVnNumber, vnNumberInput } from '@/utils/vnNumber'
 import { batchPlannedLiters } from '@/utils/mesLiters'
+import { FillOverNote } from './TankSheets'
 
 const apiMsg = (e: unknown) => (e as AxiosError<{ error?: { message?: string } }>)?.response?.data?.error?.message ?? 'Lỗi không xác định'
 const nf = (n: number | null | undefined) => Number(n ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 })
@@ -315,6 +316,7 @@ export function PourSheet({ open, onClose, warehouseId, batchId, tankId, canScan
                     <Label className="text-xs">Lượng nạp ({u}) <span className="text-red-500">*</span></Label>
                     <Input value={qty} onChange={e => setQty(e.target.value)} inputMode="decimal" aria-label="Lượng nạp" className="h-9 sm:h-8 text-sm mt-0.5 w-40" />
                     <p className="text-[11px] text-slate-500 mt-0.5">Kế hoạch {plannedL != null ? `${nf(plannedL)} L` : `${nf(view.batch.planned_qty)} ${unitCode(view.batch.material?.base_unit)} (chưa khai quy đổi ra lít)`} · đã nạp {nf(view.filled)} L</p>
+                    <FillOverNote plannedL={plannedL} filled={view.filled} adding={qtyN} />
                     {(view.batch.tanks?.length ?? 0) > 1 && <p className="text-[11px] text-sky-800 mt-0.5" data-testid="pour-split">Phiếu khai {view.batch.tanks!.length} bồn — số nhập là TỔNG, chia đều{qtyN ? `: mỗi bồn ${nf(qtyN / view.batch.tanks!.length)} ${u}` : ''}.</p>}
                   </div>
                 )}

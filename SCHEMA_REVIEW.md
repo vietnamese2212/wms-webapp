@@ -1501,3 +1501,9 @@ Bảng đã có `trg_wms_notify`; `TABLE_QUERY_MAP` thêm `dispatch_trip_od` + k
 
 ## 02/01/2027 — Xoá dòng hàng xuất trong một giao dịch; dồn pallet khoá ô trước (C241, C242)
 `20270102b_outbound_delete_merge_lock.sql`: thêm `outbound_delete_deliveries`, `outbound_delete_untouched_items` (chỉ service_role); sửa `pallet_merge_apply` khoá ô trước tồn. Không đổi bảng. Phải áp TRƯỚC khi lên bản mới.
+
+## 03/01/2027 — Báo sớm ở bồn · điều chỉnh tồn hỏi lại · Giám sát vận hành nhanh hơn
+- `20270103a_mes_targets_mix_clash.sql`: thêm `mes_lot_mat_at`, `mes_tank_mix_clash`; `mes_tank_targets` trả thêm `holds`, `mix`; `mes_tank_transfer` gọi chung luật.
+- `20270103b_adjust_inventory_just_done.sql`: `adjust_inventory_atomic` thêm tham số cuối `p_again` (mặc định NULL = không hỏi). Bỏ bản 9 tham số; app cũ gọi hàm mới vẫn chạy.
+- `20270103c_control_tower_fast.sql`: viết lại `control_tower_stats`, `control_tower_resources` (số không đổi); thêm `control_tower_last`.
+- Không đổi bảng, không đổi dữ liệu, hàm chỉ cấp cho service_role. Phải áp TRƯỚC khi lên bản mới. Đã áp staging.

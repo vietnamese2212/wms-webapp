@@ -859,3 +859,12 @@ File có mọi mẻ khớp bộ lọc (duyệt trang bằng `fetchAllPages`, tr�
 - **Hai người cùng ghi một việc (C243):** người khác, hoặc chính tài khoản đó (xưởng có chỗ dùng chung tài khoản), vừa ghi đúng việc, đúng lượng trong 60 giây ⇒ 409 `MES_JUST_DONE`, màn hỏi "Ghi thêm một lần nữa?", đồng ý thì gửi lại `again: true`. Áp cho cấp NVL (tem, không tem), nạp, chuyển, rót, xả. Lượng khác thì không hỏi. Nạp tính theo mẻ (một lượt nạp tự chia cho mọi bồn của mẻ), nên nạp tiếp ở bồn kia cũng hỏi. Hủy chuyển gửi `seen_at` là lần chuyển đang nhìn; đã đổi thì `MES_NOT_LAST`.
 - Chỉ báo, không chặn: mẻ kia có thể đã rời bồn trước. Không báo giữa mẻ BTP và mẻ dịch của nó, và khi mẻ kia đã đi qua hẳn bồn chung. Lưới: gói 82 [15].
 - Sơ đồ bồn trên điện thoại: tối đa 3 bồn mỗi hàng, vừa bề ngang, kéo dọc để xem tiếp. Nút "Vừa màn" cho toàn cảnh.
+
+## 03/01/2027 — báo sớm ở bồn
+
+| Tình huống | Kết quả |
+|---|---|
+| Nạp bồn làm tổng đã nạp vượt lượng mẻ | Chỉ báo, không chặn: form nạp / rót ghi đỏ "Vượt kế hoạch N L"; trang mẻ ô Đã nạp đỏ "1.400 · vượt 700" (`fillOverPlan`, utils/mesLiters.ts) |
+| Chuyển bồn, chọn bồn đích đang chứa hoặc đã đặt cho mã khác | Câu đỏ hiện ngay lúc chọn, khoá Xác nhận; danh sách bồn ghi sẵn "đang chứa <mã> · khác mã" |
+
+Luật khác mã nằm ở một hàm `mes_tank_mix_clash`; `mes_tank_targets` (form) và `mes_tank_transfer` (lúc ghi) cùng gọi nên hai câu luôn trùng nhau. Gói 82 [17], `ui-early-warn` [A] [B].

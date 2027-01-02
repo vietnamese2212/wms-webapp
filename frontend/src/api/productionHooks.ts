@@ -7,7 +7,7 @@ import type { RecipeImportCatalog } from '@/components/wms/production/recipeTemp
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import type { AxiosError } from 'axios'
 import { apiClient } from './client'
-import { confirmDialog } from '@/components/shared/ConfirmDialog'
+import { askIfJustDone } from './justDone'
 import { useWarehouses, useImportShifts, useMaterials, excelUploadBody, type UploadResult, type UploadPreflight } from './hooks'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
@@ -430,12 +430,7 @@ const post = async <T,>(url: string, body: unknown = {}) => (await apiClient.pos
 /** Cửa GHI CỘNG DỒN (cấp NVL · nạp · rót · xả · chuyển bồn): người khác (hoặc chính tài khoản này) vừa ghi đúng việc, đúng lượng trong 60 giây ⇒ máy chủ trả MES_JUST_DONE;
  *  hỏi ngay tại đây, chọn Ghi thêm thì gửi lại kèm again. Không ghi thêm ⇒ ném lại lỗi để form in lời máy chủ (C243). */
 const postOnce = async <T,>(url: string, body: Record<string, unknown>): Promise<T> => {
-  try { return await post<T>(url, body) } catch (e) {
-    const er = (e as AxiosError<{ error?: { code?: string; message?: string } }>)?.response?.data?.error
-    if (er?.code !== 'MES_JUST_DONE') throw e
-    if (await confirmDialog({ title: 'Ghi thêm một lần nữa?', body: er.message, confirmLabel: 'Ghi thêm', cancelLabel: 'Không ghi' }) === null) throw e
-    return post<T>(url, { ...body, again: true })
-  }
+  return askIfJustDone(again => post<T>(url, again ? { ...body, again } : body))
 }
 const patch = async <T,>(url: string, body: unknown) => (await apiClient.patch(url, body)).data.data as T
 
@@ -937,7 +932,9 @@ export interface TankTarget { id: string; code: string; name: string | null; tan
   /** 1/12: bồn này nằm trong các bồn mẻ đã chọn cho chặng sau (chỉ có nghĩa khi source.plan_enforced) */
   planned?: boolean
   /** C244: câu chặn khi bồn này đang chứa lô khác chặng cuối / chặng giữa với lô sắp đổ vào; null = đổ được */
-  clash?: string | null }
+  clash?: string | null
+  /** mã đang chứa · câu chặn khi bồn đang chứa / đã đặt cho mã khác (một bồn một mã, không có lối vượt) */
+  holds?: string | null; mix?: string | null }
 export interface TankTargets { source: { routed: number; lots: number; steps: string[]; route_names: string[]; final: boolean; qa_wait: string[]; plan_enforced?: boolean }; targets: TankTarget[] }
 const RK = { types: ['prod-tank-types'] as const, routes: ['prod-routes'] as const, btp: ['prod-btp-routes'] as const }
 /** bồn `t` có khớp một trong các ô đầu không (chỉ để LỌC danh sách chọn — server kiểm lại bằng mes_route_match) */

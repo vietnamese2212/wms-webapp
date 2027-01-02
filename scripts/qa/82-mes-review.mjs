@@ -252,6 +252,18 @@ try {
     check('[16] Nạp mẻ mới vào bồn đang có lô chờ rót ⇒ chặn', code(f4) === 'MES_STAGE_CLASH', err(f4))
   }
 
+  // ── CHUYỂN BỒN: khác mã thì form biết trước, cùng câu với lúc ghi (03/01/2027) ──
+  {
+    const [a, x, y, z] = [await tank('DEM'), await tank('DEM'), await tank('DEM'), await tank('DEM')]
+    const m = await open([a]), o = await open([x], { material_id: KHAC }); await open([y], { material_id: KHAC })   // y: mới ĐẶT cho mẻ mã khác, chưa nạp
+    await fill(m, a); await qa(a, 'RELEASED'); const fx = await fill(o, x)
+    const ts = (await api(`/wms/production/tanks/${a.id}/targets`)).j?.data?.targets ?? [], tg = t => ts.find(k => k.id === t.id), off = { off_route: true, reason: 'QA82 thử' }
+    const r1 = await move(a, x, 50, off), r2 = await move(a, y, 50, off)
+    check('[17] Bồn đích đang chứa mã khác ⇒ form có sẵn câu báo + mã đang chứa, trùng câu lúc ghi', fx.s < 300 && code(r1) === 'MES_MIX_MATERIAL' && !!tg(x)?.mix && tg(x).mix === r1.j.error.message && tg(x).holds === 'QA82KHAC', `${err(fx)} | ${err(r1)} | form: ${tg(x)?.mix} · ${tg(x)?.holds}`)
+    check('[17] Bồn đích đã đặt cho mẻ mã khác (chưa nạp) ⇒ cũng báo trước', code(r2) === 'MES_MIX_MATERIAL' && tg(y)?.mix === r2.j.error.message && tg(y).holds === null, `${err(r2)} | form: ${tg(y)?.mix}`)
+    check('[17] Bồn trống ⇒ không báo gì', !!tg(z) && tg(z).mix === null && tg(z).holds === null, JSON.stringify(tg(z) ?? null))
+  }
+
   // ── KẾT LUẬN QA · TÌNH TRẠNG ──
   {
     const a = await tank('DEM'), d = await tank('DEM'), m = await open([a])

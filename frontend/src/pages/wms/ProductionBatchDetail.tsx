@@ -63,7 +63,7 @@ import { qtyNum, qtyCode, matUnitCode, unitCode } from '@/utils/unitCode'
 import { formatDate, formatDateTime } from '@/utils/formatters'
 import { reqLineState, devLabel, type ReqLineResult } from '@/utils/reqTolerance'
 import { rotationReasonLabel } from '@/utils/rotation'
-import { batchPlannedLiters } from '@/utils/mesLiters'
+import { batchPlannedLiters, fillOverPlan } from '@/utils/mesLiters'
 
 const TD = 'px-2 py-1 text-[10px] whitespace-nowrap'
 const NUM = `${TD} text-right font-semibold tabular-nums`
@@ -201,6 +201,7 @@ function ProductionBatchDetail() {
   const parentBatch = isDichBatch ? (b.siblings ?? [])[0] : undefined
   const live = b.consumption.filter(c => !c.reversed_at)
   const filled = b.movements.filter(m => m.kind === 'FILL').reduce((s, m) => s + Number(m.qty), 0)
+  const overFill = fillOverPlan(plannedL, filled)
   const inTank = b.lots.filter(l => l.status === 'ACTIVE').reduce((s, l) => s + Number(l.qty_remaining), 0)
   // 0 − tổng (không phải −tổng): chưa rút lần nào thì tổng = 0 và −0 in ra "-0"
   const drawn = 0 - b.movements.filter(m => m.kind === 'DRAW').reduce((s, m) => s + Number(m.qty), 0)
@@ -657,7 +658,8 @@ function ProductionBatchDetail() {
           ...(hid ? [] : [{ label: 'Lần cấp', value: live.length.toLocaleString('vi-VN'), tip: `${rmMats} mã nguyên liệu đã cấp vào mẻ (không tính dòng đã hủy)` }]),
           { label: `${byQa ? 'Lượng mẻ' : 'Kế hoạch'} (${u})`, value: b.planned_qty != null ? nfQty(b.planned_qty) : '—' },
           ...(u !== 'L' ? [{ label: 'Vào bồn (L)', value: plannedL != null ? nfQty(plannedL) : '—', tip: 'Lượng kế hoạch × quy đổi 1 KG = ? L của mẻ' }] : []),
-          { label: 'Đã nạp (L)', value: nfQty(filled) },
+          { label: 'Đã nạp (L)', danger: overFill > 0, value: overFill > 0 ? `${nfQty(filled)} · vượt ${nfQty(overFill)}` : nfQty(filled),
+            tip: overFill > 0 ? `Đã nạp nhiều hơn kế hoạch ${nfQty(overFill)} L. Chỉ báo, không chặn — nếu ghi nhầm hai lần thì hủy nạp rồi nạp lại đúng số` : undefined },
           { label: 'Còn bồn (L)', value: nfQty(inTank) },
           { label: 'Đã đóng gói (L)', value: nfQty(drawn), tip: 'Phần của mẻ đã rút khỏi bồn cho các trang Sổ đóng gói (bồn nhiều mẻ ⇒ chia theo tỷ lệ)' },
         ]} mobilePairs />
@@ -1030,7 +1032,7 @@ function ProductionBatchDetail() {
       {logForm && processForms.some(d => d.code === logForm) && <ProcessLogSheet open onClose={() => setLogForm(null)} batch={b} def={processForms.find(d => d.code === logForm)!}
         canWrite={can(perms, 'production', 'process_log')} canConfirm={can(perms, 'production', 'qa_release')} canExport={can(perms, 'production', 'export')} />}
       <BatchFillSheet open={fillOpen} onClose={() => setFillOpen(false)} batchId={b.id} batchCode={b.batch_code} warehouseId={b.warehouse_id} unit="L"
-        materialCode={b.material?.material_code ?? null} suggestQty={plannedL != null ? Math.round((plannedL - filled) * 1000) / 1000 : null}
+        materialCode={b.material?.material_code ?? null} plannedL={plannedL} filledL={filled}
         fixedTankId={b.tank_id} fixedTankIds={b.tanks?.map(t => t.id)} blockers={g?.fill_blockers ?? []} />
       <BatchLabelSheet open={labelOpen} onClose={() => setLabelOpen(false)} batch={b} />
       <PourSheet open={pourOpen} onClose={() => setPourOpen(false)} warehouseId={b.warehouse_id} batchId={b.id} tankId={b.tank_id ?? ''}

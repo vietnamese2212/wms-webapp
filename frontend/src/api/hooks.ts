@@ -9,6 +9,7 @@ import {
   mockLocations,
 } from '@/utils/mockData'
 import { apiClient } from './client'
+import { askIfJustDone } from './justDone'
 import { supabaseClient } from '@/lib/supabase'
 import { toast } from '@/components/ui/use-toast'
 import { suppressTmsOrdersRealtime, isRealtimeLive } from './realtimeEvents'
@@ -2203,7 +2204,7 @@ export function useAdjustInventory() {
     mutationFn: async ({ id, adjustment, employee_id, note, actor_name }: {
       id: string; adjustment: number; employee_id?: string; note?: string; actor_name?: string
     }) => {
-      const { data } = await apiClient.patch(`/wms/inventory/${id}/adjust`, { adjustment, employee_id, note, actor_name })
+      const { data } = await askIfJustDone(again => apiClient.patch(`/wms/inventory/${id}/adjust`, { adjustment, employee_id, note, actor_name, again }))
       return data.data as { entry: InventoryEntry }
     },
     // Optimistic: cộng ngay delta vào dòng + ô tổng của MỌI cache inventory-entries đang giữ → user thấy
@@ -5678,20 +5679,33 @@ export interface ControlTowerData {
   weigh: { tickets: number; pending2: number; net_kg: number }
   hourly: { h: number; out_cartons: number; out_scans: number; in_pallets: number }[]
 }
+/** Mở màn: hiện NGAY số gần nhất đã tính trong ngày (`last=1`, máy chủ không tính lại) rồi thay bằng số mới khi tính xong. */
 export function useControlTower(warehouseIds: string[], categories: string[] = [], materialCodes: string[] = []) {
-  return useQuery({
-    queryKey: ['control-tower', warehouseIds.join(','), categories.join(','), materialCodes.join(',')],
+  const key = [warehouseIds.join(','), categories.join(','), materialCodes.join(',')]
+  const main = useQuery({
+    queryKey: ['control-tower', ...key],
     queryFn: async () => {
-      const params: Record<string, string> = {}
-      if (warehouseIds.length > 0) params.warehouse_ids = warehouseIds.join(',')
-      if (categories.length > 0) params.categories = categories.join(',')
-      if (materialCodes.length > 0) params.material_codes = materialCodes.join(',')
-      const { data } = await apiClient.get('/wms/control-tower', { params })
+      const { data } = await apiClient.get('/wms/control-tower', { params: ctParams(warehouseIds, categories, materialCodes) })
       return data.data as ControlTowerData
     },
     staleTime: 20_000,
     placeholderData: keepPreviousData,
   })
+  const waiting = main.data === undefined || main.isPlaceholderData
+  const last = useQuery({
+    queryKey: ['control-tower-last', ...key], enabled: waiting, staleTime: 0, gcTime: 0, retry: false,
+    queryFn: async () => (await apiClient.get('/wms/control-tower', { params: { ...ctParams(warehouseIds, categories, materialCodes), last: 1 } })).data.data as ControlTowerData | null,
+  })
+  const old = waiting ? last.data ?? undefined : undefined
+  // số cũ của đúng bộ lọc này thắng số của bộ lọc trước; lượt tính mới hỏng thì vẫn giữ số cũ trên màn
+  return { data: old ?? main.data, isLoading: main.isLoading && !old, isError: main.isError && !old, error: main.error, refreshing: !!old && !main.isError }
+}
+function ctParams(warehouseIds: string[], categories: string[], materialCodes: string[]) {
+  const params: Record<string, string> = {}
+  if (warehouseIds.length > 0) params.warehouse_ids = warehouseIds.join(',')
+  if (categories.length > 0) params.categories = categories.join(',')
+  if (materialCodes.length > 0) params.material_codes = materialCodes.join(',')
+  return params
 }
 
 // ─── Slotting (Tối ưu vị trí) ────────────────────────────────────────────────

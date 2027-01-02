@@ -679,7 +679,7 @@ export default function ControlTower() {
   const [matTerm, setMatTerm] = useState('')
   const { data: allMaterials = [], isFetching: matFetching } =
     useMaterials({ search: matTerm || undefined, limit: 50 }, !!matTerm)
-  const { data, isLoading, isError, error } = useControlTower(filters.warehouse_ids, filters.categories, filters.material_codes)
+  const { data, isLoading, isError, error, refreshing } = useControlTower(filters.warehouse_ids, filters.categories, filters.material_codes)
 
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -755,14 +755,15 @@ export default function ControlTower() {
           <span className="hidden sm:flex text-sm font-semibold text-slate-900 items-center gap-1.5 shrink-0">
             <Activity className="h-4 w-4 text-primary" /> Giám sát vận hành
           </span>
-          <span className="text-xs text-slate-500">{data ? formatDate(data.date) : ''}</span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-mono font-semibold text-primary tabular-nums">
+          {/* điện thoại: lúc đang cập nhật, nhãn số liệu đứng vào chỗ ngày + giờ để thanh trên không nhảy hàng */}
+          <span className={`text-xs text-slate-500 ${refreshing ? 'hidden sm:inline' : ''}`}>{data ? formatDate(data.date) : ''}</span>
+          <span className={`${refreshing ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-mono font-semibold text-primary tabular-nums`}>
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
             {clock}
           </span>
           {data?.stale && (
             <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 whitespace-nowrap">
-              Số liệu lúc {data.computed_at ? formatTimestampTime(data.computed_at) : '—'} · hệ thống đang bận
+              <span className={refreshing ? 'hidden sm:inline' : ''}>Số liệu lúc </span>{data.computed_at ? formatTimestampTime(data.computed_at) : '—'} · {refreshing ? 'đang cập nhật…' : 'hệ thống đang bận'}
             </span>
           )}
           <span className="flex-1" />

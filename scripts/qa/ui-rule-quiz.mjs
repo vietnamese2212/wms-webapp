@@ -90,7 +90,7 @@ try {
   p = await session(drvJt, 'ASSIGNED', { width: 390, height: 800 })
   await p.goto(`${BASE}/hr/attendance`, { waitUntil: 'networkidle' }); await hideDevtools?.(p); await shot(p, 'self390')
   const card = p.getByRole('button', { name: /Ôn đầu ca/ }).first(); await card.click()
-  const q = p.locator('[role=dialog]'); await q.waitFor(); await p.waitForTimeout(500); await shot(p, 'quiz390')
+  const q = p.locator('[role=dialog]'); await q.waitFor(); await q.locator('[data-testid=quiz-question]').waitFor(); await p.waitForTimeout(500); await shot(p, 'quiz390')
   const dayNow = async () => (await restAll('hr_quiz_days', `select=items,completed_at,correct&employee_id=eq.${acc.id}`))[0]
   const day = await dayNow(), N = day.items.length
   const seen = await q.innerText(), first = day.items[0]

@@ -18,6 +18,15 @@ const ADMIN_EMAIL = process.env.QA_ADMIN_EMAIL || 'admin'
 const ADMIN_PASSWORD = process.env.QA_ADMIN_PASSWORD || ''
 
 // ── Dữ liệu nền cố định của staging dùng cho test (đổi ở đây nếu staging thay data nền) ──
+/**
+ * NGÀY TƯƠNG LAI của bộ kiểm — không viết cứng rồi chờ tới ngày thì đỏ oan (C227 đã lặp ba lần: 20/12, 31/12, 01/01).
+ * Còn xa hơn 40 ngày thì giữ nguyên; tới gần thì đẩy thêm từng 364 ngày (giữ đúng THỨ trong tuần và khoảng cách giữa các ngày gần nhau).
+ */
+export function farDay(iso) {
+  let t = Date.parse(iso + 'T00:00:00Z')
+  while (t < Date.now() + 40 * 86400_000) t += 364 * 86400_000
+  return new Date(t).toISOString().slice(0, 10)
+}
 export const FIX = {
   WH_QTY:  { id: 'c36008f3-4f01-41a8-9538-3cce289837b0', code: '10010499', name: 'Bluestar' }, // kho QTY
   WH_NONE: { id: 'b9ef99ad-473d-4538-9e0a-95955a08b37e', code: '10000274', name: 'An Sơn' },   // kho NONE
@@ -31,7 +40,8 @@ export const FIX = {
 
   MAT_POOL: '510000306',   // mã có dòng tồn pool tại WH_QTY
   DVVT_TAG: 'QA-SUITE',    // mọi GDO test gắn dvvt này để nhận diện + dọn
-  DATE: '2026-12-20',      // delivery_date test (tương lai xa, không đụng data thật) — CHỈ cho đơn nằm im (create/sửa/xóa PENDING)
+  // Tính theo hôm nay: viết cứng '2026-12-20' thì tới ngày đó là thành ngày quá khứ / trùng số liệu thật (lớp C227).
+  DATE: new Date(Date.now() + 150 * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }),   // delivery_date test (tương lai xa, không đụng data thật) — CHỈ cho đơn nằm im (create/sửa/xóa PENDING)
   // Chuyến sẽ THỰC THI (start / quick-export / manual-complete) phải dùng NGÀY HÔM NAY —
   // luật 02/08: đơn Ngày xuất tương lai bị chặn 422 FUTURE_DATE ở mọi đường xuất.
   EXEC_DATE: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }),

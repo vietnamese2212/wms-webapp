@@ -102,8 +102,14 @@ try {
   check('[3e] Biển khác vào Cửa 2 (2 xe) → 200', r.s === 200, `http=${r.s} ${err(r)}`)
 
   // ═══ [4] Nhả suất khi Hoàn thành / bỏ Bắt đầu ═══
+  // Chuyến rỗng không hoàn thành được (TRIP_EMPTY) ⇒ cho A một dòng hàng đã xuất đủ
   r = await api(`/wms/outbound/${gA}`, 'PATCH', { status: 'COMPLETED' })
-  check('[4a] Hoàn thành chuyến A (không dòng hàng) → 200', r.s === 200, `http=${r.s} ${err(r)}`)
+  check('[4a0] Chuyến A chưa có dòng hàng → 422 TRIP_EMPTY, vẫn giữ cửa', r.s === 422 && r.j?.error?.code === 'TRIP_EMPTY' && (await dockRow(gA)).status !== 'COMPLETED', `http=${r.s} ${err(r)}`)
+  const mat = (await restAll('Material', `select=id&material_code=eq.${FIX.MAT_POOL}`))[0]
+  const doA = (await restWrite('OutboundDelivery', 'POST', null, { id: randomUUID(), gdo_id: gA, delivery_code: `${T}_A_DO`, created_at: now(), updated_at: now() }))[0].id
+  await restWrite('OutboundItem', 'POST', null, { id: randomUUID(), do_id: doA, material_id: mat.id, cartons_ordered: 1, cartons_scanned: 1, created_at: now(), updated_at: now() })
+  r = await api(`/wms/outbound/${gA}`, 'PATCH', { status: 'COMPLETED' })
+  check('[4a] Hoàn thành chuyến A (dòng hàng đã xuất đủ) → 200', r.s === 200, `http=${r.s} ${err(r)}`)
   r = await api(`/wms/outbound/docks?warehouse_id=${whDock}`)
   check('[4b] A xong nhưng B (cùng xe) còn ở Cửa 1 → occupied vẫn 1', (r.j?.data ?? []).find(d => d.id === dock1)?.occupied === 1)
   check('[4c] Chuyến A GIỮ dock_location_id sau Hoàn thành (báo cáo cửa nào bốc chuyến nào)', (await dockRow(gA)).dock_location_id === dock1)

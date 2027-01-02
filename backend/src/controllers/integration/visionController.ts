@@ -42,7 +42,8 @@ async function getCfg(): Promise<VisionCfg | null> {
   const cfg = v && typeof v.key_enc === 'string' && v.key_enc
     ? { provider: prov, model: v.model ?? DEFAULT_MODEL[prov], key_enc: v.key_enc }
     : null
-  _cfgCache = { cfg, at: Date.now() }
+  // Chỉ nhớ khi ĐÃ cấu hình: nhớ cả "chưa có" thì dán khoá xong, bản máy chủ khác vẫn báo "Chưa cấu hình" thêm 30 giây (C234)
+  _cfgCache = cfg ? { cfg, at: Date.now() } : null
   return cfg
 }
 

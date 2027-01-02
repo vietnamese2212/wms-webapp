@@ -7,10 +7,10 @@
 //       Kế hoạch xuất ngay (khvc_lines + chuyến sinh), xe của ĐVVT CẦN phản hồi đứng CHỜ; xe chờ/đã chốt không sửa được;
 //       từ chối ⇒ đổi ĐVVT ⇒ chốt lẻ xe ⇒ kế hoạch CONFIRMED. Kế hoạch đang chờ không cho lập lại.
 // Fixture QA61_*: dựng qua API thật + PostgREST, ngày giao 2027-03-16 (xa để không đụng OD thật), dọn hết ở finally.
-import { login, api, restAll, restWrite, resolveFixtures, FIX, check, finish, BASE, authToken, ENV } from './lib.mjs'
+import { farDay, login, api, restAll, restWrite, resolveFixtures, FIX, check, finish, BASE, authToken, ENV } from './lib.mjs'
 
 const PACK = '61-dispatch'
-const DAY = '2027-03-16'
+const DAY = farDay('2027-03-16')
 const SAP = 'QA61X09', W1 = 'QA61-W1', W2 = 'QA61-W2', REGION = 'QA61R'
 const OD = ['QA61OD1', 'QA61OD2', 'QA61OD3'], SHIP = ['QA61SHIP1', 'QA61SHIP2', 'QA61SHIP3']
 const nowIso = () => new Date().toISOString()
@@ -44,8 +44,8 @@ const QAWH = { id: '6a610000-0000-4000-8000-000000000061', code: 'QA61WH', name:
 const WH = QAWH.id
 const PREFIX = `${QAWH.code}_X_160327_`
 const PLAN_BODY = { warehouse_id: WH, plan_date: DAY }
-const DAY2 = '2027-03-17'   // [17] (03/10 tối) kế hoạch ngày THỨ HAI cùng kho — rào "một đơn một ngày", khung chờ tự do, Kéo về đây
-const DAY3 = '2027-03-18'   // [11j] (19/10) đổi ngày CẢ XE trên bàn — kế hoạch đích tự lập ở ngày này rồi dời về
+const DAY2 = farDay('2027-03-17')   // [17] (03/10 tối) kế hoạch ngày THỨ HAI cùng kho — rào "một đơn một ngày", khung chờ tự do, Kéo về đây
+const DAY3 = farDay('2027-03-18')   // [11j] (19/10) đổi ngày CẢ XE trên bàn — kế hoạch đích tự lập ở ngày này rồi dời về
 // ĐVVT RIÊNG CỦA GÓI (08/10, C49 lặp). Bản cũ dùng Đông Á / Hải An THẬT và bật/tắt "cần phản hồi" của Hải An 5 lần mỗi lượt: lượt bị
 // ngắt giữa chừng là Hải An kẹt "cần phản hồi" ⇒ mọi xe Hải An của người dùng đứng Chờ ĐVVT. Hai ĐVVT QA tạo qua cửa app trong
 // fixture (sau bước dọn đầu gói), xoá ở cleanup. `DA` = ĐVVT không cần phản hồi, `HA` = ĐVVT bật/tắt cờ.
@@ -937,7 +937,7 @@ try {
   // LŨY TIẾN lúc LẬP: OD đã post ở SAP vẫn vào + OD ngày giao trước gộp vào (05/10 khuya: không "trễ n ngày" — ngày giao chỉ hiển thị)
   await cleanupTrips()
   await restWrite('erp_outbound_orders', 'PATCH', `od_number=eq.${OD[0]}`, { mat_doc: 'QA61MATDOC', updated_at: nowIso() })
-  const OD6 = 'QA61OD6', LATE = '2027-03-14'
+  const OD6 = 'QA61OD6', LATE = farDay('2027-03-14')
   await restWrite('erp_outbound_orders', 'POST', null, {
     id: crypto.randomUUID(), od_number: OD6, od_item: '10', material_code: FIX.MAT_POOL, qty_base: perPallet,
     ship_to_code: SHIP[1], ship_to_name: 'QA61 NPP 2', ward_code: W1, region_code: REGION, plant: wh?.sap_plant ?? null, delivery_date: LATE, flow: 'SALE',

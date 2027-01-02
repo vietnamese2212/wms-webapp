@@ -1,3 +1,4 @@
+import { fmtPct } from '@/utils/productivity'
 import { useState, useEffect, useMemo, useRef, Fragment } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, Link } from 'react-router-dom'
@@ -2223,7 +2224,7 @@ export default function OutboundDetail() {
                 // Còn mã chưa khai KL → "KL tính" thiếu hụt, lệch chắc chắn dương lớn ⇒ KHÔNG tô đỏ oan
                 <span>Lệch cân−tính: <b className={`tabular-nums ${weighEstIncomplete ? 'text-slate-400' : Math.abs(weighNet - weighEst) / Math.max(weighEst, 1) > weighWarnPct / 100 ? 'text-red-600' : 'text-green-700'}`}
                   title={weighEstIncomplete ? 'Chưa đối chiếu được — còn mã chưa khai KL (kg/thùng), số tính thiếu hụt' : undefined}>
-                  {(weighNet - weighEst) >= 0 ? '+' : ''}{fmtKg(weighNet - weighEst)} kg ({weighEst > 0 ? `${(((weighNet - weighEst) / weighEst) * 100).toFixed(1)}%` : '—'}){weighEstIncomplete ? '*' : ''}
+                  {(weighNet - weighEst) >= 0 ? '+' : ''}{fmtKg(weighNet - weighEst)} kg ({weighEst > 0 ? fmtPct((weighNet - weighEst) / weighEst) : '—'}){weighEstIncomplete ? '*' : ''}
                 </b></span>
               )}
             </div>

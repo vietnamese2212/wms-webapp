@@ -756,7 +756,7 @@ try {
       `dòng sổ=${ev.length} mới nhất=${JSON.stringify(ev[0] ?? null)}`)
 
     // MÀN CHỐT %DATE — mọi dòng của mọi chuyến trong khoảng ngày
-    const lines = await api(`/wms/outbound/date-rule-lines?date_from=${vnDate()}&date_to=${vnDate()}&page_size=500`)
+    const lines = await api(`/wms/outbound/date-rule-lines?search=${T}&date_from=${vnDate()}&date_to=${vnDate()}&page_size=500`)
     const mine = (lines.j?.data?.rows ?? []).filter(x => String(x.group_code ?? '').includes(T))
     check('[15q] Màn "Chốt %Date": thấy dòng hàng của MỌI chuyến trong ngày + ô tổng khớp số dòng',
       lines.s === 200 && mine.length > 0 && Number(lines.j?.data?.summary?.lines ?? -1) === Number(lines.j?.data?.total ?? -2)
@@ -765,9 +765,9 @@ try {
 
     // 20/10 — LỌC THEO KÊNH (user: ghi chú CS không liên quan date ⇒ lọc kênh rồi tick khai một lượt). Chuyến của gói không có
     // ship-to ⇒ khách chưa có / chưa phân kênh ⇒ chỉ hiện ở "Chưa phân kênh", không bao giờ ở một kênh thật.
-    const noCh = await api(`/wms/outbound/date-rule-lines?date_from=${vnDate()}&date_to=${vnDate()}&page_size=500&channel=__NO_CHANNEL__`)
-    const gt = await api(`/wms/outbound/date-rule-lines?date_from=${vnDate()}&date_to=${vnDate()}&page_size=500&channel=GT`)
-    const badCh = await api(`/wms/outbound/date-rule-lines?date_from=${vnDate()}&date_to=${vnDate()}&channel=a.b`)
+    const noCh = await api(`/wms/outbound/date-rule-lines?search=${T}&date_from=${vnDate()}&date_to=${vnDate()}&page_size=500&channel=__NO_CHANNEL__`)
+    const gt = await api(`/wms/outbound/date-rule-lines?search=${T}&date_from=${vnDate()}&date_to=${vnDate()}&page_size=500&channel=GT`)
+    const badCh = await api(`/wms/outbound/date-rule-lines?search=${T}&date_from=${vnDate()}&date_to=${vnDate()}&channel=a.b`)
     const mineNo = (noCh.j?.data?.rows ?? []).filter(x => String(x.group_code ?? '').includes(T))
     const gtRows = gt.j?.data?.rows ?? []
     check('[15q2] Lọc Kênh: "Chưa phân kênh" giữ đủ dòng của gói và chỉ dòng chưa phân kênh · kênh GT chỉ dòng GT, không lẫn dòng của gói · kênh sai dạng → 400',

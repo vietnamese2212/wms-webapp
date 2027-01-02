@@ -1607,6 +1607,9 @@ try {
       for (const o of [o1, o3]) await restWrite('ProductionImport', 'PATCH', `id=eq.${o}`, { planned_cartons: 100, updated_at: ts() })
       await restWrite('Warehouse', 'PATCH', `id=eq.${WC}`, { inbound_over_plan: null, updated_at: ts() })
       const r3b = await poolRows(M_NT)
+      const logPool = await restAll('InventoryAdjustmentLog', `select=cartons_before,cartons_after,note&entry_id=eq.${poolD1.id}&note=like.S*a*s*nh*p*c*a*phi*u*&order=adjusted_at`)
+      check('21c3. Sửa số nhập trên dòng tồn chung để lại vết trong sổ điều chỉnh (trước → sau đúng 1 đơn vị, không mất dòng nào)',
+        logPool.length === 2 && logPool.every(l => l.cartons_before != null && Math.abs(Number(l.cartons_after) - Number(l.cartons_before)) === 1), JSON.stringify(logPool).slice(0, 200))
       check('21c2. Hàng không tem, kho Chặn nhập vượt: "đã nhận" tính theo phần đóng góp của từng phiếu trên dòng chung ⇒ phiếu sau vượt KH bị 422 OVER_PLAN · phiếu tạo dòng còn trong KH vẫn sửa được',
         e3.s === 422 && e3.j?.error?.code === 'OVER_PLAN' && e1.s === 200 && qOf(r3b, D1) === 15,
         `o3=${e3.s} ${e3.j?.error?.code ?? ''} o1=${e1.s} ${e1.j?.error?.message ?? ''} dòng D1=${qOf(r3b, D1)}`)

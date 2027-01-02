@@ -82,6 +82,8 @@ await mkRaw('QADRVDO2', '10', 40)
 for (const d of ['QADRVDO3', 'QADRVDO4', 'QADRVDO5', 'QADRVDO6', 'QADRVDO7', 'QADRVDO8', 'QADRVDO9', 'QADRVDO10']) await mkRaw(d, '10', 40)
 
 // ── 1. Thêm dòng Kế hoạch xuất → replan SINH CHUYẾN origin='SAP' + item đúng SL raw ──
+// Ngày tương lai tính theo hôm nay (viết cứng thì tới ngày là phép kiểm đỏ oan — C227)
+const FAR = n => new Date(Date.now() + (30 + n) * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 let r = await api('/external/khvc', 'POST', { group_code: GC('01'), do_no: 'QADRVDO1', npp: 'QADRV NPP', export_date: today, veh_type: vehTypeName, dvvt: dvvtName, booking_category: BK_CAT })
 let gdo1 = (await restAll('GroupDeliveryOrder', `select=id,origin,status,dvvt,delivery_date&group_code=eq.${GC('01')}`))[0]
 let it1 = gdo1 ? (await restAll('OutboundItem', `select=id,cartons_ordered,cartons_scanned,od_refs&do_id=in.(${(await restAll('OutboundDelivery', `select=id&gdo_id=eq.${gdo1.id}`)).map(d => d.id).join(',')})`))[0] : null
@@ -92,7 +94,7 @@ check('thêm dòng KH xuất → tự sinh chuyến SAP + SL = raw', r.s === 201
 {
   const base = { delivery_date: gdo1.delivery_date, dvvt: gdo1.dvvt ?? '', customer_name: 'QADRV NPP', delivery_code: 'QADRVDO1' }
   const tryPatch = (body) => api(`/wms/outbound/${gdo1.id}`, 'PUT', { ...base, ...body })
-  const rDate = await tryPatch({ delivery_date: '2026-12-25' })
+  const rDate = await tryPatch({ delivery_date: FAR(5) })
   const rAdd  = await tryPatch({ items: [{ material_code: FIX.MAT_POOL, cartons_ordered: 5 }] })
   const rQty  = await tryPatch({ items: [{ db_id: it1.id, material_code: FIX.MAT_POOL, cartons_ordered: 999 }] })
   const rNpp  = await tryPatch({ customer_name: 'NPP KHÁC' })
@@ -106,7 +108,7 @@ check('thêm dòng KH xuất → tự sinh chuyến SAP + SL = raw', r.s === 201
 
   // "Chuyển ngày" hàng loạt (PATCH /outbound/:id {delivery_date}) — lỗ sót user bắt được 02/08:
   // updateGDO khóa ngày mà PATCH thì không → chuyến SAP vẫn đổi ngày lệch khỏi Kế hoạch xuất
-  const rPatchDate = await api(`/wms/outbound/${gdo1.id}`, 'PATCH', { delivery_date: '2026-12-27' })
+  const rPatchDate = await api(`/wms/outbound/${gdo1.id}`, 'PATCH', { delivery_date: FAR(7) })
   const gAfterPatch = (await restAll('GroupDeliveryOrder', `select=delivery_date&id=eq.${gdo1.id}`))[0]
   check('PATCH đổi ngày (Chuyển ngày hàng loạt) trên chuyến SAP → 422 + ngày không đổi',
     rPatchDate.s === 422 && rPatchDate.j?.error?.code === 'SAP_PLAN_LOCKED' && gAfterPatch?.delivery_date === gdo1.delivery_date,
@@ -117,9 +119,9 @@ check('thêm dòng KH xuất → tự sinh chuyến SAP + SL = raw', r.s === 201
 {
   r = await api('/wms/outbound', 'POST', { delivery_date: today, warehouse_id: whId, dvvt: '', customer_name: 'QADRV TAY', delivery_code: 'QADRVTAY1', items: [{ material_code: FIX.MAT_POOL, cartons_ordered: 10 }] })
   const g = (await restAll('GroupDeliveryOrder', `select=id,origin,delivery_date&group_code=like.${WH_CODE}*&origin=eq.MANUAL`))[0]
-  const r2 = g ? await api(`/wms/outbound/${g.id}`, 'PUT', { delivery_date: '2026-12-26', dvvt: '', customer_name: 'QADRV TAY SỬA', delivery_code: 'QADRVTAY1' }) : { s: 0 }
+  const r2 = g ? await api(`/wms/outbound/${g.id}`, 'PUT', { delivery_date: FAR(6), dvvt: '', customer_name: 'QADRV TAY SỬA', delivery_code: 'QADRVTAY1' }) : { s: 0 }
   const gAfter = g ? (await restAll('GroupDeliveryOrder', `select=delivery_date&id=eq.${g.id}`))[0] : null
-  check('chuyến tay: origin=MANUAL + sửa ngày/NPP 200 như cũ', (r.s === 200 || r.s === 201) && g?.origin === 'MANUAL' && r2.s === 200 && gAfter?.delivery_date === '2026-12-26',
+  check('chuyến tay: origin=MANUAL + sửa ngày/NPP 200 như cũ', (r.s === 200 || r.s === 201) && g?.origin === 'MANUAL' && r2.s === 200 && gAfter?.delivery_date === FAR(6),
     `create=${r.s} origin=${g?.origin} edit=${r2.s} date=${gAfter?.delivery_date}`)
 }
 
@@ -127,7 +129,7 @@ check('thêm dòng KH xuất → tự sinh chuyến SAP + SL = raw', r.s === 201
 // Xuất luôn / ghi nhận số lượng được (422 FUTURE_DATE); đổi ngày về hôm nay thì đi tiếp bình thường ──
 {
   const tomorrow = new Date(Date.now() + 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
-  const g = (await restAll('GroupDeliveryOrder', `select=id&group_code=like.${WH_CODE}*&origin=eq.MANUAL`))[0]   // case 3 đã đưa về ngày 2026-12-26 (tương lai)
+  const g = (await restAll('GroupDeliveryOrder', `select=id&group_code=like.${WH_CODE}*&origin=eq.MANUAL`))[0]   // case 3 đã đưa về FAR(6) (tương lai)
   const rStart = await api(`/wms/outbound/${g.id}/start`, 'POST', { license_plate: 'QADRV1234' })
   const rQx = await api(`/wms/outbound/${g.id}/quick-export`, 'POST', { license_plate: 'QADRV1234', qty_semantics: 'base' })
   // Chuyến TAY đổi ngày về hôm nay được → Bắt đầu phải qua

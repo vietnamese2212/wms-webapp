@@ -2694,6 +2694,7 @@ export async function updateEntry(req: Request, res: Response) {
       // Entry POSM dùng chung nhiều phiếu → cộng/trừ delta NGUYÊN TỬ (CAS trên cartons_remaining + jitter),
       // đọc lại số mới mỗi lần trượt. Ghi mù sẽ mất cập nhật khi phiếu khác cũng đang sửa/lưu cùng entry.
       let updatedEntry: any = null
+      let stockBefore = 0   // tồn NGAY TRƯỚC lần ghi thành công — ENTRY_SELECT không mang cartons_remaining, suy từ dòng trả về là NaN (C233)
       for (let attempt = 0; attempt < 15; attempt++) {
         const { data: cur } = await supabase.from('InventoryEntry')
           .select('cartons_remaining, cartons_imported, cartons_reserved, status').eq('id', entryId).maybeSingle()
@@ -2716,14 +2717,14 @@ export async function updateEntry(req: Request, res: Response) {
         // hồi dòng EXPORTED trong khi phiếu sau đã tạo dòng mới cùng mã ⇒ chỉ mục duy nhất của dòng đang dùng chặn (23505)
         if (error?.code === '23505') return fail(res, 409, 'POOL_ROW_REPLACED', 'Mã này đã có dòng tồn mới (phiếu nhập sau tạo) — sửa số ở phiếu mới nhất hoặc điều chỉnh tồn ở Tồn kho')
         if (error) throw error
-        if (upd?.length) { updatedEntry = upd[0]; break }
+        if (upd?.length) { updatedEntry = upd[0]; stockBefore = before; break }
         await new Promise(r => setTimeout(r, 10 + Math.floor(Math.random() * (30 + attempt * 20))))
       }
       if (!updatedEntry) return fail(res, 409, 'STOCK_CHANGED', 'Tồn POSM đang bận (nhiều người sửa) — thử lại')
       const { error: cErr } = await supabase.from('ProductionImport').update({ posm_cartons: newContribution, updated_at: nowTs }).eq('id', order_id)
       if (cErr) throw cErr
       emitInboundChanged()
-      if (delta !== 0) await logEntryChanges([{ entry_id: entryId, before: Number(updatedEntry.cartons_remaining) - delta, after: Number(updatedEntry.cartons_remaining),
+      if (delta !== 0) await logEntryChanges([{ entry_id: entryId, before: stockBefore, after: stockBefore + delta,
         note: `Sửa số nhập của phiếu: ${qtyLabel(oldContribution, entryMat)} → ${qtyLabel(newContribution, entryMat)}` }],
         { actor_id: actorUuid(req), actor_name: req.user?.name ?? null }, 'PATCH /wms/inbound-orders/entries')
       await syncReturn(newContribution)

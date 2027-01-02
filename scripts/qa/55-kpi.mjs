@@ -113,9 +113,11 @@ try {
   // ═══ [2] So kỳ ═══
   r = await api(q('&compare=prev'))
   const P = r.j?.data
-  const prevFrom = new Date(`${FROM}T00:00:00Z`); prevFrom.setUTCDate(prevFrom.getUTCDate() - days)
+  // Khoảng TRỌN tháng so với trọn tháng liền trước (C235: lùi theo số ngày thì tháng 31 ngày dính 1 ngày của tháng kia nữa); khoảng lẻ lùi đúng số ngày
+  const wholeMonth = FROM.endsWith('-01') && new Date(Date.parse(`${TO}T00:00:00Z`) + 86400_000).getUTCDate() === 1
+  const prevFrom = new Date(`${FROM}T00:00:00Z`); if (wholeMonth) prevFrom.setUTCMonth(prevFrom.getUTCMonth() - 1); else prevFrom.setUTCDate(prevFrom.getUTCDate() - days)
   const prevTo = new Date(`${FROM}T00:00:00Z`); prevTo.setUTCDate(prevTo.getUTCDate() - 1)
-  check('[2a] compare=prev → kỳ liền trước CÙNG SỐ NGÀY, kết thúc ngay trước "từ ngày"', r.s === 200 && P?.compare?.mode === 'prev' && P.compare.from === prevFrom.toISOString().slice(0, 10) && P.compare.to === prevTo.toISOString().slice(0, 10),
+  check('[2a] compare=prev → kỳ liền trước cùng kiểu (trọn tháng ↔ trọn tháng, khoảng lẻ ↔ cùng số ngày), kết thúc ngay trước "từ ngày"', r.s === 200 && P?.compare?.mode === 'prev' && P.compare.from === prevFrom.toISOString().slice(0, 10) && P.compare.to === prevTo.toISOString().slice(0, 10),
     `${P?.compare?.from}→${P?.compare?.to}`)
   check('[2b] KPI ảnh chụp tồn (snapshot) KHÔNG có kỳ so; KPI theo kỳ có delta = value − prev', (P?.kpis ?? []).every(k => {
     const d = defById.get(k.id)

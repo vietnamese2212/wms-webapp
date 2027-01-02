@@ -1,5 +1,6 @@
 // Phiếu cân trạm cân 100T (PM Cân Kinh Bắc) — agent LAN đẩy lên qua cổng tích hợp.
 // Đợt 1: xem phiếu + auto/gắn tay chuyến xuất theo biển số. Đối chiếu KL lý thuyết = đợt 2.
+import { fmtPct } from '@/utils/productivity'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Scale, ChevronLeft, ChevronRight, Link2, Unlink } from 'lucide-react'
@@ -205,7 +206,7 @@ export default function WeighTickets() {
                     <TableCell className={`px-2 py-1 text-[10px] font-semibold tabular-nums text-right whitespace-nowrap ${diff != null ? (estIncomplete ? 'text-slate-400' : Math.abs(diffPct ?? 0) > weighWarnPct ? 'text-red-600' : 'text-green-700') : ''}`}
                       title={estIncomplete ? `Chưa đối chiếu được: còn ${r.est_items_missing}/${r.est_items_total} mã chưa khai KL (kg/thùng) nên "KL tính" thiếu hụt — khai KL cho các mã đó rồi xem lại` : undefined}>
                       {diff != null
-                        ? <>{diff >= 0 ? '+' : ''}{kg(Math.round(diff * 10) / 10)} ({diffPct!.toFixed(1)}%){estIncomplete && <span className="text-amber-500">*</span>}</>
+                        ? <>{diff >= 0 ? '+' : ''}{kg(Math.round(diff * 10) / 10)} ({fmtPct(diffPct! / 100)}){estIncomplete && <span className="text-amber-500">*</span>}</>
                         : <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className="px-2 py-1 text-[10px] whitespace-nowrap">{r.goods_name ?? <span className="text-slate-300">—</span>}</TableCell>

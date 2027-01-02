@@ -2282,15 +2282,20 @@ type TransferSyncResult = { order_code: string; delivery_mode: 'SELF' | 'SCAN'; 
 /** `manual` (28/09, nút "Đẩy lại cho kho nhận"): người ở kho xuất chủ động đẩy — bỏ qua cờ Xác nhận giao hàng và trạng thái mồ côi. */
 async function maybeAutoCreateTransferOrder(gdoId: string, nowTs: string, opts: { manual?: boolean } = {}): Promise<TransferSyncResult | null> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: gdo } = await supabase.from('GroupDeliveryOrder')
+  // C236 (02/01): chuyến ĐÃ hoàn thành trước khi tới đây, nên đọc / ghi hỏng giữa chừng mà im lặng là kho nhận không bao giờ
+  // thấy hàng. Mọi bước hỏng đều vào error_logs kèm tên bước; lối chữa là nút "Đẩy lại cho kho nhận".
+  const lost = (step: string, e: unknown) => recordBackgroundFailure(`Lệnh chuyển kho của chuyến ${gdoId}: ${step} không được — bấm "Đẩy lại cho kho nhận"`, 'TRANSFER_SYNC_FAILED', 'outbound.maybeAutoCreateTransferOrder', e)
+  const { data: gdo, error: gdoErr } = await supabase.from('GroupDeliveryOrder')
     .select('id, group_code, shipto_party, transfer_status, license_plate, warehouse_id')
-    .eq('id', gdoId).single()
+    .eq('id', gdoId).maybeSingle()
+  if (gdoErr) { lost('đọc chuyến', gdoErr); return null }
   if (!gdo) return null
 
   // Lệnh cũ còn sống (sau Bỏ hoàn thành) → SYNC thay vì tạo mới
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: existingRows } = await supabase.from('TmsOrder')
+  const { data: existingRows, error: exErr } = await supabase.from('TmsOrder')
     .select('id').eq('transfer_gdo_id', gdoId).limit(1)
+  if (exErr) { lost('đọc lệnh đang có', exErr); return null }   // không biết đã có lệnh chưa thì không được tạo thêm
   const existing = ((existingRows ?? []) as { id: string }[])[0] ?? null
   if (!existing && gdo.transfer_status && !opts.manual) return null   // trạng thái mồ côi (lệnh đã bị xóa tay) — giữ hành vi cũ
 
@@ -2300,8 +2305,9 @@ async function maybeAutoCreateTransferOrder(gdoId: string, nowTs: string, opts: 
   if (!existing && !dc.enabled && !opts.manual) return null
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: dos } = await supabase.from('OutboundDelivery')
+  const { data: dos, error: dosErr } = await supabase.from('OutboundDelivery')
     .select('id, distributor_name').eq('gdo_id', gdoId)
+  if (dosErr) { lost('đọc đơn của chuyến', dosErr); return null }
   const doIds = (dos ?? []).map((d: { id: string }) => d.id)
   // Nhãn đích khi KHÔNG nhận diện được kho: tên KH của DO đầu
   const custLabel = ((dos ?? [])[0] as { distributor_name?: string | null } | undefined)?.distributor_name?.trim() || 'KH'
@@ -2366,7 +2372,7 @@ async function maybeAutoCreateTransferOrder(gdoId: string, nowTs: string, opts: 
   // đẩy, bấm lại là tự lành. Cùng lớp với "ghi hỏng mà báo thành công" ngay dưới đây.
   if (!existing) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await supabase.from('TmsOrder').insert({
+    const { error: insErr } = await supabase.from('TmsOrder').insert({
       id: orderId, order_code: orderCode,
       date: vnDate, warehouse_id: orderWarehouseId,
       destination_warehouse_id: null,          // gắn ở bước cuối, sau khi kế hoạch nhập đã nằm trong DB
@@ -2378,6 +2384,7 @@ async function maybeAutoCreateTransferOrder(gdoId: string, nowTs: string, opts: 
       status: 'PENDING',
       created_at: nowTs, updated_at: nowTs,
     })
+    if (insErr) lost('tạo lệnh', insErr)   // dòng kế hoạch bên dưới sẽ hỏng theo và trả lines_error cho cửa gọi
   }
   // Ghi kế hoạch nhập KHÔNG được nuốt lỗi (29/09, gói 28 [12c]): bản cũ bỏ qua 23505 của khoá (ngày, kho, NCC, mã) ⇒ lệnh
   // chuyển kho thứ hai cùng mã / cùng kho nhận / cùng ngày im lặng KHÔNG có dòng, kho nhận thấy lệnh mà không thấy hàng.
@@ -2393,7 +2400,7 @@ async function maybeAutoCreateTransferOrder(gdoId: string, nowTs: string, opts: 
   if (!linesErr) {
     // SYNC: đích/mã/hình thức có thể đổi sau khi sửa đơn — cập nhật TẠI CHỖ, giữ booking + lịch sử.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await supabase.from('TmsOrder').update({
+    const { error: updErr } = await supabase.from('TmsOrder').update({
       order_code: orderCode, warehouse_id: orderWarehouseId,
       destination_warehouse_id: destWh ? destWh.id : null,
       delivery_mode: isSelf ? 'SELF' : 'SCAN',
@@ -2401,6 +2408,7 @@ async function maybeAutoCreateTransferOrder(gdoId: string, nowTs: string, opts: 
       ...(srcNcc ? { ncc_id: srcNcc } : {}),
       planned_boxes: totalBoxes, updated_at: nowTs,
     }).eq('id', orderId)
+    if (updErr) lost('gắn kho nhận', updErr)
   }
 
   const plate: string | null = gdo.license_plate || null
@@ -2417,17 +2425,18 @@ async function maybeAutoCreateTransferOrder(gdoId: string, nowTs: string, opts: 
     }
   } else {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await supabase.from('TmsVehicleSlot').insert({
+    const { error: slotErr } = await supabase.from('TmsVehicleSlot').insert({
       id: randomUUID(), order_id: orderId,
       license_plate: plate,
       status: plate ? 'BOOKED' : 'PENDING',
       created_at: nowTs, updated_at: nowTs,
     })
+    if (slotErr) lost('ghi xe của lệnh', slotErr)
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await supabase.from('GroupDeliveryOrder')
+  const { error: stErr } = await supabase.from('GroupDeliveryOrder')
     .update({ transfer_status: 'IN_TRANSIT', updated_at: nowTs }).eq('id', gdoId)
+  if (stErr) lost('đổi trạng thái chuyến sang đang chuyển', stErr)
   return { order_code: orderCode, delivery_mode: isSelf ? 'SELF' : 'SCAN', dest: destWh ? { id: destWh.id, code: destWh.code, name: destWh.name } : null, lines: linesErr ? 0 : lineRows.length, lines_error: linesError }
 }
 

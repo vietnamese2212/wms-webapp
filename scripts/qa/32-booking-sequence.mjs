@@ -4,13 +4,13 @@
 // đánh số 1..n liên tục theo khung giờ · tie-break giờ đặt · xe chưa booking KHÔNG có số ·
 // lệnh plan_dropped KHÔNG hiện · hủy booking là số DỒN lại (số dẫn xuất, không lưu) ·
 // chiều INBOUND là DÃY RIÊNG · validate ngày (thiếu/bậy/khoảng >190 ngày → 400).
-import { login, api, check, finish, restWrite, restAll } from './lib.mjs'
+import { farDay, login, api, check, finish, restWrite, restAll } from './lib.mjs'
 import { randomUUID } from 'crypto'
 
 console.log('── GÓI BOOKING-SEQUENCE (STT chuẩn bị theo khung giờ) ──')
 await login()
 const now = () => new Date().toISOString()
-const DATE = '2027-03-15'   // ngày cố định xa — không đụng booking thật
+const DATE = farDay('2027-03-15')   // ngày cố định xa — không đụng booking thật
 
 async function cleanup() {
   const orders = await restAll('TmsOrder', `select=id&order_code=like.QASEQ*`)

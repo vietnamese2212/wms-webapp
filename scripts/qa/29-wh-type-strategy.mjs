@@ -10,7 +10,7 @@
 // Kèm: xoá Loại kho khỏi danh mục khi còn kho vận hành / còn chuyến chở lẫn → 409 (lỗ `eq` với
 // chuỗi ghép 'FG01+PM01' vá cùng đợt).
 // usage: node scripts/qa/29-wh-type-strategy.mjs
-import { login, api, check, finish, restAll, restWrite, resolveFixtures, FIX } from './lib.mjs'
+import { farDay, login, api, check, finish, restAll, restWrite, resolveFixtures, FIX } from './lib.mjs'
 import { randomUUID } from 'crypto'
 
 const TAG = 'QA-WHTYPE'
@@ -131,9 +131,9 @@ try {
     created.entries.push(row.id)
     return row.id
   }
-  await mkPallet('A-OLD',   matA.id, '2026-01-01', '2027-06-01', '2026-02-01')
+  await mkPallet('A-OLD',   matA.id, '2026-01-01', farDay('2027-06-01'), '2026-02-01')
   await mkPallet('A-SHORT', matA.id, '2026-06-01', '2026-12-01', '2026-07-01')
-  await mkPallet('B-OLD',   matB.id, '2026-01-01', '2027-06-01', '2026-02-01')
+  await mkPallet('B-OLD',   matB.id, '2026-01-01', farDay('2027-06-01'), '2026-02-01')
   await mkPallet('B-SHORT', matB.id, '2026-06-01', '2026-12-01', '2026-07-01')
 
   const [gdo] = await restWrite('GroupDeliveryOrder', 'POST', null, {

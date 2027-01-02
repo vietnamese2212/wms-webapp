@@ -13,8 +13,8 @@ const TTL_MS = 30_000
 const cache = new Map<string, { at: number; value: unknown }>()
 
 /** Đọc 1 cờ (cache 30s như getLabelFormat). Lỗi đọc / giá trị không hợp lệ → mặc định, KHÔNG ném. */
-async function readSetting<T>(key: string, fallback: T, parse: (raw: unknown) => T | null): Promise<T> {
-  const hit = cache.get(key)
+async function readSetting<T>(key: string, fallback: T, parse: (raw: unknown) => T | null, fresh = false): Promise<T> {
+  const hit = fresh ? undefined : cache.get(key)
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value as T
   let value = fallback
   try {
@@ -278,8 +278,9 @@ export const getPctDateBands = () => readSetting('pct_date_bands', PCT_DATE_BAND
 // ── kpi_targets — MỤC TIÊU KPI tab KPI Dashboard (08/09) ────────────────────────
 // Ghi qua route riêng PUT /wms/kpi/targets (quyền `dashboard.kpi_target`), KHÔNG nằm trong sổ cờ của
 // systemSettingController (PUT /wms/settings/kpi_targets → UNKNOWN_SETTING). Định nghĩa + validator ở kpiDefs.ts.
-export const getKpiTargets = () => readSetting('kpi_targets', KPI_TARGETS_DEFAULT, parseKpiTargets)
+// Đọc THẲNG DB (fresh): vừa bấm Lưu là màn đọc lại ngay, mà lượt đọc có thể rơi vào bản máy chủ khác còn giữ bản cũ 30 giây (C234).
+export const getKpiTargets = () => readSetting('kpi_targets', KPI_TARGETS_DEFAULT, parseKpiTargets, true)
 
 // ── kpi_meanings — DIỄN GIẢI KPI sửa trong app (09/09). Cũng đi route riêng PUT /wms/kpi/meanings
 // (quyền `dashboard.kpi_note`), KHÔNG nằm trong sổ cờ chung. Định nghĩa + validator ở kpiDefs.ts.
-export const getKpiMeanings = () => readSetting('kpi_meanings', KPI_MEANINGS_DEFAULT, parseKpiMeanings)
+export const getKpiMeanings = () => readSetting('kpi_meanings', KPI_MEANINGS_DEFAULT, parseKpiMeanings, true)

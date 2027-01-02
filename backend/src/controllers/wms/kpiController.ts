@@ -45,7 +45,14 @@ function shiftYear(ymd: string, n: number): string {
 }
 
 type CompareMode = 'none' | 'prev' | 'yoy'
-function compareRange(mode: CompareMode, from: string, to: string): { from: string; to: string } | null {
+export function compareRange(mode: CompareMode, from: string, to: string): { from: string; to: string } | null {
+  // Khoảng đang xem gồm TRỌN các tháng ⇒ kỳ trước cũng là trọn bấy nhiêu tháng. Lùi theo số ngày thì tháng 12 (31 ngày) so với
+  // 31/10–30/11: biểu đồ tháng ra hai cột, cột đầu chỉ có một ngày của tháng 10 (C235).
+  if (mode === 'prev' && from.endsWith('-01') && addDays(to, 1).endsWith('-01')) {
+    const ym = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1
+    const start = 2 * ym(from) - ym(addDays(to, 1))
+    return { from: `${Math.floor(start / 12)}-${String(start % 12 + 1).padStart(2, '0')}-01`, to: addDays(from, -1) }
+  }
   if (mode === 'prev') { const n = dayCount(from, to); return { from: addDays(from, -n), to: addDays(from, -1) } }
   if (mode === 'yoy') return { from: shiftYear(from, -1), to: shiftYear(to, -1) }
   return null

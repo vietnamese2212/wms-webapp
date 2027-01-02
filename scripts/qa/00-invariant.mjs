@@ -485,6 +485,17 @@ if (process.env.QA_TIER === 'full') {
   }
 }
 
+// 17. VIỆC NỀN HỎNG VÌ LỖI LẬP TRÌNH MÀ KHÔNG AI THẤY (C233, 02/01/2027): sổ đổi thông tin pallet bị DB từ chối 72 lần trong 11 ngày
+//     (cartons_before = NaN), người dùng vẫn thấy "đã lưu", chỉ error_logs biết. Thiếu cột / thiếu hàm / NOT NULL / ngoài kiểu trong một
+//     việc nền (có `code` in hoa) không bao giờ là đầu vào xấu của người dùng ⇒ có dòng nào trong 24 giờ là đỏ.
+{
+  const since = new Date(Date.now() - 86400_000).toISOString()
+  const rows = (await restAll('error_logs', `select=code,url,message&source=eq.be&code=not.is.null&created_at=gte.${since}&order=created_at.desc`))
+    .filter(r => /violates not-null|does not exist|schema cache|generated column|NaN|không hợp lệ ở \d+ dòng/.test(r.message ?? ''))
+  check('Không có việc nền nào hỏng vì lỗi lập trình (NOT NULL, thiếu cột / hàm) trong 24 giờ', rows.length === 0,
+    `${rows.length} dòng · ${rows[0] ? `${rows[0].code} ${rows[0].url}: ${String(rows[0].message).slice(0, 120)}` : ''}`)
+}
+
 // retryOnFail: gói này đọc bất biến của TOÀN BỘ kho dữ liệu (mồ côi / bộ đếm / tồn), nên một bộ kiểm
 // khác đang chạy dở trên cùng DB staging làm nó thấy trạng thái lệch trong vài giây. Đo lại sau khi lắng
 // để phân loại ẢO/THẬT thay vì báo đỏ oan — xem finish() trong lib.mjs.

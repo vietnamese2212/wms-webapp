@@ -106,7 +106,10 @@ app.get('/api/telemetry/digest', publicLimiter, async (_req, res) => {
 // cạn quỹ Disk IO, không nhận nổi một kết nối nào suốt nhiều giờ, mà /api/health vẫn 200 "ok" ⇒
 // tôi đọc nhầm thành "đã hồi phục". Chuông báo luôn nói khoẻ thì không phải chuông.
 // Không trả message thô của DB ra ngoài (cùng luật che 5xx) — chỉ đủ để biết ốm ở tầng nào.
-app.get('/api/health', publicLimiter, async (_req, res) => {
+// Mỗi máy mở app gọi health một lần: cả kho chung một IP mạng nên đầu ca vượt 30 lượt / phút là thường. Dùng chung van với cửa báo lỗi
+// thì lượt mở app ăn hết phần của báo lỗi màn hình ⇒ van riêng, rộng hơn (đo 02/01: 12 người mở app là 429).
+const healthLimiter = rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false })
+app.get('/api/health', healthLimiter, async (_req, res) => {
   try {
     const { error } = await supabase.from('Warehouse').select('id').limit(1)
     if (error) return res.status(503).json({ status: 'degraded', db: 'unreachable' })

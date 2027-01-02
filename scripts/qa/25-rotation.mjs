@@ -16,7 +16,7 @@
 // đang hiệu lực · [11..13] HÀNG DƯ sau khi bốc đặt sang ô khác phải theo QUY TẮC CẤT của kho
 // (cảnh báo / chặn theo mức), còn "Giữ chỗ cũ" thì không bao giờ bị chặn.
 // usage: node scripts/qa/25-rotation.mjs
-import { login, api, check, finish, restAll, restWrite } from './lib.mjs'
+import { farDay, login, api, check, finish, restAll, restWrite } from './lib.mjs'
 import { randomUUID } from 'crypto'
 
 const TAG = 'QA-ROTATION'
@@ -136,9 +136,9 @@ try {
     return row.id
   }
   const [qaHold] = await restAll('QAStatus', 'select=id,code&code=neq.OK&limit=1')
-  await mkPallet('OLD',    100, locMain, '2026-01-01', '2027-06-01', null, '2026-02-01')
+  await mkPallet('OLD',    100, locMain, '2026-01-01', farDay('2027-06-01'), null, '2026-02-01')
   await mkPallet('SHORT',  100, locMain, '2026-06-01', '2026-12-01', null, '2026-07-01')
-  await mkPallet('LATEIN', 100, locMain, '2025-12-15', '2027-12-01', null, '2026-08-01')
+  await mkPallet('LATEIN', 100, locMain, '2025-12-15', farDay('2027-12-01'), null, '2026-08-01')
   if (qaHold) await mkPallet('HOLD', 100, locQa, '2025-01-01', '2026-01-05', qaHold.id, '2025-02-01')
 
   // Chuyến ĐANG XUẤT ngày HÔM NAY (luật 02/08: ngày tương lai bị chặn FUTURE_DATE)

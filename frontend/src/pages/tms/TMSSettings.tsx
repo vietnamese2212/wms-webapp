@@ -548,7 +548,7 @@ export default function TMSSettings() {
   const [stSearch, setStSearch] = useState('')
   const [stStatus, setStStatus] = useState('')   // '' | active | inactive
   const { data: templates = [], isLoading: loadingST } = useSlotTemplates({
-    warehouse_id: warehouseId || undefined,
+    warehouse_id: canAccess(perms, 'tms_slots') ? warehouseId || undefined : undefined,   // vai không có Khung giờ thì đừng gọi (403)
   })
   const filteredTemplates = templates.filter(st => {
     if (filterVTIds.length && !filterVTIds.includes(st.vehicle_type_id)) return false

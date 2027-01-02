@@ -33,6 +33,7 @@ async function cleanup() {
 }
 try {
   const w0 = await one('Warehouse', `select=*&id=eq.${FIX.WH_QTY.id}`), m0 = await one('Material', `select=*&material_code=eq.${FIX.MAT_POOL}`)
+  delete w0.mes_no_norm   // cột DB tự sinh, không chép được
   await restWrite('Warehouse', 'POST', null, { ...w0, id: WH, code: T, name: `${T} kho thử`, created_at: now(), updated_at: now() })
   await restWrite('Material', 'POST', null, { ...m0, search_norm: undefined, id: MAT, material_code: T, short_name: `${T} mã thử`, created_at: now(), updated_at: now() })
   await restWrite('Location', 'POST', null, { id: LOC, warehouse_id: WH, location_code: `${T}-A1`, sub_code: `${T}-A1`, row: 'QA', shelf: '1', max_pallets: 9, is_active: true, created_at: now(), updated_at: now() })

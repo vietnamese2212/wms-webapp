@@ -18,7 +18,8 @@ export const boardOfClip = (c: ClipCard): BoardSection[] => [{
 /** Khung của một phim, khi quy định chưa khai ý nào. */
 export const boardOfFilm = (steps: FilmStep[]): BoardSection[] => [{ kind: 'dos', title: '', lines: steps.filter(s => s.ok !== undefined).map(s => ({ text: s.text, ok: s.ok === true })) }]
 
-const HIT = 'self-start rounded-md bg-amber-100 ring-4 ring-amber-100'
+/** Dòng câu vừa hỏi. Không dùng màu xanh lá / đỏ / vàng: màn đáp án đã dùng chúng để nói đúng hay sai. */
+const HIT = 'self-start rounded-md bg-sky-100 ring-4 ring-sky-100'
 const words = 'min-w-0 break-words text-[15px] leading-snug'
 
 function Steps({ lines }: { lines: ClipLine[] }) {
@@ -38,12 +39,12 @@ function Marked({ lines, ok, name }: { lines: ClipLine[]; ok: boolean; name: str
   if (!lines.length) return null
   const Icon = ok ? Check : X
   return (
-    <div className={`min-w-0 rounded-lg border p-3 ${ok ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
-      <p className={`mb-2 text-xs font-semibold ${ok ? 'text-green-800' : 'text-red-700'}`}>{name}</p>
-      <ul className="space-y-2">
+    <div className="min-w-0">
+      <p className={`mb-1.5 flex items-center gap-1.5 text-sm font-semibold ${ok ? 'text-green-800' : 'text-red-700'}`}><Icon className="h-4 w-4 shrink-0" aria-hidden />{name}</p>
+      <ul className="space-y-1.5">
         {lines.map((l, i) => (
-          <li key={i} className="flex gap-2">
-            <span className={`mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full text-white ${ok ? 'bg-green-700' : 'bg-red-600'}`}><Icon className="h-3 w-3" aria-hidden /></span>
+          <li key={i} className="flex gap-2.5 pl-1.5">
+            <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />
             <span className={`text-slate-900 ${words} ${l.hit ? HIT : ''}`}>{l.text}</span>
           </li>
         ))}
@@ -106,7 +107,7 @@ export function RuleBoard({ title, sections, action }: { title: string; sections
           <div key={i} className="px-3.5 py-3.5">
             {s.title && s.title !== title && <p className="mb-2.5 text-sm font-semibold text-slate-700">{s.title}</p>}
             {s.kind === 'steps' ? <Steps lines={s.lines} />
-              : s.kind === 'dos' ? <div className="space-y-2.5"><Marked ok name="Phải làm" lines={s.lines.filter(l => l.ok)} /><Marked ok={false} name="Không được làm" lines={s.lines.filter(l => !l.ok)} /></div>
+              : s.kind === 'dos' ? <div className="space-y-3.5"><Marked ok name="Phải làm" lines={s.lines.filter(l => l.ok)} /><Marked ok={false} name="Không được làm" lines={s.lines.filter(l => !l.ok)} /></div>
               : s.kind === 'cases' ? <Cases lines={s.lines} />
               : s.kind === 'facts' ? <Facts lines={s.lines} />
               : <Body lines={s.lines} />}

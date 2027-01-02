@@ -75,15 +75,16 @@ try {
     check(`[4] ${w}: xem lại phim được; "Xem luôn quy trình" bỏ qua phim và clip`, back && await card.locator('video').count() === 0 && await board.count() === 1, `chạy lại ${back}`)
     await card.getByRole('button', { name: 'Xem phim' }).click(); await film.waitFor(); await done()
 
-    // Clip: dòng chưa có clip là khung chữ, dưới cùng là khung quy trình; xem lớn hết clip thì phủ chữ tổng kết
-    await ask('clip'); await card.locator('[data-testid=rule-pic]').first().getByRole('button').click()
+    // Clip: khung quy trình chờ tới khi clip hết hoặc bấm "Xem luôn quy trình", mở ngay dưới clip; xem lớn hết clip thì phủ chữ tổng kết
+    await ask('clip'); const waiting = await board.count() === 0; await card.locator('[data-testid=rule-pic]').getByRole('button', { name: /Xem lớn/ }).click()
     const zoom = p.locator('[data-testid=rule-pic-zoom]'), end = zoom.locator('[data-testid=clip-end]'); await end.waitFor({ timeout: 9000 }); await p.waitForTimeout(300); await shot('clip-end')
     const box = await end.evaluate(e => { const v = e.parentElement.getBoundingClientRect(), b = e.getBoundingClientRect(); return e.scrollHeight <= e.clientHeight + 1 && b.height <= v.height + 1 })
-    const endText = await end.innerText(); await end.getByRole('button', { name: 'Xem luôn quy trình' }).click(); await zoom.waitFor({ state: 'detached' })
-    const jumped = await card.locator('[data-testid=rule-pic]').count() === 0 && await board.count() === 1
-    await card.getByRole('button', { name: 'Xem clip' }).click(); await card.locator('[data-testid=rule-pic]').waitFor(); await card.scrollIntoViewIfNeeded(); await shot('clip')
-    check(`[5] ${w}: clip xem lớn kết bằng hình tổng kết, từ đó sang được quy trình`, /Hút thuốc trong lúc làm việc/.test(endText) && box && jumped, `${box} · ${jumped}`)
-    check(`[6] ${w}: dòng chưa có clip là khung chữ, khung quy trình đứng cuối`, await card.locator('[data-testid=rule-text]').count() === 1 && await board.count() === 1 && await overflow(p) === 0, `${await overflow(p)} tràn`)
+    const endText = await end.innerText(); await end.getByRole('button', { name: 'Xem luôn quy trình' }).click(); await zoom.waitFor({ state: 'detached' }); await board.waitFor(); await p.waitForTimeout(300)
+    const jumped = await board.evaluate(e => { const r = e.getBoundingClientRect(); return r.top < innerHeight - 80 && r.bottom > 80 })
+    check(`[5] ${w}: clip xem lớn kết bằng hình tổng kết, từ đó sang được quy trình`, waiting && /Hút thuốc trong lúc làm việc/.test(endText) && box && jumped, `chờ ${waiting} · ${box} · ${jumped}`)
+    await done(); await ask('clip'); await skip.click(); await board.waitFor(); await p.waitForTimeout(300); await shot('clip')
+    const both = await board.innerText()
+    check(`[6] ${w}: "Xem luôn quy trình" mở khung ngay dưới clip, đủ cả dòng chưa có clip, nút tự ẩn`, await card.locator('[data-testid=rule-pic]').count() === 1 && await board.count() === 1 && await skip.count() === 0 && /Chỉ hút ở đúng nơi/.test(both) && /Hút thuốc trong lúc/.test(both) && await overflow(p) === 0, `${await overflow(p)} tràn`)
     await done()
 
     // Không có clip nào: chỉ có khung quy trình

@@ -22,13 +22,13 @@ function Mark({ line, no }: { line: ClipLine; no: number | null }) {
     </span>
   )
 }
-function LineText({ line, bare }: { line: ClipLine; bare?: boolean }) {
+export function LineText({ line, bare }: { line: ClipLine; bare?: boolean }) {
   if (!line.then) return <span className={`min-w-0 break-words ${line.ok ? 'text-slate-800' : 'text-red-700'}`}>{line.text}</span>
   if (bare) return <span className="min-w-0 break-words text-slate-800">{line.text.slice(0, -line.then.length).replace(/ → $/, '')}</span>
   return <span className="min-w-0 break-words text-slate-800">{line.text.slice(0, -line.then.length)}<b className="font-semibold">{line.then}</b></span>
 }
 
-type Shown = { line: ClipLine; no: number | null }
+export type Shown = { line: ClipLine; no: number | null }
 /** Một dòng có clip. `big`: clip chính, chiếm cả bề ngang. */
 function PicCard({ x, big, bare, onZoom }: { x: Shown; big?: boolean; bare?: boolean; onZoom: () => void }) {
   const pic = picOf(x.line.pic)!
@@ -43,6 +43,30 @@ function PicCard({ x, big, bare, onZoom }: { x: Shown; big?: boolean; bare?: boo
   )
 }
 
+/** Xem lớn một clip; hết clip thì phủ chữ của dòng đó lên khung cuối. */
+export function ZoomDialog({ shown: zoom, onClose, onBoard }: { shown: Shown; onClose: () => void; onBoard: () => void }) {
+  const pic = picOf(zoom.line.pic)
+  if (!pic) return null
+  return (
+    <Dialog open onOpenChange={o => { if (!o) onClose() }}>
+      {/* Chặn phím nổi lên màn ôn: Enter ở đây không được chuyển câu */}
+      <DialogContent aria-describedby={undefined} onKeyDown={e => e.stopPropagation()} data-testid="rule-pic-zoom" className="w-[calc(100vw-1rem)] max-w-4xl gap-0 rounded-xl p-0">
+        <DialogTitle className="flex min-h-12 items-center py-2 pl-3 pr-14 text-sm font-semibold leading-snug text-slate-800">{pic.label}</DialogTitle>
+        <PicStage pic={pic} end={(
+          <div className="w-full space-y-3">
+            <p className="flex items-start gap-2.5 text-lg font-semibold leading-snug sm:text-2xl">
+              {!(zoom.line.then && zoom.no === null) && <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm ${zoom.line.ok ? 'bg-green-600' : 'bg-red-600'}`}>{zoom.no ?? (zoom.line.ok ? <Check className="h-4 w-4" aria-label="Đúng" /> : <X className="h-4 w-4" aria-label="Không được" />)}</span>}
+              <span className="min-w-0 break-words">{zoom.line.text}</span>
+            </p>
+            <Button type="button" variant="outline" className="h-11 bg-white text-slate-900" onClick={() => { onClose(); onBoard() }}><ListChecks className="mr-1.5 h-4 w-4" />Xem luôn quy trình</Button>
+          </div>
+        )} />
+        <p className="flex items-start gap-1.5 px-3 py-3 text-sm"><Mark line={zoom.line} no={zoom.no} /><LineText line={zoom.line} /></p>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function Lines({ clip, compact, hideTitle, onBoard }: { clip: ClipCard; compact: boolean; hideTitle?: boolean; onBoard: () => void }) {
   const [zoom, setZoom] = useState<Shown | null>(null)
   const all: Shown[] = clip.lines.map((line, i) => ({ line, no: clip.numbered ? i + 1 : null }))
@@ -50,7 +74,6 @@ function Lines({ clip, compact, hideTitle, onBoard }: { clip: ClipCard; compact:
   const big = all.length === 1 || !(compact || clip.numbered) ? all[0] : null
   // Mọi trường hợp chung một cách làm ⇒ nói một lần ở đầu, dưới clip chỉ còn tên trường hợp
   const then = all[0]?.line.then, same = !!then && all.length > 1 && all.every(x => x.line.then === then)
-  const zoomPic = picOf(zoom?.line.pic)
   return (
     <div className="space-y-2">
       {!hideTitle && <p className="text-sm font-semibold text-slate-800">{clip.title}</p>}
@@ -58,31 +81,14 @@ function Lines({ clip, compact, hideTitle, onBoard }: { clip: ClipCard; compact:
       <div className="grid grid-cols-2 gap-2">
         {all.map((x, i) => picOf(x.line.pic) ? <PicCard key={i} x={x} big={x === big} bare={same} onZoom={() => setZoom(x)} /> : <TextTile key={i} line={x.line} no={x.no} big={x === big} wide={i === all.length - 1 && (all.length - (big ? 1 : 0)) % 2 === 1} bare={same} />)}
       </div>
-      {zoom && zoomPic && (
-        <Dialog open onOpenChange={o => { if (!o) setZoom(null) }}>
-          {/* Chặn phím nổi lên màn ôn: Enter ở đây không được chuyển câu */}
-          <DialogContent aria-describedby={undefined} onKeyDown={e => e.stopPropagation()} data-testid="rule-pic-zoom" className="w-[calc(100vw-1rem)] max-w-4xl gap-0 rounded-xl p-0">
-            <DialogTitle className="flex min-h-12 items-center py-2 pl-3 pr-14 text-sm font-semibold leading-snug text-slate-800">{zoomPic.label}</DialogTitle>
-            <PicStage pic={zoomPic} end={(
-              <div className="w-full space-y-3">
-                <p className="flex items-start gap-2.5 text-lg font-semibold leading-snug sm:text-2xl">
-                  {!(zoom.line.then && zoom.no === null) && <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm ${zoom.line.ok ? 'bg-green-600' : 'bg-red-600'}`}>{zoom.no ?? (zoom.line.ok ? <Check className="h-4 w-4" aria-label="Đúng" /> : <X className="h-4 w-4" aria-label="Không được" />)}</span>}
-                  <span className="min-w-0 break-words">{zoom.line.text}</span>
-                </p>
-                <Button type="button" variant="outline" className="h-11 bg-white text-slate-900" onClick={() => { setZoom(null); onBoard() }}><ListChecks className="mr-1.5 h-4 w-4" />Xem luôn quy trình</Button>
-              </div>
-            )} />
-            <p className="flex items-start gap-1.5 px-3 py-3 text-sm"><Mark line={zoom.line} no={zoom.no} /><LineText line={zoom.line} /></p>
-          </DialogContent>
-        </Dialog>
-      )}
+      {zoom && <ZoomDialog shown={zoom} onClose={() => setZoom(null)} onBoard={onBoard} />}
     </div>
   )
 }
 
 /** board: khung quy trình của cả quy định (máy chủ gom); chưa có thì dựng từ ý / phim đang xem. name: tên quy định, làm tiêu đề khung.
- *  hideTitle: màn đang hiện nguyên câu hỏi ngay trên minh họa thì không nhắc lại tiêu đề. autoPlay: phim tự chạy khi vào màn (chỉ màn đang có một phim). */
-export function RuleClip({ clip, board, name, url, scene, hideTitle, autoPlay }: { autoPlay?: boolean; clip: ClipCard | null | undefined; board?: BoardSection[] | null; name?: string; url?: string | null; scene?: string | null; hideTitle?: boolean }) {
+ *  hideTitle: màn đang hiện nguyên câu hỏi ngay trên minh họa thì không nhắc lại tiêu đề. autoPlay: phim tự chạy khi vào màn (chỉ màn đang có một phim). plain: không đóng khung (màn đáp án, AnswerMedia.tsx). */
+export function RuleClip({ clip, board, name, url, scene, hideTitle, autoPlay, plain }: { autoPlay?: boolean; plain?: boolean; clip: ClipCard | null | undefined; board?: BoardSection[] | null; name?: string; url?: string | null; scene?: string | null; hideTitle?: boolean }) {
   const [only, setOnly] = useState(false)     // chỉ xem khung quy trình, bỏ qua phim và clip
   const [film, setFilm] = useState({ round: 0, ended: false })   // round đổi = dựng lại phim, chạy từ đầu
   const sc = sceneOf(scene), lines = clip?.lines ?? []
@@ -94,7 +100,7 @@ export function RuleClip({ clip, board, name, url, scene, hideTitle, autoPlay }:
   const showBoard = only || !moving
   const filmButton = sc && <Button type="button" variant="outline" className="h-11 shrink-0 border-sky-300 bg-transparent px-3 text-white hover:bg-sky-800 hover:text-white sm:h-9" onClick={replay}><RotateCcw className="mr-1.5 h-4 w-4" />Xem lại phim</Button>
   return (
-    <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-2.5" data-testid="rule-clip">
+    <div className={plain ? 'space-y-2' : 'space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-2.5'} data-testid={plain ? undefined : 'rule-clip'}>
       {moving && !(film.ended && !only) && (
         <Button type="button" variant="outline" className="h-11 w-full bg-white sm:h-9" onClick={() => (only ? replay() : setOnly(true))}>
           {only ? <><Play className="mr-1.5 h-4 w-4" />{sc ? 'Xem phim' : 'Xem clip'}</> : <><ListChecks className="mr-1.5 h-4 w-4" />Xem luôn quy trình</>}

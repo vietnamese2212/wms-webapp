@@ -7,8 +7,8 @@ import type { RulePic } from './rulePics'
 
 const LAYER = 'absolute inset-0 h-full w-full object-cover'
 
-/** Ô nhỏ trong danh sách: tự chạy một lần khi tới lượt (clipTurn.ts). */
-export function PicClip({ pic }: { pic: RulePic }) {
+/** Ô nhỏ trong danh sách: tự chạy một lần khi tới lượt (clipTurn.ts). onEnd: clip chạy hết, hoặc không tải được. */
+export function PicClip({ pic, onEnd }: { pic: RulePic; onEnd?: () => void }) {
   const box = useRef<HTMLSpanElement>(null), video = useRef<HTMLVideoElement>(null)
   const [started, setStarted] = useState(false), [failed, setFailed] = useState(false)
   const { turn, finish } = useClipTurn(box, !!pic.clip && !failed)
@@ -25,7 +25,7 @@ export function PicClip({ pic }: { pic: RulePic }) {
       <img src={pic.src} alt={pic.label} width={800} height={600} loading="lazy" decoding="async" className="h-full w-full object-cover" />
       {pic.clip && !failed && (turn !== 'off' || started) && (
         <video ref={video} src={pic.clip} muted playsInline preload="auto" tabIndex={-1} aria-hidden className={`${LAYER} ${started ? '' : 'opacity-0'}`}
-          onPlaying={() => setStarted(true)} onEnded={finish} onError={() => { setFailed(true); finish() }} />
+          onPlaying={() => setStarted(true)} onEnded={() => { finish(); onEnd?.() }} onError={() => { setFailed(true); finish(); onEnd?.() }} />
       )}
     </span>
   )

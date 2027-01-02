@@ -165,6 +165,7 @@ const FULL = [
   qa('93-inbound-upload.mjs'),        // Nhập upload: file Excel → chia pallet → tạo tem → in → nhập kho, chống trùng tem và cộng hai lần (27/12; chỉ chạy DB tại máy)
   qa('94-shared-settings.mjs'),      // Mục cài đặt dùng chung mọi kho: chỉ người Toàn quốc sửa; mục chung của Sản xuất thì người giữ đủ kho chế biến cũng sửa được (28/12; chỉ chạy DB tại máy)
   qa('95-mes-two-tier.mjs'),         // Cài đặt MES + cặp tỷ lệ hai tầng Chung → kho: kế thừa từng ô, lưu chen nhau, vòng xuyên tầng (28/12; chỉ chạy DB tại máy)
+  qa('100-mes-double-write.mjs'),    // Hai người cùng ghi một việc MES ⇒ ghi một lần, người sau được hỏi (C243, 02/01/2027)
   qa('00-invariant.mjs'),           // sau race + qrformat phải vẫn sạch
   ...(withScale ? [qa('03-scale.mjs', ...(scaleN && !scaleN.startsWith('-') ? [scaleN] : [])), qa('00-invariant.mjs')] : []),
 ]

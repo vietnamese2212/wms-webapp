@@ -7,6 +7,7 @@ import type { RecipeImportCatalog } from '@/components/wms/production/recipeTemp
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import type { AxiosError } from 'axios'
 import { apiClient } from './client'
+import { confirmDialog } from '@/components/shared/ConfirmDialog'
 import { useWarehouses, useImportShifts, useMaterials, excelUploadBody, type UploadResult, type UploadPreflight } from './hooks'
 import { useAuthStore } from '@/stores/authStore'
 import { can, type ModulePermissions } from '@/config/permissions'
@@ -190,7 +191,8 @@ export interface PourScan { pallet_no: number; scanned_by_name: string | null; c
 export interface StagePlan { node_id: string; name: string; type: string | null; pinned: string[]; tanks: { id: string; code: string }[] }
 export interface StageWarning { tank: string; batch: string }
 /** mẻ khác đi chung bồn nhưng bồn kế tiếp khác nhau — tới lúc chuyển sẽ bị chặn */
-export interface NextTankConflict { tank: string; batch: string; mine: string[]; theirs: string[] }
+/** *_final: bồn chung là chặng cuối (rót tại đây) của mẻ đó ⇒ không có bồn kế */
+export interface NextTankConflict { tank: string; batch: string; mine: string[]; theirs: string[]; mine_final?: boolean; theirs_final?: boolean }
 export interface BatchDetail {
   /** 1/12: bồn các chặng sau (rỗng = mẻ không có quy trình / quy trình một chặng) · khoá khi mẻ đã đổ vào bồn */
   stage_plan?: StagePlan[]; stage_locked?: boolean
@@ -425,6 +427,16 @@ function useProdMutation<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>)
   })
 }
 const post = async <T,>(url: string, body: unknown = {}) => (await apiClient.post(url, body)).data.data as T
+/** Cửa GHI CỘNG DỒN (cấp NVL · nạp · rót · xả · chuyển bồn): người khác vừa ghi đúng việc, đúng lượng trong 60 giây ⇒ máy chủ trả MES_JUST_DONE;
+ *  hỏi ngay tại đây, chọn Ghi thêm thì gửi lại kèm again. Không ghi thêm ⇒ ném lại lỗi để form in lời máy chủ (C243). */
+const postOnce = async <T,>(url: string, body: Record<string, unknown>): Promise<T> => {
+  try { return await post<T>(url, body) } catch (e) {
+    const er = (e as AxiosError<{ error?: { code?: string; message?: string } }>)?.response?.data?.error
+    if (er?.code !== 'MES_JUST_DONE') throw e
+    if (await confirmDialog({ title: 'Ghi thêm một lần nữa?', body: er.message, confirmLabel: 'Ghi thêm', cancelLabel: 'Không ghi' }) === null) throw e
+    return post<T>(url, { ...body, again: true })
+  }
+}
 const patch = async <T,>(url: string, body: unknown) => (await apiClient.patch(url, body)).data.data as T
 
 // ── Cài đặt MES: bảy ô Vận hành hai tầng CHUNG → KHO (28/12) · công tắc theo Loại kho của một kho · hạn lưu bồn theo mã (dùng chung) ──
@@ -823,10 +835,10 @@ export const useCancelBatch = () => useProdMutation(({ id, reason, lines }: { id
   post<{ reversed: number; kept: number; blocked: number }>(`/wms/production/batches/${id}/cancel`,
     { ...(reason ? { reason } : {}), ...(lines?.length ? { lines, qty_semantics: 'base' } : {}) }))
 export const useConsumeScan = () => useProdMutation(({ batchId, entry_id, qty, rotation_override_reason }: { batchId: string; entry_id: string; qty: number; rotation_override_reason?: string }) =>
-  post<{ rows: { pallet_code: string; qty: number; remaining: number; rotation_violation?: boolean | null }[] }>(`/wms/production/batches/${batchId}/consume-scan`,
+  postOnce<{ rows: { pallet_code: string; qty: number; remaining: number; rotation_violation?: boolean | null }[] }>(`/wms/production/batches/${batchId}/consume-scan`,
     { entry_id, qty, ...(rotation_override_reason ? { rotation_override_reason } : {}) }))
 export const useConsumeLot = () => useProdMutation(({ batchId, rotation_override_reason, ...b }: { batchId: string; material_id: string; production_date: string | null; batch_lot: string | null; qty: number; rotation_override_reason?: string }) =>
-  post<{ rows: { pallet_code: string; qty: number; remaining: number; rotation_violation?: boolean | null }[] }>(`/wms/production/batches/${batchId}/consume-lot`,
+  postOnce<{ rows: { pallet_code: string; qty: number; remaining: number; rotation_violation?: boolean | null }[] }>(`/wms/production/batches/${batchId}/consume-lot`,
     { ...b, ...(rotation_override_reason ? { rotation_override_reason } : {}) }))
 /** Đối tượng xin / duyệt dùng hàng HẾT HẠN: một tem, hoặc một lô không tem (mã + NSX + mã lô) */
 export type ExpirySubject = { entry_id: string } | { material_id: string; production_date: string | null; batch_lot: string | null }
@@ -899,9 +911,9 @@ export async function fetchVarianceEvents(p: VarianceParams): Promise<VarianceEv
 export interface TankInput { warehouse_id: string; code: string; name?: string; capacity: number; unit?: 'L'; note?: string; tank_type?: string | null }
 export const useCreateTank = () => useProdMutation((t: TankInput) => post<TankRow>('/wms/production/tanks', t))
 export const useUpdateTank = () => useProdMutation(({ id, ...t }: { id: string; name?: string | null; capacity?: number; unit?: 'L' | 'KG'; is_active?: boolean; note?: string | null; tank_type?: string | null }) => patch<TankRow>(`/wms/production/tanks/${id}`, t))
-export const useTankFill = () => useProdMutation(({ tankId, batch_id, qty }: { tankId: string; batch_id: string; qty: number }) => post(`/wms/production/tanks/${tankId}/fill`, { batch_id, qty }))
+export const useTankFill = () => useProdMutation(({ tankId, batch_id, qty }: { tankId: string; batch_id: string; qty: number }) => postOnce(`/wms/production/tanks/${tankId}/fill`, { batch_id, qty }))
 export const useTankAdjust = () => useProdMutation(({ tankId, level, reason }: { tankId: string; level: number; reason: string }) => post(`/wms/production/tanks/${tankId}/adjust`, { level, reason }))
-export const useTankTransfer = () => useProdMutation(({ tankId, ...b }: { tankId: string; to_tank_id: string; qty: number; reason?: string; machine_code?: string; off_route?: boolean }) => post(`/wms/production/tanks/${tankId}/transfer`, b))
+export const useTankTransfer = () => useProdMutation(({ tankId, ...b }: { tankId: string; to_tank_id: string; qty: number; reason?: string; machine_code?: string; off_route?: boolean }) => postOnce(`/wms/production/tanks/${tankId}/transfer`, b))
 
 // ── 29/11 LOẠI BỒN · QUY TRÌNH BỒN · MÃ BTP ⇄ QUY TRÌNH + MÃ DỊCH ──────────────────────────────────────────────────
 export interface TankType { code: string; name: string; sort_order: number; is_active: boolean; tanks: number }
@@ -923,7 +935,9 @@ export interface BtpRoutes { material_id: string; kind: 'BTP' | 'DICH'; base_uni
 export interface DichParentBatch { id: string; batch_code: string; cycle: string | null; batch_no: number | null; prod_date: string; prod_period?: string | null; shift: string | null; planned_qty: number | null; route_name: string | null; route_id: string | null }
 export interface TankTarget { id: string; code: string; name: string | null; tank_type: string | null; capacity: number; unit: string; content: number; on_route: boolean; step: string | null; machine: string | null
   /** 1/12: bồn này nằm trong các bồn mẻ đã chọn cho chặng sau (chỉ có nghĩa khi source.plan_enforced) */
-  planned?: boolean }
+  planned?: boolean
+  /** C244: câu chặn khi bồn này đang chứa lô khác chặng cuối / chặng giữa với lô sắp đổ vào; null = đổ được */
+  clash?: string | null }
 export interface TankTargets { source: { routed: number; lots: number; steps: string[]; route_names: string[]; final: boolean; qa_wait: string[]; plan_enforced?: boolean }; targets: TankTarget[] }
 const RK = { types: ['prod-tank-types'] as const, routes: ['prod-routes'] as const, btp: ['prod-btp-routes'] as const }
 /** bồn `t` có khớp một trong các ô đầu không (chỉ để LỌC danh sách chọn — server kiểm lại bằng mes_route_match) */
@@ -991,11 +1005,11 @@ export const useLinkDichParent = () => useProdMutation(({ id, parent_batch_id }:
   post<{ id: string; parent_batch_id: string | null; parent_code: string | null }>(`/wms/production/batches/${id}/dich-parent`, { parent_batch_id }))
 /** XÁC NHẬN RÓT ở mẻ / bồn (2/12): qty = lượng đã rót; finish = Rót xong ⇒ phần còn lại ghi xả bỏ, bồn về trống */
 export const useTankDraw = () => useProdMutation(({ tankId, ...b }: { tankId: string; qty: number; finish?: boolean; machine_code?: string; reason?: string }) =>
-  post<{ drawn: number; warnings: string[]; content: number }>(`/wms/production/tanks/${tankId}/draw`, b))
+  postOnce<{ drawn: number; warnings: string[]; content: number }>(`/wms/production/tanks/${tankId}/draw`, b))
 /** HUỶ LẦN CHUYỂN CUỐI vào một bồn — dịch về lại bồn trước (bắt buộc lý do) */
-export const useTankTransferUndo = () => useProdMutation(({ tankId, reason }: { tankId: string; reason: string }) =>
-  post<{ from_code: string; to_code: string; qty: number; batch_codes: string }>(`/wms/production/tanks/${tankId}/transfer-undo`, { reason }))
-export const useTankDiscard = () => useProdMutation(({ tankId, qty, reason }: { tankId: string; qty: number; reason: string }) => post(`/wms/production/tanks/${tankId}/discard`, { qty, reason }))
+export const useTankTransferUndo = () => useProdMutation(({ tankId, reason, seen_at }: { tankId: string; reason: string; seen_at?: string }) =>
+  post<{ from_code: string; to_code: string; qty: number; batch_codes: string }>(`/wms/production/tanks/${tankId}/transfer-undo`, { reason, ...(seen_at ? { seen_at } : {}) }))
+export const useTankDiscard = () => useProdMutation(({ tankId, qty, reason }: { tankId: string; qty: number; reason: string }) => postOnce(`/wms/production/tanks/${tankId}/discard`, { qty, reason }))
 
 export const BATCH_STATUS_VI: Record<BatchStatus, string> = { OPEN: 'Đang mở', CANCELLED: 'Đã huỷ' }
 export const BATCH_QA_VI: Record<BatchQa, string> = { HOLD: 'Chờ QA', RELEASED: 'QA đạt', REJECTED: 'QA không đạt' }

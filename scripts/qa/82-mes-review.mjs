@@ -231,6 +231,27 @@ try {
     check('[15] Mẻ kia đã huỷ ⇒ không báo nữa', r4.s === 200 && nc(r4)?.length === 0, `${err(r4)} ${JSON.stringify(nc(r4))}`)
   }
 
+  // ── BỒN KẸT (C244, ca mô phỏng 02/01/2027): cùng một bồn, mẻ này chờ rót, mẻ kia còn phải chuyển tiếp ──
+  {
+    const [a, b, d, y, z, h] = [await tank('DEM'), await tank('DEM'), await tank('DEM'), await tank('DEM'), await tank('DEM'), await tank('DEM')]
+    const m1 = await open([a]), m2 = await open([b]), S = (x, c) => [{ node_id: 'd', tank_ids: [x.id] }, { node_id: 'c', tank_ids: [c.id] }]
+    const held = async t => (await restAll('tank_lot', `select=qty_remaining&tank_id=eq.${t.id}&status=eq.ACTIVE`)).reduce((s, l) => s + Number(l.qty_remaining), 0)
+    await stageSet(m1, S(d, y)); const r = await stageSet(m2, S(y, z)), w = r.j?.data?.next_conflicts?.[0]
+    check('[16] Gắn bồn: bồn là chặng cuối của mẻ kia, chặng giữa của mẻ này ⇒ báo ngay lúc chọn', r.s === 200 && w?.tank === y.code && w.mine_final === false && w.theirs_final === true && w.mine.join() === z.code, `${err(r)} ${JSON.stringify(w ?? null)}`)
+    await fill(m1, a); await qa(a, 'RELEASED'); await move(a, d); await qa(d, 'RELEASED'); const in1 = await move(d, y)
+    await fill(m2, b); await qa(b, 'RELEASED')
+    const tg = (await api(`/wms/production/tanks/${b.id}/targets`)).j?.data?.targets?.find(t => t.id === y.id), bad = await move(b, y)
+    check('[16] Chuyển lô còn phải chuyển tiếp vào bồn đang có lô chờ rót ⇒ chặn, form biết trước', in1.s === 200 && bad.s === 409 && code(bad) === 'MES_STAGE_CLASH' && !!tg?.clash && await held(y) === 100, `${err(in1)} | ${err(bad)} · form=${!!tg?.clash} · trong bồn ${await held(y)}`)
+    const out = await draw(y, 100), ok2 = await move(b, y)
+    check('[16] Rót hết lô trước ⇒ chuyển vào được, và đi tiếp được', out.s < 300 && ok2.s === 200, `${err(out)} | ${err(ok2)}`)
+    // chiều ngược: lô chờ rót đổ vào bồn đang có lô chặng giữa (y đang giữ lô của m2 ở chặng Đệm)
+    const e = await tank('DEM'), m3 = await open([e]); await stageSet(m3, S(h, y)); await fill(m3, e); await qa(e, 'RELEASED'); await move(e, h); await qa(h, 'RELEASED')
+    const bad2 = await move(h, y), off = await move(h, y, 100, { off_route: true, reason: 'QA82 bồn hỏng' })
+    check('[16] Chiều ngược lại cũng chặn; chuyển ngoài quy trình kèm lý do vẫn được', code(bad2) === 'MES_STAGE_CLASH' && off.s === 200, `${err(bad2)} | ${err(off)}`)
+    const m4 = await open([y]), f4 = await fill(m4, y)
+    check('[16] Nạp mẻ mới vào bồn đang có lô chờ rót ⇒ chặn', code(f4) === 'MES_STAGE_CLASH', err(f4))
+  }
+
   // ── KẾT LUẬN QA · TÌNH TRẠNG ──
   {
     const a = await tank('DEM'), d = await tank('DEM'), m = await open([a])

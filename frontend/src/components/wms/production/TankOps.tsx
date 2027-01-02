@@ -187,7 +187,9 @@ export function TankDrawSheet({ open, onClose, tank }: { open: boolean; onClose:
 export function TankUndoSheet({ open, onClose, tank, kind }: { open: boolean; onClose: () => void; tank: TankRow | null; kind: 'QA' | 'TRANSFER' }) {
   const [reason, setReason] = useState(''); const [err, setErr] = useState('')
   const qa = useTankQa(); const undo = useTankTransferUndo()
-  useEffect(() => { if (open) { setReason(''); setErr('') } }, [open])
+  // lần chuyển đang nhìn lúc MỞ hộp: bồn tự cập nhật sau lưng thì máy chủ từ chối, không gỡ nhầm lần khác (C243)
+  const [seenAt, setSeenAt] = useState<string>()
+  useEffect(() => { if (open) { setReason(''); setErr(''); setSeenAt(tank ? lastTransferIn(tank)?.at : undefined) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!tank) return null
   const lt = lastTransferIn(tank)
   const pending = qa.isPending || undo.isPending
@@ -197,7 +199,7 @@ export function TankUndoSheet({ open, onClose, tank, kind }: { open: boolean; on
     setErr('')
     try {
       if (kind === 'QA') await qa.mutateAsync({ tankId: tank.id, qa_status: 'HOLD', note: reason.trim() })
-      else await undo.mutateAsync({ tankId: tank.id, reason: reason.trim() })
+      else await undo.mutateAsync({ tankId: tank.id, reason: reason.trim(), seen_at: seenAt })
       onClose()
     } catch (e) { setErr(apiMsg(e)) }
   }

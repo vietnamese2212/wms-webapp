@@ -147,7 +147,8 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
     : (op === 'TRANSFER' || op === 'DISCARD') && qtyN > tank.content + 1e-9 ? `Bồn chỉ đang chứa ${nfQty(tank.content)} ${tank.unit}`
     : op === 'TRANSFER' && target && qtyN > target.capacity - target.content + 1e-9 ? `Bồn ${target.code} chỉ còn chỗ ${nfQty(target.capacity - target.content)} ${target.unit}`
     : op === 'ADJUST' && qtyN > tank.capacity + 1e-9 ? `Vượt sức chứa bồn (${nfQty(tank.capacity)} ${tank.unit})` : ''
-  const ok = !!tank && qtyN != null && !qtyErr && (op === 'ADJUST' ? qtyN >= 0 : qtyN > 0) && (!needReason || !!reason.trim())
+  const clash = op === 'TRANSFER' && !offRoute ? target?.clash ?? '' : ''   // C244: báo ngay lúc chọn bồn
+  const ok = !!tank && qtyN != null && !qtyErr && !clash && (op === 'ADJUST' ? qtyN >= 0 : qtyN > 0) && (!needReason || !!reason.trim())
     && (op !== 'FILL' || !!batchId) && (op !== 'TRANSFER' || !!toTank)
     && (!needMachine || !!machine.trim()) && (!offNow || !!reason.trim())
   async function save() {
@@ -187,6 +188,7 @@ export function TankOpSheet({ open, onClose, tank, op, presetBatchId }: {
             <SingleSelect value={toTank} onChange={setToTank}
               placeholder={tq.isLoading ? 'Đang tìm bồn…' : targets.length ? (routed && !offRoute ? 'Chọn bồn của chặng kế tiếp' : 'Chọn bồn cùng kho, cùng đơn vị') : routed && !offRoute ? 'Chưa có bồn nào thuộc chặng kế tiếp' : 'Không có bồn nào nhận được'}
               options={targets.map(t => ({ value: t.id, label: t.code, sub: `${t.on_route && t.step ? `${t.step}${t.machine ? ` · qua ${t.machine}` : ''} · ` : routed ? 'ngoài quy trình · ' : ''}còn chỗ ${nfQty(t.capacity - t.content)} ${t.unit}` }))} />
+            {clash && <p className="mt-1 text-xs text-red-700" data-testid="transfer-clash">{clash}</p>}
             {routed && canOff && !src?.final && (
               <label htmlFor="tank-off-route" className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2">
                 <span className="text-xs"><span className="font-semibold">Chuyển ngoài quy trình</span><br /><span className="text-slate-500">Khi có sự cố (bồn hỏng, bỏ chặng) — bắt buộc ghi lý do, sổ bồn ghi vết.</span></span>

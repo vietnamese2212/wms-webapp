@@ -156,8 +156,8 @@ export function StageTanksSheet({ open, onClose, batch, P }: {
           <div className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800" data-testid="stage-clash">
             <p className="font-semibold">Đã lưu, nhưng bồn kế tiếp không khớp với mẻ đi chung:</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">{clash.map(c => (
-              <li key={c.tank + c.batch}>Chung bồn <b className="font-mono">{c.tank}</b> với mẻ <b className="font-mono">{c.batch}</b>: mẻ này sang <b className="font-mono">{c.mine.join(', ')}</b>, mẻ kia sang <b className="font-mono">{c.theirs.join(', ')}</b></li>))}</ul>
-            <p className="mt-1">Hai mẻ đã hoà vào nhau thì chỉ chuyển được sang một bồn. Chọn lại cho hai mẻ có chung bồn kế tiếp.</p>
+              <li key={c.tank + c.batch}>Chung bồn <b className="font-mono">{c.tank}</b> với mẻ <b className="font-mono">{c.batch}</b>: mẻ này {c.mine_final ? 'rót tại đây' : <>sang <b className="font-mono">{c.mine.join(', ') || 'chặng kế'}</b></>}, mẻ kia {c.theirs_final ? 'rót tại đây' : <>sang <b className="font-mono">{c.theirs.join(', ') || 'chặng kế'}</b></>}</li>))}</ul>
+            <p className="mt-1">{clash.some(c => !!c.mine_final !== !!c.theirs_final) ? 'Mẻ chờ rót và mẻ còn phải chuyển tiếp không đổ chung một bồn được. Chọn bồn khác, hoặc đợi bồn trống.' : 'Hai mẻ đã hoà vào nhau thì chỉ chuyển được sang một bồn. Chọn lại cho hai mẻ có chung bồn kế tiếp.'}</p>
           </div>
         )}
         {warn && warn.length > 0 && (

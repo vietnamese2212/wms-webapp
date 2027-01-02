@@ -1,5 +1,5 @@
 // FILE SINH TỰ ĐỘNG — `node scripts/gen-db-types.mjs` (từ information_schema STAGING). KHÔNG sửa tay.
-// Sinh lúc 2027-01-02T06:36:37.830Z · 167 bảng/view · 420 hàm · 0 enum
+// Sinh lúc 2027-01-02T07:59:04.905Z · 167 bảng/view · 422 hàm · 0 enum
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -9705,6 +9705,10 @@ export type Database = {
         Args: { p_kind: string | null; p_value: string | null; p_wh_ids?: unknown | null; p_limit?: number | null }
         Returns: Json
       }
+      mes_just_done: {
+        Args: { p: Json | null; p_kind: string | null; p_qty: number | null; p_tank: string | null; p_batch: string | null; p_subject?: string | null }
+        Returns: undefined
+      }
       mes_line_state: {
         Args: { p_std: number | null; p_req: number | null; p_rm: boolean | null; p_tol: number | null; p_iss: number | null; p_closed: boolean | null }
         Returns: string
@@ -9892,6 +9896,10 @@ export type Database = {
       mes_tank_room_check: {
         Args: { p_tank: string | null; p_wh: string | null; p_material: string | null; p_planned: number | null; p_exclude: string | null }
         Returns: number
+      }
+      mes_tank_stage_clash: {
+        Args: { p_tank: string | null; p_batch: string | null; p_graph: Json | null; p_node: string | null }
+        Returns: string
       }
       mes_tank_stage_use: {
         Args: { p_ids: unknown | null }

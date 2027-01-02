@@ -1,3 +1,7 @@
+`20270102f_mes_just_done.sql` (đã áp staging 02/01/2027): hàm mới `mes_just_done` (chỉ service_role); sửa `mes_tank_fill`, `mes_tank_draw`, `mes_tank_transfer`, `mes_tank_take`, `mes_consume_scan`, `mes_consume_lot`, `mes_tank_transfer_undo`. Không đổi bảng. Áp trước app thì bản app cũ chỉ thấy câu báo 409, chưa có hộp hỏi.
+
+`20270102g_mes_tank_stage_clash.sql` (đã áp staging 02/01/2027): chạy SAU 20270102f. Hàm mới `mes_tank_stage_clash` (chỉ service_role); sửa `mes_tank_transfer`, `mes_tank_fill`, `mes_tank_targets`, `mes_batch_next_tank_conflicts`. Không đổi bảng.
+
 
 `20270102c_kpi_day_indexes.sql`: hai chỉ mục cho KPI theo ngày (`idx_ie_importdate`, `idx_ose_rotation_violation`). Không đổi kết quả. Đã áp staging 02/01/2027.
 

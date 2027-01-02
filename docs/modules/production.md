@@ -855,5 +855,7 @@ File có mọi mẻ khớp bộ lọc (duyệt trang bằng `fetchAllPages`, tr�
 ## HAI MẺ ĐI CHUNG BỒN, BỒN KẾ TIẾP KHÁC NHAU (02/01/2027, `20270102e`)
 
 - Hai mẻ cùng vào một bồn thì dịch hoà vào nhau, chỉ chuyển tiếp được sang một bồn. Trước đây chọn lệch vẫn im, tới lúc chuyển mới bị chặn. Nay lúc Lưu bồn máy chủ trả `next_conflicts` (hàm `mes_batch_next_tank_conflicts`) và form hiện khối đỏ nêu bồn chung, mẻ kia, hai bồn kế; chọn lại được ngay tại form.
+- **Bồn kẹt (C244):** lô chờ rót (chặng cuối) và lô còn phải chuyển tiếp không đổ chung một bồn. Nạp và Chuyển bồn chặn `MES_STAGE_CLASH`, form Chuyển bồn báo ngay khi chọn bồn đích (`targets[].clash`), form Gắn bồn báo sớm (`mine_final` / `theirs_final`). Chuyển ngoài quy trình kèm lý do vẫn được: đó là lối gỡ cho bồn đã kẹt từ trước.
+- **Hai người cùng ghi một việc (C243):** người KHÁC vừa ghi đúng việc, đúng lượng trong 60 giây ⇒ 409 `MES_JUST_DONE`, màn hỏi "Ghi thêm một lần nữa?", đồng ý thì gửi lại `again: true`. Áp cho cấp NVL (tem, không tem), nạp, chuyển, rót, xả. Lượng khác, hoặc chính người đó làm tiếp, thì không hỏi. Hủy chuyển gửi `seen_at` là lần chuyển đang nhìn; đã đổi thì `MES_NOT_LAST`.
 - Chỉ báo, không chặn: mẻ kia có thể đã rời bồn trước. Không báo giữa mẻ BTP và mẻ dịch của nó, và khi mẻ kia đã đi qua hẳn bồn chung. Lưới: gói 82 [15].
 - Sơ đồ bồn trên điện thoại: tối đa 3 bồn mỗi hàng, vừa bề ngang, kéo dọc để xem tiếp. Nút "Vừa màn" cho toàn cảnh.

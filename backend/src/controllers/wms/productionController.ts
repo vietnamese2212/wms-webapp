@@ -1097,7 +1097,10 @@ export async function scanCheck(req: Request, res: Response) {
 }
 
 // POST /wms/production/batches/:id/consume-scan — rút theo TEM (một dòng tồn)
+/** C243: màn đã hỏi "người khác vừa ghi đúng việc này" và người dùng chọn GHI THÊM (mes_just_done) */
+const zAgain = z.boolean().optional()
 export const zConsumeScan = z.object({
+  again: zAgain,
   entry_id: zText(1, 100), qty: z.number().positive().max(10_000_000), qty_semantics: z.literal('base'),
   // lấy khác thứ tự khi kho bật "bắt buộc" — mã lý do của ROTATION_REASONS (+ ": ghi chú"), quyền outbound.rotation_override
   rotation_override_reason: zText(1, 200).optional(),
@@ -1129,7 +1132,7 @@ export async function consumeScan(req: Request, res: Response) {
     const rot = mesRotationCheck(await mesPickContext(b.warehouse_id, e.material_id, b.id), e as unknown as PickRow)
     const gate = rotationGate(req, rot, body.rotation_override_reason)
     if (gate.error) return fail(res, 422, gate.error[0], gate.error[1])
-    const { data, error } = await db.rpc('mes_consume_scan', { p: { batch_id: b.id, entry_id: body.entry_id, qty, ...actor(req),
+    const { data, error } = await db.rpc('mes_consume_scan', { p: { batch_id: b.id, entry_id: body.entry_id, qty, again: body.again === true, ...actor(req),
       rotation: { violation: rot.violation, principle: rot.principle, best_date: rot.best_date, override_reason: gate.override } } })
     if (error) return mesFail(res, error)
     return ok(res, data)
@@ -1331,6 +1334,7 @@ export async function pickNext(req: Request, res: Response) {
 
 // POST /wms/production/batches/:id/consume-lot — rút theo LÔ (không có tem): mã + NSX / mã lô + số lượng, FEFO trong lô
 export const zConsumeLot = z.object({
+  again: zAgain,
   material_id: zText(1, 64), production_date: zDay.nullable(), batch_lot: zText(1, 60).nullable().optional(),
   qty: z.number().positive().max(10_000_000), qty_semantics: z.literal('base'),
   // 17/11 — đồng bộ cửa quét tem: lấy khác thứ tự khi kho bật "bắt buộc" (mã lý do ROTATION_REASONS, quyền outbound.rotation_override)
@@ -1363,7 +1367,7 @@ export async function consumeLot(req: Request, res: Response) {
     // HẾT HẠN: cửa ghi mes_consume_lot tự chặn lô quá HSD chưa có QA duyệt cho mẻ này
     const { data, error } = await db.rpc('mes_consume_lot', { p: {
       batch_id: b.id, material_id: body.material_id, production_date: body.production_date, batch_lot: body.batch_lot ?? null,
-      qty, ...actor(req),
+      qty, again: body.again === true, ...actor(req),
       rotation: { violation: rot.violation, principle: rot.principle, best_date: rot.best_date, override_reason: gate.override },
     } })
     if (error) return mesFail(res, error)
@@ -1660,14 +1664,14 @@ export async function updateTank(req: Request, res: Response) {
 }
 
 // POST /wms/production/tanks/:id/fill — nạp BTP của mẻ vào bồn
-export const zTankFill = z.object({ batch_id: zText(1, 64), qty: z.number().positive().max(10_000_000) })
+export const zTankFill = z.object({ again: zAgain, batch_id: zText(1, 64), qty: z.number().positive().max(10_000_000) })
 export async function fillTank(req: Request, res: Response) {
   try {
     const body = req.body as z.infer<typeof zTankFill>
     const t = await loadTank(req.params.id)
     if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
     if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const { data, error } = await db.rpc('mes_tank_fill', { p: { tank_id: t.id, batch_id: body.batch_id, qty: round3(body.qty), ...actor(req) } })
+    const { data, error } = await db.rpc('mes_tank_fill', { p: { tank_id: t.id, batch_id: body.batch_id, qty: round3(body.qty), again: body.again === true, ...actor(req) } })
     if (error) return mesFail(res, error)
     return ok(res, data)
   } catch (e) { return failAny(res, e) }
@@ -1688,7 +1692,7 @@ export async function adjustTank(req: Request, res: Response) {
 }
 
 // POST /wms/production/tanks/:id/transfer — chuyển sang bồn khác cùng kho
-export const zTankTransfer = z.object({ to_tank_id: zText(1, 64), qty: z.number().positive().max(10_000_000), reason: zText(0, 500).optional(),
+export const zTankTransfer = z.object({ again: zAgain, to_tank_id: zText(1, 64), qty: z.number().positive().max(10_000_000), reason: zText(0, 500).optional(),
   machine_code: zText(0, 20).optional(),   // máy trên đường chuyển (UHT) — bắt buộc khi mũi tên của quy trình có máy
   off_route: z.boolean().optional() })    // chuyển NGOÀI quy trình (sự cố) — quyền production.off_route + lý do
 export async function transferTank(req: Request, res: Response) {
@@ -1700,7 +1704,7 @@ export async function transferTank(req: Request, res: Response) {
     if (body.off_route && !hasPerm(req, 'production', 'off_route')) return fail(res, 403, 'FORBIDDEN', 'Cần quyền Chuyển ngoài quy trình')
     if (body.off_route && !body.reason?.trim()) return fail(res, 422, 'MES_REASON', 'Chuyển ngoài quy trình phải ghi lý do')
     const { data, error } = await db.rpc('mes_tank_transfer', { p: { from_tank_id: t.id, to_tank_id: body.to_tank_id, qty: round3(body.qty), reason: body.reason ?? null,
-      machine_code: body.machine_code ?? null, off_route: body.off_route === true, ...actor(req) } })
+      machine_code: body.machine_code ?? null, off_route: body.off_route === true, again: body.again === true, ...actor(req) } })
     if (error) return mesFail(res, error)
     return ok(res, data)
   } catch (e) { return failAny(res, e) }
@@ -1756,14 +1760,14 @@ export async function unfillBatch(req: Request, res: Response) {
 }
 
 // POST /wms/production/tanks/:id/discard — xả bỏ (bắt buộc lý do)
-export const zTankDiscard = z.object({ qty: z.number().positive().max(10_000_000), reason: zText(1, 500) })
+export const zTankDiscard = z.object({ again: zAgain, qty: z.number().positive().max(10_000_000), reason: zText(1, 500) })
 export async function discardTank(req: Request, res: Response) {
   try {
     const body = req.body as z.infer<typeof zTankDiscard>
     const t = await loadTank(req.params.id)
     if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
     if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const { data, error } = await db.rpc('mes_tank_take', { p: { tank_id: t.id, qty: round3(body.qty), kind: 'DISCARD', reason: body.reason, ...actor(req) } })
+    const { data, error } = await db.rpc('mes_tank_take', { p: { tank_id: t.id, qty: round3(body.qty), kind: 'DISCARD', reason: body.reason, again: body.again === true, ...actor(req) } })
     if (error) return mesFail(res, error)
     return ok(res, data)
   } catch (e) { return failAny(res, e) }
@@ -1771,13 +1775,16 @@ export async function discardTank(req: Request, res: Response) {
 
 // POST /wms/production/tanks/:id/transfer-undo { reason } — HUỶ LẦN CHUYỂN CUỐI vào bồn này (2/12 "quay lại một bước"): dịch về lại bồn nguồn.
 // Chỉ khi sau lần chuyển chưa có thao tác bồn nào khác; chặng đích đã QA thì gỡ QA trước. Luật ở hàm DB mes_tank_transfer_undo.
-export const zTankTransferUndo = z.object({ reason: zText(3, 500) })
+/** seen_at = mốc của lần chuyển người dùng đang nhìn (C243): hai người cùng bấm huỷ thì người sau không gỡ nhầm lần chuyển trước đó */
+export const zTankTransferUndo = z.object({ reason: zText(3, 500), seen_at: zText(0, 40).optional() })
 export async function undoTransferTank(req: Request, res: Response) {
   try {
     const t = await loadTank(req.params.id)
     if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
     if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
-    const { data, error } = await db.rpc('mes_tank_transfer_undo', { p: { tank_id: t.id, reason: (req.body as z.infer<typeof zTankTransferUndo>).reason, ...actor(req) } })
+    const body = req.body as z.infer<typeof zTankTransferUndo>
+    if (body.seen_at && Number.isNaN(Date.parse(body.seen_at))) return fail(res, 422, 'MES_TIME', 'Mốc lần chuyển không đúng định dạng')
+    const { data, error } = await db.rpc('mes_tank_transfer_undo', { p: { tank_id: t.id, reason: body.reason, seen_at: body.seen_at ?? null, ...actor(req) } })
     if (error) return mesFail(res, error)
     return ok(res, data)
   } catch (e) { return failAny(res, e) }
@@ -1786,7 +1793,7 @@ export async function undoTransferTank(req: Request, res: Response) {
 // POST /wms/production/tanks/:id/draw { qty, finish?, machine_code?, reason? } — XÁC NHẬN RÓT ở mẻ / bồn (2/12, user: "người có quyền mẻ cũng
 // xác nhận rót được"): khai lượng đã rót mà không cần trang Sổ đóng gói; finish = RÓT XONG ⇒ phần còn lại ghi xả bỏ, bồn về trống.
 // CÙNG luật với cửa Sổ đóng gói (mes_close_run): cả hai rút qua mes_tank_take kind DRAW — chặng cuối, lô QA loại chặn, công tắc QA của kho.
-export const zTankDraw = z.object({ qty: z.number().min(0).max(10_000_000), finish: z.boolean().optional(),
+export const zTankDraw = z.object({ again: zAgain, qty: z.number().min(0).max(10_000_000), finish: z.boolean().optional(),
   machine_code: zText(0, 20).optional(), reason: zText(0, 400).optional() })
 export async function drawTank(req: Request, res: Response) {
   try {
@@ -1795,7 +1802,7 @@ export async function drawTank(req: Request, res: Response) {
     if (!t) return fail(res, 404, 'NOT_FOUND', 'Không tìm thấy bồn')
     if (!(await inScope(req, t.warehouse_id))) return fail(res, 403, 'FORBIDDEN', SCOPE_MSG)
     if (!(body.qty > 0) && !body.finish) return fail(res, 422, 'MES_QTY', 'Nhập lượng đã rót (lớn hơn 0), hoặc chọn Rót xong')
-    const { data, error } = await db.rpc('mes_tank_draw', { p: { tank_id: t.id, qty: round3(body.qty), finish: body.finish === true,
+    const { data, error } = await db.rpc('mes_tank_draw', { p: { tank_id: t.id, qty: round3(body.qty), finish: body.finish === true, again: body.again === true,
       machine_code: body.machine_code ?? null, reason: body.reason ?? null, ...actor(req) } })
     if (error) return mesFail(res, error)
     return ok(res, data)

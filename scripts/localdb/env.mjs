@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LDB, API_PORT } from './lib.mjs'
-export const FRONTEND_PORT = 5180  // frontend.mjs — gói giao diện bắn vào đây
+export const FRONTEND_PORT = Number(process.env.QA_FE_PORT || 5180)  // frontend.mjs — gói giao diện bắn vào đây
 export const BACKEND_PORT = 4100   // tách khỏi 4000 (backend tại máy trỏ staging)
 export function localEnv() {
   const { serviceKey } = JSON.parse(readFileSync(join(LDB, 'secrets.json'), 'utf8'))

@@ -1,6 +1,6 @@
 // GÓI 100 — HAI NGƯỜI CÙNG GHI MỘT VIỆC CỦA MES (C243, ca mô phỏng 4 giờ 02/01/2027)
 // Hai màn cùng mở, cùng điền sẵn một lượng, hai người bấm gần như cùng lúc ⇒ trước đây sổ ghi GẤP ĐÔI. Nay người đến sau nhận 409 MES_JUST_DONE
-// (màn hỏi "Ghi thêm một lần nữa?"), gửi lại kèm again thì ghi; lượng khác hoặc chính người đó làm tiếp thì không hỏi.
+// (màn hỏi "Ghi thêm một lần nữa?"), gửi lại kèm again thì ghi; lượng khác thì không hỏi. Cùng MỘT tài khoản ghi trùng cũng hỏi (xưởng có chỗ dùng chung tài khoản).
 // [7] Hai người cùng bấm "Hủy chuyển" ⇒ người sau không gỡ nhầm lần chuyển TRƯỚC ĐÓ (màn gửi kèm seen_at = lần chuyển đang nhìn).
 // Sáu cửa: nạp bồn · chuyển bồn · xác nhận rót · xả bỏ · cấp NVL (quét tem, không tem). Kho / mã / người dựng riêng (QA100), dọn 0 sót.
 import { randomUUID } from 'node:crypto'
@@ -49,7 +49,7 @@ try {
   const u1 = await user(1), u2 = await user(2)
   const content = async t => r3((await restAll('tank_lot', `select=qty_remaining&tank_id=eq.${t.id}&status=eq.ACTIVE`)).reduce((a, l) => a + Number(l.qty_remaining), 0))
   const used = async m => r3((await restAll('batch_consumption', `select=qty&batch_id=eq.${b.id}&material_id=eq.${m}&reversed_at=is.null`)).reduce((a, l) => a + Number(l.qty), 0))
-  /** hai người bấm CÙNG LÚC ⇒ đúng một lượt ghi; người đến sau đồng ý ⇒ ghi thêm; cùng người / khác lượng ⇒ không hỏi */
+  /** hai người bấm CÙNG LÚC ⇒ đúng một lượt ghi; người đến sau đồng ý ⇒ ghi thêm; khác lượng ⇒ không hỏi; cùng tài khoản, cùng lượng ⇒ cũng hỏi */
   async function door(n, name, path, body, read, sign, other) {
     const v0 = await read(), q = body.qty, rs = await Promise.all([u1(path, body), u2(path, body)]), v1 = await read(), okN = rs.filter(r => r.s < 300).length
     check(`[${n}] ${name}: hai người bấm cùng lúc ⇒ ghi MỘT lần, người sau được hỏi lại`, okN === 1 && rs.some(r => r.s === 409 && r.c === 'MES_JUST_DONE') && r3(v1 - v0) === sign * q, `${rs.map(r => `${r.s} ${r.c}`).join(' | ')} · đổi ${r3(v1 - v0)} (đúng ${sign * q})`)
@@ -58,7 +58,9 @@ try {
     const d = await late(path, { ...body, qty: other }), v3 = await read()
     check(`[${n}] ${name}: lượng khác ⇒ không hỏi`, d.s < 300 && r3(v3 - v2) === sign * other, `${d.s} ${d.c}`)
     const e = await late(path, { ...body, qty: other }), v4 = await read()
-    check(`[${n}] ${name}: chính người đó làm tiếp ⇒ không hỏi`, e.s < 300 && r3(v4 - v3) === sign * other, `${e.s} ${e.c}`)
+    check(`[${n}] ${name}: cùng tài khoản ghi lại đúng lượng ⇒ cũng hỏi, không ghi`, e.s === 409 && e.c === 'MES_JUST_DONE' && v4 === v3, `${e.s} ${e.c} · đổi ${r3(v4 - v3)}`)
+    const h = await late(path, { ...body, qty: other, again: true }), v5 = await read()
+    check(`[${n}] ${name}: cùng tài khoản chọn Ghi thêm ⇒ ghi được`, h.s < 300 && r3(v5 - v4) === sign * other, `${h.s} ${h.c}`)
   }
   await door(1, 'Cấp NVL quét tem', `batches/${b.id}/consume-scan`, { entry_id: E.id, qty: 12.5, qty_semantics: 'base' }, () => used(RM), 1, 3)
   await door(2, 'Cấp NVL không tem', `batches/${b.id}/consume-lot`, { material_id: NT, production_date: '2026-12-01', batch_lot: 'LO1', qty: 20, qty_semantics: 'base' }, () => used(NT), 1, 4)

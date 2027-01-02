@@ -119,7 +119,7 @@ await login()
     const rB = await api('/wms/production/batches', 'POST', { warehouse_id: site.WC, material_id: site.MAT, tank_ids: [T1?.id, T2?.id], prod_date: todayVN, cycle: 'G3', shift: 'Ca 1', planned_qty: 400 })
     const B = rB.j?.data
     const f1 = await api(`/wms/production/tanks/${T1?.id}/fill`, 'POST', { batch_id: B?.id, qty: 200 })
-    const f2 = await api(`/wms/production/tanks/${T2?.id}/fill`, 'POST', { batch_id: B?.id, qty: 200 })
+    const f2 = await api(`/wms/production/tanks/${T2?.id}/fill`, 'POST', { batch_id: B?.id, qty: 200, again: true })
     const q2 = await api(`/wms/production/tanks/${T2?.id}/qa`, 'POST', { qa_status: 'REJECTED', note: 'QA70 bồn 2 không đạt' })
     const q1 = await api(`/wms/production/tanks/${T1?.id}/qa`, 'POST', { qa_status: 'RELEASED' })
     const [b] = await restAll('production_batch', `select=qa_status,qa_note&id=eq.${B?.id}`)

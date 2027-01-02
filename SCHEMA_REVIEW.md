@@ -2,6 +2,8 @@
 
 `20270102g_mes_tank_stage_clash.sql` (đã áp staging 02/01/2027): chạy SAU 20270102f. Hàm mới `mes_tank_stage_clash` (chỉ service_role); sửa `mes_tank_transfer`, `mes_tank_fill`, `mes_tank_targets`, `mes_batch_next_tank_conflicts`. Không đổi bảng.
 
+`20270102h_mes_just_done_same_account.sql` (đã áp staging 02/01/2027): chạy SAU 20270102f. Chỉ thay thân `mes_just_done`: cùng một tài khoản ghi trùng cũng hỏi lại. Không đổi bảng.
+
 
 `20270102c_kpi_day_indexes.sql`: hai chỉ mục cho KPI theo ngày (`idx_ie_importdate`, `idx_ose_rotation_violation`). Không đổi kết quả. Đã áp staging 02/01/2027.
 

@@ -414,7 +414,7 @@ try {
   const c3d = await api(`/wms/production/batches/${B1.id}/consume-scan`, 'POST', { entry_id: 'QA63_E4', qty: 1, qty_semantics: 'base' })
   check('3d. Tem kho khác (đi thẳng id) ⇒ 409 MES_WRONG_WAREHOUSE', c3d.s === 409 && c3d.j?.error?.code === 'MES_WRONG_WAREHOUSE', `http=${c3d.s}`)
   // 5 người cùng rút 20 KG trên tem còn 70 ⇒ đúng 3 thành công, 2 thiếu; không âm
-  const race = await Promise.all([1, 2, 3, 4, 5].map(() => api(`/wms/production/batches/${B1.id}/consume-scan`, 'POST', { entry_id: 'QA63_E1', qty: 20, qty_semantics: 'base' })))
+  const race = await Promise.all([1, 2, 3, 4, 5].map(() => api(`/wms/production/batches/${B1.id}/consume-scan`, 'POST', { entry_id: 'QA63_E1', qty: 20, qty_semantics: 'base', again: true })))
   const okN = race.filter(r => r.s === 200).length, shortN = race.filter(r => r.s === 409 && r.j?.error?.code === 'MES_SHORT').length
   const e1b = (await restAll('InventoryEntry', 'select=cartons_remaining&id=eq.QA63_E1'))[0]
   check('3e. 5 người cùng rút 20 trên tem còn 70 ⇒ 3 thành công · 2 MES_SHORT · tem còn 10', okN === 3 && shortN === 2 && num(e1b?.cartons_remaining) === 10, `ok=${okN} short=${shortN} other=${race.filter(r => r.s !== 200 && r.s !== 409).map(r => r.s).join(',')} rem=${e1b?.cartons_remaining}`)
@@ -2095,7 +2095,7 @@ try {
 
     await qa(`${P}/process-log/${F_MAIN}/start`, 'POST', {})
     await api(`${P}/process-log/${F_MAIN}`, 'PUT', { data: { qa63_note: 'ok' }, blocks: [{ type: 'fields', title: 'QA63', fields: [{ key: 'qa63_note', label: 'Ghi chú', kind: 'text' }] }] })
-    const scan = (who, entry, qty) => who(`${P}/consume-scan`, 'POST', { entry_id: entry, qty, qty_semantics: 'base' })
+    const scan = (who, entry, qty, x = {}) => who(`${P}/consume-scan`, 'POST', { entry_id: entry, qty, qty_semantics: 'base', ...x })
     const stock = async (id) => num((await restAll('InventoryEntry', `select=cartons_remaining&id=eq.${id}`))[0]?.cartons_remaining)
     const over1 = await scan(mix, 'QA63_E4A', 10.5), stA = await stock('QA63_E4A')
     const c6 = await scan(mix, 'QA63_E4A', 6)
@@ -2107,7 +2107,7 @@ try {
         && (await stock('QA63_E4A')) === 94 && (await stock('QA63_E4L')) === 40 && odd.s === 409 && odd.j?.error?.code === 'MES_NOT_ON_LIST',
       `dư=${over1.s}/${over1.j?.error?.code} tồn=${stA} cấp 6=${c6.s} ${c6.j?.error?.message ?? ''} dư 2=${over2.s} ${over2.j?.error?.message ?? ''} lô=${lotOver.s}/${lotOver.j?.error?.code} ${lotOver.j?.error?.message ?? ''} mã lạ=${odd.s}/${odd.j?.error?.code}`)
     // 12 người cùng cấp 1 KG lúc chỉ còn cần 4 (nửa quét tem, nửa đường không tem) ⇒ đúng 4 lần được, tổng = 10
-    const rush = await Promise.all(Array.from({ length: 12 }, (_, i) => i % 2 ? mix(`${P}/consume-lot`, 'POST', { material_id: M_RM, production_date: '2026-11-02', qty: 1, qty_semantics: 'base' }) : scan(mix, 'QA63_E4A', 1)))
+    const rush = await Promise.all(Array.from({ length: 12 }, (_, i) => i % 2 ? mix(`${P}/consume-lot`, 'POST', { material_id: M_RM, production_date: '2026-11-02', qty: 1, qty_semantics: 'base', again: true }) : scan(mix, 'QA63_E4A', 1, { again: true })))
     // 12 TEM KHÁC NHAU, mỗi lượt đúng bằng phần còn thiếu (không lượt nào chờ khoá tồn của lượt khác ⇒ chỉ khoá dòng phiếu giữ được), 6 vòng
     const BR4 = (await qa('/wms/production/batches', 'POST', NQ({ cycle: 'K9', tank_id: TB?.id, planned_qty: 10, items: IT(4, 1) }))).j?.data
     await closeRealForms(BR4?.id)

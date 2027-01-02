@@ -427,7 +427,7 @@ function useProdMutation<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>)
   })
 }
 const post = async <T,>(url: string, body: unknown = {}) => (await apiClient.post(url, body)).data.data as T
-/** Cửa GHI CỘNG DỒN (cấp NVL · nạp · rót · xả · chuyển bồn): người khác vừa ghi đúng việc, đúng lượng trong 60 giây ⇒ máy chủ trả MES_JUST_DONE;
+/** Cửa GHI CỘNG DỒN (cấp NVL · nạp · rót · xả · chuyển bồn): người khác (hoặc chính tài khoản này) vừa ghi đúng việc, đúng lượng trong 60 giây ⇒ máy chủ trả MES_JUST_DONE;
  *  hỏi ngay tại đây, chọn Ghi thêm thì gửi lại kèm again. Không ghi thêm ⇒ ném lại lỗi để form in lời máy chủ (C243). */
 const postOnce = async <T,>(url: string, body: Record<string, unknown>): Promise<T> => {
   try { return await post<T>(url, body) } catch (e) {

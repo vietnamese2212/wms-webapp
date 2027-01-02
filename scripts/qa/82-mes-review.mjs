@@ -50,7 +50,7 @@ const tank = async (type, x = {}) => {
 }
 const openRaw = (tanks, x = {}) => api('/wms/production/batches', 'POST', { warehouse_id: WC, material_id: BTP, prod_date: TODAY, cycle: `C${++cyc}`, shift: 'Ca 1', planned_qty: 100, tank_ids: tanks.map(t => t.id), ...x })
 const open = async (tanks, x) => { const r = await openRaw(tanks, x); if (r.s !== 201) throw new Error('mẻ ' + err(r)); return r.j.data }
-const fill = (b, t, qty = 100) => api(`/wms/production/tanks/${t.id}/fill`, 'POST', { batch_id: b.id, qty })
+const fill = (b, t, qty = 100, x = {}) => api(`/wms/production/tanks/${t.id}/fill`, 'POST', { batch_id: b.id, qty, ...x })
 const qa = (t, s, note) => api(`/wms/production/tanks/${t.id}/qa`, 'POST', { qa_status: s, ...(note ? { note } : {}) })
 const move = (a, b, qty = 100, x = {}) => api(`/wms/production/tanks/${a.id}/transfer`, 'POST', { to_tank_id: b.id, qty, ...x })
 const discard = (t, qty) => api(`/wms/production/tanks/${t.id}/discard`, 'POST', { qty, reason: 'QA82 xả' })
@@ -260,7 +260,7 @@ try {
     check('[03] Chuyển sang chặng cần QA ⇒ kết luận của MẺ về Chờ QA theo lô (cũ: mẻ vẫn ghi Đạt trong khi bồn chờ QA)', b1.qa_status === 'HOLD', b1.qa_status)
     const t = await tank('TRON'), p = await open([t], plain)
     await fill(p, t, 50); await qa(t, 'RELEASED')
-    const f2 = await fill(p, t, 50)
+    const f2 = await fill(p, t, 50, { again: true })
     const lot = (await restAll('tank_lot', `select=qa_status&batch_id=eq.${p.id}&status=eq.ACTIVE`))[0], b2 = await bOf(p.id)
     check('[03] Nạp THÊM vào lô đã Đạt ⇒ lô và mẻ về Chờ QA (dịch mới chưa ai kiểm)', f2.s === 200 && lot?.qa_status === 'HOLD' && b2.qa_status === 'HOLD', `${err(f2)} lô=${lot?.qa_status} mẻ=${b2.qa_status}`)
     const x = await tank('TRON'), y = await tank('TRON'), s = await open([x, y], plain)

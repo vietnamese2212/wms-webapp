@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { childBaseOf, childLikePattern, childIndexOf, childCodeOf, childInheritedFields, CHILD_INHERITED_COLS } from '../../src/utils/palletChild'
+import { parseInboundQR } from '../../src/utils/qrParser'
 
 const V1 = '070526_510000127_C05_M1_001_B'
 const V2 = '50033;      1;TA260705A018;05/07/2026;05/03/2027;      1;05:26'
@@ -32,6 +33,14 @@ describe('palletChild — mã pallet con ".N" (Tách pallet + hàng lẻ trả v
     const out = childInheritedFields(src)
     expect(out).toMatchObject({ ncc_id: 'n1', nmsx: 'B', shelf_life_days: 200, cycle: 'L2611', qa_status_id: 'x' })
     expect(out).not.toHaveProperty('cartons_remaining')   // số lượng KHÔNG kế thừa — con mang số tách ra
+  })
+  it('tem 5 đoạn (không NMSX): cửa nhập nhận thì tách cũng phải được (C245)', () => {
+    const src = '021226_210000179_3_BIG_42765', b = childBaseOf(src).base!
+    expect(parseInboundQR(src)).toBeTruthy()
+    expect(childCodeOf(b, 1)).toBe('021226_210000179_3_BIG_42765.1')
+    expect(childIndexOf(b, childCodeOf(b, 4))).toBe(4)
+    expect(childIndexOf(b, `${childCodeOf(b, 4)}_B`)).toBeNull()   // tem 6 đoạn không phải con của tem 5 đoạn
+    expect(childBaseOf('021226_210000179_3_BIG_').error).toMatch(/không đúng định dạng/)
   })
   it('tem sai dạng ⇒ lỗi, không đoán', () => {
     expect(childBaseOf('ABC_123').error).toMatch(/không đúng định dạng/)

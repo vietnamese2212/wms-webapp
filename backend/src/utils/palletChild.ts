@@ -1,6 +1,6 @@
 // MÃ PALLET CON ".N" — MỘT nguồn cho Tách pallet (palletOpsController.split) và nhận HÀNG LẺ trả về (26/10): hàng lẻ quay về
 // không có tem riêng ⇒ app sinh tem con của tem GỐC, mang nguyên lô / NSX / HSD (user chốt "hàng lẻ in tem mới mang lô gốc").
-//   • V1 (`_`): ".N" gắn vào ĐOẠN STT (đoạn 5) — `ddmmyy_Mã_ChuKỳ_Máy_STT.N_NMSX`
+//   • V1 (`_`): ".N" gắn vào ĐOẠN STT (đoạn 5) — `ddmmyy_Mã_ChuKỳ_Máy_STT.N_NMSX` (tem cũ không có đoạn NMSX)
 //   • V2 (`;`): ".N" gắn vào ĐUÔI MÃ LÔ (đoạn 3) — `Mã;QA;TA260705A018.N;NSX;HSD;Mẻ;Giờ`
 // Tách QR rải rác là lỗi đã ghi ở CLAUDE.md (luật "PARSE PHẢI TẬP TRUNG") — sửa luật đặt tên con ở đây.
 
@@ -12,7 +12,8 @@ export function childBaseOf(src: string): { base: ChildBase | null; error: strin
   const parts = src.split('_')
   const segs = isV2 ? src.split(';') : []
   const baseMalo = isV2 ? (segs[2] ?? '') : ''
-  if (!isV2 && parts.length < 6) return { base: null, error: 'Mã pallet gốc không đúng định dạng QR' }
+  // tem đời đầu chỉ có 5 đoạn (không đoạn NMSX) — cùng mức tối thiểu với parseInboundQR, kẻo nhập được mà không tách được (C245)
+  if (!isV2 && (parts.length < 5 || !parts[4])) return { base: null, error: 'Mã pallet gốc không đúng định dạng QR' }
   if (isV2 && (segs.length < 3 || !baseMalo)) return { base: null, error: 'Mã pallet V2 thiếu mã lô (đoạn 3)' }
   return { base: { isV2, parts, segs, baseMalo, baseSeq: isV2 ? '' : parts[4] }, error: null }
 }

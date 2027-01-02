@@ -156,6 +156,7 @@ try {
   // ── 2. Từng cờ chỉ chặn khi kho BẬT ──────────────────────────────────────────────────
   check('[5] kho CHƯA bật → vị trí nhặt lẻ vẫn cất được', hint(locPick.id)?.blocked === null)
   await setRules({ putaway_block_pick_face: true })
+  await waitConfigSettled()
   rows = await pick()
   check('[6] kho BẬT → vị trí nhặt lẻ bị chặn (không chiếm chỗ của lệnh Fill)',
     hint(locPick.id)?.blocked === 'PICK_FACE')
@@ -236,6 +237,7 @@ try {
     `checked=${t2?.putaway_checked}`)
 
   await setRules({ putaway_enforced: [] })
+  await waitConfigSettled()
   const qr3 = mkQR()
   r = await api(`/wms/inbound-orders/${orderId}/scan`, 'POST',
     { qr_code: qr3, location_id: locNoIn.id, qty_semantics: 'base' })

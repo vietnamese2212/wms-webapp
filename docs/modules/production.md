@@ -851,3 +851,9 @@ File có mọi mẻ khớp bộ lọc (duyệt trang bằng `fetchAllPages`, tr�
 - **Phiếu xuất ngắn của kho chế biến:** xem `outbound.md`. `GET /production/stock` nhận thêm quyền `outbound.create`.
 - **Điện thoại:** danh sách mẻ để Tình trạng ở cột thứ ba; trang mẻ không in tên bước hai lần; mã đã cấp đủ không còn nút Cấp (mẻ QA nhập số) hoặc nút xám (mẻ định mức).
 - Hủy dòng cấp nhầm và Xuất Excel đi theo bảng phân quyền (user chốt 01/01/2027): không tự cấp cho chức danh nào.
+
+## HAI MẺ ĐI CHUNG BỒN, BỒN KẾ TIẾP KHÁC NHAU (02/01/2027, `20270102e`)
+
+- Hai mẻ cùng vào một bồn thì dịch hoà vào nhau, chỉ chuyển tiếp được sang một bồn. Trước đây chọn lệch vẫn im, tới lúc chuyển mới bị chặn. Nay lúc Lưu bồn máy chủ trả `next_conflicts` (hàm `mes_batch_next_tank_conflicts`) và form hiện khối đỏ nêu bồn chung, mẻ kia, hai bồn kế; chọn lại được ngay tại form.
+- Chỉ báo, không chặn: mẻ kia có thể đã rời bồn trước. Không báo giữa mẻ BTP và mẻ dịch của nó, và khi mẻ kia đã đi qua hẳn bồn chung. Lưới: gói 82 [15].
+- Sơ đồ bồn trên điện thoại: tối đa 3 bồn mỗi hàng, vừa bề ngang, kéo dọc để xem tiếp. Nút "Vừa màn" cho toàn cảnh.

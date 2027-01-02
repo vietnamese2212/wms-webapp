@@ -86,3 +86,7 @@ effect gán Kho đã chạy + (effect gán Loại kho đã chạy, hoặc danh m
 - Bước kiểm trước của upload tồn cảnh báo ô sẽ vượt sức chứa; không chặn.
 - %Date hiển thị và lọc đều làm tròn XUỐNG qua `pctDateShown`, để 69,9% không hiện thành 70%.
 - Trong một kho, tem còn tồn chỉ khác chữ hoa / thường bị chặn ở DB (`uq_inventory_active_wh_pallet_ci`). Lưới: gói 86 [1g] [1h].
+
+## Điện thoại: ẩn cột Kho khi chỉ xem một kho (02/01/2027)
+
+Đang lọc đúng một kho thì cột Kho lặp cùng một giá trị ở mọi dòng, nên trên điện thoại cột này ẩn đi. Máy tính và lúc xem nhiều kho giữ nguyên.

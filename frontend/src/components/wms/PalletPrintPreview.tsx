@@ -8,6 +8,12 @@ import { PalletSheetPreview } from '@/components/shared/PalletSheetPreview'
 import type { LabelData } from '@/components/shared/palletLabel'
 import { temQtyText } from '@/utils/palletLabelCode'
 
+// Một mã của nhiều NCC: số pallet chạy lại từ 1 cho từng NCC ⇒ phải nói NCC nào, không thì danh sách là "Pallet 1, 2, 1, 2"
+const manyNcc = (list: PrintItem[]) => list[0]?.label.isNcc === true && list.some(i => i.label.machine !== list[0].label.machine)
+
+/** Tên dài thì danh sách cắt còn "CÔNG TY TNHH…" như nhau ⇒ dùng mã NCC */
+const nccShort = (i: PrintItem) => (i.label.nccName && i.label.nccName.length <= 16 ? i.label.nccName : `NCC ${i.label.machine}`)
+
 export interface PrintItem { id: string; label: LabelData; /** số lần đã in; bỏ trống = màn gọi không biết */ prints?: number }
 
 export function PalletPrintPreview({ open, title, items, initial, onClose, onPrint }: {
@@ -66,7 +72,7 @@ export function PalletPrintPreview({ open, title, items, initial, onClose, onPri
                       <label key={it.id} className="flex items-center gap-2 border-b border-slate-100 px-2 py-1.5 text-xs cursor-pointer hover:bg-slate-50" title={it.label.qr}>
                         <input type="checkbox" className="h-4 w-4 accent-sky-600 shrink-0" checked={picked.has(it.id)} onChange={() => setMany([it], !picked.has(it.id))} />
                         <span className="w-16 shrink-0 whitespace-nowrap">Pallet {Number(it.label.seq) || it.label.seq}</span>
-                        <span className="min-w-0 flex-1 truncate tabular-nums text-slate-600">{it.label.cycle ? `Lot ${it.label.cycle} · ` : ''}{temQtyText(it.label.qty, it.label.units)}</span>
+                        <span className="min-w-0 flex-1 truncate tabular-nums text-slate-600">{it.label.cycle ? `Lot ${it.label.cycle} · ` : ''}{temQtyText(it.label.qty, it.label.units)}{manyNcc(list) ? ` · ${nccShort(it)}` : ''}</span>
                         {!!it.prints && <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-400">đã in {it.prints} lần</span>}
                       </label>
                     ))}

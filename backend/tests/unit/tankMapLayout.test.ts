@@ -1,7 +1,7 @@
 // Sơ đồ bồn 2D (MES 18/11 g): xếp bồn theo khu (kho chế biến), tự xếp vừa khung, chỗ đã đặt được tôn trọng, ghim khi kéo, phần đổi để Lưu.
 import { describe, it, expect } from 'vitest'
 import {
-  layoutTanks, bestColumns, pinArea, changedItems, lodOf, snap, effectivePos,
+  PHONE_MAX_COLS, layoutTanks, bestColumns, pinArea, changedItems, lodOf, snap, effectivePos,
   NODE_W, NODE_H, GAP_X, GAP_Y, AREA_PAD, AREA_HEAD, AREA_GAP, type LayoutTank, type LayoutDraft,
 } from '../../../frontend/src/utils/tankMapLayout'
 
@@ -108,5 +108,14 @@ describe('lodOf — mức chi tiết theo tỉ lệ', () => {
   })
   it('snap về lưới 20, không âm', () => {
     expect(snap(29)).toBe(20); expect(snap(31)).toBe(40); expect(snap(-15)).toBe(0)
+  })
+})
+
+describe('điện thoại — bản vẽ vừa bề ngang ở cỡ đọc được', () => {
+  it('28 bồn theo chặng: 3 cột ⇒ tỉ lệ ≥ 0,3 ở màn 390 (8 cột chỉ 0,13)', () => {
+    const tanks = many(28).map((t, i) => ({ ...t, map_x: null, map_y: null, stage_rank: Math.floor(i / 10), tank_type_name: 'Bồn' }))
+    const scale = (cols?: number) => (390 - 48 - 16) / layoutTanks(tanks, { K1: 'CB' }, 390, 600, undefined, cols).width
+    expect(scale(PHONE_MAX_COLS)).toBeGreaterThan(0.3)
+    expect(scale()).toBeLessThan(0.15)
   })
 })

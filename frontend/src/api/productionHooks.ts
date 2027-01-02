@@ -189,6 +189,8 @@ export interface PourScan { pallet_no: number; scanned_by_name: string | null; c
 /** 1/12: một CHẶNG SAU của mẻ + các bồn đã chọn cho chặng đó */
 export interface StagePlan { node_id: string; name: string; type: string | null; pinned: string[]; tanks: { id: string; code: string }[] }
 export interface StageWarning { tank: string; batch: string }
+/** mẻ khác đi chung bồn nhưng bồn kế tiếp khác nhau — tới lúc chuyển sẽ bị chặn */
+export interface NextTankConflict { tank: string; batch: string; mine: string[]; theirs: string[] }
 export interface BatchDetail {
   /** 1/12: bồn các chặng sau (rỗng = mẻ không có quy trình / quy trình một chặng) · khoá khi mẻ đã đổ vào bồn */
   stage_plan?: StagePlan[]; stage_locked?: boolean
@@ -473,7 +475,7 @@ export interface BatchInput { part?: BatchPart; parent_batch_id?: string; liters
   /** kho mà QA lập mẻ: danh sách mã QA đối chiếu với phiếu chế biến (thay danh sách của công thức) · 27/12 kho "QA nhập số": kèm lượng từng mã */
   items?: { material_id: string; qty?: number }[] }
 export const useCreateBatch = () => useProdMutation((b: BatchInput) => post<BatchDetail & { dich_id?: string | null; dich_code?: string | null }>('/wms/production/batches', b))
-export const useUpdateBatch = () => useProdMutation(({ id, ...b }: { id: string } & Partial<Omit<BatchInput, 'warehouse_id' | 'machine_code' | 'shift' | 'note' | 'recipe_id' | 'dich' | 'route_id' | 'part' | 'parent_batch_id' | 'dich_required'>> & { machine_code?: string | null; shift?: string | null; note?: string | null; stages?: { node_id: string; tank_ids: string[] }[] }) => patch<BatchDetail & { relabel?: boolean; stage_warnings?: StageWarning[] }>(`/wms/production/batches/${id}`, b))
+export const useUpdateBatch = () => useProdMutation(({ id, ...b }: { id: string } & Partial<Omit<BatchInput, 'warehouse_id' | 'machine_code' | 'shift' | 'note' | 'recipe_id' | 'dich' | 'route_id' | 'part' | 'parent_batch_id' | 'dich_required'>> & { machine_code?: string | null; shift?: string | null; note?: string | null; stages?: { node_id: string; tank_ids: string[] }[] }) => patch<BatchDetail & { relabel?: boolean; stage_warnings?: StageWarning[]; next_conflicts?: NextTankConflict[] }>(`/wms/production/batches/${id}`, b))
 /** đặt phiếu bổ sung của mẻ (trưởng ca · QA) — phiếu đã ghi không bỏ được */
 export const useSetBatchForms = () => useProdMutation(({ id, forms }: { id: string; forms: string[] }) => apiClient.put(`/wms/production/batches/${id}/forms`, { forms }).then(r => r.data.data as { extra_forms: string[] }))
 // ── Luồng của mẻ (17/11): hai bước duyệt · tem pallet · bấm ghi giờ · đổ bồn · QA ở bồn ──
@@ -981,7 +983,7 @@ export function useSetStageTanks() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, stages }: { id: string; stages: { node_id: string; tank_ids: string[] }[] }) =>
-      (await apiClient.post('/wms/production/batches/' + id + '/stage-tanks', { stages })).data.data as { batch_id: string; missing: string[]; warnings: StageWarning[] },
+      (await apiClient.post('/wms/production/batches/' + id + '/stage-tanks', { stages })).data.data as { batch_id: string; missing: string[]; warnings: StageWarning[]; next_conflicts?: NextTankConflict[] },
     onSettled: () => { for (const k of [['prod-batch'], ['prod-batches'], ['prod-tanks'], ['prod-tank-targets']]) void qc.invalidateQueries({ queryKey: k }) },
   })
 }

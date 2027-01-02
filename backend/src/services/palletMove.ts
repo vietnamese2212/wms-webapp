@@ -1,3 +1,4 @@
+import { freeSlotHint } from './freeSlotHint'
 import { locationTakesCategory, locationCategoryError, LOCATION_CATEGORY_CODE } from '../utils/locationCategory'
 import type { Request } from 'express'
 import { db } from '../lib/supabase'
@@ -186,7 +187,14 @@ export async function movePalletsChecked(req: Request, ids: string[], location_i
     case 'NO_IDS':    return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Cần ít nhất 1 pallet' }
     case 'NOT_FOUND': return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Không tìm thấy vị trí' }
     case 'INACTIVE':  return { ok: false, status: 400, code: 'LOCATION_INACTIVE', message: 'Vị trí không hoạt động' }
-    case 'FULL':      return { ok: false, status: 400, code: 'LOCATION_FULL', message: `Vị trí ${parts[2] ?? ''} không đủ chỗ (còn ${parts[1] ?? 0} slot, cần ${ids.length})` }
+    case 'FULL': {
+      const e0 = moving[0] as unknown as IncomingInput & { material?: { category?: string | null } | null } | undefined
+      const hint = e0 ? await freeSlotHint({
+        warehouseId: (destLoc as { warehouse_id?: string | null } | null)?.warehouse_id, fullLocationId: location_id, need: ids.length,
+        category: e0.material?.category, incoming: e0,
+      }) : ''
+      return { ok: false, status: 400, code: 'LOCATION_FULL', message: `Vị trí ${parts[2] ?? ''} không đủ chỗ (còn ${parts[1] ?? 0} chỗ, cần ${ids.length}).${hint}` }
+    }
     case 'MAXMAT':    return { ok: false, status: 422, code: 'PUTAWAY_VIOLATION', message: `Vị trí sẽ có ${parts[1] ?? ''} mã, kho giới hạn ${parts[2] ?? ''} mã cho một vị trí.` }
   }
   return { ok: true, location_code: parts[1] ?? '', putaway_warning: put.warning, moving: moving as unknown[], children }

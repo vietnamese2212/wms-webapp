@@ -1,6 +1,7 @@
 // NHẬP UPLOAD (27/12/2026, Nhập kho › tab "Nhập upload") — nạp file → lô nháp → chia pallet → tạo tem → in → nhập kho / không nhập / hủy.
 // Luật tra danh mục, chỗ cất, đối chiếu trùng: services/inboundUpload.ts. Ghi dữ liệu: RPC inbound_upload_* (một giao dịch mỗi thao tác).
 // Mọi lệnh ghi trả về CHI TIẾT LÔ mới nhất nên màn hình không phải tải lại.
+import { freeSlotHint } from '../../services/freeSlotHint'
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { db } from '../../lib/supabase'
@@ -314,9 +315,11 @@ export async function receiveBatch(req: Request, res: Response) {
         return await sendDetail(req, res, batch.id, { received_now: r.received, warnings: [...new Set([...place.warnings.values()].flat())] })
       }
       if (r.code === 'DUP_CODE') { await jitter(attempt); continue }
-      const bad = d.pallets.find(p => p.id === r.pallet_id), loc = bad ? lineById.get(bad.line_id)!.location_code : ''
+      const bad = d.pallets.find(p => p.id === r.pallet_id), badLine = bad ? lineById.get(bad.line_id)! : null, loc = badLine?.location_code ?? ''
       switch (r.code) {
-        case 'FULL':   return fail(res, 422, 'LOCATION_FULL', `Vị trí ${loc} đã đầy (${r.a}/${r.b} pallet) — chưa nhập pallet nào, đổi vị trí của dòng rồi nhập lại`)
+        case 'FULL':   return fail(res, 422, 'LOCATION_FULL', `Vị trí ${loc} đã đầy (${r.a}/${r.b} pallet) — chưa nhập pallet nào, đổi vị trí của dòng rồi nhập lại.`
+          + (badLine ? await freeSlotHint({ warehouseId: batch.warehouse_id, fullLocationId: badLine.location_id, category: badLine.material.category, need: pick.filter(p => p.line_id === badLine.id).length,
+            incoming: { material_id: badLine.material_id, ncc_id: badLine.ncc_id, production_date: badLine.production_date, import_date: batch.import_date } }) : ''))
         case 'MAXMAT': return fail(res, 422, 'PUTAWAY_VIOLATION', `Vị trí ${loc} đang có ${r.a} mã, kho giới hạn ${r.b} mã cho một vị trí — chưa nhập pallet nào`)
         case 'NOLOC':  return fail(res, 409, 'CHANGED', `Vị trí ${loc} không còn trong danh mục`)
         case 'DUP':    return fail(res, 409, 'DUPLICATE_PALLET', `Tem ${bad?.qr_code ?? ''} đã có trong tồn kho`)

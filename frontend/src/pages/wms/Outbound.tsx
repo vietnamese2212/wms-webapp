@@ -441,8 +441,8 @@ export default function Outbound() {
   const statusOptions = useMemo(() =>
     (facets?.status_labels ?? []).map(l => ({ value: l, label: l })), [facets])
 
-  // Lọc + sắp xếp đã chuyển XUỐNG SERVER (RPC outbound_gdos_page giữ nguyên thứ tự cũ:
-  // ngày giao DESC → nhóm cùng xe → export_type DESC → naturalSortCode).
+  // Lọc + sắp xếp nằm Ở SERVER (RPC outbound_gdos_page:
+  // ngày giao DESC → nhóm xe còn việc trước, đã xong sau → nhóm cùng xe → export_type DESC → naturalSortCode).
   // KHÔNG lọc/sort lại ở client — làm vậy chỉ tác dụng trong trang đang xem = sai âm thầm.
   const filtered = gdos
   const sorted   = gdos

@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase'
 import { computePctDate, type SupplierOverride } from '../utils/shelfLife'
 import { qtyLabel } from '../utils/qtyUnits'
 import { utcMs } from '../utils/dates'
+import { docksHeldTooLong, dockHolderList, DOCK_RELEASE_HINT } from '../utils/dockNote'
 import { fetchAllByIdChunks, fetchAllRowsParallel } from '../utils/pagination'
 import { recordBackgroundFailure } from '../utils/response'
 import { sendPushToPerm } from './pushService'
@@ -173,6 +174,7 @@ async function ruleGateDwell(TH: AlertThresholds): Promise<AlertCandidate[]> {
 }
 
 // ── R3: Chuyến xuất trễ ngày / bắt đầu lâu chưa xong ─────────────────────────
+const DOCK_HELD_HOURS = 24
 async function ruleTripLate(TH: AlertThresholds): Promise<AlertCandidate[]> {
   const today = vnToday()
   const floor = new Date(Date.now() - TH.TRIP_LATE_DAYS * 86400_000)
@@ -236,6 +238,27 @@ async function ruleTripLate(TH: AlertThresholds): Promise<AlertCandidate[]> {
           title: `${n} chuyến bán hàng hoàn thành quá ${UNDELIVERED_DAYS} ngày chưa xác nhận "Đã giao"`,
           detail: `Hoàn thành sớm nhất ${new Date(utcMs(r.oldest ?? '')).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} — tài xế / ĐVVT xác nhận ở Kế hoạch VC → Đặt lịch (nút Đã giao).`,
           object_url: '/tms/bookings' })
+  }
+
+  // Xe giữ CỬA quá 24 giờ: cửa chỉ nhả khi chuyến hoàn thành, nên một chuyến quên bấm là chiếm suất cửa mãi (02/01/2027: cửa Sca Kho Ba Vì bị
+  // hai chuyến giữ từ 16/09 và 22/12, xe thật không vào được). Mỗi cửa MỘT cảnh báo, không cắt theo ngày giao — giữ càng lâu càng phải báo.
+  const { data: held, error: e4 } = await supabase.from('GroupDeliveryOrder')
+    .select('id, group_code, license_plate, warehouse_id, dock_location_id, dock_assigned_at')
+    .in('status', ['IN_PROGRESS', 'PAUSED']).not('dock_location_id', 'is', null)
+    .lte('dock_assigned_at', new Date(Date.now() - DOCK_HELD_HOURS * 3600_000).toISOString())
+    .order('dock_assigned_at').limit(500)
+  if (e4) throw new Error(e4.message)
+  const byDock = docksHeldTooLong((held ?? []) as { id: string; group_code: string | null; license_plate: string | null; warehouse_id: string | null; dock_location_id: string | null; dock_assigned_at: string | null }[], Date.now(), DOCK_HELD_HOURS)
+  if (byDock.size) {
+    const { data: locs, error: e5 } = await supabase.from('Location').select('id, location_code').in('id', [...byDock.keys()].slice(0, 300))
+    if (e5) throw new Error(e5.message)
+    const codeOf = new Map((locs ?? []).map(l => [String(l.id), l.location_code as string]))
+    for (const [dock, gs] of byDock) out.push({
+      rule: 'TRIP_LATE', dedup_key: `DOCK|${dock}`, severity: 'WARNING', warehouse_id: gs[0].warehouse_id, category: null,
+      title: `Cửa ${codeOf.get(dock) ?? ''} bị ${gs.length} xe giữ quá một ngày`,
+      detail: `${dockHolderList(gs)} — ${DOCK_RELEASE_HINT}`,
+      object_url: gs.length === 1 ? `/wms/outbound/${gs[0].id}` : '/wms/outbound',
+    })
   }
   return out
 }

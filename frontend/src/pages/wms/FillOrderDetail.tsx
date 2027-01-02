@@ -17,7 +17,7 @@ import { SummaryBand } from '@/components/shared/SummaryBand'
 import { FloatingActionBar, FLOATING_BTN, FLOATING_BTN_DANGER } from '@/components/shared/FloatingActionBar'
 import { useColumnResize } from '@/components/shared/useColumnResize'
 import { FillScanOverlay } from './FillScanOverlay'
-import { AssigneePicker, DestPicker, FILL_STATUS_LABEL, FILL_ORDER_STATUS_LABEL, FILL_STATUS_BADGE, fillRowText, RequiredDateBadge } from './fillShared'
+import { AssigneePicker, DestPicker, FILL_STATUS_LABEL, fillOrderStatus, FILL_STATUS_BADGE, fillRowText, RequiredDateBadge } from './fillShared'
 import { useFillOrder, useFillDemand, useUpdateFillTask, useCancelFillTask, useCancelFillOrder,
   useAssignFillOrder, useCloseFillOrder, type FillTaskRow } from '@/api/hooks'
 import { useWedgeScanner } from '@/hooks/useWedgeScanner'
@@ -211,6 +211,8 @@ export default function FillOrderDetail() {
     </div>
   )
 
+  const orderSt = fillOrderStatus({ status: order.status, pallets_req: tot.plReq,
+    pallets_done: lines.reduce((s, l) => s + (l.status === 'CANCELLED' ? 0 : Number(l.scanned_pallets)), 0) })
   return (
     <div className="flex flex-col h-full sm:p-3">
       <div className="flex flex-col flex-1 min-h-0 bg-white sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-sm">
@@ -224,8 +226,8 @@ export default function FillOrderDetail() {
               <ArrowDownToLine className="h-4 w-4 text-sky-600" />
               Lệnh fill <span className="font-mono">{order.order_code}</span>
             </h1>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${FILL_STATUS_BADGE[order.status]}`}>
-              {FILL_ORDER_STATUS_LABEL[order.status]}
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${orderSt.badge}`}>
+              {orderSt.label}
             </span>
             {/* LỆNH CỦA NGÀY (15/09): khóa là (kho, ngày, LOẠI KHO) — nói ra để người mở không đi
                 tìm "lệnh còn lại" của cùng ngày; và nói AI đang giữ kế hoạch cả ngày này. */}

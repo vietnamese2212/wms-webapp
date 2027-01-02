@@ -1,4 +1,5 @@
 import React from 'react'
+import { Filter } from 'lucide-react'
 import { InfoTip } from './InfoTip'
 
 /**
@@ -12,6 +13,8 @@ export interface BandTile {
   value: React.ReactNode
   accent?: boolean   // tô số bằng màu nổi (amber — vd tổng quan trọng)
   danger?: boolean   // tô số đỏ (cảnh báo, vd thiếu dữ liệu)
+  onClick?: () => void   // ô bấm được = lọc nhanh bảng theo đúng con số này
+  active?: boolean   // ô đang lọc (chỉ dùng cùng onClick)
   tip?: string       // giải thích ý nghĩa con số khi nhãn ngắn dễ hiểu sai (vd "thùng quy đổi")
 }
 
@@ -68,13 +71,16 @@ export function SummaryBand({ tiles, className, compact, inline, mobilePairs }: 
         // Màn nhỏ (PDA/phone) tự COMPACT để nhường chỗ cho bảng; desktop giữ cỡ đầy. compact=true ép nhỏ mọi cỡ.
         // flex-col + justify-between: nhãn dài XUỐNG DÒNG trên điện thoại (không cắt cụt) mà các CON SỐ
         // trong cùng một hàng vẫn thẳng đáy với nhau. Desktop vẫn truncate 1 dòng như cũ.
-        <div key={i} title={t.tip ?? t.label}
+        <div key={i} title={t.onClick ? (t.active ? 'Bấm để bỏ lọc' : 'Bấm để chỉ xem các dòng này') : t.tip ?? t.label}
+          {...(t.onClick ? { role: 'button', tabIndex: 0, 'aria-pressed': !!t.active, onClick: t.onClick,
+            onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.onClick?.() } } } : {})}
           style={lastSpan && i === tiles.length - 1 ? { gridColumn: `span ${lastSpan}` } : undefined}
-          className={`sm:flex-1 min-w-0 sm:min-w-[84px] flex flex-col justify-between text-center border-white/10 border-b border-r sm:!border-0 ${compact ? 'px-2 py-0.5 sm:px-3' : `px-2 ${tight ? 'py-0.5' : 'py-1'} sm:px-3 sm:py-1.5`}`}>
+          className={`sm:flex-1 min-w-0 sm:min-w-[84px] flex flex-col justify-between text-center border-white/10 border-b border-r sm:!border-0 ${t.onClick ? `cursor-pointer active:bg-sky-600 ${t.active ? 'bg-sky-600' : 'hover:bg-sky-700'}` : ''} ${compact ? 'px-2 py-0.5 sm:px-3' : `px-2 ${tight ? 'py-0.5' : 'py-1'} sm:px-3 sm:py-1.5`}`}>
           {/* Diễn giải = ⓘ bấm được (rà 21/09): `title=` chỉ hiện khi rê chuột, điện thoại không có chuột nên
               "SL (quy đổi)" đứng đó không ai giải nghĩa được; InfoTip dưới sm mở tấm trượt đáy. Vẫn giữ title cho desktop. */}
           <div className="text-[9px] font-medium uppercase tracking-wider text-sky-200/90 leading-tight flex items-center justify-center gap-0.5 min-w-0">
-            <span className="sm:truncate min-w-0">{t.label}</span>
+            <span className={`sm:truncate min-w-0 ${t.onClick ? 'underline decoration-dotted underline-offset-2' : ''}`}>{t.label}</span>
+            {t.onClick && <Filter className={`h-2.5 w-2.5 shrink-0 ${t.active ? 'fill-current text-white' : ''}`} />}
             {t.tip && (
               <span className="shrink-0 [&_button]:text-sky-200/70 [&_button:hover]:text-white [&_svg]:h-3 [&_svg]:w-3" onClick={e => e.stopPropagation()}>
                 <InfoTip tip={t.tip} />

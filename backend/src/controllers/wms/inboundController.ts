@@ -1,3 +1,4 @@
+import { freeSlotHint } from '../../services/freeSlotHint'
 import { locationTakesCategory, locationCategoryError, LOCATION_CATEGORY_CODE } from '../../utils/locationCategory'
 import { Request, Response, NextFunction } from 'express'
 import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
@@ -1935,7 +1936,9 @@ export async function checkScanQR(req: Request, res: Response) {
         .eq('location_id', location_id).in('status', IN_SLOT_STATUSES).eq('stack_layer', 1).gt('cartons_remaining', 0)   // một luật chiếm ô (ST-03)
       if ((usedSlots ?? 0) >= location.max_pallets) {
         return fail(res, 422, 'LOCATION_FULL',
-          `Vị trí ${location.location_code} đã đầy (${usedSlots}/${location.max_pallets} pallet). Chọn tầng chồng hoặc vị trí khác.`)
+          `Vị trí ${location.location_code} đã đầy (${usedSlots}/${location.max_pallets} pallet). Chọn tầng chồng hoặc vị trí khác.`
+          + await freeSlotHint({ warehouseId: orderWarehouseId, fullLocationId: location_id, category: orderCategory ?? material?.category,
+            incoming: { material_id: order.material_id, production_date: parsed.production_date ?? null, import_date: vnDate(), expiry_date: parsed.expiry_date ?? null } }))
       }
     } else {
       const { data: baseArr } = await supabase.from('InventoryEntry').select('id')
@@ -2340,7 +2343,9 @@ export async function scanQR(req: Request, res: Response) {
         case 'MAXMAT':  return fail(res, 422, 'PUTAWAY_VIOLATION',
           `Vị trí ${location.location_code} đang có ${parts[1]} mã, kho giới hạn ${parts[2]} mã cho một vị trí. Kho yêu cầu cất đúng quy tắc — cần người có quyền duyệt cất khác quy tắc.`)
         case 'FULL':    return fail(res, 422, 'LOCATION_FULL',
-          `Vị trí ${location.location_code} đã đầy (${parts[1]}/${parts[2]} pallet). Chọn tầng chồng (layer 2/3) hoặc vị trí khác.`)
+          `Vị trí ${location.location_code} đã đầy (${parts[1]}/${parts[2]} pallet). Chọn tầng chồng (layer 2/3) hoặc vị trí khác.`
+          + await freeSlotHint({ warehouseId: orderWarehouseId, fullLocationId: location_id, category: material.category,
+            incoming: { material_id: material.id, ncc_id: resolvedNcc, production_date: parsed.production_date, import_date: vnDate(), expiry_date: parsed.expiry_date, shelf_life_days: resolvedShelf } }))
         case 'NO_BASE': return fail(res, 422, 'NO_BASE_LAYER', `Không có pallet tầng ${stackLayerNum - 1} tại vị trí này để chồng lên`)
         case 'DUP':     return fail(res, 409, 'DUPLICATE_PALLET', 'Pallet đã tồn tại trong hệ thống')
       }

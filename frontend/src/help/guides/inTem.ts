@@ -58,7 +58,7 @@ export const IN_TEM_GUIDE: Guide = {
         {
           title: 'Kiểm tra tem rồi bấm In',
           text: [
-            'Xem lại trên tem: Ngày · Mã · Số lượng · Tên gói tắt, ô cuối **Lot | NCC | Số pallet**.',
+            'Xem lại trên tem: Ngày · Mã · Số lượng · Tên gọi tắt, ô cuối **Lot | NCC | Số pallet**.',
             'Bấm **In (4)** ở góc phải trên. Hộp in của trình duyệt mở ra: chọn khổ **A4**, lề **Không (None)**, tỷ lệ **100%**.',
             'Dán mỗi tem lên đúng pallet có số pallet đó.',
           ],

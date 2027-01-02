@@ -147,7 +147,7 @@ export function PalletLabel({ d }: { d: LabelData }) {
           <div className="space-y-[0.8mm] min-w-0">
             <p className="truncate"><span className="font-semibold">Loại hàng</span>: {d.category || '—'}</p>
             {d.expiryDisplay && <p className="truncate"><span className="font-semibold">HSD</span>: {d.expiryDisplay}</p>}
-            <p className="line-clamp-3"><span className="font-semibold">Tên gói tắt</span>: {d.shortName || '—'}</p>
+            <p className="line-clamp-3"><span className="font-semibold">Tên gọi tắt</span>: {d.shortName || '—'}</p>
           </div>
         </div>
         {/* Thời gian — chừa chỗ viết tay */}
@@ -183,7 +183,8 @@ export function PalletLabel({ d }: { d: LabelData }) {
         </div>
         {d.isNcc ? (
           <div className="border-r border-black flex flex-col">
-            <div className="text-[8pt] font-semibold leading-tight">{temSegLabels(true).machine}</div>
+            {/* kèm MÃ NCC: tên dài bị cắt ở 2 dòng, hai công ty cùng mở đầu "CÔNG TY TNHH…" + cùng "Số pallet 1" thì nhìn y nhau */}
+            <div className="text-[8pt] font-semibold leading-tight truncate px-0.5">{temSegLabels(true).machine}{d.nccName && d.machine ? ` ${d.machine}` : ''}</div>
             <div className="h-[9mm] flex items-center justify-center overflow-hidden px-0.5">
               <span className="text-[11pt] font-bold leading-[1.05] line-clamp-2" title={d.nccName || d.machine || undefined}>{d.nccName || d.machine || '—'}</span>
             </div>

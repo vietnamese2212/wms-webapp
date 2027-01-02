@@ -59,3 +59,7 @@ Giao diện đổi, số không đổi, không thêm request: tab Tổng quan ·
 - Mọi phép cộng hàng NHẬP trên `InventoryEntry` (Dashboard, Giám sát, Năng suất, KPI) lọc `origin <> 'SPLIT'`: pallet tách là phần của pallet cũ. Viết báo cáo nhập mới thì lọc như vậy.
 - Nhận đúng số của hàng không tem đọc `posm_cartons` của phiếu (cùng luật `receivedOfOrder`).
 - RPC quá giờ ⇒ 503 báo quá tải; chỉ rơi về bản không cache khi hàm chưa có trên DB.
+
+## KPI toàn mạng mở lần đầu nhanh hơn (02/01/2027, `20270102c`)
+
+Thêm chỉ mục `InventoryEntry(import_date)` và chỉ mục riêng cho dòng quét sai luân chuyển. Chuỗi 31 ngày, toàn mạng, đo tại máy: 3.990 ms còn khoảng 1.390 ms, số liệu giống hệt từng byte.

@@ -463,6 +463,16 @@ try {
         `HTTP ${rb.s} viol=${tb?.putaway_violation} reason=${tb?.putaway_override_reason}`)
     }
 
+    // Ô đích đã đầy ⇒ câu báo nói luôn ô còn chỗ; ô cấm nhận hàng và ô đầy khác không được gợi ý (02/01/2027)
+    if (p1 && p2) {
+      const full = await mkLoc('FULL1', { max_pallets: 1 })
+      await move([p2.id], full.id)
+      const rf = await move([p1.id], full.id), m = rf.j?.error?.message ?? ''
+      check('[27b] Chuyển vào ô đã đầy → báo hết chỗ KÈM ô còn chỗ, không gợi ý ô cấm nhận hàng',
+        rf.s === 400 && rf.j?.error?.code === 'LOCATION_FULL' && /Còn chỗ: /.test(m) && m.includes(`${TAG}-`) && !m.split('Còn chỗ:')[1].includes(locNoIn.location_code), `HTTP ${rf.s} ${m.slice(0, 200)}`)
+      await move([p2.id], locOk.id)
+    }
+
     if (p1 && p2) {
       await restWrite('Location', 'PATCH', `id=eq.${locBulk.id}`, { max_materials: 1 })
       await setRules({ putaway_enforced: ['MAX_MATERIALS'] })

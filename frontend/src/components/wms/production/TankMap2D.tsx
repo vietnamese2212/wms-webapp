@@ -21,7 +21,7 @@ import { SingleSelect } from '@/components/shared/SingleSelect'
 import { formatTimestampTime, formatDateTime } from '@/utils/formatters'
 import { zoomAt, fitView, pinchView, keepInView, centerOn, type View, type Pt } from '@/utils/panZoom'
 import {
-  layoutTanks, pinArea, changedItems, lodOf, snap, tankLinks, focusTanks, linkPath, pathText, NODE_W, NODE_H, AREA_HEAD, ROW_HEAD, type Lod, type LayoutDraft, type MapLayout, type PlacedNode,
+  layoutTanks, pinArea, changedItems, lodOf, snap, tankLinks, focusTanks, linkPath, pathText, PHONE_MAX_COLS, ROW_MAX_COLS, NODE_W, NODE_H, AREA_HEAD, ROW_HEAD, type Lod, type LayoutDraft, type MapLayout, type PlacedNode,
 } from '@/utils/tankMapLayout'
 import { StageSymbol, stageShort, stageLabel, stageKey, stageOf, STAGE_CHIP, STAGE_LIQUID, lotStage } from './BatchStage'
 import { TANK_TONE, layerFill } from './TankMimic'
@@ -388,7 +388,7 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
   const lvKey = `${areaKey}|${orient}|${full ? 'F' : 'N'}`
   const [lv, setLv] = useState({ key: '', W: 0, H: 0 })
   useEffect(() => { if (size.w > 50 && size.h > 50 && lv.key !== lvKey) setLv({ key: lvKey, W: size.w, H: size.h }) }, [lvKey, size.w, size.h, lv.key])
-  const layout: MapLayout = useMemo(() => layoutTanks(tanks, names, lv.W || 1200, lv.H || 700, arrange ? draft : undefined), [tanks, names, lv.W, lv.H, arrange, draft])
+  const layout: MapLayout = useMemo(() => layoutTanks(tanks, names, lv.W || 1200, lv.H || 700, arrange ? draft : undefined, phone && !arrange ? PHONE_MAX_COLS : ROW_MAX_COLS), [tanks, names, lv.W, lv.H, arrange, draft, phone])
   const layoutRef = useRef(layout); layoutRef.current = layout
   const sizeRef = useRef(size); sizeRef.current = size
   // bản đồ thu nhỏ (góc phải đáy) đang mở ⇒ "Vừa màn" chừa phần đáy đó
@@ -411,8 +411,8 @@ export function TankMap2D({ tanks, selectedId, onSelect, onOpenBatch, quick, arr
     const L = layoutRef.current
     const small = lv.W < 640
     const f = fitView(L.width, L.height, small ? lv.W - CTL_W : lv.W, Math.max(lv.H - padRef.current, lv.H * 0.6), small ? 8 : 24, MIN, 1.2)
-    // điện thoại: luôn thấy hết bồn (bấm bồn để xem chi tiết); máy tính: vừa khung nếu chữ còn đọc được, không thì 60% từ góc trái trên
-    setView(small ? { ...f, oy: Math.min(f.oy, 8) } : f.scale >= 0.4 ? f : { scale: 0.6, ox: 16, oy: 16 })
+    // điện thoại: vừa BỀ NGANG, kéo dọc xem tiếp (02/01/2027 — thu cho thấy hết bồn thì mã bồn chỉ còn 3–4 px; nút "Vừa màn" vẫn cho toàn cảnh); máy tính: vừa khung nếu chữ còn đọc được, không thì 60% từ góc trái trên
+    setView(small ? { ...fitView(L.width, 1, lv.W - CTL_W, lv.H, 8, MIN, 1.2), oy: 8 } : f.scale >= 0.4 ? f : { scale: 0.6, ox: 16, oy: 16 })
   }, [fitKey, lv.key, lv.W, lv.H, tanks.length])
 
   const lod = lodOf(view.scale)

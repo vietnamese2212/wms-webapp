@@ -38,3 +38,7 @@ view (mở Theo vị trí), scan (nút quét trong đó; thiếu quyền ⇒ ch�
 ## Soạn chỉ giữ hàng, trừ tồn khi chuyến đã Bắt đầu (user chốt 22/12/2026)
 - Quét / nhập tay ở Nhặt lẻ chỉ GIỮ hàng (`cartons_reserved`). "Check nhặt lẻ" ở chuyến xuất mới trừ tồn.
 - Máy chủ từ chối Check nhặt lẻ khi chuyến chưa Bắt đầu (409 `TRIP_NOT_STARTED`); màn hình vốn đã ẩn nút. Lưới: gói 12.
+
+## Chuyến còn phải nhặt lên đầu (02/01/2027, `20270102d`)
+
+Trong cùng ngày, chuyến còn dòng chưa nhặt đủ đứng trước chuyến đã xong. Máy chủ (`loose_picking_page`) và màn hình cùng một thứ tự.

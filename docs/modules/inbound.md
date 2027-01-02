@@ -133,3 +133,18 @@ view, create, edit, scan, edit_pallet, force_edit_pallet, delete_pallet, force_d
 ## Sửa số nhập khi người khác đang động vào pallet (22/12/2026, gói QA 88)
 
 Sửa số nhập ghi đè số tồn, nên chỉ ghi khi pallet vẫn nguyên như lúc đọc (IN_STOCK, chưa giữ, tồn chưa đổi); không thì 409 `INVENTORY_CHANGED`. Bản cũ xoá mất lượt điều chỉnh vừa ghi mà cả hai người đều được báo thành công. Xoá pallet đang là đầu nhóm dồn: xem `pallet_ops.md`.
+
+## Ô đã đầy thì nói luôn ô còn chỗ (02/01/2027)
+
+- Câu báo LOCATION_FULL ở mọi cửa cất hàng (nhập, nhập trả, nhập upload, chuyển vị trí, dồn / tách, Fill) kèm tối đa 3 ô còn đủ chỗ: `services/freeSlotHint.ts`, chấm bằng chính quy tắc cất hàng của kho (`putawayScore`), nên không gợi ý ô cấm nhận hay ô trái luật trộn date. Fill chỉ gợi ý ô nhặt lẻ, các cửa khác bỏ ô nhặt lẻ.
+- Chỉ là lời nhắc: nạp gợi ý hỏng thì vẫn ra câu báo cũ. Lưới: gói 26 [27b], `freeSlotHint.test.ts`.
+
+## Tem của Nhập upload khi nhiều NCC (02/01/2027)
+
+| Tình huống | Tem |
+|---|---|
+| Một dòng chia nhiều pallet | Cùng phần đầu QR (ngày, mã, lot, NCC), khác số pallet |
+| Hai dòng trùng ngày, mã, lot, NCC (cùng hay khác phiếu xuất) | Số pallet đánh nối tiếp |
+| Cùng mã, cùng ngày, khác NCC | Hai cụm QR riêng, mỗi NCC một dãy số từ 1 |
+
+Ô NCC trên tem in cả mã NCC lẫn tên (tên dài chỉ hiện được 2 dòng). Hộp chọn tem để in ghi thêm NCC khi một mã có từ hai NCC.

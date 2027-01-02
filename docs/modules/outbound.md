@@ -126,3 +126,10 @@ User: đổi xe pallet sang thùng rời mất ~15 giây. Đo 512 ca: thùng r�
 Bốn cửa chạm 2–3 sổ (số dòng đơn · sổ quét · tồn · vị trí phần dư), mỗi cửa là một hàm DB, xong hết hoặc không đổi gì: quét = `outbound_scan_commit`, xoá lần quét = `outbound_unscan`, xác nhận nhặt lẻ = `outbound_confirm_loose`, ghi tay hàng không tem = `outbound_manual_loose`. Thứ tự khoá: vị trí → dòng đơn → tồn. Controller chỉ kiểm luật rồi gọi qua `outboundTx`; số đã đổi so với lúc kiểm (`CHANGED`) thì chạy lại cả cửa với số mới. Không có đường dự phòng bằng lệnh rời: trước đó máy chủ bị ngắt giữa chừng làm dòng đơn báo 13.824 mà chỉ 9.408 lên xe.
 
 Xoá chuyến / bỏ dòng hàng cũng vậy: `deleteDeliveries` (trả tồn + xoá cùng lúc) và `deleteUntouchedItems` (kiểm "chưa ai đụng" dưới khoá, đụng rồi thì không xoá). Không xoá thẳng `OutboundItem` / `OutboundScanEntry` bằng lệnh rời.
+
+## Chuyến chưa xong lên đầu · cửa bị giữ quá lâu (02/01/2027, `20270102d`)
+
+- Danh sách xếp theo ngày (mới trước), trong cùng ngày nhóm xe còn việc đứng trước nhóm đã Hoàn thành / Huỷ. Chuyến cùng biển vẫn đi liền nhau: nhóm chỉ xuống dưới khi MỌI chuyến của xe đó đã xong.
+- Cửa chỉ nhả khi chuyến Hoàn thành hoặc Bỏ bắt đầu (luật đã chốt, không đổi). Xe giữ cửa quá 24 giờ thì có cảnh báo vận hành, xem `alerts.md`. Câu chữ dùng chung ở `utils/dockNote.ts`.
+- Quy định date: ô "Chưa khai" ở dải tổng bấm được để lọc, bấm lại để bỏ lọc.
+- Lưới: gói 56 [3c3] [4g].

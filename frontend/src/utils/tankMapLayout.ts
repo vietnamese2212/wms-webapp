@@ -19,6 +19,8 @@ export interface LayoutTank { id: string; warehouse_id: string; map_x: number | 
 export interface MapRow { area: string; label: string; x: number; y: number; w: number }
 export const ROW_HEAD = 48
 export const ROW_MAX_COLS = 8
+/** điện thoại: ít bồn một hàng để bản vẽ vừa BỀ NGANG ở cỡ còn đọc được mã bồn (8 cột ⇒ tỉ lệ 0,13, đo 02/01/2027) — xem tiếp bằng cách kéo dọc */
+export const PHONE_MAX_COLS = 3
 export interface MapArea { id: string; name: string; x: number; y: number; w: number; h: number; count: number }
 export interface PlacedNode { id: string; area: string; x: number; y: number; lx: number; ly: number; pinned: boolean }
 export interface MapLayout { nodes: Map<string, PlacedNode>; areas: MapArea[]; rows: MapRow[]; width: number; height: number }
@@ -50,7 +52,7 @@ export function effectivePos(t: LayoutTank, draft?: LayoutDraft): { x: number; y
  * Dựng sơ đồ: `tanks` theo thứ tự hiển thị (kho → mã), `names` = tên kho chế biến, khung nhìn W × H (để chọn số cột khi tự xếp và
  * hướng xếp các khu). Trả toạ độ tuyệt đối (lx / ly = toạ độ trong khu — giá trị ghi xuống DB khi Lưu).
  */
-export function layoutTanks(tanks: LayoutTank[], names: Record<string, string>, W: number, H: number, draft?: LayoutDraft): MapLayout {
+export function layoutTanks(tanks: LayoutTank[], names: Record<string, string>, W: number, H: number, draft?: LayoutDraft, maxCols = ROW_MAX_COLS): MapLayout {
   const order: string[] = []
   const byArea = new Map<string, LayoutTank[]>()
   for (const t of tanks) {
@@ -85,7 +87,7 @@ export function layoutTanks(tanks: LayoutTank[], names: Record<string, string>, 
         const label = k === Number.MAX_SAFE_INTEGER ? 'Chưa thuộc quy trình nào' : [...new Set(g.map(t => t.tank_type_name).filter((x): x is string => !!x))].join(' · ') || 'Chặng'
         localRows.push({ area: a, label, ly: y })
         g.forEach((t, i) => {
-          const lx = (i % ROW_MAX_COLS) * (NODE_W + GAP_X), ly = y + ROW_HEAD + Math.floor(i / ROW_MAX_COLS) * (NODE_H + GAP_Y)
+          const lx = (i % maxCols) * (NODE_W + GAP_X), ly = y + ROW_HEAD + Math.floor(i / maxCols) * (NODE_H + GAP_Y)
           local.set(t.id, { area: a, lx, ly, pinned: false })
           cw = Math.max(cw, lx + NODE_W); ch = Math.max(ch, ly + NODE_H)
         })
@@ -94,7 +96,7 @@ export function layoutTanks(tanks: LayoutTank[], names: Record<string, string>, 
     } else if (autos.length) {
       const cols = fixed.length
         ? Math.max(1, Math.floor((cw + GAP_X) / (NODE_W + GAP_X)))
-        : bestColumns(autos.length, aw - 2 * AREA_PAD, ah - 2 * AREA_PAD - AREA_HEAD)
+        : Math.min(maxCols === ROW_MAX_COLS ? Infinity : maxCols, bestColumns(autos.length, aw - 2 * AREA_PAD, ah - 2 * AREA_PAD - AREA_HEAD))
       const y0 = fixed.length ? snap(ch + GAP_Y) : 0
       autos.forEach((t, i) => {
         const lx = (i % cols) * (NODE_W + GAP_X), ly = y0 + Math.floor(i / cols) * (NODE_H + GAP_Y)

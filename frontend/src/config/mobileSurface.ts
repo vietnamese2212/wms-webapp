@@ -89,8 +89,9 @@ export const BOTTOM_NAV_SHORT_LABEL: Record<string, string> = {
   '/wms/production': 'Mẻ', '/wms/production/tanks': 'Bồn',
   '/wms/outbound/date-rules': 'Quy định date', '/wms/outbound/scan-log': 'LS quét', '/wms/control-tower': 'Giám sát',
 }
-/** Thứ tự mặc định thanh dưới (giữ nguyên bản 12/09) — dùng khi cờ `bottom_nav` = null. */
-export const BOTTOM_NAV_DEFAULT: string[] = ['/wms/directed', '/wms/inbound', '/wms/outbound', '/wms/loosepicking', '/tms/bookings', '/tms/gate', '/', '/wms/production', '/wms/production/tanks']
+/** Thứ tự mặc định thanh dưới — dùng khi cờ `bottom_nav` = null. "Chuyển VT" đứng trước Dashboard: lái xe nâng đủ 6 ô có nó ngay dưới ngón tay
+ *  (ca mô phỏng 02/01/2027: việc chuyển vị trí phải mở ☰ mới tới nên hay bị bỏ qua); Dashboard vẫn ở ☰. */
+export const BOTTOM_NAV_DEFAULT: string[] = ['/wms/directed', '/wms/inbound', '/wms/outbound', '/wms/loosepicking', '/tms/bookings', '/tms/gate', '/wms/move-location', '/', '/wms/production', '/wms/production/tanks']
 export const BOTTOM_NAV_MAX = 6
 
 export interface MobileSurface { hidden: string[]; bottom_nav: string[] | null }

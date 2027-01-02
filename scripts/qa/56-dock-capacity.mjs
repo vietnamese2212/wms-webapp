@@ -19,6 +19,7 @@ async function cleanup() {
   if (gdos.length) await restWrite('GroupDeliveryOrder', 'DELETE', `id=in.(${gdos.map(g => g.id).join(',')})`)
   const whs = await restAll('Warehouse', `select=id&code=like.${T}*`)
   for (const w of whs) {
+    await restWrite('alert_events', 'DELETE', `warehouse_id=eq.${w.id}`).catch(() => {})
     await restWrite('warehouse_maps', 'DELETE', `warehouse_id=eq.${w.id}`).catch(() => {})
     await restWrite('Location', 'DELETE', `warehouse_id=eq.${w.id}`).catch(() => {})
   }
@@ -102,6 +103,17 @@ try {
     const o = await start(gC, { license_plate: 'QA56XE2', dock_location_id: dock1 })
     check('[3c2] Xe giữ cửa từ hôm trước ⇒ câu báo nêu rõ từ ngày nào và cách gỡ', o.s === 422 && /từ 16\/09/.test(o.j?.error?.message ?? '') && /Hoàn thành/.test(o.j?.error?.message ?? ''), `http=${o.s} ${err(o)}`)
   }
+  {
+    // cửa bị giữ quá 24 giờ ⇒ MỘT cảnh báo cho cửa, nêu biển + cách gỡ; và chuyến chưa xong đứng trước chuyến đã xong trong cùng ngày
+    // lượt quét giãn 20 giây một lần trên toàn máy chủ ⇒ vừa có người quét thì chờ hết cửa sổ rồi quét lại
+    let al = []
+    for (let i = 0; i < 4 && !al.length; i++) {
+      if (i) await new Promise(k => setTimeout(k, 11_000))
+      await api('/wms/alerts/scan?fresh=1', 'POST')
+      al = await restAll('alert_events', `select=title,detail,resolved_at&dedup_key=eq.${encodeURIComponent('DOCK|' + dock1)}`)
+    }
+    check('[3c3] Xe giữ cửa quá một ngày ⇒ đúng 1 cảnh báo cho cửa đó, nêu biển số và cách gỡ', al.length === 1 && !al[0].resolved_at && /quá một ngày/.test(al[0].title) && /QA56XE1/.test(al[0].detail ?? '') && /Hoàn thành/.test(al[0].detail ?? ''), JSON.stringify(al).slice(0, 220))
+  }
   check('[3d] …chuyến C vẫn PENDING, không dính cửa', (await dockRow(gC)).status === 'PENDING' && (await dockRow(gC)).dock_location_id === null)
   r = await start(gC, { license_plate: 'QA56XE2', dock_location_id: dock2 })
   check('[3e] Biển khác vào Cửa 2 (2 xe) → 200', r.s === 200, `http=${r.s} ${err(r)}`)
@@ -126,6 +138,13 @@ try {
   r = await start(gD, { license_plate: 'QA56XE3', dock_location_id: dock1 })
   check('[4f] Xe tiếp theo vào Cửa 1 → 200 (xe trước hoàn thành thì xe sau mới chọn được)', r.s === 200, `http=${r.s} ${err(r)}`)
 
+  {
+    // hai chuyến CÙNG XE đi liền nhau theo nhóm xe ⇒ gỡ biển chung trước khi đo thứ tự
+    await restWrite('GroupDeliveryOrder', 'PATCH', `id=eq.${gB}`, { license_plate: 'QA56XE8' })
+    const ls = (await api(`/wms/outbound?warehouse_id=${whDock}&date_from=${FIX.EXEC_DATE}&date_to=${FIX.EXEC_DATE}&page=1&limit=50`)).j?.data
+    const st = (Array.isArray(ls) ? ls : ls?.rows ?? ls?.items ?? []).map(x => x.status)
+    check('[4g] Danh sách Xuất kho: trong cùng ngày chuyến đã xong nằm SAU chuyến còn phải làm', st.length >= 3 && st.includes('COMPLETED') && st.slice(st.indexOf('COMPLETED')).every(x => x === 'COMPLETED'), st.join())
+  }
   // ═══ [5] Đổi cửa giữa chuyến ═══
   r = await api(`/wms/outbound/${gD}/dock`, 'PATCH', { dock_location_id: dock2 })
   check('[5a] Đổi D sang Cửa 2 (1/2 đang có C) → 200, dock=Cửa 2', r.s === 200 && r.j?.data?.dock_location_id === dock2, `http=${r.s} ${err(r)}`)

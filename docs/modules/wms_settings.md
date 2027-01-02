@@ -96,3 +96,7 @@ User 28/11: "Cho tự cấu hình đơn vị đo đi. Bởi ko thể phụ thu�
 
 ## 01/01/2027 — Ca nhập có "Giờ bắt đầu"
 Ô tùy chọn HH:MM, dùng chung mọi kho. Khai cho ít nhất hai ca thì Mở ca, Lập mẻ và Nhập kho điền sẵn ca đang chạy; chưa khai thì người dùng tự chọn.
+
+## Lưu cấu hình kho: nói rõ bao lâu thì có hiệu lực (02/01/2027)
+
+Mỗi máy chủ giữ bản đọc sẵn của cấu hình tối đa 30 giây, nên lưu xong người khác có thể còn thấy luật cũ trong khoảng đó. Thông báo lưu ở tab Hệ thống, Kho và Loại kho ghi "Áp dụng cho mọi máy trong vòng 30 giây."

@@ -504,7 +504,7 @@ function SystemTab({ canManage, superadmin }: { canManage: boolean; superadmin: 
       if (rateDirty)  await save({ key: 'receipt_rating', value: { mode: draftRate } })
       if (msfDirty)   await save({ key: 'mobile_surface', value: msfValueOf(draftMsf) })
       if (sapSrcDirty) await save({ key: 'sap_do_source', value: draftSapSrc })
-      toast({ title: msfDirty ? 'Đã lưu cấu hình hệ thống — bố cục điện thoại áp cho mọi người khi tải lại app' : 'Đã lưu cấu hình hệ thống' })
+      toast({ description: APPLY_NOTE, title: msfDirty ? 'Đã lưu cấu hình hệ thống — bố cục điện thoại áp cho mọi người khi tải lại app' : 'Đã lưu cấu hình hệ thống' })
     } catch (e) { setErr(apiMsg(e)) }
   }
   const resetDraft = () => { syncDrafts(); setErr('') }
@@ -922,6 +922,7 @@ function WarehouseDialog({ wh, open, onClose, onGotoTypes }: {
           // không thì lại đúng cảnh "bấm Lưu xong không thấy gì xảy ra" (user 12/09).
           onSuccess: (saved) => {
             const a = saved?.date_rule_applied
+            toast({ title: `Đã lưu kho ${name.trim()}`, description: APPLY_NOTE })
             if (a && (a.updated > 0 || a.note)) toast({
               title: a.updated > 0
                 ? `Đã áp %Date cho ${a.updated.toLocaleString('vi-VN')} dòng hàng đang mở`
@@ -1379,6 +1380,8 @@ function ZoneDialog({ zone, warehouseId, warehouses, warehouseTypes, open, onClo
 
 // ─── Type Dialog ─────────────────────────────────────────────────────────────
 
+// Máy chủ giữ cấu hình kho trong bộ nhớ đệm 30 giây (utils/settings, putawayContext…) nên người lưu thử ngay có thể còn gặp luật cũ
+const APPLY_NOTE = 'Áp dụng cho mọi máy trong vòng 30 giây.'
 // Nhãn bảng đổi tên cascade → tiếng Việt (hiện trong toast kết quả)
 const RENAMED_LABELS: Record<string, string> = {
   Material: 'Mã hàng', Location: 'Vị trí', WarehouseZone: 'Khu vực', Employee: 'Nhân viên',
@@ -2512,7 +2515,7 @@ export default function WMSSettings() {
     }
     for (const r of by.values()) items.push(r)
     saveWhTypeCfgs({ id: typeWhFilter, items }, {
-      onSuccess: onDone,
+      onSuccess: () => { toast({ title: `Đã lưu loại kho ${code}`, description: APPLY_NOTE }); onDone() },
       onError: e => toast({ variant: 'destructive', title: 'Không lưu được vào kho', description: apiMsg(e) }),
     })
   }

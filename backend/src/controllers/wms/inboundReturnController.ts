@@ -7,6 +7,7 @@
 // Mọi lần nhận ghi `inbound_return_scan` (tem gốc nào, bao nhiêu) ⇒ truy xuất lô trừ phần trả về khỏi "đã giao khách",
 // sổ pallet hiện "trả về từ chuyến X" trên chính tem gốc. Giao lại = ĐƠN RIÊNG (SAP tạo DO mới) — phiếu trả không mang.
 // KHÔNG gắn ProductionImport.from_gdo_id (cửa nhận chuyển kho đếm phiếu theo cột đó).
+import { freeSlotHint } from '../../services/freeSlotHint'
 import { locationCategoryError, LOCATION_CATEGORY_CODE } from '../../utils/locationCategory'
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
@@ -529,7 +530,9 @@ export async function createReturnChild(req: Request, b: ChildIn): Promise<Child
       switch (parts[0]) {
         case 'NOLOC':   return no(404, 'NOT_FOUND', 'Không tìm thấy vị trí')
         case 'MAXMAT':  return no(422, 'PUTAWAY_VIOLATION', `Vị trí ${loc.location_code} đang có ${parts[1]} mã, kho giới hạn ${parts[2]} mã cho một vị trí.`)
-        case 'FULL':    return no(422, 'LOCATION_FULL', `Vị trí ${loc.location_code} đã đầy (${parts[1]}/${parts[2]} pallet). Chọn tầng chồng hoặc vị trí khác.`)
+        case 'FULL':    return no(422, 'LOCATION_FULL', `Vị trí ${loc.location_code} đã đầy (${parts[1]}/${parts[2]} pallet). Chọn tầng chồng hoặc vị trí khác.`
+          + await freeSlotHint({ warehouseId: imp.warehouse_id, fullLocationId: b.location_id, category: mat.category,
+            incoming: { material_id: mat.id, ncc_id: s?.ncc_id ?? null, production_date: prodDate, import_date: vnDate(), expiry_date: expiry, shelf_life_days: s?.shelf_life_days ?? null } }))
         case 'NO_BASE': return no(422, 'NO_BASE_LAYER', `Không có pallet tầng ${stack - 1} tại vị trí này để chồng lên`)
         case 'DUP':     await jitter(attempt); continue   // người khác vừa lấy đúng tên con này ⇒ đặt tên kế tiếp
       }

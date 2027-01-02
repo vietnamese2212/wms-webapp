@@ -1186,7 +1186,7 @@ export default function PalletLabels() {
                               <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">Thông tin pallet (tồn kho)</h3>
                             </div>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 px-3 py-2 text-[10px]">
-                              <div><span className="text-slate-400">Tên gói tắt:</span> <span className="font-medium">{g.short_name ?? '—'}</span></div>
+                              <div><span className="text-slate-400">Tên gọi tắt:</span> <span className="font-medium">{g.short_name ?? '—'}</span></div>
                               <div><span className="text-slate-400">Ngày SX:</span> <span className="font-medium">{g.production_date ? formatTimestampDate(g.production_date, true) : '—'}</span></div>
                               <div><span className="text-slate-400">Ngày nhập:</span> <span className="font-medium">{g.import_date ? formatTimestampDate(g.import_date, true) : '—'}</span></div>
                               <div><span className="text-slate-400">Người nhập:</span> <span className="font-medium">{g.imported_by ?? '—'}</span></div>

@@ -9,7 +9,12 @@ import { formatTimestampDate } from '@/utils/formatters'
 export const FILL_STATUS_LABEL: Record<string, string> = { PENDING: 'Chờ làm', DONE: 'Đã hạ', CANCELLED: 'Đã hủy' }
 // LỆNH ≠ DÒNG (15/09): lệnh nay là sổ của CẢ NGÀY nên nó không "đã hạ" — nó ĐANG MỞ tới lúc được
 // chốt cuối ngày. Dùng bảng nhãn riêng, đừng để hai thứ khác nghĩa đi chung một từ.
-export const FILL_ORDER_STATUS_LABEL: Record<string, string> = { PENDING: 'Đang mở', DONE: 'Đã chốt', CANCELLED: 'Đã hủy' }
+const FILL_ORDER_STATUS_LABEL: Record<string, string> = { PENDING: 'Đang mở', DONE: 'Đã chốt', CANCELLED: 'Đã hủy' }
+/** Nhãn + màu của một LỆNH: lệnh còn mở mà mọi pallet đã hạ thì nói rõ là chỉ còn chờ chốt, người kho khỏi mở ra tìm việc. */
+export function fillOrderStatus(o: { status: string; pallets_done: number; pallets_req: number }): { label: string; badge: string } {
+  if (o.status === 'PENDING' && o.pallets_req > 0 && o.pallets_done >= o.pallets_req) return { label: 'Đã hạ đủ, chờ chốt', badge: 'bg-green-100 text-green-700' }
+  return { label: FILL_ORDER_STATUS_LABEL[o.status] ?? o.status, badge: FILL_STATUS_BADGE[o.status] ?? '' }
+}
 export const FILL_STATUS_BADGE: Record<string, string> = {
   PENDING:   'bg-amber-100 text-amber-700',
   DONE:      'bg-blue-100 text-blue-700',

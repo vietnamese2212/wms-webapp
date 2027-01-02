@@ -18,6 +18,7 @@ import { SavedViews } from '@/components/shared/SavedViews'
 import { SummaryBand, type BandTile } from '@/components/shared/SummaryBand'
 import { PagerNav, ListFooter } from '@/components/shared/ListPager'
 import { useColumnResize } from '@/components/shared/useColumnResize'
+import { useIsPhone } from '@/hooks/useIsPhone'
 import { useSavedViewsStore } from '@/stores/savedViewsStore'
 import {
   useInventoryEntries, useInventoryFacets, useWarehouses, useQAStatuses, useAdjustInventory, useUploadInventoryExcel,
@@ -719,6 +720,7 @@ export default function Inventory() {
   }, [isV2Format])
   const invColDefaults = useMemo(() => invCols.map(c => c.w), [invCols])
   // Key riêng theo format → mảng width không lệch số cột khi 2 layout khác nhau
+  const phone = useIsPhone()
   const { widths: colW,  startResize,                  totalWidth                } = useColumnResize(isV2Format ? 'inventory_col_widths_v2' : 'inventory_col_widths', invColDefaults)
   const { widths: sColW, startResize: sStartResize, totalWidth: sTotalWidth } = useColumnResize('inventory_summary_col_widths', SUMMARY_COL_DEFAULTS)
 
@@ -1028,6 +1030,8 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
   const warehouseOpts = (warehouses as any[])
     .filter((w: any) => !allowedWhIds || allowedWhIds.has(w.id))
     .map((w: any) => ({ value: w.id, label: w.name }))
+  // Điện thoại đang xem ĐÚNG một kho: cột Kho lặp một chữ ở mọi dòng mà chiếm gần 1/3 bề ngang màn ⇒ bỏ, nhường chỗ cho mã hàng
+  const hideWh = phone && (f.warehouseIds.length === 1 || warehouseOpts.length === 1)
   const warehouseMap: Record<string, string> = Object.fromEntries(
     (warehouses as any[]).map((w: any) => [w.id, w.name])
   )
@@ -1226,11 +1230,11 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
           ) : (
             <>
               {aggregate ? (
-              <Table className="table-fixed [&_td]:overflow-hidden [&_th]:overflow-hidden [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100" style={{ width: sTotalWidth, minWidth: '100%' }}>
-                  <colgroup>{sColW.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+              <Table className="table-fixed [&_td]:overflow-hidden [&_th]:overflow-hidden [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100" style={{ width: sTotalWidth - (hideWh ? sColW[SUMMARY_COLS.findIndex(c => c.id === 'warehouse')] : 0), minWidth: '100%' }}>
+                  <colgroup>{sColW.map((w, i) => (hideWh && SUMMARY_COLS[i]?.id === 'warehouse' ? null : <col key={i} style={{ width: w }} />))}</colgroup>
                   <TableHeader>
                     <TableRow className="bg-slate-50">
-                      {SUMMARY_COLS.map((c, i) => (
+                      {SUMMARY_COLS.map((c, i) => (hideWh && c.id === 'warehouse' ? null :
                         <TableHead key={c.id}
                           className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap sticky top-0 bg-slate-50 ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'left-0 z-30' : 'z-20'}`}>
                           {c.label}
@@ -1247,6 +1251,7 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
                       <SummaryRow
                         key={`${g.warehouse_id}|${g.material_id}|${g.production_date}`}
                         g={g}
+                        hideWh={hideWh}
                         dense={dense}
                         onClick={() => {
                           // Drill-down "xem pallet của mã đó": chỉ lọc theo mã hàng, giữ nguyên filter kho hiện có.
@@ -1259,11 +1264,11 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
                   </TableBody>
               </Table>
               ) : (
-              <Table className="table-fixed [&_td]:overflow-hidden [&_th]:overflow-hidden [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100" style={{ width: totalWidth, minWidth: '100%' }}>
-                  <colgroup>{colW.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+              <Table className="table-fixed [&_td]:overflow-hidden [&_th]:overflow-hidden [&_th]:border-r [&_th]:border-slate-200 [&_td]:border-r [&_td]:border-slate-100" style={{ width: totalWidth - (hideWh ? colW[invCols.findIndex(c => c.id === 'warehouse')] : 0), minWidth: '100%' }}>
+                  <colgroup>{colW.map((w, i) => (hideWh && invCols[i]?.id === 'warehouse' ? null : <col key={i} style={{ width: w }} />))}</colgroup>
                   <TableHeader>
                     <TableRow className="bg-slate-50">
-                      {invCols.map((c, i) => (
+                      {invCols.map((c, i) => (hideWh && c.id === 'warehouse' ? null :
                         <TableHead key={c.id}
                           className={`text-[10px] font-medium text-slate-500 px-2 py-1.5 whitespace-nowrap sticky top-0 bg-slate-50 ${c.align === 'right' ? 'text-right' : ''} ${i === 0 ? 'left-0 z-30' : 'z-20'}`}>
                           {c.id === 'check'
@@ -1289,6 +1294,7 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
                         warehouseMap={warehouseMap}
                         dense={dense}
                         isV2={isV2Format}
+                        hideWh={hideWh}
                       />
                     ))}
                   </TableBody>
@@ -1405,7 +1411,7 @@ Gồm: ${unitBreakdown.join(' · ')}` : QTY_CONVERTED_TIP,
 
 // ─── EntryRow ─────────────────────────────────────────────────
 
-function EntryRow({ entry: e, isSelected, isChecked, onCheck, onClick, warehouseMap, dense = true, isV2 = false }: {
+function EntryRow({ entry: e, isSelected, isChecked, onCheck, onClick, warehouseMap, dense = true, isV2 = false, hideWh = false }: {
   entry: InventoryEntry
   isSelected: boolean
   isChecked: boolean
@@ -1414,6 +1420,7 @@ function EntryRow({ entry: e, isSelected, isChecked, onCheck, onClick, warehouse
   warehouseMap: Record<string, string>
   dense?: boolean
   isV2?: boolean
+  hideWh?: boolean
 }) {
   const loc           = formatLoc(e.location)
   const matCode       = e.material?.material_code ?? '—'
@@ -1438,9 +1445,9 @@ function EntryRow({ entry: e, isSelected, isChecked, onCheck, onClick, warehouse
           checked={isChecked} onChange={() => {}} />
       </TableCell>
       {/* Kho */}
-      <TableCell className="px-2 py-1 whitespace-nowrap max-w-[90px]">
+      {!hideWh && <TableCell className="px-2 py-1 whitespace-nowrap max-w-[90px]">
         <span className="text-[10px] text-slate-600 truncate block" title={warehouseNm}>{warehouseNm}</span>
-      </TableCell>
+      </TableCell>}
       {/* Loại kho */}
       <TableCell className="px-2 py-1 whitespace-nowrap max-w-[80px]">
         <span className="text-[10px] text-slate-500 truncate block" title={loaiKho}>{loaiKho}</span>
@@ -1569,14 +1576,14 @@ function summaryRowText(pct: number | null): string {
   return '[&_td_span]:text-slate-700'
 }
 
-function SummaryRow({ g, dense, onClick }: { g: InventorySummaryGroup; dense: boolean; onClick: () => void }) {
+function SummaryRow({ g, dense, onClick, hideWh }: { g: InventorySummaryGroup; dense: boolean; onClick: () => void; hideWh: boolean }) {
   const dateStr = g.production_date ? formatTimestampDate(g.production_date, true) : '—'
   return (
     <TableRow className={`transition-colors cursor-pointer hover:bg-slate-50 ${summaryRowText(g.date_pct)} ${dense ? '' : '[&_td]:py-2.5'}`} onClick={onClick}>
       {/* Cột Kho sticky-left cần nền ĐẶC (dòng tổng hợp trong suốt → lộ khi cuộn ngang) */}
-      <TableCell className="px-2 py-1 whitespace-nowrap sticky left-0 z-10 bg-white">
+      {!hideWh && <TableCell className="px-2 py-1 whitespace-nowrap sticky left-0 z-10 bg-white">
         <span className="text-[10px] text-slate-600 truncate block" title={g.warehouse_name}>{g.warehouse_name}</span>
-      </TableCell>
+      </TableCell>}
       <TableCell className="px-2 py-1 whitespace-nowrap">
         <span className="text-[10px] text-slate-500 truncate block" title={g.category ?? ''}>{g.category ?? '—'}</span>
       </TableCell>

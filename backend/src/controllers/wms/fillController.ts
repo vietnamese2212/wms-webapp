@@ -1,3 +1,4 @@
+import { freeSlotHint } from '../../services/freeSlotHint'
 import { locationTakesCategory } from '../../utils/locationCategory'
 import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
@@ -1194,7 +1195,7 @@ export async function scanFill(req: Request, res: Response) {
 
     // Đơn vị của mã (màn quét hiện "N thùng + M hộp")
     const { data: unit } = await supabase.from('Material')
-      .select('entry_unit, units_per_carton, base_unit').eq('id', line.material_id as string).maybeSingle()
+      .select('entry_unit, units_per_carton, base_unit, category').eq('id', line.material_id as string).maybeSingle()
     const taskOut = { ...line, ...(unit ?? {}) }
     const entryOut = {
       entry_id: entry.id, pallet_code: entry.pallet_code, avail: avail(entry),
@@ -1248,7 +1249,9 @@ export async function scanFill(req: Request, res: Response) {
           done: (r.task?.status === 'DONE') })
       case 'FULL':
         return fail(res, 400, 'LOCATION_FULL',
-          `Vị trí đến ${destCode ?? ''} đã đầy — đổi vị trí đến ngay trên màn quét rồi xác nhận lại`)
+          `Vị trí đến ${destCode ?? ''} đã đầy — đổi vị trí đến ngay trên màn quét rồi xác nhận lại.`
+          + await freeSlotHint({ warehouseId: warehouse_id, fullLocationId: destId, pickFace: true, category: (unit as { category?: string | null } | null)?.category,
+            incoming: { material_id: line.material_id as string, production_date: entry.production_date as string | null, expiry_date: entry.expiry_date as string | null, import_date: (entry as { import_date?: string | null }).import_date ?? null } }))
       case 'INACTIVE':  return fail(res, 400, 'LOCATION_INACTIVE', 'Vị trí đến không hoạt động')
       case 'NOT_PENDING': return fail(res, 409, 'NOT_PENDING', 'Dòng lệnh vừa được hoàn thành/hủy — quét lại để khớp dòng khác')
       case 'DUP':       return fail(res, 409, 'DUP', 'Pallet này đã được ghi nhận cho dòng lệnh này rồi')

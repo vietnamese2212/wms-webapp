@@ -217,6 +217,20 @@ try {
     check('[11] Chọn bồn chặng sau đua với mở mẻ mã khác trên cùng bồn (10 lượt) ⇒ không khoá chéo, mẻ kia vẫn mở được', e5 === 0 && won === 10, `5xx=${e5} mở được=${won}`)
   }
 
+  // ── HAI MẺ ĐI CHUNG BỒN, BỒN KẾ TIẾP KHÁC NHAU (02/01/2027): báo ngay lúc chọn, vẫn lưu ──
+  {
+    const [a, b, d, c1, c2] = [await tank('DEM'), await tank('DEM'), await tank('DEM'), await tank('DEM'), await tank('DEM')]
+    const m1 = await open([a]), m2 = await open([b]), S = (x, y) => [{ node_id: 'd', tank_ids: [x.id] }, { node_id: 'c', tank_ids: [y.id] }], nc = r => r.j?.data?.next_conflicts ?? null
+    const r1 = await stageSet(m1, S(d, c1)), r2 = await stageSet(m2, S(d, c2)), x = nc(r2)?.[0]
+    check('[15] Hai mẻ cùng vào một bồn mà bồn kế khác nhau ⇒ lưu được + báo đúng bồn chung, mẻ kia và hai bồn kế', r1.s === 200 && nc(r1)?.length === 0 && r2.s === 200 && nc(r2)?.length === 1 && x.tank === d.code
+      && x.batch === (await bOf(m1.id)).batch_code && x.mine.join() === c2.code && x.theirs.join() === c1.code, `${err(r1)} ${err(r2)} ${JSON.stringify(nc(r2))}`)
+    const r3 = await stageSet(m2, [{ node_id: 'd', tank_ids: [d.id] }, { node_id: 'c', tank_ids: [c1.id, c2.id] }])
+    check('[15] Chọn thêm bồn kế trùng nhau ⇒ hết báo', r3.s === 200 && nc(r3)?.length === 0, `${err(r3)} ${JSON.stringify(nc(r3))}`)
+    await stageSet(m2, S(d, c2)); await api(`/wms/production/batches/${m1.id}/cancel`, 'POST', {})
+    const r4 = await stageSet(m2, S(d, c2))
+    check('[15] Mẻ kia đã huỷ ⇒ không báo nữa', r4.s === 200 && nc(r4)?.length === 0, `${err(r4)} ${JSON.stringify(nc(r4))}`)
+  }
+
   // ── KẾT LUẬN QA · TÌNH TRẠNG ──
   {
     const a = await tank('DEM'), d = await tank('DEM'), m = await open([a])

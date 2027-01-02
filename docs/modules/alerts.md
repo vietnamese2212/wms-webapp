@@ -46,3 +46,7 @@ và bảng tin mỗi 2 phút (~25 KB + ~3 KB, 60 lượt gọi Vercel / giờ / 
 - Lượt quét giành quyền ở DB (`alert_scan_claim`): nhiều bản Vercel cùng quét thì một bản chạy, chuông chỉ báo một lần.
 - Cảnh báo đang mở: lượt quét chỉ ghi lại tiêu đề, mức và lần thấy gần nhất; không đụng `ack_*`, `first_seen`, `pushed_at`. Lỗi đọc DB thì bỏ lượt, không coi là "chưa có cảnh báo nào".
 - `AUTH_LOCKOUT`, `ADMIN_NEW_IP` (nêu tên đăng nhập, IP quản trị): danh sách, "Đã biết" và chuông chỉ cho người có quyền xem Quản lý người dùng.
+
+## Cửa xuất bị giữ quá một ngày (02/01/2027)
+
+Chuyến đang chạy / tạm dừng đã vào cửa quá 24 giờ: mỗi cửa MỘT cảnh báo (`dedup_key = DOCK|<id cửa>`, nhóm `TRIP_LATE`), nêu biển số, từ ngày nào, cách gỡ. Không cắt theo ngày giao: giữ càng lâu càng phải báo. Chuyến hoàn thành hoặc bỏ bắt đầu thì tự đóng. Lưới: gói 56 [3c3], `dockNote.test.ts`.

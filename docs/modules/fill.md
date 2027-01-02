@@ -45,4 +45,8 @@ Fill hàng (menu Kho WMS) — 3 tab: **Đề xuất** (per mã: Cần nhặt l�
 
 ## Actions
 
-view, **mỗi nút 1 quyền (tách 05/08)**: **plan**=ra lệnh fill (tab Đề xuất) + cửa "chạy ngay" bộ tự ra lệnh (`POST /wms/fill/auto`), **cancel**=hủy dòng/hủy cả lệnh, **change_dest**=đổi vị trí đến của dòng lệnh (PATCH — route requireAnyPerm assign|change_dest, controller kiểm đúng field), **assign**=gán lệnh cho người khác, **execute**=quét thực hiện (ghi `location_id` + đổi "Vị trí đến" trong màn quét nhưng CHẶN HẸP: đúng dòng lệnh vừa khớp + đích là vị trí nhặt lẻ nhận đúng Loại kho — cùng tiền lệ `leftover_location_id` bên Xuất; đổi vị trí pallet bất kỳ ngoài lệnh vẫn phải `inventory.move_location`) 
+view, **mỗi nút 1 quyền (tách 05/08)**: **plan**=ra lệnh fill (tab Đề xuất) + cửa "chạy ngay" bộ tự ra lệnh (`POST /wms/fill/auto`), **cancel**=hủy dòng/hủy cả lệnh, **change_dest**=đổi vị trí đến của dòng lệnh (PATCH — route requireAnyPerm assign|change_dest, controller kiểm đúng field), **assign**=gán lệnh cho người khác, **execute**=quét thực hiện (ghi `location_id` + đổi "Vị trí đến" trong màn quét nhưng CHẶN HẸP: đúng dòng lệnh vừa khớp + đích là vị trí nhặt lẻ nhận đúng Loại kho — cùng tiền lệ `leftover_location_id` bên Xuất; đổi vị trí pallet bất kỳ ngoài lệnh vẫn phải `inventory.move_location`)
+
+## Lệnh đã hạ đủ ghi "Đã hạ đủ, chờ chốt" (02/01/2027)
+
+Lệnh còn mở mà số pallet đã hạ ≥ số cần hạ thì hiện nhãn xanh này thay cho "Đang mở" (`fillOrderStatus` ở `fillShared.tsx`, dùng ở danh sách và trang chi tiết). Chỉ là nhãn: trạng thái trong DB và luật chốt cuối ngày không đổi.

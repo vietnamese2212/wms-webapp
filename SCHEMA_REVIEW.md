@@ -1,3 +1,9 @@
+
+`20270102c_kpi_day_indexes.sql`: hai chỉ mục cho KPI theo ngày (`idx_ie_importdate`, `idx_ose_rotation_violation`). Không đổi kết quả. Đã áp staging 02/01/2027.
+
+`20270102d_open_trips_first.sql`: thay `outbound_gdos_page`, `loose_picking_page` (chuyến chưa xong lên đầu trong ngày). Cùng chữ ký, áp trước hay sau app đều chạy. Đã áp staging 02/01/2027.
+
+`20270102e_mes_next_tank_conflicts.sql`: hàm mới `mes_batch_next_tank_conflicts`, chỉ service_role. App gọi lúc lưu bồn; thiếu hàm thì chỉ mất lời báo (ghi lỗi nền). Đã áp staging 02/01/2027.
 # Schema Review – WMS Webapp
 
 > Cập nhật lần cuối: 2026-05-10 (rev 13 — Customer table removed, not needed)

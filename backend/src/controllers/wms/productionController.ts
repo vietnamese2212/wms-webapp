@@ -8,7 +8,7 @@ import { Request, Response } from 'express'
 import { randomUUID } from 'crypto'
 import { db } from '../../lib/supabase'
 import { z, zText, zDay } from '../../middlewares/validate'
-import { ok, fail, failAny } from '../../utils/response'
+import { ok, fail, failAny, recordBackgroundFailure } from '../../utils/response'
 import { hasPerm } from '../../middlewares/auth'
 import { resolveActorId, resolveActorName } from '../../utils/actor'
 import { normalizeQR } from '../../utils/qrParser'
@@ -370,6 +370,13 @@ export async function getBatch(req: Request, res: Response) {
   } catch (e) { return failAny(res, e) }
 }
 
+/** Mẻ khác đang đi chung một bồn mà chọn bồn kế tiếp khác ⇒ báo ngay lúc chọn (chỉ báo). Đã ghi xong rồi nên hàm hỏng thì bỏ qua, không biến thành lỗi lưu. */
+async function nextTankConflicts(batchId: string): Promise<Json> {
+  const { data, error } = await db.rpc('mes_batch_next_tank_conflicts', { p_batch: batchId })
+  if (error) { recordBackgroundFailure(`Soi bồn kế tiếp của mẻ lỗi: ${error.message}`, 'NEXT_TANK_CHECK_FAILED', 'productionController', error); return [] }
+  return data ?? []
+}
+
 // POST /wms/production/batches/:id/stage-tanks — khai BỒN CỦA CÁC CHẶNG SAU (1/12; thay trọn danh sách). Phải chọn xong trước khi in tem;
 // đã đổ vào bồn thì không sửa (hàm mes_batch_set_stage_tanks kiểm). Trả cảnh báo khi mẻ khác đang mở cũng chọn bồn đó (không giữ chỗ).
 const zStages = z.array(z.object({ node_id: zText(1, 40), tank_ids: z.array(zText(1, 64)).max(12) })).max(40)
@@ -381,7 +388,7 @@ export async function setBatchStageTanks(req: Request, res: Response) {
     const body = req.body as z.infer<typeof zBatchStageTanks>
     const { data, error } = await db.rpc('mes_batch_set_stage_tanks', { p: { batch_id: b.id, stages: body.stages, actor_name: actor(req).actor_name } })
     if (error) return mesFail(res, error)
-    return ok(res, data)
+    return ok(res, { ...(data as Record<string, Json>), next_conflicts: await nextTankConflicts(b.id) })
   } catch (e) { return failAny(res, e) }
 }
 
@@ -539,7 +546,8 @@ export async function updateBatch(req: Request, res: Response) {
       return mesFail(res, error)
     }
     const row = data as Record<string, unknown> & { relabel?: boolean }
-    return ok(res, { ...row, relabel: row.relabel === true })
+    const next = body.stages !== undefined || body.tank_ids !== undefined || body.tank_id !== undefined ? await nextTankConflicts(b.id) : []
+    return ok(res, { ...row, relabel: row.relabel === true, next_conflicts: next })
   } catch (e) { return failAny(res, e) }
 }
 

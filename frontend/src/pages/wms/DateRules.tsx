@@ -230,7 +230,9 @@ export default function DateRules() {
         <SummaryBand tiles={[
           { label: 'Dòng hàng', value: nf(sum.lines) },
           { label: 'Chuyến', value: nf(sum.trips) },
-          { label: 'Chưa khai', value: nf(sum.unset) },
+          // Dòng chưa khai đang CHẶN lấy hàng và nhặt lẻ ⇒ bấm một cái là còn đúng các dòng đó, bấm lại thì bỏ lọc
+          { label: 'Chưa khai', value: nf(sum.unset), accent: sum.unset > 0, active: f.state === 'UNSET',
+            onClick: () => setF({ state: f.state === 'UNSET' ? '' : 'UNSET', page: 1 }) },
           { label: 'Đã khai', value: nf(sum.set) },
           { label: 'Có ghi chú CS', value: nf(sum.with_note) },
           // Máy đã áp mức nhưng lúc áp kho KHÔNG còn pallet nào đạt — không chặn, nhưng giấu đi thì

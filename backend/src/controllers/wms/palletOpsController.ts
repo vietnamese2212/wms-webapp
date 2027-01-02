@@ -1,3 +1,4 @@
+import { freeSlotHint } from '../../services/freeSlotHint'
 import { Request, Response } from 'express'
 import { IN_SLOT_STATUSES } from '../../utils/slotOccupancy'
 import { maskServerMessage } from '../../utils/response'
@@ -305,7 +306,10 @@ export async function splitPallet(req: Request, res: Response) {
           .eq('location_id', location_id).in('status', IN_SLOT_STATUSES).eq('stack_layer', 1).gt('cartons_remaining', 0)   // một luật chiếm ô (ST-03)
         if ((count ?? 0) + items.length > cap)
           return failCode(res, 400, 'LOCATION_FULL',
-            `Vị trí ${dest.location_code} không đủ chỗ (đang ${count ?? 0}/${cap} pallet, cần thêm ${items.length})`)
+            `Vị trí ${dest.location_code} không đủ chỗ (đang ${count ?? 0}/${cap} pallet, cần thêm ${items.length}).`
+            + await freeSlotHint({ warehouseId: srcWh, fullLocationId: location_id, need: items.length,
+              category: (source as unknown as { material?: { category?: string | null } | null }).material?.category,
+              incoming: { material_id: source.material_id, ncc_id: source.ncc_id, production_date: source.production_date, import_date: srcImportDate, expiry_date: source.expiry_date, shelf_life_days: source.shelf_life_days } }))
       }
       const put = await guardPutawayBatch({
         warehouseId: srcWh, locationId: location_id,

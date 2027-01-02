@@ -178,6 +178,9 @@ export default function LoosePicking() {
       .sort((a, b) => {
         const da = a.gdo?.delivery_date ?? '', db = b.gdo?.delivery_date ?? ''
         if (da !== db) return da.localeCompare(db)
+        // chuyến còn việc đứng trước, đã nhặt đủ xuống cuối ngày — cùng khoá với RPC loose_picking_page
+        const xa = a.pendingCount > 0 ? 0 : 1, xb = b.pendingCount > 0 ? 0 : 1
+        if (xa !== xb) return xa - xb
         // Trong cùng ngày: xe đặt khung giờ sớm soạn trước, xe chưa đặt lịch xuống cuối
         const sa = seqOfGdo(a.gdo)?.stt ?? Infinity, sb = seqOfGdo(b.gdo)?.stt ?? Infinity
         if (sa !== sb) return sa - sb

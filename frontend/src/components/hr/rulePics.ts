@@ -1,4 +1,4 @@
-// KHO CLIP MINH HỌA QUY ĐỊNH — mỗi mã có một clip 3D ngắn ở frontend/public/rule-clips/<mã>-<bản>.mp4 (800×600, 4–5 giây, không tiếng, dưới 1,2 MB) và ảnh bìa
+// KHO CLIP MINH HỌA QUY ĐỊNH — mỗi mã có một clip 3D ngắn ở frontend/public/rule-clips/<mã>-<bản>.mp4 (960×720, bản 1 là 800×600, 4–5 giây, không tiếng, dưới 1,2 MB) và ảnh bìa
 // ở frontend/public/rule-pics/<mã>-<bản>.jpg (dưới 200 KB) = khung cuối của clip. Mỗi dòng của ý chọn một mã
 // (hr_rule_questions.data.pics). Hình KHÔNG ghi con số của quy định, trừ số đếm được trong hình (3 gù, 6 nan, 10 lớp).
 // Thêm mã: thêm hai tệp + một dòng ở đây (chỉ có ảnh thì khai thêm vào STILL). Dựng lại: tăng số bản trong VERSIONS (ảnh) / CLIP_VERSIONS (clip), đặt tên tệp mới (trình duyệt giữ tệp một năm).
@@ -51,8 +51,8 @@ const GROUPS_RAW: [string, Record<string, string>][] = [
     lo_benkia: 'Lối đi bên kia đường', lo_hanhchinh: 'Tòa nhà Hành chính', cong_ra: 'Ra cổng', gio_vao: 'Giờ vào cổng', gio_ra: 'Giờ ra cổng',
   }],
 ]
-const VERSIONS: Record<string, number> = { loidi_tam: 2, xn_checktruoc: 2 }
-const CLIP_VERSIONS: Record<string, number> = {}
+const VERSIONS: Record<string, number> = { ai_xenang: 2, bien_taitrong: 2, day_bo: 2, day_that: 2, dibo_dung: 2, dibo_gannhat: 2, dibo_tat: 2, do_camchia: 2, do_chancua: 2, do_chia: 2, do_dung: 2, do_hacang: 2, do_phanh: 2, do_treohang: 2, dt_dung: 2, dt_lai: 2, goc_coi: 2, goc_coisau: 2, goc_cua: 2, goc_giam: 2, goc_nhanh: 2, goc_quansat: 2, ke_dualen: 2, loidi_tam: 3, lui_che: 2, lui_coi: 2, lui_liec: 2, lui_mattruoc: 2, lui_nhin: 2, lui_suot: 2, mayquan_2xenang: 2, nang_can: 2, nang_chia: 2, nang_chinh: 2, nang_dungduoi: 2, nang_lech: 2, nang_motcang: 2, nang_qua: 2, nb_coi: 2, nb_dung: 2, nb_lach: 2, nb_nhuong: 2, ng_cho: 2, ng_dinho: 2, ng_dungduoi: 2, ng_lencang: 2, ng_motlai: 2, ng_quaduoi: 2, ng_tranhxa: 2, ruou_bao: 2, ruou_lai: 2, sx_batat: 2, tien_ro: 2, vitri_dung: 2, xe_bam: 2, xe_cach: 2, xe_cho: 2, xe_vuot: 2, xn_15tan: 2, xn_25tan: 2, xn_checklist: 2, xn_checktruoc: 3, xn_khongbinh: 2 }
+const CLIP_VERSIONS: Record<string, number> = { ai_xenang: 2, bien_taitrong: 2, day_bo: 2, day_that: 2, dibo_dung: 2, dibo_gannhat: 2, dibo_tat: 2, do_camchia: 2, do_chancua: 2, do_chia: 2, do_dung: 2, do_hacang: 2, do_phanh: 2, do_treohang: 2, dt_dung: 2, dt_lai: 2, goc_coi: 2, goc_coisau: 2, goc_cua: 2, goc_giam: 2, goc_nhanh: 2, goc_quansat: 2, ke_dualen: 2, loidi_tam: 2, lui_che: 2, lui_coi: 2, lui_liec: 2, lui_mattruoc: 2, lui_nhin: 2, lui_suot: 2, mayquan_2xenang: 2, nang_can: 2, nang_chia: 2, nang_chinh: 2, nang_dungduoi: 2, nang_lech: 2, nang_motcang: 2, nang_qua: 2, nb_coi: 2, nb_dung: 2, nb_lach: 2, nb_nhuong: 2, ng_cho: 2, ng_dinho: 2, ng_dungduoi: 2, ng_lencang: 2, ng_motlai: 2, ng_quaduoi: 2, ng_tranhxa: 2, ruou_bao: 2, ruou_lai: 2, sx_batat: 2, tien_ro: 2, vitri_dung: 2, xe_bam: 2, xe_cach: 2, xe_cho: 2, xe_vuot: 2, xn_15tan: 2, xn_25tan: 2, xn_checklist: 2, xn_checktruoc: 2, xn_khongbinh: 2 }
 /** Mã mới chỉ có ảnh, chưa dựng clip */
 const STILL: string[] = []
 export type RulePic = { key: string; label: string; src: string; clip: string | null }

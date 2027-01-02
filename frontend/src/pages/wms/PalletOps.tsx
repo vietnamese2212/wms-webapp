@@ -83,6 +83,9 @@ export default function PalletOps() {
   const [opWh, setOpWh]   = useState<string>(gOpWh || SCOPE.opWh || (allowedWhIds ? [...allowedWhIds][0] : ''))
   const [opCat, setOpCat] = useState<string>(gScope.whType || SCOPE.opCat || '')
   useEffect(() => { try { localStorage.setItem('palletOps_scope', JSON.stringify({ opWh, opCat })) } catch { /* ignore */ } }, [opWh, opCat])
+  // Chỉ được giao một loại kho thì chọn sẵn
+  const onlyCat = categoryOpts.length === 1 ? categoryOpts[0] : ''
+  useEffect(() => { if (onlyCat) setOpCat(onlyCat) }, [onlyCat])
   const scopeReady = !!(opWh && opCat)   // bắt buộc đủ Kho + Loại kho mới cho quét/thao tác
 
   // ── Dồn ──
@@ -388,22 +391,16 @@ export default function PalletOps() {
           <div className="flex-1 min-h-0 overflow-auto p-4">
           {/* Căn trái + nới rộng (bỏ mx-auto max-w-xl bó giữa — user 19/08 "fit màn hình") */}
           <div className="max-w-3xl space-y-4">
-            {!scopeReady && <p className="text-[11px] text-amber-600 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />Chọn <b>Kho</b> và <b>Loại kho</b> trước mới quét/thao tác được.</p>}
+            {!scopeReady && <p className="text-[11px] text-amber-600 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />Chọn <b>{[!opWh && 'Kho', !opCat && 'Loại kho'].filter(Boolean).join(' và ')}</b> trước mới quét/thao tác được.</p>}
             {/* Chọn Kho + Loại kho (scope thao tác) */}
             <div className="rounded-lg border border-slate-200 p-3 grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-xs">Kho <span className="text-red-500">*</span></Label>
-                <WarehouseSingleSelect warehouses={whOptions} value={opWh} onChange={setOpWh} allLabel="Chọn kho" triggerClassName="h-8" />
+                <WarehouseSingleSelect warehouses={whOptions} value={opWh} onChange={setOpWh} allLabel="Chọn kho" triggerClassName="w-full h-11 sm:h-9" />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Loại kho</Label>
-                <Select value={opCat || '__all__'} onValueChange={v => setOpCat(v === '__all__' ? '' : v)}>
-                  <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Tất cả" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">Tất cả loại</SelectItem>
-                    {categoryOpts.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs">Loại kho <span className="text-red-500">*</span></Label>
+                <SingleSelect options={categoryOpts.map(c => ({ value: c, label: c }))} value={opCat} onChange={setOpCat} placeholder="Chọn loại kho" triggerClassName="w-full h-11 sm:h-9" />
               </div>
             </div>
             {msg && (

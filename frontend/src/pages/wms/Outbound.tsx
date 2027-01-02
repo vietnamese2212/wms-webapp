@@ -116,7 +116,7 @@ type WarehouseLite = { id: string; name: string; code?: string; is_active?: bool
 const OUTBOUND_COLS: { id: string; label: string; w: number; align?: 'right' }[] = [
   { id: 'pin',       label: '',              w: 34 },
   { id: 'date',      label: 'Ngày xuất',     w: 96 },
-  { id: 'code',      label: 'Số xe',         w: 132 },
+  { id: 'code',      label: 'Số xe',         w: 162 },
   { id: 'stt',       label: 'STT booking',   w: 100 },   // thứ tự chuẩn bị theo khung giờ đặt lịch (kho, ngày, chiều xuất)
   { id: 'npp',       label: 'Tên NPP',       w: 150 },
   { id: 'shipto',    label: 'Ship-to',       w: 96 },

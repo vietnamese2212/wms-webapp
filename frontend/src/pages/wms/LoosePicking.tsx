@@ -30,7 +30,7 @@ const TODAY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_
 const LOOSE_COLS: { id: string; label: string; w: number; align?: 'right' }[] = [
   { id: 'pin',        label: '',             w: 34 },
   { id: 'date',       label: 'Ngày xuất',    w: 90 },
-  { id: 'code',       label: 'Số xe',        w: 132 },
+  { id: 'code',       label: 'Số xe',        w: 162 },
   { id: 'stt',        label: 'STT booking',  w: 100 },   // thứ tự soạn theo khung giờ đặt lịch — nhặt lẻ soạn trước cho xe tới sớm
   { id: 'npp',        label: 'NPP',          w: 160 },
   { id: 'dvvt',       label: 'ĐVVT',         w: 90 },
@@ -181,7 +181,7 @@ export default function LoosePicking() {
         // Trong cùng ngày: xe đặt khung giờ sớm soạn trước, xe chưa đặt lịch xuống cuối
         const sa = seqOfGdo(a.gdo)?.stt ?? Infinity, sb = seqOfGdo(b.gdo)?.stt ?? Infinity
         if (sa !== sb) return sa - sb
-        return (a.gdo?.group_code ?? '').localeCompare(b.gdo?.group_code ?? '')
+        return (a.gdo?.group_code ?? '').localeCompare(b.gdo?.group_code ?? '', 'vi', { numeric: true })   // 99 trước 100
       })
   }, [items, seqRows])   // eslint-disable-line react-hooks/exhaustive-deps
 
